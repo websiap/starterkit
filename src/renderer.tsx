@@ -1,7 +1,9 @@
-import { jsxRenderer } from 'hono/jsx-renderer'
+import { jsxRenderer, useRequestContext } from 'hono/jsx-renderer'
 import { Link, ViteClient } from 'vite-ssr-components/hono'
 
 export const renderer = jsxRenderer(({ children }) => {
+  const path = useRequestContext().req.path
+  const admin = path === '/admin' || path.startsWith('/admin/')
   return (
     <html lang="id">
       <head>
@@ -10,7 +12,7 @@ export const renderer = jsxRenderer(({ children }) => {
         <meta name="description" content="Catatan, cerita, dan ide dari Ruang." />
         <title>Ruang — catatan & cerita</title>
         <ViteClient />
-        <Link href="/src/style.css" rel="stylesheet" />
+        {admin ? <Link href="/src/admin/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />}
       </head>
       <body>{children}</body>
     </html>

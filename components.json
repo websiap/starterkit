@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/admin/style.css",
+    "baseColor": "neutral",
+    "cssVariables": true
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@/admin/components",
+    "ui": "@/admin/components/ui",
+    "utils": "@/admin/lib/utils",
+    "lib": "@/admin/lib",
+    "hooks": "@/admin/hooks"
+  },
+  "registries": {}
+}

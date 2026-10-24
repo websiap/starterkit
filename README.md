@@ -58,6 +58,14 @@ Halaman publik di `src/routes/public` memakai named export `GET` dengan Hono JSX
 
 Import internal memakai alias `@/` → `src/`, misalnya `import { PublicLayout } from '@/public/layout'`. Alias dikonfigurasi di `tsconfig.json` (type-check/editor) dan `vite.config.ts` (client serta server build). Path URL aset dan pola `import.meta.glob` tetap mengikuti kebutuhan Vite, bukan import modul biasa.
 
+## UI admin: shadcn + Tailwind
+
+Admin memakai Tailwind CSS 4 melalui `@tailwindcss/vite` dan komponen shadcn di `src/admin/components/ui/`. Tema hijau dan token shadcn ada di `src/admin/style.css`; helper `cn` ada di `src/admin/lib/utils.ts`. `components.json` mengarahkan komponen baru ke folder admin.
+
+`src/renderer.tsx` hanya memuat stylesheet Tailwind pada `/admin` dan turunannya. Halaman publik tetap memuat `src/style.css`, tanpa Tailwind/preflight atau bundle React admin. Scan utility dibatasi ke shell, komponen, dan route admin.
+
+Untuk menambah komponen: `pnpm dlx shadcn@latest add nama-komponen`. Karena project mencampur Hono JSX (SSR) dan React, pastikan file komponen admin baru diawali `/** @jsxImportSource react */` dan import helper `cn` memakai `@/admin/lib/utils`. Select dan konfirmasi hapus tetap native; belum memerlukan komponen popup tambahan.
+
 ## Verifikasi
 
 Dengan server lokal berjalan:

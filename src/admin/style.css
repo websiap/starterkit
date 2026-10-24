@@ -1,0 +1,61 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap');
+@import "tailwindcss" source(none);
+@source "../admin.tsx";
+@source "./";
+@source "../routes/admin";
+
+@theme inline {
+  --font-sans: 'DM Sans', sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: #fafbf9;
+  --foreground: #262c29;
+  --card: #ffffff;
+  --card-foreground: #262c29;
+  --popover: #ffffff;
+  --popover-foreground: #262c29;
+  --primary: #296c4e;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eee4;
+  --secondary-foreground: #365c40;
+  --muted: #f2f5ef;
+  --muted-foreground: #667361;
+  --accent: #e2eadf;
+  --accent-foreground: #305e3e;
+  --destructive: #b3382b;
+  --border: #e0e6dc;
+  --input: #d4ddce;
+  --ring: #4b8964;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground font-sans antialiased; }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+  a:focus-visible { @apply rounded-sm outline-2 outline-offset-4 outline-ring; }
+  ::selection { background: #d6e9dc; }
+}

@@ -1,8 +1,14 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
-import { Link, useOutletContext, useParams, useNavigate } from 'react-router-dom'
-import { request, date, type Workspace } from '@/admin/shared'
-import type { Post, PostInput, Category } from '@/posts'
+import { useState } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { request, type Workspace } from '@/admin/shared'
+import type { Category } from '@/posts'
+import { Button } from '@/admin/components/ui/button'
+import { Card } from '@/admin/components/ui/card'
+import { Input } from '@/admin/components/ui/input'
+import { Badge } from '@/admin/components/ui/badge'
+import { Alert, AlertDescription } from '@/admin/components/ui/alert'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/admin/components/ui/table'
 
 export default function Categories() {
   const { categories, refresh } = useOutletContext<Workspace>()
@@ -18,10 +24,14 @@ export default function Categories() {
     catch (error) { setError(error instanceof Error ? error.message : 'Gagal menghapus kategori.') }
     finally { setBusy(false) }
   }
-  return <>
-    <div className="page-heading"><div><p className="eyebrow">SUSUN CERITAMU</p><h1>Kelola kategori.</h1><p>Berikan tempat untuk setiap topik yang ingin kamu ceritakan.</p></div><Link className="button" to="/admin/categories/new">＋ Tambah kategori</Link></div>
-    {error && <div className="message error" role="alert">{error}</div>}{notice && <div className="message success" role="status">{notice}</div>}
-    <section className="content-panel" aria-label="Daftar kategori"><div className="table-toolbar"><h2 className="toolbar-title">{categories.length} kategori</h2><label className="search-box"><span aria-hidden="true">⌕</span><input aria-label="Cari kategori" placeholder="Cari kategori…" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>{visible.length ? <div className="table-scroll"><table><thead><tr><th scope="col">NAMA KATEGORI</th><th scope="col">SLUG</th><th scope="col">ARTIKEL</th><th scope="col"><span className="sr-only">Aksi</span></th></tr></thead><tbody>{visible.map((category) => <tr key={category.id}><td><Link className="article-title" to={`/admin/categories/${category.id}/edit`}>{category.name}</Link></td><td className="category-cell">{category.slug}</td><td className="category-cell">{category.post_count} artikel</td><td><div className="row-actions"><Link to={`/admin/categories/${category.id}/edit`} aria-label={`Edit kategori ${category.name}`}>Edit ↗</Link><button className="row-delete" disabled={busy} onClick={() => remove(category)} aria-label={`Hapus kategori ${category.name}`}>Hapus</button></div></td></tr>)}</tbody></table></div> : <div className="empty-state"><div className="empty-icon" aria-hidden="true">▦</div><h2>{categories.length ? 'Kategori tidak ditemukan.' : 'Setiap cerita punya topik.'}</h2><p>{categories.length ? 'Coba kata kunci lain.' : 'Buat kategori pertama, lalu gunakan pada artikelmu.'}</p>{!categories.length && <Link className="button" to="/admin/categories/new">Tambah kategori pertama</Link>}</div>}<div className="table-footer"><span>{visible.length} dari {categories.length} kategori</span><span>Menghapus kategori tidak menghapus artikel.</span></div></section>
-  </>
+  return <div className="space-y-8">
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"><div className="space-y-2"><p className="text-xs font-semibold tracking-[0.2em] text-primary">SUSUN CERITAMU</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Kelola kategori.</h1><p className="text-muted-foreground">Berikan tempat untuk setiap topik yang ingin kamu ceritakan.</p></div><Button asChild><Link to="/admin/categories/new">＋ Tambah kategori</Link></Button></div>
+    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}{notice && <Alert role="status"><AlertDescription>{notice}</AlertDescription></Alert>}
+    <Card className="gap-0 overflow-hidden py-0" aria-label="Daftar kategori">
+      <div className="flex flex-col gap-4 border-b p-5 sm:flex-row sm:items-center sm:justify-between"><h2 className="font-semibold">{categories.length} kategori</h2><Input className="sm:w-64" aria-label="Cari kategori" placeholder="Cari kategori…" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+      {visible.length ? <Table><TableHeader><TableRow><TableHead className="pl-5" scope="col">NAMA KATEGORI</TableHead><TableHead scope="col">SLUG</TableHead><TableHead scope="col">ARTIKEL</TableHead><TableHead scope="col"><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader><TableBody>{visible.map((category) => <TableRow key={category.id}><TableCell className="py-5 pl-5"><Link className="font-medium hover:text-primary hover:underline" to={`/admin/categories/${category.id}/edit`}>{category.name}</Link></TableCell><TableCell className="text-muted-foreground">{category.slug}</TableCell><TableCell><Badge variant="secondary">{category.post_count} artikel</Badge></TableCell><TableCell><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="sm" asChild><Link to={`/admin/categories/${category.id}/edit`} aria-label={`Edit kategori ${category.name}`}>Edit ↗</Link></Button><Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => remove(category)} aria-label={`Hapus kategori ${category.name}`}>Hapus</Button></div></TableCell></TableRow>)}</TableBody></Table> : <div className="space-y-3 px-6 py-16 text-center"><div className="text-3xl text-primary" aria-hidden="true">▦</div><h2 className="text-lg font-semibold">{categories.length ? 'Kategori tidak ditemukan.' : 'Setiap cerita punya topik.'}</h2><p className="text-sm text-muted-foreground">{categories.length ? 'Coba kata kunci lain.' : 'Buat kategori pertama, lalu gunakan pada artikelmu.'}</p>{!categories.length && <Button asChild><Link to="/admin/categories/new">Tambah kategori pertama</Link></Button>}</div>}
+      <div className="flex flex-col gap-2 border-t px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between"><span>{visible.length} dari {categories.length} kategori</span><span>Menghapus kategori tidak menghapus artikel.</span></div>
+    </Card>
+  </div>
 }
 
