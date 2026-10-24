@@ -1,0 +1,94 @@
+# Ruang — simple CMS
+
+Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Artikel disimpan di Cloudflare D1 (SQLite); saat lokal database berupa file persisten di `.wrangler/state/v3/d1/`.
+
+## Jalankan lokal
+
+```sh
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` otomatis menerapkan migrasi SQLite lokal sebelum menjalankan Vite. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
+
+Fitur: dashboard, CRUD artikel/kategori, satu kategori opsional per artikel, slug otomatis yang dapat disunting, pencarian/filter status dan kategori, konfirmasi hapus, serta peringatan perubahan belum tersimpan. Menghapus kategori tidak menghapus artikel; relasinya menjadi tanpa kategori. Nama kategori (maks. 80) dan slug kategori harus unik. Konten artikel berupa teks biasa yang di-escape (bukan HTML/Markdown); paragraf dan baris baru dipertahankan. Batas artikel: judul 200, slug 160, isi 100.000 karakter.
+
+## Struktur routing
+
+```text
+src/
+  routes/                        # hanya file route
+    public/                      # Hono SSR, tanpa JavaScript client
+      index.tsx                  # GET /
+      posts/[slug].tsx           # GET /posts/:slug
+      [...all].tsx               # fallback 404 publik (status HTTP 404)
+    admin/                       # React SPA, vite-plugin-pages
+      index.tsx                  # /admin (dashboard)
+      [...all].tsx               # halaman admin tidak ditemukan
+      posts/
+        index.tsx                # /admin/posts
+        new.tsx                  # /admin/posts/new
+        [id]/edit.tsx            # /admin/posts/:id/edit
+      categories/
+        index.tsx                # /admin/categories
+        new.tsx                  # /admin/categories/new
+        [id]/edit.tsx            # /admin/categories/:id/edit
+    api/                         # Hono; export sesuai metode HTTP
+      posts/
+        index.ts                 # GET, POST /api/posts
+        [id].ts                  # PUT, DELETE /api/posts/:id
+      categories/
+        index.ts                 # GET, POST /api/categories
+        [id].ts                  # PUT, DELETE /api/categories/:id
+  admin/
+    components/                  # editor bersama dan tampilan non-route
+    shared.ts                    # fetch, context, guard perubahan
+  public/
+    layout.tsx                   # header/footer publik bersama
+  server/                        # mutation SQLite dan tipe server
+  admin.tsx                      # shell dan router React
+  index.tsx                      # middleware, shell admin, registrasi server routes
+```
+
+Admin memakai URL biasa, navigasi SPA tanpa reload, Back/Forward, serta deep-link/refresh. Route React dibentuk otomatis dari `src/routes/admin`; buat file TSX dengan default export untuk menambah halaman. Komponen bersama tetap di luar folder routes.
+
+API dibentuk dari `import.meta.glob` di Vite: `index.ts` menjadi path folder, `[id].ts` menjadi parameter `:id`, dan named export `GET`, `POST`, `PUT`, `DELETE` menentukan metode. File non-route harus di luar `src/routes/api`. Route statis didaftarkan sebelum route dinamis. **ponytail:** konvensi API dibatasi `index.ts` dan parameter satu segmen `[name]`; tambahkan dukungan catch-all saat memang ada endpoint yang membutuhkannya. Middleware origin, ukuran request, dan error handler tetap terpusat di entry Hono.
+
+Halaman publik di `src/routes/public` memakai named export `GET` dengan Hono JSX (`c.render`), bukan komponen React client. Folder `public` tidak menjadi awalan URL: `index.tsx` → `/`, `posts/[slug].tsx` → `/posts/:slug`. Registrasi otomatis memakai konvensi file yang sama dengan API. `[...all].tsx` khusus fallback 404 melalui `app.notFound`, agar artikel tidak ditemukan tetap mendapat status 404 dan path API yang tidak dikenal tetap mengembalikan JSON. Layout berada di `src/public/layout.tsx`.
+
+Import internal memakai alias `@/` → `src/`, misalnya `import { PublicLayout } from '@/public/layout'`. Alias dikonfigurasi di `tsconfig.json` (type-check/editor) dan `vite.config.ts` (client serta server build). Path URL aset dan pola `import.meta.glob` tetap mengikuti kebutuhan Vite, bukan import modul biasa.
+
+## Verifikasi
+
+Dengan server lokal berjalan:
+
+```sh
+pnpm test
+pnpm check
+pnpm build
+```
+
+`pnpm test` menjalankan smoke check tanpa framework terhadap server nyata: CRUD artikel/kategori, relasi dan jumlah artikel per kategori, penghapusan kategori tanpa kehilangan artikel, draft/terbit/unpublish, SSR, escaping, slug unik, input tidak valid, dan penolakan write lintas origin. Data uji memakai slug unik dan dihapus setelah selesai. Untuk port lain: `CMS_URL=http://127.0.0.1:4173 pnpm test`.
+
+```sh
+pnpm preview
+```
+
+Preview menjalankan hasil build produksi; gunakan database lokal yang sudah dimigrasi (`pnpm db:migrate` bila belum menjalankan dev). Jangan hapus `.wrangler/state` jika data lokal masih diperlukan; folder ini tidak masuk Git. Database lokal dan remote terpisah.
+
+## Deploy Cloudflare
+
+Binding `DB` sudah disiapkan di `wrangler.jsonc`. ID nol adalah placeholder **khusus lokal**, bukan database remote. Buat database sendiri:
+
+```sh
+pnpm exec wrangler d1 create cobahono
+```
+
+Ganti `database_id` pada `wrangler.jsonc` dengan ID hasil perintah tersebut, lalu:
+
+```sh
+pnpm exec wrangler d1 migrations apply cobahono --remote
+pnpm deploy
+```
+
+**Keamanan:** `/admin/*` dan seluruh `/api/*` tidak memakai login sesuai desain. Siapa pun yang dapat mengaksesnya dapat membaca draf dan mengubah/menghapus konten. Pemeriksaan Origin mencegah write lintas situs dari browser, bukan autentikasi. Gunakan lokal/jaringan tepercaya; sebelum publikasi internet, batasi `/admin` beserta turunannya dan `/api/*` di reverse proxy atau Cloudflare Access. Jangan hanya melindungi halaman admin. Tidak ada deploy remote yang dilakukan otomatis.

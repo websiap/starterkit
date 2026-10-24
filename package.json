@@ -1,0 +1,31 @@
+{
+  "name": "cobahono",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply cobahono --local && vite",
+    "db:migrate": "wrangler d1 migrations apply cobahono --local",
+    "check": "tsc --noEmit",
+    "test": "node tests/smoke.mjs",
+    "build": "vite build",
+    "preview": "$npm_execpath run build && vite preview",
+    "deploy": "$npm_execpath run build && wrangler deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings"
+  },
+  "dependencies": {
+    "hono": "^4.13.13",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.4"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/workers-types": "^5.20261023.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.4",
+    "vite-plugin-pages": "^0.33.3",
+    "vite-ssr-components": "^0.8.0",
+    "wrangler": "^4.110.0"
+  }
+}
