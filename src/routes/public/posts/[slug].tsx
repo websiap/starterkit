@@ -1,13 +1,10 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
-import type { Post } from '@/posts'
-import { PublicLayout } from '@/public/layout'
-
-const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+import { findPublishedPost } from '@/features/posts/server'
+import { PostDetail } from '@/features/posts/public/PostDetail'
 
 export const GET: Handler<Env> = async (c) => {
-const post = await c.env.DB.prepare("SELECT * FROM posts WHERE slug = ? AND status = 'published'").bind(c.req.param('slug')!).first<Post>()
+  const post = await findPublishedPost(c.env.DB, c.req.param('slug')!)
   if (!post) return c.notFound()
-  return c.render(<PublicLayout><main class="post-page"><a class="back-link" href="/">← Semua catatan</a><p class="eyebrow">CATATAN & CERITA</p><h1>{post.title}</h1><time datetime={post.created_at}>{date.format(new Date(post.created_at))}</time><div class="post-content">{post.content}</div></main></PublicLayout>)
-
+  return c.render(<PostDetail post={post} />)
 }

@@ -40,12 +40,31 @@ src/
       categories/
         index.ts                 # GET, POST /api/categories
         [id].ts                  # PUT, DELETE /api/categories/:id
+  features/
+    posts/
+      contract.ts                # tipe dan validasi input, aman untuk client/server
+      server.ts                  # SQL, aturan simpan, hasil domain; tanpa Hono
+      admin/
+        PostList.tsx             # React + shadcn
+        PostEditor.tsx
+      public/
+        PostList.tsx             # Hono JSX SSR
+        PostDetail.tsx
+    categories/
+      contract.ts
+      server.ts
+      admin/
+        CategoryList.tsx
+        CategoryEditor.tsx
   admin/
-    components/                  # editor bersama dan tampilan non-route
+    Dashboard.tsx                # halaman lintas fitur
+    components/                  # shadcn UI dan fallback admin bersama
     shared.ts                    # fetch, context, guard perubahan
+    style.css                    # Tailwind dan tema admin
   public/
     layout.tsx                   # header/footer publik bersama
-  server/                        # mutation SQLite dan tipe server
+    NotFound.tsx                 # tampilan 404 SSR bersama
+  server/types.ts                # binding Cloudflare dan kontrak route server
   admin.tsx                      # shell dan router React
   index.tsx                      # middleware, shell admin, registrasi server routes
 ```
@@ -58,11 +77,23 @@ Halaman publik di `src/routes/public` memakai named export `GET` dengan Hono JSX
 
 Import internal memakai alias `@/` → `src/`, misalnya `import { PublicLayout } from '@/public/layout'`. Alias dikonfigurasi di `tsconfig.json` (type-check/editor) dan `vite.config.ts` (client serta server build). Path URL aset dan pola `import.meta.glob` tetap mengikuti kebutuhan Vite, bukan import modul biasa.
 
+### Batas tanggung jawab
+
+- `routes/api/*` hanya membaca/validasi request dan parameter, memanggil operasi fitur, serta memetakan hasil ke JSON/status HTTP. Tidak ada SQL di route. Handler simpan POST/PUT dibagi melalui export antarfile route agar aturan HTTP tidak diduplikasi.
+- `routes/admin/*` meneruskan halaman fitur melalui default export; dashboard lintas fitur berada di `admin/Dashboard.tsx`.
+- `routes/public/*` mengambil parameter, memanggil query fitur, lalu `c.render` tampilan SSR. Markup halaman artikel berada di `features/posts/public`.
+- `features/*/contract.ts` bebas React, Hono, dan database. Boleh diimpor client/server; tidak ada barrel gabungan dengan kode server.
+- `features/*/server.ts` menerima `D1Database` dan input biasa. Mengurus SQL, konflik unik, relasi kategori, serta hasil domain (`not_found`, `slug_conflict`, `category_missing`, `conflict`); tidak menerima `Context` atau mengembalikan `Response`. Error tak terduga diteruskan ke global error handler, bukan dijadikan 400.
+- Komponen fitur memakai UI/layout bersama, bukan detail internal UI fitur lain. Admin tidak boleh mengimpor `features/*/server.ts` atau tampilan Hono JSX publik. Dashboard/context admin boleh menggabungkan kontrak artikel dan kategori.
+- Migrasi tetap global di `migrations/`, smoke check lintas fitur tetap di `tests/smoke.mjs`. Refactor tidak mengubah schema, URL, status/error API, atau data SQLite.
+
+Saat menambah fitur: buat kontrak dan operasi yang diperlukan di `features/<nama>`, UI sesuai runtime, lalu entry tipis di `routes`. Tambahkan path `@source` untuk direktori UI admin fitur baru di `src/admin/style.css`. Jangan membuat lapisan controller/service/repository, interface satu implementasi, atau barrel export sebelum ada kebutuhan nyata.
+
 ## UI admin: shadcn + Tailwind
 
 Admin memakai Tailwind CSS 4 melalui `@tailwindcss/vite` dan komponen shadcn di `src/admin/components/ui/`. Tema hijau dan token shadcn ada di `src/admin/style.css`; helper `cn` ada di `src/admin/lib/utils.ts`. `components.json` mengarahkan komponen baru ke folder admin.
 
-`src/renderer.tsx` hanya memuat stylesheet Tailwind pada `/admin` dan turunannya. Halaman publik tetap memuat `src/style.css`, tanpa Tailwind/preflight atau bundle React admin. Scan utility dibatasi ke shell, komponen, dan route admin.
+`src/renderer.tsx` hanya memuat stylesheet Tailwind pada `/admin` dan turunannya. Halaman publik tetap memuat `src/style.css`, tanpa Tailwind/preflight atau bundle React admin. Scan utility dibatasi ke shell, komponen/halaman admin bersama, route admin, dan direktori `features/posts/admin` serta `features/categories/admin`.
 
 Untuk menambah komponen: `pnpm dlx shadcn@latest add nama-komponen`. Karena project mencampur Hono JSX (SSR) dan React, pastikan file komponen admin baru diawali `/** @jsxImportSource react */` dan import helper `cn` memakai `@/admin/lib/utils`. Select dan konfirmasi hapus tetap native; belum memerlukan komponen popup tambahan.
 

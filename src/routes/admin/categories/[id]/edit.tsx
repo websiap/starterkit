@@ -1,1 +1,1 @@
-export { default } from '@/admin/components/CategoryEditor'
+export { default } from '@/features/categories/admin/CategoryEditor'

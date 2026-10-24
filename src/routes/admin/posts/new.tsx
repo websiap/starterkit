@@ -1,1 +1,1 @@
-export { default } from '@/admin/components/PostEditor'
+export { default } from '@/features/posts/admin/PostEditor'

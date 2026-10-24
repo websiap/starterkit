@@ -3,6 +3,8 @@
 @source "../admin.tsx";
 @source "./";
 @source "../routes/admin";
+@source "../features/posts/admin";
+@source "../features/categories/admin";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useOutletContext, useParams, useNavigate } from 'react-router-dom'
 import { request, useUnsaved, type Workspace } from '@/admin/shared'
-import type { Post, PostInput } from '@/posts'
+import type { Post, PostInput } from '@/features/posts/contract'
 import Missing from '@/admin/components/Missing'
 import { Button } from '@/admin/components/ui/button'
 import { Input } from '@/admin/components/ui/input'
