@@ -5,11 +5,11 @@ Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Artikel da
 ## Jalankan lokal
 
 ```sh
-pnpm install
-pnpm dev
+bun install
+bun run dev
 ```
 
-`pnpm dev` menjalankan Vite. Schema SQLite dibuat/dimigrasi otomatis saat Durable Object pertama kali dipakai; tidak perlu perintah D1. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
+Tooling memakai Bun 1.4.4 (`bun.lock`); runtime aplikasi tetap Cloudflare Workers/workerd, bukan Bun. `bun run dev` menjalankan Vite. Schema SQLite dibuat/dimigrasi otomatis saat Durable Object pertama kali dipakai; tidak perlu perintah D1. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
 
 Fitur: dashboard, CRUD artikel/kategori, satu kategori opsional per artikel, slug otomatis yang dapat disunting, pencarian/filter status dan kategori, konfirmasi hapus, serta peringatan perubahan belum tersimpan. Menghapus kategori tidak menghapus artikel; relasinya menjadi tanpa kategori. Nama kategori (maks. 80) dan slug kategori harus unik. Konten artikel berupa teks biasa yang di-escape (bukan HTML/Markdown); paragraf dan baris baru dipertahankan. Batas artikel: judul 200, slug 160, isi 100.000 karakter.
 
@@ -98,22 +98,22 @@ Admin memakai Tailwind CSS 4 melalui `@tailwindcss/vite` dan komponen shadcn di 
 
 `src/renderer.tsx` hanya memuat stylesheet Tailwind pada `/admin` dan turunannya. Halaman publik tetap memuat `src/style.css`, tanpa Tailwind/preflight atau bundle React admin. Scan utility dibatasi ke shell, komponen/halaman admin bersama, route admin, dan direktori `features/posts/admin` serta `features/categories/admin`.
 
-Untuk menambah komponen: `pnpm dlx shadcn@latest add nama-komponen`. Karena project mencampur Hono JSX (SSR) dan React, pastikan file komponen admin baru diawali `/** @jsxImportSource react */` dan import helper `cn` memakai `@/admin/lib/utils`. Select dan konfirmasi hapus tetap native; belum memerlukan komponen popup tambahan.
+Untuk menambah komponen: `bunx shadcn@latest add nama-komponen`. Karena project mencampur Hono JSX (SSR) dan React, pastikan file komponen admin baru diawali `/** @jsxImportSource react */` dan import helper `cn` memakai `@/admin/lib/utils`. Select dan konfirmasi hapus tetap native; belum memerlukan komponen popup tambahan.
 
 ## Verifikasi
 
 Dengan server lokal berjalan:
 
 ```sh
-pnpm test
-pnpm check
-pnpm build
+bun run test
+bun run check
+bun run build
 ```
 
-`pnpm test` menjalankan smoke check tanpa framework terhadap server nyata: CRUD artikel/kategori, relasi dan jumlah artikel per kategori, penghapusan kategori tanpa kehilangan artikel, draft/terbit/unpublish, SSR, escaping, slug unik, input tidak valid, dan penolakan write lintas origin. Data uji memakai slug unik dan dihapus setelah selesai. Untuk port lain: `CMS_URL=http://127.0.0.1:4173 pnpm test`.
+`bun run test` menjalankan smoke check tanpa framework terhadap server nyata: CRUD artikel/kategori, relasi dan jumlah artikel per kategori, penghapusan kategori tanpa kehilangan artikel, draft/terbit/unpublish, SSR, escaping, slug unik, input tidak valid, dan penolakan write lintas origin. Data uji memakai slug unik dan dihapus setelah selesai. Untuk port lain: `CMS_URL=http://127.0.0.1:4173 bun run test`. Gunakan `bun run test`, bukan test runner bawaan `bun test`. Install reproducible: `bun install --frozen-lockfile`; lifecycle script yang diizinkan hanya `esbuild` dan `workerd` melalui `trustedDependencies`.
 
 ```sh
-pnpm preview
+bun run preview
 ```
 
 Preview menjalankan hasil build produksi dengan migrasi schema otomatis yang sama. Dev dan preview memakai state lokal yang sama; jalankan bergantian, bukan bersamaan. Jangan hapus `.wrangler/state` jika data lokal masih diperlukan; folder ini tidak masuk Git. Database lokal dan remote terpisah.
@@ -123,7 +123,7 @@ Preview menjalankan hasil build produksi dengan migrasi schema otomatis yang sam
 Binding `DB` bertipe Durable Object dan migrasi `v1` dengan `new_sqlite_classes: ["Db"]` sudah disiapkan di `wrangler.jsonc`. Worker mengekspor class `Db`; tidak perlu membuat database D1 atau mengisi database ID.
 
 ```sh
-pnpm deploy
+bun run deploy
 ```
 
 Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipakai. Pertahankan nama class `Db` dan ID objek `main` agar tidak beralih ke database kosong. Tag migrasi Wrangler mengelola lifecycle class, bukan versi tabel. **ponytail:** satu CMS memakai satu objek; pisahkan per situs bila kelak mendukung banyak situs. Tidak ada deploy remote yang dijalankan otomatis.
