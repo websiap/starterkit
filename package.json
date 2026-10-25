@@ -7,6 +7,8 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "bun tests/smoke.mjs",
+    "test:auth": "bun tests/auth.mjs",
+    "auth:recover": "bun scripts/recover-admin.mjs",
     "build": "vite build",
     "preview": "bun run build && vite preview",
     "deploy": "bun run build && wrangler deploy",

@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { migrations } from './migrations'
 import * as posts from '../features/posts/server'
 import * as categories from '../features/categories/server'
+import * as auth from '../features/auth/server'
 import type { PostInput } from '../features/posts/contract'
 import type { Category } from '../features/categories/contract'
 
@@ -22,6 +23,16 @@ export class Db extends DurableObject {
       })
     }
   }
+
+  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, username, password, clientKey) }
+  login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, username, password, clientKey) }
+  logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
+  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, token, currentPassword, newPassword) }
+  listUsers(token: string | null) { return auth.listUsers(this.ctx.storage, token) }
+  createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, token, input) }
+  updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, token, id, input) }
+  recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, username, password) }
 
   listPosts() { return posts.listPosts(this.sql) }
   listPublishedPosts() { return posts.listPublishedPosts(this.sql) }

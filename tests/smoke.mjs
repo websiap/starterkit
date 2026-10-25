@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
+import { login } from './session.mjs'
 
 const base = process.env.CMS_URL || 'http://127.0.0.1:5173'
 const origin = new URL(base).origin
+const cookie = await login(base)
 const slug = `smoke-${crypto.randomUUID()}`
 const post = { title: `Cerita ${slug}`, slug, content: 'Paragraf pertama.\n\n<script>alert("xss")</script>', status: 'draft' }
 const ids = []
 const categoryIds = []
 async function request(path, method = 'GET', body, requestOrigin = origin) {
-  return fetch(new URL(path, base), { method, headers: { Origin: requestOrigin, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+  return fetch(new URL(path, base), { method, headers: { Origin: requestOrigin, 'Content-Type': 'application/json', Cookie: cookie }, body: body === undefined ? undefined : JSON.stringify(body) })
 }
 async function categories() {
   const response = await request('/api/categories')

@@ -5,6 +5,7 @@
 @source "../routes/admin";
 @source "../features/posts/admin";
 @source "../features/categories/admin";
+@source "../features/auth";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;

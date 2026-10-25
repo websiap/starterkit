@@ -1,6 +1,6 @@
 # Ruang CMS
 
-Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Nama package dan Worker adalah `ruang-cms`. Artikel dan kategori disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`. State lokal persisten berada di `.wrangler/state/v3/do/ruang-cms-Db/`.
+Hono SSR untuk situs publik dan React SPA di `/admin` dengan autentikasi username/password. Nama package dan Worker adalah `ruang-cms`. Artikel, kategori, akun, dan sesi disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`. State lokal persisten berada di `.wrangler/state/v3/do/ruang-cms-Db/`.
 
 ## Jalankan lokal
 
@@ -9,7 +9,7 @@ bun install
 bun run dev
 ```
 
-Tooling memakai Bun 1.4.4 (`bun.lock`); runtime aplikasi tetap Cloudflare Workers/workerd, bukan Bun. `bun run dev` menjalankan Vite. Schema SQLite dibuat/dimigrasi otomatis saat Durable Object pertama kali dipakai; tidak perlu perintah D1. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
+Tooling memakai Bun 1.4.4 (`bun.lock`); runtime aplikasi tetap Cloudflare Workers/workerd, bukan Bun. Schema SQLite dimigrasi otomatis saat Durable Object dipakai. Buka `/` untuk situs publik dan `/admin` untuk workspace. Saat belum ada akun, `/admin` mengarah ke registrasi admin pertama; setelahnya wajib login. Draf hanya dapat dibaca pengguna yang telah login dan menyelesaikan perubahan password sementara.
 
 Build memfilter warning `MODULE_LEVEL_DIRECTIVE` untuk `"use client"`: admin adalah React SPA, bukan React Server Components. Warning lainnya tetap ditampilkan; tinjau ulang filter di `vite.config.ts` jika beralih ke RSC.
 
@@ -107,7 +107,7 @@ Untuk menambah komponen: `bunx shadcn@latest add nama-komponen`. Karena project 
 Dengan server lokal berjalan:
 
 ```sh
-bun run test
+CMS_USERNAME=admin CMS_PASSWORD='password-anda' bun run test
 bun run check
 bun run build
 ```
@@ -130,4 +130,25 @@ bun run deploy
 
 Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipakai. Pertahankan nama class `Db` dan ID objek `main` agar tidak beralih ke database kosong. Tag migrasi Wrangler mengelola lifecycle class, bukan versi tabel. **ponytail:** satu CMS memakai satu objek; pisahkan per situs bila kelak mendukung banyak situs. Tidak ada deploy remote yang dijalankan otomatis.
 
-**Keamanan:** `/admin/*` dan seluruh `/api/*` tidak memakai login sesuai desain. Siapa pun yang dapat mengaksesnya dapat membaca draf dan mengubah/menghapus konten. Pemeriksaan Origin mencegah write lintas situs dari browser, bukan autentikasi. Gunakan lokal/jaringan tepercaya; sebelum publikasi internet, batasi `/admin` beserta turunannya dan `/api/*` di reverse proxy atau Cloudflare Access. Jangan hanya melindungi halaman admin. Tidak ada deploy remote yang dilakukan otomatis.
+## Autentikasi
+
+- Registrasi awal terbuka: siapa yang pertama mendaftar menjadi admin. Selesaikan setup sebelum membagikan URL. Pemeriksaan dan insert atomik; registrasi tertutup setelah ada satu akun, termasuk bila akun dinonaktifkan.
+- Username 3–40 karakter ASCII huruf/angka/underscore/hyphen, dinormalisasi lowercase; password 12–128 karakter. Password di-hash dengan PBKDF2-SHA256, salt acak, 600.000 iterasi. Tidak ada email atau reset publik.
+- Admin mengelola akun dan konten; editor mengelola seluruh artikel/kategori termasuk publikasi dan hapus. Backend memeriksa izin, bukan hanya tombol UI.
+- Admin membuat akun dengan password sementara yang wajib diganti sebelum mengakses konten. Akun dinonaktifkan, bukan dihapus; admin aktif terakhir tidak boleh dinonaktifkan atau diturunkan role-nya.
+- Sesi cookie HttpOnly, SameSite=Lax, Secure pada HTTPS, berlaku tetap 7 hari. Token disimpan sebagai hash. Logout mencabut sesi saat ini; perubahan/reset password, perubahan role, dan penonaktifan mencabut seluruh sesi akun.
+- API konten termasuk GET dilindungi. Write wajib same-origin JSON. Percobaan login/registrasi dibatasi di database; situs publik tetap terbuka. Gunakan HTTPS di produksi.
+
+### Pemulihan admin
+
+Hentikan dev/preview sebelum pemulihan lokal. Pemulihan hanya untuk akun admin yang sudah ada; tidak membuka registrasi kembali. Password baru bersifat sementara dan seluruh sesi dicabut.
+
+```sh
+CMS_USERNAME=admin CMS_PASSWORD='password-sementara-baru' bun run auth:recover
+# Remote: memerlukan kredensial Cloudflare dan Worker yang sudah dideploy:
+CMS_USERNAME=admin CMS_PASSWORD='password-sementara-baru' bun run auth:recover --remote
+```
+
+Perintah memakai bridge sementara di loopback; aplikasi produksi tidak memiliki endpoint reset publik. Jangan menyimpan password di Git atau membagikan environment/shell history. Tidak ada deploy/pemulihan remote yang dijalankan otomatis.
+
+`bun run test:auth` membutuhkan database lokal **kosong dan terisolasi**, membuat akun pengujian permanen, serta menguji bootstrap bersamaan, izin, pencabutan sesi, dan pembatasan login. Jangan jalankan terhadap data pengguna sebenarnya. Smoke konten biasa menggunakan kredensial akun aktif dengan password permanen melalui `CMS_USERNAME` dan `CMS_PASSWORD`.

@@ -4,6 +4,8 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
 import { GET as publicNotFound } from '@/routes/public/[...all]'
 import type { Env, ServerRoute } from '@/server/types'
+import { database } from '@/server/db'
+import { sessionToken } from '@/features/auth/http'
 export { Db } from '@/server/db'
 
 const app = new Hono<Env>()
@@ -22,6 +24,15 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
+app.use('/api/*', async (c, next) => {
+  if (['/api/auth/me', '/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(c.req.path)) return next()
+  const { user } = await database(c.env).authStatus(sessionToken(c))
+  if (!user) return c.json({ error: 'Silakan login.' }, 401)
+  if (user.must_change_password && c.req.path !== '/api/auth/password') return c.json({ error: 'Ganti password terlebih dahulu.' }, 403)
+  if ((c.req.path === '/api/users' || c.req.path.startsWith('/api/users/')) && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
+  await next()
+})
+
 app.use(renderer)
 
 // ponytail: server paths support index and [param]; the public catch-all handles 404s.
@@ -35,7 +46,17 @@ for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(
 }
 
 
-app.on('GET', ['/admin', '/admin/*'], (c) => c.render(<><div id="admin-root"><p class="loading" role="status">Memuat ruang kerja…</p></div><noscript>Aktifkan JavaScript untuk menggunakan admin.</noscript><Script src="/src/admin.tsx" /></>))
+app.on('GET', ['/admin', '/admin/*'], async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const { setup, user } = await database(c.env).authStatus(sessionToken(c))
+  const entry = c.req.path === '/admin/login' || c.req.path === '/admin/register'
+  if (setup && c.req.path !== '/admin/register') return c.redirect('/admin/register')
+  if (!setup && !user && c.req.path !== '/admin/login') return c.redirect('/admin/login')
+  if (user && entry) return c.redirect(user.must_change_password ? '/admin/password' : '/admin')
+  if (user?.must_change_password && c.req.path !== '/admin/password') return c.redirect('/admin/password')
+  if (entry) return c.render(<><div id="auth-root" /><noscript>Aktifkan JavaScript untuk masuk.</noscript><Script src="/src/features/auth/entry.tsx" /></>)
+  return c.render(<><div id="admin-root"><p role="status">Memuat ruang kerja…</p></div><noscript>Aktifkan JavaScript untuk menggunakan admin.</noscript><Script src="/src/admin.tsx" /></>)
+})
 
 
 app.notFound(publicNotFound)
