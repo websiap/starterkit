@@ -1,6 +1,6 @@
-# Ruang — simple CMS
+# Ruang CMS
 
-Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Artikel dan kategori disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`, mengikuti pola `satpam-report`. State lokal persisten berada di `.wrangler/state/v3/do/cobahono-Db/`.
+Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Nama package dan Worker adalah `ruang-cms`. Artikel dan kategori disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`. State lokal persisten berada di `.wrangler/state/v3/do/ruang-cms-Db/`.
 
 ## Jalankan lokal
 

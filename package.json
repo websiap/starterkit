@@ -1,5 +1,5 @@
 {
-  "name": "cobahono",
+  "name": "ruang-cms",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "trustedDependencies": ["esbuild", "workerd"],
