@@ -11,6 +11,8 @@ bun run dev
 
 Tooling memakai Bun 1.4.4 (`bun.lock`); runtime aplikasi tetap Cloudflare Workers/workerd, bukan Bun. `bun run dev` menjalankan Vite. Schema SQLite dibuat/dimigrasi otomatis saat Durable Object pertama kali dipakai; tidak perlu perintah D1. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
 
+Build memfilter warning `MODULE_LEVEL_DIRECTIVE` untuk `"use client"`: admin adalah React SPA, bukan React Server Components. Warning lainnya tetap ditampilkan; tinjau ulang filter di `vite.config.ts` jika beralih ke RSC.
+
 Fitur: dashboard, CRUD artikel/kategori, satu kategori opsional per artikel, slug otomatis yang dapat disunting, pencarian/filter status dan kategori, konfirmasi hapus, serta peringatan perubahan belum tersimpan. Menghapus kategori tidak menghapus artikel; relasinya menjadi tanpa kategori. Nama kategori (maks. 80) dan slug kategori harus unik. Konten artikel berupa teks biasa yang di-escape (bukan HTML/Markdown); paragraf dan baris baru dipertahankan. Batas artikel: judul 200, slug 160, isi 100.000 karakter.
 
 ## Struktur routing
