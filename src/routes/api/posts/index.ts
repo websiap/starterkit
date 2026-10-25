@@ -1,10 +1,10 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { parsePost } from '@/features/posts/contract'
-import { listPosts, savePost } from '@/features/posts/server'
+import { database } from '@/server/db'
 
 export const GET: Handler<Env> = async (c) => {
-  return c.json(await listPosts(c.env.DB))
+  return c.json(await database(c.env).listPosts())
 }
 
 export const POST: Handler<Env> = async (c) => {
@@ -13,7 +13,7 @@ export const POST: Handler<Env> = async (c) => {
   if (id && (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) return c.json({ error: 'ID tidak valid.' }, 400)
   const post = parsePost(await c.req.json().catch(() => null))
   if (!post) return c.json({ error: 'Isi judul (maks. 200), slug (a-z, 0-9, tanda -; maks. 160), konten (maks. 100.000), dan status yang valid.' }, 400)
-  const result = await savePost(c.env.DB, post, id ? Number(id) : undefined)
+  const result = await database(c.env).savePost(post, id ? Number(id) : undefined)
   if ('error' in result) {
     if (result.error === 'not_found') return c.json({ error: 'Artikel tidak ditemukan.' }, 404)
     if (result.error === 'slug_conflict') return c.json({ error: 'Slug sudah digunakan. Pilih alamat lain.' }, 409)

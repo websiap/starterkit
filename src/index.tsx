@@ -4,6 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
 import { GET as publicNotFound } from '@/routes/public/[...all]'
 import type { Env, ServerRoute } from '@/server/types'
+export { Db } from '@/server/db'
 
 const app = new Hono<Env>()
 

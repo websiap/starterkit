@@ -1,7 +1,0 @@
-CREATE TABLE categories (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 80),
-  slug TEXT NOT NULL UNIQUE CHECK(length(slug) BETWEEN 1 AND 160)
-);
-ALTER TABLE posts ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
-CREATE INDEX posts_category ON posts(category_id);

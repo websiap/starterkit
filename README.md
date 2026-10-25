@@ -1,6 +1,6 @@
 # Ruang — simple CMS
 
-Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Artikel disimpan di Cloudflare D1 (SQLite); saat lokal database berupa file persisten di `.wrangler/state/v3/d1/`.
+Hono SSR untuk situs publik, React SPA di `/admin`, tanpa akun/login. Artikel dan kategori disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`, mengikuti pola `satpam-report`. State lokal persisten berada di `.wrangler/state/v3/do/cobahono-Db/`.
 
 ## Jalankan lokal
 
@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` otomatis menerapkan migrasi SQLite lokal sebelum menjalankan Vite. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
+`pnpm dev` menjalankan Vite. Schema SQLite dibuat/dimigrasi otomatis saat Durable Object pertama kali dipakai; tidak perlu perintah D1. Buka `/` untuk situs publik dan `/admin` untuk mengelola artikel. Buat judul, slug unik, isi teks biasa, lalu pilih Draf atau Terbit dan simpan. Draf tidak muncul di halaman publik; API admin tetap dapat membacanya karena tidak ada autentikasi.
 
 Fitur: dashboard, CRUD artikel/kategori, satu kategori opsional per artikel, slug otomatis yang dapat disunting, pencarian/filter status dan kategori, konfirmasi hapus, serta peringatan perubahan belum tersimpan. Menghapus kategori tidak menghapus artikel; relasinya menjadi tanpa kategori. Nama kategori (maks. 80) dan slug kategori harus unik. Konten artikel berupa teks biasa yang di-escape (bukan HTML/Markdown); paragraf dan baris baru dipertahankan. Batas artikel: judul 200, slug 160, isi 100.000 karakter.
 
@@ -64,7 +64,10 @@ src/
   public/
     layout.tsx                   # header/footer publik bersama
     NotFound.tsx                 # tampilan 404 SSR bersama
-  server/types.ts                # binding Cloudflare dan kontrak route server
+  server/
+    types.ts                     # binding Cloudflare dan kontrak route server
+    db.ts                        # Durable Object, migrasi otomatis, RPC lintas fitur
+    migrations.ts                # daftar migrasi SQL berurutan
   admin.tsx                      # shell dan router React
   index.tsx                      # middleware, shell admin, registrasi server routes
 ```
@@ -79,15 +82,15 @@ Import internal memakai alias `@/` → `src/`, misalnya `import { PublicLayout }
 
 ### Batas tanggung jawab
 
-- `routes/api/*` hanya membaca/validasi request dan parameter, memanggil operasi fitur, serta memetakan hasil ke JSON/status HTTP. Tidak ada SQL di route. Handler simpan POST/PUT dibagi melalui export antarfile route agar aturan HTTP tidak diduplikasi.
+- `routes/api/*` hanya membaca/validasi request dan parameter, memanggil operasi melalui `database(c.env)` (RPC Durable Object), serta memetakan hasil ke JSON/status HTTP. Tidak ada SQL di route. Handler simpan POST/PUT dibagi melalui export antarfile route agar aturan HTTP tidak diduplikasi.
 - `routes/admin/*` meneruskan halaman fitur melalui default export; dashboard lintas fitur berada di `admin/Dashboard.tsx`.
-- `routes/public/*` mengambil parameter, memanggil query fitur, lalu `c.render` tampilan SSR. Markup halaman artikel berada di `features/posts/public`.
+- `routes/public/*` mengambil parameter, memanggil query melalui RPC Durable Object, lalu `c.render` tampilan SSR. Markup halaman artikel berada di `features/posts/public`.
 - `features/*/contract.ts` bebas React, Hono, dan database. Boleh diimpor client/server; tidak ada barrel gabungan dengan kode server.
-- `features/*/server.ts` menerima `D1Database` dan input biasa. Mengurus SQL, konflik unik, relasi kategori, serta hasil domain (`not_found`, `slug_conflict`, `category_missing`, `conflict`); tidak menerima `Context` atau mengembalikan `Response`. Error tak terduga diteruskan ke global error handler, bukan dijadikan 400.
+- `features/*/server.ts` menerima `SqlStorage` dan input biasa; hanya dijalankan di dalam Durable Object. Mengurus SQL native sinkron, konflik unik, relasi kategori, serta hasil domain (`not_found`, `slug_conflict`, `category_missing`, `conflict`); tidak menerima `Context` atau mengembalikan `Response`. Operasi sinkron tidak menyisipkan `await` antara pemeriksaan relasi dan write. Error tak terduga diteruskan ke global error handler, bukan dijadikan 400.
 - Komponen fitur memakai UI/layout bersama, bukan detail internal UI fitur lain. Admin tidak boleh mengimpor `features/*/server.ts` atau tampilan Hono JSX publik. Dashboard/context admin boleh menggabungkan kontrak artikel dan kategori.
-- Migrasi tetap global di `migrations/`, smoke check lintas fitur tetap di `tests/smoke.mjs`. Refactor tidak mengubah schema, URL, status/error API, atau data SQLite.
+- `server/db.ts` memiliki SQLite dan mengekspos operasi fitur melalui RPC bertipe; `database(env)` selalu memilih objek `main`. `server/migrations.ts` adalah sumber schema tunggal: tambahkan migrasi di akhir, jangan ubah entri yang sudah digunakan. Constructor menjalankan migrasi tertunda dan pembaruan `_meta.schema_version` dalam `transactionSync`; kegagalan membatalkan seluruh batch. Smoke check lintas fitur tetap di `tests/smoke.mjs`. URL dan kontrak HTTP tetap sama; binding D1 dan perintah migrasi D1 sudah dihapus.
 
-Saat menambah fitur: buat kontrak dan operasi yang diperlukan di `features/<nama>`, UI sesuai runtime, lalu entry tipis di `routes`. Tambahkan path `@source` untuk direktori UI admin fitur baru di `src/admin/style.css`. Jangan membuat lapisan controller/service/repository, interface satu implementasi, atau barrel export sebelum ada kebutuhan nyata.
+Saat menambah fitur: buat kontrak dan operasi yang diperlukan di `features/<nama>`, ekspos operasi melalui RPC di `server/db.ts`, UI sesuai runtime, lalu entry tipis di `routes`. Tambahkan path `@source` untuk direktori UI admin fitur baru di `src/admin/style.css`. Jangan membuat lapisan controller/service/repository, interface satu implementasi, atau barrel export sebelum ada kebutuhan nyata.
 
 ## UI admin: shadcn + Tailwind
 
@@ -113,21 +116,29 @@ pnpm build
 pnpm preview
 ```
 
-Preview menjalankan hasil build produksi; gunakan database lokal yang sudah dimigrasi (`pnpm db:migrate` bila belum menjalankan dev). Jangan hapus `.wrangler/state` jika data lokal masih diperlukan; folder ini tidak masuk Git. Database lokal dan remote terpisah.
+Preview menjalankan hasil build produksi dengan migrasi schema otomatis yang sama. Dev dan preview memakai state lokal yang sama; jalankan bergantian, bukan bersamaan. Jangan hapus `.wrangler/state` jika data lokal masih diperlukan; folder ini tidak masuk Git. Database lokal dan remote terpisah.
 
 ## Deploy Cloudflare
 
-Binding `DB` sudah disiapkan di `wrangler.jsonc`. ID nol adalah placeholder **khusus lokal**, bukan database remote. Buat database sendiri:
+Binding `DB` bertipe Durable Object dan migrasi `v1` dengan `new_sqlite_classes: ["Db"]` sudah disiapkan di `wrangler.jsonc`. Worker mengekspor class `Db`; tidak perlu membuat database D1 atau mengisi database ID.
 
 ```sh
-pnpm exec wrangler d1 create cobahono
-```
-
-Ganti `database_id` pada `wrangler.jsonc` dengan ID hasil perintah tersebut, lalu:
-
-```sh
-pnpm exec wrangler d1 migrations apply cobahono --remote
 pnpm deploy
 ```
+
+Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipakai. Pertahankan nama class `Db` dan ID objek `main` agar tidak beralih ke database kosong. Tag migrasi Wrangler mengelola lifecycle class, bukan versi tabel. **ponytail:** satu CMS memakai satu objek; pisahkan per situs bila kelak mendukung banyak situs. Tidak ada deploy remote yang dijalankan otomatis.
+
+### Data D1 lama (lokal)
+
+Pergantian binding tidak menyalin data D1. Sebelum memakai CMS baru untuk menulis konten, hentikan dev/preview lalu jalankan dengan Node.js 24:
+
+```sh
+pnpm db:import-d1
+# Bila ada beberapa database D1 lokal, tentukan file sumber:
+pnpm db:import-d1 /path/ke/database-d1.sqlite
+pnpm dev
+```
+
+Importer hanya lokal: sumber dibuka read-only, target adalah objek `main` di `.wrangler/state`, bukan Cloudflare remote. Target harus belum berisi konten atau riwayat autoincrement. Data disalin dalam transaksi, mempertahankan ID, timestamp, relasi kategori, dan urutan autoincrement; kegagalan tidak menimpa konten target. File D1 lama tidak dihapus. Bridge import sementara hanya berjalan di loopback dan dibersihkan setelah selesai; tidak ada endpoint import pada aplikasi produksi. Seluruh payload ditampung di memori, sesuai CMS kecil ini. Jika proses terputus, periksa target sebelum mengulang. Ini bukan migrator D1 remote; database remote yang sudah berisi data memerlukan ekspor dan cutover tersendiri sebelum deploy.
 
 **Keamanan:** `/admin/*` dan seluruh `/api/*` tidak memakai login sesuai desain. Siapa pun yang dapat mengaksesnya dapat membaca draf dan mengubah/menghapus konten. Pemeriksaan Origin mencegah write lintas situs dari browser, bukan autentikasi. Gunakan lokal/jaringan tepercaya; sebelum publikasi internet, batasi `/admin` beserta turunannya dan `/api/*` di reverse proxy atau Cloudflare Access. Jangan hanya melindungi halaman admin. Tidak ada deploy remote yang dilakukan otomatis.

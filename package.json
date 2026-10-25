@@ -2,8 +2,8 @@
   "name": "cobahono",
   "type": "module",
   "scripts": {
-    "dev": "wrangler d1 migrations apply cobahono --local && vite",
-    "db:migrate": "wrangler d1 migrations apply cobahono --local",
+    "dev": "vite",
+    "db:import-d1": "node scripts/migrate-d1.mjs",
     "check": "tsc --noEmit",
     "test": "node tests/smoke.mjs",
     "build": "vite build",
