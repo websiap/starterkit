@@ -39,4 +39,17 @@ export const migrations = [
     reset_at INTEGER NOT NULL
   );
   CREATE INDEX auth_attempts_expiry ON auth_attempts(reset_at);`,
+  `CREATE TABLE pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    slug TEXT NOT NULL CHECK(length(slug) BETWEEN 1 AND 160),
+    content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 100000),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','published')),
+    parent_id INTEGER REFERENCES pages(id) ON DELETE RESTRICT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    CHECK(parent_id IS NULL OR parent_id <> id)
+  );
+  CREATE UNIQUE INDEX pages_root_slug ON pages(slug) WHERE parent_id IS NULL;
+  CREATE UNIQUE INDEX pages_child_slug ON pages(parent_id,slug) WHERE parent_id IS NOT NULL;`, 
 ]

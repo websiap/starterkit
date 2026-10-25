@@ -152,3 +152,16 @@ CMS_USERNAME=admin CMS_PASSWORD='password-sementara-baru' bun run auth:recover -
 Perintah memakai bridge sementara di loopback; aplikasi produksi tidak memiliki endpoint reset publik. Jangan menyimpan password di Git atau membagikan environment/shell history. Tidak ada deploy/pemulihan remote yang dijalankan otomatis.
 
 `bun run test:auth` membutuhkan database lokal **kosong dan terisolasi**, membuat akun pengujian permanen, serta menguji bootstrap bersamaan, izin, pencabutan sesi, dan pembatasan login. Jangan jalankan terhadap data pengguna sebenarnya. Smoke konten biasa menggunakan kredensial akun aktif dengan password permanen melalui `CMS_USERNAME` dan `CMS_PASSWORD`.
+
+## Page hierarkis
+
+Menu **Page** tersedia untuk admin dan editor. Isi berupa judul dan teks biasa; pilih induk opsional untuk menghasilkan URL seperti `/about/history`. Daftar admin menampilkan hierarki, form menampilkan pratinjau URL dan mengecualikan diri sendiri/turunan dari pilihan induk.
+
+- Slug unik di bawah induk yang sama, termasuk akar. Siklus dan induk yang tidak ada ditolak di backend. Akar `admin`, `api`, `posts`, `assets`, dan `src` dicadangkan; format slug menolak titik, slash, dan karakter jalur aset internal.
+- Page hanya dapat dibaca publik jika dirinya dan seluruh induknya terbit. Menjadikan induk draf tidak mengubah status anak; anak kembali tampil ketika rantai induknya terbit.
+- Mengganti slug atau induk mengubah URL seluruh turunannya. Form meminta konfirmasi; URL lama menjadi 404, tanpa redirect. Induk yang masih punya anak tidak dapat dihapus.
+- Halaman publik dirender SSR, teks di-escape, dan tidak otomatis masuk navigasi publik. `/` tetap beranda artikel; `/posts/:slug` tetap untuk artikel.
+- Breadcrumb SSR memakai judul asli: Beranda → leluhur → halaman saat ini. Leluhur ditautkan ke URL terkini, halaman saat ini ditandai `aria-current="page"`; perubahan hierarki otomatis tercermin pada breadcrumb.
+- Implementasi berada di `features/pages` dengan route tipis, RPC `Db`, dan migrasi SQLite tambahan. API `/api/pages` serta `/api/pages/:id` mengikuti perlindungan sesi konten yang sama.
+
+Jalankan `CMS_USERNAME=admin CMS_PASSWORD='password-anda' bun run test:pages` terhadap server lokal (`CMS_URL` opsional). Check ini membuat data unik dan membersihkannya, mencakup hierarki, konflik slug, siklus, larangan hapus induk, publikasi diwariskan, perpindahan URL, dan escaping SSR.

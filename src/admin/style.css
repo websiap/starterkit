@@ -6,6 +6,7 @@
 @source "../features/posts/admin";
 @source "../features/categories/admin";
 @source "../features/auth";
+@source "../features/pages/admin";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;

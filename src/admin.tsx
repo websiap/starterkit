@@ -5,6 +5,7 @@ import routes from '~react-pages'
 import { request, type Data, type Workspace } from '@/admin/shared'
 import type { Post } from '@/features/posts/contract'
 import type { Category } from '@/features/categories/contract'
+import type { Page } from '@/features/pages/contract'
 import { Button } from '@/admin/components/ui/button'
 import { Badge } from '@/admin/components/ui/badge'
 import { Card, CardContent } from '@/admin/components/ui/card'
@@ -38,6 +39,7 @@ function Layout() {
         {[
           { path: '/admin', label: 'Dashboard', icon: '◫', count: undefined },
           { path: '/admin/posts', label: 'Artikel', icon: '▤', count: data.posts.length },
+          { path: '/admin/pages', label: 'Page', icon: '▧', count: data.pages.length },
           { path: '/admin/categories', label: 'Kategori', icon: '▦', count: data.categories.length },
           ...(data.user.role === 'admin' ? [{ path: '/admin/users', label: 'Pengguna', icon: '○', count: undefined }] : []),
         ].map((item) => <Button key={item.path} asChild variant="ghost" className="h-auto flex-1 justify-start px-3 py-3 text-xs aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground md:flex-none"><NavLink to={item.path} end={item.path === '/admin'}><span className="text-base" aria-hidden="true">{item.icon}</span>{item.label}{item.count !== undefined && <Badge variant="secondary" className="ml-auto px-1.5 text-[10px]">{item.count}</Badge>}</NavLink></Button>)}
@@ -67,10 +69,10 @@ const router = createBrowserRouter([{
     if (me.setup || !me.user) { window.location.assign(me.setup ? '/admin/register' : '/admin/login'); return null }
     if (me.user.must_change_password) {
       if (window.location.pathname !== '/admin/password') { window.location.assign('/admin/password'); return null }
-      return { user: me.user, posts: [], categories: [] }
+      return { user: me.user, posts: [], categories: [], pages: [] }
     }
-    const [posts, categories] = await Promise.all([request<Post[]>('/api/posts'), request<Category[]>('/api/categories')])
-    return { user: me.user, posts, categories }
+    const [posts, categories, pages] = await Promise.all([request<Post[]>('/api/posts'), request<Category[]>('/api/categories'), request<Page[]>('/api/pages')])
+    return { user: me.user, posts, categories, pages }
   },
   children: routes,
 }])
