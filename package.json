@@ -3,7 +3,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "db:import-d1": "node scripts/migrate-d1.mjs",
     "check": "tsc --noEmit",
     "test": "node tests/smoke.mjs",
     "build": "vite build",

@@ -128,17 +128,4 @@ pnpm deploy
 
 Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipakai. Pertahankan nama class `Db` dan ID objek `main` agar tidak beralih ke database kosong. Tag migrasi Wrangler mengelola lifecycle class, bukan versi tabel. **ponytail:** satu CMS memakai satu objek; pisahkan per situs bila kelak mendukung banyak situs. Tidak ada deploy remote yang dijalankan otomatis.
 
-### Data D1 lama (lokal)
-
-Pergantian binding tidak menyalin data D1. Sebelum memakai CMS baru untuk menulis konten, hentikan dev/preview lalu jalankan dengan Node.js 24:
-
-```sh
-pnpm db:import-d1
-# Bila ada beberapa database D1 lokal, tentukan file sumber:
-pnpm db:import-d1 /path/ke/database-d1.sqlite
-pnpm dev
-```
-
-Importer hanya lokal: sumber dibuka read-only, target adalah objek `main` di `.wrangler/state`, bukan Cloudflare remote. Target harus belum berisi konten atau riwayat autoincrement. Data disalin dalam transaksi, mempertahankan ID, timestamp, relasi kategori, dan urutan autoincrement; kegagalan tidak menimpa konten target. File D1 lama tidak dihapus. Bridge import sementara hanya berjalan di loopback dan dibersihkan setelah selesai; tidak ada endpoint import pada aplikasi produksi. Seluruh payload ditampung di memori, sesuai CMS kecil ini. Jika proses terputus, periksa target sebelum mengulang. Ini bukan migrator D1 remote; database remote yang sudah berisi data memerlukan ekspor dan cutover tersendiri sebelum deploy.
-
 **Keamanan:** `/admin/*` dan seluruh `/api/*` tidak memakai login sesuai desain. Siapa pun yang dapat mengaksesnya dapat membaca draf dan mengubah/menghapus konten. Pemeriksaan Origin mencegah write lintas situs dari browser, bukan autentikasi. Gunakan lokal/jaringan tepercaya; sebelum publikasi internet, batasi `/admin` beserta turunannya dan `/api/*` di reverse proxy atau Cloudflare Access. Jangan hanya melindungi halaman admin. Tidak ada deploy remote yang dilakukan otomatis.
