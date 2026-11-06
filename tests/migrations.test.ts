@@ -13,6 +13,20 @@ const recorded = (storage: DurableObjectStorage) =>
 const hasTable = (storage: DurableObjectStorage, name: string) =>
   storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name).toArray().length === 1
 
+describe('0003_users_created_at', () => {
+  it('backfills accounts created before the column existed', async () => {
+    const created = await inFreshDb(storage => {
+      // Rewind to the state of a database that has applied only 0001 and 0002.
+      storage.sql.exec('ALTER TABLE users DROP COLUMN created_at')
+      storage.sql.exec("DELETE FROM _migrations WHERE name = '0003_users_created_at'")
+      storage.sql.exec("INSERT INTO users (username, password_hash, role) VALUES ('old', 'x', 'member')")
+      applyMigrations(storage)
+      return storage.sql.exec<{ created_at: string }>("SELECT created_at FROM users WHERE username = 'old'").one().created_at
+    })
+    expect(created).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/)
+  })
+})
+
 describe('named migrations', () => {
   it('uses unique names', () => {
     expect(new Set(migrations.map(m => m.name)).size).toBe(migrations.length)

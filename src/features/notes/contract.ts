@@ -11,6 +11,9 @@ export type Note = {
   updated_at: string
 }
 
+/** What the list shows; the (large) content is fetched with the single note. */
+export type NoteSummary = Omit<Note, 'content'>
+
 export type NoteInput = Pick<Note, 'title' | 'content' | 'status'>
 
 export const NOTE_LIMITS = { title: 200, content: 100_000 } as const

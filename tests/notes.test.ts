@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Note } from '@/features/notes/contract'
+import type { ListPage } from '@/features/list/contract'
+import type { Note, NoteSummary } from '@/features/notes/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 /** Admin creates a member who has already replaced the temporary password. */
@@ -16,14 +17,35 @@ async function create(cookie: string, body: Record<string, unknown>) {
   return response.json<Note>()
 }
 
+const list = async (cookie: string, query = '') => (await call(`/api/notes${query}`, { cookie })).json<ListPage<NoteSummary>>()
+
 const draft = { title: 'Rencana', content: 'Baris satu\nBaris dua', status: 'draft' }
+
+describe('notes list', () => {
+  it('pages, sorts, searches, and filters only the caller’s notes, without content', async () => {
+    const { cookie: admin } = await bootstrapAdmin()
+    const alice = await member(admin, 'alice')
+    for (const [title, status] of [['Rencana rilis', 'published'], ['Rapat mingguan', 'draft'], ['Anggaran', 'draft']] as const) await create(alice, { ...draft, title, status })
+    await create(admin, { ...draft, title: 'Rahasia admin' })
+    const titles = (page: ListPage<NoteSummary>) => page.items.map(n => n.title)
+
+    const all = await list(alice)
+    expect(all.total).toBe(3)
+    expect(titles(all)).toEqual(['Anggaran', 'Rapat mingguan', 'Rencana rilis'])
+    expect(all.items[0]).not.toHaveProperty('content')
+    expect(titles(await list(alice, '?sort=title&size=2&page=2'))).toEqual(['Rencana rilis'])
+    expect(titles(await list(alice, '?q=RA&sort=title'))).toEqual(['Anggaran', 'Rapat mingguan'])
+    expect(titles(await list(alice, '?status=published'))).toEqual(['Rencana rilis'])
+    expect((await list(alice, '?q=rahasia')).total).toBe(0)
+  })
+})
 
 describe('notes API', () => {
   it('creates, lists, updates, and deletes own notes', async () => {
     const { cookie } = await bootstrapAdmin()
     const note = await create(cookie, { ...draft, title: '  Rencana  ' })
     expect(note).toMatchObject({ title: 'Rencana', status: 'draft' })
-    expect((await (await call('/api/notes', { cookie })).json<Note[]>()).map(n => n.id)).toEqual([note.id])
+    expect((await list(cookie)).items.map(n => n.id)).toEqual([note.id])
     const updated = await call(`/api/notes/${note.id}`, { method: 'PUT', cookie, body: { ...draft, title: 'Baru' } })
     expect(updated.status).toBe(200)
     expect((await updated.json<Note>()).title).toBe('Baru')
@@ -36,7 +58,7 @@ describe('notes API', () => {
     const alice = await member(admin, 'alice')
     const bob = await member(admin, 'bob')
     const note = await create(alice, draft)
-    expect(await (await call('/api/notes', { cookie: bob })).json()).toEqual([])
+    expect(await list(bob)).toEqual({ items: [], total: 0 })
     expect((await call(`/api/notes/${note.id}`, { cookie: bob })).status).toBe(404)
     expect((await call(`/api/notes/${note.id}`, { method: 'PUT', cookie: bob, body: draft })).status).toBe(404)
     expect((await call(`/api/notes/${note.id}`, { method: 'DELETE', cookie: bob })).status).toBe(404)
@@ -86,7 +108,7 @@ describe('public note page', () => {
     const alice = await member(admin, 'alice')
     const note = await create(alice, { ...draft, status: 'published' })
     expect((await call(`/notes/${note.id}`)).status).toBe(200)
-    const users = (await (await call('/api/admin/users', { cookie: admin })).json<{ users: { id: number; username: string }[] }>()).users
+    const users = (await (await call('/api/admin/users', { cookie: admin })).json<{ items: { id: number; username: string }[] }>()).items
     const aliceId = users.find(u => u.username === 'alice')!.id
     await call(`/api/admin/users/${aliceId}`, { method: 'PUT', cookie: admin, body: { active: false } })
     expect((await call(`/notes/${note.id}`)).status).toBe(404)

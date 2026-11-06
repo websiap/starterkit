@@ -29,12 +29,14 @@ export class Db extends DurableObject<Cloudflare.Env> {
   login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
-  listUsers(token: string | null) { return auth.listUsers(this.ctx.storage, token) }
+  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
+  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
   createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
+  deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
 
-  listNotes(userId: number) { return notes.listNotes(this.sql, userId) }
+  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
   saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
   deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }

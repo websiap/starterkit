@@ -1,12 +1,22 @@
-import type { Note, NoteInput } from './contract'
+import type { ListPage } from '@/features/list/contract'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { Note, NoteInput, NoteSummary } from './contract'
 
 // Runs inside the Db Durable Object. Every query for a user's notes filters by owner, so a note
 // that belongs to someone else behaves exactly like a missing one (no existence leak).
 
 export type PublishedNote = Note & { author: string }
 
-export function listNotes(sql: SqlStorage, userId: number): Note[] {
-  return sql.exec<Note>('SELECT id, title, content, status, created_at, updated_at FROM notes WHERE user_id = ? ORDER BY updated_at DESC, id DESC', userId).toArray()
+const NOTE_LIST: ListSpec = {
+  search: 'title',
+  sort: { title: 'title COLLATE NOCASE', status: 'status', updated_at: 'updated_at' },
+  defaultSort: '-updated_at',
+  facets: { status: { column: 'status', values: { draft: 'draft', published: 'published' } } },
+}
+
+/** `search` is the raw query string of the request (q, sort, page, size, status). */
+export function listNotes(sql: SqlStorage, userId: number, search: string): ListPage<NoteSummary> {
+  return listPage<NoteSummary>(sql, 'notes', 'id, title, status, created_at, updated_at', NOTE_LIST, parseListQuery(new URLSearchParams(search), NOTE_LIST), { where: 'user_id = ?', params: [userId] })
 }
 
 export function getNote(sql: SqlStorage, userId: number, id: number): Note | null {
