@@ -12,7 +12,7 @@ import type { PageInput } from '../features/pages/contract'
 export class Db extends DurableObject {
   protected sql: SqlStorage
 
-  constructor(ctx: DurableObjectState, env: {}) {
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
     this.sql = ctx.storage.sql
     this.sql.exec('CREATE TABLE IF NOT EXISTS _meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)')

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+
+const login = (username: string, password: string, ip?: string) =>
+  call('/api/auth/login', { method: 'POST', body: { username, password }, ip })
+
+/** Creates a second account as admin and returns its id. */
+async function createUser(admin: string, username: string, role = 'editor') {
+  const response = await call('/api/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role } })
+  expect(response.status).toBe(201)
+  return (await response.json<{ user: { id: number } }>()).user.id
+}
+
+/** Logs in a freshly created account and finishes the forced password change. */
+async function activate(username: string, permanent: string) {
+  const first = cookieOf(await login(username, PASSWORD))
+  expect((await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: permanent } })).status).toBe(200)
+  return cookieOf(await login(username, permanent))
+}
+
+describe('bootstrap', () => {
+  it('starts in setup mode and redirects admin to registration', async () => {
+    expect((await (await call('/api/auth/me')).json<{ setup: boolean }>()).setup).toBe(true)
+    expect((await call('/admin')).headers.get('location')).toBe('/admin/register')
+  })
+
+  it('lets exactly one concurrent registration win and then closes registration', async () => {
+    const attempts = await Promise.all(['owner', 'otherowner'].map(username =>
+      call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })))
+    expect(attempts.map((r: Response) => r.status).sort()).toEqual([200, 409])
+    const winner = attempts.find((r: Response) => r.status === 200)!
+    expect((await winner.json<{ user: { role: string } }>()).user.role).toBe('admin')
+    expect((await call('/api/auth/register', { method: 'POST', body: { username: 'intruder', password: PASSWORD } })).status).toBe(409)
+    expect((await call('/admin/register')).headers.get('location')).toBe('/admin/login')
+  })
+})
+
+describe('accounts and sessions', () => {
+  it('protects the last active admin', async () => {
+    const { cookie, user } = await bootstrapAdmin()
+    expect((await call(`/api/users/${user.id}`, { method: 'PUT', cookie, body: { active: false } })).status).toBe(409)
+    expect((await call(`/api/users/${user.id}`, { method: 'PUT', cookie, body: { role: 'editor' } })).status).toBe(409)
+  })
+
+  it('forces a password change before access and revokes sessions after it', async () => {
+    const { cookie: admin } = await bootstrapAdmin()
+    await createUser(admin, 'editor')
+    const initial = cookieOf(await login('editor', PASSWORD))
+    expect((await call('/api/users', { cookie: initial })).status).toBe(403)
+    expect((await call('/admin', { cookie: initial })).headers.get('location')).toBe('/admin/password')
+    expect((await call('/api/auth/password', { method: 'POST', cookie: initial, body: { currentPassword: PASSWORD, newPassword: 'Permanent-editor-123!' } })).status).toBe(200)
+    expect((await call('/api/auth/me', { cookie: initial })).status).toBe(200)
+    expect((await (await call('/api/auth/me', { cookie: initial })).json<{ user: unknown }>()).user).toBeNull()
+  })
+
+  it('keeps user management admin-only', async () => {
+    const { cookie: admin } = await bootstrapAdmin()
+    await createUser(admin, 'editor')
+    const editor = await activate('editor', 'Permanent-editor-123!')
+    expect((await call('/api/users', { cookie: editor })).status).toBe(403)
+    expect((await call('/api/users', { cookie: admin })).status).toBe(200)
+  })
+
+  it('revokes sessions on disable and allows reset with a temporary password', async () => {
+    const { cookie: admin } = await bootstrapAdmin()
+    const id = await createUser(admin, 'editor')
+    const editor = await activate('editor', 'Permanent-editor-123!')
+    expect((await call(`/api/users/${id}`, { method: 'PUT', cookie: admin, body: { active: false } })).status).toBe(200)
+    expect((await (await call('/api/auth/me', { cookie: editor })).json<{ user: unknown }>()).user).toBeNull()
+    expect((await login('editor', 'Permanent-editor-123!')).status).toBe(401)
+    expect((await call(`/api/users/${id}`, { method: 'PUT', cookie: admin, body: { active: true, password: 'Reset-editor-123!' } })).status).toBe(200)
+    expect((await login('editor', 'Reset-editor-123!')).status).toBe(200)
+  })
+
+  it('logout revokes the current session', async () => {
+    const { cookie } = await bootstrapAdmin()
+    expect((await call('/api/auth/logout', { method: 'POST', cookie })).status).toBe(200)
+    expect((await call('/api/users', { cookie })).status).toBe(401)
+  })
+})
+
+describe('throttling', () => {
+  it('limits failed logins per client and username', async () => {
+    await bootstrapAdmin()
+    const statuses: number[] = []
+    for (let i = 0; i < 6; i++) statuses.push((await login('missing-account', 'Wrong-password-123!', '192.0.2.10')).status)
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429])
+  })
+})

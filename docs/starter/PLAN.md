@@ -21,11 +21,11 @@ Rules for every step:
 - [x] Write SPEC.md and PLAN.md.
 
 ### 1. Test infrastructure and CI
-- [ ] Add `vitest` + `@cloudflare/vitest-pool-workers`; config reads `wrangler.jsonc` and sets test bindings (incl. `AUTH_PEPPER`).
-- [ ] Confirm the pool works with Vite 8 / the current Cloudflare plugin. If not, record the blocker in Log and choose the fallback with the user.
-- [ ] Port the existing auth checks (`tests/auth.mjs`, `tests/session.mjs`) to Vitest. Port content checks only where they test core behavior (origin check, body limit, 404).
-- [ ] `bun run test` runs Vitest. Remove the old `.mjs` smoke scripts once their coverage exists in Vitest.
-- [ ] Add `.github/workflows/ci.yml`: frozen install, check, test, build.
+- [x] Add `vitest` 5 + `@cloudflare/vitest-plugin` (successor of the deprecated `@cloudflare/vitest-pool-workers`); `vitest.config.ts` reads `wrangler.jsonc` and sets `AUTH_PEPPER`.
+- [x] Confirm it works with Vite 8 (it does).
+- [x] Port auth checks to `tests/auth.test.ts`; core HTTP rules (origin, JSON, body limit, 401, 404) in `tests/core.test.ts`.
+- [x] `bun run test` runs Vitest; old `.mjs` smoke scripts removed.
+- [x] Add `.github/workflows/ci.yml`: frozen install, check, test, build.
 
 ### 2. Named migrations
 - [ ] Change `server/migrations.ts` to `{ name, sql }[]` and restart history at `0001_*` (baseline reset, see SPEC).
@@ -73,3 +73,6 @@ Rules for every step:
 
 - 2026-11-06: Deployed probe confirmed Workers production rejects PBKDF2 > 100,000 iterations (Worker and DO, Free plan); 100k succeeded 10/10. Old code used 600k, so production login was broken.
 - 2026-11-06: Order changed from the chat summary: test infrastructure first (step 1) so later steps have a safety net.
+- 2026-11-06 (step 1): `reset()` from `cloudflare:test` does not clear Durable Object SQLite. `tests/setup.ts` calls `storage.deleteAll()` on object `main` and `abortAllDurableObjects()` after each test.
+- 2026-11-06 (step 1): Binding types moved to `src/cloudflare-env.d.ts` (`Cloudflare.Env`). The `cf-typegen` script still targets `CloudflareBindings`; revisit in step 7.
+- 2026-11-06 (step 1): Removed `tests/smoke.mjs` and `tests/pages.mjs` (posts/categories/pages coverage) without porting, because those features leave `main` in step 4. Their tests stay on branch `cms` and must be ported in step 8.
