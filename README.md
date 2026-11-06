@@ -51,7 +51,9 @@ src/
   server/
     db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
     migrations.ts            Named migrations + runner
+    list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
+  features/list/contract.ts  ListPage type and the URL parameters shared by every list (q, sort, page, size, facets)
   features/<name>/
     contract.ts              Types and input validation. Safe on client and server.
     server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
@@ -63,6 +65,8 @@ src/
     Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
     auth.tsx                 /login, /setup, /signup, /password
     components/              shadcn/ui components
+    data-table/              DataTable + useDataTable(): list UI driven by the page URL
+    theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
     shared.ts                request(), useRequest(), useUnsaved(), Workspace type
     style.css                Tailwind theme for SPAs and account screens
   app.tsx  app/              /app entry and app-level pages
@@ -113,7 +117,7 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 Use `notes` as the template:
 
-1. **Migration**: append `{ name: '0003_<feature>', sql }` to `src/server/migrations.ts`.
+1. **Migration**: append `{ name: '0004_<feature>', sql }` to `src/server/migrations.ts`.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
 4. **RPC**: one method per operation on `Db` in `src/server/db.ts`.
@@ -121,6 +125,11 @@ Use `notes` as the template:
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
 8. **Tests**: `tests/<name>.test.ts`.
+
+**Lists.** For a table with many rows, describe it once on the server and once in the page:
+
+- Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`.
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
 
@@ -140,7 +149,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With `PUBLIC_SIGNUP = true` in `src/app.config.ts`, anyone can also register as `member` at `/signup`.
-- **Accounts are deactivated, not deleted.** The last active admin cannot be deactivated or demoted.
+- **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
 
