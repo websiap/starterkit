@@ -23,7 +23,7 @@ This repository becomes a reusable starter for Cloudflare Workers apps. `main` h
 | `main` | Starter: core + `notes` example |
 | `cms` | `main` + posts, categories, hierarchical pages (Ruang CMS). Regularly merge `main` into `cms`. Merge conflicts in core files mean core is leaking feature code. |
 
-The branch `cms` was created at commit `8d42059` (state before the starter work). It is rebuilt on top of the new `main` in the last plan step.
+The branch `cms` was created at commit `8d42059` (state before the starter work). It is rebuilt on top of the new `main` in the last plan step. On `cms`, only admins manage content (posts, categories, pages) in `/admin`; their APIs live under `routes/api/admin/`. There is no `editor` role.
 
 ## Language
 

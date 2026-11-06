@@ -67,7 +67,7 @@ Rules for every step:
 - [x] Remove CMS-specific text.
 
 ### 8. Rebuild branch `cms` on the new starter
-- [ ] Merge `main` into `cms` and resolve by porting posts/categories/pages onto the new structure (`/admin` screens, `cms_0001_*` migrations, role `member` replaces `editor` or `cms` adds `editor`, decide then).
+- [ ] Merge `main` into `cms` (fast-forward: `cms` had no commits after `8d42059`) and port posts/categories/pages from `8d42059` onto the new structure: admin-only content management (decided 2026-11-06: no `editor` role; screens in `/admin`, APIs under `routes/api/admin/`), migrations `cms_0001_*`, `APP_NAME = 'Ruang'`.
 - [ ] `cms` tests pass; list in Log every core change the port needed (each one is a core leak to fix on `main`).
 
 ## Log
