@@ -5,7 +5,7 @@ import { database } from '@/server/db'
 import { jsonInput, sessionToken } from '@/features/auth/http'
 
 export const GET: Handler<Env> = async c => {
-  const result = await database(c.env).listUsers(sessionToken(c))
+  const result = await database(c.env).listUsers(sessionToken(c), new URL(c.req.url).search)
   return 'error' in result ? c.json({ error: result.error }, result.status as ContentfulStatusCode) : c.json(result)
 }
 export const POST: Handler<Env> = async c => {

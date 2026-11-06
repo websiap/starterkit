@@ -4,11 +4,20 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { jsonInput, sessionToken } from '@/features/auth/http'
 
+const userId = (id: string) => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null
+
 export const PUT: Handler<Env> = async c => {
   const id = c.req.param('id')!
-  if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return c.json({ error: 'ID tidak valid.' }, 400)
+  if (userId(id) === null) return c.json({ error: 'ID tidak valid.' }, 400)
   const input = await jsonInput(c)
   if (!input) return c.json({ error: 'Input tidak valid.' }, 400)
   const result = await database(c.env).updateUser(sessionToken(c), Number(id), input)
+  return 'error' in result ? c.json({ error: result.error }, result.status as ContentfulStatusCode) : c.json(result)
+}
+
+export const DELETE: Handler<Env> = async c => {
+  const id = userId(c.req.param('id')!)
+  if (id === null) return c.json({ error: 'ID tidak valid.' }, 400)
+  const result = await database(c.env).deleteUser(sessionToken(c), id)
   return 'error' in result ? c.json({ error: result.error }, result.status as ContentfulStatusCode) : c.json(result)
 }

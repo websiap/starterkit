@@ -1,4 +1,5 @@
-import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput } from './contract'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type UserRow = Omit<AuthUser, 'must_change_password' | 'active'> & { must_change_password: number; active: number }
@@ -11,10 +12,11 @@ const MAX_ATTEMPTS = 5
 const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
 const invalidCredentials: AuthError = { error: 'Username atau password salah.', status: 401 }
 const registrationClosed: AuthError = { error: 'Pendaftaran ditutup.', status: 409 }
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 const usernameTaken: AuthError = { error: 'Username sudah dipakai.', status: 409 }
 
 function publicUser(user: UserRow): AuthUser {
-  return { id: user.id, username: user.username, role: user.role, must_change_password: user.must_change_password === 1, active: user.active === 1 }
+  return { id: user.id, username: user.username, role: user.role, must_change_password: user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
 }
 
 function usernameValue(value: unknown): string | null {
@@ -151,8 +153,8 @@ export async function register(storage: Storage, pepper: string, publicSignup: b
     const first = !hasUsers(storage.sql)
     if (!first && !publicSignup) return registrationClosed
     if (storage.sql.exec('SELECT id FROM users WHERE username = ?', username).toArray().length) return usernameTaken
-    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active)
-      VALUES (?, ?, ?, 0, 1) RETURNING *`, username, hash, first ? 'admin' : 'member').one()
+    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
+      VALUES (?, ?, ?, 0, 1, ${NOW}) RETURNING *`, username, hash, first ? 'admin' : 'member').one()
     addSession(storage.sql, user.id, tokenHash)
     clearAttempts(storage.sql, username, clientKey)
     return { user: publicUser(user), token }
@@ -207,13 +209,35 @@ export async function changePassword(storage: Storage, pepper: string, token: st
   })
 }
 
-export async function listUsers(storage: Storage, token: string | null): Promise<AuthUsersResult> {
+/** The accounts table in /admin/users. `search` is the raw query string of the request. */
+const USER_LIST: ListSpec = {
+  search: 'username',
+  sort: { username: 'username', role: 'role', status: 'active', created_at: 'created_at' },
+  defaultSort: '-created_at',
+  facets: {
+    role: { column: 'role', values: { admin: 'admin', member: 'member' } },
+    status: { column: 'active', values: { active: 1, inactive: 0 } },
+  },
+}
+
+export async function listUsers(storage: Storage, token: string | null, search: string): Promise<AuthUsersResult> {
+  const hash = await sessionHash(token)
+  const query = parseListQuery(new URLSearchParams(search), USER_LIST)
+  return storage.transactionSync(() => {
+    const actor = administrator(storage.sql, hash)
+    if ('error' in actor) return actor
+    const page = listPage<UserRow>(storage.sql, 'users', 'id, username, role, must_change_password, active, created_at', USER_LIST, query)
+    return { items: page.items.map(publicUser), total: page.total }
+  })
+}
+
+export async function userStats(storage: Storage, token: string | null): Promise<AuthStatsResult> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const actor = administrator(storage.sql, hash)
     if ('error' in actor) return actor
-    const users = storage.sql.exec<UserRow>('SELECT id, username, role, must_change_password, active FROM users ORDER BY username, id').toArray().map(publicUser)
-    return { users }
+    return storage.sql.exec<UserStats>(`SELECT count(*) AS total, coalesce(sum(role = 'admin'), 0) AS admins,
+      coalesce(sum(active = 0), 0) AS inactive, coalesce(sum(must_change_password = 1), 0) AS mustChange FROM users`).one()
   })
 }
 
@@ -236,8 +260,8 @@ export async function createUser(storage: Storage, pepper: string, token: string
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
     if (storage.sql.exec('SELECT id FROM users WHERE username = ?', input.username).toArray().length) return usernameTaken
-    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active)
-      VALUES (?, ?, ?, 1, 1) RETURNING *`, input.username, hash, input.role).one()
+    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
+      VALUES (?, ?, ?, 1, 1, ${NOW}) RETURNING *`, input.username, hash, input.role).one()
     return { user: publicUser(user) }
   })
 }
@@ -284,6 +308,19 @@ export async function updateUser(storage: Storage, pepper: string, token: string
     storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
       role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
     if (role !== user.role || active !== 1 || hash) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
+    return { success: true }
+  })
+}
+
+/** Deleting an account also removes its sessions and notes (ON DELETE CASCADE). Admins cannot delete themselves. */
+export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: 'ID pengguna tidak valid.', status: 400 }
+  const tokenHash = await sessionHash(token)
+  return storage.transactionSync(() => {
+    const actor = administrator(storage.sql, tokenHash)
+    if ('error' in actor) return actor
+    if (actor.id === id) return { error: 'Akun sendiri tidak dapat dihapus.', status: 409 }
+    if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
     return { success: true }
   })
 }

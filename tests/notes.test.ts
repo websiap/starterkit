@@ -86,7 +86,7 @@ describe('public note page', () => {
     const alice = await member(admin, 'alice')
     const note = await create(alice, { ...draft, status: 'published' })
     expect((await call(`/notes/${note.id}`)).status).toBe(200)
-    const users = (await (await call('/api/admin/users', { cookie: admin })).json<{ users: { id: number; username: string }[] }>()).users
+    const users = (await (await call('/api/admin/users', { cookie: admin })).json<{ items: { id: number; username: string }[] }>()).items
     const aliceId = users.find(u => u.username === 'alice')!.id
     await call(`/api/admin/users/${aliceId}`, { method: 'PUT', cookie: admin, body: { active: false } })
     expect((await call(`/notes/${note.id}`)).status).toBe(404)

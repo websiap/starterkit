@@ -1,46 +1,102 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { request } from '@/ui/shared'
-import type { AuthUser } from '@/features/auth/contract'
-import { Button } from '@/ui/components/button'
-import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
-import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { KeyRound, MoreHorizontal, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
+import { toast } from 'sonner'
+import type { AuthRole, AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
+import { useDataTable } from '@/ui/data-table/use-data-table'
+import { date, request, type Workspace } from '@/ui/shared'
+import { CreateUserDialog, DeleteUserDialog, ResetPasswordDialog } from './UserDialogs'
 
-const selectClass = 'h-9 rounded-md border bg-background px-3 text-sm'
+const FACETS: Facet[] = [
+  { id: 'role', title: 'Peran', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] },
+  { id: 'status', title: 'Status', options: [{ value: 'active', label: 'Aktif' }, { value: 'inactive', label: 'Nonaktif' }] },
+]
+const FACET_IDS = FACETS.map((facet) => facet.id)
+
+type Dialog = { kind: 'create' } | { kind: 'password' | 'deactivate' | 'delete'; user: AuthUser }
+
 export default function Users() {
-  const { user } = useOutletContext<{ user: AuthUser }>()
-  const [users, setUsers] = useState<AuthUser[]>([])
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => {
-    if (user.role !== 'admin') return
-    let active = true
-    request<{ users: AuthUser[] }>('/api/admin/users').then((data) => { if (active) { setUsers(data.users); setLoaded(true) } }).catch((error) => { if (active) setError(error instanceof Error ? error.message : 'Gagal memuat pengguna.') })
-    return () => { active = false }
-  }, [user.role])
-  if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>Hanya admin yang dapat mengelola pengguna.</AlertDescription></Alert>
-  async function mutate(path: string, method: string, body: unknown, form?: HTMLFormElement) {
-    if (busy) return
-    setBusy(true); setError(''); setNotice('')
-    try {
-      await request(path, method, body)
-      form?.reset()
-      if (path === `/api/admin/users/${user.id}`) { window.location.assign('/login'); return }
-      const data = await request<{ users: AuthUser[] }>('/api/admin/users')
-      setUsers(data.users); setLoaded(true); setNotice('Perubahan pengguna berhasil disimpan.')
-    } catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan pengguna.') }
-    finally { setBusy(false) }
+  const { user: me } = useOutletContext<Workspace>()
+  const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+
+  if (me.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>Hanya admin yang dapat mengelola pengguna.</AlertDescription></Alert>
+
+  /** Role and active changes made from the row menu; failures show as a toast. */
+  async function change(user: AuthUser, body: { role?: AuthRole; active?: boolean }, message: string) {
+    try { await request(`/api/admin/users/${user.id}`, 'PUT', body); toast.success(message); table.reload() }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.') }
   }
-  function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const values = new FormData(form)
-    void mutate('/api/admin/users', 'POST', { username: values.get('username'), password: values.get('password'), role: values.get('role') }, form)
+  function done(message: string, target?: AuthUser) {
+    toast.success(message); setDialog(null); table.reload()
+    // Resetting your own password ends your own session.
+    if (target?.id === me.id) window.location.assign('/login')
   }
-  return <div className="space-y-6"><div><h1 className="text-3xl font-semibold">Pengguna.</h1><p className="mt-2 text-sm text-muted-foreground">Hanya admin yang dapat mengelola akun. Kata sandi sementara wajib diganti saat masuk.</p></div>{error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}{notice && <Alert role="status"><AlertDescription>{notice}</AlertDescription></Alert>}<Card><CardHeader><CardTitle>Tambah pengguna</CardTitle></CardHeader><CardContent><form onSubmit={create}><fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="username">Nama pengguna</Label><Input id="username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" aria-describedby="username-help" /><p id="username-help" className="text-xs text-muted-foreground">3–40 karakter: huruf kecil, angka, _ atau -.</p></div><div className="space-y-2"><Label htmlFor="temporary-password">Kata sandi sementara</Label><Input id="temporary-password" name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" /><p className="text-xs text-muted-foreground">12–128 karakter.</p></div><div className="space-y-2"><Label htmlFor="role">Peran</Label><select id="role" name="role" className={selectClass} defaultValue="member"><option value="member">Member</option><option value="admin">Admin</option></select></div><Button className="self-end" type="submit">{busy ? 'Menyimpan…' : 'Tambah pengguna'}</Button></fieldset></form></CardContent></Card><div className="space-y-4" aria-busy={!loaded}>{!loaded && !error && <p role="status">Memuat pengguna…</p>}{users.map((account) => <Card key={account.id}><CardHeader><CardTitle>{account.username}{account.id === user.id ? ' (Anda)' : ''}</CardTitle><p className="text-sm text-muted-foreground">{account.active ? 'Aktif' : 'Nonaktif'} · {account.must_change_password ? 'Wajib mengganti kata sandi' : 'Kata sandi sudah diatur'}</p></CardHeader><CardContent className="space-y-4"><fieldset disabled={busy} className="flex flex-wrap items-end gap-3"><div className="space-y-2"><Label htmlFor={`role-${account.id}`}>Peran {account.username}</Label><select id={`role-${account.id}`} className={selectClass} value={account.role} onChange={(event) => void mutate(`/api/admin/users/${account.id}`, 'PUT', { role: event.target.value })}><option value="member">Member</option><option value="admin">Admin</option></select></div><Button type="button" variant="outline" onClick={() => void mutate(`/api/admin/users/${account.id}`, 'PUT', { active: !account.active })}>{account.active ? 'Nonaktifkan' : 'Aktifkan kembali'}</Button></fieldset><form onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; void mutate(`/api/admin/users/${account.id}`, 'PUT', { password: new FormData(form).get('password') }, form) }}><fieldset disabled={busy} className="flex flex-wrap items-end gap-3"><div className="space-y-2"><Label htmlFor={`password-${account.id}`}>Kata sandi sementara baru (12–128 karakter)</Label><Input id={`password-${account.id}`} name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></div><Button type="submit" variant="outline">Reset kata sandi</Button></fieldset></form></CardContent></Card>)}</div></div>
+
+  const columns: Column<AuthUser>[] = [
+    { id: 'username', header: 'Pengguna', sortable: true, cell: (u) => <span className="flex items-center gap-2 font-medium">{u.username}{u.id === me.id && <Badge variant="outline">Anda</Badge>}</span> },
+    { id: 'role', header: 'Peran', sortable: true, cell: (u) => <Badge variant={u.role === 'admin' ? 'default' : 'secondary'}>{u.role === 'admin' ? 'Admin' : 'Member'}</Badge> },
+    { id: 'status', header: 'Status', sortable: true, cell: (u) => <span className="flex flex-wrap items-center gap-1.5">
+      <Badge variant={u.active ? 'outline' : 'destructive'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge>
+      {u.must_change_password && <Badge variant="secondary">Wajib ganti sandi</Badge>}
+    </span> },
+    { id: 'created_at', header: 'Dibuat', sortable: true, cell: (u) => <span className="text-muted-foreground">{date.format(new Date(u.created_at))}</span> },
+  ]
+
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1><p className="text-sm text-muted-foreground">Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus.</p></div>
+      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />Tambah pengguna</Button>
+    </div>
+
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder="Cari username…" empty="Belum ada pengguna."
+      actions={(u) => {
+        const self = u.id === me.id
+        return <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${u.username}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuLabel>{u.username}{self && ' (Anda)'}</DropdownMenuLabel>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={self}><Shield />Ubah peran</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={u.role} onValueChange={(role) => { if (role !== u.role) void change(u, { role: role as AuthRole }, `Peran ${u.username} diubah ke ${role === 'admin' ? 'Admin' : 'Member'}.`) }}>
+                  <DropdownMenuRadioItem value="member">Member</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="admin">Admin</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem onSelect={() => setDialog({ kind: 'password', user: u })}><KeyRound />Reset kata sandi</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {u.active
+              ? <DropdownMenuItem disabled={self} onSelect={() => setDialog({ kind: 'deactivate', user: u })}><UserX />Nonaktifkan</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={() => void change(u, { active: true }, `${u.username} diaktifkan kembali.`)}><UserCheck />Aktifkan kembali</DropdownMenuItem>}
+            <DropdownMenuItem variant="destructive" disabled={self} onSelect={() => setDialog({ kind: 'delete', user: u })}><Trash2 />Hapus</DropdownMenuItem>
+            {self && <p className="px-2 py-1.5 text-xs text-muted-foreground">Peran, nonaktifkan, dan hapus tidak berlaku untuk akun sendiri.</p>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      }} />
+
+    {dialog?.kind === 'create' && <CreateUserDialog onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
+    {dialog?.kind === 'password' && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
+    {dialog?.kind === 'delete' && <DeleteUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
+    <AlertDialog open={dialog?.kind === 'deactivate'} onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Nonaktifkan {dialog?.kind === 'deactivate' && dialog.user.username}?</AlertDialogTitle>
+          <AlertDialogDescription>Pengguna ini langsung keluar dari semua sesi dan tidak bisa masuk lagi sampai diaktifkan kembali. Catatan terbitnya tidak lagi tampil di situs publik.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { if (dialog?.kind === 'deactivate') void change(dialog.user, { active: false }, `${dialog.user.username} dinonaktifkan.`) }}>Nonaktifkan</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
 }

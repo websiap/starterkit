@@ -41,6 +41,13 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX notes_user ON notes(user_id, updated_at DESC);`,
   },
+  {
+    // SQLite cannot add a column with a non-constant default, so existing accounts are backfilled with the migration time
+    // and new accounts get their value from the INSERT statements in features/auth/server.ts.
+    name: '0003_users_created_at',
+    sql: `ALTER TABLE users ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
+  UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
+  },
 ]
 
 /**
