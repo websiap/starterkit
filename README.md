@@ -1,3 +1,15 @@
+# Ruang CMS
+
+Branch `cms`: a small CMS built on the starter below (branch `main`). Only admins manage content, in `/admin`:
+
+- **Posts** (`/admin/posts`): title, editable slug, plain-text content (escaped, line breaks kept), draft or published, one optional category. Public list at `/`, detail at `/posts/:slug`.
+- **Categories** (`/admin/categories`): unique name and slug. Deleting a category keeps its posts (they become uncategorized).
+- **Pages** (`/admin/pages`): hierarchical, URL from the slug chain (`/about/history`). A page is public only if it and all its ancestors are published. Changing a slug or parent moves all descendants (old URLs become 404). A parent with children cannot be deleted. Root slugs used by app routes are reserved. Public pages show breadcrumbs.
+
+Content APIs live under `/api/admin/{posts,categories,pages}`, so the folder rule makes them admin-only. Migrations use the `cms_` prefix. Tests: `tests/cms.test.ts`. To take starter updates: `git merge main`.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:

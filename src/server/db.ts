@@ -4,6 +4,12 @@ import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as notes from '@/features/notes/server'
 import type { NoteInput } from '@/features/notes/contract'
+import * as posts from '@/features/posts/server'
+import * as categories from '@/features/categories/server'
+import * as pages from '@/features/pages/server'
+import type { PostInput } from '@/features/posts/contract'
+import type { Category } from '@/features/categories/contract'
+import type { PageInput } from '@/features/pages/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -33,6 +39,20 @@ export class Db extends DurableObject<Cloudflare.Env> {
   saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
   deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
   findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+
+  // Ruang CMS
+  listPosts() { return posts.listPosts(this.sql) }
+  listPublishedPosts() { return posts.listPublishedPosts(this.sql) }
+  findPublishedPost(slug: string) { return posts.findPublishedPost(this.sql, slug) }
+  savePost(input: PostInput, id?: number) { return posts.savePost(this.sql, input, id) }
+  deletePost(id: number) { return posts.deletePost(this.sql, id) }
+  listCategories() { return categories.listCategories(this.sql) }
+  saveCategory(input: Pick<Category, 'name' | 'slug'>, id?: number) { return categories.saveCategory(this.sql, input, id) }
+  deleteCategory(id: number) { return categories.deleteCategory(this.sql, id) }
+  listPages() { return pages.listPages(this.sql) }
+  findPublishedPage(path: string) { return pages.findPublishedPage(this.sql, path) }
+  savePage(input: PageInput, id?: number) { return pages.savePage(this.sql, input, id) }
+  deletePage(id: number) { return pages.deletePage(this.sql, id) }
 }
 
 /**
