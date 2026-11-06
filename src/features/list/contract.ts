@@ -32,7 +32,7 @@ export function readListState(params: URLSearchParams, facets: readonly string[]
     sort: /^-?[a-z_]{1,40}$/.test(sort) ? sort : '',
     page: integer(params.get('page'), 1, 1, 1_000_000),
     size: integer(params.get('size'), DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
-    filters: Object.fromEntries(facets.map((id) => [id, (params.get(id) ?? '').split(',').filter((value) => /^[a-z_]{1,40}$/.test(value))])),
+    filters: Object.fromEntries(facets.map((id) => [id, (params.get(id) ?? '').split(',').filter((value) => /^[a-z0-9_-]{1,40}$/.test(value))])),
   }
 }
 

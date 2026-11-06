@@ -25,8 +25,8 @@ const names = (page: { items: { name: string }[] }) => page.items.map((item) => 
 
 describe('list URL state', () => {
   it('falls back to defaults for malformed parameters', () => {
-    const state = readListState(new URLSearchParams('page=0&size=9999&sort=DROP%20TABLE&q=%20x%20&kind=a;b,fruit'), ['kind'])
-    expect(state).toEqual({ q: 'x', sort: '', page: 1, size: 20, filters: { kind: ['fruit'] } })
+    const state = readListState(new URLSearchParams('page=0&size=9999&sort=DROP%20TABLE&q=%20x%20&kind=a;b,fruit,12,Bad,none-2'), ['kind'])
+    expect(state).toEqual({ q: 'x', sort: '', page: 1, size: 20, filters: { kind: ['fruit', '12', 'none-2'] } })
   })
 
   it('writes only non-default values and round-trips', () => {
