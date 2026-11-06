@@ -63,8 +63,8 @@ Rules for every step:
 - [x] Tests: ownership, draft hidden publicly, escaping, validation limits.
 
 ### 7. Documentation
-- [ ] Rewrite README in English: setup, scripts, structure, layering rules, auth, migrations, testing, deploy, Free-plan PBKDF2 note, new-project checklist.
-- [ ] Remove CMS-specific text.
+- [x] Rewrite README in English: setup, scripts, structure, layering rules, auth, migrations, testing, deploy, Free-plan PBKDF2 note, new-project checklist.
+- [x] Remove CMS-specific text.
 
 ### 8. Rebuild branch `cms` on the new starter
 - [ ] Merge `main` into `cms` and resolve by porting posts/categories/pages onto the new structure (`/admin` screens, `cms_0001_*` migrations, role `member` replaces `editor` or `cms` adds `editor`, decide then).
@@ -75,7 +75,7 @@ Rules for every step:
 - 2026-11-06: Deployed probe confirmed Workers production rejects PBKDF2 > 100,000 iterations (Worker and DO, Free plan); 100k succeeded 10/10. Old code used 600k, so production login was broken.
 - 2026-11-06: Order changed from the chat summary: test infrastructure first (step 1) so later steps have a safety net.
 - 2026-11-06 (step 1): `reset()` from `cloudflare:test` does not clear Durable Object SQLite. `tests/setup.ts` calls `storage.deleteAll()` on object `main` and `abortAllDurableObjects()` after each test.
-- 2026-11-06 (step 1): Binding types moved to `src/cloudflare-env.d.ts` (`Cloudflare.Env`). The `cf-typegen` script still targets `CloudflareBindings`; revisit in step 7.
+- 2026-11-06 (step 1): Binding types moved to `src/cloudflare-env.d.ts` (`Cloudflare.Env`). The `cf-typegen` script was removed in step 7: the two bindings are declared by hand.
 - 2026-11-06 (step 1): Removed `tests/smoke.mjs` and `tests/pages.mjs` (posts/categories/pages coverage) without porting, because those features leave `main` in step 4. Their tests stay on branch `cms` and must be ported in step 8.
 - 2026-11-06 (step 2): Migration names already match the target split: `0001_auth` (core) and `cms_0001_posts`, `cms_0002_categories`, `cms_0003_pages` (removed from `main` in step 4, kept on `cms`). Runner lives in `applyMigrations()` in `server/migrations.ts` so tests can pass custom lists.
 - 2026-11-06 (step 3): Pepper is validated lazily when a password is hashed, so the public site still works without `AUTH_PEPPER`; auth calls return 500. `recoverAdmin` is covered through the Db RPC in tests; the local bridge copying `.dev.vars` in `scripts/recover-admin.mjs` is not exercised end to end yet.
@@ -89,3 +89,4 @@ Rules for every step:
 - 2026-11-06 (step 6): The API middleware now stores the session user with `c.set('user', user)` (`Env.Variables.user`), so feature routes pass `c.get('user').id` to RPC methods for ownership checks without a second lookup. Pages load data with `useRequest()` from `src/ui/shared.ts` (vite-plugin-pages routes have no loaders).
 - 2026-11-06 (step 6): Bug from step 4 fixed: Tailwind `@source "../features/*/admin"` (directory glob) matched nothing, so classes used only in feature UI (e.g. the Users page) were missing. Use file globs: `@source "../features/*/app/**/*.tsx"`. Checked in the built CSS and with screenshots.
 - 2026-11-06 (step 6): Public note pages hide notes of deactivated authors. Admins have no special access to other users' notes.
+- 2026-11-06 (step 7): README rewritten in English. `bun run auth:recover` verified end to end against local dev data (temporary password works, `must_change_password` set, old password rejected). Env var `CMS_STATE_DIR` renamed `STATE_DIR`.

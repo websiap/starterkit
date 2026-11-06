@@ -1,167 +1,198 @@
-# Ruang CMS
+# Starter
 
-Hono SSR untuk situs publik dan React SPA di `/admin` dengan autentikasi username/password. Nama package dan Worker adalah `ruang-cms`. Artikel, kategori, akun, dan sesi disimpan di SQLite native dalam satu Cloudflare Durable Object `Db` bernama `main`. State lokal persisten berada di `.wrangler/state/v3/do/ruang-cms-Db/`.
+A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
 
-## Jalankan lokal
+- **Public site**: server-rendered with Hono JSX. No client JavaScript.
+- **`/app`**: React SPA for every logged-in account.
+- **`/admin`**: React SPA for admins (user management).
+- **Data**: native SQLite in one Durable Object, with named migrations.
+- **Auth**: username and password, roles `admin` and `member`, cookie sessions.
+- **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
+
+UI text and API error messages are in Indonesian. Code and docs are in English.
+
+Branch `cms` holds Ruang CMS (posts, categories, hierarchical pages), built on this starter.
+
+## Quick start
 
 ```sh
 bun install
+cp .dev.vars.example .dev.vars
+# Put a random value in .dev.vars: AUTH_PEPPER=$(openssl rand -hex 32)
 bun run dev
 ```
 
-Tooling memakai Bun 1.4.4 (`bun.lock`); runtime aplikasi tetap Cloudflare Workers/workerd, bukan Bun. Schema SQLite dimigrasi otomatis saat Durable Object dipakai. Buka `/` untuk situs publik dan `/admin` untuk workspace. Saat belum ada akun, `/admin` mengarah ke registrasi admin pertama; setelahnya wajib login. Draf hanya dapat dibaca pengguna yang telah login dan menyelesaikan perubahan password sementara.
+Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
-Build memfilter warning `MODULE_LEVEL_DIRECTIVE` untuk `"use client"`: admin adalah React SPA, bukan React Server Components. Warning lainnya tetap ditampilkan; tinjau ulang filter di `vite.config.ts` jika beralih ke RSC.
+Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
-Fitur: dashboard, CRUD artikel/kategori, satu kategori opsional per artikel, slug otomatis yang dapat disunting, pencarian/filter status dan kategori, konfirmasi hapus, serta peringatan perubahan belum tersimpan. Menghapus kategori tidak menghapus artikel; relasinya menjadi tanpa kategori. Nama kategori (maks. 80) dan slug kategori harus unik. Konten artikel berupa teks biasa yang di-escape (bukan HTML/Markdown); paragraf dan baris baru dipertahankan. Batas artikel: judul 200, slug 160, isi 100.000 karakter.
+## Scripts
 
-## Struktur routing
+| Command | What it does |
+|---|---|
+| `bun run dev` | Vite dev server with the Worker in workerd. Data persists in `.wrangler/state`. |
+| `bun run check` | Type-check (`tsc --noEmit`). |
+| `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
+| `bun run build` | Production build into `dist/`. |
+| `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
+| `bun run deploy` | Build and `wrangler deploy`. |
+| `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
+
+CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
+
+## Structure
 
 ```text
 src/
-  routes/                        # hanya file route
-    public/                      # Hono SSR, tanpa JavaScript client
-      index.tsx                  # GET /
-      posts/[slug].tsx           # GET /posts/:slug
-      [...all].tsx               # fallback 404 publik (status HTTP 404)
-    admin/                       # React SPA, vite-plugin-pages
-      index.tsx                  # /admin (dashboard)
-      [...all].tsx               # halaman admin tidak ditemukan
-      posts/
-        index.tsx                # /admin/posts
-        new.tsx                  # /admin/posts/new
-        [id]/edit.tsx            # /admin/posts/:id/edit
-      categories/
-        index.tsx                # /admin/categories
-        new.tsx                  # /admin/categories/new
-        [id]/edit.tsx            # /admin/categories/:id/edit
-    api/                         # Hono; export sesuai metode HTTP
-      posts/
-        index.ts                 # GET, POST /api/posts
-        [id].ts                  # PUT, DELETE /api/posts/:id
-      categories/
-        index.ts                 # GET, POST /api/categories
-        [id].ts                  # PUT, DELETE /api/categories/:id
-  features/
-    posts/
-      contract.ts                # tipe dan validasi input, aman untuk client/server
-      server.ts                  # SQL, aturan simpan, hasil domain; tanpa Hono
-      admin/
-        PostList.tsx             # React + shadcn
-        PostEditor.tsx
-      public/
-        PostList.tsx             # Hono JSX SSR
-        PostDetail.tsx
-    categories/
-      contract.ts
-      server.ts
-      admin/
-        CategoryList.tsx
-        CategoryEditor.tsx
-  admin/
-    Dashboard.tsx                # halaman lintas fitur
-    components/                  # shadcn UI dan fallback admin bersama
-    shared.ts                    # fetch, context, guard perubahan
-    style.css                    # Tailwind dan tema admin
-  public/
-    layout.tsx                   # header/footer publik bersama
-    NotFound.tsx                 # tampilan 404 SSR bersama
+  index.tsx                  Hono entry: middleware, account screens, SPA areas, route registration
+  renderer.tsx               HTML shell; picks the stylesheet per area
+  app.config.ts              APP_NAME, PUBLIC_SIGNUP
+  cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
-    types.ts                     # binding Cloudflare dan kontrak route server
-    db.ts                        # Durable Object, migrasi otomatis, RPC lintas fitur
-    migrations.ts                # daftar migrasi SQL berurutan
-  admin.tsx                      # shell dan router React
-  index.tsx                      # middleware, shell admin, registrasi server routes
+    db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
+    migrations.ts            Named migrations + runner
+    types.ts                 Hono Env type, ServerRoute type
+  features/<name>/
+    contract.ts              Types and input validation. Safe on client and server.
+    server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
+    app/  admin/             React pages for /app or /admin
+    public/                  Hono JSX views for public pages
+  routes/                    Thin route files only (see Routing)
+    api/  public/  app/  admin/
+  ui/                        Shared React code for both SPAs
+    Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
+    auth.tsx                 /login, /setup, /signup, /password
+    components/              shadcn/ui components
+    shared.ts                request(), useRequest(), useUnsaved(), Workspace type
+    style.css                Tailwind theme for SPAs and account screens
+  app.tsx  app/              /app entry and app-level pages
+  admin.tsx  admin/          /admin entry and admin-level pages
+  public/  style.css         Public layout, 404 view, plain CSS (no Tailwind)
+tests/                       Vitest in workerd
+scripts/recover-admin.mjs
+docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
 ```
 
-Admin memakai URL biasa, navigasi SPA tanpa reload, Back/Forward, serta deep-link/refresh. Route React dibentuk otomatis dari `src/routes/admin`; buat file TSX dengan default export untuk menambah halaman. Komponen bersama tetap di luar folder routes.
+Imports use the `@/` alias for `src/`.
 
-API dibentuk dari `import.meta.glob` di Vite: `index.ts` menjadi path folder, `[id].ts` menjadi parameter `:id`, dan named export `GET`, `POST`, `PUT`, `DELETE` menentukan metode. File non-route harus di luar `src/routes/api`. Route statis didaftarkan sebelum route dinamis. **ponytail:** konvensi API dibatasi `index.ts` dan parameter satu segmen `[name]`; tambahkan dukungan catch-all saat memang ada endpoint yang membutuhkannya. Middleware origin, ukuran request, dan error handler tetap terpusat di entry Hono.
+## Routing
 
-Halaman publik di `src/routes/public` memakai named export `GET` dengan Hono JSX (`c.render`), bukan komponen React client. Folder `public` tidak menjadi awalan URL: `index.tsx` → `/`, `posts/[slug].tsx` → `/posts/:slug`. Registrasi otomatis memakai konvensi file yang sama dengan API. `[...all].tsx` khusus fallback 404 melalui `app.notFound`, agar artikel tidak ditemukan tetap mendapat status 404 dan path API yang tidak dikenal tetap mengembalikan JSON. Layout berada di `src/public/layout.tsx`.
+All three kinds of routes are file-based.
 
-Import internal memakai alias `@/` → `src/`, misalnya `import { PublicLayout } from '@/public/layout'`. Alias dikonfigurasi di `tsconfig.json` (type-check/editor) dan `vite.config.ts` (client serta server build). Path URL aset dan pola `import.meta.glob` tetap mengikuti kebutuhan Vite, bukan import modul biasa.
+**API** (`src/routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
-### Batas tanggung jawab
+**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-- `routes/api/*` hanya membaca/validasi request dan parameter, memanggil operasi melalui `database(c.env)` (RPC Durable Object), serta memetakan hasil ke JSON/status HTTP. Tidak ada SQL di route. Handler simpan POST/PUT dibagi melalui export antarfile route agar aturan HTTP tidak diduplikasi.
-- `routes/admin/*` meneruskan halaman fitur melalui default export; dashboard lintas fitur berada di `admin/Dashboard.tsx`.
-- `routes/public/*` mengambil parameter, memanggil query melalui RPC Durable Object, lalu `c.render` tampilan SSR. Markup halaman artikel berada di `features/posts/public`.
-- `features/*/contract.ts` bebas React, Hono, dan database. Boleh diimpor client/server; tidak ada barrel gabungan dengan kode server.
-- `features/*/server.ts` menerima `SqlStorage` dan input biasa; hanya dijalankan di dalam Durable Object. Mengurus SQL native sinkron, konflik unik, relasi kategori, serta hasil domain (`not_found`, `slug_conflict`, `category_missing`, `conflict`); tidak menerima `Context` atau mengembalikan `Response`. Operasi sinkron tidak menyisipkan `await` antara pemeriksaan relasi dan write. Error tak terduga diteruskan ke global error handler, bukan dijadikan 400.
-- Komponen fitur memakai UI/layout bersama, bukan detail internal UI fitur lain. Admin tidak boleh mengimpor `features/*/server.ts` atau tampilan Hono JSX publik. Dashboard/context admin boleh menggabungkan kontrak artikel dan kategori.
-- `server/db.ts` memiliki SQLite dan mengekspos operasi fitur melalui RPC bertipe; `database(env)` selalu memilih objek `main`. `server/migrations.ts` adalah sumber schema tunggal berupa daftar migrasi bernama (`{ name, sql }`): tambahkan di akhir, jangan ubah atau ganti nama entri yang sudah dipakai. Constructor menjalankan migrasi yang belum tercatat di tabel `_migrations` dalam satu `transactionSync`; kegagalan membatalkan seluruh batch. **Setelah pembaruan ini, hapus `.wrangler/state` sekali**: database lokal lama (format `_meta`) ditolak. URL dan kontrak HTTP tetap sama; binding D1 dan perintah migrasi D1 sudah dihapus.
+**SPA pages** (`src/routes/app/**`, `src/routes/admin/**`): `vite-plugin-pages`, one instance per SPA (`~app-pages`, `~admin-pages`). Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`.
 
-Saat menambah fitur: buat kontrak dan operasi yang diperlukan di `features/<nama>`, ekspos operasi melalui RPC di `server/db.ts`, UI sesuai runtime, lalu entry tipis di `routes`. Tambahkan path `@source` untuk direktori UI admin fitur baru di `src/admin/style.css`. Jangan membuat lapisan controller/service/repository, interface satu implementasi, atau barrel export sebelum ada kebutuhan nyata.
+### Access rules
 
-## UI admin: shadcn + Tailwind
+Enforced in one middleware in `src/index.tsx`:
 
-Admin memakai Tailwind CSS 4 melalui `@tailwindcss/vite` dan komponen shadcn di `src/admin/components/ui/`. Tema hijau dan token shadcn ada di `src/admin/style.css`; helper `cn` ada di `src/admin/lib/utils.ts`. `components.json` mengarahkan komponen baru ke folder admin.
+| Path | Access |
+|---|---|
+| `/api/auth/*` | Public. Each action checks its own session where needed. |
+| `/api/admin/**` | Logged in, password changed, role `admin`. |
+| Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
+| `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
+| `/admin/*` | Same, and role `admin`. Members → `/app`. |
 
-`src/renderer.tsx` hanya memuat stylesheet Tailwind pada `/admin` dan turunannya. Halaman publik tetap memuat `src/style.css`, tanpa Tailwind/preflight atau bundle React admin. Scan utility dibatasi ke shell, komponen/halaman admin bersama, route admin, dan direktori `features/posts/admin` serta `features/categories/admin`.
+The middleware stores the session user in the context: `c.get('user')`. **Ownership** of a record (for example "this note is mine") is checked in `features/<name>/server.ts`, never in middleware. Return 404 for records the user does not own, so their existence does not leak.
 
-Untuk menambah komponen: `bunx shadcn@latest add nama-komponen`. Karena project mencampur Hono JSX (SSR) dan React, pastikan file komponen admin baru diawali `/** @jsxImportSource react */` dan import helper `cn` memakai `@/admin/lib/utils`. Select dan konfirmasi hapus tetap native; belum memerlukan komponen popup tambahan.
+The middleware also rejects cross-origin writes (`Origin` must match), requires JSON for writes, limits bodies to 512 KiB, and sets `Cache-Control: no-store` on API responses.
 
-## Verifikasi
+## Layering rules
 
-Dengan server lokal berjalan:
+- `routes/*` read the request, validate parameters with the feature's `contract.ts`, call `database(c.env).<method>()`, and map the result to JSON or a view. No SQL in routes.
+- `features/*/server.ts` gets `SqlStorage` (or storage) and plain values. It must not `await` between a check and the write that depends on it. Durable Object SQL is synchronous, which is what makes those sequences atomic.
+- `server/db.ts` has one line per operation that delegates to a feature. No logic there.
+- Client code never imports `features/*/server.ts` or public views.
+- No controller, service, or repository layers, single-implementation interfaces, or barrel files until a real need appears.
+
+## Add a feature
+
+Use `notes` as the template:
+
+1. **Migration**: append `{ name: '0003_<feature>', sql }` to `src/server/migrations.ts`.
+2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
+3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
+4. **RPC**: one method per operation on `Db` in `src/server/db.ts`.
+5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
+6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
+7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
+8. **Tests**: `tests/<name>.test.ts`.
+
+No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
+
+To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
+
+## Data and migrations
+
+- `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
+- The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
+- **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
+- Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
+- Keep the class name `Db`, the object name `main`, and the Wrangler migration tag `v1`. Changing them points the Worker at an empty database.
+- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-Db/`. Delete that folder to start over.
+
+## Authentication
+
+- **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
+- **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
+- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With `PUBLIC_SIGNUP = true` in `src/app.config.ts`, anyone can also register as `member` at `/signup`.
+- **Accounts are deactivated, not deleted.** The last active admin cannot be deactivated or demoted.
+- **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
+- **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+
+### Password hashing and the Free plan
+
+Hashes use PBKDF2-HMAC-SHA256 with **100,000 iterations**, a 16-byte salt, and a pepper. **Cloudflare Workers in production reject PBKDF2 above 100,000 iterations.** Local `wrangler dev` and tests do not enforce this limit, so a higher value passes every local check and then breaks login after deploy. A test pins the value at or below 100,000.
+
+To make up for the iteration cap, the password is first passed through HMAC-SHA256 with the secret `AUTH_PEPPER`. A database leak without the secret cannot be cracked offline.
+
+- The stored format is `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. When the iteration setting changes, users are rehashed at their next login.
+- `AUTH_PEPPER` must have at least 32 characters. Without it, registration, login, and password changes fail with 500. The public site keeps working.
+- **Back up the production pepper.** If you lose it, every stored password is invalid.
+
+### Admin recovery
+
+There is no public reset endpoint. Stop `dev` and `preview` first, then:
 
 ```sh
-CMS_USERNAME=admin CMS_PASSWORD='password-anda' bun run test
-bun run check
-bun run build
+ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover
+# Deployed data (needs Cloudflare credentials and a deployed Worker):
+ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover --remote
 ```
 
-`bun run test` menjalankan smoke check tanpa framework terhadap server nyata: CRUD artikel/kategori, relasi dan jumlah artikel per kategori, penghapusan kategori tanpa kehilangan artikel, draft/terbit/unpublish, SSR, escaping, slug unik, input tidak valid, dan penolakan write lintas origin. Data uji memakai slug unik dan dihapus setelah selesai. Untuk port lain: `CMS_URL=http://127.0.0.1:4173 bun run test`. Gunakan `bun run test`, bukan test runner bawaan `bun test`. Install reproducible: `bun install --frozen-lockfile`; lifecycle script yang diizinkan hanya `esbuild` dan `workerd` melalui `trustedDependencies`.
+This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+
+## Testing
+
+`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`.
+
+The test pool runs the same local runtime as `wrangler dev`, so it cannot catch production-only limits like the PBKDF2 cap. Test those with a short-lived deployed Worker.
+
+## Deploy
 
 ```sh
-bun run preview
-```
-
-Preview menjalankan hasil build produksi dengan migrasi schema otomatis yang sama. Dev dan preview memakai state lokal yang sama; jalankan bergantian, bukan bersamaan. Jangan hapus `.wrangler/state` jika data lokal masih diperlukan; folder ini tidak masuk Git. Database lokal dan remote terpisah.
-
-## Deploy Cloudflare
-
-Binding `DB` bertipe Durable Object dan migrasi `v1` dengan `new_sqlite_classes: ["Db"]` sudah disiapkan di `wrangler.jsonc`. Worker mengekspor class `Db`; tidak perlu membuat database D1 atau mengisi database ID.
-
-```sh
+bunx wrangler secret put AUTH_PEPPER   # once per Worker; use a new random value and back it up
 bun run deploy
 ```
 
-Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipakai. Pertahankan nama class `Db` dan ID objek `main` agar tidak beralih ke database kosong. Tag migrasi Wrangler mengelola lifecycle class, bukan versi tabel. **ponytail:** satu CMS memakai satu objek; pisahkan per situs bila kelak mendukung banyak situs. Tidak ada deploy remote yang dijalankan otomatis.
+`wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
 
-## Autentikasi
+## Start a new project
 
-- Registrasi awal terbuka: siapa yang pertama mendaftar menjadi admin. Selesaikan setup sebelum membagikan URL. Pemeriksaan dan insert atomik; registrasi tertutup setelah ada satu akun, termasuk bila akun dinonaktifkan.
-- Username 3–40 karakter ASCII huruf/angka/underscore/hyphen, dinormalisasi lowercase; password 12–128 karakter. Password di-hash dengan PBKDF2-SHA256 100.000 iterasi (batas maksimum Workers produksi), salt acak, dan pepper dari secret `AUTH_PEPPER`; format tersimpan `pbkdf2-sha256$<iterasi>$<salt>$<hash>`. Salin `.dev.vars.example` ke `.dev.vars` untuk lokal dan jalankan `bunx wrangler secret put AUTH_PEPPER` sebelum deploy. Simpan cadangan pepper produksi: kehilangannya membuat semua password tidak valid. Tidak ada email atau reset publik.
-- Admin mengelola akun dan konten; editor mengelola seluruh artikel/kategori termasuk publikasi dan hapus. Backend memeriksa izin, bukan hanya tombol UI.
-- Admin membuat akun dengan password sementara yang wajib diganti sebelum mengakses konten. Akun dinonaktifkan, bukan dihapus; admin aktif terakhir tidak boleh dinonaktifkan atau diturunkan role-nya.
-- Sesi cookie HttpOnly, SameSite=Lax, Secure pada HTTPS, berlaku tetap 7 hari. Token disimpan sebagai hash. Logout mencabut sesi saat ini; perubahan/reset password, perubahan role, dan penonaktifan mencabut seluruh sesi akun.
-- API konten termasuk GET dilindungi. Write wajib same-origin JSON. Percobaan login/registrasi dibatasi di database; situs publik tetap terbuka. Gunakan HTTPS di produksi.
+1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
+2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
+3. Set `name` in `wrangler.jsonc` and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
+4. Create `.dev.vars` from `.dev.vars.example`.
+5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
+6. Before the first deploy: `bunx wrangler secret put AUTH_PEPPER`.
 
-### Pemulihan admin
+## Gotchas
 
-Hentikan dev/preview sebelum pemulihan lokal. Pemulihan hanya untuk akun admin yang sudah ada; tidak membuka registrasi kembali. Password baru bersifat sementara dan seluruh sesi dicabut.
-
-```sh
-CMS_USERNAME=admin CMS_PASSWORD='password-sementara-baru' bun run auth:recover
-# Remote: memerlukan kredensial Cloudflare dan Worker yang sudah dideploy:
-CMS_USERNAME=admin CMS_PASSWORD='password-sementara-baru' bun run auth:recover --remote
-```
-
-Perintah memakai bridge sementara di loopback; aplikasi produksi tidak memiliki endpoint reset publik. Jangan menyimpan password di Git atau membagikan environment/shell history. Tidak ada deploy/pemulihan remote yang dijalankan otomatis.
-
-`bun run test:auth` membutuhkan database lokal **kosong dan terisolasi**, membuat akun pengujian permanen, serta menguji bootstrap bersamaan, izin, pencabutan sesi, dan pembatasan login. Jangan jalankan terhadap data pengguna sebenarnya. Smoke konten biasa menggunakan kredensial akun aktif dengan password permanen melalui `CMS_USERNAME` dan `CMS_PASSWORD`.
-
-## Page hierarkis
-
-Menu **Page** tersedia untuk admin dan editor. Isi berupa judul dan teks biasa; pilih induk opsional untuk menghasilkan URL seperti `/about/history`. Daftar admin menampilkan hierarki, form menampilkan pratinjau URL dan mengecualikan diri sendiri/turunan dari pilihan induk.
-
-- Slug unik di bawah induk yang sama, termasuk akar. Siklus dan induk yang tidak ada ditolak di backend. Akar `admin`, `api`, `posts`, `assets`, dan `src` dicadangkan; format slug menolak titik, slash, dan karakter jalur aset internal.
-- Page hanya dapat dibaca publik jika dirinya dan seluruh induknya terbit. Menjadikan induk draf tidak mengubah status anak; anak kembali tampil ketika rantai induknya terbit.
-- Mengganti slug atau induk mengubah URL seluruh turunannya. Form meminta konfirmasi; URL lama menjadi 404, tanpa redirect. Induk yang masih punya anak tidak dapat dihapus.
-- Halaman publik dirender SSR, teks di-escape, dan tidak otomatis masuk navigasi publik. `/` tetap beranda artikel; `/posts/:slug` tetap untuk artikel.
-- Breadcrumb SSR memakai judul asli: Beranda → leluhur → halaman saat ini. Leluhur ditautkan ke URL terkini, halaman saat ini ditandai `aria-current="page"`; perubahan hierarki otomatis tercermin pada breadcrumb.
-- Implementasi berada di `features/pages` dengan route tipis, RPC `Db`, dan migrasi SQLite tambahan. API `/api/pages` serta `/api/pages/:id` mengikuti perlindungan sesi konten yang sama.
-
-Jalankan `CMS_USERNAME=admin CMS_PASSWORD='password-anda' bun run test:pages` terhadap server lokal (`CMS_URL` opsional). Check ini membuat data unik dan membersihkannya, mencakup hierarki, konflik slug, siklus, larangan hapus induk, publikasi diwariskan, perpindahan URL, dan escaping SSR.
+- **Write `<Script src="/src/...">` literally in JSX.** `vite-ssr-components` finds client entries by scanning for literal tags. With a computed `src`, the build produces no client bundle.
+- **`vite build` copies `.dev.vars` into `dist/<worker>/` for `preview`.** Rebuild after you create or change `.dev.vars`.
+- **Tailwind `@source` needs file globs** (`../features/*/app/**/*.tsx`). A directory glob (`../features/*/app`) silently matches nothing.
+- **`dev` and `preview` share local state.** Do not run them at the same time.
