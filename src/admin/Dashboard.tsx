@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
-import type { Workspace } from '@/admin/shared'
-import { Button } from '@/admin/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/admin/components/ui/card'
+import type { Workspace } from '@/ui/shared'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()

@@ -1,0 +1,13 @@
+/** @jsxImportSource react */
+import routes from '~app-pages'
+import { mountArea } from '@/ui/Shell'
+
+mountArea({
+  base: '/app',
+  label: 'Aplikasi',
+  nav: [
+    { path: '/app', label: 'Beranda', icon: '◫' },
+  ],
+  crossLink: (user) => user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null,
+  routes,
+})

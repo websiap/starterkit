@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import * as React from "react"
-import { cn } from "@/admin/lib/utils"
+import { cn } from "@/ui/utils"
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return (

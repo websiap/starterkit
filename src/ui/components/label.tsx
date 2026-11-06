@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import * as React from "react"
-import { cn } from "@/admin/lib/utils"
+import { cn } from "@/ui/utils"
 import { Label as LabelPrimitive } from "radix-ui"
 
 function Label({

@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { request } from '@/admin/shared'
+import { request } from '@/ui/shared'
 import type { AuthUser } from '@/features/auth/contract'
-import { Button } from '@/admin/components/ui/button'
-import { Input } from '@/admin/components/ui/input'
-import { Label } from '@/admin/components/ui/label'
-import { Card, CardContent, CardHeader, CardTitle } from '@/admin/components/ui/card'
-import { Alert, AlertDescription } from '@/admin/components/ui/alert'
+import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 
 const selectClass = 'h-9 rounded-md border bg-background px-3 text-sm'
 export default function Users() {
@@ -30,7 +30,7 @@ export default function Users() {
     try {
       await request(path, method, body)
       form?.reset()
-      if (path === `/api/admin/users/${user.id}`) { window.location.assign('/admin/login'); return }
+      if (path === `/api/admin/users/${user.id}`) { window.location.assign('/login'); return }
       const data = await request<{ users: AuthUser[] }>('/api/admin/users')
       setUsers(data.users); setLoaded(true); setNotice('Perubahan pengguna berhasil disimpan.')
     } catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan pengguna.') }

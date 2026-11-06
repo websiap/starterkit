@@ -1,1 +1,1 @@
-export { default } from '@/admin/components/Missing'
+export { default } from '@/ui/Missing'

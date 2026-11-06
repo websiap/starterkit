@@ -49,10 +49,11 @@ Rules for every step:
 - [x] Public home page becomes a neutral starter page.
 
 ### 5. Two SPAs with shared UI
-- [ ] Move shadcn components, `cn`, fetch helper, auth context, login/setup/password screens to `src/ui/`; theme in `src/ui/style.css` with glob `@source` paths.
-- [ ] Entries `src/app.tsx` (`/app/*`) and `src/admin.tsx` (`/admin/*`); two `vite-plugin-pages` dirs; renderer loads the right bundle per area.
-- [ ] Server: `/admin/*` redirects non-admins to `/app`; unauthenticated users see login in either area.
-- [ ] Build output contains two separate client bundles (verify in `dist`).
+- [x] Shared code in `src/ui/`: shadcn components (`src/ui/components`), `cn` (`src/ui/utils.ts`), fetch/`useUnsaved`/`Workspace` (`src/ui/shared.ts`), `Shell.tsx` (layout + loader guard used by both SPAs), `Missing.tsx`, `Password.tsx`, theme `src/ui/style.css` with glob `@source` paths. `components.json` points shadcn at `src/ui`.
+- [x] Entries `src/app.tsx` (`/app/*`, pages in `src/app/` + `src/routes/app/`) and `src/admin.tsx` (`/admin/*`); two `vite-plugin-pages` instances (`~app-pages`, `~admin-pages`).
+- [x] Account screens moved out of `/admin`: one entry `src/ui/auth.tsx` serves `/login`, `/setup`, `/signup` (only with `PUBLIC_SIGNUP`), `/password`. Login follows `?next=` only into `/app` or `/admin`.
+- [x] Server: setup-only until the first admin; anonymous → `/login?next=…`; forced password change → `/password`; `/admin/*` for non-admins → `/app`.
+- [x] Build output has separate `app`, `admin`, and `auth` entry bundles; `/app` loads only the `app` bundle (checked in preview).
 
 ### 6. Example feature `notes`
 - [ ] Migration `0002_notes` (or next free name), `features/notes/{contract,server}.ts`, RPC methods on `Db`.
@@ -82,3 +83,7 @@ Rules for every step:
 - 2026-11-06 (step 4): Auth API error messages translated to Indonesian (spec). Internal errors such as the missing-pepper exception stay English (not user-facing; they become a generic 500).
 - 2026-11-06 (step 4): Worker and package renamed to `starter`; `scripts/recover-admin.mjs` reads the name from `wrangler.jsonc` and uses `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Local Durable Object state is stored per Worker name, so the old `ruang-cms` state no longer conflicts.
 - 2026-11-06 (step 4): README is out of date until step 7. The admin SPA was only verified by type-check and build, not in a browser.
+
+- 2026-11-06 (step 5): vite-ssr-components detects client entries only from literal `<Script src="...">` JSX, so `src/index.tsx` writes each Script tag literally (a computed `src` produced no JS bundles).
+- 2026-11-06 (step 5): Verified in headless Chromium against `vite dev` (setup via API, login, create member, dashboard, cross-link to /app, SPA 404, password page, logout, member forced change, member blocked from /admin; no console errors) and against `vite preview` (production bundles, CSS). The Playwright script lives outside the repo; adding browser tests to the starter is not in scope.
+- 2026-11-06 (step 5): `vite build` copies `.dev.vars` into `dist/<worker>/.dev.vars` for preview (excluded from asset upload). Rebuild after creating or changing `.dev.vars`, or preview runs without `AUTH_PEPPER`.

@@ -14,9 +14,12 @@ export default defineConfig({
       },
     },
   },
-  plugins: [cloudflare(), ssrPlugin(), tailwindcss(), Pages({
-    dirs: [{ dir: 'src/routes/admin', baseRoute: 'admin' }],
-    resolver: 'react',
-    importMode: 'sync',
-  })]
+  plugins: [
+    cloudflare(),
+    ssrPlugin(),
+    tailwindcss(),
+    // One route module per SPA so each bundle contains only its own pages.
+    Pages({ moduleId: '~app-pages', dirs: [{ dir: 'src/routes/app', baseRoute: 'app' }], resolver: 'react', importMode: 'sync' }),
+    Pages({ moduleId: '~admin-pages', dirs: [{ dir: 'src/routes/admin', baseRoute: 'admin' }], resolver: 'react', importMode: 'sync' }),
+  ]
 })

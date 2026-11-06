@@ -1,4 +1,5 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import type { JSX } from 'hono/jsx/jsx-runtime'
 import { bodyLimit } from 'hono/body-limit'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
@@ -6,6 +7,7 @@ import { GET as publicNotFound } from '@/routes/public/[...all]'
 import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
+import { PUBLIC_SIGNUP } from '@/app.config'
 export { Db } from '@/server/db'
 
 const app = new Hono<Env>()
@@ -50,17 +52,35 @@ for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(
 }
 
 
-app.on('GET', ['/admin', '/admin/*'], async (c) => {
+// Write each <Script src="..."> literally: vite-ssr-components finds client entries by scanning for them.
+const spa = (c: Context<Env>, script: JSX.Element) => {
   c.header('Cache-Control', 'no-store')
+  return c.render(<><div id="spa-root"><p role="status">Memuat…</p></div><noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>{script}</>)
+}
+const authScreen = (c: Context<Env>) => spa(c, <Script src="/src/ui/auth.tsx" />)
+
+// Account screens. Setup is the only screen until the first admin exists.
+app.get('/:screen{login|setup|signup|password}', async (c) => {
+  const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
-  const entry = c.req.path === '/admin/login' || c.req.path === '/admin/register'
-  if (setup && c.req.path !== '/admin/register') return c.redirect('/admin/register')
-  if (!setup && !user && c.req.path !== '/admin/login') return c.redirect('/admin/login')
-  if (user && entry) return c.redirect(user.must_change_password ? '/admin/password' : '/admin')
-  if (user?.must_change_password && c.req.path !== '/admin/password') return c.redirect('/admin/password')
-  if (entry) return c.render(<><div id="auth-root" /><noscript>Aktifkan JavaScript untuk masuk.</noscript><Script src="/src/features/auth/entry.tsx" /></>)
-  return c.render(<><div id="admin-root"><p role="status">Memuat admin…</p></div><noscript>Aktifkan JavaScript untuk menggunakan admin.</noscript><Script src="/src/admin.tsx" /></>)
+  if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
+  if (screen === 'setup' || (screen === 'signup' && !PUBLIC_SIGNUP)) return c.redirect('/login')
+  if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
+  if (user) return c.redirect(user.must_change_password ? '/password' : '/app')
+  return authScreen(c)
 })
+
+// SPA areas: /app for every account, /admin for admins only.
+for (const area of ['app', 'admin'] as const) {
+  app.on('GET', [`/${area}`, `/${area}/*`], async (c) => {
+    const { setup, user } = await database(c.env).authStatus(sessionToken(c))
+    if (setup) return c.redirect('/setup')
+    if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
+    if (user.must_change_password) return c.redirect('/password')
+    if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
+    return spa(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
+  })
+}
 
 
 app.notFound(publicNotFound)

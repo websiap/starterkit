@@ -19,9 +19,9 @@ async function activate(username: string, permanent: string) {
 }
 
 describe('bootstrap', () => {
-  it('starts in setup mode and redirects admin to registration', async () => {
+  it('starts in setup mode and redirects every area to setup', async () => {
     expect((await (await call('/api/auth/me')).json<{ setup: boolean }>()).setup).toBe(true)
-    expect((await call('/admin')).headers.get('location')).toBe('/admin/register')
+    expect((await call('/admin')).headers.get('location')).toBe('/setup')
   })
 
   it('lets exactly one concurrent registration win and then closes registration', async () => {
@@ -31,7 +31,7 @@ describe('bootstrap', () => {
     const winner = attempts.find((r: Response) => r.status === 200)!
     expect((await winner.json<{ user: { role: string } }>()).user.role).toBe('admin')
     expect((await call('/api/auth/register', { method: 'POST', body: { username: 'intruder', password: PASSWORD } })).status).toBe(409)
-    expect((await call('/admin/register')).headers.get('location')).toBe('/admin/login')
+    expect((await call('/setup')).headers.get('location')).toBe('/login')
   })
 })
 
@@ -47,7 +47,7 @@ describe('accounts and sessions', () => {
     await createUser(admin, 'member')
     const initial = cookieOf(await login('member', PASSWORD))
     expect((await call('/api/admin/users', { cookie: initial })).status).toBe(403)
-    expect((await call('/admin', { cookie: initial })).headers.get('location')).toBe('/admin/password')
+    expect((await call('/admin', { cookie: initial })).headers.get('location')).toBe('/password')
     expect((await call('/api/auth/password', { method: 'POST', cookie: initial, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })).status).toBe(200)
     expect((await call('/api/auth/me', { cookie: initial })).status).toBe(200)
     expect((await (await call('/api/auth/me', { cookie: initial })).json<{ user: unknown }>()).user).toBeNull()

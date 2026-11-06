@@ -1,10 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap');
 @import "tailwindcss" source(none);
+@source "../app.tsx";
 @source "../admin.tsx";
 @source "./";
+@source "../app";
+@source "../admin";
+@source "../routes/app";
 @source "../routes/admin";
+@source "../features/*/app";
 @source "../features/*/admin";
-@source "../features/auth/entry.tsx";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;
