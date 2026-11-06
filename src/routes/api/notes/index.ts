@@ -4,7 +4,7 @@ import { parseNote } from '@/features/notes/contract'
 import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
 
-export const GET: Handler<Env> = async (c) => c.json(await database(c.env).listNotes(c.get('user').id))
+export const GET: Handler<Env> = async (c) => c.json(await database(c.env).listNotes(c.get('user').id, new URL(c.req.url).search))
 
 /** Shared by POST (create) and PUT /api/notes/:id (update). */
 export async function save(c: Context<Env>, id?: number) {

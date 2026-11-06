@@ -30,7 +30,7 @@ export class Db extends DurableObject<Cloudflare.Env> {
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
 
-  listNotes(userId: number) { return notes.listNotes(this.sql, userId) }
+  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
   saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
   deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
