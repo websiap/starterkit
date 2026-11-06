@@ -82,8 +82,7 @@ Rules for every step:
 - 2026-11-06 (step 4): `register()` takes `publicSignup` as a parameter (Db passes `PUBLIC_SIGNUP`), so tests cover both values without changing the constant. The signup UI comes with `/app` in step 5; `authStatus` does not expose the flag yet.
 - 2026-11-06 (step 4): Auth API error messages translated to Indonesian (spec). Internal errors such as the missing-pepper exception stay English (not user-facing; they become a generic 500).
 - 2026-11-06 (step 4): Worker and package renamed to `starter`; `scripts/recover-admin.mjs` reads the name from `wrangler.jsonc` and uses `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Local Durable Object state is stored per Worker name, so the old `ruang-cms` state no longer conflicts.
-- 2026-11-06 (step 4): README is out of date until step 7. The admin SPA was only verified by type-check and build, not in a browser.
-
+- 2026-11-06 (step 4): README is out of date until step 7. The admin SPA was only verified by type-check and build, not in a browser (done in step 5).
 - 2026-11-06 (step 5): vite-ssr-components detects client entries only from literal `<Script src="...">` JSX, so `src/index.tsx` writes each Script tag literally (a computed `src` produced no JS bundles).
 - 2026-11-06 (step 5): Verified in headless Chromium against `vite dev` (setup via API, login, create member, dashboard, cross-link to /app, SPA 404, password page, logout, member forced change, member blocked from /admin; no console errors) and against `vite preview` (production bundles, CSS). The Playwright script lives outside the repo; adding browser tests to the starter is not in scope.
 - 2026-11-06 (step 5): `vite build` copies `.dev.vars` into `dist/<worker>/.dev.vars` for preview (excluded from asset upload). Rebuild after creating or changing `.dev.vars`, or preview runs without `AUTH_PEPPER`.
