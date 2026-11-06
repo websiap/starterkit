@@ -1,0 +1,5 @@
+# Copy to .dev.vars (ignored by Git) for local dev and preview.
+# Generate: openssl rand -hex 32
+# Production: bunx wrangler secret put AUTH_PEPPER
+# Back up the production value: losing it makes every stored password invalid.
+AUTH_PEPPER=replace-with-64-hex-characters-from-openssl-rand-hex-32

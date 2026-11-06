@@ -19,14 +19,14 @@ export class Db extends DurableObject {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, username, password, clientKey) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, username, password, clientKey) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
+  login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, token, currentPassword, newPassword) }
+  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
   listUsers(token: string | null) { return auth.listUsers(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, token, input) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, token, id, input) }
-  recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, username, password) }
+  createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
+  updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
+  recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
 
   listPosts() { return posts.listPosts(this.sql) }
   listPublishedPosts() { return posts.listPublishedPosts(this.sql) }

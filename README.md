@@ -133,7 +133,7 @@ Deploy membuat namespace SQLite Durable Object; schema dimigrasi saat objek dipa
 ## Autentikasi
 
 - Registrasi awal terbuka: siapa yang pertama mendaftar menjadi admin. Selesaikan setup sebelum membagikan URL. Pemeriksaan dan insert atomik; registrasi tertutup setelah ada satu akun, termasuk bila akun dinonaktifkan.
-- Username 3–40 karakter ASCII huruf/angka/underscore/hyphen, dinormalisasi lowercase; password 12–128 karakter. Password di-hash dengan PBKDF2-SHA256, salt acak, 600.000 iterasi. Tidak ada email atau reset publik.
+- Username 3–40 karakter ASCII huruf/angka/underscore/hyphen, dinormalisasi lowercase; password 12–128 karakter. Password di-hash dengan PBKDF2-SHA256 100.000 iterasi (batas maksimum Workers produksi), salt acak, dan pepper dari secret `AUTH_PEPPER`; format tersimpan `pbkdf2-sha256$<iterasi>$<salt>$<hash>`. Salin `.dev.vars.example` ke `.dev.vars` untuk lokal dan jalankan `bunx wrangler secret put AUTH_PEPPER` sebelum deploy. Simpan cadangan pepper produksi: kehilangannya membuat semua password tidak valid. Tidak ada email atau reset publik.
 - Admin mengelola akun dan konten; editor mengelola seluruh artikel/kategori termasuk publikasi dan hapus. Backend memeriksa izin, bukan hanya tombol UI.
 - Admin membuat akun dengan password sementara yang wajib diganti sebelum mengakses konten. Akun dinonaktifkan, bukan dihapus; admin aktif terakhir tidak boleh dinonaktifkan atau diturunkan role-nya.
 - Sesi cookie HttpOnly, SameSite=Lax, Secure pada HTTPS, berlaku tetap 7 hari. Token disimpan sebagai hash. Logout mencabut sesi saat ini; perubahan/reset password, perubahan role, dan penonaktifan mencabut seluruh sesi akun.

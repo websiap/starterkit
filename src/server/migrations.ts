@@ -9,8 +9,7 @@ export const migrations: Migration[] = [
     sql: `CREATE TABLE users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE CHECK(length(username) BETWEEN 3 AND 40 AND username NOT GLOB '*[^a-z0-9_-]*'),
-    password_hash TEXT NOT NULL CHECK(length(password_hash) = 64),
-    password_salt TEXT NOT NULL CHECK(length(password_salt) = 32),
+    password_hash TEXT NOT NULL CHECK(length(password_hash) BETWEEN 1 AND 255),
     role TEXT NOT NULL CHECK(role IN ('admin', 'editor')),
     must_change_password INTEGER NOT NULL DEFAULT 1 CHECK(must_change_password IN (0, 1)),
     active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1))

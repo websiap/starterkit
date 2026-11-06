@@ -34,11 +34,11 @@ Rules for every step:
 - [x] Note in README: delete `.wrangler/state` once after this change.
 
 ### 3. Password hashing fix (100k + format + pepper)
-- [ ] Iterations 100,000; stored format `pbkdf2-sha256$<iter>$<salt>$<hash>` in `users.password_hash`; drop `password_salt` column (baseline migration edited, allowed by the baseline reset).
-- [ ] `AUTH_PEPPER` via `env` into `Db`, HMAC before PBKDF2, fail closed when missing or shorter than 32 characters.
-- [ ] Rehash on login when stored iterations differ.
-- [ ] `.dev.vars.example`; recovery script passes the pepper to the local bridge.
-- [ ] Tests: format, pepper required, wrong pepper fails, rehash, iteration count ≤ 100,000, timing path for unknown users still derives.
+- [x] Iterations 100,000; stored format `pbkdf2-sha256$<iter>$<salt>$<hash>` in `users.password_hash`; drop `password_salt` column (baseline migration edited, allowed by the baseline reset).
+- [x] `AUTH_PEPPER` via `env` into `Db`, HMAC before PBKDF2, fail closed when missing or shorter than 32 characters.
+- [x] Rehash on login when stored iterations differ.
+- [x] `.dev.vars.example`; recovery script passes the pepper to the local bridge.
+- [x] Tests: format, pepper required, wrong pepper fails, rehash, iteration count ≤ 100,000, timing path for unknown users still derives.
 
 ### 4. Reduce `main` to core
 - [ ] Remove posts, categories, pages (features, routes, migrations, admin screens, dashboard parts, tests, Tailwind sources).
@@ -77,3 +77,4 @@ Rules for every step:
 - 2026-11-06 (step 1): Binding types moved to `src/cloudflare-env.d.ts` (`Cloudflare.Env`). The `cf-typegen` script still targets `CloudflareBindings`; revisit in step 7.
 - 2026-11-06 (step 1): Removed `tests/smoke.mjs` and `tests/pages.mjs` (posts/categories/pages coverage) without porting, because those features leave `main` in step 4. Their tests stay on branch `cms` and must be ported in step 8.
 - 2026-11-06 (step 2): Migration names already match the target split: `0001_auth` (core) and `cms_0001_posts`, `cms_0002_categories`, `cms_0003_pages` (removed from `main` in step 4, kept on `cms`). Runner lives in `applyMigrations()` in `server/migrations.ts` so tests can pass custom lists.
+- 2026-11-06 (step 3): Pepper is validated lazily when a password is hashed, so the public site still works without `AUTH_PEPPER`; auth calls return 500. `recoverAdmin` is covered through the Db RPC in tests; the local bridge copying `.dev.vars` in `scripts/recover-admin.mjs` is not exercised end to end yet.

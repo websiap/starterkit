@@ -2,7 +2,7 @@ import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatus, Auth
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type UserRow = Omit<AuthUser, 'must_change_password' | 'active'> & { must_change_password: number; active: number }
-type Credentials = UserRow & { password_hash: string; password_salt: string }
+type Credentials = UserRow & { password_hash: string }
 
 const encoder = new TextEncoder()
 const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000
@@ -47,18 +47,38 @@ function sessionHash(token: string | null): Promise<string | null> {
   return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? digest(token) : Promise.resolve(null)
 }
 
-async function passwordHash(password: string, salt: string): Promise<string> {
-  const saltBytes = new Uint8Array(salt.length / 2)
-  for (let i = 0; i < saltBytes.length; i++) saltBytes[i] = Number.parseInt(salt.slice(i * 2, i * 2 + 2), 16)
-  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 600000, hash: 'SHA-256' }, key, 256)
+// Cloudflare Workers production rejects PBKDF2 above 100,000 iterations (local workerd does not).
+export const PASSWORD_ITERATIONS = 100_000
+const SCHEME = 'pbkdf2-sha256'
+const STORED_HASH = /^pbkdf2-sha256\$(\d{1,7})\$([a-f0-9]{32})\$([a-f0-9]{64})$/
+// Unknown accounts verify against this value so every login performs one full derivation.
+const DUMMY_HASH = `${SCHEME}$${PASSWORD_ITERATIONS}$${'0'.repeat(32)}$${'0'.repeat(64)}`
+
+async function derive(password: string, salt: string, iterations: number, pepper: string): Promise<string> {
+  if (typeof pepper !== 'string' || pepper.length < 32) throw new Error('AUTH_PEPPER must be set to at least 32 characters.')
+  const pepperKey = await crypto.subtle.importKey('raw', encoder.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const peppered = await crypto.subtle.sign('HMAC', pepperKey, encoder.encode(password))
+  const key = await crypto.subtle.importKey('raw', peppered, 'PBKDF2', false, ['deriveBits'])
+  const saltBytes = new Uint8Array(salt.match(/../g)!.map(byte => Number.parseInt(byte, 16)))
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' }, key, 256)
   return hex(new Uint8Array(bits))
 }
 
-function equalHash(left: string, right: string): boolean {
-  let difference = left.length ^ right.length
-  for (let i = 0; i < 64; i++) difference |= left.charCodeAt(i) ^ right.charCodeAt(i)
-  return difference === 0
+/** Returns `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>` for a new random salt. */
+export async function hashPassword(password: string, pepper: string): Promise<string> {
+  const salt = randomHex(16)
+  return `${SCHEME}$${PASSWORD_ITERATIONS}$${salt}$${await derive(password, salt, PASSWORD_ITERATIONS, pepper)}`
+}
+
+/** Checks a password against a stored hash. `rehash` is true when the stored parameters are outdated. */
+export async function verifyPassword(password: string, stored: string, pepper: string): Promise<{ ok: boolean; rehash: boolean }> {
+  const parsed = STORED_HASH.exec(stored)
+  const valid = parsed !== null && Number(parsed[1]) >= 1 && Number(parsed[1]) <= PASSWORD_ITERATIONS
+  const [, iterations, salt, expected] = valid ? parsed : STORED_HASH.exec(DUMMY_HASH)!
+  const actual = await derive(password, salt!, Number(iterations), pepper)
+  let difference = valid ? 0 : 1
+  for (let i = 0; i < 64; i++) difference |= actual.charCodeAt(i) ^ expected!.charCodeAt(i)
+  return { ok: difference === 0, rehash: Number(iterations) !== PASSWORD_ITERATIONS }
 }
 
 function hasUsers(sql: SqlStorage): boolean {
@@ -112,7 +132,7 @@ export async function authStatus(storage: Storage, token: string | null): Promis
   })
 }
 
-export async function register(storage: Storage, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
+export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
   if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Use a 3–40 character username and a 12–128 character password.', status: 400 }
   const attempt = storage.transactionSync(() => {
@@ -120,20 +140,19 @@ export async function register(storage: Storage, usernameInput: unknown, passwor
     return reserveAttempt(storage.sql, username, clientKey)
   })
   if (attempt) return attempt
-  const salt = randomHex(16)
   const token = randomHex(32)
-  const [hash, tokenHash] = await Promise.all([passwordHash(password, salt), digest(token)])
+  const [hash, tokenHash] = await Promise.all([hashPassword(password, pepper), digest(token)])
   return storage.transactionSync(() => {
     if (hasUsers(storage.sql)) return { error: 'Registration is closed.', status: 409 }
-    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, password_salt, role, must_change_password, active)
-      VALUES (?, ?, ?, 'admin', 0, 1) RETURNING *`, username, hash, salt).one()
+    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active)
+      VALUES (?, ?, 'admin', 0, 1) RETURNING *`, username, hash).one()
     addSession(storage.sql, user.id, tokenHash)
     clearAttempts(storage.sql, username, clientKey)
     return { user: publicUser(user), token }
   })
 }
 
-export async function login(storage: Storage, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
+export async function login(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
   if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Invalid username or password format.', status: 400 }
   const attempt = storage.transactionSync(() => {
@@ -144,14 +163,14 @@ export async function login(storage: Storage, usernameInput: unknown, password: 
   if ('error' in attempt) return attempt
   const user = attempt.user
   // Unknown and disabled accounts perform the same password derivation as existing accounts.
-  const hash = await passwordHash(password, user?.password_salt ?? '00000000000000000000000000000000')
-  const matches = equalHash(hash, user?.password_hash ?? '0000000000000000000000000000000000000000000000000000000000000000')
-  if (!matches || !user || user.active !== 1) return invalidCredentials
+  const { ok, rehash } = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH, pepper)
+  if (!ok || !user || user.active !== 1) return invalidCredentials
   const token = randomHex(32)
-  const tokenHash = await digest(token)
+  const [tokenHash, upgraded] = await Promise.all([digest(token), rehash ? hashPassword(password, pepper) : null])
   return storage.transactionSync(() => {
     const current = storage.sql.exec<Credentials>('SELECT * FROM users WHERE id = ?', user.id).toArray()[0]
-    if (!current || current.active !== 1 || current.password_hash !== user.password_hash || current.password_salt !== user.password_salt) return invalidCredentials
+    if (!current || current.active !== 1 || current.password_hash !== user.password_hash) return invalidCredentials
+    if (upgraded) storage.sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', upgraded, current.id)
     addSession(storage.sql, current.id, tokenHash)
     clearAttempts(storage.sql, username, clientKey)
     return { user: publicUser(current), token }
@@ -164,20 +183,18 @@ export async function logout(storage: Storage, token: string | null): Promise<Au
   return { success: true }
 }
 
-export async function changePassword(storage: Storage, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
+export async function changePassword(storage: Storage, pepper: string, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
   if (!validPassword(currentPassword) || !validPassword(newPassword)) return { error: 'Passwords must contain 12–128 characters.', status: 400 }
   if (currentPassword === newPassword) return { error: 'Choose a different password.', status: 400 }
   const tokenHash = await sessionHash(token)
   const user = sessionUser(storage.sql, tokenHash)
   if (!user) return unauthorized
-  const currentHash = await passwordHash(currentPassword, user.password_salt)
-  if (!equalHash(currentHash, user.password_hash)) return { error: 'Current password is incorrect.', status: 400 }
-  const salt = randomHex(16)
-  const hash = await passwordHash(newPassword, salt)
+  if (!(await verifyPassword(currentPassword, user.password_hash, pepper)).ok) return { error: 'Current password is incorrect.', status: 400 }
+  const hash = await hashPassword(newPassword, pepper)
   return storage.transactionSync(() => {
     const current = sessionUser(storage.sql, tokenHash)
-    if (!current || current.id !== user.id || current.password_hash !== user.password_hash || current.password_salt !== user.password_salt) return unauthorized
-    storage.sql.exec('UPDATE users SET password_hash = ?, password_salt = ?, must_change_password = 0 WHERE id = ?', hash, salt, current.id)
+    if (!current || current.id !== user.id || current.password_hash !== user.password_hash) return unauthorized
+    storage.sql.exec('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hash, current.id)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', current.id)
     return { success: true }
   })
@@ -201,20 +218,19 @@ function createInput(value: unknown): CreateUserInput | null {
   return { username, password: input.password, role: input.role }
 }
 
-export async function createUser(storage: Storage, token: string | null, value: unknown): Promise<AuthUserResult> {
+export async function createUser(storage: Storage, pepper: string, token: string | null, value: unknown): Promise<AuthUserResult> {
   const input = createInput(value)
   if (!input) return { error: 'Provide a valid username, 12–128 character password, and admin or editor role.', status: 400 }
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
-  const salt = randomHex(16)
-  const hash = await passwordHash(input.password, salt)
+  const hash = await hashPassword(input.password, pepper)
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
     if (storage.sql.exec('SELECT id FROM users WHERE username = ?', input.username).toArray().length) return { error: 'Username is already in use.', status: 409 }
-    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, password_salt, role, must_change_password, active)
-      VALUES (?, ?, ?, ?, 1, 1) RETURNING *`, input.username, hash, salt, input.role).one()
+    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active)
+      VALUES (?, ?, ?, 1, 1) RETURNING *`, input.username, hash, input.role).one()
     return { user: publicUser(user) }
   })
 }
@@ -240,14 +256,13 @@ function updateInput(value: unknown): UpdateUserInput | null {
   return result
 }
 
-export async function updateUser(storage: Storage, token: string | null, id: unknown, value: unknown): Promise<AuthMutationResult> {
+export async function updateUser(storage: Storage, pepper: string, token: string | null, id: unknown, value: unknown): Promise<AuthMutationResult> {
   const input = updateInput(value)
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !input) return { error: 'Provide a valid user ID and user changes.', status: 400 }
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
-  const salt = input.password !== undefined ? randomHex(16) : null
-  const hash = input.password !== undefined && salt ? await passwordHash(input.password, salt) : null
+  const hash = input.password !== undefined ? await hashPassword(input.password, pepper) : null
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
@@ -259,24 +274,23 @@ export async function updateUser(storage: Storage, token: string | null, id: unk
       const admins = storage.sql.exec<{ count: number }>("SELECT count(*) AS count FROM users WHERE role = 'admin' AND active = 1").one().count
       if (admins <= 1) return { error: 'The last active administrator cannot be disabled or demoted.', status: 409 }
     }
-    storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, password_salt = ?, must_change_password = ? WHERE id = ?`,
-      role, active, hash ?? user.password_hash, salt ?? user.password_salt, hash ? 1 : user.must_change_password, id)
+    storage.sql.exec(`UPDATE users SET role = ?, active = ?, password_hash = ?, must_change_password = ? WHERE id = ?`,
+      role, active, hash ?? user.password_hash, hash ? 1 : user.must_change_password, id)
     if (role !== user.role || active !== 1 || hash) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
     return { success: true }
   })
 }
 
-export async function recoverAdmin(storage: Storage, usernameInput: unknown, password: unknown): Promise<AuthMutationResult> {
+export async function recoverAdmin(storage: Storage, pepper: string, usernameInput: unknown, password: unknown): Promise<AuthMutationResult> {
   const username = usernameValue(usernameInput)
   if (!username || !validPassword(password)) return { error: 'Provide an existing administrator username and a 12–128 character password.', status: 400 }
   const existing = storage.sql.exec<Credentials>("SELECT * FROM users WHERE username = ? AND role = 'admin'", username).toArray()[0]
   if (!existing) return { error: 'Existing administrator not found.', status: 404 }
-  const salt = randomHex(16)
-  const hash = await passwordHash(password, salt)
+  const hash = await hashPassword(password, pepper)
   return storage.transactionSync(() => {
     const user = storage.sql.exec<Credentials>("SELECT * FROM users WHERE username = ? AND role = 'admin'", username).toArray()[0]
     if (!user) return { error: 'Existing administrator not found.', status: 404 }
-    storage.sql.exec('UPDATE users SET password_hash = ?, password_salt = ?, active = 1, must_change_password = 1 WHERE id = ?', hash, salt, user.id)
+    storage.sql.exec('UPDATE users SET password_hash = ?, active = 1, must_change_password = 1 WHERE id = ?', hash, user.id)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', user.id)
     clearAttempts(storage.sql, username, '')
     return { success: true }

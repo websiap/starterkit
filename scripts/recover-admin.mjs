@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const remote = process.argv.includes('--remote')
@@ -6,6 +7,8 @@ const username = process.env.CMS_USERNAME
 const password = process.env.CMS_PASSWORD
 if (!username || !password) throw new Error('Set CMS_USERNAME and CMS_PASSWORD. Stop dev/preview first. Add --remote only for deployed Cloudflare data.')
 const root = resolve(import.meta.dir, '..')
+// The local bridge hosts Db itself, so it needs the same AUTH_PEPPER as dev (.dev.vars). Remote Db uses the deployed secret.
+if (!remote && !existsSync(join(root, '.dev.vars'))) throw new Error('Create .dev.vars with AUTH_PEPPER first (see .dev.vars.example).')
 const dir = await mkdtemp(join(root, '.recovery-'))
 const secret = crypto.randomUUID()
 let child
@@ -17,6 +20,7 @@ export default { async fetch(request, env) {
  const result = await env.DB.get(env.DB.idFromName('main')).recoverAdmin(input.username,input.password);
  return Response.json(result);
 }}`)
+  if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
   await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? 'ruang-cms-recovery' : 'ruang-cms', main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: 'Db', ...(remote ? { script_name: 'ruang-cms' } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: ['Db'] }] }) }))
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
   const port = server.port; await server.stop(true)
