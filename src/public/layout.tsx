@@ -1,7 +1,8 @@
 import type { Child } from 'hono/jsx'
+import { APP_NAME } from '@/app.config'
 
-const Header = () => <header class="site-header"><a class="brand" href="/">ruang<span>.</span></a><nav aria-label="Navigasi utama"><a href="/">Catatan</a><a class="admin-link" href="/admin">Kelola konten <span aria-hidden="true">↗</span></a></nav></header>
-const Footer = () => <footer class="site-footer"><a class="brand" href="/">ruang<span>.</span></a><span>Sebuah ruang untuk berbagi cerita.</span></footer>
+const Header = () => <header class="site-header"><a class="brand" href="/">{APP_NAME}</a><nav aria-label="Navigasi utama"><a class="admin-link" href="/admin">Masuk</a></nav></header>
+const Footer = () => <footer class="site-footer"><span>© {APP_NAME}</span></footer>
 
 export function PublicLayout({ children }: { children: Child }) {
   return <div class="public-shell"><Header />{children}<Footer /></div>

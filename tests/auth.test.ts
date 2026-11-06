@@ -5,8 +5,8 @@ const login = (username: string, password: string, ip?: string) =>
   call('/api/auth/login', { method: 'POST', body: { username, password }, ip })
 
 /** Creates a second account as admin and returns its id. */
-async function createUser(admin: string, username: string, role = 'editor') {
-  const response = await call('/api/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role } })
+async function createUser(admin: string, username: string, role = 'member') {
+  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role } })
   expect(response.status).toBe(201)
   return (await response.json<{ user: { id: number } }>()).user.id
 }
@@ -38,44 +38,44 @@ describe('bootstrap', () => {
 describe('accounts and sessions', () => {
   it('protects the last active admin', async () => {
     const { cookie, user } = await bootstrapAdmin()
-    expect((await call(`/api/users/${user.id}`, { method: 'PUT', cookie, body: { active: false } })).status).toBe(409)
-    expect((await call(`/api/users/${user.id}`, { method: 'PUT', cookie, body: { role: 'editor' } })).status).toBe(409)
+    expect((await call(`/api/admin/users/${user.id}`, { method: 'PUT', cookie, body: { active: false } })).status).toBe(409)
+    expect((await call(`/api/admin/users/${user.id}`, { method: 'PUT', cookie, body: { role: 'member' } })).status).toBe(409)
   })
 
   it('forces a password change before access and revokes sessions after it', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    await createUser(admin, 'editor')
-    const initial = cookieOf(await login('editor', PASSWORD))
-    expect((await call('/api/users', { cookie: initial })).status).toBe(403)
+    await createUser(admin, 'member')
+    const initial = cookieOf(await login('member', PASSWORD))
+    expect((await call('/api/admin/users', { cookie: initial })).status).toBe(403)
     expect((await call('/admin', { cookie: initial })).headers.get('location')).toBe('/admin/password')
-    expect((await call('/api/auth/password', { method: 'POST', cookie: initial, body: { currentPassword: PASSWORD, newPassword: 'Permanent-editor-123!' } })).status).toBe(200)
+    expect((await call('/api/auth/password', { method: 'POST', cookie: initial, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })).status).toBe(200)
     expect((await call('/api/auth/me', { cookie: initial })).status).toBe(200)
     expect((await (await call('/api/auth/me', { cookie: initial })).json<{ user: unknown }>()).user).toBeNull()
   })
 
   it('keeps user management admin-only', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    await createUser(admin, 'editor')
-    const editor = await activate('editor', 'Permanent-editor-123!')
-    expect((await call('/api/users', { cookie: editor })).status).toBe(403)
-    expect((await call('/api/users', { cookie: admin })).status).toBe(200)
+    await createUser(admin, 'member')
+    const member = await activate('member', 'Permanent-member-123!')
+    expect((await call('/api/admin/users', { cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/users', { cookie: admin })).status).toBe(200)
   })
 
   it('revokes sessions on disable and allows reset with a temporary password', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    const id = await createUser(admin, 'editor')
-    const editor = await activate('editor', 'Permanent-editor-123!')
-    expect((await call(`/api/users/${id}`, { method: 'PUT', cookie: admin, body: { active: false } })).status).toBe(200)
-    expect((await (await call('/api/auth/me', { cookie: editor })).json<{ user: unknown }>()).user).toBeNull()
-    expect((await login('editor', 'Permanent-editor-123!')).status).toBe(401)
-    expect((await call(`/api/users/${id}`, { method: 'PUT', cookie: admin, body: { active: true, password: 'Reset-editor-123!' } })).status).toBe(200)
-    expect((await login('editor', 'Reset-editor-123!')).status).toBe(200)
+    const id = await createUser(admin, 'member')
+    const member = await activate('member', 'Permanent-member-123!')
+    expect((await call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body: { active: false } })).status).toBe(200)
+    expect((await (await call('/api/auth/me', { cookie: member })).json<{ user: unknown }>()).user).toBeNull()
+    expect((await login('member', 'Permanent-member-123!')).status).toBe(401)
+    expect((await call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body: { active: true, password: 'Reset-member-123!' } })).status).toBe(200)
+    expect((await login('member', 'Reset-member-123!')).status).toBe(200)
   })
 
   it('logout revokes the current session', async () => {
     const { cookie } = await bootstrapAdmin()
     expect((await call('/api/auth/logout', { method: 'POST', cookie })).status).toBe(200)
-    expect((await call('/api/users', { cookie })).status).toBe(401)
+    expect((await call('/api/admin/users', { cookie })).status).toBe(401)
   })
 })
 

@@ -1,4 +1,4 @@
-export type AuthRole = 'admin' | 'editor'
+export type AuthRole = 'admin' | 'member'
 
 export type AuthUser = {
   id: number

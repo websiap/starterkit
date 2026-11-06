@@ -1,12 +1,14 @@
-import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const remote = process.argv.includes('--remote')
-const username = process.env.CMS_USERNAME
-const password = process.env.CMS_PASSWORD
-if (!username || !password) throw new Error('Set CMS_USERNAME and CMS_PASSWORD. Stop dev/preview first. Add --remote only for deployed Cloudflare data.')
+const username = process.env.ADMIN_USERNAME
+const password = process.env.ADMIN_PASSWORD
+if (!username || !password) throw new Error('Set ADMIN_USERNAME and ADMIN_PASSWORD. Stop dev/preview first. Add --remote only for deployed Cloudflare data.')
 const root = resolve(import.meta.dir, '..')
+// Worker name from wrangler.jsonc (strip // comments before parsing).
+const worker = JSON.parse((await readFile(join(root, 'wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, '')).name
 // The local bridge hosts Db itself, so it needs the same AUTH_PEPPER as dev (.dev.vars). Remote Db uses the deployed secret.
 if (!remote && !existsSync(join(root, '.dev.vars'))) throw new Error('Create .dev.vars with AUTH_PEPPER first (see .dev.vars.example).')
 const dir = await mkdtemp(join(root, '.recovery-'))
@@ -21,7 +23,7 @@ export default { async fetch(request, env) {
  return Response.json(result);
 }}`)
   if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
-  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? 'ruang-cms-recovery' : 'ruang-cms', main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: 'Db', ...(remote ? { script_name: 'ruang-cms' } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: ['Db'] }] }) }))
+  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-recovery` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: 'Db', ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: ['Db'] }] }) }))
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
   const port = server.port; await server.stop(true)
   child = Bun.spawn(['bunx', '--no-install', 'wrangler', 'dev', '--config', join(dir, 'wrangler.json'), '--ip', '127.0.0.1', '--port', String(port), ...(remote ? ['--remote'] : ['--persist-to', resolve(process.env.CMS_STATE_DIR ?? join(root, '.wrangler/state'))])], { cwd: root, stdout: 'inherit', stderr: 'inherit' })

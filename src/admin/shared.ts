@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useBlocker, useBeforeUnload } from 'react-router-dom'
-import type { Post } from '@/features/posts/contract'
-import type { Category } from '@/features/categories/contract'
-import type { Page } from '@/features/pages/contract'
+import type { AuthUser } from '@/features/auth/contract'
 
 export const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-export type Data = { posts: Post[]; categories: Category[]; pages: Page[] }
-export type Workspace = Data & { refresh: () => Promise<void> }
+/** Outlet context shared by every admin page. */
+export type Workspace = { user: AuthUser; refresh: () => Promise<void> }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })

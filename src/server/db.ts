@@ -1,15 +1,13 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import * as posts from '../features/posts/server'
-import * as categories from '../features/categories/server'
-import * as auth from '../features/auth/server'
-import type { PostInput } from '../features/posts/contract'
-import type { Category } from '../features/categories/contract'
-import * as pages from '../features/pages/server'
-import type { PageInput } from '../features/pages/contract'
+import { PUBLIC_SIGNUP } from '@/app.config'
+import * as auth from '@/features/auth/server'
 
-// ponytail: one CMS fits one SQLite object; shard by site only when hosting multiple sites.
-export class Db extends DurableObject {
+/**
+ * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
+ * `features/<name>/server.ts`. Keep logic out of this class.
+ */
+export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -19,7 +17,7 @@ export class Db extends DurableObject {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, PUBLIC_SIGNUP, username, password, clientKey) }
   login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
@@ -27,21 +25,12 @@ export class Db extends DurableObject {
   createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
-
-  listPosts() { return posts.listPosts(this.sql) }
-  listPublishedPosts() { return posts.listPublishedPosts(this.sql) }
-  findPublishedPost(slug: string) { return posts.findPublishedPost(this.sql, slug) }
-  savePost(input: PostInput, id?: number) { return posts.savePost(this.sql, input, id) }
-  deletePost(id: number) { return posts.deletePost(this.sql, id) }
-  listCategories() { return categories.listCategories(this.sql) }
-  saveCategory(input: Pick<Category, 'name' | 'slug'>, id?: number) { return categories.saveCategory(this.sql, input, id) }
-  deleteCategory(id: number) { return categories.deleteCategory(this.sql, id) }
-  listPages() { return pages.listPages(this.sql) }
-  findPublishedPage(path: string) { return pages.findPublishedPage(this.sql, path) }
-  savePage(input: PageInput, id?: number) { return pages.savePage(this.sql, input, id) }
-  deletePage(id: number) { return pages.deletePage(this.sql, id) }
 }
 
-export function database(env: { DB: DurableObjectNamespace<Db> }) {
+/**
+ * The only place that chooses a Db object. One object holds all data; if a project ever needs
+ * sharding (per tenant or site), change the name chosen here and pass the shard key in.
+ */
+export function database(env: Pick<Cloudflare.Env, 'DB'>) {
   return env.DB.get(env.DB.idFromName('main'))
 }

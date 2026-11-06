@@ -1,9 +1,15 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
-import { database } from '@/server/db'
-import { PostList } from '@/features/posts/public/PostList'
+import { APP_NAME } from '@/app.config'
+import { PublicLayout } from '@/public/layout'
 
-export const GET: Handler<Env> = async (c) => {
-  const posts = await database(c.env).listPublishedPosts()
-  return c.render(<PostList posts={posts} />)
-}
+export const GET: Handler<Env> = (c) => c.render(
+  <PublicLayout>
+    <main class="hero">
+      <p class="eyebrow">STARTER KIT</p>
+      <h1>{APP_NAME}</h1>
+      <p>Situs publik dirender di server. Area aplikasi dan admin memerlukan login.</p>
+      <a class="button" href="/admin">Masuk</a>
+    </main>
+  </PublicLayout>
+)

@@ -19,7 +19,7 @@ describe('core HTTP rules', () => {
   })
 
   it('returns JSON 401 for protected API without a session', async () => {
-    const response = await call('/api/users')
+    const response = await call('/api/admin/users')
     expect(response.status).toBe(401)
     expect(response.headers.get('cache-control')).toBe('no-store')
   })

@@ -3,10 +3,8 @@
 @source "../admin.tsx";
 @source "./";
 @source "../routes/admin";
-@source "../features/posts/admin";
-@source "../features/categories/admin";
-@source "../features/auth";
-@source "../features/pages/admin";
+@source "../features/*/admin";
+@source "../features/auth/entry.tsx";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;

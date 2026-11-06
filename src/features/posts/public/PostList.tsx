@@ -1,8 +1,0 @@
-import type { Post } from '@/features/posts/contract'
-import { PublicLayout } from '@/public/layout'
-
-const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
-
-export function PostList({ posts }: { posts: Pick<Post, 'id' | 'title' | 'slug' | 'content' | 'created_at'>[] }) {
-  return <PublicLayout><main><section class="hero"><p class="eyebrow">CATATAN & CERITA</p><h1>Ide yang tumbuh.<br />Cerita yang <em>tinggal.</em></h1><p>Tempat sederhana untuk menyimpan pemikiran,<br class="desktop-break" /> berbagi pengalaman, dan menemukan perspektif baru.</p><div class="hero-line"><span>Ditulis dengan rasa ingin tahu</span><span aria-hidden="true">↓</span></div></section><section class="articles"><div class="section-heading"><h2>Catatan terbaru</h2><span>{posts.length} artikel</span></div>{posts.length ? <div class="article-grid">{posts.map((post, index) => <a class="article-card" href={`/posts/${post.slug}`} key={post.id}><span class="article-number">{String(index + 1).padStart(2, '0')}</span><time datetime={post.created_at}>{date.format(new Date(post.created_at))}</time><h3>{post.title}</h3><p>{post.content}{post.content.length >= 220 ? '…' : ''}</p><span class="read-link">Baca cerita <span aria-hidden="true">↗</span></span></a>)}</div> : <div class="empty-public"><span aria-hidden="true">✳</span><h3>Semua cerita berawal dari satu kata.</h3><p>Belum ada artikel yang diterbitkan. Mulai cerita pertama dari ruang admin.</p><a class="button" href="/admin">Tulis artikel pertama <span aria-hidden="true">↗</span></a></div>}</section></main></PublicLayout>
-}

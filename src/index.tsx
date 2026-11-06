@@ -24,12 +24,16 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
+// Access by folder: routes/api/auth/* is public (each action checks its own session),
+// routes/api/admin/** needs role admin, and every other API route needs a logged-in user.
+// Ownership of a record is checked in features/<name>/server.ts, not here.
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 app.use('/api/*', async (c, next) => {
-  if (['/api/auth/me', '/api/auth/login', '/api/auth/register', '/api/auth/logout'].includes(c.req.path)) return next()
+  if (under(c.req.path, '/api/auth')) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
-  if (user.must_change_password && c.req.path !== '/api/auth/password') return c.json({ error: 'Ganti password terlebih dahulu.' }, 403)
-  if ((c.req.path === '/api/users' || c.req.path.startsWith('/api/users/')) && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
+  if (user.must_change_password) return c.json({ error: 'Ganti password terlebih dahulu.' }, 403)
+  if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
   await next()
 })
 
@@ -55,7 +59,7 @@ app.on('GET', ['/admin', '/admin/*'], async (c) => {
   if (user && entry) return c.redirect(user.must_change_password ? '/admin/password' : '/admin')
   if (user?.must_change_password && c.req.path !== '/admin/password') return c.redirect('/admin/password')
   if (entry) return c.render(<><div id="auth-root" /><noscript>Aktifkan JavaScript untuk masuk.</noscript><Script src="/src/features/auth/entry.tsx" /></>)
-  return c.render(<><div id="admin-root"><p role="status">Memuat ruang kerja…</p></div><noscript>Aktifkan JavaScript untuk menggunakan admin.</noscript><Script src="/src/admin.tsx" /></>)
+  return c.render(<><div id="admin-root"><p role="status">Memuat admin…</p></div><noscript>Aktifkan JavaScript untuk menggunakan admin.</noscript><Script src="/src/admin.tsx" /></>)
 })
 
 

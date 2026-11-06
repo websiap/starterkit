@@ -41,12 +41,12 @@ Rules for every step:
 - [x] Tests: format, pepper required, wrong pepper fails, rehash, iteration count ≤ 100,000, timing path for unknown users still derives.
 
 ### 4. Reduce `main` to core
-- [ ] Remove posts, categories, pages (features, routes, migrations, admin screens, dashboard parts, tests, Tailwind sources).
-- [ ] Role `editor` → `member` (contract, validation, migration CHECK, UI).
-- [ ] `src/app.config.ts` with `APP_NAME`, `PUBLIC_SIGNUP`; cookie name from `APP_NAME`.
-- [ ] `PUBLIC_SIGNUP` behavior: when true, register creates `member` after the first admin exists. Tests for both values.
-- [ ] Folder-based API authorization middleware; move user management API to `routes/api/admin/users/*`. Tests per access level.
-- [ ] Public home page becomes a neutral starter page.
+- [x] Remove posts, categories, pages (features, routes, migrations, admin screens, dashboard parts, tests, Tailwind sources).
+- [x] Role `editor` → `member` (contract, validation, migration CHECK, UI).
+- [x] `src/app.config.ts` with `APP_NAME`, `PUBLIC_SIGNUP`; cookie name from `APP_NAME`.
+- [x] `PUBLIC_SIGNUP` behavior: when true, register creates `member` after the first admin exists. Tests for both values.
+- [x] Folder-based API authorization middleware; move user management API to `routes/api/admin/users/*`. Tests per access level.
+- [x] Public home page becomes a neutral starter page.
 
 ### 5. Two SPAs with shared UI
 - [ ] Move shadcn components, `cn`, fetch helper, auth context, login/setup/password screens to `src/ui/`; theme in `src/ui/style.css` with glob `@source` paths.
@@ -78,3 +78,7 @@ Rules for every step:
 - 2026-11-06 (step 1): Removed `tests/smoke.mjs` and `tests/pages.mjs` (posts/categories/pages coverage) without porting, because those features leave `main` in step 4. Their tests stay on branch `cms` and must be ported in step 8.
 - 2026-11-06 (step 2): Migration names already match the target split: `0001_auth` (core) and `cms_0001_posts`, `cms_0002_categories`, `cms_0003_pages` (removed from `main` in step 4, kept on `cms`). Runner lives in `applyMigrations()` in `server/migrations.ts` so tests can pass custom lists.
 - 2026-11-06 (step 3): Pepper is validated lazily when a password is hashed, so the public site still works without `AUTH_PEPPER`; auth calls return 500. `recoverAdmin` is covered through the Db RPC in tests; the local bridge copying `.dev.vars` in `scripts/recover-admin.mjs` is not exercised end to end yet.
+- 2026-11-06 (step 4): `register()` takes `publicSignup` as a parameter (Db passes `PUBLIC_SIGNUP`), so tests cover both values without changing the constant. The signup UI comes with `/app` in step 5; `authStatus` does not expose the flag yet.
+- 2026-11-06 (step 4): Auth API error messages translated to Indonesian (spec). Internal errors such as the missing-pepper exception stay English (not user-facing; they become a generic 500).
+- 2026-11-06 (step 4): Worker and package renamed to `starter`; `scripts/recover-admin.mjs` reads the name from `wrangler.jsonc` and uses `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Local Durable Object state is stored per Worker name, so the old `ruang-cms` state no longer conflicts.
+- 2026-11-06 (step 4): README is out of date until step 7. The admin SPA was only verified by type-check and build, not in a browser.

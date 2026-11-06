@@ -1,5 +1,5 @@
 {
-  "name": "ruang-cms",
+  "name": "starter",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "trustedDependencies": [
