@@ -1,15 +1,24 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Link, NavLink, Outlet, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
 import { APP_NAME } from '@/app.config'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Avatar, AvatarFallback } from '@/ui/components/avatar'
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/ui/components/breadcrumb'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { Separator } from '@/ui/components/separator'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/ui/components/sidebar'
+import { Toaster } from '@/ui/components/sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { request, type Workspace } from '@/ui/shared'
+import { ThemeRadioItems } from '@/ui/ThemeMenu'
 
-type NavItem = { path: string; label: string; icon: string }
+type NavItem = { path: string; label: string; icon: LucideIcon }
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
   base: '/app' | '/admin'
@@ -21,37 +30,100 @@ type Area = {
   routes: RouteObject[]
 }
 
-function Logout() {
-  const [error, setError] = useState('')
+const initials = (username: string) => username.slice(0, 2).toUpperCase()
+
+/** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
+function useCurrentItem(area: Area) {
+  const { pathname } = useLocation()
+  return area.nav
+    .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+}
+
+function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
+  const { isMobile } = useSidebar()
   const [busy, setBusy] = useState(false)
-  return <div><Button variant="ghost" size="sm" disabled={busy} onClick={async () => {
-    setBusy(true); setError('')
+  async function logout() {
+    if (busy) return
+    setBusy(true)
     try { await request('/api/auth/logout', 'POST'); window.location.assign('/login') }
-    catch (error) { setError(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
-  }}>{busy ? 'Keluar…' : 'Keluar'}</Button>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}</div>
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
+  }
+  return <SidebarMenu><SidebarMenuItem>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
+          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{user.role}</span></div>
+          <ChevronsUpDown className="ml-auto size-4" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role}</span></DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
+        <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={busy} onSelect={(event) => { event.preventDefault(); void logout() }}><LogOut />{busy ? 'Keluar…' : 'Keluar'}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </SidebarMenuItem></SidebarMenu>
 }
 
 function Layout({ area }: { area: Area }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
+  const current = useCurrentItem(area)
   if (!data) return null
   const cross = area.crossLink?.(data.user)
-  return <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
-    <aside className="flex flex-wrap items-center gap-5 border-b bg-muted px-5 py-5 md:sticky md:top-0 md:h-screen md:flex-col md:items-stretch md:border-r md:border-b-0 md:px-5 md:py-9">
-      <Link className="px-2 text-2xl font-bold tracking-tight" to={area.base}>{APP_NAME}<small className="mt-3 hidden text-[9px] font-medium tracking-[2px] text-muted-foreground uppercase md:block">{area.label}</small></Link>
-      <nav className="order-3 flex w-full gap-2 border-t pt-4 md:order-none md:mt-6 md:grid md:border-0 md:pt-0" aria-label={`Navigasi ${area.label}`}>
-        {area.nav.map((item) => <Button key={item.path} asChild variant="ghost" className="h-auto flex-1 justify-start px-3 py-3 text-xs aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground md:flex-none"><NavLink to={item.path} end={item.path === area.base}><span className="text-base" aria-hidden="true">{item.icon}</span>{item.label}</NavLink></Button>)}
-      </nav>
-      {cross && <Button asChild variant="ghost" size="sm" className="ml-auto text-xs text-muted-foreground md:ml-0 md:justify-start"><a href={cross.href}>↗ {cross.label}</a></Button>}
-      <div className="flex flex-wrap items-center gap-2 border-t pt-4 md:mt-auto md:grid md:pt-5" aria-label="Akun">
-        <div className="px-3"><strong className="block text-xs font-medium">{data.user.username}</strong><small className="text-[10px] text-muted-foreground">{data.user.role}</small></div>
-        <Button asChild variant="ghost" size="sm"><a href="/password">Ganti kata sandi</a></Button>
-        <Logout />
-      </div>
-    </aside>
-    <main className="mx-auto w-full max-w-[1440px] min-w-0 px-5 pt-8 pb-12 md:px-9 md:pt-11"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></main>
-  </div>
+  return <SidebarProvider defaultOpen={sidebarOpen()}>
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton size="lg" asChild>
+            <Link to={area.base}>
+              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{APP_NAME.slice(0, 1)}</div>
+              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{APP_NAME}</span><span className="truncate text-xs text-muted-foreground">{area.label}</span></div>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem></SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Menu</SidebarGroupLabel>
+          <SidebarMenu aria-label={`Navigasi ${area.label}`}>
+            {area.nav.map((item) => <SidebarMenuItem key={item.path}>
+              <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
+                <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
+              </SidebarMenuButton>
+            </SidebarMenuItem>)}
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter><NavUser user={data.user} cross={cross} /></SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+    <SidebarInset>
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <SidebarTrigger className="-ml-1" />
+        <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+        <Breadcrumb><BreadcrumbList>
+          <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
+          {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
+        </BreadcrumbList></Breadcrumb>
+      </header>
+      <main className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></main>
+    </SidebarInset>
+    <Toaster />
+  </SidebarProvider>
 }
+
+/** The sidebar writes its open state to this cookie (see components/sidebar.tsx); default is open. */
+const sidebarOpen = () => !/(?:^|; )sidebar_state=false/.test(document.cookie)
 
 /** Shown while the first loader runs. Styled by the inline CSS of the server shell (src/index.tsx). */
 function Loading() {
