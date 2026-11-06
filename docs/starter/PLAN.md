@@ -28,10 +28,10 @@ Rules for every step:
 - [x] Add `.github/workflows/ci.yml`: frozen install, check, test, build.
 
 ### 2. Named migrations
-- [ ] Change `server/migrations.ts` to `{ name, sql }[]` and restart history at `0001_*` (baseline reset, see SPEC).
-- [ ] `Db` constructor: `_migrations` table, apply unrecorded names in one `transactionSync`, throw on unknown recorded names.
-- [ ] Tests: fresh apply, restart applies nothing, appended migration applies once, unknown name throws, failing migration rolls back the batch.
-- [ ] Note in README: delete `.wrangler/state` once after this change.
+- [x] Change `server/migrations.ts` to `{ name, sql }[]` and restart history at `0001_*` (baseline reset, see SPEC).
+- [x] `Db` constructor: `_migrations` table, apply unrecorded names in one `transactionSync`, throw on unknown recorded names.
+- [x] Tests: fresh apply, restart applies nothing, appended migration applies once, unknown name throws, failing migration rolls back the batch.
+- [x] Note in README: delete `.wrangler/state` once after this change.
 
 ### 3. Password hashing fix (100k + format + pepper)
 - [ ] Iterations 100,000; stored format `pbkdf2-sha256$<iter>$<salt>$<hash>` in `users.password_hash`; drop `password_salt` column (baseline migration edited, allowed by the baseline reset).
@@ -76,3 +76,4 @@ Rules for every step:
 - 2026-11-06 (step 1): `reset()` from `cloudflare:test` does not clear Durable Object SQLite. `tests/setup.ts` calls `storage.deleteAll()` on object `main` and `abortAllDurableObjects()` after each test.
 - 2026-11-06 (step 1): Binding types moved to `src/cloudflare-env.d.ts` (`Cloudflare.Env`). The `cf-typegen` script still targets `CloudflareBindings`; revisit in step 7.
 - 2026-11-06 (step 1): Removed `tests/smoke.mjs` and `tests/pages.mjs` (posts/categories/pages coverage) without porting, because those features leave `main` in step 4. Their tests stay on branch `cms` and must be ported in step 8.
+- 2026-11-06 (step 2): Migration names already match the target split: `0001_auth` (core) and `cms_0001_posts`, `cms_0002_categories`, `cms_0003_pages` (removed from `main` in step 4, kept on `cms`). Runner lives in `applyMigrations()` in `server/migrations.ts` so tests can pass custom lists.

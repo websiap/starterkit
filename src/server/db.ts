@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { migrations } from './migrations'
+import { applyMigrations } from './migrations'
 import * as posts from '../features/posts/server'
 import * as categories from '../features/categories/server'
 import * as auth from '../features/auth/server'
@@ -15,15 +15,7 @@ export class Db extends DurableObject {
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
     this.sql = ctx.storage.sql
-    this.sql.exec('CREATE TABLE IF NOT EXISTS _meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)')
-    const version = this.sql.exec<{ v: number }>("SELECT v FROM _meta WHERE k = 'schema_version'").toArray()[0]?.v ?? 0
-    if (version > migrations.length) throw new Error('Database schema is newer than this Worker.')
-    if (version < migrations.length) {
-      ctx.storage.transactionSync(() => {
-        for (let i = version; i < migrations.length; i++) this.sql.exec(migrations[i]!)
-        this.sql.exec("INSERT OR REPLACE INTO _meta (k, v) VALUES ('schema_version', ?)", migrations.length)
-      })
-    }
+    applyMigrations(ctx.storage)
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
