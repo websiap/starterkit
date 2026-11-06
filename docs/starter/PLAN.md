@@ -1,0 +1,75 @@
+# Starter Kit Plan and Tracking
+
+Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step (each step ends with one or more commits named after it).
+3. Run `bun install && bun run check && bun run test && bun run build` before continuing. If one of these fails on a clean tree, fix that first.
+4. Add short notes under **Log** when a decision changes or something surprising happens.
+
+Rules for every step:
+- Keep `check`, `test`, and `build` green at the end of the step.
+- No `Co-Authored-By` lines in commits.
+- No remote deploy, secret change, or push without asking the user.
+
+## Steps
+
+### 0. Preparation
+- [x] Create branch `cms` at `8d42059` (Ruang CMS snapshot).
+- [x] Write SPEC.md and PLAN.md.
+
+### 1. Test infrastructure and CI
+- [ ] Add `vitest` + `@cloudflare/vitest-pool-workers`; config reads `wrangler.jsonc` and sets test bindings (incl. `AUTH_PEPPER`).
+- [ ] Confirm the pool works with Vite 8 / the current Cloudflare plugin. If not, record the blocker in Log and choose the fallback with the user.
+- [ ] Port the existing auth checks (`tests/auth.mjs`, `tests/session.mjs`) to Vitest. Port content checks only where they test core behavior (origin check, body limit, 404).
+- [ ] `bun run test` runs Vitest. Remove the old `.mjs` smoke scripts once their coverage exists in Vitest.
+- [ ] Add `.github/workflows/ci.yml`: frozen install, check, test, build.
+
+### 2. Named migrations
+- [ ] Change `server/migrations.ts` to `{ name, sql }[]` and restart history at `0001_*` (baseline reset, see SPEC).
+- [ ] `Db` constructor: `_migrations` table, apply unrecorded names in one `transactionSync`, throw on unknown recorded names.
+- [ ] Tests: fresh apply, restart applies nothing, appended migration applies once, unknown name throws, failing migration rolls back the batch.
+- [ ] Note in README: delete `.wrangler/state` once after this change.
+
+### 3. Password hashing fix (100k + format + pepper)
+- [ ] Iterations 100,000; stored format `pbkdf2-sha256$<iter>$<salt>$<hash>` in `users.password_hash`; drop `password_salt` column (baseline migration edited, allowed by the baseline reset).
+- [ ] `AUTH_PEPPER` via `env` into `Db`, HMAC before PBKDF2, fail closed when missing or shorter than 32 characters.
+- [ ] Rehash on login when stored iterations differ.
+- [ ] `.dev.vars.example`; recovery script passes the pepper to the local bridge.
+- [ ] Tests: format, pepper required, wrong pepper fails, rehash, iteration count ≤ 100,000, timing path for unknown users still derives.
+
+### 4. Reduce `main` to core
+- [ ] Remove posts, categories, pages (features, routes, migrations, admin screens, dashboard parts, tests, Tailwind sources).
+- [ ] Role `editor` → `member` (contract, validation, migration CHECK, UI).
+- [ ] `src/app.config.ts` with `APP_NAME`, `PUBLIC_SIGNUP`; cookie name from `APP_NAME`.
+- [ ] `PUBLIC_SIGNUP` behavior: when true, register creates `member` after the first admin exists. Tests for both values.
+- [ ] Folder-based API authorization middleware; move user management API to `routes/api/admin/users/*`. Tests per access level.
+- [ ] Public home page becomes a neutral starter page.
+
+### 5. Two SPAs with shared UI
+- [ ] Move shadcn components, `cn`, fetch helper, auth context, login/setup/password screens to `src/ui/`; theme in `src/ui/style.css` with glob `@source` paths.
+- [ ] Entries `src/app.tsx` (`/app/*`) and `src/admin.tsx` (`/admin/*`); two `vite-plugin-pages` dirs; renderer loads the right bundle per area.
+- [ ] Server: `/admin/*` redirects non-admins to `/app`; unauthenticated users see login in either area.
+- [ ] Build output contains two separate client bundles (verify in `dist`).
+
+### 6. Example feature `notes`
+- [ ] Migration `0002_notes` (or next free name), `features/notes/{contract,server}.ts`, RPC methods on `Db`.
+- [ ] API `routes/api/notes/index.ts`, `[id].ts` with ownership in `server.ts` (404 for other users' notes).
+- [ ] `/app/notes` list + editor (features/notes/app).
+- [ ] Public SSR `/notes/:id` for published notes only.
+- [ ] Tests: ownership, draft hidden publicly, escaping, validation limits.
+
+### 7. Documentation
+- [ ] Rewrite README in English: setup, scripts, structure, layering rules, auth, migrations, testing, deploy, Free-plan PBKDF2 note, new-project checklist.
+- [ ] Remove CMS-specific text.
+
+### 8. Rebuild branch `cms` on the new starter
+- [ ] Merge `main` into `cms` and resolve by porting posts/categories/pages onto the new structure (`/admin` screens, `cms_0001_*` migrations, role `member` replaces `editor` or `cms` adds `editor`, decide then).
+- [ ] `cms` tests pass; list in Log every core change the port needed (each one is a core leak to fix on `main`).
+
+## Log
+
+- 2026-11-06: Deployed probe confirmed Workers production rejects PBKDF2 > 100,000 iterations (Worker and DO, Free plan); 100k succeeded 10/10. Old code used 600k, so production login was broken.
+- 2026-11-06: Order changed from the chat summary: test infrastructure first (step 1) so later steps have a safety net.
