@@ -53,6 +53,11 @@ function Layout({ area }: { area: Area }) {
   </div>
 }
 
+/** Shown while the first loader runs; matches the server placeholder in src/index.tsx. */
+function Loading() {
+  return <div className="spa-loading" role="status"><span>Memuat…</span></div>
+}
+
 function LoadError() {
   const error = useRouteError()
   return <main className="mx-auto max-w-xl px-5 py-20"><Card><CardContent className="space-y-5"><h1 className="text-2xl font-semibold">Halaman belum bisa dimuat.</h1><Alert variant="destructive"><AlertDescription>{error instanceof Error ? error.message : 'Terjadi kesalahan.'}</AlertDescription></Alert><div className="flex flex-wrap gap-3"><Button onClick={() => window.location.reload()}>Coba lagi</Button><Button asChild variant="outline"><a href="/">Kembali ke situs</a></Button></div></CardContent></Card></main>
@@ -65,7 +70,7 @@ function LoadError() {
 export function mountArea(area: Area) {
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
-    path: '/', element: <Layout area={area} />, errorElement: <LoadError />,
+    path: '/', element: <Layout area={area} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
       const me = await request<{ setup: boolean; user: AuthUser | null }>('/api/auth/me')
       const redirect = me.setup ? '/setup'

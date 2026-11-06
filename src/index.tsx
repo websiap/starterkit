@@ -56,7 +56,7 @@ for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(
 // Write each <Script src="..."> literally: vite-ssr-components finds client entries by scanning for them.
 const spa = (c: Context<Env>, script: JSX.Element) => {
   c.header('Cache-Control', 'no-store')
-  return c.render(<><div id="spa-root"><p role="status">Memuat…</p></div><noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>{script}</>)
+  return c.render(<><div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div><noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>{script}</>)
 }
 const authScreen = (c: Context<Env>) => spa(c, <Script src="/src/ui/auth.tsx" />)
 
