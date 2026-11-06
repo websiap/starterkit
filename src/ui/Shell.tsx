@@ -53,7 +53,7 @@ function Layout({ area }: { area: Area }) {
   </div>
 }
 
-/** Shown while the first loader runs; matches the server placeholder in src/index.tsx. */
+/** Shown while the first loader runs. Styled by the inline CSS of the server shell (src/index.tsx). */
 function Loading() {
   return <div className="spa-loading" role="status"><span>Memuat…</span></div>
 }

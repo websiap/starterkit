@@ -65,27 +65,3 @@
   a:focus-visible { @apply rounded-sm outline-2 outline-offset-4 outline-ring; }
   ::selection { background: #d6e9dc; }
 }
-
-/*
- * Loading indicator for the server placeholder (#spa-root before JS runs) and the router's
- * HydrateFallback. Plain CSS: src/index.tsx is not scanned by Tailwind. It fades in only after
- * 400ms, so fast loads never flash it.
- */
-.spa-loading {
-  position: fixed; inset: 0; display: grid; place-items: center;
-  color: var(--muted-foreground); font-size: 0.875rem;
-  opacity: 0; animation: spa-loading-in 200ms ease-out 400ms forwards;
-}
-.spa-loading > span { display: inline-flex; align-items: center; gap: 0.625rem; }
-.spa-loading > span::before {
-  content: ''; width: 1rem; height: 1rem; border-radius: 9999px;
-  border: 2px solid var(--border); border-top-color: var(--primary);
-  animation: spa-loading-spin 700ms linear infinite;
-}
-@keyframes spa-loading-in { to { opacity: 1; } }
-@keyframes spa-loading-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .spa-loading { animation-duration: 1ms; }
-  .spa-loading > span::before { animation: none; }
-}
-

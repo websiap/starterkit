@@ -53,10 +53,26 @@ for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(
 }
 
 
+// Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).
+// Inline so it is styled before the external stylesheet arrives; literal colors for the same reason.
+// It fades in only after 400ms, so fast loads never show it.
+const loadingCss = `body{margin:0;background:#fafbf9}
+.spa-loading{position:fixed;inset:0;display:grid;place-items:center;font:14px/1.4 system-ui,sans-serif;color:#667361;opacity:0;animation:spa-loading-in .2s ease-out .4s forwards}
+.spa-loading>span{display:inline-flex;align-items:center;gap:10px}
+.spa-loading>span::before{content:'';width:16px;height:16px;border-radius:50%;border:2px solid #e0e6dc;border-top-color:#296c4e;animation:spa-loading-spin .7s linear infinite}
+@keyframes spa-loading-in{to{opacity:1}}
+@keyframes spa-loading-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spa-loading{animation-duration:1ms}.spa-loading>span::before{animation:none}}`
+
 // Write each <Script src="..."> literally: vite-ssr-components finds client entries by scanning for them.
 const spa = (c: Context<Env>, script: JSX.Element) => {
   c.header('Cache-Control', 'no-store')
-  return c.render(<><div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div><noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>{script}</>)
+  return c.render(<>
+    <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
+    <div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div>
+    <noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>
+    {script}
+  </>)
 }
 const authScreen = (c: Context<Env>) => spa(c, <Script src="/src/ui/auth.tsx" />)
 
