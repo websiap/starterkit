@@ -67,8 +67,8 @@ Rules for every step:
 - [x] Remove CMS-specific text.
 
 ### 8. Rebuild branch `cms` on the new starter
-- [ ] Merge `main` into `cms` (fast-forward: `cms` had no commits after `8d42059`) and port posts/categories/pages from `8d42059` onto the new structure: admin-only content management (decided 2026-11-06: no `editor` role; screens in `/admin`, APIs under `routes/api/admin/`), migrations `cms_0001_*`, `APP_NAME = 'Ruang'`.
-- [ ] `cms` tests pass; list in Log every core change the port needed (each one is a core leak to fix on `main`).
+- [x] Merge `main` into `cms` (fast-forward: `cms` had no commits after `8d42059`) and port posts/categories/pages from `8d42059` onto the new structure: admin-only content management (decided 2026-11-06: no `editor` role; screens in `/admin`, APIs under `routes/api/admin/`), migrations `cms_0001_*`, `APP_NAME = 'Ruang'`.
+- [x] `cms` tests pass; list in Log every core change the port needed (each one is a core leak to fix on `main`).
 
 ## Log
 
@@ -90,3 +90,5 @@ Rules for every step:
 - 2026-11-06 (step 6): Bug from step 4 fixed: Tailwind `@source "../features/*/admin"` (directory glob) matched nothing, so classes used only in feature UI (e.g. the Users page) were missing. Use file globs: `@source "../features/*/app/**/*.tsx"`. Checked in the built CSS and with screenshots.
 - 2026-11-06 (step 6): Public note pages hide notes of deactivated authors. Admins have no special access to other users' notes.
 - 2026-11-06 (step 7): README rewritten in English. `bun run auth:recover` verified end to end against local dev data (temporary password works, `must_change_password` set, old password rejected). Env var `CMS_STATE_DIR` renamed `STATE_DIR`.
+- 2026-11-06 (step 8): Branch `cms` rebuilt (`b5ff213`): 55 tests pass, browser flow verified (create category, post, page; dashboard; public home, post, page). **No core leaks**: the port changed only per-project extension points (admin nav and dashboard, `app.config.ts`, public layout/home/404 handler, `db.ts` RPC lines, migrations, public CSS, Worker name). CMS data loads through a layout route in `src/admin/cms.tsx`, so `src/ui/Shell.tsx` stays shared. Reserved root page slugs now include `app`, `login`, `notes`, `password`, `setup`, `signup`. Worker on `cms` is `ruang-cms`.
+- 2026-11-06: All plan steps done. Definition of done in SPEC.md met, except that CI has not run on GitHub yet (nothing pushed).
