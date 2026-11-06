@@ -1,13 +1,34 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
-import type { Workspace } from '@/ui/shared'
+import { ArrowRight } from 'lucide-react'
+import type { UserStats } from '@/features/auth/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
+import { useRequest, type Workspace } from '@/ui/shared'
+
+const TILES: { key: keyof UserStats; label: string }[] = [
+  { key: 'total', label: 'Total pengguna' },
+  { key: 'admins', label: 'Admin' },
+  { key: 'inactive', label: 'Nonaktif' },
+  { key: 'mustChange', label: 'Wajib ganti sandi' },
+]
 
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
-  return <div className="space-y-8">
-    <div className="space-y-2"><p className="text-xs font-semibold tracking-[0.2em] text-primary">ADMIN</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Halo, {user.username}.</h1><p className="text-muted-foreground">Kelola akun dan pengaturan aplikasi dari sini.</p></div>
-    {user.role === 'admin' && <Card className="max-w-xl"><CardHeader><CardTitle>Pengguna</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm text-muted-foreground">Buat akun dengan password sementara, ubah peran, atau nonaktifkan akun.</p><Button asChild><Link to="/admin/users">Kelola pengguna</Link></Button></CardContent></Card>}
+  const { data: stats, error } = useRequest<UserStats>('/api/admin/users/stats')
+  return <div className="space-y-6">
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {TILES.map(({ key, label }) => <Card key={key}>
+        <CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{stats ? stats[key] : error ? '–' : <Skeleton className="h-9 w-16" />}</CardTitle></CardHeader>
+      </Card>)}
+    </div>
+    <Card className="max-w-xl">
+      <CardHeader><CardTitle>Pengguna</CardTitle><CardDescription>Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.</CardDescription></CardHeader>
+      <CardFooter><Button asChild><Link to="/admin/users">Kelola pengguna<ArrowRight /></Link></Button></CardFooter>
+    </Card>
   </div>
 }
