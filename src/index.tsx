@@ -36,6 +36,7 @@ app.use('/api/*', async (c, next) => {
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti password terlebih dahulu.' }, 403)
   if (under(c.req.path, '/api/admin') && user.role !== 'admin') return c.json({ error: 'Hanya admin.' }, 403)
+  c.set('user', user)
   await next()
 })
 

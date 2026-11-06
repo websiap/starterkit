@@ -56,11 +56,11 @@ Rules for every step:
 - [x] Build output has separate `app`, `admin`, and `auth` entry bundles; `/app` loads only the `app` bundle (checked in preview).
 
 ### 6. Example feature `notes`
-- [ ] Migration `0002_notes` (or next free name), `features/notes/{contract,server}.ts`, RPC methods on `Db`.
-- [ ] API `routes/api/notes/index.ts`, `[id].ts` with ownership in `server.ts` (404 for other users' notes).
-- [ ] `/app/notes` list + editor (features/notes/app).
-- [ ] Public SSR `/notes/:id` for published notes only.
-- [ ] Tests: ownership, draft hidden publicly, escaping, validation limits.
+- [x] Migration `0002_notes` (or next free name), `features/notes/{contract,server}.ts`, RPC methods on `Db`.
+- [x] API `routes/api/notes/index.ts`, `[id].ts` with ownership in `server.ts` (404 for other users' notes).
+- [x] `/app/notes` list + editor (features/notes/app).
+- [x] Public SSR `/notes/:id` for published notes only.
+- [x] Tests: ownership, draft hidden publicly, escaping, validation limits.
 
 ### 7. Documentation
 - [ ] Rewrite README in English: setup, scripts, structure, layering rules, auth, migrations, testing, deploy, Free-plan PBKDF2 note, new-project checklist.
@@ -86,3 +86,6 @@ Rules for every step:
 - 2026-11-06 (step 5): vite-ssr-components detects client entries only from literal `<Script src="...">` JSX, so `src/index.tsx` writes each Script tag literally (a computed `src` produced no JS bundles).
 - 2026-11-06 (step 5): Verified in headless Chromium against `vite dev` (setup via API, login, create member, dashboard, cross-link to /app, SPA 404, password page, logout, member forced change, member blocked from /admin; no console errors) and against `vite preview` (production bundles, CSS). The Playwright script lives outside the repo; adding browser tests to the starter is not in scope.
 - 2026-11-06 (step 5): `vite build` copies `.dev.vars` into `dist/<worker>/.dev.vars` for preview (excluded from asset upload). Rebuild after creating or changing `.dev.vars`, or preview runs without `AUTH_PEPPER`.
+- 2026-11-06 (step 6): The API middleware now stores the session user with `c.set('user', user)` (`Env.Variables.user`), so feature routes pass `c.get('user').id` to RPC methods for ownership checks without a second lookup. Pages load data with `useRequest()` from `src/ui/shared.ts` (vite-plugin-pages routes have no loaders).
+- 2026-11-06 (step 6): Bug from step 4 fixed: Tailwind `@source "../features/*/admin"` (directory glob) matched nothing, so classes used only in feature UI (e.g. the Users page) were missing. Use file globs: `@source "../features/*/app/**/*.tsx"`. Checked in the built CSS and with screenshots.
+- 2026-11-06 (step 6): Public note pages hide notes of deactivated authors. Admins have no special access to other users' notes.

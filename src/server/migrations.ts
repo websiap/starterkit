@@ -28,6 +28,19 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX auth_attempts_expiry ON auth_attempts(reset_at);`,
   },
+  {
+    name: '0002_notes',
+    sql: `CREATE TABLE notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 100000),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX notes_user ON notes(user_id, updated_at DESC);`,
+  },
 ]
 
 /**

@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
+import * as notes from '@/features/notes/server'
+import type { NoteInput } from '@/features/notes/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -25,6 +27,12 @@ export class Db extends DurableObject<Cloudflare.Env> {
   createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
+
+  listNotes(userId: number) { return notes.listNotes(this.sql, userId) }
+  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
+  saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
+  deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
+  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
 }
 
 /**

@@ -14,3 +14,7 @@ h1,p{margin-top:0}
 .button{display:inline-flex;align-items:center;background:var(--accent);color:#fff;border-radius:7px;padding:12px 18px;font-size:13px;font-weight:600}
 .button:hover{background:#20573e}
 .site-footer{border-top:1px solid var(--border);padding:28px 0;font-size:12px;color:var(--muted)}
+.note-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
+.note-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere}
+.note-meta{font-size:13px;color:var(--muted);padding-bottom:24px;border-bottom:1px solid var(--border)}
+.note-content{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.9;margin-top:28px}

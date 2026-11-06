@@ -7,6 +7,7 @@ mountArea({
   label: 'Aplikasi',
   nav: [
     { path: '/app', label: 'Beranda', icon: '◫' },
+    { path: '/app/notes', label: 'Catatan', icon: '▤' },
   ],
   crossLink: (user) => user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null,
   routes,

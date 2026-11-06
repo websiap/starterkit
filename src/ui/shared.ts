@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useBeforeUnload } from 'react-router-dom'
 import type { AuthUser } from '@/features/auth/contract'
 
 export const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-/** Outlet context shared by every admin page. */
+/** Outlet context shared by every page in both SPAs. */
 export type Workspace = { user: AuthUser; refresh: () => Promise<void> }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -25,3 +25,18 @@ export function useUnsaved(dirty: boolean, busy: boolean) {
   return bypass
 }
 
+/** Loads JSON for a page. `data` stays undefined until loaded; `reload` fetches again. */
+export function useRequest<T>(path: string) {
+  const [state, setState] = useState<{ data?: T; error?: string }>({})
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let active = true
+    setState({})
+    request<T>(path).then(
+      (data) => { if (active) setState({ data }) },
+      (error) => { if (active) setState({ error: error instanceof Error ? error.message : 'Gagal memuat data.' }) },
+    )
+    return () => { active = false }
+  }, [path, version])
+  return { ...state, reload: useCallback(() => setVersion((v) => v + 1), []) }
+}

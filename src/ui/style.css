@@ -7,8 +7,8 @@
 @source "../admin";
 @source "../routes/app";
 @source "../routes/admin";
-@source "../features/*/app";
-@source "../features/*/admin";
+@source "../features/*/app/**/*.tsx";
+@source "../features/*/admin/**/*.tsx";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;
