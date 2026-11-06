@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import Password from '@/ui/Password'
+import { ThemeMenu } from '@/ui/ThemeMenu'
 import { request } from '@/ui/shared'
 
 /** Only follow `?next=` into the SPAs, never to another origin. */
@@ -57,4 +58,7 @@ function AuthPage() {
   </main>
 }
 
-createRoot(document.getElementById('spa-root')!).render(<AuthPage />)
+createRoot(document.getElementById('spa-root')!).render(<>
+  <ThemeMenu className="fixed top-4 right-4" />
+  <AuthPage />
+</>)

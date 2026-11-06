@@ -60,6 +60,9 @@ const loadingCss = `body{margin:0;background:#fafbf9}
 .spa-loading{position:fixed;inset:0;display:grid;place-items:center;font:14px/1.4 system-ui,sans-serif;color:#667361;opacity:0;animation:spa-loading-in .2s ease-out .4s forwards}
 .spa-loading>span{display:inline-flex;align-items:center;gap:10px}
 .spa-loading>span::before{content:'';width:16px;height:16px;border-radius:50%;border:2px solid #e0e6dc;border-top-color:#296c4e;animation:spa-loading-spin .7s linear infinite}
+html.dark body{background:#121513}
+html.dark .spa-loading{color:#96a392}
+html.dark .spa-loading>span::before{border-color:#2c352f;border-top-color:#5fb988}
 @keyframes spa-loading-in{to{opacity:1}}
 @keyframes spa-loading-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spa-loading{animation-duration:1ms}.spa-loading>span::before{animation:none}}`
