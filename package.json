@@ -13,7 +13,7 @@
     "auth:recover": "bun scripts/recover-admin.mjs",
     "build": "vite build",
     "preview": "bun run build && vite preview",
-    "deploy": "bun run build && wrangler deploy"
+    "deploy": "bun scripts/deploy.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

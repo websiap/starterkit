@@ -35,7 +35,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
 | `bun run build` | Production build into `dist/`. |
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
-| `bun run deploy` | Build and `wrangler deploy`. |
+| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
@@ -184,9 +184,17 @@ The test pool runs the same local runtime as `wrangler dev`, so it cannot catch 
 ## Deploy
 
 ```sh
-bunx wrangler secret put AUTH_PEPPER   # once per Worker; use a new random value and back it up
+bunx wrangler login   # once per machine
 bun run deploy
 ```
+
+`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` and lists the secrets already on the Worker. For each missing one:
+
+- **In a terminal**: it offers to generate a random value and shows it once, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value instead.
+- **In CI or without a terminal**: set the secret as an environment variable (`AUTH_PEPPER=… bun run deploy`). Without it the script stops before building.
+- It never reuses `.dev.vars`: production needs its own value. `AUTH_PEPPER` must have at least 32 characters.
+
+Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`.
 
 `wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
 
@@ -197,7 +205,7 @@ bun run deploy
 3. Set `name` in `wrangler.jsonc` and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
 4. Create `.dev.vars` from `.dev.vars.example`.
 5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
-6. Before the first deploy: `bunx wrangler secret put AUTH_PEPPER`.
+6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Gotchas
 
