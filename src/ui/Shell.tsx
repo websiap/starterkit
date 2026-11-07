@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
@@ -15,7 +16,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel
 import { Toaster } from '@/ui/components/sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
-import { request, type Workspace } from '@/ui/shared'
+import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 
 type NavItem = { path: string; label: string; icon: LucideIcon }
@@ -155,5 +156,5 @@ export function mountArea(area: Area) {
     },
     children: area.routes,
   }])
-  createRoot(document.getElementById('spa-root')!).render(<RouterProvider router={router} />)
+  createRoot(document.getElementById('spa-root')!).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
 }

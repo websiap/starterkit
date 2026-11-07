@@ -34,7 +34,7 @@ export default function Posts() {
   ]
 
   async function remove(post: PostSummary) {
-    try { await request(`/api/admin/posts/${post.id}`, 'DELETE'); toast.success('Artikel dihapus.'); table.reload() }
+    try { await request(`/api/admin/posts/${post.id}`, 'DELETE'); toast.success('Artikel dihapus.') }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus artikel.') }
   }
 

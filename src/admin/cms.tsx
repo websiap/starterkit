@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-import { Outlet, useLoaderData, useOutletContext, useRevalidator, type RouteObject } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Outlet, useOutletContext, type RouteObject } from 'react-router-dom'
 import type { Category } from '@/features/categories/contract'
 import type { Page } from '@/features/pages/contract'
-import { request, type Workspace as BaseWorkspace } from '@/ui/shared'
+import { queryClient, type Workspace as BaseWorkspace } from '@/ui/shared'
 
 export { date, request, useUnsaved } from '@/ui/shared'
 
@@ -10,23 +11,14 @@ type CmsData = { categories: Category[]; pages: Page[] }
 /** Outlet context for CMS admin pages: the shell's user plus categories and the page tree. Posts are paged on demand (DataTable). */
 export type Workspace = BaseWorkspace & CmsData
 
-async function loadCms(): Promise<CmsData | null> {
-  try {
-    const [categories, pages] = await Promise.all([request<Category[]>('/api/admin/categories'), request<Page[]>('/api/admin/pages')])
-    return { categories, pages }
-  } catch {
-    // The shell loader redirects when the session is missing; render nothing meanwhile.
-    return null
-  }
-}
-
 function CmsData() {
   const parent = useOutletContext<BaseWorkspace>()
-  const data = useLoaderData() as CmsData | null
-  const revalidator = useRevalidator()
-  if (!data || !parent) return null
-  return <Outlet context={{ ...parent, ...data, refresh: revalidator.revalidate } satisfies Workspace} />
+  const categories = useQuery<Category[]>({ queryKey: ['/api/admin/categories'] })
+  const pages = useQuery<Page[]>({ queryKey: ['/api/admin/pages'] })
+  // Render nothing until both load; the shell loader redirects when the session is missing.
+  if (!categories.data || !pages.data || !parent) return null
+  return <Outlet context={{ ...parent, categories: categories.data, pages: pages.data, refresh: () => queryClient.invalidateQueries() } satisfies Workspace} />
 }
 
-/** Wraps the generated admin routes in a layout route that loads CMS content once per navigation. */
-export const withCmsData = (routes: RouteObject[]): RouteObject[] => [{ id: 'cms', loader: loadCms, element: <CmsData />, children: routes }]
+/** Wraps the generated admin routes in a layout route that provides categories and the page tree (cached, refetched after writes). */
+export const withCmsData = (routes: RouteObject[]): RouteObject[] => [{ id: 'cms', element: <CmsData />, children: routes }]

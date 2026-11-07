@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { date, type Workspace } from '@/admin/cms'
 import type { ListPage } from '@/features/list/contract'
 import type { PostStats, PostSummary } from '@/features/posts/contract'
-import { useRequest } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Badge } from '@/ui/components/badge'
@@ -11,8 +11,8 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 
 export default function Dashboard() {
   const { categories } = useOutletContext<Workspace>()
-  const { data: stats } = useRequest<PostStats>('/api/admin/posts/stats')
-  const { data: recent } = useRequest<ListPage<PostSummary>>('/api/admin/posts?size=5')
+  const { data: stats } = useQuery<PostStats>({ queryKey: ['/api/admin/posts/stats'] })
+  const { data: recent } = useQuery<ListPage<PostSummary>>({ queryKey: ['/api/admin/posts?size=5'] })
   const posts = recent?.items ?? []
   const total = stats?.total ?? '–'
   return <div className="space-y-8">

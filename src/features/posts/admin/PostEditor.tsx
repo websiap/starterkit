@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
 import { Link, useOutletContext, useParams, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { request, useUnsaved, type Workspace } from '@/admin/cms'
-import { useRequest } from '@/ui/shared'
 import type { Post, PostInput } from '@/features/posts/contract'
 import Missing from '@/ui/Missing'
 import { Button } from '@/ui/components/button'
@@ -20,7 +20,9 @@ export default function PostRoute() {
 
 /** The editor needs the full post (content included), which the paged list does not carry. */
 function EditPost({ id }: { id: string }) {
-  const { data, error } = useRequest<Post>(`/api/admin/posts/${id}`)
+  // The form reads `data` only once, so never show a cached copy that a refetch could not update.
+  const { data, error: failure } = useQuery<Post>({ queryKey: [`/api/admin/posts/${id}`], gcTime: 0, refetchOnWindowFocus: false })
+  const error = failure?.message
   if (error) return error.includes('tidak ditemukan') || error.includes('tidak valid') ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
   return data ? <PostEditor key={data.id} selected={data} /> : <p role="status" className="text-sm text-muted-foreground">Memuat artikel…</p>
 }

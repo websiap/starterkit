@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { QueryClient } from '@tanstack/react-query'
 import { useBlocker, useBeforeUnload } from 'react-router-dom'
 import type { AuthUser } from '@/features/auth/contract'
 
@@ -6,10 +7,19 @@ export const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 's
 /** Outlet context shared by every page in both SPAs. */
 export type Workspace = { user: AuthUser; refresh: () => Promise<void> }
 
+/**
+ * Server data for both SPAs. A query key is `[url]` (list filters are part of the url); the default `queryFn` GETs it.
+ * Revisiting a page shows the cached response at once and refetches in the background.
+ */
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, queryFn: ({ queryKey }) => request(queryKey[0] as string) } },
+})
+
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await response.json() as T & { error?: string }
   if (!response.ok) throw new Error(data.error || 'Permintaan gagal. Coba lagi.')
+  if (method !== 'GET') void queryClient.invalidateQueries() // a write may change any list or stat; mounted queries refetch
   return data
 }
 
@@ -23,20 +33,4 @@ export function useUnsaved(dirty: boolean, busy: boolean) {
   }, [blocker, busy])
   useBeforeUnload((event) => { if (!bypass.current && (dirty || busy)) { event.preventDefault(); event.returnValue = '' } })
   return bypass
-}
-
-/** Loads JSON for a page. `data` stays undefined until loaded; `reload` fetches again. */
-export function useRequest<T>(path: string) {
-  const [state, setState] = useState<{ data?: T; error?: string }>({})
-  const [version, setVersion] = useState(0)
-  useEffect(() => {
-    let active = true
-    setState({})
-    request<T>(path).then(
-      (data) => { if (active) setState({ data }) },
-      (error) => { if (active) setState({ error: error instanceof Error ? error.message : 'Gagal memuat data.' }) },
-    )
-    return () => { active = false }
-  }, [path, version])
-  return { ...state, reload: useCallback(() => setVersion((v) => v + 1), []) }
 }

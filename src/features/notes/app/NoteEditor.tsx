@@ -2,7 +2,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { NOTE_LIMITS, type Note, type NoteInput } from '@/features/notes/contract'
-import { request, useRequest, useUnsaved } from '@/ui/shared'
+import { useQuery } from '@tanstack/react-query'
+import { request, useUnsaved } from '@/ui/shared'
 import Missing from '@/ui/Missing'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -22,7 +23,9 @@ export default function NoteRoute() {
 }
 
 function ExistingNote({ id }: { id: string }) {
-  const { data, error } = useRequest<Note>(`/api/notes/${id}`)
+  // The form reads `data` only once, so never show a cached copy that a refetch could not update.
+  const { data, error: failure } = useQuery<Note>({ queryKey: [`/api/notes/${id}`], gcTime: 0, refetchOnWindowFocus: false })
+  const error = failure?.message
   if (error) return error === 'Catatan tidak ditemukan.' || error === 'ID tidak valid.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
   return data ? <NoteEditor note={data} /> : <p role="status">Memuat catatan…</p>
 }

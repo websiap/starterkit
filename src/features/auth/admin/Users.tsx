@@ -31,11 +31,11 @@ export default function Users() {
 
   /** Role and active changes made from the row menu; failures show as a toast. */
   async function change(user: AuthUser, body: { role?: AuthRole; active?: boolean }, message: string) {
-    try { await request(`/api/admin/users/${user.id}`, 'PUT', body); toast.success(message); table.reload() }
+    try { await request(`/api/admin/users/${user.id}`, 'PUT', body); toast.success(message) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.') }
   }
   function done(message: string, target?: AuthUser) {
-    toast.success(message); setDialog(null); table.reload()
+    toast.success(message); setDialog(null)
     // Resetting your own password ends your own session.
     if (target?.id === me.id) window.location.assign('/login')
   }

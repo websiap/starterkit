@@ -79,7 +79,7 @@ src/
     components/              shadcn/ui components
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
-    shared.ts                request(), useRequest(), useUnsaved(), Workspace type
+    shared.ts                queryClient, request(), useUnsaved(), Workspace type
     style.css                Tailwind theme for SPAs and account screens
   app.tsx  app/              /app entry and app-level pages
   admin.tsx  admin/          /admin entry and admin-level pages
