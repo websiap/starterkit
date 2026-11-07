@@ -9,6 +9,10 @@ export type Post = {
   updated_at: string
 }
 
+/** What the list shows; the (large) content is fetched with the single post. */
+export type PostSummary = Omit<Post, 'content'>
+export type PostStats = { total: number; published: number; draft: number }
+
 export type PostInput = Pick<Post, 'title' | 'slug' | 'content' | 'status' | 'category_id'>
 
 export function parsePost(value: unknown): PostInput | null {

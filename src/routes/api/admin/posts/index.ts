@@ -4,7 +4,7 @@ import { parsePost } from '@/features/posts/contract'
 import { database } from '@/server/db'
 
 export const GET: Handler<Env> = async (c) => {
-  return c.json(await database(c.env).listPosts())
+  return c.json(await database(c.env).listPosts(new URL(c.req.url).search))
 }
 
 export const POST: Handler<Env> = async (c) => {

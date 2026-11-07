@@ -1,44 +1,71 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useOutletContext, useNavigate } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
+import { ExternalLink, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { request, date, type Workspace } from '@/admin/cms'
-import type { Post } from '@/features/posts/contract'
-import { Button } from '@/ui/components/button'
-import { Card } from '@/ui/components/card'
-import { Input } from '@/ui/components/input'
+import type { PostSummary } from '@/features/posts/contract'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Badge } from '@/ui/components/badge'
-import { Alert, AlertDescription } from '@/ui/components/alert'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { Button } from '@/ui/components/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
+import { useDataTable } from '@/ui/data-table/use-data-table'
+
+const FACET_IDS = ['status', 'category']
 
 export default function Posts() {
-  const { posts, categories, refresh } = useOutletContext<Workspace>()
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('all')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const navigate = useNavigate()
-  const status = new URLSearchParams(window.location.search).get('status') || 'all'
-  const visible = posts.filter((post) => (status === 'all' || post.status === status) && (category === 'all' || String(post.category_id) === category) && `${post.title} ${post.slug}`.toLocaleLowerCase('id').includes(query.toLocaleLowerCase('id')))
+  const { categories } = useOutletContext<Workspace>()
+  const table = useDataTable<PostSummary>({ endpoint: '/api/admin/posts', facets: FACET_IDS, defaultSort: '-updated_at' })
+  const [removing, setRemoving] = useState<PostSummary | null>(null)
 
-  async function remove(post: Post) {
-    if (busy || !window.confirm(`Hapus “${post.title}” secara permanen?`)) return
-    setBusy(true); setError(''); setNotice('')
-    try { await request(`/api/admin/posts/${post.id}`, 'DELETE'); await refresh(); setNotice('Artikel berhasil dihapus.') }
-    catch (error) { setError(error instanceof Error ? error.message : 'Gagal menghapus artikel.') }
-    finally { setBusy(false) }
+  const facets: Facet[] = [
+    { id: 'status', title: 'Status', options: [{ value: 'published', label: 'Terbit' }, { value: 'draft', label: 'Draf' }] },
+    { id: 'category', title: 'Kategori', options: [{ value: 'none', label: 'Tanpa kategori' }, ...categories.map((category) => ({ value: String(category.id), label: category.name }))] },
+  ]
+  const columns: Column<PostSummary>[] = [
+    { id: 'title', header: 'Judul artikel', sortable: true, className: 'max-w-80', cell: (post) => <>
+      <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/posts/${post.id}/edit`}>{post.title}</Link>
+      <span className="block truncate text-xs text-muted-foreground">/posts/{post.slug}</span>
+    </> },
+    { id: 'category', header: 'Kategori', cell: (post) => <span className="text-muted-foreground">{categories.find((category) => category.id === post.category_id)?.name ?? 'Tanpa kategori'}</span> },
+    { id: 'status', header: 'Status', sortable: true, cell: (post) => <Badge variant={post.status === 'published' ? 'default' : 'secondary'}>{post.status === 'published' ? 'Terbit' : 'Draf'}</Badge> },
+    { id: 'updated_at', header: 'Diperbarui', sortable: true, cell: (post) => <span className="text-muted-foreground">{date.format(new Date(post.updated_at))}</span> },
+  ]
+
+  async function remove(post: PostSummary) {
+    try { await request(`/api/admin/posts/${post.id}`, 'DELETE'); toast.success('Artikel dihapus.'); table.reload() }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus artikel.') }
   }
-  return <div className="space-y-8">
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between"><div className="space-y-2"><p className="text-xs font-semibold tracking-[0.2em] text-primary">CATATAN & CERITA</p><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Semua artikel.</h1><p className="text-muted-foreground">Kelola cerita dan ide yang ingin kamu bagikan.</p></div><Button asChild><Link to="/admin/posts/new">＋ Tulis artikel</Link></Button></div>
-    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}{notice && <Alert role="status"><AlertDescription>{notice}</AlertDescription></Alert>}
-    <Card className="gap-0 overflow-hidden py-0" aria-label="Daftar artikel">
-      <div className="flex flex-col gap-4 border-b p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Filter status">{[['all', 'Semua'], ['published', 'Terbit'], ['draft', 'Draf']].map(([value, label]) => <Button key={value} size="sm" variant={status === value ? 'default' : 'ghost'} aria-pressed={status === value} onClick={() => navigate(value === 'all' ? '/admin/posts' : `?status=${value}`)}>{label}</Button>)}</div>
-        <div className="flex flex-col gap-3 sm:flex-row"><select className="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="Filter kategori" value={category} onChange={(event) => setCategory(event.target.value)}><option value="all">Semua kategori</option><option value="null">Tanpa kategori</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><Input className="sm:w-56" aria-label="Cari artikel" placeholder="Cari artikel…" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-      </div>
-      {!visible.length ? <div className="space-y-3 px-6 py-16 text-center"><div className="text-3xl text-primary" aria-hidden="true">✎</div><h2 className="text-lg font-semibold">{posts.length ? 'Tidak ada artikel yang cocok.' : 'Cerita pertamamu menunggu.'}</h2><p className="text-sm text-muted-foreground">{posts.length ? 'Coba kata kunci atau filter yang berbeda.' : 'Ide kecil pun layak punya tempat.'}</p>{!posts.length && <Button asChild><Link to="/admin/posts/new">Tulis artikel pertama</Link></Button>}</div> : <Table><TableHeader><TableRow><TableHead className="pl-5" scope="col">JUDUL ARTIKEL</TableHead><TableHead scope="col">KATEGORI</TableHead><TableHead scope="col">STATUS</TableHead><TableHead scope="col">DIPERBARUI</TableHead><TableHead scope="col"><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader><TableBody>{visible.map((post) => <TableRow key={post.id}><TableCell className="max-w-80 py-5 pl-5"><Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/posts/${post.id}/edit`}>{post.title}</Link><span className="mt-1 block truncate text-xs text-muted-foreground">/posts/{post.slug}</span></TableCell><TableCell className="text-muted-foreground">{categories.find((item) => item.id === post.category_id)?.name || 'Tanpa kategori'}</TableCell><TableCell><Badge variant={post.status === 'published' ? 'default' : 'secondary'}>{post.status === 'published' ? 'Terbit' : 'Draf'}</Badge></TableCell><TableCell className="text-xs text-muted-foreground">{date.format(new Date(post.updated_at))}</TableCell><TableCell><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="sm" asChild><Link aria-label={`Edit ${post.title}`} to={`/admin/posts/${post.id}/edit`}>Edit ↗</Link></Button><Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => remove(post)} aria-label={`Hapus ${post.title}`}>Hapus</Button></div></TableCell></TableRow>)}</TableBody></Table>}
-      <div className="flex flex-col gap-2 border-t px-5 py-4 text-xs text-muted-foreground sm:flex-row sm:justify-between"><span>{visible.length} dari {posts.length} artikel</span><span>Ruang untuk hal-hal yang berarti.</span></div>
-    </Card>
+
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Artikel</h1><p className="text-sm text-muted-foreground">Kelola cerita dan ide yang ingin kamu bagikan.</p></div>
+      <Button asChild><Link to="/admin/posts/new"><Plus />Tulis artikel</Link></Button>
+    </div>
+
+    <DataTable table={table} columns={columns} facets={facets} rowKey={(post) => post.id} searchPlaceholder="Cari judul atau alamat…" empty="Cerita pertamamu menunggu. Ide kecil pun layak punya tempat."
+      actions={(post) => <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${post.title}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem asChild><Link to={`/admin/posts/${post.id}/edit`}><Pencil />Edit</Link></DropdownMenuItem>
+          {post.status === 'published' && <DropdownMenuItem asChild><a href={`/posts/${post.slug}`} target="_blank" rel="noreferrer"><ExternalLink />Lihat di situs</a></DropdownMenuItem>}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(post)}><Trash2 />Hapus</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>} />
+
+    <AlertDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Hapus “{removing?.title}” secara permanen?</AlertDialogTitle>
+          <AlertDialogDescription>Artikel yang sudah dihapus tidak bisa dikembalikan.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (removing) void remove(removing) }}>Hapus</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 }
-

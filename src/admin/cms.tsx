@@ -2,21 +2,18 @@
 import { Outlet, useLoaderData, useOutletContext, useRevalidator, type RouteObject } from 'react-router-dom'
 import type { Category } from '@/features/categories/contract'
 import type { Page } from '@/features/pages/contract'
-import type { Post } from '@/features/posts/contract'
 import { request, type Workspace as BaseWorkspace } from '@/ui/shared'
 
 export { date, request, useUnsaved } from '@/ui/shared'
 
-type CmsData = { posts: Post[]; categories: Category[]; pages: Page[] }
-/** Outlet context for CMS admin pages: the shell's user plus all content lists. */
+type CmsData = { categories: Category[]; pages: Page[] }
+/** Outlet context for CMS admin pages: the shell's user plus categories and the page tree. Posts are paged on demand (DataTable). */
 export type Workspace = BaseWorkspace & CmsData
 
 async function loadCms(): Promise<CmsData | null> {
   try {
-    const [posts, categories, pages] = await Promise.all([
-      request<Post[]>('/api/admin/posts'), request<Category[]>('/api/admin/categories'), request<Page[]>('/api/admin/pages'),
-    ])
-    return { posts, categories, pages }
+    const [categories, pages] = await Promise.all([request<Category[]>('/api/admin/categories'), request<Page[]>('/api/admin/pages')])
+    return { categories, pages }
   } catch {
     // The shell loader redirects when the session is missing; render nothing meanwhile.
     return null

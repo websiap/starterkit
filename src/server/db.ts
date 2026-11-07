@@ -43,7 +43,9 @@ export class Db extends DurableObject<Cloudflare.Env> {
   findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
 
   // Ruang CMS
-  listPosts() { return posts.listPosts(this.sql) }
+  listPosts(search: string) { return posts.listPosts(this.sql, search) }
+  getPost(id: number) { return posts.getPost(this.sql, id) }
+  postStats() { return posts.postStats(this.sql) }
   listPublishedPosts() { return posts.listPublishedPosts(this.sql) }
   findPublishedPost(slug: string) { return posts.findPublishedPost(this.sql, slug) }
   savePost(input: PostInput, id?: number) { return posts.savePost(this.sql, input, id) }

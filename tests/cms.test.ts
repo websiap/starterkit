@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Category } from '@/features/categories/contract'
 import type { Page } from '@/features/pages/contract'
-import type { Post } from '@/features/posts/contract'
+import type { ListPage } from '@/features/list/contract'
+import type { Post, PostStats, PostSummary } from '@/features/posts/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 let admin = ''
@@ -11,7 +12,7 @@ beforeEach(async () => { admin = (await bootstrapAdmin()).cookie })
 const api = (path: string, method = 'GET', body?: unknown, headers?: Record<string, string>) =>
   call(`/api/admin/${path}`, { method, body, cookie: admin, headers })
 const categories = async () => (await api('categories')).json<(Category & { post_count: number })[]>()
-const article = async (id: number) => (await (await api('posts')).json<Post[]>()).find(post => post.id === id)
+const article = async (id: number) => (await api(`posts/${id}`)).json<Post>()
 const status = async (path: string) => (await call(path)).status
 const html = async (path: string) => (await call(path)).text()
 
@@ -21,10 +22,45 @@ describe('access', () => {
     const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'member', password: PASSWORD } }))
     await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
     const member = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'member', password: 'Permanent-member-123!' } }))
-    for (const path of ['posts', 'categories', 'pages']) {
+    for (const path of ['posts', 'posts/stats', 'posts/1', 'categories', 'pages']) {
       expect((await call(`/api/admin/${path}`, { cookie: member })).status).toBe(403)
       expect((await call(`/api/admin/${path}`)).status).toBe(401)
     }
+  })
+})
+
+describe('posts list', () => {
+  const create = async (body: Record<string, unknown>) => (await (await api('posts', 'POST', { content: 'Isi', status: 'draft', ...body })).json<Post>())
+  const list = async (query = '') => (await api(`posts${query}`)).json<ListPage<PostSummary>>()
+  const slugs = (page: ListPage<PostSummary>) => page.items.map(post => post.slug)
+
+  it('pages, sorts, searches title and slug, and filters by status and category on the server', async () => {
+    const news = await (await api('categories', 'POST', { name: 'Berita', slug: 'berita' })).json<Category>()
+    await create({ title: 'Alpha', slug: 'a-one', status: 'published', category_id: news.id })
+    await create({ title: 'Beta', slug: 'b-two' })
+    await create({ title: 'Gamma', slug: 'c-three', status: 'published' })
+
+    const all = await list()
+    expect(all.total).toBe(3)
+    expect(slugs(all)).toEqual(['c-three', 'b-two', 'a-one'])
+    expect(all.items[0]).not.toHaveProperty('content')
+    expect(slugs(await list('?sort=title&size=2&page=2'))).toEqual(['c-three'])
+    expect(slugs(await list('?q=B-TW'))).toEqual(['b-two'])
+    expect(slugs(await list('?q=beta'))).toEqual(['b-two'])
+    expect(slugs(await list('?status=published&sort=title'))).toEqual(['a-one', 'c-three'])
+    expect(slugs(await list(`?category=${news.id}`))).toEqual(['a-one'])
+    expect(slugs(await list('?category=none&sort=title'))).toEqual(['b-two', 'c-three'])
+    expect(slugs(await list(`?category=none,${news.id}&status=draft`))).toEqual(['b-two'])
+    expect((await list('?category=999&sort=content')).total).toBe(3)
+  })
+
+  it('returns one post with its content, and reports counts for the dashboard', async () => {
+    const saved = await create({ title: 'Isi panjang', slug: 'isi', content: 'Badan artikel', status: 'published' })
+    await create({ title: 'Draf', slug: 'draf' })
+    expect(await article(saved.id)).toMatchObject({ id: saved.id, content: 'Badan artikel' })
+    expect((await api('posts/999')).status).toBe(404)
+    expect((await api('posts/abc')).status).toBe(400)
+    expect(await (await api('posts/stats')).json<PostStats>()).toEqual({ total: 2, published: 1, draft: 1 })
   })
 })
 

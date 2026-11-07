@@ -1,10 +1,37 @@
-import type { Post, PostInput } from './contract'
+import type { ListPage } from '@/features/list/contract'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { Post, PostInput, PostStats, PostSummary } from './contract'
 
 export type PublishedPostSummary = Pick<Post, 'id' | 'title' | 'slug' | 'content' | 'created_at'>
 export type SavePostResult = { post: Post } | { error: 'not_found' | 'slug_conflict' | 'category_missing' }
 
-export function listPosts(sql: SqlStorage): Post[] {
-  return sql.exec<Post>('SELECT * FROM posts ORDER BY updated_at DESC, id DESC').toArray()
+/** Category facet values are the ids that exist now, plus `none` for posts without one (0 stands in for NULL). */
+function postListSpec(sql: SqlStorage): ListSpec {
+  const categories = Object.fromEntries(sql.exec<{ id: number }>('SELECT id FROM categories').toArray().map(({ id }) => [String(id), id]))
+  return {
+    search: "(title || ' ' || slug)",
+    sort: { title: 'title COLLATE NOCASE', status: 'status', updated_at: 'updated_at' },
+    defaultSort: '-updated_at',
+    facets: {
+      status: { column: 'status', values: { draft: 'draft', published: 'published' } },
+      category: { column: 'coalesce(category_id, 0)', values: { none: 0, ...categories } },
+    },
+  }
+}
+
+/** `search` is the raw query string of the request (q, sort, page, size, status, category). */
+export function listPosts(sql: SqlStorage, search: string): ListPage<PostSummary> {
+  const spec = postListSpec(sql)
+  return listPage<PostSummary>(sql, 'posts', 'id, title, slug, status, category_id, created_at, updated_at', spec, parseListQuery(new URLSearchParams(search), spec))
+}
+
+export function getPost(sql: SqlStorage, id: number): Post | null {
+  return sql.exec<Post>('SELECT * FROM posts WHERE id = ?', id).toArray()[0] ?? null
+}
+
+export function postStats(sql: SqlStorage): PostStats {
+  const { total, published } = sql.exec<{ total: number; published: number }>("SELECT count(*) AS total, coalesce(sum(status = 'published'), 0) AS published FROM posts").one()
+  return { total, published, draft: total - published }
 }
 
 export function listPublishedPosts(sql: SqlStorage): PublishedPostSummary[] {

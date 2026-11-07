@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useOutletContext, useParams, useNavigate } from 'react-router-dom'
 import { request, useUnsaved, type Workspace } from '@/admin/cms'
+import { useRequest } from '@/ui/shared'
 import type { Post, PostInput } from '@/features/posts/contract'
 import Missing from '@/ui/Missing'
 import { Button } from '@/ui/components/button'
@@ -13,15 +14,19 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 
 const empty: PostInput = { title: '', slug: '', content: '', status: 'draft', category_id: null }
 export default function PostRoute() {
-  const { posts } = useOutletContext<Workspace>()
   const { id } = useParams()
-  const selected = id ? posts.find((post) => String(post.id) === id) : undefined
-  if (id && !selected) return <Missing />
-  return <PostEditor key={id || 'new'} selected={selected} />
+  return id ? <EditPost key={id} id={id} /> : <PostEditor key="new" />
+}
+
+/** The editor needs the full post (content included), which the paged list does not carry. */
+function EditPost({ id }: { id: string }) {
+  const { data, error } = useRequest<Post>(`/api/admin/posts/${id}`)
+  if (error) return error.includes('tidak ditemukan') || error.includes('tidak valid') ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
+  return data ? <PostEditor key={data.id} selected={data} /> : <p role="status" className="text-sm text-muted-foreground">Memuat artikel…</p>
 }
 
 function PostEditor({ selected }: { selected?: Post }) {
-  const { categories, refresh } = useOutletContext<Workspace>()
+  const { categories } = useOutletContext<Workspace>()
   const initial = selected ? { title: selected.title, slug: selected.slug, content: selected.content, status: selected.status, category_id: selected.category_id } : empty
   const [form, setForm] = useState<PostInput>(initial)
   const [baseline, setBaseline] = useState<PostInput>(initial)
@@ -40,7 +45,6 @@ function PostEditor({ selected }: { selected?: Post }) {
       const data = await request<Post>(selected ? `/api/admin/posts/${selected.id}` : '/api/admin/posts', selected ? 'PUT' : 'POST', form)
       const saved = { title: data.title, slug: data.slug, content: data.content, status: data.status, category_id: data.category_id }
       setForm(saved); setBaseline(saved)
-      await refresh()
       if (!selected) { bypass.current = true; await navigate(`/admin/posts/${data.id}/edit`, { replace: true }) }
       else setNotice(data.status === 'published' ? 'Artikel tersimpan dan terbit di situs.' : 'Draf tersimpan. Belum tampil di situs publik.')
     } catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan artikel.') }
