@@ -26,7 +26,7 @@ export default function NoteList() {
   const [removing, setRemoving] = useState<NoteSummary | null>(null)
 
   async function remove(note: NoteSummary) {
-    try { await request(`/api/notes/${note.id}`, 'DELETE'); toast.success('Catatan dihapus.'); table.reload() }
+    try { await request(`/api/notes/${note.id}`, 'DELETE'); toast.success('Catatan dihapus.') }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus catatan.') }
   }
 

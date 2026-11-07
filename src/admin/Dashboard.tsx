@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import type { UserStats } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
-import { useRequest, type Workspace } from '@/ui/shared'
+import { type Workspace } from '@/ui/shared'
 
 const TILES: { key: keyof UserStats; label: string }[] = [
   { key: 'total', label: 'Total pengguna' },
@@ -17,7 +18,8 @@ const TILES: { key: keyof UserStats; label: string }[] = [
 
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
-  const { data: stats, error } = useRequest<UserStats>('/api/admin/users/stats')
+  const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
+  const error = failure?.message
   return <div className="space-y-6">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}

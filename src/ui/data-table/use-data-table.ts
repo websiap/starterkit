@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { readListState, writeListState, type ListPage, type ListState } from '@/features/list/contract'
-import { useRequest } from '@/ui/shared'
 
 export type DataTableConfig = {
   /** API path that returns `ListPage<T>`, e.g. `/api/admin/users`. */
@@ -14,15 +14,14 @@ export type DataTableConfig = {
 
 /**
  * List state lives in the page URL, so refresh, Back, and shared links keep the same view.
- * The previous page of rows stays in `data` while the next one loads (no flicker).
+ * The previous page of rows stays in `data` while the next one loads (no flicker); pages seen before show at once.
+ * Writes made through `request` refetch the list, so callers need no manual reload.
  */
 export function useDataTable<T>({ endpoint, facets = [], defaultSort }: DataTableConfig) {
   const [params, setParams] = useSearchParams()
   const state = useMemo(() => readListState(params, facets), [params, facets])
   const query = useMemo(() => writeListState(state).toString(), [state])
-  const { data, error, reload } = useRequest<ListPage<T>>(query ? `${endpoint}?${query}` : endpoint)
-  const last = useRef<ListPage<T>>(undefined)
-  if (data) last.current = data
+  const { data, error, isPlaceholderData } = useQuery<ListPage<T>>({ queryKey: [query ? `${endpoint}?${query}` : endpoint], placeholderData: keepPreviousData })
 
   /** Changing anything but the page returns to page 1. Typing in search replaces the history entry. */
   const update = useCallback((patch: Partial<ListState>) => {
@@ -32,7 +31,7 @@ export function useDataTable<T>({ endpoint, facets = [], defaultSort }: DataTabl
     setParams(writeListState(next), { replace: 'q' in patch })
   }, [state, defaultSort, setParams])
 
-  return { state, effectiveSort: state.sort || defaultSort, data: data ?? last.current, loading: !data, error, reload, update }
+  return { state, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update }
 }
 
 export type DataTableState<T> = ReturnType<typeof useDataTable<T>>
