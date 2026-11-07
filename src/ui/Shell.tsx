@@ -116,7 +116,7 @@ function Layout({ area }: { area: Area }) {
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>
       </header>
-      <main className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></main>
+      <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></div>
     </SidebarInset>
     <Toaster />
   </SidebarProvider>
