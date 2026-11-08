@@ -38,8 +38,9 @@ export function pickUniqueCode(base: number, taken: Set<number>, random: () => n
  * expiry still count until the poller has given their payment a last chance and expired them.
  */
 export function createInvoice(sql: SqlStorage, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number): ApiInvoice | { code: InvoiceErrorCode } {
-  const merchant = sql.exec<{ qris_payload: string | null; outlet_id: string | null }>('SELECT qris_payload, outlet_id FROM gb_merchants WHERE id = ?', merchantId).toArray()[0]
-  if (!merchant?.qris_payload || !merchant.outlet_id) return { code: 'gobiz_offline' }
+  const merchant = sql.exec<{ qris_payload: string | null; outlet_id: string | null; session: string | null }>(`SELECT m.qris_payload, m.outlet_id, s.status AS session
+    FROM gb_merchants m LEFT JOIN gb_gobiz_sessions s ON s.merchant_id = m.id WHERE m.id = ?`, merchantId).toArray()[0]
+  if (!merchant?.qris_payload || !merchant.outlet_id || merchant.session !== 'active') return { code: 'gobiz_offline' }
   const taken = new Set(sql.exec<{ total: number }>("SELECT total FROM gb_invoices WHERE status = 'pending' AND outlet_id = ?", merchant.outlet_id).toArray().map(row => row.total))
   const code = pickUniqueCode(input.amount, taken, random)
   if (code === null) return { code: 'duplicate_pending' }

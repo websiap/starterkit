@@ -12,6 +12,8 @@ export type Merchant = {
   qris_payload: string | null
   outlet_id: string | null
   outlet_name: string | null
+  /** GoBiz session state; null when never connected. */
+  gobiz_status: 'active' | 'expired' | null
   created_at: number
   updated_at: number
 }

@@ -5,6 +5,8 @@ import * as auth from '@/features/auth/server'
 import * as merchants from '@/features/merchants/server'
 import * as invoices from '@/features/invoices/server'
 import * as callbacks from '@/features/callbacks/server'
+import * as gobiz from '@/features/gobiz/server'
+import type { GobizOutlet } from '@/features/gobiz/contract'
 import * as bridge from './bridge'
 import type { MerchantInput } from '@/features/merchants/contract'
 import type { InvoiceInput } from '@/features/invoices/contract'
@@ -43,7 +45,7 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   setCallbackSecret(userId: number, id: string, secretSealed: string, now: number) { return merchants.setCallbackSecret(this.sql, userId, id, secretSealed, now) }
   merchantForApiKey(keyHash: string) { return merchants.merchantForApiKey(this.sql, keyHash) }
 
-  hitRateLimit(key: string, now: number) { return invoices.hitRateLimit(this.sql, key, now) }
+  hitRateLimit(key: string, now: number, limit?: number) { return invoices.hitRateLimit(this.sql, key, now, limit) }
   createInvoice(merchantId: string, id: string, input: InvoiceInput, now: number) { return bridge.thenSchedule(this.ctx.storage, invoices.createInvoice(this.sql, merchantId, id, input, now, Math.random)) }
   getInvoice(merchantId: string, id: string) { return invoices.getInvoice(this.sql, merchantId, id) }
   invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
@@ -53,6 +55,10 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   listCallbacks(userId: number, merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, userId, merchantId, search) }
   retryCallback(userId: number, merchantId: string, deliveryId: string) { return bridge.thenSchedule(this.ctx.storage, callbacks.retryCallback(this.sql, userId, merchantId, deliveryId, Date.now())) }
   sendTestPing(userId: number, merchantId: string) { return bridge.sendTestPing(this.ctx.storage, this.env, userId, merchantId) }
+  getGobizConnection(userId: number, merchantId: string) { return gobiz.getConnection(this.sql, userId, merchantId) }
+  saveGobizSession(userId: number, merchantId: string, email: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return bridge.thenSchedule(this.ctx.storage, gobiz.saveSession(this.sql, userId, merchantId, email, accessSealed, refreshSealed, outlets, Date.now())) }
+  chooseGobizOutlet(userId: number, merchantId: string, outletId: string) { return bridge.thenSchedule(this.ctx.storage, gobiz.chooseOutlet(this.sql, userId, merchantId, outletId, Date.now())) }
+  disconnectGobiz(userId: number, merchantId: string) { return gobiz.disconnect(this.sql, userId, merchantId, Date.now()) }
   override alarm() { return bridge.runAlarm(this.ctx.storage, this.env) }
 }
 

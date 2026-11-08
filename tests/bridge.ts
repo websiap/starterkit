@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env, exports } from 'cloudflare:workers'
 import { crc16 } from '@/features/qris/emv'
+import { seal } from '@/server/crypto'
 import type { ApiCredentials, Merchant } from '@/features/merchants/contract'
 import { ORIGIN, call } from './helpers'
 
@@ -17,11 +18,25 @@ export const STATIC_QRIS = withCrc(
 
 export const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
+/**
+ * Simulates a finished GoBiz login and outlet choice. Tokens are sealed with the test DATA_KEY, so the
+ * poller can read them; `access` is what the fake GoBiz expects as the Bearer token.
+ */
+export async function connectOutlet(merchantId: string, outlet: string, { access = 'access-1', refresh = 'refresh-1' as string | null } = {}) {
+  const sealedAccess = await seal(env.DATA_KEY, access)
+  const sealedRefresh = refresh ? await seal(env.DATA_KEY, refresh) : null
+  await inMain(sql => {
+    sql.exec(`INSERT INTO gb_gobiz_sessions (merchant_id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
+      VALUES (?, 'owner@shop.example', ?, ?, ?, 'active', 1, 1)`, merchantId, sealedAccess, sealedRefresh, JSON.stringify([{ id: outlet, name: 'Warung Barokah' }]))
+    sql.exec('UPDATE gb_merchants SET outlet_id = ?, outlet_name = ? WHERE id = ?', outlet, 'Warung Barokah', merchantId)
+  })
+}
+
 /** Creates a merchant with a QRIS payload and API credentials. `outlet` simulates a connected GoBiz outlet. */
 export async function setupMerchant(cookie: string, { name = 'Toko Uji', outlet = 'G123456789' as string | null } = {}) {
   const merchant = await (await call('/api/merchants', { method: 'POST', cookie, body: { name, qris_payload: STATIC_QRIS, callback_url: 'https://shop.example/webhook' } })).json<Merchant>()
   const credentials = await (await call(`/api/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })).json<ApiCredentials>()
-  if (outlet) await inMain(sql => sql.exec('UPDATE gb_merchants SET outlet_id = ?, outlet_name = ? WHERE id = ?', outlet, 'Warung Barokah', merchant.id))
+  if (outlet) await connectOutlet(merchant.id, outlet)
   return { merchant, credentials }
 }
 

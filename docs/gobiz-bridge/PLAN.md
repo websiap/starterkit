@@ -25,9 +25,13 @@ Rules for every step:
 
 ### 3. GoBiz connection and polling
 - [ ] Capture the portal's OTP login (HAR) and probe it from the Worker; decide OTP vs password-only.
-- [ ] GoBiz client: login, rotating refresh, outlet discovery; sessions sealed per merchant.
-- [ ] Durable Object alarm: poll while invoices are pending, match, expire.
-- [ ] `gobiz_offline` when the session is dead.
+- [x] Migration `gb_0002_gobiz_sessions`; GoBiz client ported from the reference (password login, rotating refresh, outlet list, transactions).
+- [x] Dashboard: log in per merchant (password used once, never stored; 5 attempts/min per user), choose an outlet from the account's list, disconnect.
+- [x] Alarm polls every 10 s while a connected outlet has pending invoices (≤ 3 outlets and 4 pages each per run), matches, then expires.
+- [x] 401 → one refresh, rotated pair stored compare-and-set; refresh failure marks the session expired; `gobiz_offline` until login again.
+- [x] Tests (`tests/gobiz.test.ts`) against a fake portal: login, sealed storage, outlet choice, matching rules, shared outlet, refresh, expiry, transient errors, no polling when idle, stale-poller writes dropped.
+- [x] Login form checked in a browser (render only).
+- [ ] **Not verified against the real portal.** First real login, outlet list (`hits[].name` is a guess; falls back to the id), and a real payment need the user's account.
 
 ### 4. Callbacks
 - [x] Queue in `gb_callbacks`, signed delivery (`sha256=` HMAC of the raw body), no redirects, 10 s timeout.
@@ -49,6 +53,8 @@ Rules for every step:
 - [ ] `/panduan` for this instance (API, callback, examples with this host).
 
 ## Log
+
+- 2026-11-09: The alarm only moves earlier. Re-setting it on every write would push polling back forever while invoices keep arriving faster than 10 s.
 
 - 2026-11-09: `ListSpec.tieBreaker` added to the starter's list helper (default `id`), because `gb_callbacks` is keyed by `delivery_id`.
 - 2026-11-09: Invoices and callbacks are separate routes, not tabs on one page: list state lives in the URL, so two DataTables on one page would share it.

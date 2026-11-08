@@ -85,8 +85,14 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
   portal's OTP path was held back by Gojek for server requests, and its recon notes are not available, so
   the request shapes are unknown. Plan: capture the portal's OTP flow (browser HAR), probe it from the
   Worker, and ship it only if it works from Cloudflare.
-- Polling runs in a Durable Object alarm, only while invoices are pending or callbacks are due. Interval
-  about 10 seconds (configurable); the reference used 1 minute to stay gentle with the portal.
+- One session per merchant (`gb_gobiz_sessions`), created from the dashboard. The account's outlets are
+  stored at login; the merchant picks one. Another account's login clears an outlet it cannot see.
+- Polling runs in the Durable Object alarm every 10 seconds, only while a connected outlet has pending
+  invoices; the reference used 1 minute to stay gentle with the portal. An outlet shared by several
+  merchants is polled once. Per run: at most 3 outlets and 4 pages of 50 transactions each, to stay inside
+  the Free plan's 50 subrequests with 20 callbacks.
+- Poll first, then expire, so a payment in the last seconds is matched before its invoice expires.
+- `GOBIZ_APP_VERSION` (wrangler vars) is the portal build id sent on auth calls; update it when logins fail.
 - Matching: same outlet, `gross_amount / 100 == total`, not REFUND or PARTIAL_REFUND, transaction time no
   earlier than 120 s before the invoice, each transaction used once (`matched_tx_id` UNIQUE), oldest
   invoice first.

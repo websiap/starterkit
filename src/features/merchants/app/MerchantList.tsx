@@ -67,7 +67,7 @@ export default function MerchantList() {
           <div className="flex items-center gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2"><span className="truncate font-medium">{merchant.name}</span>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>
-              <p className="truncate text-sm text-muted-foreground">{merchant.outlet_name ? `Outlet ${merchant.outlet_name}` : 'GoBiz belum terhubung'} · <span className="font-mono text-xs">{merchant.id}</span></p>
+              <p className="truncate text-sm text-muted-foreground">{merchant.gobiz_status === 'expired' ? 'Sesi GoBiz berakhir, login ulang' : merchant.outlet_name ? `Outlet ${merchant.outlet_name}` : 'GoBiz belum terhubung'} · <span className="font-mono text-xs">{merchant.id}</span></p>
             </div>
             <Badge variant={done === steps.length ? 'default' : 'outline'}>{done === steps.length ? 'Siap terima bayar' : `${done}/${steps.length} langkah`}</Badge>
             <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />

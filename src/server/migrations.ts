@@ -107,6 +107,23 @@ export const migrations: Migration[] = [
     count INTEGER NOT NULL
   );`,
   },
+  {
+    // One GoBiz portal session per merchant. Tokens are sealed; the password is never stored.
+    // `outlets` is the JSON list [{id, name}] the account could see at login, for choosing an outlet.
+    name: 'gb_0002_gobiz_sessions',
+    sql: `CREATE TABLE gb_gobiz_sessions (
+    merchant_id TEXT PRIMARY KEY REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    access_token_sealed TEXT NOT NULL,
+    refresh_token_sealed TEXT,
+    outlets TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL CHECK(status IN ('active', 'expired')),
+    last_error TEXT,
+    last_polled_at INTEGER,
+    connected_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
+  },
 ]
 
 /**

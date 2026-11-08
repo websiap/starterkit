@@ -147,7 +147,8 @@ describe('invoice expiry', () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant, credentials, callbackSecret } = await merchantWithSecret(cookie)
     const invoice = (await (await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 86500, label: 'Order 231' } })).json<{ data: ApiInvoice }>()).data
-    expect(await alarmAt()).toBe(Date.parse(invoice.expires_at))
+    // A connected outlet with a pending invoice is polled every 10 seconds.
+    expect(await alarmAt()).toBeLessThanOrEqual(Date.now() + 10_000)
 
     await inMain(sql => sql.exec('UPDATE gb_invoices SET expires_at = ? WHERE id = ?', Date.now() - 1, invoice.id))
     await runInDurableObject(main(), (_, state) => state.storage.setAlarm(Date.now()))
@@ -155,11 +156,12 @@ describe('invoice expiry', () => {
 
     const status = (await (await external(credentials, 'GET', `/api/v1/external/invoices/${invoice.id}`)).json<{ data: ApiInvoice }>()).data.status
     expect(status).toBe('expired')
-    expect(sent).toHaveLength(1)
-    const payload = JSON.parse(sent[0]!.body)
+    const callbacks = sent.filter(request => request.url === 'https://shop.example/webhook')
+    expect(callbacks).toHaveLength(1)
+    const payload = JSON.parse(callbacks[0]!.body)
     expect(Object.keys(payload)).toEqual(['event', 'delivery_id', 'invoice_id', 'merchant_id', 'amount', 'base_amount', 'unique_code', 'label', 'status'])
     expect(payload).toMatchObject({ event: 'invoice.expired', invoice_id: invoice.id, merchant_id: merchant.id, amount: invoice.amount, base_amount: 86500, unique_code: invoice.unique_code, label: 'Order 231', status: 'expired' })
-    expect(sent[0]!.headers.get('X-Kriskris-Signature')).toBe(await hmac(callbackSecret, sent[0]!.body))
+    expect(callbacks[0]!.headers.get('X-Kriskris-Signature')).toBe(await hmac(callbackSecret, callbacks[0]!.body))
     // Nothing left to do: the alarm is cleared.
     expect(await alarmAt()).toBeNull()
   })
