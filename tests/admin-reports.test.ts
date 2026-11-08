@@ -149,7 +149,7 @@ describe('CSV export', () => {
 
   it('applies the same filters as the list and uses the app timezone', async () => {
     const { admin, aliceId } = await seeded()
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Makassar', allow_photo_upload: false } })
+    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Makassar', allow_photo_upload: false, require_face: false } })
     const text = await (await call(`/api/admin/reports/export?employee=${aliceId}&status=on_time`, { cookie: admin })).text()
     expect(text.slice(1).trimEnd().split('\r\n')[1]).toBe('2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 01:10,2026-11-02 17:00,950,Tepat waktu,,,') // UTC+8 now
   })

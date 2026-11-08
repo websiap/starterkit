@@ -42,7 +42,7 @@ describe('adding a row for a day with no attendance', () => {
 
   it('uses the configured timezone', async () => {
     const { admin, aliceId } = await setupTeam()
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Jayapura', allow_photo_upload: false } })
+    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Jayapura', allow_photo_upload: false, require_face: false } })
     const row = await (await create(admin, { user_id: aliceId, check_in: `${day(2)}T08:00`, check_out: null, note: 'Zona WIT' })).json<ReportDetail>()
     expect(row.check_in_at).toBe(new Date(`${day(2)}T08:00:00+09:00`).toISOString())
   })

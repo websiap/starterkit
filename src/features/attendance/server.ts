@@ -1,5 +1,6 @@
 import type { Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
+import { isEnrolled, verifyFace } from '@/features/face/server'
 import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
 import { getSettings } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
@@ -89,7 +90,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const { date } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
   const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
-  if (!profile) return { ...base, employee: null, record: null, leave: null }
+  if (!profile) return { ...base, employee: null, record: null, leave: null, face: { required: settings.require_face, enrolled: false } }
   return {
     ...base,
     employee: {
@@ -99,6 +100,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
     },
     record: currentRecord(sql, userId, date, now),
     leave: activeLeave(sql, userId, date),
+    face: { required: settings.require_face, enrolled: isEnrolled(sql, userId) },
   }
 }
 
@@ -111,7 +113,8 @@ export function lateAt(sql: SqlStorage, userId: number, at: Date): boolean {
 }
 
 /** `photoKey` is the R2 key of the selfie, already stored by the caller. */
-export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
+/** `face` is the descriptor the browser computed from the selfie; it is checked only when the admin setting requires face verification. */
+export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   if (!profile.start_time) return noShift
@@ -125,13 +128,15 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
-  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey,
+  const verified = settings.require_face ? verifyFace(sql, userId, face) : null
+  if (verified && 'error' in verified) return verified
+  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
     isLate(local.minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min) ? 1 : 0).one().id
   return recordById(sql, id)
 }
 
-export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
+export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const locations = locationsOf(sql, profile.id)
@@ -142,7 +147,9 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   if (current.check_out_at) return { error: 'Anda sudah check-out hari ini.', status: 409 }
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
-  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, current.id)
+  const verified = getSettings(sql).require_face ? verifyFace(sql, userId, face) : null
+  if (verified && 'error' in verified) return verified
+  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, current.id)
   return recordById(sql, current.id)
 }
 

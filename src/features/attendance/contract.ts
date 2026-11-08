@@ -45,6 +45,8 @@ export type TodayStatus = {
   timezone: Timezone
   /** Approved leave covering today. Check-in is refused while it lasts. */
   leave: { type: LeaveType; end_date: string } | null
+  /** Face verification: whether punches must match the enrolled face (admin setting), and whether this employee has enrolled one. */
+  face: { required: boolean; enrolled: boolean }
   /** Whether the selfie dialog may offer picking a photo besides the live camera (admin setting). */
   allow_photo_upload: boolean
 }

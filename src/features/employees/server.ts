@@ -8,13 +8,14 @@ import { parseCreateEmployee, parseEmployeeProfile, type Employee, type Employee
 // Only admins reach these functions (routes live under /api/admin). Deactivation and password resets use the users API.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-type Row = Omit<Employee, 'location_ids' | 'active' | 'must_change_password'> & { location_ids: string | null; active: number; must_change_password: number }
+type Row = Omit<Employee, 'location_ids' | 'active' | 'must_change_password' | 'face_enrolled'> & { location_ids: string | null; active: number; must_change_password: number; face_enrolled: number }
 
 const FROM = 'employees JOIN users ON users.id = employees.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id'
 // `employees.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
 const COLUMNS = `employees.id AS id, employees.user_id, users.username, employees.name, employees.position, employees.phone, employees.address,
   employees.joined_on, employees.shift_id, shifts.name AS shift_name, employees.base_salary, users.active, users.must_change_password, employees.created_at,
-  (SELECT group_concat(location_id) FROM employee_locations WHERE employee_id = employees.id) AS location_ids`
+  (SELECT group_concat(location_id) FROM employee_locations WHERE employee_id = employees.id) AS location_ids,
+  EXISTS (SELECT 1 FROM face_profiles WHERE face_profiles.user_id = employees.user_id) AS face_enrolled`
 const EMPLOYEE_LIST: ListSpec = {
   search: "(employees.name || ' ' || users.username)",
   sort: { name: 'employees.name COLLATE NOCASE', username: 'users.username', position: 'employees.position COLLATE NOCASE', shift: 'shifts.name COLLATE NOCASE', joined_on: 'employees.joined_on', status: 'users.active' },
@@ -29,6 +30,7 @@ const toEmployee = (row: Row): Employee => ({
   location_ids: row.location_ids ? row.location_ids.split(',').map(Number) : [],
   active: row.active === 1,
   must_change_password: row.must_change_password === 1,
+  face_enrolled: row.face_enrolled === 1,
 })
 
 /** `search` is the raw query string of the request (q, sort, page, size, status). */

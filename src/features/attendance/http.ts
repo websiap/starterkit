@@ -21,7 +21,7 @@ export async function punch(c: Context<Env>, kind: 'check-in' | 'check-out') {
   const key = await storeJpeg(c.env.FILES, 'attendance', photo)
   const db = database(c.env)
   const user = c.get('user')
-  const result = kind === 'check-in' ? await db.checkIn(user.id, position, key) : await db.checkOut(user.id, position, key)
+  const result = kind === 'check-in' ? await db.checkIn(user.id, position, key, input?.face) : await db.checkOut(user.id, position, key, input?.face)
   if (isFailure(result)) await c.env.FILES.delete(key)
   return respond(c, result, kind === 'check-in' ? 201 : 200)
 }

@@ -12,6 +12,7 @@ import * as employees from '@/features/employees/server'
 import * as settings from '@/features/settings/server'
 import * as attendance from '@/features/attendance/server'
 import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
+import * as face from '@/features/face/server'
 import * as leave from '@/features/leave/server'
 import * as reports from '@/features/reports/server'
 import * as corrections from '@/features/reports/corrections'
@@ -62,8 +63,10 @@ export class Db extends DurableObject<Cloudflare.Env> {
   getSettings() { return settings.getSettings(this.sql) }
   saveSettings(input: Settings) { return settings.saveSettings(this.sql, input) }
   todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
-  checkIn(userId: number, position: Position, photoKey: string) { return attendance.checkIn(this.sql, userId, position, photoKey, new Date()) }
-  checkOut(userId: number, position: Position, photoKey: string) { return attendance.checkOut(this.sql, userId, position, photoKey, new Date()) }
+  checkIn(userId: number, position: Position, photoKey: string, face?: unknown) { return attendance.checkIn(this.sql, userId, position, photoKey, new Date(), face) }
+  checkOut(userId: number, position: Position, photoKey: string, face?: unknown) { return attendance.checkOut(this.sql, userId, position, photoKey, new Date(), face) }
+  enrollFace(userId: number, descriptor: number[]) { return face.enrollFace(this.sql, userId, descriptor) }
+  resetFace(userId: number) { return face.resetFace(this.sql, userId) }
   attendancePhotoKey(viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) { return attendance.photoKey(this.sql, viewer, attendanceId, kind) }
   saveReport(userId: number, kind: ReportKind, note: string, photoKey: string) { return attendance.saveReport(this.sql, userId, kind, note, photoKey, new Date()) }
   listMyLeave(userId: number, search: string) { return leave.listMyLeave(this.sql, userId, search) }

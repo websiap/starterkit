@@ -133,7 +133,7 @@ describe('check-in', () => {
 
   it('uses the configured timezone for the date and lateness', async () => {
     const { admin, userId } = await setup()
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: false } })
+    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: false, require_face: false } })
     // 01:00Z is 09:00 in Makassar: an hour late for an 08:00 shift with no tolerance.
     expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00')))).late).toBe(true)
     ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:00'))))
@@ -185,7 +185,7 @@ describe('today status', () => {
     const { admin, alice } = await setup()
     const flag = async () => (await (await call('/api/attendance/today', { cookie: alice })).json<TodayStatus>()).allow_photo_upload
     expect(await flag()).toBe(false)
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: true } })
+    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: true, require_face: false } })
     expect(await flag()).toBe(true)
   })
 

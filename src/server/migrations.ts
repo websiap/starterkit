@@ -199,6 +199,19 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX attendance_audit_row ON attendance_audit(attendance_id);`,
   },
+  {
+    // Face verification. The descriptor is the 128 numbers the browser computes from a face (not an image). It lives in its own
+    // table so no list or detail query can pick it up by accident, and it is deleted with the account.
+    // `check_*_face` is the distance of each punch to the enrolled face (null when no verification was asked for).
+    name: 'absensi_0006_face',
+    sql: `CREATE TABLE face_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    descriptor TEXT NOT NULL CHECK(json_valid(descriptor) AND json_array_length(descriptor) = 128),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  ALTER TABLE attendance ADD COLUMN check_in_face REAL;
+  ALTER TABLE attendance ADD COLUMN check_out_face REAL;`,
+  },
 ]
 
 /**

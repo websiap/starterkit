@@ -16,6 +16,8 @@ export type Employee = {
   /** Whole rupiah. Visible to admins only; nothing computes with it. */
   base_salary: number | null
   location_ids: number[]
+  /** Whether the employee has registered a face. The descriptor itself is never sent to any client. */
+  face_enrolled: boolean
   active: boolean
   must_change_password: boolean
   created_at: string

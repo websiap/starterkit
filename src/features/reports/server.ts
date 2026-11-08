@@ -88,11 +88,11 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     location_id: number | null; location_name: string | null; latitude: number | null; longitude: number | null; radius_m: number | null
     check_in_at: string; check_in_lat: number | null; check_in_lng: number | null; late: number
     check_out_at: string | null; check_out_lat: number | null; check_out_lng: number | null
-    check_in_photo: number; check_out_photo: number; corrected_at: string | null; corrected_by: string | null
+    check_in_photo: number; check_out_photo: number; check_in_face: number | null; check_out_face: number | null; corrected_at: string | null; corrected_by: string | null
   }>(`SELECT attendance.id, attendance.date, attendance.user_id, users.username, employees.name, employees.position, shifts.name AS shift_name, shifts.start_time, shifts.end_time,
       attendance.location_id, locations.name AS location_name, locations.latitude, locations.longitude, locations.radius_m,
       attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
-      attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo, attendance.corrected_at, corrector.username AS corrected_by
+      attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo, attendance.check_in_face, attendance.check_out_face, attendance.corrected_at, corrector.username AS corrected_by
     FROM ${FROM} LEFT JOIN users corrector ON corrector.id = attendance.corrected_by WHERE attendance.id = ?`, id).toArray()[0]
   if (!row) return { error: 'Data absensi tidak ditemukan.', status: 404 }
   const center = row.latitude !== null && row.longitude !== null ? { latitude: row.latitude, longitude: row.longitude } : null
@@ -105,7 +105,7 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     check_in_at: row.check_in_at, check_in_lat: row.check_in_lat, check_in_lng: row.check_in_lng, check_in_distance_m: away(row.check_in_lat, row.check_in_lng),
     late: row.late === 1,
     check_out_at: row.check_out_at, check_out_lat: row.check_out_lat, check_out_lng: row.check_out_lng, check_out_distance_m: away(row.check_out_lat, row.check_out_lng),
-    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1,
+    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, check_in_face: row.check_in_face, check_out_face: row.check_out_face,
     reports: sql.exec<ReportDetail['reports'][number]>('SELECT kind, note, created_at FROM work_reports WHERE attendance_id = ? ORDER BY kind DESC', id).toArray(),
     corrected_at: row.corrected_at, corrected_by: row.corrected_by,
     audit: sql.exec<AuditEntry>(`SELECT attendance_audit.id, attendance_audit.created_at, users.username AS admin, attendance_audit.note, attendance_audit.before_in, attendance_audit.before_out, attendance_audit.after_in, attendance_audit.after_out

@@ -70,6 +70,9 @@ export type ReportDetail = {
   check_out_distance_m: number | null
   check_in_photo: boolean
   check_out_photo: boolean
+  /** Distance to the enrolled face when the punch was verified, otherwise null. Smaller is closer; a match is below the threshold. */
+  check_in_face: number | null
+  check_out_face: number | null
   reports: { kind: ReportKind; note: string; created_at: string }[]
   corrected_at: string | null
   corrected_by: string | null
