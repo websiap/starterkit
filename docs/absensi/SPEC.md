@@ -58,7 +58,19 @@ Decided 2026-11-08, after comparing with the `taskora-absen` frontend (which the
 
 ## Work reports
 
-Taskora gates check-out behind two photo reports (start and end of work). Decision: **reports are optional**; check-out never waits for them. They stay in phase 4 and appear as extra tiles on the home screen once they exist.
+Taskora gates check-out behind two photo reports (start and end of work). Decision: **reports are optional**; check-out never waits for them.
+
+- Each attendance row can hold one `start` and one `end` report: a photo (back camera, at most 1024 px and 300 KB) and a note (at most 500 characters, optional). Sent once per kind, and only while the check-in is open (before check-out).
+- On the home screen they are two more tiles next to Check In and Check Out (a 2x2 grid like taskora's); they turn green once sent. History cards show the report photos and notes.
+- Photos are served at `/api/attendance/:id/report-start` and `/report-end` with the same access rule as selfies. The same photo dialog and the `allow_photo_upload` setting apply.
+
+## Leave
+
+- An employee (not an admin) files a request: type (annual, sick, special), start and end date (at most 90 days), a reason, and an optional **image** attachment. Images are shrunk in the browser (at most 1600 px and 330 KB, about 440 KB as base64, which still fits the 512 KiB JSON limit), so **no core middleware exception is needed**. **PDFs are not supported**; this is stated in the form.
+- Requests start `pending`. An admin approves or rejects once; **a decision is final** (a mistaken decision is fixed by filing again). A new request may not overlap another one that is pending or approved (a rejected one frees its dates).
+- Approved leave **blocks check-in** on every date it covers (409 with the leave type and end date), and the home screen shows it instead of the check-in prompt. A day on which the employee already checked in keeps its attendance.
+- Employees see their own requests (newest 100) with a status badge and can open their attachment; admins see all requests in `/admin/leave`, opened on the pending ones, with filters by status and type. Attachments are served only to the owner and admins, never by key.
+- Not built: cancelling a pending request, leave balances (annual quota), and notifications.
 
 ## Attendance rules
 

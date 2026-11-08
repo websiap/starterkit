@@ -63,6 +63,13 @@ export default function History() {
               <img src={`/api/attendance/${row.id}/${kind}`} alt={`${label} ${fullDate.format(dayOf(row.date))}`} loading="lazy" className="mb-1 size-16 rounded-lg border object-cover" />{label}
             </a>)}
         </div>}
+        {([['start', 'Laporan awal', row.report_start], ['end', 'Laporan akhir', row.report_end]] as const).filter(([, , note]) => note !== null).map(([kind, label, note]) =>
+          <div key={kind} className="mt-4 flex items-start gap-3 rounded-lg bg-muted p-3">
+            <a href={`/api/attendance/${row.id}/report-${kind}`} target="_blank" rel="noreferrer" className="shrink-0">
+              <img src={`/api/attendance/${row.id}/report-${kind}`} alt={`${label} ${fullDate.format(dayOf(row.date))}`} loading="lazy" className="size-16 rounded-md border object-cover" />
+            </a>
+            <div className="min-w-0"><p className="text-xs font-semibold">{label}</p><p className="text-xs break-words text-muted-foreground italic">{note ? `“${note}”` : 'Tidak ada keterangan.'}</p></div>
+          </div>)}
         {row.location_name && <p className="mt-3 text-center text-xs text-muted-foreground">{row.location_name}</p>}
       </li>)}
     </ul>}

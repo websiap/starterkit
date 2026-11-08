@@ -56,11 +56,15 @@ Rules for every step:
 - [ ] Not tested: the live camera itself on a real device (needs HTTPS on a phone), and deploying with a real R2 bucket.
 
 ### 4. Leave and work reports
-- [ ] Migrations `leave_requests`, `work_reports`.
-- [ ] Employee: request leave (with attachment), list own requests.
-- [ ] Admin: approve or reject, list with filters.
-- [ ] Leave blocks check-in on covered dates.
-- [ ] Work reports (optional, check-out never waits): photo + note, start and end, as extra tiles on the home screen and expandable detail on the history cards.
+- [x] Migration `absensi_0004_leave_and_reports`: `leave_requests`, `work_reports`.
+- [x] Employee: file a request (type, dates up to 90 days, reason, optional image attachment), list own requests with status. Overlaps with pending or approved requests are refused.
+- [x] Admin `/admin/leave`: list opened on pending, filters by status and type, approve or reject once (reject asks for confirmation), view attachment.
+- [x] Approved leave blocks check-in on the covered dates; the home screen shows it.
+- [x] Work reports (optional, check-out never waits): photo + note, start and end, as two more tiles on the home screen; photos and notes appear on the history cards.
+- [x] Attachments are images only (PDF not supported), so the core middleware stays untouched.
+- [x] Tests (`tests/leave.test.ts`, `tests/reports.test.ts`, shared setup in `tests/team.ts`): validation, attachment type and size (largest allowed file still fits the body limit), overlaps, own list, admin list and filters, decide once, access rules, no object keys in responses, leave blocking check-in on exactly the covered dates, reports needing an open check-in and sent once, check-out never blocked.
+- [x] Checked in a browser: reports flow with check-out and no end report, leave filing with an attachment shrunk 2400x1800 → ~18 KB, overlap message, admin approving through the real UI, and the employee home blocked on a leave day.
+- [ ] Not tested: the live camera for report photos on a real device (same caveat as selfies).
 
 ### 5. Admin reports and corrections
 - [ ] Dashboard summary (present, late, absent, on leave today).
@@ -86,6 +90,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Phase 4 decided: leave attachments are images only (no core exception), a leave decision is final, reports are optional. Employees see their newest 100 leave requests; add paging if that ever matters.
 - 2026-11-08: By the user's decision the photo-picking option is off by default and admin-configurable. It only changes the dialog; the server cannot enforce camera-only.
 - 2026-11-08: Phase 3 chose base64-in-JSON for selfies, which removed the planned middleware exception. Known gap: R2 objects of a deleted user are not removed (see SPEC).
 - 2026-11-08: Compared with the taskora frontend after phase 2. Adopted its identity and mobile employee layout (see SPEC, Look and feel). Work reports stay optional by the user's decision.
