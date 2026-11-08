@@ -23,15 +23,16 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 
 UI text and API error messages are in Indonesian. Code and docs are in English.
 
-Branch `cms` holds Ruang CMS (posts, categories, hierarchical pages), built on this starter.
+Use-case branches are built on this starter:
+
+- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
+- `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
 
 ## Quick start
 
 ```sh
 bun install
-cp .dev.vars.example .dev.vars
-# Put a random value in .dev.vars: AUTH_PEPPER=$(openssl rand -hex 32)
-bun run dev
+bun run dev   # creates .dev.vars with a random AUTH_PEPPER on first run
 ```
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.

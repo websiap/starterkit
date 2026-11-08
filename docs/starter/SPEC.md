@@ -2,7 +2,7 @@
 
 Status: agreed 2026-11-06. Progress lives in [PLAN.md](./PLAN.md).
 
-This repository becomes a reusable starter for Cloudflare Workers apps. `main` holds the starter. The former product, Ruang CMS, lives on branch `cms`.
+This repository becomes a reusable starter for Cloudflare Workers apps. `main` holds the starter. The former product, Ruang CMS, lives on branch `usecase/cms`.
 
 ## Goals
 
@@ -21,9 +21,9 @@ This repository becomes a reusable starter for Cloudflare Workers apps. `main` h
 | Branch | Content |
 |---|---|
 | `main` | Starter: core + `notes` example |
-| `cms` | `main` + posts, categories, hierarchical pages (Ruang CMS). Regularly merge `main` into `cms`. Merge conflicts in core files mean core is leaking feature code. |
+| `usecase/cms` | `main` + posts, categories, hierarchical pages (Ruang CMS). Regularly merge `main` into `usecase/cms`. Merge conflicts in core files mean core is leaking feature code. |
 
-The branch `cms` was created at commit `8d42059` (state before the starter work). It is rebuilt on top of the new `main` in the last plan step. On `cms`, only admins manage content (posts, categories, pages) in `/admin`; their APIs live under `routes/api/admin/`. There is no `editor` role.
+The branch `usecase/cms` was created at commit `8d42059` (state before the starter work). It is rebuilt on top of the new `main` in the last plan step. On `usecase/cms`, only admins manage content (posts, categories, pages) in `/admin`; their APIs live under `routes/api/admin/`. There is no `editor` role.
 
 ## Language
 
@@ -120,5 +120,5 @@ Enforced in one middleware in `src/index.tsx`:
 - All plan steps checked in PLAN.md.
 - `check`, `test`, `build` pass locally and in CI.
 - `main` contains no posts/categories/pages code.
-- Branch `cms` builds on new `main` and its own tests pass.
+- Branch `usecase/cms` builds on new `main` and its own tests pass.
 - README explains setup, conventions, and the new-project checklist in English.
