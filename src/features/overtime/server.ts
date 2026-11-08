@@ -1,0 +1,119 @@
+import type { Failure } from '@/features/common/contract'
+import { isId, isIsoDate } from '@/features/common/contract'
+import { OPEN_WINDOW_MS, geofence, localTime, locationsOf, profileOf } from '@/features/attendance/server'
+import type { Position } from '@/features/attendance/contract'
+import { verifyFace } from '@/features/face/server'
+import type { ListPage } from '@/features/list/contract'
+import { getSettings } from '@/features/settings/server'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { AdminOvertime, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
+
+// Runs inside the AbsensiDb Durable Object. One session per employee per local date, like the old app.
+
+type Row = Omit<AdminOvertime, 'start_photo' | 'end_photo'> & { start_photo: number; end_photo: number }
+
+const FROM = 'incidental_work JOIN users ON users.id = incidental_work.user_id LEFT JOIN employees ON employees.user_id = incidental_work.user_id'
+const NAME = 'COALESCE(employees.name, users.username)'
+// `incidental_work.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
+const COLUMNS = `incidental_work.id AS id, incidental_work.user_id, users.username, ${NAME} AS name, incidental_work.date, incidental_work.instruction, incidental_work.detail,
+  incidental_work.start_at, incidental_work.end_at, incidental_work.start_photo IS NOT NULL AS start_photo, incidental_work.end_photo IS NOT NULL AS end_photo`
+const OVERTIME_LIST: ListSpec = {
+  search: `(${NAME} || ' ' || users.username || ' ' || incidental_work.instruction)`,
+  sort: { date: 'incidental_work.date', name: `${NAME} COLLATE NOCASE`, start_at: 'incidental_work.start_at', end_at: 'incidental_work.end_at' },
+  defaultSort: '-date',
+  facets: { punch: { column: '(incidental_work.end_at IS NOT NULL)', values: { open: 0, done: 1 } } },
+}
+
+const notEmployee: Failure = { error: 'Akun Anda belum terdaftar sebagai karyawan. Hubungi admin.', status: 403 }
+const noLocation: Failure = { error: 'Anda belum ditugaskan di lokasi kerja. Hubungi admin.', status: 403 }
+
+const toAdmin = (row: Row): AdminOvertime => ({ ...row, start_photo: row.start_photo === 1, end_photo: row.end_photo === 1 })
+const toOwn = (row: Row): OvertimeRecord => { const { user_id, username, name, ...own } = toAdmin(row); void user_id; void username; void name; return own }
+
+/** Filters beyond the shared list parameters: `from` and `to` (local dates), `employee` (user id). Malformed values are ignored. */
+function extraFilters(params: URLSearchParams): { where: string; params: SqlStorageValue[] } {
+  const where: string[] = []
+  const values: SqlStorageValue[] = []
+  const from = params.get('from'); const to = params.get('to'); const employee = Number(params.get('employee'))
+  if (isIsoDate(from)) { where.push('incidental_work.date >= ?'); values.push(from) }
+  if (isIsoDate(to)) { where.push('incidental_work.date <= ?'); values.push(to) }
+  if (isId(employee)) { where.push('incidental_work.user_id = ?'); values.push(employee) }
+  return { where: where.join(' AND ') || '1 = 1', params: values }
+}
+
+function byId(sql: SqlStorage, id: number): OvertimeRecord {
+  return toOwn(sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE incidental_work.id = ?`, id).one())
+}
+
+/** The open session (started within the open window, not finished), otherwise the one dated today. */
+export function currentOvertime(sql: SqlStorage, userId: number, date: string, now: Date): OvertimeRecord | null {
+  const since = new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()
+  const row = sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE incidental_work.user_id = ? AND incidental_work.end_at IS NULL AND incidental_work.start_at >= ?
+      ORDER BY incidental_work.start_at DESC LIMIT 1`, userId, since).toArray()[0]
+    ?? sql.exec<Row>(`SELECT ${COLUMNS} FROM ${FROM} WHERE incidental_work.user_id = ? AND incidental_work.date = ?`, userId, date).toArray()[0]
+  return row ? toOwn(row) : null
+}
+
+export function getTodayOvertime(sql: SqlStorage, userId: number, now: Date): { date: string; record: OvertimeRecord | null } {
+  const { date } = localTime(now, getSettings(sql).timezone)
+  return { date, record: currentOvertime(sql, userId, date, now) }
+}
+
+/** Starts today's session. The place, the selfie, and (when required) the face are checked like a check-in. */
+export function startOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, input: OvertimeStart, now: Date, face?: unknown): OvertimeRecord | Failure {
+  const profile = profileOf(sql, userId)
+  if (!profile) return notEmployee
+  const locations = locationsOf(sql, profile.id)
+  if (!locations.length) return noLocation
+  const settings = getSettings(sql)
+  const { date } = localTime(now, settings.timezone)
+  const existing = currentOvertime(sql, userId, date, now)
+  if (existing) return { error: existing.end_at ? 'Anda sudah menyelesaikan lembur insidental hari ini.' : 'Lembur insidental Anda sedang berjalan. Selesaikan terlebih dahulu.', status: 409 }
+  const fence = geofence(locations, position)
+  if ('error' in fence) return fence
+  const verified = settings.require_face ? verifyFace(sql, userId, face) : null
+  if (verified && 'error' in verified) return verified
+  const id = sql.exec<{ id: number }>(`INSERT INTO incidental_work (user_id, date, instruction, detail, start_at, start_lat, start_lng, start_photo, start_face)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, date, input.instruction, input.detail, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null).one().id
+  return byId(sql, id)
+}
+
+export function finishOvertime(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date, face?: unknown): OvertimeRecord | Failure {
+  const profile = profileOf(sql, userId)
+  if (!profile) return notEmployee
+  const locations = locationsOf(sql, profile.id)
+  if (!locations.length) return noLocation
+  const settings = getSettings(sql)
+  const { date } = localTime(now, settings.timezone)
+  const current = currentOvertime(sql, userId, date, now)
+  if (!current || !current.start_at) return { error: 'Anda belum memulai lembur insidental.', status: 409 }
+  if (current.end_at) return { error: 'Anda sudah menyelesaikan lembur insidental.', status: 409 }
+  const fence = geofence(locations, position)
+  if ('error' in fence) return fence
+  const verified = settings.require_face ? verifyFace(sql, userId, face) : null
+  if (verified && 'error' in verified) return verified
+  sql.exec('UPDATE incidental_work SET end_at = ?, end_lat = ?, end_lng = ?, end_photo = ?, end_face = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, current.id)
+  return byId(sql, current.id)
+}
+
+/** The caller's own sessions, newest first. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, punch). */
+export function listMyOvertime(sql: SqlStorage, userId: number, search: string): ListPage<OvertimeRecord> {
+  const params = new URLSearchParams(search)
+  const extra = extraFilters(params)
+  const page = listPage<Row>(sql, FROM, COLUMNS, { ...OVERTIME_LIST, search: 'incidental_work.date' }, parseListQuery(params, OVERTIME_LIST),
+    { where: `incidental_work.user_id = ? AND ${extra.where}`, params: [userId, ...extra.params] })
+  return { items: page.items.map(toOwn), total: page.total }
+}
+
+/** Every session with the employee's name (admin routes only). Filters: q, punch, from, to, employee. */
+export function listAllOvertime(sql: SqlStorage, search: string): ListPage<AdminOvertime> {
+  const params = new URLSearchParams(search)
+  const page = listPage<Row>(sql, FROM, COLUMNS, OVERTIME_LIST, parseListQuery(params, OVERTIME_LIST), extraFilters(params))
+  return { items: page.items.map(toAdmin), total: page.total }
+}
+
+/** R2 key of a stored selfie of a session, or null when the session, the image, or the permission is missing. Owners and admins may read it. */
+export function overtimePhotoKey(sql: SqlStorage, viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind): string | null {
+  const row = sql.exec<{ user_id: number; key: string | null }>(`SELECT user_id, ${kind}_photo AS key FROM incidental_work WHERE id = ?`, id).toArray()[0]
+  return row && row.key && (viewer.admin || row.user_id === viewer.id) ? row.key : null
+}

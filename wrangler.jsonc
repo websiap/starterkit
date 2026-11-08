@@ -7,7 +7,7 @@
   // Photos (selfies, later leave attachments). `bun run deploy` creates the bucket if it does not exist yet (R2 must be enabled on the account).
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "absensi-files" }],
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [{ "name": "DB", "class_name": "AbsensiDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AbsensiDb"] }]
 }

@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
@@ -29,6 +30,11 @@ function validPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 12 && value.length <= 128
 }
 
+/** Login accepts any plausible length: accounts imported from the old app may have short passwords. New passwords still need `validPassword`. */
+function validLoginPassword(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 128
+}
+
 function validClientKey(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }
@@ -54,6 +60,8 @@ function sessionHash(token: string | null): Promise<string | null> {
 // Cloudflare Workers production rejects PBKDF2 above 100,000 iterations (local workerd does not).
 export const PASSWORD_ITERATIONS = 100_000
 const SCHEME = 'pbkdf2-sha256'
+/** bcrypt as written by PHP's password_hash (`$2y$`) or other tools (`$2a$`, `$2b$`). */
+const BCRYPT_HASH = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/
 const STORED_HASH = /^pbkdf2-sha256\$(\d{1,7})\$([a-f0-9]{32})\$([a-f0-9]{64})$/
 // Unknown accounts verify against this value so every login performs one full derivation.
 const DUMMY_HASH = `${SCHEME}$${PASSWORD_ITERATIONS}$${'0'.repeat(32)}$${'0'.repeat(64)}`
@@ -76,6 +84,8 @@ export async function hashPassword(password: string, pepper: string): Promise<st
 
 /** Checks a password against a stored hash. `rehash` is true when the stored parameters are outdated. */
 export async function verifyPassword(password: string, stored: string, pepper: string): Promise<{ ok: boolean; rehash: boolean }> {
+  // Accounts imported from the old PHP app keep their bcrypt hash until the first successful login, which upgrades it (`rehash`).
+  if (BCRYPT_HASH.test(stored)) return { ok: await bcrypt.compare(password, stored).catch(() => false), rehash: true }
   const parsed = STORED_HASH.exec(stored)
   const valid = parsed !== null && Number(parsed[1]) >= 1 && Number(parsed[1]) <= PASSWORD_ITERATIONS
   const [, iterations, salt, expected] = valid ? parsed : STORED_HASH.exec(DUMMY_HASH)!
@@ -163,7 +173,7 @@ export async function register(storage: Storage, pepper: string, publicSignup: b
 
 export async function login(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
-  if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Format username atau password tidak valid.', status: 400 }
+  if (!username || !validLoginPassword(password) || !validClientKey(clientKey)) return { error: 'Format username atau password tidak valid.', status: 400 }
   const attempt = storage.transactionSync(() => {
     const error = reserveAttempt(storage.sql, username, clientKey)
     if (error) return error
@@ -193,7 +203,7 @@ export async function logout(storage: Storage, token: string | null): Promise<Au
 }
 
 export async function changePassword(storage: Storage, pepper: string, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
-  if (!validPassword(currentPassword) || !validPassword(newPassword)) return { error: 'Password harus 12–128 karakter.', status: 400 }
+  if (!validLoginPassword(currentPassword) || !validPassword(newPassword)) return { error: 'Password baru harus 12–128 karakter.', status: 400 }
   if (currentPassword === newPassword) return { error: 'Pilih password yang berbeda.', status: 400 }
   const tokenHash = await sessionHash(token)
   const user = sessionUser(storage.sql, tokenHash)

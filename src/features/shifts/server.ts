@@ -3,7 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Shift, ShiftInput } from './contract'
 
-// Runs inside the Db Durable Object.
+// Runs inside the AbsensiDb Durable Object.
 
 const COLUMNS = 'id, name, start_time, end_time, created_at, (SELECT count(*) FROM employees WHERE employees.shift_id = shifts.id) AS employee_count'
 const SHIFT_LIST: ListSpec = {

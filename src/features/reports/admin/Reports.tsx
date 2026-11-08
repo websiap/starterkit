@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Eye, Image as ImageIcon, MoreHorizontal, Pencil, Plus, FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
+import { formatMinutes } from '@/features/attendance/hours'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import { EXPORT_MAX_ROWS, type DashboardSummary, type ReportRow } from '@/features/reports/contract'
@@ -52,6 +53,7 @@ export default function Reports() {
     { id: 'check_in_at', header: 'Masuk', sortable: true, cell: (r) => <span className="tabular-nums">{at(r.check_in_at)}</span> },
     { id: 'check_out_at', header: 'Pulang', sortable: true, cell: (r) => r.check_out_at ? <span className="tabular-nums">{at(r.check_out_at)}</span> : <Badge variant="secondary">Belum pulang</Badge> },
     { id: 'duration', header: 'Durasi', cell: (r) => <span className="tabular-nums text-muted-foreground">{r.check_out_at ? duration(r.check_in_at, r.check_out_at) : '–'}</span> },
+    { id: 'overtime', header: 'Telat / lembur', cell: (r) => <span className="flex flex-col text-xs tabular-nums text-muted-foreground"><span>Telat {formatMinutes(r.late_min)}</span>{r.early_min > 0 && <span>Pulang cepat {formatMinutes(r.early_min)}</span>}<span className={r.overtime_min > 0 ? 'font-medium text-foreground' : ''}>Lembur {formatMinutes(r.overtime_min)}</span></span> },
     { id: 'late', header: 'Status', sortable: true, cell: (r) => <Badge variant={r.late ? 'destructive' : 'outline'}>{r.late ? 'Terlambat' : 'Tepat waktu'}</Badge> },
     { id: 'evidence', header: 'Bukti', cell: (r) => <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
       {(r.check_in_photo || r.check_out_photo) && <span title="Ada foto selfie" className="inline-flex items-center gap-1"><ImageIcon className="size-4" /><span className="sr-only">Foto selfie</span></span>}

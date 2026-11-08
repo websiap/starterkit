@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { formatMinutes } from '@/features/attendance/hours'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -62,6 +63,7 @@ export default function ReportDetail() {
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">{data.employee.name}{data.corrected_at && <Badge variant="secondary">Dikoreksi</Badge>}</h1>
         <p className="text-sm text-muted-foreground">@{data.employee.username}{data.employee.position ? ` · ${data.employee.position}` : ''} · {longDate.format(dayOf(data.date))}</p>
         <p className="text-sm text-muted-foreground">{data.shift ? `Shift ${data.shift.name} (${data.shift.start_time}–${data.shift.end_time}), saat ini` : 'Belum ada shift'}{data.check_out_at ? ` · durasi ${duration(data.check_in_at, data.check_out_at)}` : ' · belum pulang'}</p>
+        <p className="text-sm text-muted-foreground">Telat {formatMinutes(data.late_min)} · Pulang cepat {formatMinutes(data.early_min)} · Lembur {formatMinutes(data.overtime_min)}</p>
       </div>
       <Button onClick={() => setEditing(true)} disabled={!settings || !employees.data}><Pencil />Koreksi waktu</Button>
     </div>

@@ -2,7 +2,7 @@
 
 Status: agreed 2026-11-08; built through phase 6 and cleaned up in phase 8 (phase 7 was not built). Progress and evidence live in [PLAN.md](./PLAN.md). Progress lives in [PLAN.md](./PLAN.md).
 
-Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (employee attendance) on this starter. Core files stay as in `main`; everything new lives in `features/<name>/`, `routes/**`, and migrations prefixed `absensi_`. Merge `main` into this branch regularly.
+Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (and, from 2026-11-08, takes over the data and the holiday and overtime features of `zaduna-absen`) (employee attendance) on this starter. Core files stay as in `main`; everything new lives in `features/<name>/`, `routes/**`, and migrations prefixed `absensi_`. Merge `main` into this branch regularly.
 
 ## Goals
 
@@ -16,7 +16,7 @@ Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (employee at
 - No payroll. `gaji_pokok` (base salary) is stored for admins only; nothing computes with it.
 - No email, no self-service "forgot password" (admins reset passwords; `bun run auth:recover` covers the last admin).
 - No public signup (`PUBLIC_SIGNUP` stays `false`).
-- No data import from the old MySQL database (decided 2026-11-08). The app starts empty.
+- No automatic sync with the old MySQL database. There is **one** import, from the `zaduna-absen` backup, run by an admin with a script (see "Import from zaduna-absen"). The earlier decision (2026-11-08) to start empty was reversed the same day at the user's request. Nothing from `taskora-absen` is imported.
 
 ## Language
 
@@ -39,9 +39,11 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 | `shifts` | `jadwal_shift` | `name`, `start_time`, `end_time` (`HH:MM`) |
 | `locations` | `lokasi_kerja` | `name`, `latitude`, `longitude`, `radius_m` |
 | `employee_locations` | `penugasan_lokasi` | `(user_id, location_id)` unique |
-| `attendance` | `absensi` | One row per `(user_id, date)` (unique). `check_in_at`, `check_in_lat/lng/photo`, `check_out_at`, `check_out_lat/lng/photo`, `late` flag, `location_id`. The redundant `status` enum is dropped (derive from `check_out_at`). |
+| `attendance` | `absensi` | One row per `(user_id, date)` (unique). `check_in_at`, `check_in_lat/lng/photo`, `check_out_at`, `check_out_lat/lng/photo`, `late` flag, `late_min`, `early_min`, `overtime_min`, `location_id`. The redundant `status` enum is dropped (derive from `check_out_at`). |
 | `leave_requests` | `pengajuan_izin` | `type` (annual, sick, special), `start_date`, `end_date`, `reason`, `attachment`, `status` (pending, approved, rejected), `decided_by` |
 | `work_reports` | `laporan_kerja` | Photo + note, linked to an attendance row; `kind` start or end |
+| `holidays` | `tb_libur` (zaduna) | `date` PK, `name`. Sundays are always a day off and are not stored. |
+| `incidental_work` | `tb_simks` (zaduna) | "Lembur insidental": one session per `(user_id, date)` with `instruction`, `detail`, start and end time, fix, selfie, and face distance. |
 | `settings` | `pengaturan_aplikasi` | Key-value: `late_tolerance_min`, `timezone` (default `Asia/Jakarta`), `allow_photo_upload` (default off) |
 | `location_pings` | `pelacakan_lokasi` + `log_lokasi` | The two old tables hold the same data; merged. Phase 7. |
 
@@ -72,6 +74,34 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 - Employees see their own requests (newest 100) with a status badge and can open their attachment; admins see all requests in `/admin/leave`, opened on the pending ones, with filters by status and type. Attachments are served only to the owner and admins, never by key.
 - Not built: cancelling a pending request, leave balances (annual quota), and notifications.
 
+## Holidays and overtime
+
+Added 2026-11-08, from the old `zaduna-absen` app (`tb_libur`, `Penghitung`, `tb_simks`).
+
+- **Holidays** (`/admin/holidays`): a list of dates with a name. **Sunday is always a day off** and needs no entry (the old app treated it the same way; there is no setting for it). Removing a holiday does not rewrite attendance already recorded.
+- **Late / early / overtime minutes** live on each attendance row (`late_min`, `early_min`, `overtime_min`), computed in `features/attendance/hours.ts` and stored when the row is written: at check-in (late), at check-out (early and overtime), by an admin correction, and by the import. Storing them means a later change of the employee's shift or of the holiday list never rewrites history.
+  - Work day: late = minutes after the shift start (the tolerance only decides the `late` flag, not the minutes); early = minutes before the shift end; overtime = minutes after the shift end. A shift that ends after midnight is handled on one continuous timeline, so the old app's special case ("early more than an hour on a shift ending after 23:00") is not needed.
+  - Day off (Sunday or holiday): never late or early, and the **whole stay is overtime**. Check-in is allowed.
+  - Without a shift only a day off yields overtime.
+  - The old "points" (`hitungPoin`) are not carried over, and neither is its rule that Security staff have no holidays: every employee is treated alike.
+- **Where it shows:** the home screen says when today is a day off; History cards, the admin report table and detail page, and the CSV (three extra columns at the end: Telat, Pulang cepat, Lembur, in minutes).
+- **Lembur insidental** (`/app/overtime`, `/admin/overtime`): overtime an employee starts and finishes on their own, as in the old app. Starting needs an **instruction** (who asked and for what, at most 500 characters), a selfie, and a GPS fix inside an assigned location; finishing needs a selfie and a fix. One session per employee per local date; a session started before midnight can be finished after it (the same 20-hour open window as attendance). Face verification applies when `require_face` is on. Photos are served only to the owner and admins, at `/api/overtime/:id/start` and `/end`. This overtime is separate from the minutes above and is not added to them.
+- Not built: approval of overtime, rates or payroll (no payroll), the old Saturday hours (`sabtu_in` / `sabtu_out`: a shift has one pair of times), and overtime totals per employee.
+
+## Import from zaduna-absen
+
+A one-time import from the old app's phpMyAdmin dump, run by an admin: `bun scripts/import-zaduna.mjs <dump.sql> [--dry-run] [--remote]`.
+
+- **How it runs.** The script parses the dump, converts it into batches (`scripts/zaduna.ts`, pure and tested), and delivers them to `AbsensiDb.importLegacy` through a temporary Worker that listens on 127.0.0.1 with a one-time secret, the same bridge as `bun run auth:recover`. **There is no import route in the app.** The server validates every row again (`features/legacy/server.ts`) and the import is idempotent: existing rows are skipped, so an interrupted run is simply repeated. `--dry-run` only reads the dump and prints the counts.
+- **What is imported:** shifts, locations, holidays (`sttus = Libur`), accounts (`tb_user` as members with a profile, `tb_admin` as admins), all attendance, and incidental overtime (`tb_simks`).
+- **What is not:** photos (the selfie columns stay empty), `tb_gaji` (payroll), `tb_cuti` (leave), `tb_profile`, `tb_jabatan` (positions are copied onto each employee instead).
+- **Passwords.** The old bcrypt hashes are stored as they are. `verifyPassword` recognises `$2y$`/`$2a$`/`$2b$` and checks them with `bcryptjs`; the first successful login replaces the hash with PBKDF2. Imported accounts have `must_change_password = 1`, so the first login forces a new password of at least 12 characters. Login (and the "current password" field when changing it) accepts a password of any length from 1 to 128, because old passwords can be short; new passwords still need 12 or more. Cost: bcrypt (cost 10) runs in JavaScript, about 70 ms measured on a laptop, **once per account**; it was not measured on Workers. On the Free plan's 10 ms CPU limit a first login may fail with a CPU error; the Paid plan's limit is far higher. If that happens, reset those passwords from Pengguna instead.
+- **Usernames** are lowercased (`IVO-01` → `ivo-01`; login is case-insensitive). The app requires 3–40 characters of `a-z0-9_-`.
+- **Former employees.** The dump holds attendance of people who no longer have an account (14 of them). They are imported as **inactive accounts without a password**, so their history is kept and they cannot log in.
+- **Shift per employee.** The old app lets employees pick a shift every day; here an employee has one shift. The import gives each employee the shift they used most in the 90 days before their last attendance. Each imported attendance row keeps the hours it was recorded under, because the minutes were computed from the row's own `jammasuk` / `jampulang`. Employees who rotate shifts need a way to choose the shift per day; that is not built.
+- **Work locations.** Each employee gets the location in `tb_user.lok`. `tb_lokasi.aktif` is not carried over (an inactive location is imported as a normal one), and radii are limited to 10–5000 m.
+- **Attendance rules applied:** rows without a check-in flag and rows dated after `--until` (default today) are skipped; a second row for the same day is dropped (the one with a check-out wins); a check-out of `00:00:00` or equal to the check-in means "none"; a check-out earlier than the check-in is the next morning; a fix of 0,0 is empty; times are read in WIB (`--timezone-offset` changes it); `late` is set when late minutes exceed the default tolerance of 15 (the old app had no tolerance and no flag).
+
 ## Admin dashboard, reports, and corrections
 
 - **Dashboard** (`/admin`) replaces the starter's user statistics (they moved to the Users page). It shows today's local date: present (with how many are late and still in), on leave, and not here yet, plus the employees who have neither checked in nor an approved leave, and the number of pending leave requests. The four counts partition the active employees: someone on approved leave who also has attendance counts as present only. "Not here yet" is not "absent": a shift may not have started. Tiles link to the filtered report.
@@ -99,7 +129,7 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 - **Camera only by default.** The selfie dialog offers only the live camera. An admin setting, `allow_photo_upload` (Pengaturan, off by default), adds a "Pilih foto" button that also works when the camera cannot open. It is a display setting, not a security control: the server cannot tell a camera picture from an uploaded one. With it off and the camera unavailable (permission denied, page not on HTTPS), the dialog shows the reason and a retry button.
 - The server decodes the data URL, checks the size and the JPEG signature (not the claimed type), stores it under a random key (`attendance/<uuid>.jpg`, never client-chosen), and records only the key. If the punch is then refused (outside the radius, already checked in), the stored file is deleted again.
 - Photos are served only through `GET /api/attendance/:id/in` and `/out`, never by key. The owner and admins may read them; anyone else gets 404 (no existence leak). Responses are `image/jpeg`, inline, `nosniff`, `private`.
-- Photo storage lives in `features/files/server.ts`, which runs in the Worker (not in `Db`): R2 is asynchronous and Durable Object SQL transactions must not await.
+- Photo storage lives in `features/files/server.ts`, which runs in the Worker (not in `AbsensiDb`): R2 is asynchronous and Durable Object SQL transactions must not await.
 - Known gap: deleting a user cascades their attendance rows, but their R2 objects stay. A later maintenance step (a Cron Trigger that deletes unreferenced `attendance/` keys) can clean this up.
 
 ## Face verification (phase 6)
@@ -139,10 +169,13 @@ Collected here so they are not scattered:
 - Photos of a deleted account, and of a check-out that an admin cleared, stay in R2 (no cleanup job).
 - Nothing was measured against the Free plan's 10 ms CPU limit with realistic data (CSV export, report queries, face check is client-side).
 - GPS coordinates can be spoofed, the face match is computed on the employee's device, and there is no liveness check.
-- Reports use the employee's **current** shift, because a row does not remember its shift.
+- The report's shift filter and shift column use the employee's **current** shift, because a row does not remember its shift (its late, early, and overtime minutes do not: they are stored).
 - A leave decision is final; a pending request cannot be cancelled; there are no leave balances or notifications.
 - Employees see their newest 100 leave requests (no paging); pickers in admin dialogs list at most 100 shifts, locations, and employees.
 - Leave attachments are images only.
+- Imported history has no photos, and employees must register their face again (the old app had none).
+- bcrypt for imported accounts runs in JavaScript (see "Import from zaduna-absen"); its cost on Workers is unmeasured.
+- Attendance rows from before migration `absensi_0008` have zero late, early, and overtime minutes.
 - The live camera was exercised on a headless browser with a stand-in camera, plus one real check-out from a real device found in the dev data; a different real person being rejected by the face match was never tried.
 
 ## Feature layout
@@ -155,6 +188,9 @@ src/features/
   locations/   contract.ts server.ts admin/
   attendance/  contract.ts server.ts app/ admin/
   leave/       contract.ts server.ts app/ admin/
+  holidays/    contract.ts server.ts admin/
+  overtime/    contract.ts server.ts http.ts app/ admin/   (lembur insidental)
+  legacy/      contract.ts server.ts          (one-time import batches, no routes)
   reports/     contract.ts server.ts admin/   (summary, detail, CSV)
   settings/    contract.ts server.ts admin/   (late tolerance, timezone)
   files/       server.ts                      (R2 put/get, magic-byte checks)

@@ -4,7 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { parseCreateEmployee, parseEmployeeProfile, type Employee, type EmployeeProfile } from './contract'
 
-// Runs inside the Db Durable Object. An employee is a `users` row (login) plus an `employees` row (profile).
+// Runs inside the AbsensiDb Durable Object. An employee is a `users` row (login) plus an `employees` row (profile).
 // Only admins reach these functions (routes live under /api/admin). Deactivation and password resets use the users API.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>

@@ -7,7 +7,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { EXPORT_MAX_ROWS, type AuditEntry, type DashboardSummary, type ReportDetail, type ReportRow } from './contract'
 import { toCsv } from './csv'
 
-// Runs inside the Db Durable Object. Admin routes only.
+// Runs inside the AbsensiDb Durable Object. Admin routes only.
 
 /** Employees counted in the dashboard and report: those whose account is active. */
 const ACTIVE = 'users.active = 1'
@@ -46,7 +46,7 @@ type Row = Omit<ReportRow, 'late' | 'check_in_photo' | 'check_out_photo' | 'repo
 const FROM = 'attendance JOIN users ON users.id = attendance.user_id JOIN employees ON employees.user_id = attendance.user_id LEFT JOIN shifts ON shifts.id = employees.shift_id LEFT JOIN locations ON locations.id = attendance.location_id'
 // `attendance.id AS id` makes the list's tie-break `ORDER BY ..., id` unambiguous across the joined tables.
 const COLUMNS = `attendance.id AS id, attendance.user_id, users.username, employees.name, shifts.name AS shift_name, attendance.date, attendance.check_in_at, attendance.check_out_at,
-  attendance.late, locations.name AS location_name, attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo,
+  attendance.late, attendance.late_min, attendance.early_min, attendance.overtime_min, locations.name AS location_name, attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo,
   EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS report_start,
   EXISTS (SELECT 1 FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS report_end, attendance.corrected_at IS NOT NULL AS corrected`
 const REPORT_LIST: ListSpec = {
@@ -86,12 +86,12 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     id: number; date: string; user_id: number; username: string; name: string; position: string
     shift_name: string | null; start_time: string | null; end_time: string | null
     location_id: number | null; location_name: string | null; latitude: number | null; longitude: number | null; radius_m: number | null
-    check_in_at: string; check_in_lat: number | null; check_in_lng: number | null; late: number
+    check_in_at: string; check_in_lat: number | null; check_in_lng: number | null; late: number; late_min: number; early_min: number; overtime_min: number
     check_out_at: string | null; check_out_lat: number | null; check_out_lng: number | null
     check_in_photo: number; check_out_photo: number; check_in_face: number | null; check_out_face: number | null; corrected_at: string | null; corrected_by: string | null
   }>(`SELECT attendance.id, attendance.date, attendance.user_id, users.username, employees.name, employees.position, shifts.name AS shift_name, shifts.start_time, shifts.end_time,
       attendance.location_id, locations.name AS location_name, locations.latitude, locations.longitude, locations.radius_m,
-      attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
+      attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late, attendance.late_min, attendance.early_min, attendance.overtime_min, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
       attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo, attendance.check_in_face, attendance.check_out_face, attendance.corrected_at, corrector.username AS corrected_by
     FROM ${FROM} LEFT JOIN users corrector ON corrector.id = attendance.corrected_by WHERE attendance.id = ?`, id).toArray()[0]
   if (!row) return { error: 'Data absensi tidak ditemukan.', status: 404 }
@@ -103,7 +103,7 @@ export function getReport(sql: SqlStorage, id: number): ReportDetail | Failure {
     shift: row.shift_name ? { name: row.shift_name, start_time: row.start_time!, end_time: row.end_time! } : null,
     location: row.location_id !== null ? { id: row.location_id, name: row.location_name!, latitude: row.latitude!, longitude: row.longitude!, radius_m: row.radius_m! } : null,
     check_in_at: row.check_in_at, check_in_lat: row.check_in_lat, check_in_lng: row.check_in_lng, check_in_distance_m: away(row.check_in_lat, row.check_in_lng),
-    late: row.late === 1,
+    late: row.late === 1, late_min: row.late_min, early_min: row.early_min, overtime_min: row.overtime_min,
     check_out_at: row.check_out_at, check_out_lat: row.check_out_lat, check_out_lng: row.check_out_lng, check_out_distance_m: away(row.check_out_lat, row.check_out_lng),
     check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, check_in_face: row.check_in_face, check_out_face: row.check_out_face,
     reports: sql.exec<ReportDetail['reports'][number]>('SELECT kind, note, created_at FROM work_reports WHERE attendance_id = ? ORDER BY kind DESC', id).toArray(),
@@ -118,7 +118,7 @@ export function exportCsv(sql: SqlStorage, search: string): { csv: string; trunc
   const { timezone } = getSettings(sql)
   const wall = (iso: string | null) => { if (!iso) return ''; const t = localTime(new Date(iso), timezone); return `${t.date} ${String(Math.floor(t.minutes / 60)).padStart(2, '0')}:${String(t.minutes % 60).padStart(2, '0')}` }
   const minutes = (from: string, to: string | null) => to ? Math.round((Date.parse(to) - Date.parse(from)) / 60_000) : ''
-  const rows: (string | number | null)[][] = [['Tanggal', 'Username', 'Nama', 'Shift', 'Lokasi', 'Masuk', 'Pulang', 'Durasi (menit)', 'Status', 'Dikoreksi', 'Laporan awal', 'Laporan akhir']]
+  const rows: (string | number | null)[][] = [['Tanggal', 'Username', 'Nama', 'Shift', 'Lokasi', 'Masuk', 'Pulang', 'Durasi (menit)', 'Status', 'Dikoreksi', 'Laporan awal', 'Laporan akhir', 'Telat (menit)', 'Pulang cepat (menit)', 'Lembur (menit)']]
   const base = new URLSearchParams(search)
   base.set('sort', 'date'); base.set('size', '100')
   let total = 0
@@ -129,7 +129,7 @@ export function exportCsv(sql: SqlStorage, search: string): { csv: string; trunc
     total = result.total
     for (const row of result.items) {
       rows.push([row.date, row.username, row.name, row.shift_name, row.location_name, wall(row.check_in_at), wall(row.check_out_at), minutes(row.check_in_at, row.check_out_at),
-        row.late ? 'Terlambat' : 'Tepat waktu', row.corrected ? 'Ya' : '', row.note_start, row.note_end])
+        row.late ? 'Terlambat' : 'Tepat waktu', row.corrected ? 'Ya' : '', row.note_start, row.note_end, row.late_min, row.early_min, row.overtime_min])
     }
     if (result.items.length < 100) break
   }

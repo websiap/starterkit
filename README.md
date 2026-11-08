@@ -6,6 +6,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 
 - **Absen**: a clock, a status line, and four tiles: Check In, Laporan Awal, Laporan Akhir, Check Out. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
 - **Riwayat**: a month at a time, with the selfies and reports.
+- **Lembur**: start and finish incidental overtime with an instruction, a selfie, and a GPS fix. Time after the shift end and on Sundays or holidays is counted automatically on the attendance history.
 - **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status. Approved leave blocks check-in on the days it covers.
 - **Akun → Wajah saya**: register a face (once, camera only, with consent). Used only when the admin requires face verification.
 
@@ -34,7 +35,7 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 - **R2 bucket.** Photos live in the bucket bound as `FILES` (`absensi-files` in `wrangler.jsonc`). `bun run deploy` lists your buckets and creates the missing one before it builds, so there is nothing to do by hand; R2 itself must be enabled on the account (dashboard → R2 Object Storage, free tier), otherwise the deploy stops with a message saying so. Local dev and tests use a simulated bucket under `.wrangler/state`.
 - **Static files.** `public/models/` holds the three face models (about 6.4 MB). They are served as assets and downloaded only when a face is needed.
-- **Nothing else.** One Durable Object (`Db`), the R2 bucket, and the `AUTH_PEPPER` secret. There is no cron, queue, or email.
+- **Nothing else.** One Durable Object (`AbsensiDb`), the R2 bucket, and the `AUTH_PEPPER` secret. There is no cron, queue, or email.
 - **Free plan.** Nothing here has been measured against the Free plan's 10 ms CPU limit with realistic data. The CSV export stops at 5,000 rows, and the date and employee filters use indexes, but treat both as untested at scale.
 
 ## Know before you rely on it
@@ -42,7 +43,7 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 - **Location and face checks are deterrents, not proof.** Coordinates come from the browser and can be spoofed. The face match is computed on the employee's device and the server compares the numbers it receives; there is no liveness check, so a photo of a photo may pass. The setting's help text says the same.
 - **Photos and face data are personal data.** A face is stored as 128 numbers (never an image), only in its own table, never returned by any API, and deleted with a reset or the account. Selfies and attachments are served only to their owner and admins.
 - **Deleting an account deletes its history** (attendance, leave, reports, face data). Prefer **Nonaktifkan**. The deleted account's photos stay in R2 (a cleanup job does not exist yet).
-- **Not built:** push notifications, scheduled location tracking, a live map, a PWA, cancelling a pending leave request, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data.
+- **Not built:** push notifications, scheduled location tracking, a live map, a PWA, cancelling a pending leave request, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data. Data from the older `zaduna-absen` app can be imported once (see below).
 
 ## Working on this branch
 
@@ -104,14 +105,14 @@ src/
   app.config.ts              APP_NAME, PUBLIC_SIGNUP
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
-    db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
+    db.ts                    Durable Object `AbsensiDb`: runs migrations, exposes typed RPC methods
     migrations.ts            Named migrations + runner
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
   features/list/contract.ts  ListPage type and the URL parameters shared by every list (q, sort, page, size, facets)
   features/<name>/
     contract.ts              Types and input validation. Safe on client and server.
-    server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
+    server.ts                SQL and rules. Runs only inside AbsensiDb. No Hono, no Response.
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
   routes/                    Thin route files only (see Routing)
@@ -175,7 +176,7 @@ Use `shifts` (plain admin CRUD) or `leave` (per-user data that an admin reviews)
 1. **Migration**: append `{ name: '0004_<feature>', sql }` to `src/server/migrations.ts`.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one method per operation on `Db` in `src/server/db.ts`.
+4. **RPC**: one method per operation on `AbsensiDb` in `src/server/db.ts`.
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -193,11 +194,11 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 ## Data and migrations
 
 - `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
-- The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
+- The `AbsensiDb` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
 - Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
-- Keep the class name `Db`, the object name `main`, and the Wrangler migration tag `v1`. Changing them points the Worker at an empty database.
-- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-Db/`. Delete that folder to start over.
+- Name the class after the project (here `AbsensiDb`) **before the first deploy**. Renaming it later needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`. The `auth:recover` and `import-zaduna` scripts read the class name from `wrangler.jsonc`.
+- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-AbsensiDb/`. Delete that folder to start over.
 
 ## Authentication
 
@@ -217,6 +218,18 @@ To make up for the iteration cap, the password is first passed through HMAC-SHA2
 - The stored format is `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. When the iteration setting changes, users are rehashed at their next login.
 - `AUTH_PEPPER` must have at least 32 characters. Without it, registration, login, and password changes fail with 500. The public site keeps working.
 - **Back up the production pepper.** If you lose it, every stored password is invalid.
+
+### Importing the old zaduna-absen data
+
+A one-time import from the old app's phpMyAdmin dump (shifts, locations, holidays, accounts, attendance, incidental overtime; no photos). Keep the dump outside the repo: it holds password hashes.
+
+```bash
+bun scripts/import-zaduna.mjs ~/path/to/backup.sql --dry-run   # counts and what is skipped, writes nothing
+bun scripts/import-zaduna.mjs ~/path/to/backup.sql             # local database (stop dev/preview first)
+bun scripts/import-zaduna.mjs ~/path/to/backup.sql --remote    # the deployed database
+```
+
+Run the deploy first so the remote Worker has the migration. Re-running is safe. Imported accounts log in with their old password once and must then choose a new one (12+ characters). Details and limits: SPEC "Import from zaduna-absen".
 
 ### Admin recovery
 

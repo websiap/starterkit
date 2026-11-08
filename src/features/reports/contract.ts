@@ -33,6 +33,10 @@ export type ReportRow = {
   check_in_at: string
   check_out_at: string | null
   late: boolean
+  /** Minutes stored with the row when it was written: after the shift start (no tolerance), before the shift end, and after it (or the whole stay on a day off). */
+  late_min: number
+  early_min: number
+  overtime_min: number
   location_name: string | null
   check_in_photo: boolean
   check_out_photo: boolean
@@ -64,6 +68,9 @@ export type ReportDetail = {
   /** Meters from the work location's center; null without a fix or a location. */
   check_in_distance_m: number | null
   late: boolean
+  late_min: number
+  early_min: number
+  overtime_min: number
   check_out_at: string | null
   check_out_lat: number | null
   check_out_lng: number | null

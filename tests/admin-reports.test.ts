@@ -138,12 +138,12 @@ describe('CSV export', () => {
     const text = await response.text()
     expect(text.startsWith('﻿')).toBe(true)
     const lines = text.slice(1).trimEnd().split('\r\n')
-    expect(lines[0]).toBe('Tanggal,Username,Nama,Shift,Lokasi,Masuk,Pulang,Durasi (menit),Status,Dikoreksi,Laporan awal,Laporan akhir')
+    expect(lines[0]).toBe('Tanggal,Username,Nama,Shift,Lokasi,Masuk,Pulang,Durasi (menit),Status,Dikoreksi,Laporan awal,Laporan akhir,Telat (menit),Pulang cepat (menit),Lembur (menit)')
     expect(lines.slice(1)).toEqual([ // oldest first, whatever sort the list asked for
-      '2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 00:10,2026-11-02 16:00,950,Tepat waktu,,,',
-      '2026-11-03,alice,alice,Pagi,Kantor,2026-11-03 10:00,2026-11-03 17:00,420,Terlambat,,,',
-      '2026-11-03,bob,bob,Pagi,Kantor,2026-11-03 11:00,,,Terlambat,,,',
-      '2026-11-03,carol,carol,Siang,Kantor,2026-11-03 13:00,,,Terlambat,,,',
+      '2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 00:10,2026-11-02 16:00,950,Tepat waktu,,,,10,479,0',
+      '2026-11-03,alice,alice,Pagi,Kantor,2026-11-03 10:00,2026-11-03 17:00,420,Terlambat,,,,600,419,0',
+      '2026-11-03,bob,bob,Pagi,Kantor,2026-11-03 11:00,,,Terlambat,,,,660,0,0',
+      '2026-11-03,carol,carol,Siang,Kantor,2026-11-03 13:00,,,Terlambat,,,,60,0,0',
     ])
   })
 
@@ -151,7 +151,7 @@ describe('CSV export', () => {
     const { admin, aliceId } = await seeded()
     await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Makassar', allow_photo_upload: false, require_face: false } })
     const text = await (await call(`/api/admin/reports/export?employee=${aliceId}&status=on_time`, { cookie: admin })).text()
-    expect(text.slice(1).trimEnd().split('\r\n')[1]).toBe('2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 01:10,2026-11-02 17:00,950,Tepat waktu,,,') // UTC+8 now
+    expect(text.slice(1).trimEnd().split('\r\n')[1]).toBe('2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 01:10,2026-11-02 17:00,950,Tepat waktu,,,,10,479,0') // UTC+8 now
   })
 
   it('defuses formulas and quotes awkward text in names and notes', async () => {

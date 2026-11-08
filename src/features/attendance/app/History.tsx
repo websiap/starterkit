@@ -7,6 +7,7 @@ import type { ListPage } from '@/features/list/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
+import { formatMinutes } from '../hours'
 import { clock, dayOf, duration } from './format'
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -57,6 +58,9 @@ export default function History() {
           <div className="text-center text-primary"><Clock className="mx-auto" /><p className="mt-1 text-xs font-semibold tabular-nums">{row.check_out_at ? duration(row.check_in_at, row.check_out_at) : 'Belum pulang'}</p></div>
           <div className="text-center"><p className="text-sm text-muted-foreground">Pulang</p><p className="font-semibold tabular-nums">{at(row.check_out_at)}</p></div>
         </div>
+        {(row.late_min > 0 || row.early_min > 0 || row.overtime_min > 0) && <p className="mt-3 text-center text-xs text-muted-foreground">
+          {[row.late_min > 0 && `Telat ${formatMinutes(row.late_min)}`, row.early_min > 0 && `Pulang cepat ${formatMinutes(row.early_min)}`, row.overtime_min > 0 && `Lembur ${formatMinutes(row.overtime_min)}`].filter(Boolean).join(' · ')}
+        </p>}
         {(row.check_in_photo || row.check_out_photo) && <div className="mt-4 flex justify-center gap-4">
           {([['in', 'Foto masuk', row.check_in_photo], ['out', 'Foto pulang', row.check_out_photo]] as const).filter(([, , has]) => has).map(([kind, label]) =>
             <a key={kind} href={`/api/attendance/${row.id}/${kind}`} target="_blank" rel="noreferrer" className="text-center text-xs text-muted-foreground">

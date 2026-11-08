@@ -14,10 +14,10 @@ import { clock, clockWithSeconds, dayOf, duration, longDate, shortDate } from '.
 import type { ImageLimits } from './image'
 import { PhotoDialog } from './PhotoDialog'
 
-type Fix = { position: Position | null; error: string | null }
+export type Fix = { position: Position | null; error: string | null }
 
 /** Follows the device position while the page is open, so the button always uses the fix the user can see. */
-function usePosition(enabled: boolean): Fix {
+export function usePosition(enabled: boolean): Fix {
   const [fix, setFix] = useState<Fix>({ position: null, error: null })
   useEffect(() => {
     if (!enabled) return
@@ -134,6 +134,7 @@ export default function Today() {
       {record?.location_name && <p className="text-xs text-muted-foreground">{record.location_name}</p>}
     </section>
 
+    {today.day_off && <Notice>{`Hari ini libur (${today.day_off}). Tidak ada keterlambatan, dan seluruh jam kerja Anda dihitung sebagai lembur.`}</Notice>}
     {today.leave && !checkedIn && <Notice>{`Anda sedang ${leaveTypeLabel(today.leave.type).toLowerCase()} sampai ${shortDate.format(dayOf(today.leave.end_date))}. Check-in tidak diperlukan.`}</Notice>}
     {needsFace && <Alert role="status"><ScanFace /><AlertDescription>Admin mewajibkan verifikasi wajah. <Link to="/app/face" className="font-medium underline">Daftarkan wajah Anda</Link> sebelum check-in.</AlertDescription></Alert>}
     {!employee.shift && <Notice>Anda belum punya shift. Hubungi admin.</Notice>}

@@ -218,6 +218,40 @@ export const migrations: Migration[] = [
     name: 'absensi_0007_drop_notes',
     sql: `DROP TABLE notes;`,
   },
+  {
+    // Holidays, per-row work-time minutes, and incidental overtime.
+    // `late_min`, `early_min`, and `overtime_min` are stored when a row is written (check-out, correction, import), so a later
+    // change of the employee's shift or of the holiday list does not rewrite history. Rows from before this migration have zeros.
+    // `incidental_work` is the old app's "lembur insidental": one session per employee per local date, with its own selfies and fixes.
+    name: 'absensi_0008_holidays_overtime',
+    sql: `CREATE TABLE holidays (
+    date TEXT PRIMARY KEY CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100)
+  ) WITHOUT ROWID;
+  ALTER TABLE attendance ADD COLUMN late_min INTEGER NOT NULL DEFAULT 0 CHECK(late_min >= 0);
+  ALTER TABLE attendance ADD COLUMN early_min INTEGER NOT NULL DEFAULT 0 CHECK(early_min >= 0);
+  ALTER TABLE attendance ADD COLUMN overtime_min INTEGER NOT NULL DEFAULT 0 CHECK(overtime_min >= 0);
+  CREATE TABLE incidental_work (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    instruction TEXT NOT NULL DEFAULT '' CHECK(length(instruction) <= 500),
+    detail TEXT NOT NULL DEFAULT '' CHECK(length(detail) <= 500),
+    start_at TEXT,
+    start_lat REAL CHECK(start_lat IS NULL OR start_lat BETWEEN -90 AND 90),
+    start_lng REAL CHECK(start_lng IS NULL OR start_lng BETWEEN -180 AND 180),
+    start_photo TEXT,
+    start_face REAL,
+    end_at TEXT,
+    end_lat REAL CHECK(end_lat IS NULL OR end_lat BETWEEN -90 AND 90),
+    end_lng REAL CHECK(end_lng IS NULL OR end_lng BETWEEN -180 AND 180),
+    end_photo TEXT,
+    end_face REAL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (user_id, date)
+  );
+  CREATE INDEX incidental_work_date ON incidental_work(date);`,
+  },
 ]
 
 /**

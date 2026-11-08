@@ -1,0 +1,48 @@
+// Shared by client and server: no React, Hono, or database imports.
+// Late, early-leave, and overtime minutes of one attendance row, ported from the old app's Penghitung class but done in
+// minutes on one continuous timeline, so a shift that ends after midnight needs no special cases.
+
+export type Hours = { late_min: number; early_min: number; overtime_min: number }
+export type ShiftTimes = { start_time: string; end_time: string }
+
+export const NO_HOURS: Hours = { late_min: 0, early_min: 0, overtime_min: 0 }
+
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+
+/** A Sunday is always a day off; any other day is one only when it is on the holiday list. */
+export const isDayOff = (date: string, holiday: boolean) => holiday || new Date(`${date}T00:00:00Z`).getUTCDay() === 0
+
+/** Minutes from local midnight of `date` to the local wall-clock moment (`atDate`, `atMinutes`). Later days give more than 1440. */
+export const minutesSince = (date: string, atDate: string, atMinutes: number) =>
+  Math.round((Date.parse(`${atDate}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 60_000) + atMinutes
+
+/**
+ * `inMinutes` and `outMinutes` count from local midnight of the attendance date (the check-out may pass 1440).
+ * On a day off nothing is late or early and the whole stay is overtime. Otherwise late is the time after the shift start (without
+ * the tolerance, which only decides the late flag), early the time before the shift end, and overtime the time after it.
+ * Without a shift only a day off yields overtime.
+ */
+export function workHours(input: { shift: ShiftTimes | null; dayOff: boolean; inMinutes: number; outMinutes: number | null }): Hours {
+  const { shift, dayOff, inMinutes, outMinutes } = input
+  if (dayOff) return { late_min: 0, early_min: 0, overtime_min: outMinutes === null ? 0 : Math.max(0, outMinutes - inMinutes) }
+  if (!shift) return NO_HOURS
+  const start = toMinutes(shift.start_time)
+  const endClock = toMinutes(shift.end_time)
+  const overnight = endClock < start
+  // Day shift: compared on the same day. Overnight shift: start-of-shift lateness on a 24-hour circle (01:00 against 22:00 is 3 hours late).
+  const delta = overnight ? (((inMinutes - start + 720) % 1440) + 1440) % 1440 - 720 : inMinutes - start
+  // An overnight shift ends the next morning, unless the check-in itself already came after midnight (before the end clock).
+  const end = overnight && inMinutes > endClock ? endClock + 1440 : endClock
+  return {
+    late_min: Math.max(0, delta),
+    early_min: outMinutes === null ? 0 : Math.max(0, end - outMinutes),
+    overtime_min: outMinutes === null ? 0 : Math.max(0, outMinutes - end),
+  }
+}
+
+/** `95` → `1j 35m`; zero → `–`. */
+export function formatMinutes(minutes: number): string {
+  if (!minutes) return '–'
+  const hours = Math.floor(minutes / 60); const rest = minutes % 60
+  return hours ? (rest ? `${hours}j ${rest}m` : `${hours}j`) : `${rest}m`
+}

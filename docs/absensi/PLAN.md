@@ -13,7 +13,7 @@ Rules for every step:
 - Keep `check`, `test`, and `build` green at the end of the step.
 - No `Co-Authored-By` lines in commits.
 - No remote deploy, secret change, bucket creation, or push without asking the user.
-- Each feature follows the starter layering: `contract.ts` → `server.ts` → `Db` RPC → thin routes. Add tests in `tests/` for server rules (geofence, late, one check-in per day, ownership).
+- Each feature follows the starter layering: `contract.ts` → `server.ts` → `AbsensiDb` RPC → thin routes. Add tests in `tests/` for server rules (geofence, late, one check-in per day, ownership).
 
 ## Steps
 
@@ -92,13 +92,30 @@ Rules for every step:
 
 ### 8. Cleanup
 - [x] Removed the starter's `notes` example (feature, routes, public page, test, `src/app/Home.tsx`), added `absensi_0007_drop_notes` (the old migration stays because it was applied), fixed the stale CSS `@source` lines, and reworded the user dialogs that mentioned notes. Deleting an account now says it removes the attendance history.
-- [x] `APP_NAME` is `Absensi`; the public landing page describes the app. The Worker and package are named `absensi` and the R2 bucket `absensi-files`, like the other use-case branches (`ruang-cms`, `meal-helper`). The Durable Object class `Db`, the object name `main`, and the migration tag `v1` are unchanged. Renaming the Worker changes the local data folder (`.wrangler/state/v3/do/<worker>-Db`), so local dev starts with an empty database; the old folder is left in place.
+- [x] `APP_NAME` is `Absensi`; the public landing page describes the app. The Worker and package are named `absensi` and the R2 bucket `absensi-files`, like the other use-case branches (`ruang-cms`, `meal-helper`). The object name `main` and the migration tag `v1` are unchanged. (The class was still `Db` here; see the log entry below.) Renaming the Worker changes the local data folder (`.wrangler/state/v3/do/<worker>-AbsensiDb`), so local dev starts with an empty database; the old folder is left in place.
 - [x] README: an Absensi section (screens, setup, phone testing, Cloudflare and R2, limits, merging `main`), and the starter lines that no longer applied (example feature, structure, feature template, deploy, new-project step).
 - [x] New test `tests/account-deletion.test.ts`: deleting an employee account removes its profile, attendance, reports, audit trail, leave, face data, and sessions, and leaves another employee untouched.
 - [x] `bun run deploy` creates the R2 bucket when it is missing (the user asked for this during phase 8): `scripts/r2.ts` with a replaceable runner, tested with a fake `wrangler` in `tests/deploy-r2.test.ts`. **Not run against a real account**: the real `wrangler r2 bucket list`/`create` output, and the first deploy, are unverified (the script does not depend on the list format: it falls back to `create` and accepts "already exists").
 - [ ] Not done on purpose: adding `usecase/absensi` to the branch list in **`main`'s** README. That is a commit on `main`; it is for you to make (or ask for). The line is: ``- `usecase/absensi`: Absensi, employee attendance (geofenced check-in with selfie, shifts, leave, reports, optional face verification).``
 
+### 9. Holidays, overtime, and the zaduna-absen import
+- [x] Decided (user, 2026-11-08): reverse "no import"; import users, locations, shifts, and all attendance; photos left empty; bcrypt fallback for old passwords; add holidays and overtime. Overtime = computed per attendance row **and** incidental sessions. Holidays also drive the overtime computation. No special Security rule.
+- [x] Migration `absensi_0008_holidays_overtime`: `holidays`, `late_min` / `early_min` / `overtime_min` on `attendance`, `incidental_work`.
+- [x] `features/attendance/hours.ts` (pure: `workHours`, `isDayOff`, `formatMinutes`), ported from the old `Penghitung`; wired into check-in, check-out, and corrections (`evaluate` replaces `lateAt`). Sunday and listed holidays are never late and count as overtime.
+- [x] Holidays: server, `/api/admin/holidays`, `/admin/holidays`, the day-off notice on the home screen (`TodayStatus.day_off`).
+- [x] Incidental overtime: server (geofence, face, one session per day, open window), `/api/overtime/*`, `/app/overtime`, `/admin/overtime`, owner-or-admin photos.
+- [x] Minutes shown in History, the admin report table, the detail page, and the CSV (three new columns at the end).
+- [x] bcrypt fallback in `verifyPassword` (`bcryptjs`), login and "current password" accept short legacy passwords, imported accounts must change their password.
+- [x] Import: `scripts/zaduna.ts` (dump parser and plan), `scripts/import-zaduna.mjs` (temporary localhost bridge like `auth:recover`, `--dry-run`, `--remote`), `features/legacy/*` (validation, idempotent batches, `AbsensiDb.importLegacy`, no route).
+- [x] Tests: `tests/hours.test.ts`, `tests/overtime.test.ts`, `tests/legacy-password.test.ts`, `tests/legacy-import.test.ts`; `tests/admin-reports.test.ts` updated for the CSV columns.
+- [x] Checked against the real backup: a dry run (6 shifts, 2 locations, 16 holidays, 61 accounts, 29,255 attendance rows, 641 overtime rows) and a full import into an **isolated scratch state directory** through the real bridge (nothing was written to the dev database or to production).
+- [ ] Not done: the import has not been run on the dev database or on Cloudflare; the new screens (holidays, overtime, minutes in the report) were not opened in a browser; bcrypt's CPU cost on Workers is unmeasured; the imported `late` flag uses the new default tolerance (15 min), not the old app's none.
+
 ## Log
+
+- 2026-11-08: The Durable Object class is renamed from the starter's generic `Db` to `AbsensiDb`, named after the project. Safe because nothing was deployed yet; after a first deploy the same rename needs `renamed_classes` in the Wrangler migrations. The change touches `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, `src/cloudflare-env.d.ts`, and the two bridge scripts, which now read the class name from `wrangler.jsonc`. Local dev data moves to `.wrangler/state/v3/do/absensi-AbsensiDb`; the old `absensi-Db` folder is left in place. `main` still says "do not rename"; changing that is a separate commit on `main`.
+
+- 2026-11-08: Phase 9. The backup turned out to hold 14 former employees with attendance but no account; they are imported as inactive accounts. It also holds 90 duplicate (employee, day) rows and one row dated 2026-12-26 (after the backup date), both dropped and reported. `tb_user.shf` is the shift *category* ('Shift'), not the shift name, so each employee's shift comes from their most used shift in the last 90 days.
 
 - 2026-11-08: Phase 8 done. Phase 7 was skipped by decision. The branch is complete for the core flow; what was and was not verified is listed per phase above and collected in SPEC "Known gaps and limits".
 - 2026-11-08: Phase 6 decisions: self-enrollment (the user agreed to the recommendation), and the `require_face` setting covers both punches because taskora verified check-in and check-out alike. The face library is `@vladmandic/face-api`, not the unmaintained `face-api.js`.

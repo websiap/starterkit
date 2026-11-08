@@ -25,10 +25,14 @@ export type AttendanceRecord = {
   /** The optional work reports: the note when one was sent (an empty string means no note), null when none. Photos are served at `/api/attendance/:id/report-start` and `/report-end`. */
   report_start: string | null
   report_end: string | null
+  /** Minutes stored with the row (see hours.ts). */
+  late_min: number
+  early_min: number
+  overtime_min: number
 }
 
 /** One row of the history list. */
-export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end'>
+export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end' | 'late_min' | 'early_min' | 'overtime_min'>
 
 export type TodayStatus = {
   /** Null when the account has no employee profile (admins, or a member the admin has not set up). */
@@ -43,6 +47,8 @@ export type TodayStatus = {
   record: AttendanceRecord | null
   late_tolerance_min: number
   timezone: Timezone
+  /** Why today is a day off (a holiday's name, or `Hari Minggu`), or null on a work day. Nothing is late then, and the whole stay counts as overtime. */
+  day_off: string | null
   /** Approved leave covering today. Check-in is refused while it lasts. */
   leave: { type: LeaveType; end_date: string } | null
   /** Face verification: whether punches must match the enrolled face (admin setting), and whether this employee has enrolled one. */

@@ -2,21 +2,24 @@ import type { Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
 import { isEnrolled, verifyFace } from '@/features/face/server'
 import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
+import { holidayName } from '@/features/holidays/server'
 import { getSettings } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { isDayOff, minutesSince, workHours, type Hours } from './hours'
 import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
-// Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
+// Runs inside the AbsensiDb Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
 
 type RecordRow = Omit<AttendanceRecord, 'late' | 'check_in_photo' | 'check_out_photo'> & { late: number; check_in_photo: number; check_out_photo: number }
 type Profile = { id: number; name: string; shift_name: string | null; start_time: string | null; end_time: string | null }
 
 /** A check-in older than this is no longer "open": a forgotten check-out must not block tomorrow. Covers overnight shifts. */
-const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
+export const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
 const RECORD_FROM = 'attendance LEFT JOIN locations ON locations.id = attendance.location_id'
 const RECORD_COLUMNS = `attendance.id AS id, attendance.date, attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late,
   attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
+  attendance.late_min, attendance.early_min, attendance.overtime_min,
   attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo,
   (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS report_start,
   (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS report_end`
@@ -54,18 +57,18 @@ export function isLate(minutes: number, shift: { start_time: string; end_time: s
   return delta > tolerance
 }
 
-function profileOf(sql: SqlStorage, userId: number): Profile | null {
+export function profileOf(sql: SqlStorage, userId: number): Profile | null {
   return sql.exec<Profile>(`SELECT employees.id, employees.name, shifts.name AS shift_name, shifts.start_time, shifts.end_time
     FROM employees LEFT JOIN shifts ON shifts.id = employees.shift_id WHERE employees.user_id = ?`, userId).toArray()[0] ?? null
 }
 
-function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[] {
+export function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[] {
   return sql.exec<WorkLocation>(`SELECT locations.id, locations.name, locations.latitude, locations.longitude, locations.radius_m
     FROM employee_locations JOIN locations ON locations.id = employee_locations.location_id WHERE employee_locations.employee_id = ? ORDER BY locations.name`, employeeId).toArray()
 }
 
 /** The assigned location the position falls inside (the nearest one if several), or a failure naming the closest. */
-function geofence(locations: WorkLocation[], position: Position): { location: WorkLocation } | Failure {
+export function geofence(locations: WorkLocation[], position: Position): { location: WorkLocation } | Failure {
   if (position.accuracy !== null && position.accuracy > MAX_ACCURACY_M) return { error: `Sinyal GPS terlalu lemah (akurasi ${Math.round(position.accuracy)} m). Pindah ke tempat terbuka lalu coba lagi.`, status: 422 }
   const measured = locations.map((location) => ({ location, distance: distanceMeters(position, location) })).sort((a, b) => a.distance - b.distance)
   const nearest = measured[0]!
@@ -89,7 +92,8 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const settings = getSettings(sql)
   const { date } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
-  const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
+  const dayOff = holidayName(sql, date) ?? (isDayOff(date, false) ? 'Hari Minggu' : null)
+  const base = { date, day_off: dayOff, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
   if (!profile) return { ...base, employee: null, record: null, leave: null, face: { required: settings.require_face, enrolled: false } }
   return {
     ...base,
@@ -104,12 +108,21 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   }
 }
 
-/** Whether a check-in at `at` is late for the employee's current shift and the late tolerance. False without a shift. */
-export function lateAt(sql: SqlStorage, userId: number, at: Date): boolean {
+export const isHoliday = (sql: SqlStorage, date: string): boolean => sql.exec('SELECT 1 FROM holidays WHERE date = ?', date).toArray().length > 0
+
+/**
+ * The late flag and work-time minutes of a row dated `date` for the employee's current shift. `outAt` is null while the check-in is open.
+ * A Sunday or listed holiday is never late, and the whole stay counts as overtime.
+ */
+export function evaluate(sql: SqlStorage, userId: number, date: string, inAt: Date, outAt: Date | null): Hours & { late: boolean } {
   const profile = profileOf(sql, userId)
-  if (!profile?.start_time) return false
   const settings = getSettings(sql)
-  return isLate(localTime(at, settings.timezone).minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min)
+  const shift = profile?.start_time ? { start_time: profile.start_time, end_time: profile.end_time! } : null
+  const dayOff = isDayOff(date, isHoliday(sql, date))
+  const minutesOf = (at: Date) => { const local = localTime(at, settings.timezone); return minutesSince(date, local.date, local.minutes) }
+  const inMinutes = minutesOf(inAt)
+  const hours = workHours({ shift, dayOff, inMinutes, outMinutes: outAt ? minutesOf(outAt) : null })
+  return { ...hours, late: !dayOff && shift !== null && isLate(inMinutes, shift, settings.late_tolerance_min) }
 }
 
 /** `photoKey` is the R2 key of the selfie, already stored by the caller. */
@@ -130,9 +143,10 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   if ('error' in fence) return fence
   const verified = settings.require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
-    isLate(local.minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min) ? 1 : 0).one().id
+  const hours = evaluate(sql, userId, local.date, now, null)
+  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, check_in_face, late, late_min)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null,
+    hours.late ? 1 : 0, hours.late_min).one().id
   return recordById(sql, id)
 }
 
@@ -149,7 +163,9 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   if ('error' in fence) return fence
   const verified = getSettings(sql).require_face ? verifyFace(sql, userId, face) : null
   if (verified && 'error' in verified) return verified
-  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, current.id)
+  const hours = evaluate(sql, userId, current.date, new Date(current.check_in_at), now)
+  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ?, check_out_face = ?, early_min = ?, overtime_min = ? WHERE id = ?',
+    now.toISOString(), position.latitude, position.longitude, photoKey, verified?.distance ?? null, hours.early_min, hours.overtime_min, current.id)
   return recordById(sql, current.id)
 }
 
@@ -157,7 +173,8 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
 export function listMyAttendance(sql: SqlStorage, userId: number, search: string): ListPage<AttendanceRow> {
   const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(new URLSearchParams(search), ATTENDANCE_LIST), { where: 'attendance.user_id = ?', params: [userId] })
   return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name,
-    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start, report_end: row.report_end })), total: page.total }
+    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start, report_end: row.report_end,
+    late_min: row.late_min, early_min: row.early_min, overtime_min: row.overtime_min })), total: page.total }
 }
 
 /** Sends a work report for the open check-in. Optional for the employee; one per kind, and only before check-out. */

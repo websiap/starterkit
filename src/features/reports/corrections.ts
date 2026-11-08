@@ -1,11 +1,11 @@
-import { lateAt, localTime } from '@/features/attendance/server'
+import { evaluate, localTime } from '@/features/attendance/server'
 import type { Failure } from '@/features/common/contract'
 import { localInputToUtc, type Timezone } from '@/features/settings/contract'
 import { getSettings } from '@/features/settings/server'
 import { MAX_SHIFT_HOURS, type CorrectionFields, type NewCorrection, type ReportDetail } from './contract'
 import { getReport } from './server'
 
-// Runs inside the Db Durable Object. Admin routes only. A correction changes times only: it records no GPS fix and no
+// Runs inside the AbsensiDb Durable Object. Admin routes only. A correction changes times only: it records no GPS fix and no
 // selfie, and every change leaves an audit entry with the old and new times and the admin's reason.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -36,8 +36,9 @@ export function createCorrection(storage: Storage, adminId: number, input: NewCo
   const date = localTime(times.inAt, getSettings(sql).timezone).date
   if (sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ?', input.user_id, date).toArray().length) return taken
   const id = storage.transactionSync(() => {
-    const created = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, check_in_at, late, check_out_at, corrected_by, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      input.user_id, date, times.inAt.toISOString(), lateAt(sql, input.user_id, times.inAt) ? 1 : 0, times.outAt?.toISOString() ?? null, adminId, now.toISOString()).one().id
+    const hours = evaluate(sql, input.user_id, date, times.inAt, times.outAt)
+    const created = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, check_in_at, late, late_min, early_min, overtime_min, check_out_at, corrected_by, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      input.user_id, date, times.inAt.toISOString(), hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, times.outAt?.toISOString() ?? null, adminId, now.toISOString()).one().id
     sql.exec('INSERT INTO attendance_audit (attendance_id, admin_id, note, before_in, before_out, after_in, after_out) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
       created, adminId, input.note, times.inAt.toISOString(), times.outAt?.toISOString() ?? null)
     return created
@@ -59,7 +60,9 @@ export function updateCorrection(storage: Storage, adminId: number, id: number, 
   const date = localTime(times.inAt, timezone).date
   if (date !== row.date && sql.exec('SELECT 1 FROM attendance WHERE user_id = ? AND date = ? AND id <> ?', row.user_id, date, id).toArray().length) return taken
   storage.transactionSync(() => {
-    sql.exec('UPDATE attendance SET date = ?, check_in_at = ?, late = ?, check_out_at = ?, corrected_by = ?, corrected_at = ? WHERE id = ?', date, inIso, lateAt(sql, row.user_id, times.inAt) ? 1 : 0, outIso, adminId, now.toISOString(), id)
+    const hours = evaluate(sql, row.user_id, date, times.inAt, times.outAt)
+    sql.exec('UPDATE attendance SET date = ?, check_in_at = ?, late = ?, late_min = ?, early_min = ?, overtime_min = ?, check_out_at = ?, corrected_by = ?, corrected_at = ? WHERE id = ?',
+      date, inIso, hours.late ? 1 : 0, hours.late_min, hours.early_min, hours.overtime_min, outIso, adminId, now.toISOString(), id)
     // Without a check-out there is no punch left to describe: drop its fix and selfie reference (the old times stay in the audit trail).
     if (outIso === null) sql.exec('UPDATE attendance SET check_out_lat = NULL, check_out_lng = NULL, check_out_photo = NULL WHERE id = ?', id)
     sql.exec('INSERT INTO attendance_audit (attendance_id, admin_id, note, before_in, before_out, after_in, after_out) VALUES (?, ?, ?, ?, ?, ?, ?)', id, adminId, fields.note, row.check_in_at, row.check_out_at, inIso, outIso)

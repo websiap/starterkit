@@ -3,7 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Location, LocationInput } from './contract'
 
-// Runs inside the Db Durable Object.
+// Runs inside the AbsensiDb Durable Object.
 
 const COLUMNS = 'id, name, latitude, longitude, radius_m, created_at, (SELECT count(*) FROM employee_locations WHERE location_id = locations.id) AS employee_count'
 const LOCATION_LIST: ListSpec = {

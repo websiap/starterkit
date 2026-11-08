@@ -1,6 +1,6 @@
 import { TIMEZONES, type Settings } from './contract'
 
-// Runs inside the Db Durable Object. Keys are seeded by the migration; defaults cover a missing row.
+// Runs inside the AbsensiDb Durable Object. Keys are seeded by the migration; defaults cover a missing row.
 
 export function getSettings(sql: SqlStorage): Settings {
   const rows = Object.fromEntries(sql.exec<{ key: string; value: string }>('SELECT key, value FROM settings').toArray().map((row) => [row.key, row.value]))
