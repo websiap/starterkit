@@ -45,11 +45,14 @@ Rules for every step:
 - [x] Checked in a browser (light and dark): home, history, and the admin pages with the new theme.
 
 ### 3. Photos (R2)
-- [ ] Add `FILES` R2 binding to `wrangler.jsonc` and the env type; test config uses local R2.
-- [ ] `features/files`: put/get with magic-byte checks and size limits; authenticated serving route.
-- [ ] Resolve the upload exception in the core middleware (see SPEC open question 1) and document it in the README.
-- [ ] Selfie capture (camera, downscale to 640 px JPEG) in check-in and check-out.
-- [ ] Tests: wrong magic bytes, oversize, other user's file, anonymous access.
+- [x] `FILES` R2 binding in `wrangler.jsonc` and the env type; tests use the simulated bucket (`tests/setup.ts` empties it after each test).
+- [x] `features/files`: JPEG data-URL parsing (size, signature), store under a random key, stream with safe headers. Migration `absensi_0003_attendance_photos`.
+- [x] Selfie is required on check-in and check-out; a refused punch deletes the stored file; the photo route serves the owner and admins only.
+- [x] No core middleware exception needed (selfies fit the JSON limit); the exception is deferred to phase 4 for PDFs.
+- [x] Selfie dialog: live camera with a file-input fallback, downscale to 640 px JPEG, error shown next to the kept photo; thumbnails on the history cards.
+- [x] Tests (`tests/photos.test.ts`): parsing, wrong signature or type, oversize body (413), no leftover file after a refused punch, owner/admin/other/anonymous access, no object key in any response.
+- [x] Checked in a browser (headless Chrome has no camera, so the file-input path was used): picture shrunk 1600x1200 → 640x480 (~7 KB), check-in and check-out with photos, refused punch keeps the dialog and photo, history thumbnails.
+- [ ] Not tested: the live camera itself on a real device (needs HTTPS on a phone), and deploying with a real R2 bucket.
 
 ### 4. Leave and work reports
 - [ ] Migrations `leave_requests`, `work_reports`.
@@ -82,6 +85,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Phase 3 chose base64-in-JSON for selfies, which removed the planned middleware exception. Known gap: R2 objects of a deleted user are not removed (see SPEC).
 - 2026-11-08: Compared with the taskora frontend after phase 2. Adopted its identity and mobile employee layout (see SPEC, Look and feel). Work reports stay optional by the user's decision.
 - 2026-11-08: Decided that admins only manage data and cannot check in. The home screen says so for an account without an employee profile.
 - 2026-11-08: Fixed during phase 2: the 24-hour circle for lateness is only used for shifts that end the next day; a day shift compared on a circle treated a 20:30 check-in as early.

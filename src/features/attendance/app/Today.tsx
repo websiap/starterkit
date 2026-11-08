@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request, type Workspace } from '@/ui/shared'
 import { clock, clockWithSeconds, dayOf, duration, longDate } from './format'
+import { SelfieDialog } from './SelfieDialog'
 
 type Fix = { position: Position | null; error: string | null }
 
@@ -46,7 +47,7 @@ export default function Today() {
   const ready = Boolean(today?.employee?.shift && today.employee.locations.length)
   const fix = usePosition(ready)
   const now = useNow()
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'check-in' | 'check-out' | null>(null)
 
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!today) return <Skeleton className="h-96" />
@@ -64,20 +65,18 @@ export default function Today() {
   const nearest = fix.position ? employee.locations.map((location) => ({ location, distance: distanceMeters(fix.position!, location) })).sort((a, b) => a.distance - b.distance)[0] : undefined
   const inside = nearest !== undefined && nearest.distance <= nearest.location.radius_m
   const weak = fix.position?.accuracy != null && fix.position.accuracy > MAX_ACCURACY_M
-  const canAct = ready && fix.position !== null && !weak && !busy
+  const canAct = ready && fix.position !== null && !weak
   const status = !checkedIn ? { text: 'Anda belum check-in hari ini.', tone: 'text-muted-foreground' }
     : done ? { text: 'Absensi hari ini sudah selesai.', tone: 'text-green-600 dark:text-green-400' }
     : record.late ? { text: 'Anda tercatat terlambat hari ini.', tone: 'text-destructive' }
     : { text: 'Anda tercatat masuk tepat waktu.', tone: 'text-green-600 dark:text-green-400' }
 
-  async function submit(kind: 'check-in' | 'check-out') {
-    if (!fix.position || busy) return
-    setBusy(true)
-    try {
-      await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy })
-      toast.success(kind === 'check-in' ? 'Check-in berhasil dicatat.' : 'Check-out berhasil. Selamat beristirahat!')
-    } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal mencatat absen.') }
-    finally { setBusy(false) }
+  /** Sends position and selfie. Failures are thrown so the selfie dialog can show them next to the photo. */
+  async function submit(kind: 'check-in' | 'check-out', photo: string) {
+    if (!fix.position) throw new Error('Lokasi belum terbaca. Tunggu sebentar lalu coba lagi.')
+    await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy, photo })
+    toast.success(kind === 'check-in' ? 'Check-in berhasil dicatat.' : 'Check-out berhasil. Selamat beristirahat!')
+    setPending(null)
   }
 
   return <div className="space-y-6 pt-3">
@@ -116,17 +115,19 @@ export default function Today() {
     </p>}
 
     <div className="grid grid-cols-2 gap-4">
-      <button type="button" disabled={checkedIn || !canAct} onClick={() => void submit('check-in')}
+      <button type="button" disabled={checkedIn || !canAct} onClick={() => setPending('check-in')}
         className={`${tile} ${checkedIn ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' : canAct ? 'bg-gradient-to-br from-green-500 to-green-600 text-white shadow-lg' : 'bg-muted text-muted-foreground'}`}>
         {checkedIn && <CheckCircle className="absolute top-2 right-2 size-5 rounded-full bg-green-500 p-0.5 text-white" aria-hidden />}
         <LogIn />Check In
       </button>
-      <button type="button" disabled={!open || !canAct} onClick={() => void submit('check-out')}
+      <button type="button" disabled={!open || !canAct} onClick={() => setPending('check-out')}
         className={`${tile} ${done ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' : open && canAct ? 'bg-gradient-to-br from-red-500 to-red-600 text-white shadow-lg' : 'bg-muted text-muted-foreground'}`}>
         {done && <CheckCircle className="absolute top-2 right-2 size-5 rounded-full bg-green-500 p-0.5 text-white" aria-hidden />}
         <LogOut />Check Out
       </button>
     </div>
-    <p className="text-center text-xs text-muted-foreground">Lokasi dibaca dari perangkat Anda dan hanya dikirim saat Anda menekan tombol.</p>
+    <p className="text-center text-xs text-muted-foreground">Lokasi dan foto selfie dikirim hanya saat Anda menekan tombol kirim.</p>
+    {pending && <SelfieDialog title={pending === 'check-in' ? 'Foto check-in' : 'Foto check-out'} description="Ambil foto selfie wajah Anda sebagai bukti absen."
+      submit={pending === 'check-in' ? 'Kirim check-in' : 'Kirim check-out'} onCancel={() => setPending(null)} onConfirm={(photo) => submit(pending, photo)} />}
   </div>
 }

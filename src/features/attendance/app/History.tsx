@@ -57,6 +57,12 @@ export default function History() {
           <div className="text-center text-primary"><Clock className="mx-auto" /><p className="mt-1 text-xs font-semibold tabular-nums">{row.check_out_at ? duration(row.check_in_at, row.check_out_at) : 'Belum pulang'}</p></div>
           <div className="text-center"><p className="text-sm text-muted-foreground">Pulang</p><p className="font-semibold tabular-nums">{at(row.check_out_at)}</p></div>
         </div>
+        {(row.check_in_photo || row.check_out_photo) && <div className="mt-4 flex justify-center gap-4">
+          {([['in', 'Foto masuk', row.check_in_photo], ['out', 'Foto pulang', row.check_out_photo]] as const).filter(([, , has]) => has).map(([kind, label]) =>
+            <a key={kind} href={`/api/attendance/${row.id}/${kind}`} target="_blank" rel="noreferrer" className="text-center text-xs text-muted-foreground">
+              <img src={`/api/attendance/${row.id}/${kind}`} alt={`${label} ${fullDate.format(dayOf(row.date))}`} loading="lazy" className="mb-1 size-16 rounded-lg border object-cover" />{label}
+            </a>)}
+        </div>}
         {row.location_name && <p className="mt-3 text-center text-xs text-muted-foreground">{row.location_name}</p>}
       </li>)}
     </ul>}

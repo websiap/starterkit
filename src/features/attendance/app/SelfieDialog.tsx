@@ -1,0 +1,84 @@
+/** @jsxImportSource react */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Camera, ImageUp, RotateCcw, Send } from 'lucide-react'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { toJpegDataUrl } from './image'
+
+/**
+ * Takes a selfie with the live camera and asks the caller to send it. If the camera cannot open (permission denied, or a
+ * page that is not served over HTTPS), the file input still lets the phone's own camera app provide the picture.
+ * `onConfirm` may throw: the message is shown here and the photo stays, so a retry needs no new picture.
+ */
+export function SelfieDialog({ title, description, submit, onCancel, onConfirm }: {
+  title: string; description: string; submit: string; onCancel: () => void; onConfirm: (photo: string) => Promise<void>
+}) {
+  const [stream, setStream] = useState<MediaStream | null>(null)
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const video = useRef<HTMLVideoElement | null>(null)
+
+  useEffect(() => {
+    if (!navigator.mediaDevices?.getUserMedia) { setError('Kamera tidak tersedia di peramban ini. Gunakan tombol "Pilih foto" di bawah.'); return }
+    let cancelled = false
+    let opened: MediaStream | null = null
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(
+      (media) => { if (cancelled) { media.getTracks().forEach((track) => track.stop()); return } opened = media; setStream(media) },
+      () => { if (!cancelled) setError('Kamera tidak bisa dibuka. Izinkan akses kamera, atau gunakan tombol "Pilih foto" di bawah.') },
+    )
+    return () => { cancelled = true; opened?.getTracks().forEach((track) => track.stop()) }
+  }, [])
+
+  // A callback ref, because the dialog content mounts in a portal after this component first renders.
+  const attach = useCallback((element: HTMLVideoElement | null) => { video.current = element; if (element) element.srcObject = stream }, [stream])
+
+  function capture() {
+    const element = video.current
+    if (!element?.videoWidth) return
+    const url = toJpegDataUrl(element, element.videoWidth, element.videoHeight)
+    if (url) { setPhoto(url); setError('') } else setError('Foto terlalu besar. Coba lagi.')
+  }
+
+  async function pick(file: File | undefined) {
+    if (!file) return
+    try {
+      const bitmap = await createImageBitmap(file)
+      const url = toJpegDataUrl(bitmap, bitmap.width, bitmap.height)
+      bitmap.close()
+      if (url) { setPhoto(url); setError('') } else setError('Foto terlalu besar. Coba foto lain.')
+    } catch { setError('File itu bukan gambar yang bisa dibaca.') }
+  }
+
+  async function send() {
+    if (!photo || busy) return
+    setBusy(true); setError('')
+    try { await onConfirm(photo) } catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal mengirim.'); setBusy(false) }
+  }
+
+  return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
+    <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
+      <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
+        {photo
+          ? <img src={photo} alt="Foto selfie yang akan dikirim" className="size-full object-cover" />
+          : <video ref={attach} autoPlay playsInline muted aria-label="Pratinjau kamera" className="size-full -scale-x-100 object-cover" />}
+        {!photo && !stream && !error && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Membuka kamera…</p>}
+      </div>
+      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+      <DialogFooter className="gap-2 sm:flex-col">
+        {photo ? <>
+          <Button onClick={() => void send()} disabled={busy}><Send />{busy ? 'Mengirim…' : submit}</Button>
+          <Button variant="outline" onClick={() => { setPhoto(null); setError('') }} disabled={busy}><RotateCcw />Ulangi foto</Button>
+        </> : <>
+          <Button onClick={capture} disabled={!stream}><Camera />Ambil foto</Button>
+          <Button variant="outline" asChild><label className="cursor-pointer"><ImageUp />Pilih foto
+            <input type="file" accept="image/*" capture="user" className="sr-only" onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = '' }} />
+          </label></Button>
+        </>}
+        <Button variant="ghost" onClick={onCancel} disabled={busy}>Batal</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+}

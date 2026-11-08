@@ -74,11 +74,12 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 
 ## Files and photos (R2)
 
-- New Worker binding `FILES` (R2 bucket). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier).
-- Object keys are random (`attendance/<uuid>.jpg`), never user-chosen. The database stores the key only.
-- Files are served through an authenticated route, never public: the owner and admins may read a file.
-- The server checks magic bytes (JPEG/PNG; PDF for leave attachments only), not the client's extension or `Content-Type`, and a size limit (selfie 1 MiB, attachment 5 MiB). Selfies are downscaled to 640 px JPEG in the browser before upload.
-- The starter's core rejects non-JSON writes and bodies over 512 KiB. Upload routes need a documented exception limited to `/api/files/*` (origin check stays, limit becomes the per-type size above). Decide the exact mechanism in phase 3; the cleanest option is a small flag in the middleware, not a bypass.
+- New Worker binding `FILES` (R2 bucket `starter-files`). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier), and the bucket must exist before the first deploy (`bunx wrangler r2 bucket create starter-files`). Local dev and tests use a simulated bucket.
+- **Selfies travel as base64 inside the normal JSON body.** The browser shrinks the picture to at most 640 px and re-encodes it as JPEG (about 50–100 KB, never more than 250 KB), so it fits the core's 512 KiB JSON limit. **No exception in the core middleware is needed.** (Phase 4 will need one for PDF attachments, or must limit them to images.)
+- The server decodes the data URL, checks the size and the JPEG signature (not the claimed type), stores it under a random key (`attendance/<uuid>.jpg`, never client-chosen), and records only the key. If the punch is then refused (outside the radius, already checked in), the stored file is deleted again.
+- Photos are served only through `GET /api/attendance/:id/in` and `/out`, never by key. The owner and admins may read them; anyone else gets 404 (no existence leak). Responses are `image/jpeg`, inline, `nosniff`, `private`.
+- Photo storage lives in `features/files/server.ts`, which runs in the Worker (not in `Db`): R2 is asynchronous and Durable Object SQL transactions must not await.
+- Known gap: deleting a user cascades their attendance rows, but their R2 objects stay. A later maintenance step (a Cron Trigger that deletes unreferenced `attendance/` keys) can clean this up.
 
 ## Face verification (phase 6)
 
@@ -121,6 +122,6 @@ src/features/
 
 ## Open questions
 
-1. Upload exception mechanism in the core middleware (phase 3).
+1. Upload exception mechanism in the core middleware, only for PDF attachments (phase 4).
 2. Face enrollment: admin-only or employee self-enrollment (phase 6).
 3. Whether Web Push is in scope at all (phase 7).
