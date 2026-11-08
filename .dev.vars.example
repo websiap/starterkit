@@ -1,5 +1,7 @@
-# Copy to .dev.vars (ignored by Git) for local dev and preview.
-# Generate: openssl rand -hex 32
-# Production: bunx wrangler secret put AUTH_PEPPER
-# Back up the production value: losing it makes every stored password invalid.
-AUTH_PEPPER=replace-with-64-hex-characters-from-openssl-rand-hex-32
+# Template for .dev.vars (ignored by Git). `bun run dev` creates .dev.vars from it and fills in the values.
+# Directives, one line above a key: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal.
+# Production: bunx wrangler secret put AUTH_PEPPER. Back up the production value: losing it invalidates every stored password.
+
+# Random value, at least 32 characters.
+# @generate hex32
+AUTH_PEPPER=
