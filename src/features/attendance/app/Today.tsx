@@ -106,10 +106,12 @@ export default function Today() {
       <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       {fix.error ? <span className="text-destructive">{fix.error}</span>
         : !nearest ? <span className="text-muted-foreground">Mencari lokasi Anda…</span>
+        : weak ? <span className="text-destructive">
+            <strong>Sinyal GPS terlalu lemah (akurasi {Math.round(fix.position!.accuracy!)} m).</strong> Pindah ke tempat terbuka, atau pakai ponsel dengan lokasi akurat. Laptop dan peramban desktop biasanya hanya memberi perkiraan kasar.
+          </span>
         : <span>
             {inside ? <strong className="text-green-600 dark:text-green-400">Di dalam radius {nearest.location.name}</strong> : <strong className="text-destructive">Di luar radius</strong>}
             <span className="text-muted-foreground"> · {Math.round(nearest.distance)} m dari {nearest.location.name} (radius {nearest.location.radius_m} m)</span>
-            {weak && <span className="block text-destructive">Sinyal GPS lemah (akurasi {Math.round(fix.position!.accuracy!)} m). Pindah ke tempat terbuka.</span>}
           </span>}
     </p>}
 

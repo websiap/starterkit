@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { LocateFixed, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { MAX_ACCURACY_M } from '@/features/attendance/contract'
 import { LOCATION_LIMITS, type Location } from '@/features/locations/contract'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Button } from '@/ui/components/button'
@@ -31,7 +32,13 @@ function LocationDialog({ location, onClose, onDone }: { location?: Location; on
     if (!navigator.geolocation) { toast.error('Peramban ini tidak mendukung lokasi.'); return }
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
-      (position) => { setLatitude(position.coords.latitude.toFixed(6)); setLongitude(position.coords.longitude.toFixed(6)); setLocating(false) },
+      (position) => {
+        setLocating(false)
+        // A coarse fix (laptops, Wi-Fi or IP positioning) can be kilometers off: refuse it rather than save a wrong point.
+        if (position.coords.accuracy > MAX_ACCURACY_M) { toast.error(`Lokasi perangkat ini kurang akurat (${Math.round(position.coords.accuracy)} m). Pakai ponsel dengan GPS di lokasi kerja, atau salin koordinat dari peta.`); return }
+        setLatitude(position.coords.latitude.toFixed(6)); setLongitude(position.coords.longitude.toFixed(6))
+        toast.success(`Koordinat terisi (akurasi ${Math.round(position.coords.accuracy)} m).`)
+      },
       () => { toast.error('Tidak bisa membaca lokasi. Izinkan akses lokasi di peramban.'); setLocating(false) },
       { enableHighAccuracy: true, timeout: 15_000 },
     )
