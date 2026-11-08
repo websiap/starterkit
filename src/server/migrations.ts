@@ -124,6 +124,20 @@ export const migrations: Migration[] = [
     updated_at INTEGER NOT NULL
   );`,
   },
+  {
+    // A sent OTP waiting for its code. The otp_token is sealed and never leaves the server; the device id
+    // is reused for the token exchange (same x-uniqueid as the request). One pending code per merchant.
+    name: 'gb_0003_gobiz_otp',
+    sql: `CREATE TABLE gb_gobiz_otp (
+    merchant_id TEXT PRIMARY KEY REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    phone TEXT NOT NULL,
+    otp_token_sealed TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );`,
+  },
 ]
 
 /**

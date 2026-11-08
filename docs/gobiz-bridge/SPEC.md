@@ -81,10 +81,15 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
   pair. A 401 means the session is dead: refresh once, else the merchant must log in again.
 - Login with **email + password** (`/goid/login/request` then `/goid/token` with `grant_type: password`)
   is proven from Cloudflare's network. The password is used once and never stored.
-- **OTP login** (phone + code, as kriskris does) is wanted from the start. The reference notes that the
-  portal's OTP path was held back by Gojek for server requests, and its recon notes are not available, so
-  the request shapes are unknown. Plan: capture the portal's OTP flow (browser HAR), probe it from the
-  Worker, and ship it only if it works from Cloudflare.
+- **OTP login** (phone + SMS code, as kriskris does), the default in the dashboard. Shapes from
+  AlfinAI/QrisMerchantID (MIT, live portal HARs Sep–Oct 2026): `POST /goid/login/request` with
+  `{client_id, phone_number (bare national, 812…), country_code: "62"}` and no `login_type` answers
+  `data.otp_token` (12 min, 4 digits); `POST /goid/token` with `{grant_type: "otp", data: {otp, otp_token}}`
+  answers the same token pair as password login. The otp_token stays sealed on the server; the request's
+  x-uniqueid is reused for the exchange. The reference noted the portal held back OTP for server
+  requests: unverified from Cloudflare.
+- `GOBIZ_AUTH_BASE` (wrangler vars) chooses the /goid/* host: api.gobiz.co.id (reference, proven from
+  Cloudflare 2026-10-29) or portal.gofoodmerchant.co.id (browser portal from 2026-10-03).
 - One session per merchant (`gb_gobiz_sessions`), created from the dashboard. The account's outlets are
   stored at login; the merchant picks one. Another account's login clears an outlet it cannot see.
 - Polling runs in the Durable Object alarm every 10 seconds, only while a connected outlet has pending

@@ -3,9 +3,9 @@ import type { Env } from '@/server/types'
 import { merchantMissing, merchantParam } from '@/features/merchants/http'
 import { jsonInput } from '@/features/auth/http'
 import { parseGobizLogin } from '@/features/gobiz/contract'
-import { DEFAULT_APP_VERSION, GobizError, listOutlets, passwordLogin } from '@/features/gobiz/client'
+import { gobizConfig, passwordLogin } from '@/features/gobiz/client'
+import { finishLogin, gobizFailure } from '@/features/gobiz/http'
 import { database } from '@/server/db'
-import { seal } from '@/server/crypto'
 
 /**
  * POST {email, password}: logs in to the GoBiz portal from the Worker, reads the outlets the account can
@@ -20,17 +20,7 @@ export const POST: Handler<Env> = async (c) => {
   if ('error' in input) return c.json(input, 400)
   const limited = await db.hitRateLimit(`gobiz-login:${userId}`, Date.now(), 5)
   if (limited) return c.json({ error: `Terlalu banyak percobaan login. Coba lagi dalam ${limited.retryAfter} detik.` }, 429)
-
   try {
-    const tokens = await passwordLogin(input.email, input.password, c.env.GOBIZ_APP_VERSION || DEFAULT_APP_VERSION)
-    const outlets = await listOutlets(tokens.access_token)
-    if (outlets === 'unauthorized') return c.json({ error: 'GoBiz menolak sesi baru ini. Coba login lagi.' }, 502)
-    if (!outlets.length) return c.json({ error: 'Akun GoBiz ini tidak punya outlet.' }, 400)
-    const connection = await db.saveGobizSession(userId, id, input.email, await seal(c.env.DATA_KEY, tokens.access_token),
-      tokens.refresh_token ? await seal(c.env.DATA_KEY, tokens.refresh_token) : null, outlets)
-    return connection ? c.json({ connection }) : merchantMissing(c)
-  } catch (error) {
-    if (error instanceof GobizError) return c.json({ error: error.message }, 502)
-    throw error
-  }
+    return await finishLogin(c, id, input.email, await passwordLogin(input.email, input.password, gobizConfig(c.env)))
+  } catch (error) { return gobizFailure(c, error) }
 }

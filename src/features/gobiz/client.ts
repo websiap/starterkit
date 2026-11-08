@@ -1,6 +1,7 @@
 import type { GobizOutlet } from './contract'
 
-// HTTP client for the GoBiz merchant portal, ported from the gobiz-bridge reference (src/index.js).
+// HTTP client for the GoBiz merchant portal, ported from the gobiz-bridge reference (src/index.js). The OTP
+// login shapes come from AlfinAI/QrisMerchantID (MIT), which documents them from live portal HARs (Sep–Oct 2026).
 // Unofficial: these are the calls the portal's web dashboard makes. Quirks that shape the design:
 //  - The full "device" header set goes only to /goid/* (auth); data calls use a lean set.
 //  - X-AppVersion is the portal's moving build id, so it comes from the GOBIZ_APP_VERSION var.
@@ -10,6 +11,12 @@ import type { GobizOutlet } from './contract'
 
 const GOBIZ_API = 'https://api.gobiz.co.id'
 const GOJEK_API = 'https://api.gojekapi.com'
+/**
+ * Host for /goid/* (login, token). The reference proved api.gobiz.co.id from Cloudflare on 2026-10-29;
+ * QrisMerchantID saw the browser portal use portal.gofoodmerchant.co.id from 2026-10-03. Override with the
+ * GOBIZ_AUTH_BASE var if one stops working.
+ */
+export const DEFAULT_AUTH_BASE = GOBIZ_API
 const PORTAL_ORIGIN = 'https://portal.gofoodmerchant.co.id'
 const CLIENT_ID = 'go-biz-web-new'
 export const DEFAULT_APP_VERSION = 'platform-v3.128.0-a941d748'
@@ -18,12 +25,18 @@ const TIMEOUT_MS = 15_000
 
 export type Tokens = { access_token: string; refresh_token: string | null }
 
+/** Portal settings that move without notice; read from Worker vars (see wrangler.jsonc). */
+export type GobizConfig = { appVersion: string; authBase: string }
+export const gobizConfig = (env: Pick<Cloudflare.Env, 'GOBIZ_APP_VERSION' | 'GOBIZ_AUTH_BASE'>): GobizConfig =>
+  ({ appVersion: env.GOBIZ_APP_VERSION || DEFAULT_APP_VERSION, authBase: env.GOBIZ_AUTH_BASE || DEFAULT_AUTH_BASE })
+
 /** A GoBiz call failed. `expired` means the session is dead and the merchant must log in again. */
 export class GobizError extends Error {
   constructor(message: string, readonly expired = false) { super(message) }
 }
 
-function authHeaders(appVersion: string) {
+/** `deviceId` is sent as x-uniqueid; one login (OTP request and its token exchange) keeps the same one. */
+function authHeaders(appVersion: string, deviceId: string = crypto.randomUUID()) {
   return {
     'Accept': 'application/json, text/plain, */*',
     'Accept-Language': 'id',
@@ -46,7 +59,7 @@ function authHeaders(appVersion: string) {
     'sec-ch-ua-platform': '"Windows"',
     'x-DeviceOS': 'Web',
     'x-appId': 'go-biz-web-dashboard',
-    'x-uniqueid': crypto.randomUUID(),
+    'x-uniqueid': deviceId,
   }
 }
 
@@ -81,22 +94,54 @@ function tokensFrom(data: Record<string, unknown>): Tokens | null {
     : null
 }
 
+const fail = (data: Record<string, unknown>, status: number, what: string) =>
+  new GobizError(`${what}${gobizMessage(data) ? `: ${gobizMessage(data)}` : ` (HTTP ${status})`}.`)
+
 /** Portal password login: a priming request, then the token exchange that decides. */
-export async function passwordLogin(email: string, password: string, appVersion: string): Promise<Tokens> {
-  const headers = authHeaders(appVersion)
+export async function passwordLogin(email: string, password: string, config: GobizConfig): Promise<Tokens> {
+  const headers = authHeaders(config.appVersion)
   try {
-    await call(`${GOBIZ_API}/goid/login/request`, { method: 'POST', headers, body: JSON.stringify({ email, login_type: 'password', client_id: CLIENT_ID }) })
+    await call(`${config.authBase}/goid/login/request`, { method: 'POST', headers, body: JSON.stringify({ email, login_type: 'password', client_id: CLIENT_ID }) })
   } catch { /* priming is not fatal; the token exchange below decides */ }
-  const response = await call(`${GOBIZ_API}/goid/token`, { method: 'POST', headers, body: JSON.stringify({ client_id: CLIENT_ID, grant_type: 'password', data: { email, password } }) })
+  const response = await call(`${config.authBase}/goid/token`, { method: 'POST', headers, body: JSON.stringify({ client_id: CLIENT_ID, grant_type: 'password', data: { email, password } }) })
   const data = await readJson(response)
   const tokens = response.ok ? tokensFrom(data) : null
-  if (!tokens) throw new GobizError(`Login GoBiz gagal${gobizMessage(data) ? `: ${gobizMessage(data)}` : ` (HTTP ${response.status})`}.`)
+  if (!tokens) throw fail(data, response.status, 'Login GoBiz gagal')
+  return tokens
+}
+
+export type OtpChallenge = { otpToken: string; expiresInSeconds: number; length: number; resendAfterSeconds: number | null }
+
+/**
+ * Asks GoBiz to send a login code by SMS. `phone` is the bare national number (812…), as the portal sends it;
+ * the portal sends no `login_type` here. The answer's `otp_token` is needed to exchange the code.
+ */
+export async function requestOtp(phone: string, config: GobizConfig, deviceId: string): Promise<OtpChallenge> {
+  const response = await call(`${config.authBase}/goid/login/request`, { method: 'POST', headers: authHeaders(config.appVersion, deviceId), body: JSON.stringify({ client_id: CLIENT_ID, phone_number: phone, country_code: '62' }) })
+  const body = await readJson(response)
+  const data = (body.data && typeof body.data === 'object' ? body.data : {}) as Record<string, unknown>
+  if (!response.ok || typeof data.otp_token !== 'string' || !data.otp_token) throw fail(body, response.status, 'GoBiz tidak mengirim OTP')
+  const next = (data.next_state && typeof data.next_state === 'object' ? data.next_state : {}) as Record<string, unknown>
+  return {
+    otpToken: data.otp_token,
+    expiresInSeconds: Number(data.otp_expires_in) > 0 ? Number(data.otp_expires_in) : 720,
+    length: Number(data.otp_length) > 0 ? Number(data.otp_length) : 4,
+    resendAfterSeconds: Number(next.timer_in_seconds) > 0 ? Number(next.timer_in_seconds) : null,
+  }
+}
+
+/** Exchanges the SMS code for a session. Use the same `deviceId` as the request. */
+export async function otpLogin(otp: string, otpToken: string, config: GobizConfig, deviceId: string): Promise<Tokens> {
+  const response = await call(`${config.authBase}/goid/token`, { method: 'POST', headers: authHeaders(config.appVersion, deviceId), body: JSON.stringify({ client_id: CLIENT_ID, grant_type: 'otp', data: { otp, otp_token: otpToken } }) })
+  const data = await readJson(response)
+  const tokens = response.ok ? tokensFrom(data) : null
+  if (!tokens) throw fail(data, response.status, 'Kode OTP ditolak')
   return tokens
 }
 
 /** Exchanges a refresh token for a new pair. Any failure means the session is dead. */
-export async function refreshTokens(refreshToken: string, appVersion: string): Promise<Tokens> {
-  const response = await call(`${GOBIZ_API}/goid/token`, { method: 'POST', headers: authHeaders(appVersion), body: JSON.stringify({ client_id: CLIENT_ID, grant_type: 'refresh_token', data: { refresh_token: refreshToken } }) })
+export async function refreshTokens(refreshToken: string, config: GobizConfig): Promise<Tokens> {
+  const response = await call(`${config.authBase}/goid/token`, { method: 'POST', headers: authHeaders(config.appVersion), body: JSON.stringify({ client_id: CLIENT_ID, grant_type: 'refresh_token', data: { refresh_token: refreshToken } }) })
   const tokens = response.ok ? tokensFrom(await readJson(response)) : null
   if (!tokens) throw new GobizError('Sesi GoBiz berakhir. Login ulang dari tab Outlet.', true)
   return tokens

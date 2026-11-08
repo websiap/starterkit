@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiCredentials, CallbackSecret } from '@/features/merchants/contract'
 import { expireSession, storeTokens } from '@/features/gobiz/server'
 import type { ApiInvoice } from '@/features/invoices/contract'
-import type { GobizConnection } from '@/features/gobiz/contract'
+import { normalizePhone, type GobizConnection, type OtpSent } from '@/features/gobiz/contract'
 import { bootstrapAdmin, call } from './helpers'
 import { external, inMain, setupMerchant } from './bridge'
 
@@ -16,16 +16,31 @@ type Tx = { id: string; gross_amount: number; transaction_status: string; transa
 
 /** A fake GoBiz portal behind the global fetch. Anything else (callback URLs) answers 200. */
 function fakeGobiz({ password = 'rahasia-gobiz', outlets = [{ id: 'G123456789', name: 'Warung Barokah' }, { id: 'G222222222', name: 'Cabang Dua' }] } = {}) {
-  const state = { access: new Set(['access-1']), refresh: 'refresh-1' as string | null, issued: 1, transactions: [] as Tx[], outlets, analytics: [] as URL[], logins: 0, refreshes: 0, callbacks: [] as { url: string; body: string; headers: Headers }[] }
+  const state = {
+    access: new Set(['access-1']), refresh: 'refresh-1' as string | null, issued: 1, transactions: [] as Tx[], outlets, analytics: [] as URL[], logins: 0, refreshes: 0,
+    callbacks: [] as { url: string; body: string; headers: Headers }[],
+    /** OTP requests as GoBiz received them, and the code it "sent" for each otp_token. */
+    otpRequests: [] as { body: Record<string, unknown>; device: string | null }[], otpCodes: new Map<string, string>(), otpExchanges: [] as { body: Record<string, unknown>; device: string | null }[],
+  }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = new Request(input, init)
     const url = new URL(request.url)
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     const bearer = request.headers.get('Authorization')?.replace(/^Bearer ?/, '') ?? ''
-    if (url.host === 'api.gobiz.co.id' && url.pathname === '/goid/login/request') return json({})
+    if (url.host === 'api.gobiz.co.id' && url.pathname === '/goid/login/request') {
+      const body = await request.json<Record<string, unknown>>()
+      if (!('phone_number' in body)) return json({ data: {}, success: true, errors: [] }, 201)
+      state.otpRequests.push({ body, device: request.headers.get('x-uniqueid') })
+      const otpToken = `otp-token-${state.otpRequests.length}`
+      state.otpCodes.set(otpToken, '4321')
+      return json({ data: { otp_token: otpToken, otp_expires_in: 720, otp_length: 4, next_state: { state: 'sms', destination: '', timer_in_seconds: 120 } }, success: true, errors: [] }, 201)
+    }
     if (url.host === 'api.gobiz.co.id' && url.pathname === '/goid/token') {
-      const body = await request.json<{ grant_type: string; data: { email?: string; password?: string; refresh_token?: string } }>()
-      if (body.grant_type === 'password') {
+      const body = await request.json<{ grant_type: string; data: { email?: string; password?: string; refresh_token?: string; otp?: string; otp_token?: string } }>()
+      if (body.grant_type === 'otp') {
+        state.otpExchanges.push({ body: body as unknown as Record<string, unknown>, device: request.headers.get('x-uniqueid') })
+        if (state.otpCodes.get(body.data.otp_token ?? '') !== body.data.otp) return json({ errors: [{ message: 'Kode OTP salah' }] }, 401)
+      } else if (body.grant_type === 'password') {
         state.logins++
         if (body.data.password !== password) return json({ errors: [{ message: 'Email atau kata sandi salah' }] }, 401)
       } else {
@@ -72,7 +87,7 @@ describe('connecting GoBiz from the dashboard', () => {
     const login = await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'Owner@Shop.example', password: 'rahasia-gobiz' } })
     expect(login.status).toBe(200)
     const { connection } = await login.json<{ connection: GobizConnection }>()
-    expect(connection).toMatchObject({ email: 'owner@shop.example', status: 'active', last_error: null, outlets: gobiz.outlets })
+    expect(connection).toMatchObject({ account: 'owner@shop.example', status: 'active', last_error: null, outlets: gobiz.outlets })
     const stored = await inMain(sql => JSON.stringify(sql.exec('SELECT * FROM gb_gobiz_sessions').toArray()))
     for (const secret of ['rahasia-gobiz', 'access-2', 'refresh-2']) expect(stored).not.toContain(secret)
 
@@ -103,6 +118,66 @@ describe('connecting GoBiz from the dashboard', () => {
     for (let i = 0; i < 5; i++) await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })
     expect((await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })).status).toBe(429)
     expect((await call('/api/merchants/m-00000000/gobiz', { cookie })).status).toBe(404)
+  })
+})
+
+describe('OTP login', () => {
+  it('normalizes phone numbers to the bare national format the portal sends', () => {
+    for (const input of ['081234567890', '+6281234567890', '6281234567890', '0812-3456-7890', '(0812) 3456 7890', '81234567890']) expect(normalizePhone(input)).toBe('81234567890')
+    for (const input of ['', 'abc', '0812', '+62']) expect(normalizePhone(input)).toBeNull()
+  })
+
+  it('sends a code, keeps the otp_token on the server, and logs in with the code', async () => {
+    const gobiz = fakeGobiz()
+    const { cookie } = await bootstrapAdmin()
+    const { merchant } = await setupMerchant(cookie, { outlet: null })
+    const before = Date.now()
+    const response = await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '0812-3456-7890' } })
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).not.toContain('otp-token')
+    const sent = JSON.parse(text) as OtpSent
+    expect(sent).toMatchObject({ phone: '+62 812•••7890', length: 4 })
+    expect(sent.expires_at - before).toBeGreaterThanOrEqual(720_000)
+    expect(sent.resend_at! - before).toBeGreaterThanOrEqual(120_000)
+    expect(gobiz.otpRequests[0]!.body).toEqual({ client_id: 'go-biz-web-new', phone_number: '81234567890', country_code: '62' })
+    expect(await inMain(sql => JSON.stringify(sql.exec('SELECT * FROM gb_gobiz_otp').toArray()))).not.toContain('otp-token')
+
+    const wrong = await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '0000' } })
+    expect(wrong.status).toBe(502)
+    expect((await wrong.json<{ error: string }>()).error).toContain('Kode OTP salah')
+
+    const right = await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })
+    expect(right.status).toBe(200)
+    expect((await right.json<{ connection: GobizConnection }>()).connection).toMatchObject({ account: '+62 812•••7890', status: 'active', outlets: gobiz.outlets })
+    // The token exchange reuses the request's device id, as the portal does within one login.
+    expect(gobiz.otpExchanges.at(-1)!.body).toEqual({ client_id: 'go-biz-web-new', grant_type: 'otp', data: { otp: '4321', otp_token: 'otp-token-1' } })
+    expect(gobiz.otpExchanges.every(exchange => exchange.device === gobiz.otpRequests[0]!.device)).toBe(true)
+    expect(await inMain(sql => sql.exec('SELECT count(*) AS n FROM gb_gobiz_otp').one().n)).toBe(0)
+    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })).status).toBe(409)
+  })
+
+  it('allows 5 attempts per code, refuses expired codes, and limits how often codes are sent', async () => {
+    fakeGobiz()
+    const { cookie } = await bootstrapAdmin()
+    const { merchant } = await setupMerchant(cookie, { outlet: null })
+    const verify = (otp: string) => call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp } })
+    expect((await verify('4321')).status).toBe(409) // nothing requested yet
+    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: 'abc' } })).status).toBe(400)
+
+    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    for (let i = 0; i < 5; i++) expect((await verify('0000')).status).toBe(502)
+    expect((await verify('4321')).status).toBe(409) // the code is gone after 5 attempts
+
+    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    await inMain(sql => sql.exec('UPDATE gb_gobiz_otp SET expires_at = 1'))
+    const expired = await verify('4321')
+    expect(expired.status).toBe(409)
+    expect((await expired.json<{ error: string }>()).error).toContain('kedaluwarsa')
+
+    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(429)
+    expect((await call('/api/merchants/m-00000000/gobiz/otp', { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(404)
   })
 })
 

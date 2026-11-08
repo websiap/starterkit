@@ -24,7 +24,16 @@ Rules for every step:
 - [x] Tests: `qris`, `external`, `merchants` (reference vectors, auth failures, dedup per outlet, ownership).
 
 ### 3. GoBiz connection and polling
-- [ ] Capture the portal's OTP login (HAR) and probe it from the Worker; decide OTP vs password-only.
+- [x] OTP login (SMS code): shapes from AlfinAI/QrisMerchantID (MIT), which documents them from live portal HARs (Sep–Oct 2026).
+  Migration `gb_0003_gobiz_otp`; the otp_token is sealed on the server between the two steps, the device id (x-uniqueid) is reused for the
+  exchange, 5 attempts per code, 3 codes per 10 minutes per user. The dashboard offers OTP (default) or email+password.
+- [x] Tests: phone normalization, request/exchange shapes, otp_token never sent to the browser, attempts, expiry, rate limit.
+- [ ] **OTP not verified live, and not from Cloudflare.** The reference noted the portal held back OTP for server requests;
+  QrisMerchantID runs from user machines. If GoBiz refuses it from Cloudflare, try `GOBIZ_AUTH_BASE=https://portal.gofoodmerchant.co.id`,
+  then a newer `GOBIZ_APP_VERSION`; otherwise email+password remains.
+- [x] OTP form checked in a browser on an isolated local state (the user's own local data was left untouched), with the two GoBiz
+  endpoints stubbed in the page: phone validation, code step (masked phone, timers, resend), GoBiz error shown, connected state with
+  the outlet picker. Fixed: a pasted code with spaces was cut by maxLength before the non-digits were removed.
 - [x] Migration `gb_0002_gobiz_sessions`; GoBiz client ported from the reference (password login, rotating refresh, outlet list, transactions).
 - [x] Dashboard: log in per merchant (password used once, never stored; 5 attempts/min per user), choose an outlet from the account's list, disconnect.
 - [x] Alarm polls every 10 s while a connected outlet has pending invoices (≤ 3 outlets and 4 pages each per run), matches, then expires.
@@ -53,6 +62,9 @@ Rules for every step:
 - [ ] `/panduan` for this instance (API, callback, examples with this host).
 
 ## Log
+
+- 2026-11-09: GoID auth host is a var (`GOBIZ_AUTH_BASE`): the reference used api.gobiz.co.id (proven 2026-10-29), QrisMerchantID saw the
+  browser portal on portal.gofoodmerchant.co.id from 2026-10-03.
 
 - 2026-11-09: The alarm only moves earlier. Re-setting it on every write would push polling back forever while invoices keep arriving faster than 10 s.
 

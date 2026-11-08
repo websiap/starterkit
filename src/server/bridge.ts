@@ -2,7 +2,7 @@ import { claimDueCallbacks, enqueueCallback, nextCallbackAt, recordAttempt, type
 import { deliverCallback } from '@/features/callbacks/deliver'
 import type { PingResult } from '@/features/callbacks/contract'
 import { expireInvoices, nextExpiryAt } from '@/features/invoices/server'
-import { DEFAULT_APP_VERSION, GobizError, fetchTransactions, refreshTokens } from '@/features/gobiz/client'
+import { GobizError, fetchTransactions, gobizConfig, refreshTokens } from '@/features/gobiz/client'
 import * as gobiz from '@/features/gobiz/server'
 import { seal, unseal } from './crypto'
 
@@ -38,14 +38,14 @@ export async function runAlarm(storage: Storage, env: Cloudflare.Env) {
  */
 async function poll(storage: Storage, env: Cloudflare.Env) {
   const sql = storage.sql
-  const appVersion = env.GOBIZ_APP_VERSION || DEFAULT_APP_VERSION
+  const config = gobizConfig(env)
   for (const target of gobiz.pollTargets(sql, POLL_OUTLETS)) {
     try {
       const read = (token: string) => fetchTransactions(token, target.outlet_id, target.since - POLL_LOOKBACK_MS, Date.now(), POLL_PAGES)
       let transactions = await read(await unseal(env.DATA_KEY, target.access_token_sealed))
       if (transactions === 'unauthorized') {
         if (!target.refresh_token_sealed) throw new GobizError('Sesi GoBiz berakhir. Login ulang dari tab Outlet.', true)
-        const tokens = await refreshTokens(await unseal(env.DATA_KEY, target.refresh_token_sealed), appVersion)
+        const tokens = await refreshTokens(await unseal(env.DATA_KEY, target.refresh_token_sealed), config)
         const access = await seal(env.DATA_KEY, tokens.access_token)
         const refresh = tokens.refresh_token ? await seal(env.DATA_KEY, tokens.refresh_token) : null
         if (!gobiz.storeTokens(sql, target.merchant_id, target.updated_at, access, refresh, Date.now())) continue // a new login replaced this session
