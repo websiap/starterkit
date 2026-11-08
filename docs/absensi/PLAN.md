@@ -87,18 +87,20 @@ Rules for every step:
 - [x] Found while testing and fixed: the shutter was enabled before the video had real frames, so tapping it right after "Ulangi foto" captured a black 2x2 picture. `useCamera` now reports `ready` and the shutter and enrollment wait for it.
 - [ ] Not tested: a **different** real person being rejected (the server rule is tested with made-up descriptors only; in the browser only the same face and "no face" were exercised, since no second real face was available), speed and accuracy on real phones, low light, glasses and masks, and liveness (none exists).
 
-### 7. Optional extras
-- [ ] Decide scope of Web Push (SPEC open question 3).
-- [ ] `location_pings` + Cron Trigger for scheduled pings.
-- [ ] Live map for admins.
-- [ ] PWA manifest and service worker.
+### 7. Optional extras (not built)
+- [x] Decided to skip push notifications, scheduled location pings, the live map, and the PWA (reasons in SPEC). Nothing is half-built.
 
 ### 8. Cleanup
-- [ ] Remove `notes` if unused; update README (use-case list, setup including R2).
-- [ ] Add `usecase/absensi` to the branch list in `main`'s README.
+- [x] Removed the starter's `notes` example (feature, routes, public page, test, `src/app/Home.tsx`), added `absensi_0007_drop_notes` (the old migration stays because it was applied), fixed the stale CSS `@source` lines, and reworded the user dialogs that mentioned notes. Deleting an account now says it removes the attendance history.
+- [x] `APP_NAME` is `Absensi`; the public landing page describes the app. The Worker name, the R2 bucket name, and the Durable Object names are unchanged on purpose: renaming the Worker would point local dev at an empty database.
+- [x] README: an Absensi section (screens, setup, phone testing, Cloudflare and R2, limits, merging `main`), and the starter lines that no longer applied (example feature, structure, feature template, deploy, new-project step).
+- [x] New test `tests/account-deletion.test.ts`: deleting an employee account removes its profile, attendance, reports, audit trail, leave, face data, and sessions, and leaves another employee untouched.
+- [x] `bun run deploy` creates the R2 bucket when it is missing (the user asked for this during phase 8): `scripts/r2.ts` with a replaceable runner, tested with a fake `wrangler` in `tests/deploy-r2.test.ts`. **Not run against a real account**: the real `wrangler r2 bucket list`/`create` output, and the first deploy, are unverified (the script does not depend on the list format: it falls back to `create` and accepts "already exists").
+- [ ] Not done on purpose: adding `usecase/absensi` to the branch list in **`main`'s** README. That is a commit on `main`; it is for you to make (or ask for). The line is: ``- `usecase/absensi`: Absensi, employee attendance (geofenced check-in with selfie, shifts, leave, reports, optional face verification).``
 
 ## Log
 
+- 2026-11-08: Phase 8 done. Phase 7 was skipped by decision. The branch is complete for the core flow; what was and was not verified is listed per phase above and collected in SPEC "Known gaps and limits".
 - 2026-11-08: Phase 6 decisions: self-enrollment (the user agreed to the recommendation), and the `require_face` setting covers both punches because taskora verified check-in and check-out alike. The face library is `@vladmandic/face-api`, not the unmaintained `face-api.js`.
 - 2026-11-08: Phase 5 found and fixed a phase 1 bug: `isIsoDate` threw (HTTP 500) on impossible dates such as month 13; it now returns false, with regression cases in the employee, leave, and correction tests. The dev database showed a real selfie and GPS fix from a real device (a check-out by `bobby`), so the live camera and GPS work on a real device at least once.
 - 2026-11-08: Phase 4 decided: leave attachments are images only (no core exception), a leave decision is final, reports are optional. Employees see their newest 100 leave requests; add paging if that ever matters.

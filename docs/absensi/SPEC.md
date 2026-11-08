@@ -1,6 +1,6 @@
 # Absensi Spec
 
-Status: agreed 2026-11-08. Progress lives in [PLAN.md](./PLAN.md).
+Status: agreed 2026-11-08; built through phase 6 and cleaned up in phase 8 (phase 7 was not built). Progress and evidence live in [PLAN.md](./PLAN.md). Progress lives in [PLAN.md](./PLAN.md).
 
 Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (employee attendance) on this starter. Core files stay as in `main`; everything new lives in `features/<name>/`, `routes/**`, and migrations prefixed `absensi_`. Merge `main` into this branch regularly.
 
@@ -94,7 +94,7 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 
 ## Files and photos (R2)
 
-- New Worker binding `FILES` (R2 bucket `starter-files`). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier), and the bucket must exist before the first deploy (`bunx wrangler r2 bucket create starter-files`). Local dev and tests use a simulated bucket.
+- New Worker binding `FILES` (R2 bucket `starter-files`). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier). `bun run deploy` creates the bucket when it is missing (`scripts/r2.ts`): it lists first, creates only what is absent, treats "already exists" as success, and stops with a clear message when R2 is not enabled or the account is not signed in. Local dev and tests use a simulated bucket.
 - **Selfies travel as base64 inside the normal JSON body.** The browser shrinks the picture to at most 640 px and re-encodes it as JPEG (about 50–100 KB, never more than 250 KB), so it fits the core's 512 KiB JSON limit. **No exception in the core middleware is needed.** (Phase 4 will need one for PDF attachments, or must limit them to images.)
 - **Camera only by default.** The selfie dialog offers only the live camera. An admin setting, `allow_photo_upload` (Pengaturan, off by default), adds a "Pilih foto" button that also works when the camera cannot open. It is a display setting, not a security control: the server cannot tell a camera picture from an uploaded one. With it off and the camera unavailable (permission denied, page not on HTTPS), the dialog shows the reason and a retry button.
 - The server decodes the data URL, checks the size and the JPEG signature (not the claimed type), stores it under a random key (`attendance/<uuid>.jpg`, never client-chosen), and records only the key. If the punch is then refused (outside the radius, already checked in), the stored file is deleted again.
@@ -113,11 +113,16 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 - Not carried over from taskora: logging in with a face (login stays username and password), and the 15 MB set of unused models.
 - Expect the odd false rejection in poor light; the employee just retakes the photo.
 
-## Push notifications, tracking, PWA (phase 7)
+## Push notifications, tracking, PWA (phase 7): not built
 
-- Optional. Web Push needs a Workers-compatible VAPID implementation (WebCrypto). The old PHP library is not usable. Decide at phase 7 whether the feature is worth it.
-- Scheduled location pings use a Cron Trigger (`scheduled` handler), not a public URL. The old trigger endpoint was open to anyone; the new one has no HTTP surface.
-- PWA service worker and live map come last.
+Decided on 2026-11-08 to skip these optional extras: the core flow is complete without them, and each has a real cost.
+
+- **Web Push** needs a VAPID implementation on WebCrypto (the old PHP library cannot run on Workers) plus a subscription table.
+- **Scheduled location pings** would use a Cron Trigger (never a public URL, as taskora's open trigger was), but they raise a privacy question about tracking employees that an employer should answer first.
+- **A live map** only makes sense with those pings.
+- **A PWA** (manifest and service worker) needs an offline policy: a stale cached app could show a wrong clock or let someone queue a punch.
+
+If one is added later, start from a new SPEC section; nothing in the schema assumes or blocks them.
 
 ## What is deliberately not carried over
 
@@ -126,6 +131,19 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 - Client-chosen upload file extensions.
 - Email-based password reset and PHPMailer.
 - `karyawan.push_subscription` living in the employee row (it will get its own table in phase 7).
+
+## Known gaps and limits
+
+Collected here so they are not scattered:
+
+- Photos of a deleted account, and of a check-out that an admin cleared, stay in R2 (no cleanup job).
+- Nothing was measured against the Free plan's 10 ms CPU limit with realistic data (CSV export, report queries, face check is client-side).
+- GPS coordinates can be spoofed, the face match is computed on the employee's device, and there is no liveness check.
+- Reports use the employee's **current** shift, because a row does not remember its shift.
+- A leave decision is final; a pending request cannot be cancelled; there are no leave balances or notifications.
+- Employees see their newest 100 leave requests (no paging); pickers in admin dialogs list at most 100 shifts, locations, and employees.
+- Leave attachments are images only.
+- The live camera was exercised on a headless browser with a stand-in camera, plus one real check-out from a real device found in the dev data; a different real person being rejected by the face match was never tried.
 
 ## Feature layout
 
@@ -142,7 +160,7 @@ src/features/
   files/       server.ts                      (R2 put/get, magic-byte checks)
 ```
 
-`notes` stays as the starter example until the use case no longer needs it; delete it in the final cleanup step if unused.
+The starter's `notes` example is deleted on this branch (migration `absensi_0007_drop_notes` drops its table). Merging `main` may report conflicts on its files: keep them deleted.
 
 ## Open questions
 

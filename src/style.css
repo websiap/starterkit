@@ -1,5 +1,5 @@
 /* Public SSR pages. No Tailwind here; the SPAs load their own stylesheet. */
-:root{font-family:system-ui,sans-serif;color:#262c29;background:#fafbf9;font-size:15px;--accent:#296c4e;--border:#e4e8e2;--muted:#667361}
+:root{font-family:system-ui,sans-serif;color:#1f2937;background:#f9fafb;font-size:15px;--accent:#2563eb;--border:#e5e7eb;--muted:#6b7280}
 *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}
 a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 h1,p{margin-top:0}
@@ -12,7 +12,7 @@ h1,p{margin-top:0}
 .hero h1,.not-found h1{font-size:clamp(32px,5vw,52px);letter-spacing:-1.5px;line-height:1.2;margin-bottom:20px;overflow-wrap:anywhere}
 .hero>p:not(.eyebrow){color:var(--muted);line-height:1.8;max-width:60ch}
 .button{display:inline-flex;align-items:center;background:var(--accent);color:#fff;border-radius:7px;padding:12px 18px;font-size:13px;font-weight:600}
-.button:hover{background:#20573e}
+.button:hover{background:#1d4ed8}
 .site-footer{border-top:1px solid var(--border);padding:28px 0;font-size:12px;color:var(--muted)}
 .note-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
 .note-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere}

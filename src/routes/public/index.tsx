@@ -6,10 +6,10 @@ import { PublicLayout } from '@/public/layout'
 export const GET: Handler<Env> = (c) => c.render(
   <PublicLayout>
     <main class="hero">
-      <p class="eyebrow">STARTER KIT</p>
+      <p class="eyebrow">ABSENSI KARYAWAN</p>
       <h1>{APP_NAME}</h1>
-      <p>Situs publik dirender di server. Area aplikasi dan admin memerlukan login.</p>
-      <a class="button" href="/admin">Masuk</a>
+      <p>Catat kehadiran dengan lokasi dan foto selfie. Karyawan absen dari ponsel; admin mengelola shift, lokasi, izin, dan laporan.</p>
+      <a class="button" href="/app">Masuk</a>
     </main>
   </PublicLayout>
 )

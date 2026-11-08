@@ -2,8 +2,6 @@ import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
-import * as notes from '@/features/notes/server'
-import type { NoteInput } from '@/features/notes/contract'
 import * as shifts from '@/features/shifts/server'
 import type { ShiftInput } from '@/features/shifts/contract'
 import * as locations from '@/features/locations/server'
@@ -44,12 +42,6 @@ export class Db extends DurableObject<Cloudflare.Env> {
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
-
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
-  deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
 
   listShifts(search: string) { return shifts.listShifts(this.sql, search) }
   saveShift(input: ShiftInput, id?: number) { return shifts.saveShift(this.sql, input, id) }

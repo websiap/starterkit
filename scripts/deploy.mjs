@@ -1,7 +1,8 @@
-// `bun run deploy`: make sure every secret the Worker needs exists, build, then `wrangler deploy`.
-// The secret names come from `secrets.required` in wrangler.jsonc, so the list lives in one place.
+// `bun run deploy`: make sure every R2 bucket and every secret the Worker needs exists, build, then `wrangler deploy`.
+// The secret names come from `secrets.required` and the buckets from `r2_buckets` in wrangler.jsonc, so the lists live in one place.
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { bucketNames, ensureBuckets } from './r2.ts'
 
 const root = resolve(import.meta.dir, '..')
 // Strip // comment lines before parsing, as scripts/recover-admin.mjs does.
@@ -18,6 +19,13 @@ const fail = (message) => { console.error(`\n${message}`); process.exit(1) }
 
 function wrangler(args, options = {}) {
   return Bun.spawn(['bunx', '--no-install', 'wrangler', ...args], { cwd: root, ...options })
+}
+
+/** Runs wrangler and collects its output instead of printing it. */
+async function capture(args) {
+  const child = wrangler(args, { stdout: 'pipe', stderr: 'pipe' })
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  return { out, err, code }
 }
 
 async function existingSecrets() {
@@ -65,6 +73,7 @@ async function run(command) {
   if (await Bun.spawn(command, { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exited !== 0) process.exit(1)
 }
 
+await ensureBuckets(bucketNames(config), capture).catch((error) => fail(error.message))
 await ensureSecrets()
 await run(['bun', 'run', 'build'])
 await run(['bunx', '--no-install', 'wrangler', 'deploy'])

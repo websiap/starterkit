@@ -212,6 +212,12 @@ export const migrations: Migration[] = [
   ALTER TABLE attendance ADD COLUMN check_in_face REAL;
   ALTER TABLE attendance ADD COLUMN check_out_face REAL;`,
   },
+  {
+    // The starter's example feature (notes) is not part of this app. 0002_notes stays in the list because databases have applied it
+    // (the list is append-only); this drops what it created. Any notes in an existing database are lost.
+    name: 'absensi_0007_drop_notes',
+    sql: `DROP TABLE notes;`,
+  },
 ]
 
 /**

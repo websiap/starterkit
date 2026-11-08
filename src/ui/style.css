@@ -6,8 +6,6 @@
 @source "../app.tsx";
 @source "../admin.tsx";
 @source "./";
-@source "../app";
-@source "../admin";
 @source "../routes/app";
 @source "../routes/admin";
 @source "../features/*/app/**/*.tsx";

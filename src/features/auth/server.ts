@@ -312,7 +312,7 @@ export async function updateUser(storage: Storage, pepper: string, token: string
   })
 }
 
-/** Deleting an account also removes its sessions and notes (ON DELETE CASCADE). Admins cannot delete themselves. */
+/** Deleting an account also removes everything that belongs to it: sessions, employee profile, attendance, leave, face data (ON DELETE CASCADE). Admins cannot delete themselves. */
 export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: 'ID pengguna tidak valid.', status: 400 }
   const tokenHash = await sessionHash(token)

@@ -1,3 +1,56 @@
+# Absensi
+
+Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `taskora-absen` on the starter below (branch `main`). Employees check in and out from their phone inside an assigned work location, with a selfie; admins manage employees, shifts, leave, and reports. The design decisions are in [docs/absensi/SPEC.md](docs/absensi/SPEC.md); the build log, test evidence, and what was not verified are in [docs/absensi/PLAN.md](docs/absensi/PLAN.md).
+
+**Employees (`/app`, mobile-first):**
+
+- **Absen**: a clock, a status line, and four tiles: Check In, Laporan Awal, Laporan Akhir, Check Out. A punch needs a position inside one of the employee's work locations (geofence, within a 200 m GPS accuracy) and a selfie. Late is decided by the server from the shift and a tolerance. The two work reports (photo and note) are optional and never block check-out.
+- **Riwayat**: a month at a time, with the selfies and reports.
+- **Izin**: file a leave request (annual, sick, special; up to 90 days; optional image attachment) and follow its status. Approved leave blocks check-in on the days it covers.
+- **Akun → Wajah saya**: register a face (once, camera only, with consent). Used only when the admin requires face verification.
+
+**Admins (`/admin`):**
+
+- **Dashboard**: today's present, late, on leave, and not here yet, with who has not checked in.
+- **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
+- **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
+- **Izin**: approve or reject once (a decision is final). **Pengguna**: accounts. Admins do **not** check in.
+- **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face).
+
+## Set it up
+
+```sh
+bun install
+bun run dev   # builds .dev.vars from .dev.vars.example on first run
+```
+
+1. Open the printed URL and create the first account at `/setup`: it becomes the admin.
+2. In `/admin`: add a **shift**, add a **work location** (stand there with a phone and use "Pakai lokasi saya sekarang"; a laptop's position can be kilometers off and is refused), then add an **employee** and assign the shift and location.
+3. The employee signs in at `/login`, replaces the temporary password, and uses `/app`.
+
+**Trying it on a phone.** The camera and the position need **HTTPS** (a tunnel works); a plain `http://192.168…` address is not a secure context, so both are blocked. Position fixes worse than 200 m are refused, so test outdoors or near a window.
+
+## Cloudflare
+
+- **R2 bucket.** Photos live in the bucket bound as `FILES` (`starter-files` in `wrangler.jsonc`). `bun run deploy` lists your buckets and creates the missing one before it builds, so there is nothing to do by hand; R2 itself must be enabled on the account (dashboard → R2 Object Storage, free tier), otherwise the deploy stops with a message saying so. Local dev and tests use a simulated bucket under `.wrangler/state`.
+- **Static files.** `public/models/` holds the three face models (about 6.4 MB). They are served as assets and downloaded only when a face is needed.
+- **Nothing else.** One Durable Object (`Db`), the R2 bucket, and the `AUTH_PEPPER` secret. There is no cron, queue, or email.
+- **Free plan.** Nothing here has been measured against the Free plan's 10 ms CPU limit with realistic data. The CSV export stops at 5,000 rows, and the date and employee filters use indexes, but treat both as untested at scale.
+
+## Know before you rely on it
+
+- **Location and face checks are deterrents, not proof.** Coordinates come from the browser and can be spoofed. The face match is computed on the employee's device and the server compares the numbers it receives; there is no liveness check, so a photo of a photo may pass. The setting's help text says the same.
+- **Photos and face data are personal data.** A face is stored as 128 numbers (never an image), only in its own table, never returned by any API, and deleted with a reset or the account. Selfies and attachments are served only to their owner and admins.
+- **Deleting an account deletes its history** (attendance, leave, reports, face data). Prefer **Nonaktifkan**. The deleted account's photos stay in R2 (a cleanup job does not exist yet).
+- **Not built:** push notifications, scheduled location tracking, a live map, a PWA, cancelling a pending leave request, leave balances, PDF attachments (images only), logging in with a face (login stays username and password), and any import of taskora's data.
+
+## Working on this branch
+
+- Migrations use the `absensi_` prefix. Feature code lives in `src/features/{employees,shifts,locations,settings,attendance,leave,reports,face,files,common}`; tests are in `tests/` (`bun run test` runs them all inside workerd).
+- To take starter updates, `git merge main` and expect to resolve: `README.md`, `src/server/{db,migrations}.ts`, `src/{app,admin}.tsx`, `src/ui/style.css` (the blue theme), `src/ui/Shell.tsx` (the `bottom-nav` layout), `src/ui/data-table/use-data-table.ts` (`extra` parameters), and `src/features/auth/admin/{Users,UserDialogs}.tsx` (small edits). The starter's `notes` example is deleted here (and its table dropped by `absensi_0007_drop_notes`): keep it deleted when git reports a conflict.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
@@ -7,12 +60,13 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 - **`/admin`**: React SPA for admins (user management).
 - **Data**: native SQLite in one Durable Object, with named migrations.
 - **Auth**: username and password, roles `admin` and `member`, cookie sessions.
-- **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
+- **Example feature**: `notes` on `main`. It is deleted on this branch; see the shifts, leave, and reports features for working examples.
 
 UI text and API error messages are in Indonesian. Code and docs are in English.
 
 Use-case branches are built on this starter:
 
+- `usecase/absensi`: Absensi, employee attendance (geofenced check-in with selfie, shifts, leave, reports, optional face verification).
 - `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
 - `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
 
@@ -63,15 +117,15 @@ src/
   routes/                    Thin route files only (see Routing)
     api/  public/  app/  admin/
   ui/                        Shared React code for both SPAs
-    Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
+    Shell.tsx                Layout and session guard used by app.tsx and admin.tsx (`sidebar` or `bottom-nav` layout)
+    BottomNavLayout.tsx      Mobile-first employee layout with a fixed bottom bar and an account menu
     auth.tsx                 /login, /setup, /signup, /password
     components/              shadcn/ui components
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
     shared.ts                queryClient, request(), useUnsaved(), Workspace type
     style.css                Tailwind theme for SPAs and account screens
-  app.tsx  app/              /app entry and app-level pages
-  admin.tsx  admin/          /admin entry and admin-level pages
+  app.tsx  admin.tsx         /app and /admin entries (nav, layout)
   public/  style.css         Public layout, 404 view, plain CSS (no Tailwind)
 tests/                       Vitest in workerd
 scripts/recover-admin.mjs
@@ -86,7 +140,7 @@ All three kinds of routes are file-based.
 
 **API** (`src/routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
-**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
+**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/<name>/[id].tsx` → `/<name>/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
 **SPA pages** (`src/routes/app/**`, `src/routes/admin/**`): `vite-plugin-pages`, one instance per SPA (`~app-pages`, `~admin-pages`). Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`.
 
@@ -116,7 +170,7 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 ## Add a feature
 
-Use `notes` as the template:
+Use `shifts` (plain admin CRUD) or `leave` (per-user data that an admin reviews) as the template:
 
 1. **Migration**: append `{ name: '0004_<feature>', sql }` to `src/server/migrations.ts`.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
@@ -130,7 +184,7 @@ Use `notes` as the template:
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
 - Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
-- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/shifts/admin/Shifts.tsx`; extra URL parameters such as a date range go in `extra`, see `features/reports/admin/Reports.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`.
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
 
@@ -150,7 +204,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With `PUBLIC_SIGNUP = true` in `src/app.config.ts`, anyone can also register as `member` at `/signup`.
-- **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
+- **Deactivate or delete.** Deactivating keeps the account and its history. Deleting (admin only, never your own account) is permanent and also removes the user's attendance, leave, face data, and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
 
@@ -189,7 +243,7 @@ bunx wrangler login   # once per machine
 bun run deploy
 ```
 
-`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` and lists the secrets already on the Worker. For each missing one:
+`bun run deploy` (`scripts/deploy.mjs`) first makes sure every bucket under `r2_buckets` exists (creating it if not; `scripts/r2.ts`). It then reads `secrets.required` from `wrangler.jsonc` and lists the secrets already on the Worker. For each missing one:
 
 - **In a terminal**: it offers to generate a random value and shows it once, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value instead.
 - **In CI or without a terminal**: set the secret as an environment variable (`AUTH_PEPPER=… bun run deploy`). Without it the script stops before building.
@@ -197,15 +251,15 @@ bun run deploy
 
 Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`.
 
-`wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
+`wrangler.jsonc` declares the Durable Object binding `DB` with its SQLite class and, on this branch, the R2 binding `FILES`; `bun run deploy` creates the bucket when it is missing (see Cloudflare above). Open `/setup` right after the first deploy and create the admin.
 
 ## Start a new project
 
 1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
 2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
-3. Set `name` in `wrangler.jsonc` and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
+3. Set `name` in `wrangler.jsonc` (and the R2 bucket name) and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
 4. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
-5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
+5. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Gotchas

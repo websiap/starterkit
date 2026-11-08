@@ -82,17 +82,16 @@ describe('GET /api/admin/users/stats', () => {
 })
 
 describe('DELETE /api/admin/users/:id', () => {
-  it('removes the account together with its sessions and notes', async () => {
+  it('removes the account together with its sessions', async () => {
     const { cookie: admin } = await bootstrapAdmin('owner')
     const alice = await addUser(admin, 'alice')
     const aliceCookie = await signIn('alice')
-    expect((await call('/api/notes', { method: 'POST', cookie: aliceCookie, body: { title: 'T', content: 'C', status: 'draft' } })).status).toBe(201)
     const count = (table: string) => inMain((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE user_id = ?`, alice.id).one().n)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([1, 1])
+    expect(await count('auth_sessions')).toBe(1)
 
     expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([0, 0])
-    expect((await call('/api/notes', { cookie: aliceCookie })).status).toBe(401)
+    expect(await count('auth_sessions')).toBe(0)
+    expect((await call('/api/attendance/today', { cookie: aliceCookie })).status).toBe(401)
     expect(usernames(await list(admin))).toEqual(['owner'])
   })
 
