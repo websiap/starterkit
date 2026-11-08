@@ -17,8 +17,7 @@ Built on [fullstack-hono-react-cf](https://github.com/fadlee/fullstack-hono-reac
 
 ```sh
 bun install
-cp .dev.vars.example .dev.vars   # fill AUTH_PEPPER (openssl rand -hex 32) and AI_API_KEY
-bun run dev
+bun run dev   # creates .dev.vars with a random AUTH_PEPPER on first run; put your AI_API_KEY in it
 ```
 
 Open the printed URL. Until the first account exists every page except the public site redirects to `/setup`. Data and uploads persist in `.wrangler/state`.
