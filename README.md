@@ -142,7 +142,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
 - Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
-- Keep the class name `Db`, the object name `main`, and the Wrangler migration tag `v1`. Changing them points the Worker at an empty database.
+- The class is called `Db` in the starter. **In a real project name it after the project** (`AbsensiDb`, `RuangCmsDb`) so stack traces, logs, and the data folder say which app they belong to; see step 4 of "Start a new project". Do it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-Db/`. Delete that folder to start over.
 
 ## Authentication
@@ -204,9 +204,14 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
 2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
 3. Set `name` in `wrangler.jsonc` and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
-4. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
-5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
-6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+4. Rename the Durable Object class `Db` after the project, **before the first deploy**. From the repo root (use your own name; `Db` as a whole word only, the `DB` binding stays):
+   ```bash
+   grep -rlw Db src tests wrangler.jsonc scripts README.md | xargs perl -pi -e 's/\bDb\b/MyAppDb/g'
+   ```
+   This changes `class_name` and `new_sqlite_classes` in `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, and `src/cloudflare-env.d.ts`. The recovery script reads the class name from `wrangler.jsonc`, so it needs no change. Local data then lives in `.wrangler/state/v3/do/<worker>-MyAppDb/`.
+5. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
+6. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
+7. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Gotchas
 
