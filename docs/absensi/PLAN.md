@@ -23,11 +23,12 @@ Rules for every step:
 - [x] User reviews the spec. Decided: no import of old data.
 
 ### 1. Master data (admin)
-- [ ] Migrations `absensi_0001_*`: `employees`, `shifts`, `locations`, `employee_locations`, `settings`.
-- [ ] `shifts` and `locations` CRUD in `/admin` with the DataTable.
-- [ ] `employees` admin pages: create user + profile together (temporary password), edit, deactivate, assign shift and locations.
-- [ ] Settings page: late tolerance, timezone.
-- [ ] Tests: validation, last-admin protection still holds, employee-location assignment.
+- [x] Migration `absensi_0001_master_data`: `employees`, `shifts`, `locations`, `employee_locations`, `settings`.
+- [x] `shifts` and `locations` CRUD in `/admin` with the DataTable. A shift in use cannot be deleted; deleting a location releases its employees.
+- [x] `employees` admin page: create user + profile together (temporary password), edit, assign shift and locations, reset password and deactivate through the users API.
+- [x] Settings page: late tolerance, timezone (WIB, WITA, WIT).
+- [x] Tests (`tests/master-data.test.ts`): validation, no orphan account on failed create, list search/sort/filter, admin-only access.
+- [ ] Check the pages in a browser (not yet done: see Log).
 
 ### 2. Attendance core (no photo yet)
 - [ ] Migration `attendance`.
@@ -74,4 +75,5 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Phase 1 touches two core files minimally: `src/server/migrations.ts` and `src/server/db.ts` (append-only), and `auth/admin/UserDialogs.tsx` (`FormDialog` is exported and `ResetPasswordDialog` takes `Pick<AuthUser, 'id' | 'username'>`). Admins have no employee profile, so they cannot check in; revisit in phase 2 if that is needed.
 - 2026-11-08: Spec drafted. Login uses username (no email). Face verification moved to the last core phase. Photos moved to their own phase 3 because they need R2 and a core middleware exception.

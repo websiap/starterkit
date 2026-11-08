@@ -35,7 +35,7 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 
 | Table | Replaces | Notes |
 |---|---|---|
-| `employees` | `karyawan` (profile part) | `user_id` PK → `users`, `name`, `position`, `phone`, `address`, `joined_on`, `shift_id`, `base_salary` (admin-only), `face_descriptor` (phase 6) |
+| `employees` | `karyawan` (profile part) | `id` PK, `user_id` unique → `users` (cascade), `name`, `position`, `phone`, `address`, `joined_on`, `shift_id`, `base_salary` (admin-only), `face_descriptor` (phase 6) |
 | `shifts` | `jadwal_shift` | `name`, `start_time`, `end_time` (`HH:MM`) |
 | `locations` | `lokasi_kerja` | `name`, `latitude`, `longitude`, `radius_m` |
 | `employee_locations` | `penugasan_lokasi` | `(user_id, location_id)` unique |
@@ -91,12 +91,14 @@ The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the
 
 ```text
 src/features/
+  common/      contract.ts http.ts            (Failure type, input helpers, route helpers)
   employees/   contract.ts server.ts admin/   (admin CRUD, extends users)
   shifts/      contract.ts server.ts admin/
   locations/   contract.ts server.ts admin/
   attendance/  contract.ts server.ts app/ admin/
   leave/       contract.ts server.ts app/ admin/
   reports/     contract.ts server.ts admin/   (summary, detail, CSV)
+  settings/    contract.ts server.ts admin/   (late tolerance, timezone)
   files/       server.ts                      (R2 put/get, magic-byte checks)
 ```
 
