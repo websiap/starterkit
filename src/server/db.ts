@@ -10,6 +10,8 @@ import * as locations from '@/features/locations/server'
 import type { LocationInput } from '@/features/locations/contract'
 import * as employees from '@/features/employees/server'
 import * as settings from '@/features/settings/server'
+import * as attendance from '@/features/attendance/server'
+import type { Position } from '@/features/attendance/contract'
 import type { Settings } from '@/features/settings/contract'
 
 /**
@@ -54,6 +56,10 @@ export class Db extends DurableObject<Cloudflare.Env> {
   updateEmployee(id: number, input: unknown) { return employees.updateEmployee(this.ctx.storage, id, input) }
   getSettings() { return settings.getSettings(this.sql) }
   saveSettings(input: Settings) { return settings.saveSettings(this.sql, input) }
+  todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
+  checkIn(userId: number, position: Position) { return attendance.checkIn(this.sql, userId, position, new Date()) }
+  checkOut(userId: number, position: Position) { return attendance.checkOut(this.sql, userId, position, new Date()) }
+  listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
 }
 
 /**

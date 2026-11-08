@@ -89,6 +89,26 @@ export const migrations: Migration[] = [
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   INSERT INTO settings (key, value) VALUES ('late_tolerance_min', '15'), ('timezone', 'Asia/Jakarta');`,
   },
+  {
+    // One row per employee per local date. Times are UTC ISO strings; `date` is the local date in settings.timezone.
+    name: 'absensi_0002_attendance',
+    sql: `CREATE TABLE attendance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+    check_in_at TEXT NOT NULL,
+    check_in_lat REAL NOT NULL CHECK(check_in_lat BETWEEN -90 AND 90),
+    check_in_lng REAL NOT NULL CHECK(check_in_lng BETWEEN -180 AND 180),
+    late INTEGER NOT NULL CHECK(late IN (0, 1)),
+    check_out_at TEXT,
+    check_out_lat REAL CHECK(check_out_lat IS NULL OR check_out_lat BETWEEN -90 AND 90),
+    check_out_lng REAL CHECK(check_out_lng IS NULL OR check_out_lng BETWEEN -180 AND 180),
+    UNIQUE (user_id, date)
+  );
+  CREATE INDEX attendance_date ON attendance(date);
+  CREATE INDEX attendance_open ON attendance(user_id, check_in_at) WHERE check_out_at IS NULL;`,
+  },
 ]
 
 /**

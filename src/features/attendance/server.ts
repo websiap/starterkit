@@ -1,0 +1,130 @@
+import type { Failure } from '@/features/common/contract'
+import type { ListPage } from '@/features/list/contract'
+import { getSettings } from '@/features/settings/server'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceRow, type Position, type TodayStatus, type WorkLocation } from './contract'
+
+// Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
+// Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
+
+type RecordRow = Omit<AttendanceRecord, 'late'> & { late: number }
+type Profile = { id: number; name: string; shift_name: string | null; start_time: string | null; end_time: string | null }
+
+/** A check-in older than this is no longer "open": a forgotten check-out must not block tomorrow. Covers overnight shifts. */
+const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
+const RECORD_FROM = 'attendance LEFT JOIN locations ON locations.id = attendance.location_id'
+const RECORD_COLUMNS = `attendance.id AS id, attendance.date, attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late,
+  attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng`
+const ATTENDANCE_LIST: ListSpec = {
+  search: 'attendance.date',
+  sort: { date: 'attendance.date', check_in_at: 'attendance.check_in_at', check_out_at: 'attendance.check_out_at', late: 'attendance.late' },
+  defaultSort: '-date',
+  facets: { status: { column: 'attendance.late', values: { late: 1, on_time: 0 } } },
+}
+
+const notEmployee: Failure = { error: 'Akun Anda belum terdaftar sebagai karyawan. Hubungi admin.', status: 403 }
+const noShift: Failure = { error: 'Anda belum punya shift. Hubungi admin.', status: 403 }
+const noLocation: Failure = { error: 'Anda belum ditugaskan di lokasi kerja. Hubungi admin.', status: 403 }
+
+const toRecord = (row: RecordRow): AttendanceRecord => ({ ...row, late: row.late === 1 })
+
+/** Local calendar date and minutes since midnight in `timeZone`. */
+export function localTime(now: Date, timeZone: string): { date: string; minutes: number } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(now).map((part) => [part.type, part.value]))
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) }
+}
+
+const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+
+/**
+ * Late when the check-in is more than `tolerance` minutes after the shift start. The difference is taken on a 24-hour
+ * circle, so 01:00 against a 22:00 start counts as 3 hours late, not 21 hours early.
+ */
+export function isLate(minutes: number, start: string, tolerance: number): boolean {
+  const delta = (((minutes - toMinutes(start) + 720) % 1440) + 1440) % 1440 - 720
+  return delta > tolerance
+}
+
+function profileOf(sql: SqlStorage, userId: number): Profile | null {
+  return sql.exec<Profile>(`SELECT employees.id, employees.name, shifts.name AS shift_name, shifts.start_time, shifts.end_time
+    FROM employees LEFT JOIN shifts ON shifts.id = employees.shift_id WHERE employees.user_id = ?`, userId).toArray()[0] ?? null
+}
+
+function locationsOf(sql: SqlStorage, employeeId: number): WorkLocation[] {
+  return sql.exec<WorkLocation>(`SELECT locations.id, locations.name, locations.latitude, locations.longitude, locations.radius_m
+    FROM employee_locations JOIN locations ON locations.id = employee_locations.location_id WHERE employee_locations.employee_id = ? ORDER BY locations.name`, employeeId).toArray()
+}
+
+/** The assigned location the position falls inside (the nearest one if several), or a failure naming the closest. */
+function geofence(locations: WorkLocation[], position: Position): { location: WorkLocation } | Failure {
+  if (position.accuracy !== null && position.accuracy > MAX_ACCURACY_M) return { error: `Sinyal GPS terlalu lemah (akurasi ${Math.round(position.accuracy)} m). Pindah ke tempat terbuka lalu coba lagi.`, status: 422 }
+  const measured = locations.map((location) => ({ location, distance: distanceMeters(position, location) })).sort((a, b) => a.distance - b.distance)
+  const nearest = measured[0]!
+  if (nearest.distance > nearest.location.radius_m) return { error: `Anda di luar radius lokasi kerja. Terdekat: ${nearest.location.name}, ${Math.round(nearest.distance)} m dari titik (radius ${nearest.location.radius_m} m).`, status: 403 }
+  return { location: nearest.location }
+}
+
+function currentRecord(sql: SqlStorage, userId: number, date: string, now: Date): AttendanceRecord | null {
+  const since = new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()
+  const row = sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.user_id = ? AND attendance.check_out_at IS NULL AND attendance.check_in_at >= ?
+      ORDER BY attendance.check_in_at DESC LIMIT 1`, userId, since).toArray()[0]
+    ?? sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.user_id = ? AND attendance.date = ?`, userId, date).toArray()[0]
+  return row ? toRecord(row) : null
+}
+
+export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatus {
+  const settings = getSettings(sql)
+  const { date } = localTime(now, settings.timezone)
+  const profile = profileOf(sql, userId)
+  const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone }
+  if (!profile) return { ...base, employee: null, record: null }
+  return {
+    ...base,
+    employee: {
+      name: profile.name,
+      shift: profile.shift_name ? { name: profile.shift_name, start_time: profile.start_time!, end_time: profile.end_time! } : null,
+      locations: locationsOf(sql, profile.id),
+    },
+    record: currentRecord(sql, userId, date, now),
+  }
+}
+
+export function checkIn(sql: SqlStorage, userId: number, position: Position, now: Date): AttendanceRecord | Failure {
+  const profile = profileOf(sql, userId)
+  if (!profile) return notEmployee
+  if (!profile.start_time) return noShift
+  const locations = locationsOf(sql, profile.id)
+  if (!locations.length) return noLocation
+  const settings = getSettings(sql)
+  const local = localTime(now, settings.timezone)
+  const existing = currentRecord(sql, userId, local.date, now)
+  if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
+  const fence = geofence(locations, position)
+  if ('error' in fence) return fence
+  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, late)
+    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude,
+    isLate(local.minutes, profile.start_time, settings.late_tolerance_min) ? 1 : 0).one().id
+  return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, id).one())
+}
+
+export function checkOut(sql: SqlStorage, userId: number, position: Position, now: Date): AttendanceRecord | Failure {
+  const profile = profileOf(sql, userId)
+  if (!profile) return notEmployee
+  const locations = locationsOf(sql, profile.id)
+  if (!locations.length) return noLocation
+  const { date } = localTime(now, getSettings(sql).timezone)
+  const current = currentRecord(sql, userId, date, now)
+  if (!current) return { error: 'Anda belum check-in hari ini.', status: 409 }
+  if (current.check_out_at) return { error: 'Anda sudah check-out hari ini.', status: 409 }
+  const fence = geofence(locations, position)
+  if ('error' in fence) return fence
+  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, current.id)
+  return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, current.id).one())
+}
+
+/** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status). */
+export function listMyAttendance(sql: SqlStorage, userId: number, search: string): ListPage<AttendanceRow> {
+  const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(new URLSearchParams(search), ATTENDANCE_LIST), { where: 'attendance.user_id = ?', params: [userId] })
+  return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name })), total: page.total }
+}
