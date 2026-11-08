@@ -48,6 +48,47 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE users ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
   UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
   },
+  {
+    // Attendance use case: master data. Shift times are HH:MM in the app timezone (settings.timezone).
+    name: 'absensi_0001_master_data',
+    sql: `CREATE TABLE shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    start_time TEXT NOT NULL CHECK(start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    end_time TEXT NOT NULL CHECK(end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE locations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 255),
+    latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+    longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+    radius_m INTEGER NOT NULL CHECK(radius_m BETWEEN 10 AND 5000),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE employees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 255),
+    position TEXT NOT NULL DEFAULT '' CHECK(length(position) <= 100),
+    phone TEXT NOT NULL DEFAULT '' CHECK(length(phone) <= 20),
+    address TEXT NOT NULL DEFAULT '' CHECK(length(address) <= 1000),
+    joined_on TEXT CHECK(joined_on IS NULL OR joined_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    shift_id INTEGER REFERENCES shifts(id) ON DELETE RESTRICT,
+    base_salary INTEGER CHECK(base_salary IS NULL OR base_salary >= 0),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX employees_shift ON employees(shift_id);
+  CREATE TABLE employee_locations (
+    employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    PRIMARY KEY (employee_id, location_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX employee_locations_location ON employee_locations(location_id);
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  INSERT INTO settings (key, value) VALUES ('late_tolerance_min', '15'), ('timezone', 'Asia/Jakarta');`,
+  },
 ]
 
 /**

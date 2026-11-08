@@ -4,6 +4,13 @@ import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as notes from '@/features/notes/server'
 import type { NoteInput } from '@/features/notes/contract'
+import * as shifts from '@/features/shifts/server'
+import type { ShiftInput } from '@/features/shifts/contract'
+import * as locations from '@/features/locations/server'
+import type { LocationInput } from '@/features/locations/contract'
+import * as employees from '@/features/employees/server'
+import * as settings from '@/features/settings/server'
+import type { Settings } from '@/features/settings/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -35,6 +42,18 @@ export class Db extends DurableObject<Cloudflare.Env> {
   saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
   deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
   findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+
+  listShifts(search: string) { return shifts.listShifts(this.sql, search) }
+  saveShift(input: ShiftInput, id?: number) { return shifts.saveShift(this.sql, input, id) }
+  deleteShift(id: number) { return shifts.deleteShift(this.sql, id) }
+  listLocations(search: string) { return locations.listLocations(this.sql, search) }
+  saveLocation(input: LocationInput, id?: number) { return locations.saveLocation(this.sql, input, id) }
+  deleteLocation(id: number) { return locations.deleteLocation(this.sql, id) }
+  listEmployees(search: string) { return employees.listEmployees(this.sql, search) }
+  createEmployee(token: string | null, input: unknown) { return employees.createEmployee(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
+  updateEmployee(id: number, input: unknown) { return employees.updateEmployee(this.ctx.storage, id, input) }
+  getSettings() { return settings.getSettings(this.sql) }
+  saveSettings(input: Settings) { return settings.saveSettings(this.sql, input) }
 }
 
 /**
