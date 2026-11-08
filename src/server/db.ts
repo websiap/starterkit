@@ -57,8 +57,9 @@ export class Db extends DurableObject<Cloudflare.Env> {
   getSettings() { return settings.getSettings(this.sql) }
   saveSettings(input: Settings) { return settings.saveSettings(this.sql, input) }
   todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
-  checkIn(userId: number, position: Position) { return attendance.checkIn(this.sql, userId, position, new Date()) }
-  checkOut(userId: number, position: Position) { return attendance.checkOut(this.sql, userId, position, new Date()) }
+  checkIn(userId: number, position: Position, photoKey: string) { return attendance.checkIn(this.sql, userId, position, photoKey, new Date()) }
+  checkOut(userId: number, position: Position, photoKey: string) { return attendance.checkOut(this.sql, userId, position, photoKey, new Date()) }
+  attendancePhotoKey(viewer: { id: number; admin: boolean }, attendanceId: number, kind: 'in' | 'out') { return attendance.photoKey(this.sql, viewer, attendanceId, kind) }
   listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
 }
 

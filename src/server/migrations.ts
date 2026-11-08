@@ -109,6 +109,12 @@ export const migrations: Migration[] = [
   CREATE INDEX attendance_date ON attendance(date);
   CREATE INDEX attendance_open ON attendance(user_id, check_in_at) WHERE check_out_at IS NULL;`,
   },
+  {
+    // R2 object keys of the selfies. Null for rows without a photo (admin corrections, later).
+    name: 'absensi_0003_attendance_photos',
+    sql: `ALTER TABLE attendance ADD COLUMN check_in_photo TEXT;
+  ALTER TABLE attendance ADD COLUMN check_out_photo TEXT;`,
+  },
 ]
 
 /**

@@ -7,14 +7,15 @@ import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceR
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
 
-type RecordRow = Omit<AttendanceRecord, 'late'> & { late: number }
+type RecordRow = Omit<AttendanceRecord, 'late' | 'check_in_photo' | 'check_out_photo'> & { late: number; check_in_photo: number; check_out_photo: number }
 type Profile = { id: number; name: string; shift_name: string | null; start_time: string | null; end_time: string | null }
 
 /** A check-in older than this is no longer "open": a forgotten check-out must not block tomorrow. Covers overnight shifts. */
 const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
 const RECORD_FROM = 'attendance LEFT JOIN locations ON locations.id = attendance.location_id'
 const RECORD_COLUMNS = `attendance.id AS id, attendance.date, attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late,
-  attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng`
+  attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
+  attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo`
 const ATTENDANCE_LIST: ListSpec = {
   search: 'attendance.date',
   sort: { date: 'attendance.date', check_in_at: 'attendance.check_in_at', check_out_at: 'attendance.check_out_at', late: 'attendance.late' },
@@ -26,7 +27,7 @@ const notEmployee: Failure = { error: 'Akun Anda belum terdaftar sebagai karyawa
 const noShift: Failure = { error: 'Anda belum punya shift. Hubungi admin.', status: 403 }
 const noLocation: Failure = { error: 'Anda belum ditugaskan di lokasi kerja. Hubungi admin.', status: 403 }
 
-const toRecord = (row: RecordRow): AttendanceRecord => ({ ...row, late: row.late === 1 })
+const toRecord = (row: RecordRow): AttendanceRecord => ({ ...row, late: row.late === 1, check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1 })
 
 /** Local calendar date and minutes since midnight in `timeZone`. */
 export function localTime(now: Date, timeZone: string): { date: string; minutes: number } {
@@ -93,7 +94,8 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   }
 }
 
-export function checkIn(sql: SqlStorage, userId: number, position: Position, now: Date): AttendanceRecord | Failure {
+/** `photoKey` is the R2 key of the selfie, already stored by the caller. */
+export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   if (!profile.start_time) return noShift
@@ -105,13 +107,13 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, now
   if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
-  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, late)
-    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude,
+  const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey,
     isLate(local.minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min) ? 1 : 0).one().id
   return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, id).one())
 }
 
-export function checkOut(sql: SqlStorage, userId: number, position: Position, now: Date): AttendanceRecord | Failure {
+export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)
   if (!profile) return notEmployee
   const locations = locationsOf(sql, profile.id)
@@ -122,12 +124,19 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, no
   if (current.check_out_at) return { error: 'Anda sudah check-out hari ini.', status: 409 }
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
-  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, current.id)
+  sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, current.id)
   return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, current.id).one())
 }
 
 /** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status). */
 export function listMyAttendance(sql: SqlStorage, userId: number, search: string): ListPage<AttendanceRow> {
   const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(new URLSearchParams(search), ATTENDANCE_LIST), { where: 'attendance.user_id = ?', params: [userId] })
-  return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name })), total: page.total }
+  return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name,
+    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1 })), total: page.total }
+}
+
+/** R2 key of a selfie, or null when the row, the photo, or the permission is missing. Owners and admins may read it. */
+export function photoKey(sql: SqlStorage, viewer: { id: number; admin: boolean }, attendanceId: number, kind: 'in' | 'out'): string | null {
+  const row = sql.exec<{ user_id: number; key: string | null }>(`SELECT user_id, check_${kind}_photo AS key FROM attendance WHERE id = ?`, attendanceId).toArray()[0]
+  return row && row.key && (viewer.admin || row.user_id === viewer.id) ? row.key : null
 }

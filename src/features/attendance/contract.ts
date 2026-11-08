@@ -18,10 +18,13 @@ export type AttendanceRecord = {
   check_out_at: string | null
   check_out_lat: number | null
   check_out_lng: number | null
+  /** Whether a selfie is stored. The image itself is served at `/api/attendance/:id/in` and `/out`. */
+  check_in_photo: boolean
+  check_out_photo: boolean
 }
 
 /** One row of the history list. */
-export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name'>
+export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name' | 'check_in_photo' | 'check_out_photo'>
 
 export type TodayStatus = {
   /** Null when the account has no employee profile (admins, or a member the admin has not set up). */

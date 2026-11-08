@@ -8,8 +8,10 @@ import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Location } from '@/features/locations/contract'
 import type { Shift } from '@/features/shifts/contract'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { PASSWORD, bootstrapAdmin, call, cookieOf, jpegDataUrl } from './helpers'
 
+const PHOTO = 'attendance/test.jpg'
+const JPEG = jpegDataUrl()
 const CENTER = { latitude: -6.2, longitude: 106.816666 }
 const near: Position = { ...CENTER, latitude: CENTER.latitude + 0.00045, accuracy: 10 } // about 50 m from the center
 const far: Position = { ...CENTER, latitude: CENTER.latitude + 0.01, accuracy: 10 } // about 1.1 km
@@ -79,52 +81,52 @@ describe('time helpers', () => {
 describe('check-in', () => {
   it('records position, local date, location, and on-time status', async () => {
     const { userId, location } = await setup()
-    const record = ok(await run((sql) => checkIn(sql, userId, near, at('01:15'))))
+    const record = ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:15'))))
     expect(record).toMatchObject({ date: '2026-11-09', late: false, location_id: location.id, location_name: 'Kantor', check_out_at: null })
     expect(record.check_in_at).toBe('2026-11-09T01:15:00.000Z')
   })
 
   it('flags a check-in after the tolerance as late', async () => {
     const { userId } = await setup()
-    expect(ok(await run((sql) => checkIn(sql, userId, near, at('01:16')))).late).toBe(true)
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:16')))).late).toBe(true)
   })
 
   it('refuses outside every radius and stores nothing', async () => {
     const { userId } = await setup()
-    failure(await run((sql) => checkIn(sql, userId, far, at('01:00'))), 403, /di luar radius.*Kantor/)
+    failure(await run((sql) => checkIn(sql, userId, far, PHOTO, at('01:00'))), 403, /di luar radius.*Kantor/)
     expect(await rows('attendance')).toBe(0)
   })
 
   it('accepts any assigned location and records the one that matched', async () => {
     const { userId, more } = await setup({ extraLocations: [{ name: 'Cabang', latitude: CENTER.latitude + 0.01, longitude: CENTER.longitude, radius_m: 100 }] })
-    expect(ok(await run((sql) => checkIn(sql, userId, far, at('01:00')))).location_id).toBe(more[0]!.id)
+    expect(ok(await run((sql) => checkIn(sql, userId, far, PHOTO, at('01:00')))).location_id).toBe(more[0]!.id)
   })
 
   it('refuses a weak GPS fix', async () => {
     const { userId } = await setup()
-    failure(await run((sql) => checkIn(sql, userId, { ...near, accuracy: 500 }, at('01:00'))), 422, /GPS/)
-    expect(ok(await run((sql) => checkIn(sql, userId, { ...near, accuracy: null }, at('01:00')))).late).toBe(false)
+    failure(await run((sql) => checkIn(sql, userId, { ...near, accuracy: 500 }, PHOTO, at('01:00'))), 422, /GPS/)
+    expect(ok(await run((sql) => checkIn(sql, userId, { ...near, accuracy: null }, PHOTO, at('01:00')))).late).toBe(false)
   })
 
   it('allows one check-in per day', async () => {
     const { userId } = await setup()
-    ok(await run((sql) => checkIn(sql, userId, near, at('01:00'))))
-    failure(await run((sql) => checkIn(sql, userId, near, at('02:00'))), 409, /check-out/)
-    ok(await run((sql) => checkOut(sql, userId, near, at('09:00'))))
-    failure(await run((sql) => checkIn(sql, userId, near, at('10:00'))), 409, /sudah check-in dan check-out/)
+    ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00'))))
+    failure(await run((sql) => checkIn(sql, userId, near, PHOTO, at('02:00'))), 409, /check-out/)
+    ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:00'))))
+    failure(await run((sql) => checkIn(sql, userId, near, PHOTO, at('10:00'))), 409, /sudah check-in dan check-out/)
     expect(await rows('attendance')).toBe(1)
     // The next local day starts fresh.
-    ok(await run((sql) => checkIn(sql, userId, near, at('01:00', '2026-11-10'))))
+    ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00', '2026-11-10'))))
   })
 
   it('needs an employee profile, a shift, and an assigned location', async () => {
     const { admin, userId } = await setup()
     // The admin account has no employee profile: admins only manage data.
-    failure(await run((sql) => checkIn(sql, 1, near, at('01:00'))), 403, /belum terdaftar sebagai karyawan/)
+    failure(await run((sql) => checkIn(sql, 1, near, PHOTO, at('01:00'))), 403, /belum terdaftar sebagai karyawan/)
     const bare = await post<Employee>('/api/admin/employees', admin, { username: 'bob', password: PASSWORD, name: 'Bob', position: '', phone: '', address: '', joined_on: null, shift_id: null, base_salary: null, location_ids: [] })
-    failure(await run((sql) => checkIn(sql, bare.user_id, near, at('01:00'))), 403, /belum punya shift/)
+    failure(await run((sql) => checkIn(sql, bare.user_id, near, PHOTO, at('01:00'))), 403, /belum punya shift/)
     await call(`/api/admin/employees/${bare.id}`, { method: 'PUT', cookie: admin, body: { name: 'Bob', position: '', phone: '', address: '', joined_on: null, shift_id: 1, base_salary: null, location_ids: [] } })
-    failure(await run((sql) => checkIn(sql, bare.user_id, near, at('01:00'))), 403, /belum ditugaskan/)
+    failure(await run((sql) => checkIn(sql, bare.user_id, near, PHOTO, at('01:00'))), 403, /belum ditugaskan/)
     expect(userId).not.toBe(bare.user_id)
     expect(await rows('attendance')).toBe(0)
   })
@@ -133,38 +135,38 @@ describe('check-in', () => {
     const { admin, userId } = await setup()
     await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar' } })
     // 01:00Z is 09:00 in Makassar: an hour late for an 08:00 shift with no tolerance.
-    expect(ok(await run((sql) => checkIn(sql, userId, near, at('01:00')))).late).toBe(true)
-    ok(await run((sql) => checkOut(sql, userId, near, at('09:00'))))
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00')))).late).toBe(true)
+    ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:00'))))
     // 17:30Z on the 9th is already the 10th in Makassar.
-    expect(ok(await run((sql) => checkIn(sql, userId, near, new Date('2026-11-09T17:30:00Z')))).date).toBe('2026-11-10')
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, new Date('2026-11-09T17:30:00Z')))).date).toBe('2026-11-10')
   })
 })
 
 describe('check-out', () => {
   it('needs a check-in, the geofence, and happens once', async () => {
     const { userId } = await setup()
-    failure(await run((sql) => checkOut(sql, userId, near, at('09:00'))), 409, /belum check-in/)
-    ok(await run((sql) => checkIn(sql, userId, near, at('01:00'))))
-    failure(await run((sql) => checkOut(sql, userId, far, at('09:00'))), 403, /di luar radius/)
-    const done = ok(await run((sql) => checkOut(sql, userId, near, at('09:00'))))
+    failure(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:00'))), 409, /belum check-in/)
+    ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00'))))
+    failure(await run((sql) => checkOut(sql, userId, far, PHOTO, at('09:00'))), 403, /di luar radius/)
+    const done = ok(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:00'))))
     expect(done).toMatchObject({ check_out_at: '2026-11-09T09:00:00.000Z', check_out_lat: near.latitude })
-    failure(await run((sql) => checkOut(sql, userId, near, at('09:30'))), 409, /sudah check-out/)
+    failure(await run((sql) => checkOut(sql, userId, near, PHOTO, at('09:30'))), 409, /sudah check-out/)
   })
 
   it('finds the open check-in of an overnight shift after midnight', async () => {
     const { userId } = await setup({ shift: { name: 'Malam', start_time: '22:00', end_time: '06:00' } })
     // 15:00Z is 22:00 WIB on the 9th; 23:00Z is 06:00 WIB on the 10th.
-    expect(ok(await run((sql) => checkIn(sql, userId, near, at('15:00')))).date).toBe('2026-11-09')
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('15:00')))).date).toBe('2026-11-09')
     const morning = at('23:00')
     const today = await run((sql) => getToday(sql, userId, morning))
     expect(today).toMatchObject({ date: '2026-11-10', record: { date: '2026-11-09', check_out_at: null } })
-    expect(ok(await run((sql) => checkOut(sql, userId, near, morning))).check_out_at).toBe(morning.toISOString())
+    expect(ok(await run((sql) => checkOut(sql, userId, near, PHOTO, morning))).check_out_at).toBe(morning.toISOString())
   })
 
   it('does not let a forgotten check-out block the next day', async () => {
     const { userId } = await setup()
-    ok(await run((sql) => checkIn(sql, userId, near, at('01:00'))))
-    expect(ok(await run((sql) => checkIn(sql, userId, near, at('01:00', '2026-11-10')))).date).toBe('2026-11-10')
+    ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00'))))
+    expect(ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00', '2026-11-10')))).date).toBe('2026-11-10')
     expect(await rows('attendance WHERE check_out_at IS NULL')).toBe(2)
   })
 })
@@ -175,7 +177,7 @@ describe('today status', () => {
     const before = await run((sql) => getToday(sql, userId, at('00:30')))
     expect(before).toMatchObject({ date: '2026-11-09', record: null, late_tolerance_min: 15, timezone: 'Asia/Jakarta',
       employee: { name: 'Alice', shift: { name: 'Pagi', start_time: '08:00', end_time: '16:00' }, locations: [{ id: location.id, radius_m: 100 }] } })
-    ok(await run((sql) => checkIn(sql, userId, near, at('01:00'))))
+    ok(await run((sql) => checkIn(sql, userId, near, PHOTO, at('01:00'))))
     expect((await run((sql) => getToday(sql, userId, at('02:00')))).record).toMatchObject({ date: '2026-11-09', check_out_at: null })
   })
 
@@ -190,10 +192,10 @@ describe('today status', () => {
 describe('attendance API', () => {
   it('checks in and out over HTTP and lists only the caller’s history', async () => {
     const { admin, alice } = await setup()
-    const checkedIn = await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body: near })
+    const checkedIn = await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body: { ...near, photo: JPEG } })
     expect(checkedIn.status).toBe(201)
-    expect((await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body: near })).status).toBe(409)
-    const checkedOut = await call('/api/attendance/check-out', { method: 'POST', cookie: alice, body: near })
+    expect((await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body: { ...near, photo: JPEG } })).status).toBe(409)
+    const checkedOut = await call('/api/attendance/check-out', { method: 'POST', cookie: alice, body: { ...near, photo: JPEG } })
     expect(checkedOut.status).toBe(200)
     expect((await checkedOut.json<AttendanceRecord>()).check_out_at).not.toBeNull()
     const history = await (await call('/api/attendance', { cookie: alice })).json<ListPage<AttendanceRow>>()
@@ -205,9 +207,9 @@ describe('attendance API', () => {
   it('rejects bad positions and anonymous callers', async () => {
     const { alice } = await setup()
     for (const body of [{}, { latitude: 91, longitude: 0 }, { latitude: 0, longitude: 181 }, { latitude: '1', longitude: 1 }, { ...near, accuracy: -1 }, { ...near, accuracy: 'x' }]) {
-      expect((await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body })).status).toBe(400)
+      expect((await call('/api/attendance/check-in', { method: 'POST', cookie: alice, body: { photo: JPEG, ...body } })).status).toBe(400)
     }
-    expect((await call('/api/attendance/check-in', { method: 'POST', body: near })).status).toBe(401)
+    expect((await call('/api/attendance/check-in', { method: 'POST', body: { ...near, photo: JPEG } })).status).toBe(401)
     expect((await call('/api/attendance/today')).status).toBe(401)
     expect((await call('/api/attendance')).status).toBe(401)
   })
@@ -215,9 +217,9 @@ describe('attendance API', () => {
   it('filters and sorts the history', async () => {
     const { alice, userId } = await setup()
     await run((sql) => {
-      checkIn(sql, userId, near, at('01:00', '2026-10-30'))
-      checkIn(sql, userId, near, at('02:00', '2026-11-02'))
-      checkIn(sql, userId, near, at('01:10', '2026-11-03'))
+      checkIn(sql, userId, near, PHOTO, at('01:00', '2026-10-30'))
+      checkIn(sql, userId, near, PHOTO, at('02:00', '2026-11-02'))
+      checkIn(sql, userId, near, PHOTO, at('01:10', '2026-11-03'))
     })
     const dates = async (query: string) => (await (await call(`/api/attendance${query}`, { cookie: alice })).json<ListPage<AttendanceRow>>()).items.map((r) => r.date)
     expect(await dates('')).toEqual(['2026-11-03', '2026-11-02', '2026-10-30'])

@@ -31,3 +31,7 @@ export async function bootstrapAdmin(username = 'owner') {
   const { user } = await response.json<{ user: { id: number; role: string } }>()
   return { cookie: cookieOf(response), user }
 }
+
+/** The smallest thing that passes the server's JPEG check: the signature plus filler (the server does not decode the image). */
+export const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9])
+export const jpegDataUrl = (bytes: Uint8Array = JPEG_BYTES) => `data:image/jpeg;base64,${btoa(String.fromCharCode(...bytes))}`
