@@ -271,9 +271,10 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
 2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
 3. Set `name` in `wrangler.jsonc` (and the R2 bucket name) and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
-4. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
-5. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
-6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+4. The Durable Object class is already named `AbsensiDb` on this branch. In a new project built from `main`, rename `Db` after the project before the first deploy (step 4 of the README on `main`).
+5. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
+6. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
+7. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Gotchas
 
