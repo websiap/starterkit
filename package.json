@@ -1,5 +1,5 @@
 {
-  "name": "starter",
+  "name": "meal-helper",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "trustedDependencies": [
@@ -16,6 +16,8 @@
     "deploy": "bun scripts/deploy.mjs"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "^0.99.2",
+    "@earendil-works/pi-ai": "^0.99.2",
     "@tanstack/react-query": "^5.107.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -24,12 +26,15 @@
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.4",
+    "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.0"
+    "tailwind-merge": "^3.7.0",
+    "typebox": "^1.4.5"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/vite-plugin": "^1.67.0",
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@cloudflare/workers-types": "^5.20261023.1",
     "@tailwindcss/vite": "^4.3.3",
@@ -41,6 +46,6 @@
     "vite-plugin-pages": "^0.33.3",
     "vite-ssr-components": "^0.8.0",
     "vitest": "^5",
-    "wrangler": "^4.110.0"
+    "wrangler": "^4.158.0"
   }
 }

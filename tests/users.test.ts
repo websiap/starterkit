@@ -1,9 +1,9 @@
 import { runInDurableObject } from 'cloudflare:test'
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { AuthUser, UserStats } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { ORIGIN, PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 type Page = ListPage<AuthUser>
 const NEW_PASSWORD = 'Permanent-member-123!'
@@ -82,17 +82,17 @@ describe('GET /api/admin/users/stats', () => {
 })
 
 describe('DELETE /api/admin/users/:id', () => {
-  it('removes the account together with its sessions and notes', async () => {
+  it('removes the account together with its sessions and recipes', async () => {
     const { cookie: admin } = await bootstrapAdmin('owner')
     const alice = await addUser(admin, 'alice')
     const aliceCookie = await signIn('alice')
-    expect((await call('/api/notes', { method: 'POST', cookie: aliceCookie, body: { title: 'T', content: 'C', status: 'draft' } })).status).toBe(201)
+    expect((await call('/api/recipes', { method: 'POST', cookie: aliceCookie, body: { title: 'Soup' } })).status).toBe(201)
     const count = (table: string) => inMain((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE user_id = ?`, alice.id).one().n)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([1, 1])
+    expect([await count('recipes'), await count('auth_sessions')]).toEqual([1, 1])
 
     expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([0, 0])
-    expect((await call('/api/notes', { cookie: aliceCookie })).status).toBe(401)
+    expect([await count('recipes'), await count('auth_sessions')]).toEqual([0, 0])
+    expect((await call('/api/recipes', { cookie: aliceCookie })).status).toBe(401)
     expect(usernames(await list(admin))).toEqual(['owner'])
   })
 
@@ -117,5 +117,25 @@ describe('DELETE /api/admin/users/:id', () => {
     expect((await call(`/api/admin/users/${bob.id}`, { method: 'DELETE' })).status).toBe(401)
     expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie, headers: { Origin: 'http://evil.example' } })).status).toBe(403)
     expect((await list(cookie)).total).toBe(3)
+  })
+})
+
+describe('DELETE /api/admin/users/:id and data outside the Db object', () => {
+  it('removes uploaded files and chat history together with the account', async () => {
+    const { cookie: admin } = await bootstrapAdmin('owner')
+    const alice = await addUser(admin, 'alice')
+    const aliceCookie = await signIn('alice')
+    const form = new FormData()
+    form.append('file', new File(['2 eggs'], 'recipe.txt', { type: 'text/plain' }))
+    const upload = await exports.default.fetch(new Request(`${ORIGIN}/api/files`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: aliceCookie }, body: form }))
+    expect(upload.status).toBe(201)
+    await runInDurableObject(env.CHAT.getByName(`user-${alice.id}`), (_, state) =>
+      state.storage.sql.exec('INSERT INTO chat_messages (message, created_at) VALUES (?, ?)', JSON.stringify({ role: 'user', content: 'hi', timestamp: 1 }), Date.now()))
+    expect((await env.FILES.list()).objects).toHaveLength(1)
+
+    expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    expect((await env.FILES.list()).objects).toHaveLength(0)
+    const rows = await runInDurableObject(env.CHAT.getByName(`user-${alice.id}`), (chat) => chat.session())
+    expect(rows).toEqual([])
   })
 })

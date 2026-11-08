@@ -1,5 +1,5 @@
-# Copy to .dev.vars (ignored by Git) for local dev and preview.
-# Generate: openssl rand -hex 32
-# Production: bunx wrangler secret put AUTH_PEPPER
-# Back up the production value: losing it makes every stored password invalid.
-AUTH_PEPPER=replace-with-64-hex-characters-from-openssl-rand-hex-32
+# Copy to .dev.vars for local development (ignored by Git).
+# Random value, at least 32 characters: AUTH_PEPPER=$(openssl rand -hex 32)
+AUTH_PEPPER=
+# Key for the OpenAI-compatible endpoint set in wrangler.jsonc (AI_BASE_URL, AI_MODEL).
+AI_API_KEY=

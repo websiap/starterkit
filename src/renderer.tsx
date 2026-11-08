@@ -8,7 +8,8 @@ const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=
 export const renderer = jsxRenderer(({ children }) => {
   const path = useRequestContext().req.path
   // SPA areas and account screens use the Tailwind theme; public SSR pages use the plain stylesheet.
-  const spa = /^\/(app|admin)(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
+  const kitchen = /^\/app(\/|$)/.test(path)
+  const spa = /^\/admin(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
   return (
     <html lang="id">
       <head>
@@ -17,7 +18,13 @@ export const renderer = jsxRenderer(({ children }) => {
         <title>{APP_NAME}</title>
         {spa && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
         <ViteClient />
-        {spa ? <Link href="/src/ui/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />}
+        {kitchen && <>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+          <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+          <Link href="/src/features/meals/app/styles.css" rel="stylesheet" />
+        </>}
+        {!kitchen && (spa ? <Link href="/src/ui/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />)}
       </head>
       <body>{children}</body>
     </html>

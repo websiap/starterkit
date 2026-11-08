@@ -2,7 +2,7 @@ export type Migration = { name: string; sql: string }
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 // Append only. Never rename or edit an entry once any database has applied it.
-// Starter migrations use a numeric prefix (0001_*); downstream branches and projects use their own prefix (cms_0001_*).
+// Starter migrations use a numeric prefix (0001_*); this project's own use the prefix meals_ (meals_0001_*).
 export const migrations: Migration[] = [
   {
     name: '0001_auth',
@@ -29,24 +29,89 @@ export const migrations: Migration[] = [
   CREATE INDEX auth_attempts_expiry ON auth_attempts(reset_at);`,
   },
   {
-    name: '0002_notes',
-    sql: `CREATE TABLE notes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
-    content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 100000),
-    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-  CREATE INDEX notes_user ON notes(user_id, updated_at DESC);`,
-  },
-  {
     // SQLite cannot add a column with a non-constant default, so existing accounts are backfilled with the migration time
     // and new accounts get their value from the INSERT statements in features/auth/server.ts.
     name: '0003_users_created_at',
     sql: `ALTER TABLE users ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
   UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
+  },
+  {
+    name: 'meals_0001_tables',
+    sql: `CREATE TABLE recipes (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    servings INTEGER,
+    prep_minutes INTEGER,
+    cook_minutes INTEGER,
+    ingredients TEXT NOT NULL DEFAULT '[]',
+    steps TEXT NOT NULL DEFAULT '[]',
+    tags TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX recipes_user ON recipes(user_id, updated_at DESC);
+  CREATE TABLE files (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    storage_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX files_user ON files(user_id, created_at DESC);
+  CREATE INDEX files_recipe ON files(recipe_id);
+  CREATE TABLE meal_plan_entries (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    meal TEXT NOT NULL CHECK(meal IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    servings INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX meal_plan_user_date ON meal_plan_entries(user_id, date);
+  CREATE INDEX meal_plan_recipe ON meal_plan_entries(recipe_id);
+  CREATE TABLE grocery_lists (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX grocery_lists_user ON grocery_lists(user_id, updated_at DESC);
+  CREATE TABLE grocery_items (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    list_id TEXT NOT NULL REFERENCES grocery_lists(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    quantity REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    checked INTEGER NOT NULL DEFAULT 0 CHECK(checked IN (0, 1)),
+    recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX grocery_items_list ON grocery_items(list_id, created_at);
+  CREATE INDEX grocery_items_recipe ON grocery_items(recipe_id);
+  CREATE TABLE pantry_items (
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    quantity REAL,
+    unit TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    expires_on TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE UNIQUE INDEX pantry_user_name ON pantry_items(user_id, lower(name));`,
   },
 ]
 

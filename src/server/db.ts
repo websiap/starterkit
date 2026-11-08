@@ -2,8 +2,8 @@ import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
-import * as notes from '@/features/notes/server'
-import type { NoteInput } from '@/features/notes/contract'
+import * as meals from '@/features/meals/server'
+import type { GroceryItemInput, GroceryItemPatch, MealPlanInput, PantryInput, RecipeInput } from '@/features/meals/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -30,11 +30,40 @@ export class Db extends DurableObject<Cloudflare.Env> {
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
 
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
-  deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+  // Meals. Every method takes the signed-in user's id; the feature code scopes each query to it.
+  listRecipes(userId: number, query?: string) { return meals.listRecipes(this.ctx.storage, userId, query) }
+  getRecipe(userId: number, id: string) { return meals.getRecipe(this.ctx.storage, userId, id) }
+  getRecipeLinks(userId: number, id: string) { return meals.getRecipeLinks(this.ctx.storage, userId, id) }
+  createRecipe(userId: number, input: RecipeInput) { return meals.createRecipe(this.ctx.storage, userId, input) }
+  updateRecipe(userId: number, id: string, patch: Partial<RecipeInput>) { return meals.updateRecipe(this.ctx.storage, userId, id, patch) }
+  deleteRecipe(userId: number, id: string) { return meals.deleteRecipe(this.ctx.storage, userId, id) }
+
+  listMealPlan(userId: number, from: string, to: string) { return meals.listMealPlan(this.ctx.storage, userId, from, to) }
+  createMealPlanEntries(userId: number, entries: MealPlanInput[]) { return meals.createMealPlanEntries(this.ctx.storage, userId, entries) }
+  updateMealPlanEntry(userId: number, id: string, patch: Partial<MealPlanInput>) { return meals.updateMealPlanEntry(this.ctx.storage, userId, id, patch) }
+  deleteMealPlanEntries(userId: number, ids: string[]) { return meals.deleteMealPlanEntries(this.ctx.storage, userId, ids) }
+
+  listGroceryLists(userId: number) { return meals.listGroceryLists(this.ctx.storage, userId) }
+  getGroceryList(userId: number, id: string) { return meals.getGroceryList(this.ctx.storage, userId, id) }
+  createGroceryList(userId: number, name: string) { return meals.createGroceryList(this.ctx.storage, userId, name) }
+  renameGroceryList(userId: number, id: string, name: string) { return meals.renameGroceryList(this.ctx.storage, userId, id, name) }
+  deleteGroceryList(userId: number, id: string) { return meals.deleteGroceryList(this.ctx.storage, userId, id) }
+  addGroceryItems(userId: number, listId: string, items: GroceryItemInput[]) { return meals.addGroceryItems(this.ctx.storage, userId, listId, items) }
+  addRecipeToGroceryList(userId: number, listId: string, recipeId: string, servings?: number | null) { return meals.addRecipeToGroceryList(this.ctx.storage, userId, listId, recipeId, servings) }
+  updateGroceryItem(userId: number, id: string, patch: GroceryItemPatch) { return meals.updateGroceryItem(this.ctx.storage, userId, id, patch) }
+  deleteGroceryItems(userId: number, ids: string[]) { return meals.deleteGroceryItems(this.ctx.storage, userId, ids) }
+
+  listPantry(userId: number) { return meals.listPantry(this.ctx.storage, userId) }
+  upsertPantryItems(userId: number, items: PantryInput[]) { return meals.upsertPantryItems(this.ctx.storage, userId, items) }
+  updatePantryItem(userId: number, id: string, patch: Partial<PantryInput>) { return meals.updatePantryItem(this.ctx.storage, userId, id, patch) }
+  deletePantryItems(userId: number, ids: string[]) { return meals.deletePantryItems(this.ctx.storage, userId, ids) }
+
+  fileKeysOf(userId: number) { return meals.fileKeysOf(this.ctx.storage, userId) }
+  listFiles(userId: number) { return meals.listFiles(this.ctx.storage, userId) }
+  getFile(userId: number, id: string) { return meals.getFile(this.ctx.storage, userId, id) }
+  createFile(userId: number, file: Parameters<typeof meals.createFile>[2]) { return meals.createFile(this.ctx.storage, userId, file) }
+  linkFile(userId: number, id: string, recipeId: string | null) { return meals.linkFile(this.ctx.storage, userId, id, recipeId) }
+  deleteFileRow(userId: number, id: string) { return meals.deleteFileRow(this.ctx.storage, userId, id) }
 }
 
 /**

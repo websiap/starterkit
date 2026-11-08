@@ -33,7 +33,7 @@ type Area = {
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
-/** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
+/** The nav item whose path is the longest prefix of the current URL, so `/admin/users/x` still reads "Pengguna". */
 function useCurrentItem(area: Area) {
   const { pathname } = useLocation()
   return area.nav

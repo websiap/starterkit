@@ -8,9 +8,14 @@ import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { PUBLIC_SIGNUP } from '@/app.config'
+import { isNotFound } from '@/features/meals/server'
 export { Db } from '@/server/db'
+export { Chat } from '@/server/chat'
 
 const app = new Hono<Env>()
+
+// Recipe photos and text files are uploaded as multipart to this one endpoint; everything else is JSON.
+const isUpload = (c: Context<Env>) => c.req.method === 'POST' && c.req.path === '/api/files'
 
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
@@ -18,13 +23,18 @@ app.use('/api/*', async (c, next) => {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
       return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
     }
-    if (c.req.method !== 'DELETE' && !c.req.header('Content-Type')?.startsWith('application/json')) {
+    if (isUpload(c)) {
+      if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) return c.json({ error: 'Gunakan multipart/form-data.' }, 415)
+    } else if (c.req.method !== 'DELETE' && !c.req.header('Content-Type')?.startsWith('application/json')) {
       return c.json({ error: 'Gunakan application/json.' }, 415)
     }
   }
   await next()
 })
-app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
+const tooLarge = (c: Context<Env>) => c.json({ error: 'Konten terlalu besar.' }, 413)
+const jsonLimit = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge })
+const uploadLimit = bodyLimit({ maxSize: 11 * 1024 * 1024, onError: tooLarge })
+app.use('/api/*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : jsonLimit(c, next)))
 
 // Access by folder: routes/api/auth/* is public (each action checks its own session),
 // routes/api/admin/** needs role admin, and every other API route needs a logged-in user.
@@ -105,6 +115,7 @@ for (const area of ['app', 'admin'] as const) {
 
 app.notFound(publicNotFound)
 app.onError((error, c) => {
+  if (isNotFound(error)) return c.json({ error: 'Data tidak ditemukan.' }, 404)
   console.error(error)
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })

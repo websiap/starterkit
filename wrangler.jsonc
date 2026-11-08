@@ -1,11 +1,24 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "starter",
-  "compatibility_date": "2025-08-03",
+  "name": "meal-helper",
+  "compatibility_date": "2026-11-08",
+  "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
-  "secrets": { "required": ["AUTH_PEPPER"] },
-  "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+  "secrets": { "required": ["AUTH_PEPPER", "AI_API_KEY"] },
+  "vars": {
+    "AI_BASE_URL": "https://ai9.zaduna.my.id/v1",
+    "AI_MODEL": "cx/gpt-6-luna"
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "durable_objects": {
+    "bindings": [
+      { "name": "DB", "class_name": "Db" },
+      { "name": "CHAT", "class_name": "Chat" }
+    ]
+  },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "meal-helper-files" }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Db"] },
+    { "tag": "v2", "new_sqlite_classes": ["Chat"] }
+  ],
+  "observability": { "enabled": true, "traces": { "enabled": true } }
 }

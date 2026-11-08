@@ -35,7 +35,7 @@ describe('account screens', () => {
 describe('SPA areas', () => {
   it('sends anonymous visitors to login with a return path', async () => {
     await bootstrapAdmin()
-    expect(await location('/app/notes')).toBe('/login?next=%2Fapp%2Fnotes')
+    expect(await location('/app')).toBe('/login?next=%2Fapp')
     expect(await location('/admin')).toBe('/login?next=%2Fadmin')
   })
 
@@ -53,7 +53,7 @@ describe('SPA areas', () => {
     const app = await (await call('/app', { cookie })).text()
     expect(app).toContain('/src/app.tsx')
     expect(app).not.toContain('/src/admin.tsx')
-    expect(app).toContain('/src/ui/style.css')
+    expect(app).toContain('/src/features/meals/app/styles.css')
     const home = await (await call('/')).text()
     expect(home).toContain('/src/style.css')
     expect(home).not.toContain('<script type="module" src="/src/')
