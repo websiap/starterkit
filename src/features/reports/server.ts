@@ -4,7 +4,7 @@ import { isId, isIsoDate, type Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
 import { getSettings } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import type { AuditEntry, DashboardSummary, ReportDetail, ReportRow } from './contract'
+import { EXPORT_MAX_ROWS, type AuditEntry, type DashboardSummary, type ReportDetail, type ReportRow } from './contract'
 import { toCsv } from './csv'
 
 // Runs inside the Db Durable Object. Admin routes only.
@@ -12,8 +12,6 @@ import { toCsv } from './csv'
 /** Employees counted in the dashboard and report: those whose account is active. */
 const ACTIVE = 'users.active = 1'
 const ABSENT_LIST_MAX = 50
-/** The CSV export stops here, so one request stays small on the Free plan. The response says when it was cut. */
-export const EXPORT_MAX_ROWS = 5000
 
 /** Today's numbers for the dashboard. Every date is the local date in the app timezone. */
 export function getDashboard(sql: SqlStorage, now: Date): DashboardSummary {

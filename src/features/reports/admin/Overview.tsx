@@ -1,0 +1,70 @@
+/** @jsxImportSource react */
+import { Link, useOutletContext } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, CalendarOff, Clock, UserCheck, UserX } from 'lucide-react'
+import { dayOf, longDate } from '@/features/attendance/app/format'
+import type { DashboardSummary } from '@/features/reports/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
+import type { Workspace } from '@/ui/shared'
+
+function Tile({ to, label, value, hint, icon: Icon }: { to: string; label: string; value: number | undefined; hint?: string; icon: typeof UserCheck }) {
+  return <Link to={to} className="group block rounded-xl outline-offset-4">
+    <Card className="h-full transition-colors group-hover:bg-accent/40">
+      <CardHeader>
+        <CardDescription className="flex items-center gap-2"><Icon className="size-4" />{label}</CardDescription>
+        <CardTitle className="text-3xl tabular-nums">{value ?? <Skeleton className="h-9 w-16" />}</CardTitle>
+        {hint && <CardDescription>{hint}</CardDescription>}
+      </CardHeader>
+    </Card>
+  </Link>
+}
+
+/** Today's attendance at a glance. Refreshes by itself every minute. */
+export default function Overview() {
+  const { user } = useOutletContext<Workspace>()
+  const { data, error } = useQuery<DashboardSummary>({ queryKey: ['/api/admin/dashboard'], refetchInterval: 60_000 })
+  const day = (query = '') => `/admin/reports?from=${data?.date ?? ''}&to=${data?.date ?? ''}${query}`
+
+  return <div className="space-y-6">
+    <div className="space-y-1">
+      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      <p className="text-sm text-muted-foreground">Halo, {user.username}. {data ? <>Ringkasan {longDate.format(dayOf(data.date))}, dari {data.total} karyawan aktif.</> : 'Memuat ringkasan hari ini…'}</p>
+    </div>
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Tile to={day()} label="Hadir" value={data?.present} hint={data ? `${data.still_in} belum pulang` : undefined} icon={UserCheck} />
+      <Tile to={day('&status=late')} label="Terlambat" value={data?.late} icon={Clock} />
+      <Tile to="/admin/leave?status=approved" label="Izin hari ini" value={data?.on_leave} icon={CalendarOff} />
+      <Tile to="/admin/employees" label="Belum hadir" value={data?.absent} icon={UserX} />
+    </div>
+
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle>Belum hadir hari ini</CardTitle><CardDescription>Belum check-in dan tidak sedang izin. Jam shift bisa saja belum dimulai.</CardDescription></CardHeader>
+        <CardContent>
+          {!data && !error && <Skeleton className="h-24" />}
+          {data && data.absent_list.length === 0 && <p className="text-sm text-muted-foreground">Semua karyawan aktif sudah hadir atau sedang izin.</p>}
+          {data && data.absent_list.length > 0 && <>
+            <ul className="divide-y text-sm" aria-label="Karyawan yang belum hadir">
+              {data.absent_list.map((employee) => <li key={employee.user_id} className="flex items-center justify-between gap-3 py-2">
+                <span className="font-medium">{employee.name}</span>
+                <span className="text-muted-foreground tabular-nums">{employee.shift ? `${employee.shift} · ${employee.start_time}` : 'Belum ada shift'}</span>
+              </li>)}
+            </ul>
+            {data.absent > data.absent_list.length && <p className="mt-3 text-xs text-muted-foreground">Dan {data.absent - data.absent_list.length} lainnya.</p>}
+          </>}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Izin menunggu keputusan</CardTitle><CardDescription>{data ? `${data.pending_leave} pengajuan perlu ditinjau.` : 'Memuat…'}</CardDescription></CardHeader>
+        <CardContent>
+          <Link to="/admin/leave?status=pending" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">Tinjau pengajuan<ArrowRight className="size-4" /></Link>
+        </CardContent>
+      </Card>
+    </div>
+  </div>
+}

@@ -80,6 +80,8 @@ export type ReportDetail = {
 export type CorrectionFields = { check_in: string; check_out: string | null; note: string }
 export type NewCorrection = CorrectionFields & { user_id: number }
 
+/** The CSV export stops here, so one request stays small on the Free plan; the response says when it was cut. */
+export const EXPORT_MAX_ROWS = 5000
 export const CORRECTION_NOTE_MAX = 500
 export const MAX_SHIFT_HOURS = 24
 const LOCAL_DATETIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/

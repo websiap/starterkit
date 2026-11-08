@@ -67,10 +67,14 @@ Rules for every step:
 - [ ] Not tested: the live camera for report photos on a real device (same caveat as selfies).
 
 ### 5. Admin reports and corrections
-- [ ] Dashboard summary (present, late, absent, on leave today).
-- [ ] Attendance report with filters (date range, employee, shift, status) and detail page.
-- [ ] CSV export (admin only, streamed, escapes formula-injection characters).
-- [ ] Admin correction with audit fields.
+- [x] Migration `absensi_0005_corrections`: rebuilds `attendance` (coordinates nullable, `corrected_by`/`corrected_at`) and `work_reports` (copied aside first, because dropping the parent would cascade-delete every report), and adds `attendance_audit`. A test seeds an old-shaped database and checks every row, report, link, the foreign keys, and the cascade survive.
+- [x] Dashboard summary (present, late, still in, on leave, not here yet, pending leave) with the list of who is not here; the starter's user statistics moved to the Users page and `src/admin/Dashboard.tsx` is gone.
+- [x] Attendance report with filters (date range, employee, shift, status, punch, search) through a small opt-in `extra` parameter list in `useDataTable`; detail page with both punches, distances, photos, work reports, and the audit trail.
+- [x] CSV export with the same filters, formula-injection protection, quoting, BOM, local times, and a 5,000-row cap that is reported.
+- [x] Admin corrections (add a row, change times) with a required reason, recomputed late flag, and audit entries.
+- [x] Tests: `tests/csv.test.ts`, `tests/attendance-migration.test.ts`, `tests/admin-reports.test.ts`, `tests/corrections.test.ts`.
+- [x] Checked in a browser against the existing dev database (the migration ran in place and kept its rows): dashboard, report with the default month, adding and editing a correction through the real dialogs, detail with the audit trail, the CSV download, and the Users page tiles.
+- [ ] Not measured: the CSV export and the report queries against the Free plan's CPU limit on a realistic data size.
 
 ### 6. Face verification
 - [ ] Decide enrollment flow (SPEC open question 2).
@@ -90,6 +94,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Phase 5 found and fixed a phase 1 bug: `isIsoDate` threw (HTTP 500) on impossible dates such as month 13; it now returns false, with regression cases in the employee, leave, and correction tests. The dev database showed a real selfie and GPS fix from a real device (a check-out by `bobby`), so the live camera and GPS work on a real device at least once.
 - 2026-11-08: Phase 4 decided: leave attachments are images only (no core exception), a leave decision is final, reports are optional. Employees see their newest 100 leave requests; add paging if that ever matters.
 - 2026-11-08: By the user's decision the photo-picking option is off by default and admin-configurable. It only changes the dialog; the server cannot enforce camera-only.
 - 2026-11-08: Phase 3 chose base64-in-JSON for selfies, which removed the planned middleware exception. Known gap: R2 objects of a deleted user are not removed (see SPEC).

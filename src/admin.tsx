@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { CalendarOff, Clock, IdCard, LayoutDashboard, MapPin, Settings, Users } from 'lucide-react'
+import { CalendarOff, ClipboardList, Clock, IdCard, LayoutDashboard, MapPin, Settings, Users } from 'lucide-react'
 import routes from '~admin-pages'
 import { mountArea } from '@/ui/Shell'
 
@@ -9,6 +9,7 @@ mountArea({
   adminOnly: true,
   nav: [
     { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/admin/reports', label: 'Laporan', icon: ClipboardList },
     { path: '/admin/employees', label: 'Karyawan', icon: IdCard },
     { path: '/admin/shifts', label: 'Shift', icon: Clock },
     { path: '/admin/leave', label: 'Izin', icon: CalendarOff },

@@ -10,6 +10,8 @@ export type DataTableConfig = {
   facets?: readonly string[]
   /** Must match the server's `ListSpec.defaultSort`. */
   defaultSort: string
+  /** Other URL parameters this list keeps (a date range, an employee). They stay in the page URL and go to the API unchanged; `setExtra` changes them. */
+  extra?: readonly string[]
 }
 
 /**
@@ -17,10 +19,12 @@ export type DataTableConfig = {
  * The previous page of rows stays in `data` while the next one loads (no flicker); pages seen before show at once.
  * Writes made through `request` refetch the list, so callers need no manual reload.
  */
-export function useDataTable<T>({ endpoint, facets = [], defaultSort }: DataTableConfig) {
+export function useDataTable<T>({ endpoint, facets = [], defaultSort, extra = [] }: DataTableConfig) {
   const [params, setParams] = useSearchParams()
   const state = useMemo(() => readListState(params, facets), [params, facets])
-  const query = useMemo(() => writeListState(state).toString(), [state])
+  const extraValues = useMemo(() => Object.fromEntries(extra.map((key) => [key, params.get(key) ?? ''])), [params, extra])
+  /** The list state plus the extra parameters, as a query string (also what an export link needs). */
+  const query = useMemo(() => withExtra(writeListState(state), extraValues).toString(), [state, extraValues])
   const { data, error, isPlaceholderData } = useQuery<ListPage<T>>({ queryKey: [query ? `${endpoint}?${query}` : endpoint], placeholderData: keepPreviousData })
 
   /** Changing anything but the page returns to page 1. Typing in search replaces the history entry. */
@@ -28,10 +32,20 @@ export function useDataTable<T>({ endpoint, facets = [], defaultSort }: DataTabl
     const next = { ...state, ...patch }
     if (!('page' in patch)) next.page = 1
     if (next.sort === defaultSort) next.sort = ''
-    setParams(writeListState(next), { replace: 'q' in patch })
-  }, [state, defaultSort, setParams])
+    setParams(withExtra(writeListState(next), extraValues), { replace: 'q' in patch })
+  }, [state, defaultSort, setParams, extraValues])
 
-  return { state, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update }
+  /** Changes extra parameters (an empty string removes one) and returns to page 1. */
+  const setExtra = useCallback((patch: Record<string, string>) => {
+    setParams(withExtra(writeListState({ ...state, page: 1 }), { ...extraValues, ...patch }))
+  }, [state, setParams, extraValues])
+
+  return { state, effectiveSort: state.sort || defaultSort, data, loading: data === undefined || isPlaceholderData, error: error?.message, update, extra: extraValues, setExtra, query }
+}
+
+function withExtra(params: URLSearchParams, extra: Record<string, string>) {
+  for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value)
+  return params
 }
 
 export type DataTableState<T> = ReturnType<typeof useDataTable<T>>
