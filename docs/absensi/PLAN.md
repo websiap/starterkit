@@ -31,11 +31,12 @@ Rules for every step:
 - [x] Checked in a browser on a fresh local database: list, create, edit prefill, and the other three pages render and save; console clean.
 
 ### 2. Attendance core (no photo yet)
-- [ ] Migration `attendance`.
-- [ ] `check-in` / `check-out` with geofence over all assigned locations and server-side late flag.
-- [ ] `/app` home: today's status, big check-in/out button using browser geolocation, today's history.
-- [ ] `/app` history list (DataTable, month filter).
-- [ ] Tests: inside/outside radius, multiple locations, late and tolerance, duplicate check-in 409, check-out without check-in, no shift, timezone date boundary.
+- [x] Migration `absensi_0002_attendance`.
+- [x] `check-in` / `check-out` with geofence over all assigned locations and server-side late flag.
+- [x] `/app` home: today's status, live clock, live distance to the nearest location, check-in/out button using the browser position the user can see, today's record.
+- [x] `/app/attendance` history list (DataTable; the search box matches the date, so `2026-11` filters a month; status filter).
+- [x] Tests (`tests/attendance.test.ts`, server functions called with a fixed clock): inside/outside radius, multiple locations, late and tolerance, day and overnight shifts, duplicate check-in 409, check-out without check-in, no profile/shift/location, weak GPS, timezone date boundary, forgotten check-out, HTTP flow and history filters.
+- [x] Checked in a browser with a stubbed GPS (the browser profile denies location): inside radius, outside radius (server message shown), check-out, history. The history page layout was not checked visually (screenshots failed).
 
 ### 3. Photos (R2)
 - [ ] Add `FILES` R2 binding to `wrangler.jsonc` and the env type; test config uses local R2.
@@ -75,5 +76,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Decided that admins only manage data and cannot check in. The home screen says so for an account without an employee profile.
+- 2026-11-08: Fixed during phase 2: the 24-hour circle for lateness is only used for shifts that end the next day; a day shift compared on a circle treated a 20:30 check-in as early.
 - 2026-11-08: Phase 1 touches two core files minimally: `src/server/migrations.ts` and `src/server/db.ts` (append-only), and `auth/admin/UserDialogs.tsx` (`FormDialog` is exported and `ResetPasswordDialog` takes `Pick<AuthUser, 'id' | 'username'>`). Admins have no employee profile, so they cannot check in; revisit in phase 2 if that is needed.
 - 2026-11-08: Spec drafted. Login uses username (no email). Face verification moved to the last core phase. Photos moved to their own phase 3 because they need R2 and a core middleware exception.

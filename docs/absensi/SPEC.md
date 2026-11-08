@@ -50,7 +50,9 @@ The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the
 ## Attendance rules
 
 - **Check-in** needs coordinates, a selfie (from phase 3), and an assigned location. The server computes the haversine distance to **every** assigned location and accepts if any is within its radius. (The old code only looked at one arbitrary assignment.) The matched `location_id` is stored.
-- **Late** = check-in local time is later than `shift.start_time + late_tolerance_min`. The server decides, never the client. (The old code never set `status_masuk` on check-in.)
+- **Late** = check-in local time is later than `shift.start_time + late_tolerance_min`. The server decides, never the client. (The old code never set `status_masuk` on check-in.) A day shift compares on the same day; a shift that ends the next day (end before start) compares on a 24-hour circle, so 01:00 against a 22:00 start is late.
+- **GPS accuracy**: a fix reported as worse than 200 m is refused (422), so a weak indoor fix cannot pass or fail the geofence by chance. A missing accuracy value is accepted.
+- **Open check-in**: a check-in without a check-out stays "open" for 20 hours. Check-out and the home screen use it, which covers shifts that end after midnight. After 20 hours a forgotten check-out no longer blocks the next day's check-in; the old row stays open until an admin corrects it (phase 5).
 - One check-in per local date; a second one returns 409. **Check-out** needs an open check-in for today, the same geofence rule, and a selfie.
 - All checks and the write happen in one synchronous `server.ts` function (no `await` between check and write), like the starter's other features.
 - Employees on approved leave for a date cannot check in for that date.

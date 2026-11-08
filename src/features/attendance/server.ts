@@ -38,11 +38,14 @@ export function localTime(now: Date, timeZone: string): { date: string; minutes:
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 
 /**
- * Late when the check-in is more than `tolerance` minutes after the shift start. The difference is taken on a 24-hour
- * circle, so 01:00 against a 22:00 start counts as 3 hours late, not 21 hours early.
+ * Late when the check-in is more than `tolerance` minutes after the shift start. A day shift compares on the same day, so
+ * 20:30 against an 08:00 start is late. A shift that ends the next day (end before start) compares on a 24-hour circle, so
+ * 01:00 against a 22:00 start is 3 hours late, not 21 hours early.
  */
-export function isLate(minutes: number, start: string, tolerance: number): boolean {
-  const delta = (((minutes - toMinutes(start) + 720) % 1440) + 1440) % 1440 - 720
+export function isLate(minutes: number, shift: { start_time: string; end_time: string }, tolerance: number): boolean {
+  const start = toMinutes(shift.start_time)
+  const overnight = toMinutes(shift.end_time) < start
+  const delta = overnight ? (((minutes - start + 720) % 1440) + 1440) % 1440 - 720 : minutes - start
   return delta > tolerance
 }
 
@@ -104,7 +107,7 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, now
   if ('error' in fence) return fence
   const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, late)
     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude,
-    isLate(local.minutes, profile.start_time, settings.late_tolerance_min) ? 1 : 0).one().id
+    isLate(local.minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min) ? 1 : 0).one().id
   return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, id).one())
 }
 

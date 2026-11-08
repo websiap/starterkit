@@ -1,1 +1,1 @@
-export { default } from '@/app/Home'
+export { default } from '@/features/attendance/app/Today'

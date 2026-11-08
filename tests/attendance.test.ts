@@ -56,15 +56,23 @@ describe('time helpers', () => {
     expect(localTime(new Date('2026-11-08T16:59:00Z'), 'Asia/Jakarta').date).toBe('2026-11-08')
   })
 
-  it('treats the tolerance as on time and works across midnight', () => {
-    expect(isLate(8 * 60 + 15, '08:00', 15)).toBe(false)
-    expect(isLate(8 * 60 + 16, '08:00', 15)).toBe(true)
-    expect(isLate(7 * 60, '08:00', 15)).toBe(false)
-    expect(isLate(8 * 60, '08:00', 0)).toBe(false)
-    expect(isLate(8 * 60 + 1, '08:00', 0)).toBe(true)
-    // Night shift starting 22:00: 21:50 is early, 01:00 is three hours late.
-    expect(isLate(21 * 60 + 50, '22:00', 15)).toBe(false)
-    expect(isLate(60, '22:00', 15)).toBe(true)
+  it('treats the tolerance as on time and compares a day shift on the same day', () => {
+    const day = { start_time: '08:00', end_time: '16:00' }
+    expect(isLate(8 * 60 + 15, day, 15)).toBe(false)
+    expect(isLate(8 * 60 + 16, day, 15)).toBe(true)
+    expect(isLate(7 * 60, day, 15)).toBe(false)
+    expect(isLate(8 * 60, day, 0)).toBe(false)
+    expect(isLate(8 * 60 + 1, day, 0)).toBe(true)
+    expect(isLate(20 * 60 + 30, day, 15)).toBe(true)
+  })
+
+  it('compares a shift that ends the next day on a 24-hour circle', () => {
+    const night = { start_time: '22:00', end_time: '06:00' }
+    expect(isLate(21 * 60 + 50, night, 15)).toBe(false)
+    expect(isLate(22 * 60 + 15, night, 15)).toBe(false)
+    expect(isLate(22 * 60 + 16, night, 15)).toBe(true)
+    expect(isLate(60, night, 15)).toBe(true)
+    expect(isLate(20 * 60, night, 15)).toBe(false)
   })
 })
 
