@@ -36,7 +36,7 @@ describe('filing a request', () => {
   it('validates type, dates, length of stay, and reason', async () => {
     const { alice } = await setupTeam()
     for (const body of [
-      { type: 'holiday' }, { type: undefined }, { start_date: '2026-02-30' }, { start_date: 'besok' }, { end_date: '2026-11-08' },
+      { type: 'holiday' }, { type: undefined }, { start_date: '2026-02-30' }, { start_date: '2026-13-45' }, { end_date: '2026-00-10' }, { start_date: 'besok' }, { end_date: '2026-11-08' },
       { start_date: '2026-11-01', end_date: '2027-03-01' }, { reason: '   ' }, { reason: 'x'.repeat(1001) }, { reason: 5 },
     ]) expect((await submit(alice, body)).status).toBe(400)
     expect((await submit(alice, { start_date: '2026-11-01', end_date: '2026-01-30' })).status).toBe(400) // ends before it starts

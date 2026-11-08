@@ -120,7 +120,7 @@ describe('employees', () => {
     expect((await newEmployee(cookie, 'alice')).status).toBe(201)
     expect((await newEmployee(cookie, 'alice')).status).toBe(409)
     for (const extra of [
-      { phone: 'abc' }, { phone: '1'.repeat(21) }, { joined_on: '2026-02-30' }, { joined_on: 'kemarin' },
+      { phone: 'abc' }, { phone: '1'.repeat(21) }, { joined_on: '2026-02-30' }, { joined_on: '2026-13-45' }, { joined_on: '0000-00-00' }, { joined_on: 'kemarin' },
       { base_salary: -1 }, { base_salary: 1.5 }, { location_ids: [1, 1] }, { location_ids: ['1'] }, { shift_id: 0 },
     ]) expect((await newEmployee(cookie, 'carol', extra)).status).toBe(400)
     expect((await call('/api/admin/employees', { method: 'POST', cookie, body: { ...profile } })).status).toBe(400)

@@ -13,6 +13,9 @@ import * as settings from '@/features/settings/server'
 import * as attendance from '@/features/attendance/server'
 import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
 import * as leave from '@/features/leave/server'
+import * as reports from '@/features/reports/server'
+import * as corrections from '@/features/reports/corrections'
+import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
 import type { LeaveInput } from '@/features/leave/contract'
 import type { Settings } from '@/features/settings/contract'
 
@@ -67,6 +70,12 @@ export class Db extends DurableObject<Cloudflare.Env> {
   listAllLeave(search: string) { return leave.listAllLeave(this.sql, search) }
   createLeave(userId: number, input: LeaveInput, attachmentKey: string | null) { return leave.createLeave(this.sql, userId, input, attachmentKey) }
   decideLeave(adminId: number, id: number, status: 'approved' | 'rejected') { return leave.decideLeave(this.sql, adminId, id, status) }
+  dashboard() { return reports.getDashboard(this.sql, new Date()) }
+  listReports(search: string) { return reports.listReports(this.sql, search) }
+  getReport(id: number) { return reports.getReport(this.sql, id) }
+  exportReport(search: string) { return reports.exportCsv(this.sql, search) }
+  createCorrection(adminId: number, input: NewCorrection) { return corrections.createCorrection(this.ctx.storage, adminId, input, new Date()) }
+  updateCorrection(adminId: number, id: number, fields: CorrectionFields) { return corrections.updateCorrection(this.ctx.storage, adminId, id, fields, new Date()) }
   leaveAttachmentKey(viewer: { id: number; admin: boolean }, id: number) { return leave.attachmentKey(this.sql, viewer, id) }
   listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
 }

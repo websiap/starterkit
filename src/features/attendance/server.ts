@@ -102,6 +102,14 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   }
 }
 
+/** Whether a check-in at `at` is late for the employee's current shift and the late tolerance. False without a shift. */
+export function lateAt(sql: SqlStorage, userId: number, at: Date): boolean {
+  const profile = profileOf(sql, userId)
+  if (!profile?.start_time) return false
+  const settings = getSettings(sql)
+  return isLate(localTime(at, settings.timezone).minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min)
+}
+
 /** `photoKey` is the R2 key of the selfie, already stored by the caller. */
 export function checkIn(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
   const profile = profileOf(sql, userId)

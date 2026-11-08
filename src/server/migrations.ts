@@ -144,6 +144,61 @@ export const migrations: Migration[] = [
     UNIQUE (attendance_id, kind)
   );`,
   },
+  {
+    // Admin corrections. A corrected row has no GPS fix or selfie, so the coordinates must become nullable, and SQLite cannot
+    // relax a NOT NULL in place: `attendance` is rebuilt. `work_reports` points at it with ON DELETE CASCADE, so it is copied
+    // aside and rebuilt too; dropping the parent first would silently delete every report.
+    name: 'absensi_0005_corrections',
+    sql: `CREATE TABLE work_reports_old AS SELECT * FROM work_reports;
+  DROP TABLE work_reports;
+  CREATE TABLE attendance_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+    check_in_at TEXT NOT NULL,
+    check_in_lat REAL CHECK(check_in_lat IS NULL OR check_in_lat BETWEEN -90 AND 90),
+    check_in_lng REAL CHECK(check_in_lng IS NULL OR check_in_lng BETWEEN -180 AND 180),
+    check_in_photo TEXT,
+    late INTEGER NOT NULL CHECK(late IN (0, 1)),
+    check_out_at TEXT,
+    check_out_lat REAL CHECK(check_out_lat IS NULL OR check_out_lat BETWEEN -90 AND 90),
+    check_out_lng REAL CHECK(check_out_lng IS NULL OR check_out_lng BETWEEN -180 AND 180),
+    check_out_photo TEXT,
+    corrected_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    corrected_at TEXT,
+    UNIQUE (user_id, date)
+  );
+  INSERT INTO attendance_new (id, user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late, check_out_at, check_out_lat, check_out_lng, check_out_photo)
+    SELECT id, user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late, check_out_at, check_out_lat, check_out_lng, check_out_photo FROM attendance;
+  DROP TABLE attendance;
+  ALTER TABLE attendance_new RENAME TO attendance;
+  CREATE INDEX attendance_date ON attendance(date);
+  CREATE INDEX attendance_open ON attendance(user_id, check_in_at) WHERE check_out_at IS NULL;
+  CREATE TABLE work_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('start', 'end')),
+    photo TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (attendance_id, kind)
+  );
+  INSERT INTO work_reports (id, attendance_id, kind, photo, note, created_at) SELECT id, attendance_id, kind, photo, note, created_at FROM work_reports_old;
+  DROP TABLE work_reports_old;
+  CREATE TABLE attendance_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 500),
+    before_in TEXT,
+    before_out TEXT,
+    after_in TEXT NOT NULL,
+    after_out TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX attendance_audit_row ON attendance_audit(attendance_id);`,
+  },
 ]
 
 /**

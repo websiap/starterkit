@@ -35,7 +35,13 @@ export async function setupTeam() {
     const employee = await post<Employee>('/api/admin/employees', admin, { username, password: PASSWORD, name: username, position: '', phone: '', address: '', joined_on: null, shift_id: shift.id, base_salary: null, location_ids: [location.id] })
     users[username] = employee.user_id
   }
-  return { admin, alice: await login('alice'), bob: await login('bob'), aliceId: users.alice!, bobId: users.bob! }
+  return { admin, alice: await login('alice'), bob: await login('bob'), aliceId: users.alice!, bobId: users.bob!, shiftId: shift.id, locationId: location.id }
+}
+
+/** Adds another employee (temporary password, never logs in) on the team's shift and location. Returns the user id. */
+export async function addEmployee(admin: string, team: { shiftId: number; locationId: number }, username: string, name = username) {
+  const employee = await post<Employee>('/api/admin/employees', admin, { username, password: PASSWORD, name, position: '', phone: '', address: '', joined_on: null, shift_id: team.shiftId, base_salary: null, location_ids: [team.locationId] })
+  return employee.user_id
 }
 
 export const punch = (kind: 'check-in' | 'check-out', cookie: string, body: Record<string, unknown>) => call(`/api/attendance/${kind}`, { method: 'POST', cookie, body })
