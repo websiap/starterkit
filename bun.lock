@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "ruang-cms",
+      "name": "absensi",
       "dependencies": {
         "@tanstack/react-query": "^5.107.1",
         "@vladmandic/face-api": "^1.7.15",

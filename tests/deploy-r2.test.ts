@@ -11,7 +11,7 @@ function fake(answers: { list?: { out?: string; err?: string; code?: number }; c
   }
   return { run, calls, logs: [] as string[] }
 }
-const run = async (answers: Parameters<typeof fake>[0], names = ['starter-files']) => {
+const run = async (answers: Parameters<typeof fake>[0], names = ['absensi-files']) => {
   const f = fake(answers)
   const result = await ensureBuckets(names, f.run, (message) => f.logs.push(message)).then(() => null, (error: Error) => error.message)
   return { ...f, error: result }
@@ -27,12 +27,12 @@ describe('bucketNames', () => {
 
 describe('isListed', () => {
   it('finds a whole bucket name in text or JSON, and not a longer or partial name', () => {
-    expect(isListed('name:           starter-files\ncreation_date:  2026-11-08', 'starter-files')).toBe(true)
-    expect(isListed('[{"name":"starter-files","creation_date":"x"}]', 'starter-files')).toBe(true)
-    expect(isListed('starter-files', 'starter-files')).toBe(true)
-    expect(isListed('name: starter-files-old', 'starter-files')).toBe(false)
-    expect(isListed('name: my-starter-files', 'starter-files')).toBe(false)
-    expect(isListed('', 'starter-files')).toBe(false)
+    expect(isListed('name:           absensi-files\ncreation_date:  2026-11-08', 'absensi-files')).toBe(true)
+    expect(isListed('[{"name":"absensi-files","creation_date":"x"}]', 'absensi-files')).toBe(true)
+    expect(isListed('absensi-files', 'absensi-files')).toBe(true)
+    expect(isListed('name: absensi-files-old', 'absensi-files')).toBe(false)
+    expect(isListed('name: my-absensi-files', 'absensi-files')).toBe(false)
+    expect(isListed('', 'absensi-files')).toBe(false)
     expect(isListed('name: a.b', 'a.b')).toBe(true)
     expect(isListed('name: axb', 'a.b')).toBe(false) // a dot in a name is a dot, not "any character"
   })
@@ -55,9 +55,9 @@ describe('ensureBuckets', () => {
   })
 
   it('makes no write when the bucket is already listed', async () => {
-    const result = await run({ list: { out: 'name: starter-files\n' } })
+    const result = await run({ list: { out: 'name: absensi-files\n' } })
     expect(result.calls).toEqual([['r2', 'bucket', 'list']])
-    expect(result.logs).toEqual(['R2 bucket present: starter-files'])
+    expect(result.logs).toEqual(['R2 bucket present: absensi-files'])
     expect(result.error).toBeNull()
   })
 
@@ -68,17 +68,17 @@ describe('ensureBuckets', () => {
   })
 
   it('still tries to create when the listing fails for another reason, and accepts "already exists"', async () => {
-    const result = await run({ list: { code: 1, err: 'timeout' }, create: { 'starter-files': { code: 1, err: 'The bucket you tried to create already exists, and you own it. [code: 10004]' } } })
+    const result = await run({ list: { code: 1, err: 'timeout' }, create: { 'absensi-files': { code: 1, err: 'The bucket you tried to create already exists, and you own it. [code: 10004]' } } })
     expect(result.calls.map((c) => c[2])).toEqual(['list', 'create'])
     expect(result.error).toBeNull()
-    expect(result.logs.at(-1)).toBe('R2 bucket present: starter-files')
+    expect(result.logs.at(-1)).toBe('R2 bucket present: absensi-files')
   })
 
   it('stops with a clear message when R2 is not enabled (at the listing or the creation)', async () => {
     const atList = await run({ list: { code: 1, err: 'Please enable R2 through the Cloudflare Dashboard. [code: 10042]' } })
     expect(atList.error).toMatch(/R2 is not enabled/)
     expect(atList.calls).toHaveLength(1)
-    const atCreate = await run({ create: { 'starter-files': { code: 1, err: 'Please enable R2 through the Cloudflare Dashboard. [code: 10042]' } } })
+    const atCreate = await run({ create: { 'absensi-files': { code: 1, err: 'Please enable R2 through the Cloudflare Dashboard. [code: 10042]' } } })
     expect(atCreate.error).toMatch(/R2 is not enabled/)
   })
 

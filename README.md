@@ -32,7 +32,7 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 ## Cloudflare
 
-- **R2 bucket.** Photos live in the bucket bound as `FILES` (`starter-files` in `wrangler.jsonc`). `bun run deploy` lists your buckets and creates the missing one before it builds, so there is nothing to do by hand; R2 itself must be enabled on the account (dashboard → R2 Object Storage, free tier), otherwise the deploy stops with a message saying so. Local dev and tests use a simulated bucket under `.wrangler/state`.
+- **R2 bucket.** Photos live in the bucket bound as `FILES` (`absensi-files` in `wrangler.jsonc`). `bun run deploy` lists your buckets and creates the missing one before it builds, so there is nothing to do by hand; R2 itself must be enabled on the account (dashboard → R2 Object Storage, free tier), otherwise the deploy stops with a message saying so. Local dev and tests use a simulated bucket under `.wrangler/state`.
 - **Static files.** `public/models/` holds the three face models (about 6.4 MB). They are served as assets and downloaded only when a face is needed.
 - **Nothing else.** One Durable Object (`Db`), the R2 bucket, and the `AUTH_PEPPER` secret. There is no cron, queue, or email.
 - **Free plan.** Nothing here has been measured against the Free plan's 10 ms CPU limit with realistic data. The CSV export stops at 5,000 rows, and the date and employee filters use indexes, but treat both as untested at scale.
