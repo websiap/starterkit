@@ -1,0 +1,109 @@
+# Absensi Spec
+
+Status: agreed 2026-11-08. Progress lives in [PLAN.md](./PLAN.md).
+
+Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (employee attendance) on this starter. Core files stay as in `main`; everything new lives in `features/<name>/`, `routes/**`, and migrations prefixed `absensi_`. Merge `main` into this branch regularly.
+
+## Goals
+
+- Employees check in and out from `/app`, only inside an assigned work location (geofence), with a selfie.
+- Admins manage employees, shifts, locations, leave, corrections, and reports from `/admin`.
+- Runs on the Cloudflare Free plan: one Durable Object SQLite database, R2 for photos, no email.
+- Face verification is added in the last phase, without changing the attendance flow.
+
+## Non-goals
+
+- No payroll. `gaji_pokok` (base salary) is stored for admins only; nothing computes with it.
+- No email, no self-service "forgot password" (admins reset passwords; `bun run auth:recover` covers the last admin).
+- No public signup (`PUBLIC_SIGNUP` stays `false`).
+- No data import from the old MySQL database (decided 2026-11-08). The app starts empty.
+
+## Language
+
+Same as the starter: code, comments, docs in English; UI text and API errors in Indonesian. Feature and table names are English.
+
+## Auth and roles
+
+- Login is **username + password** (the starter's flow, unchanged). The old `email` column is dropped.
+- `super_admin` → `admin`, `staff` → `member`. The first account is created in `/setup` and becomes `admin`.
+- Admins create employees in `/admin` with a temporary password (forced change on first login), as the starter already does.
+- `status_karyawan` (Aktif / Tidak Aktif) maps to `users.active`. Deactivate, never delete, so attendance history stays.
+
+## Data model
+
+Migrations are named `absensi_0001_*`, appended after the starter's. Times are stored as UTC ISO strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`). The attendance **date** is a local date string (`YYYY-MM-DD`) computed in the app timezone.
+
+| Table | Replaces | Notes |
+|---|---|---|
+| `employees` | `karyawan` (profile part) | `user_id` PK → `users`, `name`, `position`, `phone`, `address`, `joined_on`, `shift_id`, `base_salary` (admin-only), `face_descriptor` (phase 6) |
+| `shifts` | `jadwal_shift` | `name`, `start_time`, `end_time` (`HH:MM`) |
+| `locations` | `lokasi_kerja` | `name`, `latitude`, `longitude`, `radius_m` |
+| `employee_locations` | `penugasan_lokasi` | `(user_id, location_id)` unique |
+| `attendance` | `absensi` | One row per `(user_id, date)` (unique). `check_in_at`, `check_in_lat/lng/photo`, `check_out_at`, `check_out_lat/lng/photo`, `late` flag, `location_id`. The redundant `status` enum is dropped (derive from `check_out_at`). |
+| `leave_requests` | `pengajuan_izin` | `type` (annual, sick, special), `start_date`, `end_date`, `reason`, `attachment`, `status` (pending, approved, rejected), `decided_by` |
+| `work_reports` | `laporan_kerja` | Photo + note, linked to an attendance row; `kind` start or end |
+| `settings` | `pengaturan_aplikasi` | Key-value: `late_tolerance_min`, `timezone` (default `Asia/Jakarta`) |
+| `location_pings` | `pelacakan_lokasi` + `log_lokasi` | The two old tables hold the same data; merged. Phase 7. |
+
+The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the only source of work hours. An employee without a shift cannot check in.
+
+## Attendance rules
+
+- **Check-in** needs coordinates, a selfie (from phase 3), and an assigned location. The server computes the haversine distance to **every** assigned location and accepts if any is within its radius. (The old code only looked at one arbitrary assignment.) The matched `location_id` is stored.
+- **Late** = check-in local time is later than `shift.start_time + late_tolerance_min`. The server decides, never the client. (The old code never set `status_masuk` on check-in.)
+- One check-in per local date; a second one returns 409. **Check-out** needs an open check-in for today, the same geofence rule, and a selfie.
+- All checks and the write happen in one synchronous `server.ts` function (no `await` between check and write), like the starter's other features.
+- Employees on approved leave for a date cannot check in for that date.
+- **Admin correction** may create or edit a row with times only (no photo, no geofence). Each correction records `corrected_by` and `corrected_at`.
+- Limitation, stated in the UI copy and README: coordinates come from the browser and can be spoofed. The geofence deters honest mistakes and casual cheating; it is not proof. Face verification (phase 6) raises the bar for buddy punching, not for location spoofing.
+
+## Files and photos (R2)
+
+- New Worker binding `FILES` (R2 bucket). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier).
+- Object keys are random (`attendance/<uuid>.jpg`), never user-chosen. The database stores the key only.
+- Files are served through an authenticated route, never public: the owner and admins may read a file.
+- The server checks magic bytes (JPEG/PNG; PDF for leave attachments only), not the client's extension or `Content-Type`, and a size limit (selfie 1 MiB, attachment 5 MiB). Selfies are downscaled to 640 px JPEG in the browser before upload.
+- The starter's core rejects non-JSON writes and bodies over 512 KiB. Upload routes need a documented exception limited to `/api/files/*` (origin check stays, limit becomes the per-type size above). Decide the exact mechanism in phase 3; the cleanest option is a small flag in the middleware, not a bypass.
+
+## Face verification (phase 6)
+
+- Client: `face-api.js` computes a 128-number descriptor in the browser. Models load from static assets (15 MB total; only `tiny_face_detector`, `face_landmark_68_tiny`, `face_recognition` are needed, which is much less). The lazy-loaded chunk is used only on the check-in and enrollment screens.
+- Server: stores the descriptor, compares with Euclidean distance, threshold 0.55 as before, and records the result with the attendance row. The server never trusts a client "match" flag.
+- Enrollment by an admin or by the employee on first use (decide in phase 6). Admin can reset an employee's face.
+- If the library proves too heavy, replace it; the server contract (descriptor in, match out) does not change.
+- The descriptor is biometric data. It is admin-invisible in lists, never logged, and deleted with the employee's face reset.
+
+## Push notifications, tracking, PWA (phase 7)
+
+- Optional. Web Push needs a Workers-compatible VAPID implementation (WebCrypto). The old PHP library is not usable. Decide at phase 7 whether the feature is worth it.
+- Scheduled location pings use a Cron Trigger (`scheduled` handler), not a public URL. The old trigger endpoint was open to anyone; the new one has no HTTP surface.
+- PWA service worker and live map come last.
+
+## What is deliberately not carried over
+
+- `display_errors` on, `error_log` and `debug_cors.php` committed.
+- The publicly callable tracking trigger.
+- Client-chosen upload file extensions.
+- Email-based password reset and PHPMailer.
+- `karyawan.push_subscription` living in the employee row (it will get its own table in phase 7).
+
+## Feature layout
+
+```text
+src/features/
+  employees/   contract.ts server.ts admin/   (admin CRUD, extends users)
+  shifts/      contract.ts server.ts admin/
+  locations/   contract.ts server.ts admin/
+  attendance/  contract.ts server.ts app/ admin/
+  leave/       contract.ts server.ts app/ admin/
+  reports/     contract.ts server.ts admin/   (summary, detail, CSV)
+  files/       server.ts                      (R2 put/get, magic-byte checks)
+```
+
+`notes` stays as the starter example until the use case no longer needs it; delete it in the final cleanup step if unused.
+
+## Open questions
+
+1. Upload exception mechanism in the core middleware (phase 3).
+2. Face enrollment: admin-only or employee self-enrollment (phase 6).
+3. Whether Web Push is in scope at all (phase 7).

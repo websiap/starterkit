@@ -1,0 +1,77 @@
+# Absensi Plan and Tracking
+
+Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step.
+3. Run `bun install && bun run check && bun run test && bun run build` before continuing.
+4. Add short notes under **Log** when a decision changes.
+
+Rules for every step:
+- Keep `check`, `test`, and `build` green at the end of the step.
+- No `Co-Authored-By` lines in commits.
+- No remote deploy, secret change, bucket creation, or push without asking the user.
+- Each feature follows the starter layering: `contract.ts` → `server.ts` → `Db` RPC → thin routes. Add tests in `tests/` for server rules (geofence, late, one check-in per day, ownership).
+
+## Steps
+
+### 0. Preparation
+- [x] Create branch `usecase/absensi` from `main`.
+- [x] Write SPEC.md and PLAN.md.
+- [x] User reviews the spec. Decided: no import of old data.
+
+### 1. Master data (admin)
+- [ ] Migrations `absensi_0001_*`: `employees`, `shifts`, `locations`, `employee_locations`, `settings`.
+- [ ] `shifts` and `locations` CRUD in `/admin` with the DataTable.
+- [ ] `employees` admin pages: create user + profile together (temporary password), edit, deactivate, assign shift and locations.
+- [ ] Settings page: late tolerance, timezone.
+- [ ] Tests: validation, last-admin protection still holds, employee-location assignment.
+
+### 2. Attendance core (no photo yet)
+- [ ] Migration `attendance`.
+- [ ] `check-in` / `check-out` with geofence over all assigned locations and server-side late flag.
+- [ ] `/app` home: today's status, big check-in/out button using browser geolocation, today's history.
+- [ ] `/app` history list (DataTable, month filter).
+- [ ] Tests: inside/outside radius, multiple locations, late and tolerance, duplicate check-in 409, check-out without check-in, no shift, timezone date boundary.
+
+### 3. Photos (R2)
+- [ ] Add `FILES` R2 binding to `wrangler.jsonc` and the env type; test config uses local R2.
+- [ ] `features/files`: put/get with magic-byte checks and size limits; authenticated serving route.
+- [ ] Resolve the upload exception in the core middleware (see SPEC open question 1) and document it in the README.
+- [ ] Selfie capture (camera, downscale to 640 px JPEG) in check-in and check-out.
+- [ ] Tests: wrong magic bytes, oversize, other user's file, anonymous access.
+
+### 4. Leave and work reports
+- [ ] Migrations `leave_requests`, `work_reports`.
+- [ ] Employee: request leave (with attachment), list own requests.
+- [ ] Admin: approve or reject, list with filters.
+- [ ] Leave blocks check-in on covered dates.
+- [ ] Work reports: photo + note linked to today's attendance.
+
+### 5. Admin reports and corrections
+- [ ] Dashboard summary (present, late, absent, on leave today).
+- [ ] Attendance report with filters (date range, employee, shift, status) and detail page.
+- [ ] CSV export (admin only, streamed, escapes formula-injection characters).
+- [ ] Admin correction with audit fields.
+
+### 6. Face verification
+- [ ] Decide enrollment flow (SPEC open question 2).
+- [ ] Lazy-loaded face-api chunk with the minimal model set.
+- [ ] Enrollment, reset by admin, verification inside check-in and check-out, result stored.
+- [ ] Tests for the server compare (threshold, malformed descriptors, no descriptor enrolled).
+
+### 7. Optional extras
+- [ ] Decide scope of Web Push (SPEC open question 3).
+- [ ] `location_pings` + Cron Trigger for scheduled pings.
+- [ ] Live map for admins.
+- [ ] PWA manifest and service worker.
+
+### 8. Cleanup
+- [ ] Remove `notes` if unused; update README (use-case list, setup including R2).
+- [ ] Add `usecase/absensi` to the branch list in `main`'s README.
+
+## Log
+
+- 2026-11-08: Spec drafted. Login uses username (no email). Face verification moved to the last core phase. Photos moved to their own phase 3 because they need R2 and a core middleware exception.
