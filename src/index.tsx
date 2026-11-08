@@ -8,7 +8,7 @@ import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { PUBLIC_SIGNUP } from '@/app.config'
-export { Db } from '@/server/db'
+export { RuangCmsDb } from '@/server/db'
 
 const app = new Hono<Env>()
 

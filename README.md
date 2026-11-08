@@ -62,14 +62,14 @@ src/
   app.config.ts              APP_NAME, PUBLIC_SIGNUP
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
-    db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
+    db.ts                    Durable Object `RuangCmsDb`: runs migrations, exposes typed RPC methods
     migrations.ts            Named migrations + runner
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
   features/list/contract.ts  ListPage type and the URL parameters shared by every list (q, sort, page, size, facets)
   features/<name>/
     contract.ts              Types and input validation. Safe on client and server.
-    server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
+    server.ts                SQL and rules. Runs only inside RuangCmsDb. No Hono, no Response.
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
   routes/                    Thin route files only (see Routing)
@@ -133,7 +133,7 @@ Use `notes` as the template:
 1. **Migration**: append `{ name: '0004_<feature>', sql }` to `src/server/migrations.ts`.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one method per operation on `Db` in `src/server/db.ts`.
+4. **RPC**: one method per operation on `RuangCmsDb` in `src/server/db.ts`.
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -151,11 +151,11 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 ## Data and migrations
 
 - `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
-- The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
+- The `RuangCmsDb` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
 - Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
 - The class is called `Db` in the starter. **In a real project name it after the project** (`AbsensiDb`, `RuangCmsDb`) so stack traces, logs, and the data folder say which app they belong to; see step 4 of "Start a new project". Do it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
-- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-Db/`. Delete that folder to start over.
+- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-RuangCmsDb/`. Delete that folder to start over.
 
 ## Authentication
 

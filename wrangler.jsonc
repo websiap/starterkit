@@ -5,7 +5,7 @@
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [{ "name": "DB", "class_name": "RuangCmsDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RuangCmsDb"] }]
 }

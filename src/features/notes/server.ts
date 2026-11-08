@@ -2,7 +2,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Note, NoteInput, NoteSummary } from './contract'
 
-// Runs inside the Db Durable Object. Every query for a user's notes filters by owner, so a note
+// Runs inside the RuangCmsDb Durable Object. Every query for a user's notes filters by owner, so a note
 // that belongs to someone else behaves exactly like a missing one (no existence leak).
 
 export type PublishedNote = Note & { author: string }
