@@ -28,7 +28,7 @@ Rules for every step:
 - [x] `employees` admin page: create user + profile together (temporary password), edit, assign shift and locations, reset password and deactivate through the users API.
 - [x] Settings page: late tolerance, timezone (WIB, WITA, WIT).
 - [x] Tests (`tests/master-data.test.ts`): validation, no orphan account on failed create, list search/sort/filter, admin-only access.
-- [ ] Check the pages in a browser (not yet done: see Log).
+- [x] Checked in a browser on a fresh local database: list, create, edit prefill, and the other three pages render and save; console clean.
 
 ### 2. Attendance core (no photo yet)
 - [ ] Migration `attendance`.

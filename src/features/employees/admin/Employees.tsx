@@ -29,7 +29,7 @@ const columns: Column<Employee>[] = [
   { id: 'name', header: 'Karyawan', sortable: true, cell: (e) => <span className="flex flex-col"><span className="font-medium">{e.name}</span><span className="text-xs text-muted-foreground">@{e.username}</span></span> },
   { id: 'position', header: 'Jabatan', sortable: true, cell: (e) => e.position || <span className="text-muted-foreground">–</span> },
   { id: 'shift', header: 'Shift', sortable: true, cell: (e) => e.shift_name ?? <Badge variant="destructive">Belum ada</Badge> },
-  { id: 'locations', header: 'Lokasi', cell: (e) => e.location_ids.length ? <span className="tabular-nums">{e.location_ids.length}</span> : <Badge variant="destructive">Belum ada</Badge> },
+  { id: 'locations', header: 'Lokasi', cell: (e) => e.location_ids.length ? <span className="tabular-nums">{e.location_ids.length} lokasi</span> : <Badge variant="destructive">Belum ada</Badge> },
   { id: 'joined_on', header: 'Bergabung', sortable: true, cell: (e) => <span className="text-muted-foreground">{e.joined_on ? date.format(new Date(`${e.joined_on}T12:00:00`)) : '–'}</span> },
   { id: 'status', header: 'Status', sortable: true, cell: (e) => <span className="flex flex-wrap items-center gap-1.5">
     <Badge variant={e.active ? 'outline' : 'destructive'}>{e.active ? 'Aktif' : 'Nonaktif'}</Badge>
