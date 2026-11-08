@@ -77,10 +77,15 @@ Rules for every step:
 - [ ] Not measured: the CSV export and the report queries against the Free plan's CPU limit on a realistic data size.
 
 ### 6. Face verification
-- [ ] Decide enrollment flow (SPEC open question 2).
-- [ ] Lazy-loaded face-api chunk with the minimal model set.
-- [ ] Enrollment, reset by admin, verification inside check-in and check-out, result stored.
-- [ ] Tests for the server compare (threshold, malformed descriptors, no descriptor enrolled).
+- [x] Decided: employees register their own face (once); an admin can reset it; an admin setting `require_face` (off by default) makes verification mandatory for check-in and check-out.
+- [x] Migration `absensi_0006_face`: `face_profiles` (descriptor in its own table, 128 numbers, cascade with the account) and `check_in_face` / `check_out_face` distances on `attendance`.
+- [x] Server: enroll once, admin reset, verify at punch (geofence first, then the face), the distance stored; the descriptor never leaves the database.
+- [x] Client: lazy-loaded library and three models, face check inside the photo dialog (exactly one face, descriptor from the sent picture), enrollment page with consent and three averaged samples, "Wajah saya" in the account menu, home-screen prompt when a face is required but not registered.
+- [x] Admin: the setting, a "Wajah" column and "Reset data wajah" on the Karyawan page, verification result on the report detail.
+- [x] Tests (`tests/face.test.ts`): descriptor parsing and distance, enroll once, reset, cascade, no descriptor in any response, every punch rule (not enrolled, missing or bad descriptor, same face, inside and outside the threshold, other face, geofence before face, check-out, setting off ignores the descriptor).
+- [x] Checked in a browser with the real library and models on a headless Chrome (WebGL backend): the locked home screen, consent-gated enrollment with three samples (about 23 s the first time, which includes downloading the models), check-in with the face detected in about 250 ms, a picture with no face refused, the retake, check-out, the distance on the report detail, the admin reset through the real dialog, and the setting saved from the settings page. The camera was a canvas stand-in that drew an existing test selfie from the dev database; that image stayed in the browser tab and the test employee (and with it the face data) was deleted afterwards.
+- [x] Found while testing and fixed: the shutter was enabled before the video had real frames, so tapping it right after "Ulangi foto" captured a black 2x2 picture. `useCamera` now reports `ready` and the shutter and enrollment wait for it.
+- [ ] Not tested: a **different** real person being rejected (the server rule is tested with made-up descriptors only; in the browser only the same face and "no face" were exercised, since no second real face was available), speed and accuracy on real phones, low light, glasses and masks, and liveness (none exists).
 
 ### 7. Optional extras
 - [ ] Decide scope of Web Push (SPEC open question 3).
@@ -94,6 +99,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Phase 6 decisions: self-enrollment (the user agreed to the recommendation), and the `require_face` setting covers both punches because taskora verified check-in and check-out alike. The face library is `@vladmandic/face-api`, not the unmaintained `face-api.js`.
 - 2026-11-08: Phase 5 found and fixed a phase 1 bug: `isIsoDate` threw (HTTP 500) on impossible dates such as month 13; it now returns false, with regression cases in the employee, leave, and correction tests. The dev database showed a real selfie and GPS fix from a real device (a check-out by `bobby`), so the live camera and GPS work on a real device at least once.
 - 2026-11-08: Phase 4 decided: leave attachments are images only (no core exception), a leave decision is final, reports are optional. Employees see their newest 100 leave requests; add paging if that ever matters.
 - 2026-11-08: By the user's decision the photo-picking option is off by default and admin-configurable. It only changes the dialog; the server cannot enforce camera-only.

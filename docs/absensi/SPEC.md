@@ -104,11 +104,14 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 
 ## Face verification (phase 6)
 
-- Client: `face-api.js` computes a 128-number descriptor in the browser. Models load from static assets (15 MB total; only `tiny_face_detector`, `face_landmark_68_tiny`, `face_recognition` are needed, which is much less). The lazy-loaded chunk is used only on the check-in and enrollment screens.
-- Server: stores the descriptor, compares with Euclidean distance, threshold 0.55 as before, and records the result with the attendance row. The server never trusts a client "match" flag.
-- Enrollment by an admin or by the employee on first use (decide in phase 6). Admin can reset an employee's face.
-- If the library proves too heavy, replace it; the server contract (descriptor in, match out) does not change.
-- The descriptor is biometric data. It is admin-invisible in lists, never logged, and deleted with the employee's face reset.
+- **An admin setting decides.** `require_face` (Pengaturan, **off by default**): off means a selfie is enough; on means every check-in **and check-out** must match the employee's registered face (taskora verified both). An employee who has not registered a face cannot punch while it is on; the home screen says so and links to registration. Work reports and leave are not affected.
+- **Library and models.** `@vladmandic/face-api` (the maintained fork of face-api.js, same model weights). Only three models are served from `public/models/` (about 6.4 MB, cached by the browser after the first use): the tiny face detector, the tiny 68-point landmarks, and the recognition net. The library (about 1.3 MB, 330 KB gzipped) is a separate chunk that loads only when a face is needed, so the employee and admin bundles do not carry it.
+- **Self-enrollment, once.** The employee registers their own face at Akun → Wajah saya, with the live camera only (the "pick a photo" setting does not apply). The page explains what is stored and asks for an explicit consent checkbox. Three descriptors are taken half a second apart; they must be within 0.35 of each other (otherwise the capture was poor), and their average is stored. A second registration is refused until an admin resets the face (Karyawan → Reset data wajah), so a taken-over account cannot swap the face.
+- **What is stored.** 128 numbers per employee in their own table `face_profiles`, never an image. No API response ever carries them (tests scan the employee, today, history, report, detail, and export responses); admins only see a "Terdaftar / Belum" flag. They are deleted by an admin reset and with the account.
+- **Verification flow.** In the selfie dialog the descriptor is computed in the browser from the very JPEG that is about to be sent, and the photo must hold **exactly one** clear face (none, or several, are refused with a clear message and the send button stays off). The server checks the geofence first, then compares with the registered face (Euclidean distance, threshold **0.55**, as taskora) and records the distance on the attendance row. The report detail shows "Wajah cocok (jarak 0.09, batas 0.55)" or "Verifikasi wajah tidak dilakukan".
+- **What this does and does not stop.** The match is computed on the employee's device and the server only compares the numbers it receives. It stops casual buddy punching (a colleague's face does not match). It does **not** stop someone who tampers with the app and sends numbers of their own, and there is **no liveness check**, so a photo of a photo may pass. The setting's help text says so.
+- Not carried over from taskora: logging in with a face (login stays username and password), and the 15 MB set of unused models.
+- Expect the odd false rejection in poor light; the employee just retakes the photo.
 
 ## Push notifications, tracking, PWA (phase 7)
 
@@ -144,5 +147,4 @@ src/features/
 ## Open questions
 
 1. Upload exception mechanism in the core middleware, only for PDF attachments (phase 4).
-2. Face enrollment: admin-only or employee self-enrollment (phase 6).
 3. Whether Web Push is in scope at all (phase 7).

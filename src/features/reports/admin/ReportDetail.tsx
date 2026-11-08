@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { clock, dayOf, duration, longDate } from '@/features/attendance/app/format'
 import type { ListPage } from '@/features/list/contract'
 import type { Employee } from '@/features/employees/contract'
+import { FACE_MATCH_THRESHOLD } from '@/features/face/contract'
 import type { ReportDetail as Detail } from '@/features/reports/contract'
 import type { Settings } from '@/features/settings/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -20,8 +21,8 @@ import { CorrectionDialog } from './CorrectionDialog'
 const stamp = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 const map = (lat: number, lng: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
 
-function Punch({ title, id, kind, at, lat, lng, distance, radius, photo, timeZone, late }: {
-  title: string; id: number; kind: 'in' | 'out'; at: string | null; lat: number | null; lng: number | null; distance: number | null; radius: number | null; photo: boolean; timeZone: string; late?: boolean
+function Punch({ title, id, kind, at, lat, lng, distance, radius, photo, face, timeZone, late }: {
+  title: string; id: number; kind: 'in' | 'out'; at: string | null; lat: number | null; lng: number | null; distance: number | null; radius: number | null; photo: boolean; face: number | null; timeZone: string; late?: boolean
 }) {
   return <Card>
     <CardHeader>
@@ -34,6 +35,7 @@ function Punch({ title, id, kind, at, lat, lng, distance, radius, photo, timeZon
             <a href={map(lat, lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{lat.toFixed(5)}, {lng.toFixed(5)}<ExternalLink className="size-3" /></a>
             {distance !== null && <span className="text-muted-foreground">{distance} m dari titik{radius !== null ? ` (radius ${radius} m)` : ''}</span>}</p>
         : <p className="text-muted-foreground">{at ? 'Tanpa titik lokasi (dicatat manual).' : 'Belum ada.'}</p>}
+      {at && <p className="text-muted-foreground">{face !== null ? `Wajah cocok (jarak ${face.toFixed(2)}, batas ${FACE_MATCH_THRESHOLD}).` : 'Verifikasi wajah tidak dilakukan.'}</p>}
       {photo
         ? <a href={`/api/attendance/${id}/${kind}`} target="_blank" rel="noreferrer"><img src={`/api/attendance/${id}/${kind}`} alt={`Selfie ${title.toLowerCase()}`} className="max-h-64 rounded-lg border object-cover" /></a>
         : at && <p className="text-muted-foreground">Tanpa foto selfie.</p>}
@@ -65,8 +67,8 @@ export default function ReportDetail() {
     </div>
 
     <div className="grid gap-4 md:grid-cols-2">
-      <Punch title="Masuk" id={data.id} kind="in" at={data.check_in_at} lat={data.check_in_lat} lng={data.check_in_lng} distance={data.check_in_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_in_photo} timeZone={timeZone} late={data.late} />
-      <Punch title="Pulang" id={data.id} kind="out" at={data.check_out_at} lat={data.check_out_lat} lng={data.check_out_lng} distance={data.check_out_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_out_photo} timeZone={timeZone} />
+      <Punch title="Masuk" id={data.id} kind="in" at={data.check_in_at} lat={data.check_in_lat} lng={data.check_in_lng} distance={data.check_in_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_in_photo} face={data.check_in_face} timeZone={timeZone} late={data.late} />
+      <Punch title="Pulang" id={data.id} kind="out" at={data.check_out_at} lat={data.check_out_lat} lng={data.check_out_lng} distance={data.check_out_distance_m} radius={data.location?.radius_m ?? null} photo={data.check_out_photo} face={data.check_out_face} timeZone={timeZone} />
     </div>
 
     <section className="space-y-3" aria-labelledby="work-reports">

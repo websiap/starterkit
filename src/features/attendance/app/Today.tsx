@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Camera, CheckCircle, FileText, LogIn, LogOut, MapPin, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Camera, CheckCircle, FileText, LogIn, LogOut, MapPin, ScanFace, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { distanceMeters, MAX_ACCURACY_M, REPORT_NOTE_MAX, type Position, type TodayStatus } from '@/features/attendance/contract'
 import { REPORT, SELFIE } from '@/features/files/contract'
@@ -94,20 +94,22 @@ export default function Today() {
   const inside = nearest !== undefined && nearest.distance <= nearest.location.radius_m
   const weak = fix.position?.accuracy != null && fix.position.accuracy > MAX_ACCURACY_M
   const onLeave = today.leave !== null && !checkedIn
-  const canAct = ready && fix.position !== null && !weak
+  // With face verification required, an employee who has not registered a face cannot punch yet.
+  const needsFace = today.face.required && !today.face.enrolled
+  const canAct = ready && fix.position !== null && !weak && !needsFace
   const status = !checkedIn ? { text: 'Anda belum check-in hari ini.', tone: 'text-muted-foreground' }
     : done ? { text: 'Absensi hari ini sudah selesai.', tone: 'text-green-600 dark:text-green-400' }
     : record.late ? { text: 'Anda tercatat terlambat hari ini.', tone: 'text-destructive' }
     : { text: 'Anda tercatat masuk tepat waktu.', tone: 'text-green-600 dark:text-green-400' }
 
   /** Sends the photo (and position for a punch). Failures are thrown so the dialog can show them next to the photo. */
-  async function submit(kind: Pending, photo: string, note: string) {
+  async function submit(kind: Pending, photo: string, note: string, face: number[] | null) {
     if (kind === 'report-start' || kind === 'report-end') {
       await request('/api/attendance/report', 'POST', { kind: kind === 'report-start' ? 'start' : 'end', note, photo })
       toast.success('Laporan terkirim.')
     } else {
       if (!fix.position) throw new Error('Lokasi belum terbaca. Tunggu sebentar lalu coba lagi.')
-      await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy, photo })
+      await request(`/api/attendance/${kind}`, 'POST', { latitude: fix.position.latitude, longitude: fix.position.longitude, accuracy: fix.position.accuracy, photo, ...(face ? { face } : {}) })
       toast.success(kind === 'check-in' ? 'Check-in berhasil dicatat.' : 'Check-out berhasil. Selamat beristirahat!')
     }
     setPending(null)
@@ -133,6 +135,7 @@ export default function Today() {
     </section>
 
     {today.leave && !checkedIn && <Notice>{`Anda sedang ${leaveTypeLabel(today.leave.type).toLowerCase()} sampai ${shortDate.format(dayOf(today.leave.end_date))}. Check-in tidak diperlukan.`}</Notice>}
+    {needsFace && <Alert role="status"><ScanFace /><AlertDescription>Admin mewajibkan verifikasi wajah. <Link to="/app/face" className="font-medium underline">Daftarkan wajah Anda</Link> sebelum check-in.</AlertDescription></Alert>}
     {!employee.shift && <Notice>Anda belum punya shift. Hubungi admin.</Notice>}
     {employee.shift && !employee.locations.length && <Notice>Anda belum ditugaskan di lokasi kerja. Hubungi admin.</Notice>}
 
@@ -155,7 +158,7 @@ export default function Today() {
       <Tile kind="report-end" label="Laporan Akhir" icon={FileText} state={record?.report_end != null ? 'done' : open ? 'ready' : 'off'} onClick={() => setPending('report-end')} />
       <Tile kind="check-out" label="Check Out" icon={LogOut} state={done ? 'done' : open && canAct ? 'ready' : 'off'} onClick={() => setPending('check-out')} />
     </div>
-    <p className="text-center text-xs text-muted-foreground">Lokasi dan foto dikirim hanya saat Anda menekan tombol kirim. Laporan kerja bersifat opsional.</p>
-    {pending && <PhotoDialog allowUpload={today.allow_photo_upload} {...DIALOGS[pending]} onCancel={() => setPending(null)} onConfirm={(photo, note) => submit(pending, photo, note)} />}
+    <p className="text-center text-xs text-muted-foreground">Lokasi dan foto dikirim hanya saat Anda menekan tombol kirim.{today.face.required ? ' Wajah dicocokkan di perangkat Anda; hanya angka hasilnya yang dikirim, bukan data wajah.' : ''} Laporan kerja bersifat opsional.</p>
+    {pending && <PhotoDialog allowUpload={today.allow_photo_upload} face={today.face.required && (pending === 'check-in' || pending === 'check-out')} {...DIALOGS[pending]} onCancel={() => setPending(null)} onConfirm={(photo, note, face) => submit(pending, photo, note, face)} />}
   </div>
 }

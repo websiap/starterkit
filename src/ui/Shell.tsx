@@ -26,6 +26,8 @@ type Area = {
   base: '/app' | '/admin'
   label: string
   nav: NavItem[]
+  /** With the `bottom-nav` layout: extra entries in the account menu (pages that are not worth a tab). */
+  menu?: NavItem[]
   /** Full-page link to the other SPA, shown when the user may open it. */
   crossLink?: (user: AuthUser) => { href: string; label: string } | null
   adminOnly?: boolean
@@ -84,7 +86,7 @@ function Layout({ area }: { area: Area }) {
   const current = useCurrentItem(area)
   if (!data) return null
   const cross = area.crossLink?.(data.user)
-  if (area.layout === 'bottom-nav') return <BottomNavLayout nav={area.nav} user={data.user} cross={cross} refresh={revalidator.revalidate} />
+  if (area.layout === 'bottom-nav') return <BottomNavLayout nav={area.nav} menu={area.menu} user={data.user} cross={cross} refresh={revalidator.revalidate} />
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>

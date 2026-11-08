@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { KeyRound, MoreHorizontal, Pencil, Plus, UserCheck, UserX } from 'lucide-react'
+import { KeyRound, MoreHorizontal, Pencil, Plus, ScanFace, UserCheck, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog, ResetPasswordDialog } from '@/features/auth/admin/UserDialogs'
 import { EMPLOYEE_LIMITS, type Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { Location } from '@/features/locations/contract'
 import type { Shift } from '@/features/shifts/contract'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
@@ -23,13 +24,14 @@ const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: [{ value: 'ac
 const FACET_IDS = FACETS.map((facet) => facet.id)
 const NO_SHIFT = 'none'
 
-type Dialog = { kind: 'form'; employee?: Employee } | { kind: 'password'; employee: Employee }
+type Dialog = { kind: 'form'; employee?: Employee } | { kind: 'password'; employee: Employee } | { kind: 'face'; employee: Employee }
 
 const columns: Column<Employee>[] = [
   { id: 'name', header: 'Karyawan', sortable: true, cell: (e) => <span className="flex flex-col"><span className="font-medium">{e.name}</span><span className="text-xs text-muted-foreground">@{e.username}</span></span> },
   { id: 'position', header: 'Jabatan', sortable: true, cell: (e) => e.position || <span className="text-muted-foreground">–</span> },
   { id: 'shift', header: 'Shift', sortable: true, cell: (e) => e.shift_name ?? <Badge variant="destructive">Belum ada</Badge> },
   { id: 'locations', header: 'Lokasi', cell: (e) => e.location_ids.length ? <span className="tabular-nums">{e.location_ids.length} lokasi</span> : <Badge variant="destructive">Belum ada</Badge> },
+  { id: 'face', header: 'Wajah', cell: (e) => e.face_enrolled ? <Badge variant="outline">Terdaftar</Badge> : <span className="text-muted-foreground">Belum</span> },
   { id: 'joined_on', header: 'Bergabung', sortable: true, cell: (e) => <span className="text-muted-foreground">{e.joined_on ? date.format(new Date(`${e.joined_on}T12:00:00`)) : '–'}</span> },
   { id: 'status', header: 'Status', sortable: true, cell: (e) => <span className="flex flex-wrap items-center gap-1.5">
     <Badge variant={e.active ? 'outline' : 'destructive'}>{e.active ? 'Aktif' : 'Nonaktif'}</Badge>
@@ -111,6 +113,11 @@ export default function Employees() {
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const done = (message: string) => { toast.success(message); setDialog(null) }
 
+  async function resetFace(employee: Employee) {
+    try { await request(`/api/admin/face/${employee.user_id}`, 'DELETE'); toast.success(`Data wajah ${employee.name} dihapus. Mereka bisa mendaftar ulang.`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mereset data wajah.') }
+  }
+
   async function setActive(employee: Employee, active: boolean) {
     try { await request(`/api/admin/users/${employee.user_id}`, 'PUT', { active }); toast.success(active ? `${employee.name} diaktifkan kembali.` : `${employee.name} dinonaktifkan.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan perubahan.') }
@@ -129,6 +136,7 @@ export default function Employees() {
           <DropdownMenuLabel>{e.name}</DropdownMenuLabel>
           <DropdownMenuItem disabled={!shifts.data || !locations.data} onSelect={() => setDialog({ kind: 'form', employee: e })}><Pencil />Ubah data</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDialog({ kind: 'password', employee: e })}><KeyRound />Reset kata sandi</DropdownMenuItem>
+          <DropdownMenuItem disabled={!e.face_enrolled} onSelect={() => setDialog({ kind: 'face', employee: e })}><ScanFace />Reset data wajah</DropdownMenuItem>
           <DropdownMenuSeparator />
           {e.active
             ? <DropdownMenuItem onSelect={() => void setActive(e, false)}><UserX />Nonaktifkan</DropdownMenuItem>
@@ -137,6 +145,18 @@ export default function Employees() {
       </DropdownMenu>} />
 
     {dialog?.kind === 'form' && shifts.data && locations.data && <EmployeeDialog employee={dialog.employee} shifts={shifts.data.items} locations={locations.data.items} onClose={() => setDialog(null)} onDone={done} />}
+    <AlertDialog open={dialog?.kind === 'face'} onOpenChange={(open) => { if (!open) setDialog(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Reset data wajah {dialog?.kind === 'face' && dialog.employee.name}?</AlertDialogTitle>
+          <AlertDialogDescription>Data wajah yang tersimpan dihapus. Selama verifikasi wajah diwajibkan, karyawan ini tidak bisa absen sampai mendaftarkan wajahnya lagi di menu Akun.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (dialog?.kind === 'face') void resetFace(dialog.employee) }}>Reset</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     {dialog?.kind === 'password' && <ResetPasswordDialog user={{ id: dialog.employee.user_id, username: dialog.employee.username }} onClose={() => setDialog(null)} onDone={done} />}
   </div>
 }

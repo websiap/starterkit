@@ -16,11 +16,12 @@ import { request } from '@/ui/shared'
 function SettingsForm({ settings }: { settings: SettingsData }) {
   const [busy, setBusy] = useState(false)
   const [allowUpload, setAllowUpload] = useState(settings.allow_photo_upload)
+  const [requireFace, setRequireFace] = useState(settings.require_face)
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setBusy(true)
-    try { await request('/api/admin/settings', 'PUT', { late_tolerance_min: Number(data.get('late_tolerance_min')), timezone: data.get('timezone'), allow_photo_upload: allowUpload }); toast.success('Pengaturan disimpan.') }
+    try { await request('/api/admin/settings', 'PUT', { late_tolerance_min: Number(data.get('late_tolerance_min')), timezone: data.get('timezone'), allow_photo_upload: allowUpload, require_face: requireFace }); toast.success('Pengaturan disimpan.') }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.') }
     finally { setBusy(false) }
   }
@@ -42,6 +43,13 @@ function SettingsForm({ settings }: { settings: SettingsData }) {
           <p className="text-xs text-muted-foreground">Menentukan jam shift dan batas pergantian hari.</p>
         </div>
         <div className="flex items-start gap-3">
+          <Checkbox id="require-face" checked={requireFace} onCheckedChange={(checked) => setRequireFace(checked === true)} className="mt-0.5" aria-describedby="require-face-help" />
+          <div className="space-y-1">
+            <Label htmlFor="require-face">Wajibkan verifikasi wajah saat check-in dan check-out</Label>
+            <p id="require-face-help" className="text-xs text-muted-foreground">Bawaannya mati: cukup selfie. Jika dinyalakan, karyawan mendaftarkan wajahnya sendiri (menu Akun → Wajah saya; admin bisa mereset di halaman Karyawan) dan wajahnya dicocokkan setiap absen. Karyawan yang belum mendaftar tidak bisa absen. Pencocokan dilakukan di perangkat karyawan lalu angkanya dikirim ke server, jadi ini menyulitkan titip absen biasa tetapi bukan pengaman penuh terhadap orang yang sengaja memanipulasi aplikasi.</p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
           <Checkbox id="allow-upload" checked={allowUpload} onCheckedChange={(checked) => setAllowUpload(checked === true)} className="mt-0.5" aria-describedby="allow-upload-help" />
           <div className="space-y-1">
             <Label htmlFor="allow-upload">Izinkan memilih foto dari perangkat</Label>
@@ -59,6 +67,6 @@ export default function Settings() {
   return <div className="space-y-6">
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1><p className="text-sm text-muted-foreground">Aturan umum absensi.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {data ? <SettingsForm key={`${data.late_tolerance_min}-${data.timezone}-${data.allow_photo_upload}`} settings={data} /> : !error && <Skeleton className="h-64 max-w-xl" />}
+    {data ? <SettingsForm key={`${data.late_tolerance_min}-${data.timezone}-${data.allow_photo_upload}-${data.require_face}`} settings={data} /> : !error && <Skeleton className="h-64 max-w-xl" />}
   </div>
 }

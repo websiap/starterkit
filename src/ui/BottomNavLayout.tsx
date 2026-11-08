@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ArrowLeftRight, KeyRound, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import type { AuthUser } from '@/features/auth/contract'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Toaster } from '@/ui/components/sonner'
@@ -16,7 +16,7 @@ const tab = 'flex w-full flex-col items-center justify-center gap-1 pt-3 pb-2 te
  * Mobile-first layout for employees: one narrow column (centered on wide screens) with a fixed bottom bar.
  * The last tab opens the account menu (password, theme, logout), which the sidebar layout keeps in its footer.
  */
-export function BottomNavLayout({ nav, user, cross, refresh }: { nav: NavItem[]; user: AuthUser; cross: { href: string; label: string } | null | undefined; refresh: () => Promise<void> }) {
+export function BottomNavLayout({ nav, menu = [], user, cross, refresh }: { nav: NavItem[]; /** Extra entries in the account menu, above "change password". */ menu?: NavItem[]; user: AuthUser; cross: { href: string; label: string } | null | undefined; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   async function logout() {
     if (busy) return
@@ -41,6 +41,7 @@ export function BottomNavLayout({ nav, user, cross, refresh }: { nav: NavItem[];
               <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role}</span></DropdownMenuLabel>
               <DropdownMenuSeparator />
               {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
+              {menu.map((item) => <DropdownMenuItem key={item.path} asChild><Link to={item.path}><item.icon />{item.label}</Link></DropdownMenuItem>)}
               <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
