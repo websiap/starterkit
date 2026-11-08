@@ -8,7 +8,7 @@ export default defineConfig({
     ssrPlugin(),
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { AUTH_PEPPER: 'test-pepper-0123456789abcdef0123456789' } },
+      miniflare: { bindings: { AUTH_PEPPER: 'test-pepper-0123456789abcdef0123456789', DATA_KEY: 'test-data-key-0123456789abcdef0123456789' } },
     }),
   ],
   test: { include: ['tests/**/*.test.ts'], setupFiles: ['./tests/setup.ts'] },

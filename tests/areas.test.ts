@@ -35,7 +35,7 @@ describe('account screens', () => {
 describe('SPA areas', () => {
   it('sends anonymous visitors to login with a return path', async () => {
     await bootstrapAdmin()
-    expect(await location('/app/notes')).toBe('/login?next=%2Fapp%2Fnotes')
+    expect(await location('/app/merchants')).toBe('/login?next=%2Fapp%2Fmerchants')
     expect(await location('/admin')).toBe('/login?next=%2Fadmin')
   })
 

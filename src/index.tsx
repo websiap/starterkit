@@ -8,13 +8,18 @@ import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { PUBLIC_SIGNUP } from '@/app.config'
-export { Db } from '@/server/db'
+export { GobizBridgeDb } from '@/server/db'
 
 const app = new Hono<Env>()
 
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
+// The kriskris-compatible API is called server-to-server and signs every request (features/external/http.ts),
+// so the browser rules below (same Origin, JSON writes, session) do not apply to it.
+const EXTERNAL = '/api/v1/external'
+
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
-  if (c.req.method !== 'GET') {
+  if (c.req.method !== 'GET' && !under(c.req.path, EXTERNAL)) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
       return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
     }
@@ -27,11 +32,11 @@ app.use('/api/*', async (c, next) => {
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
 // Access by folder: routes/api/auth/* is public (each action checks its own session),
-// routes/api/admin/** needs role admin, and every other API route needs a logged-in user.
+// routes/api/v1/external/** checks its own signature, routes/api/admin/** needs role admin, and every other API route
+// needs a logged-in user.
 // Ownership of a record is checked in features/<name>/server.ts, not here.
-const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 app.use('/api/*', async (c, next) => {
-  if (under(c.req.path, '/api/auth')) return next()
+  if (under(c.req.path, '/api/auth') || under(c.req.path, EXTERNAL)) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti password terlebih dahulu.' }, 403)
@@ -106,6 +111,7 @@ for (const area of ['app', 'admin'] as const) {
 app.notFound(publicNotFound)
 app.onError((error, c) => {
   console.error(error)
+  if (under(c.req.path, EXTERNAL)) return c.json({ ok: false, error: 'internal_error' }, 500)
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })
 

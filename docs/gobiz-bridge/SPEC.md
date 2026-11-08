@@ -1,0 +1,103 @@
+# GoBiz Bridge Spec
+
+A self-hosted rebuild of the kriskris.id payment bridge on this starter. Reference implementation: the
+`gobiz-bridge` project (one-file Worker + D1 + cron). The public contract follows the kriskris guide
+(https://kriskris.id/panduan) so an existing kriskris integration only changes its base URL and keys.
+
+The bridge only records payments. Money goes straight from the payer into the merchant's own GoBiz
+(GoPay Merchant) outlet. The bridge creates invoices, watches the outlet's transactions, matches payments
+by exact amount, and notifies the merchant's server.
+
+Unofficial: not affiliated with Gojek, GoTo, GoPay, or kriskris.id. It talks to the GoBiz merchant portal
+the way the web dashboard does. That is a grey area under GoBiz's terms; the bridge can stop working if
+the portal changes.
+
+## Model
+
+- **User** (starter accounts, admin or member) owns **merchants**. A merchant is one website or shop.
+- **Merchant**: name, active flag, API key pair, callback URL and secret, the outlet's static QRIS payload,
+  and the connected GoBiz outlet (`outlet_id`, `outlet_name`).
+- **Invoice**: belongs to one merchant and records the outlet it was created for (`outlet_id`).
+- **Callback**: one row per delivery (`delivery_id`), kept for retries.
+
+Uniqueness of pending totals is per **outlet**, not per merchant: several merchants may share one outlet,
+and an incoming payment carries only its amount.
+
+## External API (kriskris-compatible)
+
+Base path `/api/v1/external`. Exempt from the dashboard's session, Origin, and JSON rules
+(`src/index.tsx`); every request is signed instead.
+
+| Request | Result |
+|---|---|
+| `POST /invoices` `{amount, label?}` | 201 invoice |
+| `GET /invoices/:id` | invoice |
+| `GET /invoices/status?ids=a,b` (≤ 50) | array in the order of `ids`; unknown or foreign ids are `{id, found: false}` |
+| `POST /invoices/:id/cancel` | invoice; only `pending` changes to `cancelled` |
+
+Headers: `X-API-Key`, `X-Kriskris-Timestamp` (RFC 3339, within ±5 minutes), `X-Kriskris-Signature:
+v1=<hex>` = HMAC-SHA256 with the API secret over five lines joined by `\n`: timestamp, METHOD, path, raw
+query (empty line when none), hex(sha256(raw body)).
+
+Invoice: `{id, status, amount, base_amount, unique_code, label, qr_payload, expires_at, paid_at}`.
+`amount` is always the total the payer sees (`base_amount + unique_code`).
+
+Rules:
+
+- Amount: integer, Rp1.000 to Rp9.999.999.999 (EMV field limit; kriskris has no maximum of its own).
+  Below the minimum: 422 `invalid_amount`. Not an integer: 400 `amount_required`.
+- Label: optional, at most 64 characters, else 400 `label_too_long`. The reference truncated silently;
+  the kriskris guide says validation errors are 400, so the bridge refuses.
+- Unique code 10–99 at random, retried over all 90 codes against pending totals on the outlet; all taken:
+  422 `duplicate_pending`.
+- Lifetime 15 minutes. A pending invoice past its expiry keeps its total reserved until the poller has
+  checked for its payment one last time and expired it (step 3). Reads never expire lazily, because a
+  late-matched payment would otherwise land on a freed total.
+- No connected outlet or no QRIS payload: 422 `gobiz_offline`.
+- 60 requests per minute per API key (fixed window): 429 `rate_limited` with `data.retry_after` and a
+  `Retry-After` header.
+
+Envelope: `{ok: true, data}` or `{ok: false, error[, data]}`. Errors: 400 validation, 401
+`invalid_api_key` / `timestamp_out_of_range` / `invalid_signature`, 404 `invoice_not_found`, 422 with
+`data.code` in `invalid_amount`, `duplicate_pending`, `quota_exceeded` (unused: no deposit here),
+`gobiz_offline`, 429, 500 `internal_error`.
+
+QRIS: the outlet's static payload with tag 01 set to `12`, tag 54 set to the total (inserted in tag order),
+and the CRC16-CCITT (tag 63) recomputed. Stored on the invoice at creation, so later edits to the
+merchant's payload do not change issued codes.
+
+## Callbacks (step 4)
+
+POST to the merchant's callback URL with `X-Kriskris-Event` (`invoice.paid`, `invoice.expired`,
+`test.ping`), `X-Kriskris-Delivery`, `X-Kriskris-Signature: sha256=<hex>` (HMAC-SHA256 of the raw body
+with the callback secret). Body includes `delivery_id`. Success is a 2xx within 10 seconds. Retries: 5
+more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
+
+## GoBiz (step 3)
+
+- Data calls: `POST api.gobiz.co.id/v1/merchants/search` (outlet discovery, cheapest session probe) and
+  `GET api.gojekapi.com/merchant-analytics/v2/merchants/transactions` (amounts in cents).
+- Session: access and refresh token, sealed in the database. Refresh tokens rotate: always store the new
+  pair. A 401 means the session is dead: refresh once, else the merchant must log in again.
+- Login with **email + password** (`/goid/login/request` then `/goid/token` with `grant_type: password`)
+  is proven from Cloudflare's network. The password is used once and never stored.
+- **OTP login** (phone + code, as kriskris does) is wanted from the start. The reference notes that the
+  portal's OTP path was held back by Gojek for server requests, and its recon notes are not available, so
+  the request shapes are unknown. Plan: capture the portal's OTP flow (browser HAR), probe it from the
+  Worker, and ship it only if it works from Cloudflare.
+- Polling runs in a Durable Object alarm, only while invoices are pending or callbacks are due. Interval
+  about 10 seconds (configurable); the reference used 1 minute to stay gentle with the portal.
+- Matching: same outlet, `gross_amount / 100 == total`, not REFUND or PARTIAL_REFUND, transaction time no
+  earlier than 120 s before the invoice, each transaction used once (`matched_tx_id` UNIQUE), oldest
+  invoice first.
+
+## Secrets
+
+`DATA_KEY` (Worker secret) seals API secrets, callback secrets, and GoBiz tokens with AES-256-GCM. API keys
+are stored only as a hash plus a 12-character prefix. Losing `DATA_KEY` means every merchant must rotate
+keys and reconnect GoBiz.
+
+## Out of scope
+
+Deposit and per-transaction billing (kriskris SaaS only). The WordPress plugin: kriskris embeds its own
+host; a fork with a configurable base URL is possible later, after checking its license.

@@ -5,3 +5,8 @@
 # Random value, at least 32 characters.
 # @generate hex32
 AUTH_PEPPER=
+
+# Seals API secrets, callback secrets, and GoBiz tokens in the database. Production: bunx wrangler secret put DATA_KEY.
+# Back it up: losing it makes every stored secret unreadable (merchants must rotate their keys and reconnect GoBiz).
+# @generate hex32
+DATA_KEY=

@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { applyMigrations, migrations, type Migration } from '@/server/migrations'
 
-/** Runs `callback` inside a fresh Db object; its constructor has already applied `migrations`. */
+/** Runs `callback` inside a fresh GobizBridgeDb object; its constructor has already applied `migrations`. */
 function inFreshDb<R>(callback: (storage: DurableObjectStorage) => R) {
   return runInDurableObject(env.DB.get(env.DB.idFromName(crypto.randomUUID())), (_, state) => callback(state.storage))
 }

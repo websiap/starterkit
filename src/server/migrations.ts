@@ -48,6 +48,65 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE users ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
   UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
   },
+  {
+    // GoBiz Bridge. Times are epoch milliseconds (INTEGER). Sealed columns hold AES-GCM values (src/server/crypto.ts).
+    name: 'gb_0001_bridge',
+    sql: `CREATE TABLE gb_merchants (
+    id TEXT PRIMARY KEY CHECK(id GLOB 'm-*'),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    api_key_hash TEXT UNIQUE,
+    api_key_prefix TEXT,
+    api_secret_sealed TEXT,
+    callback_url TEXT CHECK(callback_url IS NULL OR length(callback_url) <= 500),
+    callback_secret_sealed TEXT,
+    qris_payload TEXT CHECK(qris_payload IS NULL OR length(qris_payload) <= 512),
+    outlet_id TEXT,
+    outlet_name TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX gb_merchants_user ON gb_merchants(user_id, created_at);
+  CREATE INDEX gb_merchants_outlet ON gb_merchants(outlet_id);
+  CREATE TABLE gb_invoices (
+    id TEXT PRIMARY KEY CHECK(id GLOB 'inv-*'),
+    merchant_id TEXT NOT NULL REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    outlet_id TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '' CHECK(length(label) <= 64),
+    base_amount INTEGER NOT NULL CHECK(base_amount > 0),
+    unique_code INTEGER NOT NULL CHECK(unique_code BETWEEN 10 AND 99),
+    total INTEGER NOT NULL,
+    qr_payload TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('pending', 'paid', 'expired', 'cancelled')),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    paid_at INTEGER,
+    matched_tx_id TEXT UNIQUE
+  );
+  CREATE INDEX gb_invoices_pending ON gb_invoices(status, outlet_id, total);
+  CREATE INDEX gb_invoices_expiry ON gb_invoices(status, expires_at);
+  CREATE INDEX gb_invoices_merchant ON gb_invoices(merchant_id, created_at DESC);
+  CREATE TABLE gb_callbacks (
+    delivery_id TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    invoice_id TEXT,
+    event TEXT NOT NULL CHECK(event IN ('invoice.paid', 'invoice.expired', 'test.ping')),
+    payload TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at INTEGER,
+    delivered_at INTEGER,
+    last_status INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX gb_callbacks_due ON gb_callbacks(next_attempt_at) WHERE delivered_at IS NULL;
+  CREATE INDEX gb_callbacks_merchant ON gb_callbacks(merchant_id, created_at DESC);
+  CREATE TABLE gb_rate_limits (
+    key TEXT PRIMARY KEY,
+    window_start INTEGER NOT NULL,
+    count INTEGER NOT NULL
+  );`,
+  },
 ]
 
 /**

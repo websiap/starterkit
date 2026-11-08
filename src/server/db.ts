@@ -2,14 +2,16 @@ import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
-import * as notes from '@/features/notes/server'
-import type { NoteInput } from '@/features/notes/contract'
+import * as merchants from '@/features/merchants/server'
+import * as invoices from '@/features/invoices/server'
+import type { MerchantInput } from '@/features/merchants/contract'
+import type { InvoiceInput } from '@/features/invoices/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
  * `features/<name>/server.ts`. Keep logic out of this class.
  */
-export class Db extends DurableObject<Cloudflare.Env> {
+export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -30,15 +32,25 @@ export class Db extends DurableObject<Cloudflare.Env> {
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
 
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
-  deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+  listMerchants(userId: number) { return merchants.listMerchants(this.sql, userId) }
+  getMerchant(userId: number, id: string) { return merchants.getMerchant(this.sql, userId, id) }
+  createMerchant(userId: number, id: string, input: MerchantInput, now: number) { return merchants.createMerchant(this.sql, userId, id, input, now) }
+  updateMerchant(userId: number, id: string, input: MerchantInput, now: number) { return merchants.updateMerchant(this.sql, userId, id, input, now) }
+  deleteMerchant(userId: number, id: string) { return merchants.deleteMerchant(this.sql, userId, id) }
+  setApiKey(userId: number, id: string, keyHash: string, keyPrefix: string, secretSealed: string, now: number) { return merchants.setApiKey(this.sql, userId, id, keyHash, keyPrefix, secretSealed, now) }
+  setCallbackSecret(userId: number, id: string, secretSealed: string, now: number) { return merchants.setCallbackSecret(this.sql, userId, id, secretSealed, now) }
+  merchantForApiKey(keyHash: string) { return merchants.merchantForApiKey(this.sql, keyHash) }
+
+  hitRateLimit(key: string, now: number) { return invoices.hitRateLimit(this.sql, key, now) }
+  createInvoice(merchantId: string, id: string, input: InvoiceInput, now: number) { return invoices.createInvoice(this.sql, merchantId, id, input, now, Math.random) }
+  getInvoice(merchantId: string, id: string) { return invoices.getInvoice(this.sql, merchantId, id) }
+  invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
+  cancelInvoice(merchantId: string, id: string) { return invoices.cancelInvoice(this.sql, merchantId, id) }
+  listInvoices(userId: number, merchantId: string, search: string) { return invoices.listInvoices(this.sql, userId, merchantId, search) }
 }
 
 /**
- * The only place that chooses a Db object. One object holds all data; if a project ever needs
+ * The only place that chooses a GobizBridgeDb object. One object holds all data; if a project ever needs
  * sharding (per tenant or site), change the name chosen here and pass the shard key in.
  */
 export function database(env: Pick<Cloudflare.Env, 'DB'>) {

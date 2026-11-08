@@ -82,10 +82,10 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: AuthUser;
   </FormDialog>
 }
 
-/** Deleting is permanent and removes the user's notes too, so the username must be typed. */
+/** Deleting is permanent and removes the user's merchants and invoices too, so the username must be typed. */
 export function DeleteUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
   const [typed, setTyped] = useState('')
-  return <FormDialog title={`Hapus ${user.username} secara permanen?`} description="Semua catatan dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan."
+  return <FormDialog title={`Hapus ${user.username} secara permanen?`} description="Semua merchant, tagihan, dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan."
     submit="Hapus pengguna" busyLabel="Menghapus…" destructive canSubmit={typed === user.username} onClose={onClose}
     onSubmit={async () => {
       await request(`/api/admin/users/${user.id}`, 'DELETE')

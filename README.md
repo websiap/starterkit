@@ -1,3 +1,11 @@
+# GoBiz Bridge
+
+Branch `usecase/gobiz-bridge`: a self-hosted, kriskris-compatible QRIS payment bridge for GoBiz (GoPay Merchant) outlets, built on the starter below (branch `main`). Websites create invoices through a signed API, show a dynamic QRIS code, and get a signed callback when the payment lands in the merchant's own outlet. The design is in [docs/gobiz-bridge/SPEC.md](docs/gobiz-bridge/SPEC.md); progress is in [docs/gobiz-bridge/PLAN.md](docs/gobiz-bridge/PLAN.md).
+
+Unofficial: not affiliated with Gojek, GoTo, GoPay, or kriskris.id.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
