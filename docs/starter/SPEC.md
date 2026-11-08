@@ -105,8 +105,8 @@ Enforced in one middleware in `src/index.tsx`:
 ## Naming per project
 
 - `src/app.config.ts` exports `APP_NAME` (cookie name, page titles) and `PUBLIC_SIGNUP`.
-- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, `wrangler secret put AUTH_PEPPER`, and the recovery script Worker names.
-- Durable Object class `Db` and object name `main` stay generic. Do not rename them.
+- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, the Durable Object class name, and `wrangler secret put AUTH_PEPPER`. The recovery script reads the Worker and class names from `wrangler.jsonc`.
+- The Durable Object class is `Db` in the starter and is **named after the project** in a real one (`AbsensiDb`), before the first deploy. A later rename needs `renamed_classes` in the migrations. The object name `main` and the migration tag `v1` stay as they are.
 
 ## Testing and CI
 
