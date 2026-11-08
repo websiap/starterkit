@@ -1,4 +1,5 @@
 import { plainObject } from '@/features/common/contract'
+import type { LeaveType } from '@/features/leave/contract'
 import type { Timezone } from '@/features/settings/contract'
 
 // Shared by client and server: no React, Hono, or database imports.
@@ -21,10 +22,13 @@ export type AttendanceRecord = {
   /** Whether a selfie is stored. The image itself is served at `/api/attendance/:id/in` and `/out`. */
   check_in_photo: boolean
   check_out_photo: boolean
+  /** The optional work reports: the note when one was sent (an empty string means no note), null when none. Photos are served at `/api/attendance/:id/report-start` and `/report-end`. */
+  report_start: string | null
+  report_end: string | null
 }
 
 /** One row of the history list. */
-export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name' | 'check_in_photo' | 'check_out_photo'>
+export type AttendanceRow = Pick<AttendanceRecord, 'id' | 'date' | 'check_in_at' | 'check_out_at' | 'late' | 'location_name' | 'check_in_photo' | 'check_out_photo' | 'report_start' | 'report_end'>
 
 export type TodayStatus = {
   /** Null when the account has no employee profile (admins, or a member the admin has not set up). */
@@ -39,6 +43,8 @@ export type TodayStatus = {
   record: AttendanceRecord | null
   late_tolerance_min: number
   timezone: Timezone
+  /** Approved leave covering today. Check-in is refused while it lasts. */
+  leave: { type: LeaveType; end_date: string } | null
   /** Whether the selfie dialog may offer picking a photo besides the live camera (admin setting). */
   allow_photo_upload: boolean
 }
@@ -64,3 +70,10 @@ export function distanceMeters(a: { latitude: number; longitude: number }, b: { 
   const h = Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
+
+export type ReportKind = 'start' | 'end'
+export const REPORT_NOTE_MAX = 500
+
+/** The kinds of stored image an attendance row can have; each is served at `/api/attendance/:id/<kind>`. */
+export const PHOTO_KINDS = ['in', 'out', 'report-start', 'report-end'] as const
+export type PhotoKind = (typeof PHOTO_KINDS)[number]

@@ -34,4 +34,8 @@ export async function bootstrapAdmin(username = 'owner') {
 
 /** The smallest thing that passes the server's JPEG check: the signature plus filler (the server does not decode the image). */
 export const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9])
-export const jpegDataUrl = (bytes: Uint8Array = JPEG_BYTES) => `data:image/jpeg;base64,${btoa(String.fromCharCode(...bytes))}`
+export function jpegDataUrl(bytes: Uint8Array = JPEG_BYTES) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192)) // chunked: spreading a whole large file overflows the stack
+  return `data:image/jpeg;base64,${btoa(binary)}`
+}

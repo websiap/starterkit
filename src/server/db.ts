@@ -11,7 +11,9 @@ import type { LocationInput } from '@/features/locations/contract'
 import * as employees from '@/features/employees/server'
 import * as settings from '@/features/settings/server'
 import * as attendance from '@/features/attendance/server'
-import type { Position } from '@/features/attendance/contract'
+import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
+import * as leave from '@/features/leave/server'
+import type { LeaveInput } from '@/features/leave/contract'
 import type { Settings } from '@/features/settings/contract'
 
 /**
@@ -59,7 +61,13 @@ export class Db extends DurableObject<Cloudflare.Env> {
   todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
   checkIn(userId: number, position: Position, photoKey: string) { return attendance.checkIn(this.sql, userId, position, photoKey, new Date()) }
   checkOut(userId: number, position: Position, photoKey: string) { return attendance.checkOut(this.sql, userId, position, photoKey, new Date()) }
-  attendancePhotoKey(viewer: { id: number; admin: boolean }, attendanceId: number, kind: 'in' | 'out') { return attendance.photoKey(this.sql, viewer, attendanceId, kind) }
+  attendancePhotoKey(viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) { return attendance.photoKey(this.sql, viewer, attendanceId, kind) }
+  saveReport(userId: number, kind: ReportKind, note: string, photoKey: string) { return attendance.saveReport(this.sql, userId, kind, note, photoKey, new Date()) }
+  listMyLeave(userId: number, search: string) { return leave.listMyLeave(this.sql, userId, search) }
+  listAllLeave(search: string) { return leave.listAllLeave(this.sql, search) }
+  createLeave(userId: number, input: LeaveInput, attachmentKey: string | null) { return leave.createLeave(this.sql, userId, input, attachmentKey) }
+  decideLeave(adminId: number, id: number, status: 'approved' | 'rejected') { return leave.decideLeave(this.sql, adminId, id, status) }
+  leaveAttachmentKey(viewer: { id: number; admin: boolean }, id: number) { return leave.attachmentKey(this.sql, viewer, id) }
   listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
 }
 

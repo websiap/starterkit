@@ -115,6 +115,35 @@ export const migrations: Migration[] = [
     sql: `ALTER TABLE attendance ADD COLUMN check_in_photo TEXT;
   ALTER TABLE attendance ADD COLUMN check_out_photo TEXT;`,
   },
+  {
+    // Leave requests (decided once by an admin) and optional work reports (one photo + note per kind per attendance row).
+    name: 'absensi_0004_leave_and_reports',
+    sql: `CREATE TABLE leave_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK(type IN ('annual', 'sick', 'special')),
+    start_date TEXT NOT NULL CHECK(start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    end_date TEXT NOT NULL CHECK(end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 1000),
+    attachment TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK(end_date >= start_date)
+  );
+  CREATE INDEX leave_requests_user ON leave_requests(user_id, start_date);
+  CREATE INDEX leave_requests_status ON leave_requests(status, created_at);
+  CREATE TABLE work_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('start', 'end')),
+    photo TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (attendance_id, kind)
+  );`,
+  },
 ]
 
 /**

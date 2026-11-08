@@ -1,8 +1,9 @@
 import type { Failure } from '@/features/common/contract'
 import type { ListPage } from '@/features/list/contract'
+import { activeLeave, leaveBlockMessage } from '@/features/leave/server'
 import { getSettings } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceRow, type Position, type TodayStatus, type WorkLocation } from './contract'
+import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
@@ -15,7 +16,9 @@ const OPEN_WINDOW_MS = 20 * 60 * 60 * 1000
 const RECORD_FROM = 'attendance LEFT JOIN locations ON locations.id = attendance.location_id'
 const RECORD_COLUMNS = `attendance.id AS id, attendance.date, attendance.check_in_at, attendance.check_in_lat, attendance.check_in_lng, attendance.late,
   attendance.location_id, locations.name AS location_name, attendance.check_out_at, attendance.check_out_lat, attendance.check_out_lng,
-  attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo`
+  attendance.check_in_photo IS NOT NULL AS check_in_photo, attendance.check_out_photo IS NOT NULL AS check_out_photo,
+  (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'start') AS report_start,
+  (SELECT note FROM work_reports WHERE attendance_id = attendance.id AND kind = 'end') AS report_end`
 const ATTENDANCE_LIST: ListSpec = {
   search: 'attendance.date',
   sort: { date: 'attendance.date', check_in_at: 'attendance.check_in_at', check_out_at: 'attendance.check_out_at', late: 'attendance.late' },
@@ -69,6 +72,10 @@ function geofence(locations: WorkLocation[], position: Position): { location: Wo
   return { location: nearest.location }
 }
 
+function recordById(sql: SqlStorage, id: number): AttendanceRecord {
+  return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, id).one())
+}
+
 function currentRecord(sql: SqlStorage, userId: number, date: string, now: Date): AttendanceRecord | null {
   const since = new Date(now.getTime() - OPEN_WINDOW_MS).toISOString()
   const row = sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.user_id = ? AND attendance.check_out_at IS NULL AND attendance.check_in_at >= ?
@@ -82,7 +89,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const { date } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
   const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
-  if (!profile) return { ...base, employee: null, record: null }
+  if (!profile) return { ...base, employee: null, record: null, leave: null }
   return {
     ...base,
     employee: {
@@ -91,6 +98,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
       locations: locationsOf(sql, profile.id),
     },
     record: currentRecord(sql, userId, date, now),
+    leave: activeLeave(sql, userId, date),
   }
 }
 
@@ -103,6 +111,8 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   if (!locations.length) return noLocation
   const settings = getSettings(sql)
   const local = localTime(now, settings.timezone)
+  const leave = activeLeave(sql, userId, local.date)
+  if (leave) return { error: leaveBlockMessage(leave), status: 409 }
   const existing = currentRecord(sql, userId, local.date, now)
   if (existing) return existing.check_out_at ? { error: 'Anda sudah check-in dan check-out hari ini.', status: 409 } : { error: 'Anda sudah check-in. Lakukan check-out terlebih dahulu.', status: 409 }
   const fence = geofence(locations, position)
@@ -110,7 +120,7 @@ export function checkIn(sql: SqlStorage, userId: number, position: Position, pho
   const id = sql.exec<{ id: number }>(`INSERT INTO attendance (user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, userId, local.date, fence.location.id, now.toISOString(), position.latitude, position.longitude, photoKey,
     isLate(local.minutes, { start_time: profile.start_time, end_time: profile.end_time! }, settings.late_tolerance_min) ? 1 : 0).one().id
-  return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, id).one())
+  return recordById(sql, id)
 }
 
 export function checkOut(sql: SqlStorage, userId: number, position: Position, photoKey: string, now: Date): AttendanceRecord | Failure {
@@ -125,18 +135,33 @@ export function checkOut(sql: SqlStorage, userId: number, position: Position, ph
   const fence = geofence(locations, position)
   if ('error' in fence) return fence
   sql.exec('UPDATE attendance SET check_out_at = ?, check_out_lat = ?, check_out_lng = ?, check_out_photo = ? WHERE id = ?', now.toISOString(), position.latitude, position.longitude, photoKey, current.id)
-  return toRecord(sql.exec<RecordRow>(`SELECT ${RECORD_COLUMNS} FROM ${RECORD_FROM} WHERE attendance.id = ?`, current.id).one())
+  return recordById(sql, current.id)
 }
 
 /** The caller's own history. `search` is the raw query string (q matches the date, e.g. `2026-11`; sort, page, size, status). */
 export function listMyAttendance(sql: SqlStorage, userId: number, search: string): ListPage<AttendanceRow> {
   const page = listPage<RecordRow>(sql, RECORD_FROM, RECORD_COLUMNS, ATTENDANCE_LIST, parseListQuery(new URLSearchParams(search), ATTENDANCE_LIST), { where: 'attendance.user_id = ?', params: [userId] })
   return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name,
-    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1 })), total: page.total }
+    check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start, report_end: row.report_end })), total: page.total }
 }
 
-/** R2 key of a selfie, or null when the row, the photo, or the permission is missing. Owners and admins may read it. */
-export function photoKey(sql: SqlStorage, viewer: { id: number; admin: boolean }, attendanceId: number, kind: 'in' | 'out'): string | null {
-  const row = sql.exec<{ user_id: number; key: string | null }>(`SELECT user_id, check_${kind}_photo AS key FROM attendance WHERE id = ?`, attendanceId).toArray()[0]
+/** Sends a work report for the open check-in. Optional for the employee; one per kind, and only before check-out. */
+export function saveReport(sql: SqlStorage, userId: number, kind: ReportKind, note: string, photoKey: string, now: Date): AttendanceRecord | Failure {
+  if (!profileOf(sql, userId)) return notEmployee
+  const { date } = localTime(now, getSettings(sql).timezone)
+  const current = currentRecord(sql, userId, date, now)
+  if (!current) return { error: 'Anda belum check-in hari ini.', status: 409 }
+  if (current.check_out_at) return { error: 'Anda sudah check-out. Kirim laporan kerja sebelum check-out.', status: 409 }
+  if (sql.exec('SELECT 1 FROM work_reports WHERE attendance_id = ? AND kind = ?', current.id, kind).toArray().length) return { error: `Laporan ${kind === 'start' ? 'awal' : 'akhir'} sudah dikirim.`, status: 409 }
+  sql.exec('INSERT INTO work_reports (attendance_id, kind, photo, note) VALUES (?, ?, ?, ?)', current.id, kind, photoKey, note)
+  return recordById(sql, current.id)
+}
+
+/** R2 key of a stored image of an attendance row, or null when the row, the image, or the permission is missing. Owners and admins may read it. */
+export function photoKey(sql: SqlStorage, viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind): string | null {
+  const row = kind === 'in' || kind === 'out'
+    ? sql.exec<{ user_id: number; key: string | null }>(`SELECT user_id, check_${kind}_photo AS key FROM attendance WHERE id = ?`, attendanceId).toArray()[0]
+    : sql.exec<{ user_id: number; key: string | null }>(`SELECT attendance.user_id AS user_id, work_reports.photo AS key FROM work_reports JOIN attendance ON attendance.id = work_reports.attendance_id
+        WHERE work_reports.attendance_id = ? AND work_reports.kind = ?`, attendanceId, kind === 'report-start' ? 'start' : 'end').toArray()[0]
   return row && row.key && (viewer.admin || row.user_id === viewer.id) ? row.key : null
 }

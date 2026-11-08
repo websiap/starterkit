@@ -1,42 +1,14 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { AttendanceRecord, AttendanceRow, Position } from '@/features/attendance/contract'
-import type { Employee } from '@/features/employees/contract'
+import type { AttendanceRecord, AttendanceRow } from '@/features/attendance/contract'
 import { SELFIE } from '@/features/files/contract'
 import { parseJpegDataUrl } from '@/features/files/server'
 import type { ListPage } from '@/features/list/contract'
-import type { Location } from '@/features/locations/contract'
-import type { Shift } from '@/features/shifts/contract'
-import { JPEG_BYTES, PASSWORD, bootstrapAdmin, call, cookieOf, jpegDataUrl } from './helpers'
+import { JPEG_BYTES, call, jpegDataUrl } from './helpers'
+import { far, near, punch, setupTeam } from './team'
 
-const near: Position = { latitude: -6.2 + 0.00045, longitude: 106.816666, accuracy: 10 }
-const far: Position = { latitude: -6.19, longitude: 106.816666, accuracy: 10 }
 const stored = async () => (await env.FILES.list({ prefix: 'attendance/' })).objects.length
-
-async function post<T>(path: string, cookie: string, body: unknown) {
-  const response = await call(path, { method: 'POST', cookie, body })
-  expect(response.status).toBe(201)
-  return response.json<T>()
-}
-
-async function login(username: string) {
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-member-123!' } }))
-}
-
-/** An admin and two employees (alice, bob) who share one shift and one location. */
-async function setup() {
-  const { cookie: admin } = await bootstrapAdmin()
-  const shift = await post<Shift>('/api/admin/shifts', admin, { name: 'Pagi', start_time: '00:00', end_time: '23:59' })
-  const location = await post<Location>('/api/admin/locations', admin, { name: 'Kantor', latitude: -6.2, longitude: 106.816666, radius_m: 100 })
-  for (const username of ['alice', 'bob']) {
-    await post<Employee>('/api/admin/employees', admin, { username, password: PASSWORD, name: username, position: '', phone: '', address: '', joined_on: null, shift_id: shift.id, base_salary: null, location_ids: [location.id] })
-  }
-  return { admin, alice: await login('alice'), bob: await login('bob') }
-}
-
-const punch = (kind: 'check-in' | 'check-out', cookie: string, body: Record<string, unknown>) => call(`/api/attendance/${kind}`, { method: 'POST', cookie, body })
+const setup = setupTeam
 
 describe('JPEG data URL parsing', () => {
   it('accepts a JPEG and returns its bytes', () => {
