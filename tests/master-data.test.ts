@@ -154,17 +154,19 @@ describe('employees', () => {
 describe('settings', () => {
   it('returns defaults and saves changes', async () => {
     const { cookie } = await bootstrapAdmin()
-    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta' })
-    const saved = await call('/api/admin/settings', { method: 'PUT', cookie, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar' } })
-    expect(await saved.json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar' })
-    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar' })
+    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false })
+    const saved = await call('/api/admin/settings', { method: 'PUT', cookie, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true } })
+    expect(await saved.json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true })
+    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true })
   })
 
   it('rejects invalid values', async () => {
     const { cookie } = await bootstrapAdmin()
+    const valid = { late_tolerance_min: 5, timezone: 'Asia/Jakarta', allow_photo_upload: false }
     for (const body of [
-      { late_tolerance_min: -1, timezone: 'Asia/Jakarta' }, { late_tolerance_min: 241, timezone: 'Asia/Jakarta' }, { late_tolerance_min: 1.5, timezone: 'Asia/Jakarta' },
-      { late_tolerance_min: 5, timezone: 'Mars/Olympus' }, { late_tolerance_min: '5', timezone: 'Asia/Jakarta' }, { timezone: 'Asia/Jakarta' },
+      { ...valid, late_tolerance_min: -1 }, { ...valid, late_tolerance_min: 241 }, { ...valid, late_tolerance_min: 1.5 },
+      { ...valid, timezone: 'Mars/Olympus' }, { ...valid, late_tolerance_min: '5' }, { timezone: 'Asia/Jakarta', allow_photo_upload: false },
+      { ...valid, allow_photo_upload: 'yes' }, { ...valid, allow_photo_upload: 1 }, { late_tolerance_min: 5, timezone: 'Asia/Jakarta' },
     ]) expect((await call('/api/admin/settings', { method: 'PUT', cookie, body })).status).toBe(400)
   })
 })

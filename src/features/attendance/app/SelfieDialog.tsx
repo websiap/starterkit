@@ -7,29 +7,32 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toJpegDataUrl } from './image'
 
 /**
- * Takes a selfie with the live camera and asks the caller to send it. If the camera cannot open (permission denied, or a
- * page that is not served over HTTPS), the file input still lets the phone's own camera app provide the picture.
+ * Takes a selfie with the live camera and asks the caller to send it. When the admin allows it (`allowUpload`), a "pick a
+ * photo" button sits next to the camera and works even if the camera cannot open (permission denied, or a page that is not
+ * served over HTTPS). Otherwise the camera is the only way, and a failure offers a retry.
  * `onConfirm` may throw: the message is shown here and the photo stays, so a retry needs no new picture.
  */
-export function SelfieDialog({ title, description, submit, onCancel, onConfirm }: {
-  title: string; description: string; submit: string; onCancel: () => void; onConfirm: (photo: string) => Promise<void>
+export function SelfieDialog({ allowUpload, title, description, submit, onCancel, onConfirm }: {
+  allowUpload: boolean; title: string; description: string; submit: string; onCancel: () => void; onConfirm: (photo: string) => Promise<void>
 }) {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const video = useRef<HTMLVideoElement | null>(null)
 
   useEffect(() => {
-    if (!navigator.mediaDevices?.getUserMedia) { setError('Kamera tidak tersedia di peramban ini. Gunakan tombol "Pilih foto" di bawah.'); return }
+    setError('')
+    if (!navigator.mediaDevices?.getUserMedia) { setError(allowUpload ? 'Kamera tidak tersedia di peramban ini. Gunakan tombol "Pilih foto" di bawah.' : 'Kamera tidak tersedia. Buka aplikasi lewat alamat HTTPS dan pakai peramban yang mendukung kamera.'); return }
     let cancelled = false
     let opened: MediaStream | null = null
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }).then(
       (media) => { if (cancelled) { media.getTracks().forEach((track) => track.stop()); return } opened = media; setStream(media) },
-      () => { if (!cancelled) setError('Kamera tidak bisa dibuka. Izinkan akses kamera, atau gunakan tombol "Pilih foto" di bawah.') },
+      () => { if (!cancelled) setError(allowUpload ? 'Kamera tidak bisa dibuka. Izinkan akses kamera, atau gunakan tombol "Pilih foto" di bawah.' : 'Kamera tidak bisa dibuka. Izinkan akses kamera di pengaturan peramban, lalu coba lagi.') },
     )
     return () => { cancelled = true; opened?.getTracks().forEach((track) => track.stop()) }
-  }, [])
+  }, [allowUpload, attempt])
 
   // A callback ref, because the dialog content mounts in a portal after this component first renders.
   const attach = useCallback((element: HTMLVideoElement | null) => { video.current = element; if (element) element.srcObject = stream }, [stream])
@@ -73,9 +76,10 @@ export function SelfieDialog({ title, description, submit, onCancel, onConfirm }
           <Button variant="outline" onClick={() => { setPhoto(null); setError('') }} disabled={busy}><RotateCcw />Ulangi foto</Button>
         </> : <>
           <Button onClick={capture} disabled={!stream}><Camera />Ambil foto</Button>
-          <Button variant="outline" asChild><label className="cursor-pointer"><ImageUp />Pilih foto
+          {!stream && error && !allowUpload && <Button variant="outline" onClick={() => setAttempt((count) => count + 1)}><RotateCcw />Coba buka kamera lagi</Button>}
+          {allowUpload && <Button variant="outline" asChild><label className="cursor-pointer"><ImageUp />Pilih foto
             <input type="file" accept="image/*" capture="user" className="sr-only" onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = '' }} />
-          </label></Button>
+          </label></Button>}
         </>}
         <Button variant="ghost" onClick={onCancel} disabled={busy}>Batal</Button>
       </DialogFooter>

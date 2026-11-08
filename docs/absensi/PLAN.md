@@ -52,6 +52,7 @@ Rules for every step:
 - [x] Selfie dialog: live camera with a file-input fallback, downscale to 640 px JPEG, error shown next to the kept photo; thumbnails on the history cards.
 - [x] Tests (`tests/photos.test.ts`): parsing, wrong signature or type, oversize body (413), no leftover file after a refused punch, owner/admin/other/anonymous access, no object key in any response.
 - [x] Checked in a browser (headless Chrome has no camera, so the file-input path was used): picture shrunk 1600x1200 → 640x480 (~7 KB), check-in and check-out with photos, refused punch keeps the dialog and photo, history thumbnails.
+- [x] Admin setting `allow_photo_upload` (off by default) decides whether the selfie dialog shows "Pilih foto"; with it off the camera is the only way and failures offer a retry. Checked in a browser both ways (setting saved through the settings page).
 - [ ] Not tested: the live camera itself on a real device (needs HTTPS on a phone), and deploying with a real R2 bucket.
 
 ### 4. Leave and work reports
@@ -85,6 +86,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: By the user's decision the photo-picking option is off by default and admin-configurable. It only changes the dialog; the server cannot enforce camera-only.
 - 2026-11-08: Phase 3 chose base64-in-JSON for selfies, which removed the planned middleware exception. Known gap: R2 objects of a deleted user are not removed (see SPEC).
 - 2026-11-08: Compared with the taskora frontend after phase 2. Adopted its identity and mobile employee layout (see SPEC, Look and feel). Work reports stay optional by the user's decision.
 - 2026-11-08: Decided that admins only manage data and cannot check in. The home screen says so for an account without an employee profile.

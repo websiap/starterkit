@@ -39,6 +39,8 @@ export type TodayStatus = {
   record: AttendanceRecord | null
   late_tolerance_min: number
   timezone: Timezone
+  /** Whether the selfie dialog may offer picking a photo besides the live camera (admin setting). */
+  allow_photo_upload: boolean
 }
 
 export type Position = { latitude: number; longitude: number; /** Meters, from the browser; null when unknown. */ accuracy: number | null }

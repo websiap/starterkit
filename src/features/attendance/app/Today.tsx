@@ -127,7 +127,7 @@ export default function Today() {
       </button>
     </div>
     <p className="text-center text-xs text-muted-foreground">Lokasi dan foto selfie dikirim hanya saat Anda menekan tombol kirim.</p>
-    {pending && <SelfieDialog title={pending === 'check-in' ? 'Foto check-in' : 'Foto check-out'} description="Ambil foto selfie wajah Anda sebagai bukti absen."
+    {pending && <SelfieDialog allowUpload={today.allow_photo_upload} title={pending === 'check-in' ? 'Foto check-in' : 'Foto check-out'} description="Ambil foto selfie wajah Anda sebagai bukti absen."
       submit={pending === 'check-in' ? 'Kirim check-in' : 'Kirim check-out'} onCancel={() => setPending(null)} onConfirm={(photo) => submit(pending, photo)} />}
   </div>
 }

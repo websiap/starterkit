@@ -42,7 +42,7 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 | `attendance` | `absensi` | One row per `(user_id, date)` (unique). `check_in_at`, `check_in_lat/lng/photo`, `check_out_at`, `check_out_lat/lng/photo`, `late` flag, `location_id`. The redundant `status` enum is dropped (derive from `check_out_at`). |
 | `leave_requests` | `pengajuan_izin` | `type` (annual, sick, special), `start_date`, `end_date`, `reason`, `attachment`, `status` (pending, approved, rejected), `decided_by` |
 | `work_reports` | `laporan_kerja` | Photo + note, linked to an attendance row; `kind` start or end |
-| `settings` | `pengaturan_aplikasi` | Key-value: `late_tolerance_min`, `timezone` (default `Asia/Jakarta`) |
+| `settings` | `pengaturan_aplikasi` | Key-value: `late_tolerance_min`, `timezone` (default `Asia/Jakarta`), `allow_photo_upload` (default off) |
 | `location_pings` | `pelacakan_lokasi` + `log_lokasi` | The two old tables hold the same data; merged. Phase 7. |
 
 The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the only source of work hours. An employee without a shift cannot check in.
@@ -76,6 +76,7 @@ Taskora gates check-out behind two photo reports (start and end of work). Decisi
 
 - New Worker binding `FILES` (R2 bucket `starter-files`). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier), and the bucket must exist before the first deploy (`bunx wrangler r2 bucket create starter-files`). Local dev and tests use a simulated bucket.
 - **Selfies travel as base64 inside the normal JSON body.** The browser shrinks the picture to at most 640 px and re-encodes it as JPEG (about 50–100 KB, never more than 250 KB), so it fits the core's 512 KiB JSON limit. **No exception in the core middleware is needed.** (Phase 4 will need one for PDF attachments, or must limit them to images.)
+- **Camera only by default.** The selfie dialog offers only the live camera. An admin setting, `allow_photo_upload` (Pengaturan, off by default), adds a "Pilih foto" button that also works when the camera cannot open. It is a display setting, not a security control: the server cannot tell a camera picture from an uploaded one. With it off and the camera unavailable (permission denied, page not on HTTPS), the dialog shows the reason and a retry button.
 - The server decodes the data URL, checks the size and the JPEG signature (not the claimed type), stores it under a random key (`attendance/<uuid>.jpg`, never client-chosen), and records only the key. If the punch is then refused (outside the radius, already checked in), the stored file is deleted again.
 - Photos are served only through `GET /api/attendance/:id/in` and `/out`, never by key. The owner and admins may read them; anyone else gets 404 (no existence leak). Responses are `image/jpeg`, inline, `nosniff`, `private`.
 - Photo storage lives in `features/files/server.ts`, which runs in the Worker (not in `Db`): R2 is asynchronous and Durable Object SQL transactions must not await.

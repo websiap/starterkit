@@ -8,6 +8,7 @@ export function getSettings(sql: SqlStorage): Settings {
   return {
     late_tolerance_min: Number.isInteger(tolerance) && tolerance >= 0 ? tolerance : 15,
     timezone: TIMEZONES.find((zone) => zone.value === rows.timezone)?.value ?? 'Asia/Jakarta',
+    allow_photo_upload: rows.allow_photo_upload === 'true',
   }
 }
 

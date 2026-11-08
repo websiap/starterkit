@@ -81,7 +81,7 @@ export function getToday(sql: SqlStorage, userId: number, now: Date): TodayStatu
   const settings = getSettings(sql)
   const { date } = localTime(now, settings.timezone)
   const profile = profileOf(sql, userId)
-  const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone }
+  const base = { date, late_tolerance_min: settings.late_tolerance_min, timezone: settings.timezone, allow_photo_upload: settings.allow_photo_upload }
   if (!profile) return { ...base, employee: null, record: null }
   return {
     ...base,
