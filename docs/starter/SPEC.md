@@ -58,7 +58,7 @@ Cloudflare Workers production rejects PBKDF2 with more than 100,000 iterations. 
 - Stored format, single column `users.password_hash`: `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`.
 - On successful login, if the stored iterations differ from the current setting, rehash and store the new value.
 - Unknown and disabled accounts still run one full derivation (timing equality), as today.
-- Local dev reads `AUTH_PEPPER` from `.dev.vars` (ignored by Git). `.dev.vars.example` documents it. Tests set it in the test config.
+- Local dev reads `AUTH_PEPPER` from `.dev.vars` (ignored by Git). `.dev.vars.example` is the template: `scripts/setup-dev-vars.mjs` (run by `predev`/`prepreview`) creates `.dev.vars` from it, filling `# @generate` keys with random values and asking for `# @prompt` keys. Tests set it in the test config.
 
 ### Users, roles, sessions
 

@@ -32,7 +32,7 @@ Use-case branches are built on this starter:
 
 ```sh
 bun install
-bun run dev   # creates .dev.vars with a random AUTH_PEPPER on first run
+bun run dev   # builds .dev.vars from .dev.vars.example on first run
 ```
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
@@ -216,7 +216,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
 2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
 3. Set `name` in `wrangler.jsonc` and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
-4. Create `.dev.vars` from `.dev.vars.example`.
+4. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
 5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
