@@ -58,7 +58,7 @@ describe('POST /api/v1/external/invoices', () => {
     await inMain(sql => {
       for (let code = 10; code < 99; code++) {
         sql.exec(`INSERT INTO gb_invoices (id, merchant_id, outlet_id, base_amount, unique_code, total, qr_payload, status, created_at, expires_at)
-          VALUES (?, ?, 'G123456789', 10000, ?, ?, 'x', 'pending', 0, 0)`, `inv-seed${code}`, a.merchant.id, code, 10000 + code)
+          VALUES (?, ?, 'G123456789', 10000, ?, ?, 'x', 'pending', ?, ?)`, `inv-seed${code}`, a.merchant.id, code, 10000 + code, Date.now(), Date.now() + 900_000)
       }
     })
     const last = await create(b.credentials, { amount: 10000 })

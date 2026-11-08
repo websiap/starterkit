@@ -4,6 +4,8 @@ import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as merchants from '@/features/merchants/server'
 import * as invoices from '@/features/invoices/server'
+import * as callbacks from '@/features/callbacks/server'
+import * as bridge from './bridge'
 import type { MerchantInput } from '@/features/merchants/contract'
 import type { InvoiceInput } from '@/features/invoices/contract'
 
@@ -42,11 +44,16 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   merchantForApiKey(keyHash: string) { return merchants.merchantForApiKey(this.sql, keyHash) }
 
   hitRateLimit(key: string, now: number) { return invoices.hitRateLimit(this.sql, key, now) }
-  createInvoice(merchantId: string, id: string, input: InvoiceInput, now: number) { return invoices.createInvoice(this.sql, merchantId, id, input, now, Math.random) }
+  createInvoice(merchantId: string, id: string, input: InvoiceInput, now: number) { return bridge.thenSchedule(this.ctx.storage, invoices.createInvoice(this.sql, merchantId, id, input, now, Math.random)) }
   getInvoice(merchantId: string, id: string) { return invoices.getInvoice(this.sql, merchantId, id) }
   invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
   cancelInvoice(merchantId: string, id: string) { return invoices.cancelInvoice(this.sql, merchantId, id) }
   listInvoices(userId: number, merchantId: string, search: string) { return invoices.listInvoices(this.sql, userId, merchantId, search) }
+
+  listCallbacks(userId: number, merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, userId, merchantId, search) }
+  retryCallback(userId: number, merchantId: string, deliveryId: string) { return bridge.thenSchedule(this.ctx.storage, callbacks.retryCallback(this.sql, userId, merchantId, deliveryId, Date.now())) }
+  sendTestPing(userId: number, merchantId: string) { return bridge.sendTestPing(this.ctx.storage, this.env, userId, merchantId) }
+  override alarm() { return bridge.runAlarm(this.ctx.storage, this.env) }
 }
 
 /**

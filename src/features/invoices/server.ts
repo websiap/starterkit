@@ -1,6 +1,7 @@
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { buildDynamicQris } from '@/features/qris/emv'
+import { enqueueCallback, invoiceEventPayload } from '@/features/callbacks/server'
 import { INVOICE_RULES, type ApiInvoice, type InvoiceErrorCode, type InvoiceInput, type InvoiceRow } from './contract'
 
 // Runs inside the Db Durable Object. External API functions take the merchant id resolved from the API
@@ -70,6 +71,19 @@ export function cancelInvoice(sql: SqlStorage, merchantId: string, id: string): 
   sql.exec("UPDATE gb_invoices SET status = 'cancelled' WHERE id = ? AND merchant_id = ? AND status = 'pending'", id, merchantId)
   return getInvoice(sql, merchantId, id)
 }
+
+/**
+ * Expires pending invoices past their lifetime and queues an invoice.expired callback for each, in one
+ * synchronous step. The poller calls this only after it has checked the outlet for their payments.
+ */
+export function expireInvoices(sql: SqlStorage, now: number) {
+  const expired = sql.exec<StoredInvoice>("UPDATE gb_invoices SET status = 'expired' WHERE status = 'pending' AND expires_at <= ? RETURNING *", now).toArray()
+  for (const invoice of expired) enqueueCallback(sql, invoice.merchant_id, invoice.id, 'invoice.expired', invoiceEventPayload('invoice.expired', invoice), now, crypto.randomUUID())
+  return expired.length
+}
+
+export const nextExpiryAt = (sql: SqlStorage) =>
+  sql.exec<{ at: number | null }>("SELECT min(expires_at) AS at FROM gb_invoices WHERE status = 'pending'").one().at
 
 const INVOICE_LIST: ListSpec = {
   search: 'label',

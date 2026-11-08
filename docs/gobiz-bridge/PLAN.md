@@ -30,16 +30,28 @@ Rules for every step:
 - [ ] `gobiz_offline` when the session is dead.
 
 ### 4. Callbacks
-- [ ] Queue, signed delivery, retries 1m/5m/30m/2h/12h, `test.ping` from the dashboard.
+- [x] Queue in `gb_callbacks`, signed delivery (`sha256=` HMAC of the raw body), no redirects, 10 s timeout.
+- [x] Retries 1m/5m/30m/2h/12h with the same `delivery_id`; claim lease so the alarm and an immediate send never double-send.
+- [x] Durable Object alarm: expires invoices (queues `invoice.expired`) and sends due callbacks; wakes only when work is due.
+- [x] `test.ping` from the dashboard with the result; "Kirim ulang" for a delivery that gave up.
+- [x] Tests (`tests/callbacks.test.ts`): signature and field order, failure and retry schedule, lease, expiry via alarm, retry endpoint.
+- [x] Checked by hand: `test.ping` from the UI reached a local receiver that verified the signature with Node's own HMAC.
 
 ### 5. Dashboard UI
-- [ ] `/app/merchants`: list, tabs Umum (keys, callback), GoBiz, QRIS; invoice monitor.
+- [x] `/app` home: merchant count, ready count, four setup steps.
+- [x] `/app/merchants`: list with setup progress; new merchant dialog.
+- [x] Merchant pages with route tabs (each list keeps its own URL state): Umum (profile, API key, callback secret shown once, test.ping, delete), Outlet & QRIS (live payload check, GoBiz status placeholder), Tagihan, Callback.
+- [x] Checked in a browser on a fresh local database: setup, create merchant, API key dialog, callback secret, test.ping, QRIS check (bad CRC refused, valid saved), callback list; console clean. The kriskris guide's bash signing example was accepted by the local server.
+- [ ] Invoice list with real rows not seen in a browser yet (needs a connected outlet, step 3).
 - [ ] `/admin`: overview across users.
 
 ### 6. Public guide
 - [ ] `/panduan` for this instance (API, callback, examples with this host).
 
 ## Log
+
+- 2026-11-09: `ListSpec.tieBreaker` added to the starter's list helper (default `id`), because `gb_callbacks` is keyed by `delivery_id`.
+- 2026-11-09: Invoices and callbacks are separate routes, not tabs on one page: list state lives in the URL, so two DataTables on one page would share it.
 
 - 2026-11-09: OTP login requested from the start. The reference says the OTP path was held back for
   server requests and its recon notes are missing, so step 3 starts with a probe instead of guessing.
