@@ -3,7 +3,7 @@
 
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Type, type Static, type TSchema } from "@earendil-works/pi-ai";
-import type { Db } from "@/server/db";
+import type { MealHelperDb } from "@/server/db";
 import { MEALS, TOOL_LABELS, type Collection, type ObjectRef, type ToolDetails } from "@/shared/types";
 
 function result(payload: unknown, changed: Collection[], refs: ObjectRef[] = []): AgentToolResult<ToolDetails> {
@@ -66,8 +66,8 @@ const mealRef = (m: { id: string; title: string; date: string; meal: string }): 
   date: m.date,
 });
 
-/** What the tools need from the Worker: the Db object (typed RPC) and the R2 bucket with uploaded files. */
-export type ToolContext = { db: DurableObjectStub<Db>; files: R2Bucket };
+/** What the tools need from the Worker: the MealHelperDb object (typed RPC) and the R2 bucket with uploaded files. */
+export type ToolContext = { db: DurableObjectStub<MealHelperDb>; files: R2Bucket };
 
 export function createTools(userId: number, { db, files }: ToolContext): AgentTool<any, ToolDetails>[] {
   return [

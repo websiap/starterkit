@@ -23,7 +23,7 @@ export const DELETE: Handler<Env> = async c => {
   const keys = await db.fileKeysOf(id) // read first: the rows go away with the account
   const result = await db.deleteUser(sessionToken(c), id)
   if ('error' in result) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
-  // The account's rows are gone; remove what lives outside the Db object: uploaded files and chat history.
+  // The account's rows are gone; remove what lives outside the MealHelperDb object: uploaded files and chat history.
   for (let i = 0; i < keys.length; i += 1000) await c.env.FILES.delete(keys.slice(i, i + 1000))
   await c.env.CHAT.getByName(`user-${id}`).erase()
   return c.json(result)

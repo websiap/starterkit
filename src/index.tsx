@@ -9,7 +9,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import { isNotFound } from '@/features/meals/server'
-export { Db } from '@/server/db'
+export { MealHelperDb } from '@/server/db'
 export { Chat } from '@/server/chat'
 
 const app = new Hono<Env>()

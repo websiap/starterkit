@@ -9,7 +9,7 @@ import type { GroceryItemInput, GroceryItemPatch, MealPlanInput, PantryInput, Re
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
  * `features/<name>/server.ts`. Keep logic out of this class.
  */
-export class Db extends DurableObject<Cloudflare.Env> {
+export class MealHelperDb extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -67,7 +67,7 @@ export class Db extends DurableObject<Cloudflare.Env> {
 }
 
 /**
- * The only place that chooses a Db object. One object holds all data; if a project ever needs
+ * The only place that chooses a MealHelperDb object. One object holds all data; if a project ever needs
  * sharding (per tenant or site), change the name chosen here and pass the shard key in.
  */
 export function database(env: Pick<Cloudflare.Env, 'DB'>) {

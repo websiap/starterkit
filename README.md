@@ -7,8 +7,8 @@ Built on [fullstack-hono-react-cf](https://github.com/fadlee/fullstack-hono-reac
 ## Stack
 
 - **Worker**: Hono API, server-rendered public site, two React SPAs (`/app` the meal helper, `/admin` user management).
-- **`Db` Durable Object**: one SQLite database with accounts, sessions and all meal data (`src/server/migrations.ts`).
-- **`Chat` Durable Object**: one per user. Holds that user's chat history and runs the Pi agent, whose tools call `Db` over RPC. A turn keeps running and is saved even if the browser disconnects.
+- **`MealHelperDb` Durable Object**: one SQLite database with accounts, sessions and all meal data (`src/server/migrations.ts`).
+- **`Chat` Durable Object**: one per user. Holds that user's chat history and runs the Pi agent, whose tools call `MealHelperDb` over RPC. A turn keeps running and is saved even if the browser disconnects.
 - **R2** (`FILES`): uploaded recipe photos and text files.
 - **Model**: any OpenAI-compatible endpoint (`AI_BASE_URL`, `AI_MODEL`, secret `AI_API_KEY`).
 - **Auth**: username and password with cookie sessions, from the starter. The first account becomes admin; admins create the others in `/admin/users`.
@@ -49,11 +49,11 @@ bun run deploy
 
 ```text
 src/server/chat.ts            Chat Durable Object: history, agent run, SSE stream
-src/server/db.ts              Db Durable Object: one RPC method per operation
+src/server/db.ts              MealHelperDb Durable Object: one RPC method per operation
 src/features/meals/
   contract.ts                 Input types and validation (client and server safe)
-  server.ts                   SQL for recipes, plan, groceries, pantry, files (runs inside Db)
-  tools.ts                    The agent's 22 tools; they call Db over RPC
+  server.ts                   SQL for recipes, plan, groceries, pantry, files (runs inside MealHelperDb)
+  tools.ts                    The agent's 22 tools; they call MealHelperDb over RPC
   http.ts                     Small route helpers
   app/                        The /app React UI: Chat.tsx and pane/*
 src/routes/api/               Thin REST routes (chat, recipes, meal-plan, grocery-lists, grocery-items, pantry, files)

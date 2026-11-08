@@ -58,7 +58,7 @@ function forStorage(message: ChatMessage): ChatMessage {
 
 /**
  * One object per user. It owns the user's chat history (its own SQLite) and runs the agent. The agent's
- * tools call the shared `Db` object over RPC. A turn keeps running and is saved even if the browser
+ * tools call the shared `MealHelperDb` object over RPC. A turn keeps running and is saved even if the browser
  * disconnects: the stream returned to the caller is only a sink for progress events.
  */
 export class Chat extends DurableObject<Cloudflare.Env> {

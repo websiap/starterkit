@@ -11,13 +11,13 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "DB", "class_name": "Db" },
+      { "name": "DB", "class_name": "MealHelperDb" },
       { "name": "CHAT", "class_name": "Chat" }
     ]
   },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "meal-helper-files" }],
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Db"] },
+    { "tag": "v1", "new_sqlite_classes": ["MealHelperDb"] },
     { "tag": "v2", "new_sqlite_classes": ["Chat"] }
   ],
   "observability": { "enabled": true, "traces": { "enabled": true } }

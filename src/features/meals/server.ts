@@ -1,4 +1,4 @@
-// Meal data: recipes, meal plan, groceries, pantry, and file records. Runs inside the Db Durable Object.
+// Meal data: recipes, meal plan, groceries, pantry, and file records. Runs inside the MealHelperDb Durable Object.
 // Every function is scoped to one user. Rows owned by someone else behave like missing rows: they throw
 // NotFoundError, so their existence does not leak. SQL here is synchronous, so a check followed by a write
 // cannot be interleaved with another request.

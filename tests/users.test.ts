@@ -120,7 +120,7 @@ describe('DELETE /api/admin/users/:id', () => {
   })
 })
 
-describe('DELETE /api/admin/users/:id and data outside the Db object', () => {
+describe('DELETE /api/admin/users/:id and data outside the MealHelperDb object', () => {
   it('removes uploaded files and chat history together with the account', async () => {
     const { cookie: admin } = await bootstrapAdmin('owner')
     const alice = await addUser(admin, 'alice')
