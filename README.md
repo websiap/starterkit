@@ -17,9 +17,7 @@ Branch `cms` holds Ruang CMS (posts, categories, hierarchical pages), built on t
 
 ```sh
 bun install
-cp .dev.vars.example .dev.vars
-# Put a random value in .dev.vars: AUTH_PEPPER=$(openssl rand -hex 32)
-bun run dev
+bun run dev   # creates .dev.vars with a random AUTH_PEPPER on first run
 ```
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.

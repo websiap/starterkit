@@ -7,11 +7,13 @@
     "workerd"
   ],
   "scripts": {
+    "predev": "bun scripts/setup-dev-vars.mjs",
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "auth:recover": "bun scripts/recover-admin.mjs",
     "build": "vite build",
+    "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
     "deploy": "bun scripts/deploy.mjs"
   },
