@@ -1,32 +1,64 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, Clock, TriangleAlert } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import type { AttendanceRow, TodayStatus } from '@/features/attendance/contract'
-import { Badge } from '@/ui/components/badge'
-import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
-import { useDataTable } from '@/ui/data-table/use-data-table'
-import { clock, dayOf, duration, shortDate } from './format'
+import type { ListPage } from '@/features/list/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { Skeleton } from '@/ui/components/skeleton'
+import { clock, dayOf, duration } from './format'
 
-const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: [{ value: 'on_time', label: 'Tepat waktu' }, { value: 'late', label: 'Terlambat' }] }]
-const FACET_IDS = FACETS.map((facet) => facet.id)
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+const shiftMonth = (month: string, offset: number) => {
+  const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + offset, 1))
+  return date.toISOString().slice(0, 7)
+}
+const monthTitle = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
+const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long' })
+const fullDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
 
+/** One month at a time (at most 31 rows, so the list API's page size of 100 always covers it). The month lives in the URL. */
 export default function History() {
-  const table = useDataTable<AttendanceRow>({ endpoint: '/api/attendance', facets: FACET_IDS, defaultSort: '-date' })
-  // The app timezone comes with today's status (already cached by the home page).
   const { data: today } = useQuery<TodayStatus>({ queryKey: ['/api/attendance/today'] })
+  const [params, setParams] = useSearchParams()
+  const current = today?.date.slice(0, 7)
+  const requested = params.get('month')
+  const month = requested && MONTH.test(requested) ? requested : current
+  const { data, error } = useQuery<ListPage<AttendanceRow>>({ queryKey: [`/api/attendance?q=${month}&size=100`], enabled: month !== undefined })
   const time = clock(today?.timezone ?? 'Asia/Jakarta')
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'
+  if (!month) return <Skeleton className="h-96" />
 
-  const columns: Column<AttendanceRow>[] = [
-    { id: 'date', header: 'Tanggal', sortable: true, cell: (r) => <span className="font-medium">{shortDate.format(dayOf(r.date))}</span> },
-    { id: 'check_in_at', header: 'Masuk', sortable: true, cell: (r) => <span className="tabular-nums">{at(r.check_in_at)}</span> },
-    { id: 'check_out_at', header: 'Pulang', sortable: true, cell: (r) => <span className="tabular-nums">{at(r.check_out_at)}</span> },
-    { id: 'duration', header: 'Durasi', cell: (r) => <span className="tabular-nums text-muted-foreground">{r.check_out_at ? duration(r.check_in_at, r.check_out_at) : '–'}</span> },
-    { id: 'late', header: 'Status', sortable: true, cell: (r) => <Badge variant={r.late ? 'destructive' : 'outline'}>{r.late ? 'Terlambat' : 'Tepat waktu'}</Badge> },
-    { id: 'location', header: 'Lokasi', cell: (r) => <span className="text-muted-foreground">{r.location_name ?? '–'}</span> },
-  ]
+  const go = (offset: number) => setParams(shiftMonth(month, offset) === current ? {} : { month: shiftMonth(month, offset) })
+  const label = monthTitle.format(dayOf(`${month}-15`))
 
-  return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Riwayat absen</h1><p className="text-sm text-muted-foreground">Cari berdasarkan tanggal, misalnya 2026-11 untuk satu bulan.</p></div>
-    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(r) => r.id} searchPlaceholder="Cari tanggal, mis. 2026-11" empty="Belum ada riwayat absen." />
+  return <div className="space-y-6 pt-3">
+    <div className="flex items-center justify-between">
+      <Button variant="ghost" size="icon" aria-label="Bulan sebelumnya" onClick={() => go(-1)}><ChevronLeft /></Button>
+      <h1 className="text-xl font-bold capitalize">{label}</h1>
+      <Button variant="ghost" size="icon" aria-label="Bulan berikutnya" disabled={month >= (current ?? month)} onClick={() => go(1)}><ChevronRight /></Button>
+    </div>
+
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {!data && !error && <div className="space-y-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}</div>}
+    {data && data.items.length === 0 && <div className="rounded-lg bg-card p-8 text-center text-muted-foreground shadow-sm"><TriangleAlert className="mx-auto mb-2 size-8" />Tidak ada riwayat absensi untuk bulan ini.</div>}
+    {data && data.items.length > 0 && <ul className="space-y-4" aria-label={`Riwayat absen ${label}`}>
+      {data.items.map((row) => <li key={row.id} className="overflow-hidden rounded-2xl bg-card p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-lg font-bold capitalize">{weekday.format(dayOf(row.date))}</p>
+            <p className="text-sm text-muted-foreground">{fullDate.format(dayOf(row.date))}</p>
+          </div>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${row.late ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300' : 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'}`}>{row.late ? 'Terlambat' : 'Tepat Waktu'}</span>
+        </div>
+        <div className="mt-4 flex items-center justify-around border-t pt-4">
+          <div className="text-center"><p className="text-sm text-muted-foreground">Masuk</p><p className="font-semibold tabular-nums">{at(row.check_in_at)}</p></div>
+          <div className="text-center text-primary"><Clock className="mx-auto" /><p className="mt-1 text-xs font-semibold tabular-nums">{row.check_out_at ? duration(row.check_in_at, row.check_out_at) : 'Belum pulang'}</p></div>
+          <div className="text-center"><p className="text-sm text-muted-foreground">Pulang</p><p className="font-semibold tabular-nums">{at(row.check_out_at)}</p></div>
+        </div>
+        {row.location_name && <p className="mt-3 text-center text-xs text-muted-foreground">{row.location_name}</p>}
+      </li>)}
+    </ul>}
   </div>
 }

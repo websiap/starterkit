@@ -38,6 +38,12 @@ Rules for every step:
 - [x] Tests (`tests/attendance.test.ts`, server functions called with a fixed clock): inside/outside radius, multiple locations, late and tolerance, day and overnight shifts, duplicate check-in 409, check-out without check-in, no profile/shift/location, weak GPS, timezone date boundary, forgotten check-out, HTTP flow and history filters.
 - [x] Checked in a browser with a stubbed GPS (the browser profile denies location): inside radius, outside radius (server message shown), check-out, history. The history page layout was not checked visually (screenshots failed).
 
+### 2b. Look and feel (taskora identity, mobile employee area)
+- [x] Blue theme tokens and Inter in `src/ui/style.css` (light and dark), loading-screen colors in `src/index.tsx`.
+- [x] `layout: 'bottom-nav'` in `Shell`, `BottomNavLayout` with an Akun tab; `/app` uses it (the `notes` nav entry is gone from `/app`).
+- [x] Home: clock card, status line, Check In / Check Out tiles. History: month navigation and cards.
+- [x] Checked in a browser (light and dark): home, history, and the admin pages with the new theme.
+
 ### 3. Photos (R2)
 - [ ] Add `FILES` R2 binding to `wrangler.jsonc` and the env type; test config uses local R2.
 - [ ] `features/files`: put/get with magic-byte checks and size limits; authenticated serving route.
@@ -50,7 +56,7 @@ Rules for every step:
 - [ ] Employee: request leave (with attachment), list own requests.
 - [ ] Admin: approve or reject, list with filters.
 - [ ] Leave blocks check-in on covered dates.
-- [ ] Work reports: photo + note linked to today's attendance.
+- [ ] Work reports (optional, check-out never waits): photo + note, start and end, as extra tiles on the home screen and expandable detail on the history cards.
 
 ### 5. Admin reports and corrections
 - [ ] Dashboard summary (present, late, absent, on leave today).
@@ -76,6 +82,7 @@ Rules for every step:
 
 ## Log
 
+- 2026-11-08: Compared with the taskora frontend after phase 2. Adopted its identity and mobile employee layout (see SPEC, Look and feel). Work reports stay optional by the user's decision.
 - 2026-11-08: Decided that admins only manage data and cannot check in. The home screen says so for an account without an employee profile.
 - 2026-11-08: Fixed during phase 2: the 24-hour circle for lateness is only used for shifts that end the next day; a day shift compared on a circle treated a 20:30 check-in as early.
 - 2026-11-08: Phase 1 touches two core files minimally: `src/server/migrations.ts` and `src/server/db.ts` (append-only), and `auth/admin/UserDialogs.tsx` (`FormDialog` is exported and `ResetPasswordDialog` takes `Pick<AuthUser, 'id' | 'username'>`). Admins have no employee profile, so they cannot check in; revisit in phase 2 if that is needed.

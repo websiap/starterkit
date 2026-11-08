@@ -47,6 +47,19 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 
 The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the only source of work hours. An employee without a shift cannot check in.
 
+## Look and feel
+
+Decided 2026-11-08, after comparing with the `taskora-absen` frontend (which the first two phases had ignored):
+
+- **Identity from taskora**: blue primary (`#2563eb`, taskora's `primary-600`), Inter, soft rounded cards. Set once as theme tokens in `src/ui/style.css`, so `/admin` gets it too. Dark mode keeps working.
+- **Employee area (`/app`) is mobile-first**: `Shell` gets a `layout: 'bottom-nav'` option (`src/ui/BottomNavLayout.tsx`): one narrow column, centered on wide screens, with a fixed bottom bar (Absen, Riwayat, later Izin, and an Akun tab that holds password, theme, and logout). The home screen is a big clock, a colored status line, and a grid of large action tiles. History is a month-at-a-time list of cards, not a table.
+- **Admin area (`/admin`) keeps the starter's sidebar and tables.**
+- No taskora code is copied: the stacks differ (React 18, Tailwind 3, axios, localStorage JWT versus React 19, Tailwind 4, shadcn, cookie sessions), so the design and flows are rebuilt on the starter's components.
+
+## Work reports
+
+Taskora gates check-out behind two photo reports (start and end of work). Decision: **reports are optional**; check-out never waits for them. They stay in phase 4 and appear as extra tiles on the home screen once they exist.
+
 ## Attendance rules
 
 - **Check-in** needs coordinates, a selfie (from phase 3), and an assigned location. The server computes the haversine distance to **every** assigned location and accepts if any is within its radius. (The old code only looked at one arbitrary assignment.) The matched `location_id` is stored.

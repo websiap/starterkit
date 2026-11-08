@@ -56,13 +56,13 @@ for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(
 // Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).
 // Inline so it is styled before the external stylesheet arrives; literal colors for the same reason.
 // It fades in only after 400ms, so fast loads never show it.
-const loadingCss = `body{margin:0;background:#fafbf9}
-.spa-loading{position:fixed;inset:0;display:grid;place-items:center;font:14px/1.4 system-ui,sans-serif;color:#667361;opacity:0;animation:spa-loading-in .2s ease-out .4s forwards}
+const loadingCss = `body{margin:0;background:#f9fafb}
+.spa-loading{position:fixed;inset:0;display:grid;place-items:center;font:14px/1.4 system-ui,sans-serif;color:#6b7280;opacity:0;animation:spa-loading-in .2s ease-out .4s forwards}
 .spa-loading>span{display:inline-flex;align-items:center;gap:10px}
-.spa-loading>span::before{content:'';width:16px;height:16px;border-radius:50%;border:2px solid #e0e6dc;border-top-color:#296c4e;animation:spa-loading-spin .7s linear infinite}
-html.dark body{background:#121513}
-html.dark .spa-loading{color:#96a392}
-html.dark .spa-loading>span::before{border-color:#2c352f;border-top-color:#5fb988}
+.spa-loading>span::before{content:'';width:16px;height:16px;border-radius:50%;border:2px solid #e5e7eb;border-top-color:#2563eb;animation:spa-loading-spin .7s linear infinite}
+html.dark body{background:#0b1220}
+html.dark .spa-loading{color:#94a3b8}
+html.dark .spa-loading>span::before{border-color:#1f2a44;border-top-color:#60a5fa}
 @keyframes spa-loading-in{to{opacity:1}}
 @keyframes spa-loading-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spa-loading{animation-duration:1ms}.spa-loading>span::before{animation:none}}`

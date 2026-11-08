@@ -17,9 +17,10 @@ import { Toaster } from '@/ui/components/sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
+import { BottomNavLayout } from '@/ui/BottomNavLayout'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 
-type NavItem = { path: string; label: string; icon: LucideIcon }
+export type NavItem = { path: string; label: string; icon: LucideIcon }
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
   base: '/app' | '/admin'
@@ -28,6 +29,8 @@ type Area = {
   /** Full-page link to the other SPA, shown when the user may open it. */
   crossLink?: (user: AuthUser) => { href: string; label: string } | null
   adminOnly?: boolean
+  /** `sidebar` (default) or `bottom-nav`: a narrow mobile-first column with a fixed bottom bar and an account tab. */
+  layout?: 'sidebar' | 'bottom-nav'
   routes: RouteObject[]
 }
 
@@ -81,6 +84,7 @@ function Layout({ area }: { area: Area }) {
   const current = useCurrentItem(area)
   if (!data) return null
   const cross = area.crossLink?.(data.user)
+  if (area.layout === 'bottom-nav') return <BottomNavLayout nav={area.nav} user={data.user} cross={cross} refresh={revalidator.revalidate} />
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
