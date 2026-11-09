@@ -36,7 +36,9 @@ An admin-editable settings system for the starter. Features declare settings in 
 
 - Key format: `<feature>.<name>`, camelCase name (`auth.publicSignup`, `site.title`, `ai.openaiKey`). Validated by the registry: `/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/`.
 - Duplicate keys or duplicate section ids across files: the registry throws at import. A test imports the registry, so CI catches it.
-- A setting refers to a section by id. An unknown section id throws.
+- A setting refers to a section by id. An unknown section id throws. Sections are registered from all files first, so a project file may add a setting to a section declared in another file.
+- Section ids match `/^[a-z][a-z0-9-]*$/`.
+- The registry also throws for: a `secret` with `public: true` or a `default` (even if the type system was bypassed), and any non-secret `default` that fails the setting's own validation.
 - Section: `{ id, title, description?, order }`. `order` is a number. The form sorts sections by `order`, then by id. Starter sections use multiples of 100 so downstream sections can sit in between.
 - Settings within a section render in declaration order.
 
@@ -44,9 +46,9 @@ An admin-editable settings system for the starter. Features declare settings in 
 
 ```ts
 // src/features/auth/settings.ts
-import { defineSettings } from '@/features/settings/define'
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
-export default defineSettings({
+const declaration = defineSettings({
   sections: [{ id: 'auth', title: 'Akun & Login', order: 100 }],
   settings: {
     'auth.publicSignup': {
@@ -59,9 +61,14 @@ export default defineSettings({
     },
   },
 })
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}
 ```
 
-`defineSettings` only exists for type inference. The registry merges every file's `settings` into one typed map, so `getSetting` knows each key's value type.
+`defineSettings` only exists for type inference. The `declare module` block (module augmentation) adds this file's keys to the global `SettingValues` interface (key → value type), so `getSetting` knows each key's value type even though the files are found with a glob. Verified with `tsc`: a wrong value type, an unknown key, a public secret, and a `select` without `options` are all type errors.
 
 ### Common fields
 
@@ -95,7 +102,7 @@ Validation lives in `src/features/settings/contract.ts` (pure, shared by client 
 
 - Optional file `src/settings.overrides.ts`, loaded with `import.meta.glob('/src/settings.overrides.ts', { eager: true })` (empty when absent). The starter never ships this file, so merges never conflict on it.
 - Its default export maps existing keys to partial overrides of `default`, `label`, `description`, `hidden` only. The type forbids other fields.
-- An override for an unknown key throws at import. An overridden `default` must pass the setting's own validation; otherwise the registry throws.
+- An override for an unknown key throws at import, as does an override of any field other than the four above, or of the `default` of a secret. An overridden `default` must pass the setting's own validation; otherwise the registry throws.
 
 ## Storage
 

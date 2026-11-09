@@ -22,12 +22,12 @@ Rules for every step:
 - [x] Grilling session; write SPEC.md and PLAN.md.
 
 ### 1. Declarations, registry, validation (pure code, no database)
-- [ ] `src/features/settings/define.ts`: setting and section types per SPEC (common fields, eight types, `public` forbidden on `secret` at the type level), `defineSettings()` for inference.
-- [ ] `src/features/settings/contract.ts`: `validateSetting(definition, value)` with the built-in checks per type and the optional `validate` hook. Indonesian error messages. No React, Hono, or database imports.
-- [ ] `src/features/settings/registry.ts`: collect `/src/features/*/settings.ts` with `import.meta.glob` (eager), merge into one typed map, apply `/src/settings.overrides.ts` when present. Throw on bad key format, duplicate key, duplicate section, unknown section, override of unknown key, override of a non-allowed field, invalid overridden default.
-- [ ] Make the registry's core checks a pure function (`buildRegistry(modules, overrides)`) so tests can pass fake modules; the glob wiring stays a thin wrapper.
-- [ ] Confirm `import.meta.glob` works in all three places it runs: the Durable Object bundle, the admin client bundle, and the Vitest workers pool. Note the result in Log.
-- [ ] Tests (`tests/settings-registry.test.ts`, `tests/settings-validation.test.ts`): every throw case above, every type's checks, `validate` hook, the real registry imports without throwing.
+- [x] `src/features/settings/define.ts`: setting and section types per SPEC (common fields, eight types, `public` forbidden on `secret` at the type level), `defineSettings()` for inference.
+- [x] `src/features/settings/contract.ts`: `validateSetting(definition, value)` with the built-in checks per type and the optional `validate` hook. Indonesian error messages. No React, Hono, or database imports.
+- [x] `src/features/settings/registry.ts`: collect `/src/features/*/settings.ts` with `import.meta.glob` (eager), merge into one typed map, apply `/src/settings.overrides.ts` when present. Throw on bad key format, duplicate key, duplicate section, unknown section, override of unknown key, override of a non-allowed field, invalid overridden default.
+- [x] Make the registry's core checks a pure function (`buildRegistry(modules, overrides)`) so tests can pass fake modules; the glob wiring stays a thin wrapper.
+- [x] Confirm `import.meta.glob` works in all three places it runs: the Durable Object bundle, the admin client bundle, and the Vitest workers pool. Note the result in Log.
+- [x] Tests (`tests/settings-registry.test.ts`, `tests/settings-validation.test.ts`): every throw case above, every type's checks, `validate` hook, the real registry imports without throwing.
 
 ### 2. Storage and server reads/writes
 - [ ] Migration `0004_settings` (table per SPEC).
@@ -88,3 +88,7 @@ Rules for every step:
 ## Log
 
 - 2026-11-09: SPEC agreed in a grilling session (22 questions). Plan written.
+- 2026-11-09 (step 1): `import.meta.glob` verified in all three places with a temporary `features/zz/settings.ts` (removed afterwards): Vitest workers pool finds the file; `vite build` puts the keys into both the Worker bundle (`dist/starter/index.js`) and the admin client bundle. Nothing imports the registry yet, so steps 2 and 6 import it for real.
+- 2026-11-09 (step 1): Typed keys come from module augmentation: each settings file ends with `declare module '@/features/settings/define' { interface SettingValues extends ValuesOf<typeof declaration> {} }`. Checked with `tsc` and `@ts-expect-error` probes (wrong value type, unknown key, public secret, select without options). `defineSettings<const T>` keeps literal types and still accepts the mutable-array constraint.
+- 2026-11-09 (step 1): Additions beyond SPEC, now written into SPEC: base defaults are validated too (not only overridden ones), section ids must match `/^[a-z][a-z0-9-]*$/`, sections are registered before settings so a project file can add a setting to another file's section, a secret with a `default` throws, overriding a secret's `default` throws.
+- 2026-11-09 (step 1): Settings files for `auth` and `site` (step 4) must include the `declare module` block, or `getSetting` will not know their keys.
