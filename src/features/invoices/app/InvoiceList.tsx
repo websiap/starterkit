@@ -36,6 +36,10 @@ const FACETS: Facet[] = [
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
+/** While a shown invoice is pending: about the bridge's own poll interval. Otherwise: new invoices still appear. */
+const LIVE_MS = 5_000
+const IDLE_MS = 30_000
+
 const payLink = (id: string) => `${location.origin}/bayar/${id}`
 
 /** `/app/merchants/:id/invoices`. Invoices come from the merchant's server (API) or are made here by hand. */
@@ -44,7 +48,11 @@ export default function InvoiceListRoute() {
 }
 
 function InvoiceList({ merchant }: { merchant: Merchant }) {
-  const table = useDataTable<InvoiceRow>({ endpoint: `/api/merchants/${merchant.id}/invoices`, facets: FACET_IDS, defaultSort: '-created_at' })
+  const table = useDataTable<InvoiceRow>({
+    endpoint: `/api/merchants/${merchant.id}/invoices`, facets: FACET_IDS, defaultSort: '-created_at',
+    // Payments are matched on the server: follow pending rows closely, and still pick up new API invoices.
+    refresh: (page) => page?.items.some((invoice) => invoice.status === 'pending') ? LIVE_MS : IDLE_MS,
+  })
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const canBill = merchant.active && readiness(merchant).slice(0, 2).every((step) => step.done)
@@ -128,7 +136,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
 function InvoiceSheet({ merchant, id, onClose }: { merchant: Merchant; id: string | null; onClose: () => void }) {
   const { data: invoice, error } = useQuery<InvoiceDetail>({
     queryKey: [`/api/merchants/${merchant.id}/invoices/${id}`], enabled: id !== null,
-    refetchInterval: (query) => query.state.data?.status === 'pending' ? 5000 : false,
+    refetchInterval: (query) => query.state.data?.status === 'pending' ? LIVE_MS : false,
   })
   const [asking, setAsking] = useState(false)
   async function cancel() {
