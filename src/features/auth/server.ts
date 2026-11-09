@@ -47,7 +47,7 @@ async function digest(value: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))))
 }
 
-function sessionHash(token: string | null): Promise<string | null> {
+export function sessionHash(token: string | null): Promise<string | null> {
   return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? digest(token) : Promise.resolve(null)
 }
 
@@ -95,7 +95,8 @@ function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
     WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ? AND users.active = 1`, hash, Date.now()).toArray()[0] ?? null
 }
 
-function administrator(sql: SqlStorage, hash: string | null): Credentials | AuthError {
+/** The signed-in admin for a session hash, or the error to return. Call inside `transactionSync`. */
+export function administrator(sql: SqlStorage, hash: string | null): Credentials | AuthError {
   const user = sessionUser(sql, hash)
   if (!user) return unauthorized
   if (user.must_change_password) return { error: 'Ganti password terlebih dahulu.', status: 403 }

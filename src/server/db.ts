@@ -3,6 +3,7 @@ import { applyMigrations } from './migrations'
 import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as notes from '@/features/notes/server'
+import * as settings from '@/features/settings/server'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -29,6 +30,10 @@ export class Db extends DurableObject<Cloudflare.Env> {
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
+
+  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, token) }
+  saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, token, sectionId, changes) }
+  publicSettings() { return settings.publicSettings(this.sql) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }

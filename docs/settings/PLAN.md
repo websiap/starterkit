@@ -30,11 +30,11 @@ Rules for every step:
 - [x] Tests (`tests/settings-registry.test.ts`, `tests/settings-validation.test.ts`): every throw case above, every type's checks, `validate` hook, the real registry imports without throwing.
 
 ### 2. Storage and server reads/writes
-- [ ] Migration `0004_settings` (table per SPEC).
-- [ ] `src/features/settings/server.ts`: `getSetting`, `listSettingsForAdmin` (non-secret part), `listPublicSettings`, `saveSettings` (registered key, same section, not hidden, validate all then one `transactionSync`, `null` resets, `updated_at`/`updated_by`).
-- [ ] RPC on `Db`: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin role checked like the other admin operations.
-- [ ] Tests (`tests/settings.test.ts`): missing row → default, orphan row ignored, invalid stored value → default, all-or-nothing save, wrong section rejected, hidden key rejected, reset deletes the row, `updated_by` recorded, member token rejected.
-- [ ] Temporary test-only declarations: use fake modules through `buildRegistry`, or the first real settings from step 4. Do not add example settings that would ship.
+- [x] Migration `0004_settings` (table per SPEC).
+- [x] `src/features/settings/server.ts`: `getSetting`, `listSettingsForAdmin` (non-secret part), `listPublicSettings`, `saveSettings` (registered key, same section, not hidden, validate all then one `transactionSync`, `null` resets, `updated_at`/`updated_by`).
+- [x] RPC on `Db`: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin role checked like the other admin operations.
+- [x] Tests (`tests/settings.test.ts`): missing row → default, orphan row ignored, invalid stored value → default, all-or-nothing save, wrong section rejected, hidden key rejected, reset deletes the row, `updated_by` recorded, member token rejected.
+- [x] Temporary test-only declarations: use fake modules through `buildRegistry`, or the first real settings from step 4. Do not add example settings that would ship.
 
 ### 3. Secrets
 - [ ] `SETTINGS_KEY`: add to `.dev.vars.example` (`# @generate hex32 ci` and the comment from SPEC), `secrets.required` in `wrangler.jsonc`, `src/cloudflare-env.d.ts`, and the Vitest config.
@@ -92,3 +92,8 @@ Rules for every step:
 - 2026-11-09 (step 1): Typed keys come from module augmentation: each settings file ends with `declare module '@/features/settings/define' { interface SettingValues extends ValuesOf<typeof declaration> {} }`. Checked with `tsc` and `@ts-expect-error` probes (wrong value type, unknown key, public secret, select without options). `defineSettings<const T>` keeps literal types and still accepts the mutable-array constraint.
 - 2026-11-09 (step 1): Additions beyond SPEC, now written into SPEC: base defaults are validated too (not only overridden ones), section ids must match `/^[a-z][a-z0-9-]*$/`, sections are registered before settings so a project file can add a setting to another file's section, a secret with a `default` throws, overriding a secret's `default` throws.
 - 2026-11-09 (step 1): Settings files for `auth` and `site` (step 4) must include the `declare module` block, or `getSetting` will not know their keys.
+- 2026-11-09 (step 2): Server functions take the registry as a last parameter (default: the real one), so tests build a fake registry with `buildRegistry` and ship no example settings. `readSetting(sql, registry, key)` is the untyped core; `getSetting(sql, key)` is the typed wrapper (its key type stays `never` until step 4 adds the first real settings file).
+- 2026-11-09 (step 2): `administrator()` and `sessionHash()` are now exported from `features/auth/server.ts` and reused for the admin check inside the same `transactionSync` as the write.
+- 2026-11-09 (step 2): Secrets are fenced off until step 3: `saveSettings` answers 422 for a secret key, `adminSettings` leaves secrets out, and `readSetting`/`getSetting` throw for them (use `getSecret`, step 3). Step 3 must replace all three rules.
+- 2026-11-09 (step 2): `isDefault` means "no valid saved row". Saving a value equal to the default still writes a row, so the form shows "Reset ke default" for it. A setting that is both `hidden` and `public` is still returned by `publicSettings`.
+- 2026-11-09 (step 2): Error statuses from `saveSettings`: 401/403 (not admin), 404 (unknown section), 400 (`changes` is not an object), 422 with `{ errors }` keyed by setting key. An unknown, hidden, or wrong-section key all get the same message, so the response does not reveal hidden keys.

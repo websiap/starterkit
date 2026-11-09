@@ -67,3 +67,20 @@ export function validateSetting(definition: SettingDefinition, value: unknown): 
   const message = (definition.validate as (value: unknown) => string | null)(checked.value)
   return message === null ? checked : fail(message)
 }
+
+export type SettingsError = { error: string; status: number }
+
+/** Current state of one setting as the admin form sees it. Never holds a secret value. */
+export type SettingState = {
+  value: unknown
+  /** True when the value comes from the declaration's default (no valid stored row). */
+  isDefault: boolean
+  updated_at: string | null
+  /** Username of the last editor. Null when unknown, deleted, or never saved. */
+  updated_by: string | null
+}
+
+export type SettingsMap = Record<string, SettingState>
+export type AdminSettingsResult = { settings: SettingsMap } | SettingsError
+/** `errors` is keyed by setting key. Nothing was saved when it is present. */
+export type SaveSettingsResult = { settings: SettingsMap } | { errors: Record<string, string>; status: 422 } | SettingsError
