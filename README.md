@@ -36,6 +36,8 @@ The assistant answers only after an admin has entered an API key: sign in, open 
 | `bun run deploy` | Checks the secrets in `secrets.required` (`--generate-missing` for CI), builds, runs `wrangler deploy` |
 | `bun run auth:recover` | Reset an existing admin's password |
 
+CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on pushes to `main` and `usecase/*` and on pull requests.
+
 ## Deploy
 
 ```sh

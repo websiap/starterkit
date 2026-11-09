@@ -141,6 +141,8 @@ Reads live in `src/features/settings/read.ts`, because `register` (in `features/
   - Otherwise check the admin again and write all rows in one `transactionSync`, set `updated_at` and `updated_by`. Saving a value equal to the default still writes a row.
   - Concurrent saves: last write wins.
 
+Settings live in the SQLite of the `Db` object only. A project's other Durable Object classes have their own storage and cannot read the table; they call an RPC method on `Db` that reads the values (and decrypts a secret) and returns them. Do that at the point of use, not once at startup, so a change applies to the next operation.
+
 `Db` gets thin RPC methods: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin methods check the admin role like the other admin operations.
 
 Worker code outside the Durable Object reads public settings through the `publicSettings()` RPC: see "Public settings in pages".
