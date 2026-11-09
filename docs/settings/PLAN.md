@@ -1,0 +1,90 @@
+# Settings Plan and Tracking
+
+Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step (each step ends with one or more commits named after it, prefix `settings:`).
+3. Run `bun install && bun run check && bun run test && bun run build` before continuing. If one of these fails on a clean tree, fix that first.
+4. Add short notes under **Log** when a decision changes or something surprising happens.
+
+Rules for every step:
+- Keep `check`, `test`, and `build` green at the end of the step.
+- New behaviour goes test-first: write the failing test, watch it fail, then implement.
+- No `Co-Authored-By` lines in commits.
+- No remote deploy, secret change, or push without asking the user.
+- Work on `main`. Merging into `usecase/*` branches is a separate, later step (step 9) and needs the user's go-ahead.
+
+## Steps
+
+### 0. Preparation
+- [x] Grilling session; write SPEC.md and PLAN.md.
+
+### 1. Declarations, registry, validation (pure code, no database)
+- [ ] `src/features/settings/define.ts`: setting and section types per SPEC (common fields, eight types, `public` forbidden on `secret` at the type level), `defineSettings()` for inference.
+- [ ] `src/features/settings/contract.ts`: `validateSetting(definition, value)` with the built-in checks per type and the optional `validate` hook. Indonesian error messages. No React, Hono, or database imports.
+- [ ] `src/features/settings/registry.ts`: collect `/src/features/*/settings.ts` with `import.meta.glob` (eager), merge into one typed map, apply `/src/settings.overrides.ts` when present. Throw on bad key format, duplicate key, duplicate section, unknown section, override of unknown key, override of a non-allowed field, invalid overridden default.
+- [ ] Make the registry's core checks a pure function (`buildRegistry(modules, overrides)`) so tests can pass fake modules; the glob wiring stays a thin wrapper.
+- [ ] Confirm `import.meta.glob` works in all three places it runs: the Durable Object bundle, the admin client bundle, and the Vitest workers pool. Note the result in Log.
+- [ ] Tests (`tests/settings-registry.test.ts`, `tests/settings-validation.test.ts`): every throw case above, every type's checks, `validate` hook, the real registry imports without throwing.
+
+### 2. Storage and server reads/writes
+- [ ] Migration `0004_settings` (table per SPEC).
+- [ ] `src/features/settings/server.ts`: `getSetting`, `listSettingsForAdmin` (non-secret part), `listPublicSettings`, `saveSettings` (registered key, same section, not hidden, validate all then one `transactionSync`, `null` resets, `updated_at`/`updated_by`).
+- [ ] RPC on `Db`: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin role checked like the other admin operations.
+- [ ] Tests (`tests/settings.test.ts`): missing row → default, orphan row ignored, invalid stored value → default, all-or-nothing save, wrong section rejected, hidden key rejected, reset deletes the row, `updated_by` recorded, member token rejected.
+- [ ] Temporary test-only declarations: use fake modules through `buildRegistry`, or the first real settings from step 4. Do not add example settings that would ship.
+
+### 3. Secrets
+- [ ] `SETTINGS_KEY`: add to `.dev.vars.example` (`# @generate hex32 ci` and the comment from SPEC), `secrets.required` in `wrangler.jsonc`, `src/cloudflare-env.d.ts`, and the Vitest config.
+- [ ] `src/features/settings/crypto.ts`: AES-256-GCM, `v1:<iv>:<ciphertext>`, key name as additional authenticated data, fail closed on missing or malformed key.
+- [ ] `getSecret(storage, env, key)`: env lock first, then decrypt. Decryption failure → `null` and one log line.
+- [ ] Secret handling in `saveSettings` (encrypt on write, `null` deletes, reject env-locked keys) and in `listSettingsForAdmin` (`{ configured, source, updated_at }`, never a value).
+- [ ] Tests (`tests/settings-secrets.test.ts`): round trip, stored text ≠ plaintext, ciphertext moved to another key fails, missing key fails closed while non-secret settings still work, wrong key → `null`, env lock wins and rejects saves, admin listing never contains the plaintext.
+
+### 4. HTTP routes and the first real settings
+- [ ] `src/routes/api/admin/settings/index.ts` (`GET`) and `src/routes/api/admin/settings/[section].ts` (`PUT`, `422` with `{ errors }`).
+- [ ] `src/routes/api/auth/settings.ts` (`GET`, public settings only). Check that the `[action].ts` route under `api/auth` does not shadow it; adjust if it does and note it in Log.
+- [ ] `src/features/auth/settings.ts`: section `auth` (order 100), `auth.publicSignup`.
+- [ ] `src/features/site/settings.ts` (new feature folder holding only declarations): section `site` (order 0), `site.title` with default `APP_NAME`.
+- [ ] Tests: access per folder (anonymous, member, admin), `422` shape, public route returns only `public: true` keys, no secret plaintext in any response body (use a test-only secret declaration through `buildRegistry`, or a real one if one exists by then).
+
+### 5. Move `PUBLIC_SIGNUP` and use `site.title`
+- [ ] `auth.register` reads `auth.publicSignup` inside the Durable Object; drop the `publicSignup` parameter and the import in `db.ts`.
+- [ ] Signup redirect in `src/index.tsx` reads `publicSettings()`; the signup screen gets the flag the same way it does today (check how `authStatus` or the auth SPA learns about signup, and switch that source).
+- [ ] Public layout and page titles use `site.title`. Session cookie still derives from `APP_NAME`.
+- [ ] Remove `PUBLIC_SIGNUP` from `src/app.config.ts`.
+- [ ] Update existing auth tests that relied on the parameter: they now save the setting first.
+- [ ] Tests: signup refused when off, member signup works when on, first-admin bootstrap ignores the setting, public header shows a saved `site.title`.
+
+### 6. Admin UI
+- [ ] Add the shadcn `switch` component to `src/ui/components` (missing today).
+- [ ] `src/features/settings/admin/Settings.tsx` and route `src/routes/admin/settings.tsx`; nav item "Pengaturan" in `src/admin.tsx`.
+- [ ] One card per section (sorted by `order`), fields in declaration order, renderer per type per SPEC.
+- [ ] Per card: dirty tracking, **Simpan** sends only changed keys, server errors under fields, "Reset ke default" per field, "Diubah <date> oleh <username>".
+- [ ] Secret field: "Tersimpan · diubah …" / "Belum diatur", **Ganti** and **Hapus**, env-locked state.
+- [ ] Client-side validation with `validateSetting` before sending.
+- [ ] Use the existing patterns: `useQuery`/`queryClient` from `src/ui/shared.ts`, `useUnsaved` for unsaved changes, `sonner` toasts.
+- [ ] Verify in a browser against `bun run dev`: save, validation error, reset, secret set/replace/delete, env-locked secret, member cannot open the page, public header updates after saving `site.title`. Note the result in Log.
+
+### 7. Dev and deploy scripts
+- [ ] `scripts/lib/dev-vars-template.mjs`: shared template parser (keys, comment lines, directive with generator and `ci` flag). `setup-dev-vars.mjs` uses it; behaviour unchanged.
+- [ ] `scripts/deploy.mjs`: drop the hard-coded `rules`; generation rules, minimum length, and the backup hint come from the template.
+- [ ] `--generate-missing` flag: in a non-interactive run, generate missing secrets marked `ci` without printing them; secrets without `ci` still fail unless supplied through the environment.
+- [ ] Tests (`tests/dev-vars-template.test.ts`): parser cases (generator, `ci`, `@prompt`, comment extraction, blank line resets the block).
+- [ ] Check the deploy script against a fake `wrangler` as done on 2026-11-07 (secret present, missing with and without `ci`, env value, terminal prompt). Note the result in Log. No real deploy without asking.
+
+### 8. Documentation
+- [ ] README: "Adding settings to a feature" (declaration example, types, `public`, secrets, overrides file), `SETTINGS_KEY` in setup and deploy sections, new-project checklist.
+- [ ] `docs/starter/SPEC.md`: remove `PUBLIC_SIGNUP` references, point to `docs/settings/SPEC.md`.
+- [ ] Mark SPEC.md status as implemented.
+
+### 9. Downstream branches (ask the user first)
+- [ ] Merge `main` into each `usecase/*` branch. Conflicts expected in `app.config.ts` (`PUBLIC_SIGNUP` removal), `db.ts`, `migrations.ts`, `admin.tsx`.
+- [ ] Per branch: move project constants that admins should edit into `features/<name>/settings.ts`, set project defaults (for example `site.title`) through `src/settings.overrides.ts`.
+- [ ] Each branch's tests pass. List in Log every conflict that touched settings files (each one is a leak to fix on `main`).
+
+## Log
+
+- 2026-11-09: SPEC agreed in a grilling session (22 questions). Plan written.

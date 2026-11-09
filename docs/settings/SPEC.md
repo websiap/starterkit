@@ -1,0 +1,213 @@
+# Settings Spec
+
+Status: agreed 2026-11-09 (grilling session). No plan file yet.
+
+An admin-editable settings system for the starter. Features declare settings in code, the database stores only values, and `/admin/settings` renders the form from the declarations. Downstream projects (`usecase/*`) add settings by adding files, never by editing starter files.
+
+## Goals
+
+- One place per feature to declare a setting: key, label, section, input type, options, default, validation.
+- Typed reads on the server (`getSetting(sql, 'auth.publicSignup')` returns `boolean`).
+- A generic admin form, with no per-setting UI code.
+- Secrets (AI API keys and similar) that only the backend can read.
+- Merge-friendly: a downstream project adds `features/<name>/settings.ts` and optionally `src/settings.overrides.ts`. It edits no starter file.
+
+## Non-goals (v1)
+
+- Per-user preferences.
+- Options loaded from the database (dynamic selects).
+- Change history or audit log beyond `updated_at` / `updated_by`.
+- Optimistic concurrency. Last write wins.
+- Automatic key renames. A renamed key is a new key; the old value becomes an orphan.
+- `SETTINGS_KEY` rotation.
+- A general extension system for `db.ts` RPC, migrations, and nav. That gets its own design session; settings is its first example.
+- Input types beyond the list below (`color`, `date`, `json` come when needed).
+
+## Declarations (code)
+
+### Location and discovery
+
+- Each feature declares its settings and sections in `src/features/<name>/settings.ts`.
+- `src/features/settings/registry.ts` collects every such file with `import.meta.glob('/src/features/*/settings.ts', { eager: true })`. No central list to edit.
+- Declaration files are **pure**: no React, Hono, database, or `cloudflare:*` imports. The client bundle (form rendering, client-side validation) and the Durable Object (server validation, reads) both import them.
+- The registry is a module-level constant built once at import.
+
+### Keys and sections
+
+- Key format: `<feature>.<name>`, camelCase name (`auth.publicSignup`, `site.title`, `ai.openaiKey`). Validated by the registry: `/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/`.
+- Duplicate keys or duplicate section ids across files: the registry throws at import. A test imports the registry, so CI catches it.
+- A setting refers to a section by id. An unknown section id throws.
+- Section: `{ id, title, description?, order }`. `order` is a number. The form sorts sections by `order`, then by id. Starter sections use multiples of 100 so downstream sections can sit in between.
+- Settings within a section render in declaration order.
+
+### Declaration shape (sketch)
+
+```ts
+// src/features/auth/settings.ts
+import { defineSettings } from '@/features/settings/define'
+
+export default defineSettings({
+  sections: [{ id: 'auth', title: 'Akun & Login', order: 100 }],
+  settings: {
+    'auth.publicSignup': {
+      section: 'auth',
+      type: 'boolean',
+      label: 'Pendaftaran publik',
+      description: 'Izinkan siapa saja membuat akun member.',
+      default: false,
+      public: true,
+    },
+  },
+})
+```
+
+`defineSettings` only exists for type inference. The registry merges every file's `settings` into one typed map, so `getSetting` knows each key's value type.
+
+### Common fields
+
+| Field | Required | Meaning |
+|---|---|---|
+| `section` | yes | Section id |
+| `type` | yes | One of the types below |
+| `label` | yes | Indonesian UI label |
+| `description` | no | Help text under the input |
+| `default` | yes, except `secret` | Value used while no valid row exists |
+| `public` | no, default `false` | Readable without login. Not allowed on `secret` (type error) |
+| `hidden` | no, default `false` | Not shown in the form. Still readable by the server |
+| `validate` | no | `(value) => string \| null`. Extra rule after the built-in checks. Returns an Indonesian error message or `null` |
+
+### Types and built-in validation
+
+| Type | Value | Type-specific fields | Built-in checks |
+|---|---|---|---|
+| `text` | `string` | `required?`, `maxLength?` (default 200), `pattern?` | trimmed; required → non-empty; length; pattern |
+| `textarea` | `string` | `required?`, `maxLength?` (default 10,000) | trimmed; required; length |
+| `number` | `number` | `min?`, `max?`, `step?`, `integer?` | finite; range; integer |
+| `boolean` | `boolean` | – | is boolean |
+| `select` | `string` | `options: { value, label }[]` | value is one of the options |
+| `multiselect` | `string[]` | `options`, `min?`, `max?` | every value is an option, no duplicates, count range |
+| `time` | `string` `HH:MM` | `min?`, `max?` | 24-hour format, range |
+| `secret` | `string` | `env?`, `maxLength?` (default 4,096) | non-empty, length |
+
+Validation lives in `src/features/settings/contract.ts` (pure, shared by client and server). The server always validates again. The client copy is only for immediate feedback.
+
+### Downstream overrides
+
+- Optional file `src/settings.overrides.ts`, loaded with `import.meta.glob('/src/settings.overrides.ts', { eager: true })` (empty when absent). The starter never ships this file, so merges never conflict on it.
+- Its default export maps existing keys to partial overrides of `default`, `label`, `description`, `hidden` only. The type forbids other fields.
+- An override for an unknown key throws at import. An overridden `default` must pass the setting's own validation; otherwise the registry throws.
+
+## Storage
+
+Migration `0004_settings`:
+
+```sql
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY CHECK(length(key) BETWEEN 3 AND 100),
+  value TEXT NOT NULL,            -- JSON; for secrets a JSON string holding the ciphertext
+  updated_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+```
+
+- One row per key that has been saved. A missing row means "use the default". Adding a setting needs no migration and no seed.
+- Reading a key: no row → default. Row present but not a registered key → ignored (orphan, never deleted automatically). Row present but invalid under the current declaration (option removed, range changed) → default.
+- Reset to default = delete the row.
+
+## Server API (inside the Durable Object)
+
+`src/features/settings/server.ts`:
+
+- `getSetting(sql, key)` → typed value. Reads SQLite directly. No cache; the database runs in the same process.
+- `getSecret(storage, env, key)` → `string | null`. Env value wins when the declaration has `env` and that env var is non-empty. Otherwise decrypts the stored value. Server-only; never returned by any route.
+- `listSettingsForAdmin(sql, env)` → every non-hidden setting with its current value, `isDefault`, `updated_at`, `updated_by` username. Secrets appear as `{ configured: boolean, source: 'env' | 'db' | null, updated_at }`, never with a value.
+- `listPublicSettings(sql)` → `{ [key]: value }` for `public: true` settings only.
+- `saveSettings(sql, env, userId, sectionId, changes)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete).
+  - Every key must be registered, belong to `sectionId`, not be hidden, and (for env-locked secrets) not be locked.
+  - Validate everything first. On any error return `{ errors: { [key]: message } }` and write nothing.
+  - Otherwise write all rows in one `transactionSync`, set `updated_at` and `updated_by`.
+  - Concurrent saves: last write wins.
+
+`Db` gets thin RPC methods: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin methods check the admin role like the other admin operations.
+
+Worker code outside the Durable Object (for example `src/index.tsx` and the public SSR layout) reads public settings through `publicSettings()`.
+
+## Secrets
+
+- Encrypted at the application level on top of Durable Object storage encryption.
+- Algorithm: AES-256-GCM through WebCrypto. Key: Worker secret `SETTINGS_KEY`, 64 hex characters (32 bytes), imported as a raw key.
+- Stored value: JSON string `"v1:<iv base64>:<ciphertext base64>"`, with a 12-byte random IV per write. The setting key is the additional authenticated data, so a ciphertext copied onto another key fails to decrypt.
+- Missing or malformed `SETTINGS_KEY`: secret reads and writes throw (fail closed). Non-secret settings keep working.
+- Decryption failure (wrong key): `getSecret` returns `null` and logs once. The admin form shows the secret as "not configured" so the admin can enter it again.
+- Losing `SETTINGS_KEY` is recoverable: re-enter the secrets in Admin → Settings. No backup is required, unlike `AUTH_PEPPER`.
+- Env lock: when a declaration has `env: 'OPENAI_API_KEY'` and that env var is set, the env value wins, the form shows "Diatur lewat environment" and disables the input, and saves to that key are rejected.
+
+## HTTP routes
+
+| Route | Access | Purpose |
+|---|---|---|
+| `GET /api/admin/settings` | admin (by folder) | Current values and metadata only (output of `listSettingsForAdmin`) |
+| `PUT /api/admin/settings/:section` | admin | Body `{ changes }`. `200` with fresh values, or `422` with `{ errors }` |
+| `GET /api/auth/settings` | public (under `/api/auth`) | Public settings only |
+
+The admin bundle imports the declarations (registry plus overrides) directly, so the API never sends field definitions. Client and server are built from the same commit, so they always agree.
+
+## Admin UI
+
+- Route `/admin/settings`, nav item "Pengaturan" in `src/admin.tsx`.
+- One card per section, sorted by `order`. Title, description, fields in declaration order.
+- One **Simpan** button per card. It sends only the fields that changed in that card. Disabled while there are no changes.
+- Errors from the server appear under their fields. Nothing in the card is saved when any field fails.
+- Each field that is not at its default shows "Reset ke default". Resetting is a change that needs Simpan.
+- Field rendering: `text` → input, `textarea` → textarea, `number` → number input, `boolean` → switch, `select` → select, `multiselect` → checkbox group, `time` → time input.
+- `secret`: shows "Tersimpan · diubah <date>" or "Belum diatur", with **Ganti** (reveals an empty password input) and **Hapus**. An empty input means no change. Env-locked secrets show "Diatur lewat environment" with no actions.
+- Hidden settings do not render.
+- Footer of each field: "Diubah <date> oleh <username>" when a row exists.
+
+## Moving constants out of `app.config.ts`
+
+- `PUBLIC_SIGNUP` becomes the setting `auth.publicSignup` (`boolean`, default `false`, `public: true`, section `auth`).
+  - `auth.register` reads it inside the Durable Object instead of receiving the constant.
+  - The signup redirect in `src/index.tsx` reads it through `publicSettings()`.
+  - The first-admin bootstrap ignores it, as today.
+  - Remove `PUBLIC_SIGNUP` from `app.config.ts` and update SPEC/README references.
+- `APP_NAME` stays in code. It derives the session cookie name, so changing it at runtime would log everyone out.
+- New setting `site.title` (`text`, default `APP_NAME`, `required`, `maxLength` 80, `public: true`, section `site`) for the display name in the public layout header/footer and page titles. Section `site` is order 0.
+
+## Dev and deploy secrets
+
+- `.dev.vars.example` is the single source for generation rules. Add:
+
+  ```
+  # Encrypts secret settings. If lost, re-enter the secrets in Admin → Settings.
+  # @generate hex32 ci
+  SETTINGS_KEY=
+  ```
+
+- `wrangler.jsonc`: `secrets.required` becomes `["AUTH_PEPPER", "SETTINGS_KEY"]`.
+- Directive grammar: `# @generate <generator> [ci]` and `# @prompt`. `ci` marks a secret that is safe to generate without anyone seeing or backing up the value.
+- A shared parser for `.dev.vars.example` (moved out of `setup-dev-vars.mjs` into `scripts/lib/dev-vars-template.mjs`) is used by both scripts.
+- `scripts/deploy.mjs`:
+  - Drops the hard-coded `rules` object. Generation and minimum length come from the template (`hex32` → exactly 64 hex characters; no directive → non-empty).
+  - Interactive (TTY): for a missing secret with `@generate`, ask to generate, store it, print the value once together with the template comment lines above the key as the consequence/backup hint.
+  - New flag `--generate-missing` for non-interactive runs (CI): generate missing secrets whose directive has `ci` without asking, and **do not print** the value. Missing secrets without `ci` (like `AUTH_PEPPER`) still fail unless supplied through the environment.
+  - Env-supplied values keep working as today.
+- `AUTH_PEPPER` stays `# @generate hex32` without `ci`.
+
+## Testing
+
+- Registry: duplicate key throws, duplicate section throws, unknown section throws, bad key format throws, override of unknown key throws, invalid overridden default throws.
+- Validation per type, including `validate` hooks.
+- Reads: missing row → default, orphan row ignored, invalid stored value → default.
+- `saveSettings`: all-or-nothing on one invalid field, wrong section rejected, hidden key rejected, `null` resets, `updated_by` recorded.
+- Secrets: round trip, ciphertext not equal to plaintext, AAD prevents moving a ciphertext to another key, missing `SETTINGS_KEY` fails closed, env lock wins and rejects saves.
+- No leaks: `GET /api/admin/settings` and `GET /api/auth/settings` never contain a secret value (assert the plaintext does not appear in the response body). Public route contains only `public: true` keys.
+- Access: admin routes reject members and anonymous users.
+- `auth.publicSignup`: off → signup refused; on → member signup works.
+- Deploy script template parsing: `ci` flag, generator length, comment extraction (unit test on the shared parser).
+
+## Definition of done
+
+- Spec items implemented on `main`; `check`, `test`, `build` green.
+- `docs/starter/SPEC.md` and README updated (`PUBLIC_SIGNUP` removed, settings and `SETTINGS_KEY` documented, new-project checklist mentions `SETTINGS_KEY`).
+- README section "Adding settings to a feature" with the declaration example and the overrides file.
