@@ -56,6 +56,14 @@ Rules for every step:
 - [x] Merchant pages with route tabs (each list keeps its own URL state): Umum (profile, API key, callback secret shown once, test.ping, delete), Outlet & QRIS (live payload check, GoBiz status placeholder), Tagihan, Callback.
 - [x] Checked in a browser on a fresh local database: setup, create merchant, API key dialog, callback secret, test.ping, QRIS check (bad CRC refused, valid saved), callback list; console clean. The kriskris guide's bash signing example was accepted by the local server.
 - [ ] Invoice list with real rows not seen in a browser yet (needs a connected outlet, step 3).
+- [x] QRIS from an image: upload, drag-and-drop, or paste a screenshot into the payload field. Decoded on the device (the browser's
+  BarcodeDetector when it reads QR codes, else `jsqr` loaded only on demand, 130 kB); the image is never uploaded. Checked in a browser,
+  both decoders: clean PNG, a tilted noisy JPEG photo, a transparent PNG, a non-QRIS QR (refused with a message), an image without a QR.
+- [x] Fixed for privacy-hardened Firefox (user's LibreWolf: `privacy.fingerprintingProtection` with `+AllTargets`): canvas readback is
+  randomized without an error, so jsQR saw noise. JPEG and PNG are now decoded in JavaScript (`jpeg-js`, `fast-png`, loaded on demand);
+  only other formats use a canvas, and a tampered canvas gets its own message. Reproduced and verified with Playwright Firefox and the
+  same prefs, in dev and in the production build (where jpeg-js only has a default export): the user's QRIS poster, palette / 1-bit /
+  16-bit / gray+alpha / transparent PNGs, a JPEG photo, WebP (message), negatives. `tests/qr-image.test.ts` covers the PNG unpacking.
 - [ ] `/admin`: overview across users.
 
 ### 6. Public guide

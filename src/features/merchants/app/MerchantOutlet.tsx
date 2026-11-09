@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { LogIn, RefreshCw, Smartphone, Unplug } from 'lucide-react'
+import { ImageUp, LogIn, RefreshCw, Smartphone, Unplug } from 'lucide-react'
 import type { Merchant } from '@/features/merchants/contract'
 import { normalizePhone, type GobizConnection, type OtpSent } from '@/features/gobiz/contract'
 import { cn } from '@/ui/utils'
@@ -18,6 +18,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { request, useUnsaved } from '@/ui/shared'
 import { MerchantFrame } from './MerchantFrame'
 import { dateTime, errorText } from './format'
+import { readQrFromImage } from './qr-image'
 
 /** `/app/merchants/:id/outlet`: the GoBiz connection and the outlet's static QRIS payload. */
 export default function MerchantOutletRoute() {
@@ -198,8 +199,25 @@ function Qris({ merchant }: { merchant: Merchant }) {
   const [payload, setPayload] = useState(merchant.qris_payload ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [reading, setReading] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = payload.trim()
   const checked = trimmed ? inspectStaticQris(trimmed) : null
+
+  /** Reads the QR in the image on this device and puts its text in the field; the usual check then validates it. */
+  async function readImage(file: File | undefined) {
+    if (!file || reading) return
+    setReading(true); setError('')
+    try {
+      const text = (await readQrFromImage(file)).trim()
+      setPayload(text)
+      const result = inspectStaticQris(text)
+      if ('error' in result) setError(`QR terbaca, tapi bukan QRIS statis yang valid: ${result.error}`)
+      else toast.success(`QRIS terbaca: ${result.merchantName}. Periksa lalu simpan.`)
+    } catch (error) { setError(errorText(error, 'Gagal membaca gambar.')) }
+    finally { setReading(false); if (fileInput.current) fileInput.current.value = '' }
+  }
   const dirty = trimmed !== (merchant.qris_payload ?? '')
   useUnsaved(dirty, busy)
   async function save(event: FormEvent) {
@@ -213,13 +231,22 @@ function Qris({ merchant }: { merchant: Merchant }) {
     finally { setBusy(false) }
   }
   return <Card>
-    <CardHeader><CardTitle>Payload QRIS statis</CardTitle><CardDescription>Isi teks dari QRIS statis outlet (stiker atau unduhan GoBiz). Tiap tagihan memakai payload ini dengan nominal pasti dan CRC dihitung ulang. Tagihan yang sudah dibuat tidak berubah.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Payload QRIS statis</CardTitle><CardDescription>QRIS statis outlet: unggah gambarnya atau tempel teks payload-nya. Tiap tagihan memakai payload ini dengan nominal pasti dan CRC dihitung ulang. Tagihan yang sudah dibuat tidak berubah.</CardDescription></CardHeader>
     <CardContent><form onSubmit={save}><fieldset disabled={busy} className="grid gap-4">
       <div className="grid gap-2">
-        <Label htmlFor="qris">Payload</Label>
-        <Textarea id="qris" className="min-h-28 font-mono text-xs break-all" spellCheck={false} maxLength={512} placeholder="000201010211…6304ABCD" value={payload} onChange={(event) => setPayload(event.target.value)} aria-describedby="qris-check" />
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <Label htmlFor="qris">Payload</Label>
+          <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => void readImage(event.target.files?.[0])} />
+          <Button type="button" variant="outline" size="sm" disabled={reading} onClick={() => fileInput.current?.click()}><ImageUp />{reading ? 'Membaca gambar…' : 'Unggah gambar QRIS'}</Button>
+        </div>
+        <Textarea id="qris" className={cn('min-h-28 font-mono text-xs break-all', dragging && 'border-primary ring-2 ring-primary/30')} spellCheck={false} maxLength={512}
+          placeholder="Tempel teks payload (000201010211…6304ABCD), atau seret / tempel gambar QRIS ke sini." value={payload} onChange={(event) => setPayload(event.target.value)} aria-describedby="qris-check"
+          onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true) } }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => { const file = event.dataTransfer.files[0]; if (file) { event.preventDefault(); setDragging(false); void readImage(file) } }}
+          onPaste={(event) => { const file = [...event.clipboardData.files].find((item) => item.type.startsWith('image/')); if (file) { event.preventDefault(); void readImage(file) } }} />
         <p id="qris-check" className="text-xs" role="status">
-          {!checked ? <span className="text-muted-foreground">Pindai stiker QRIS dengan aplikasi pembaca QR, lalu tempel teksnya di sini.</span>
+          {!checked ? <span className="text-muted-foreground">Unggah gambar QRIS statis outlet (stiker, poster, atau unduhan GoBiz). Gambar dibaca di perangkat ini dan tidak diunggah ke server.</span>
             : 'error' in checked ? <span className="text-destructive">{checked.error}</span>
             : <span className="text-primary">Valid: {checked.merchantName}{checked.city ? `, ${checked.city}` : ''}.</span>}
         </p>
