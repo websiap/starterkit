@@ -81,9 +81,11 @@ Rules for every step:
 - [x] Mark SPEC.md status as implemented.
 
 ### 9. Downstream branches (ask the user first)
-- [ ] Merge `main` into each `usecase/*` branch. Conflicts expected in `app.config.ts` (`PUBLIC_SIGNUP` removal), `db.ts`, `migrations.ts`, `admin.tsx`.
-- [ ] Per branch: move project constants that admins should edit into `features/<name>/settings.ts`, set project defaults (for example `site.title`) through `src/settings.overrides.ts`.
-- [ ] Each branch's tests pass. List in Log every conflict that touched settings files (each one is a leak to fix on `main`).
+Each branch is its own checklist: merge `main`, resolve conflicts, move project constants that admins should edit into `features/<name>/settings.ts`, set project defaults (for example `site.title`) through `src/settings.overrides.ts`, make `check`, `test`, and `build` pass. Merge commits stay local until the user says to push.
+- [x] `usecase/cms` (merge `5ed7320`)
+- [ ] `usecase/absensi`
+- [ ] `usecase/ai-agent-meal-helper`
+- [ ] `usecase/gobiz-bridge` (it has its own `DATA_KEY`; decide how it sits next to `SETTINGS_KEY`)
 
 ## Log
 
@@ -129,4 +131,8 @@ Rules for every step:
 - 2026-11-09 (step 8): The settings SPEC had drifted from the build in three places and was corrected: the read functions live in `settings/read.ts`, `saveSettings` takes the session token (not a user id) and returns 401/403/404/400/422, and the admin UI section lists Batalkan, client-side validation, the unsaved-changes guard, and live update of the site title. A new "Public settings in pages" section records the per-request middleware, its Durable Object cost, and the embedded JSON.
 - 2026-11-09 (step 8): `docs/starter/SPEC.md` points to the settings spec and no longer mentions `PUBLIC_SIGNUP` as a constant; `docs/starter/PLAN.md` keeps its history and got one log line.
 - 2026-11-09 (step 9, found while merging into `usecase/cms`): nine settings tests failed there because they wrote `'Starter'` and the starter's header, footer, and home-page markup into the assertions, while a project has its own `APP_NAME`, layout, and home page. Fixed on `main` first, so the next merge into any branch needs no test edits: the tests use `APP_NAME`, and the markup assertions moved to `tests/site-layout.test.ts` ("the starter's own layout"), which a project with its own layout replaces. `tests/site.test.ts` keeps only what every project shares (page title, embedded JSON, `/signup` redirect).
+- 2026-11-09 (step 9, `usecase/cms`): merged `main` (merge `5ed7320`, local only, not pushed). 6 conflicts, all in files that exist to be edited per project, none in the settings engine: `app.config.ts` (`APP_NAME 'Ruang'` next to the removed `PUBLIC_SIGNUP`), `index.tsx` (`export { RuangCmsDb }` next to the new `PublicSettings` import), `migrations.ts` (both sides appended to the one list), `admin.tsx` (nav entries and the icon import), `public/layout.tsx` and `routes/public/index.tsx` (cms replaced the starter's demo layout and home page). Resolutions: keep cms identity, `0004_settings` before `cms_0001..3`, cms nav plus "Pengaturan", cms home page and layout.
+- 2026-11-09 (step 9, `usecase/cms`): the cms public layout keeps its design, but the brand is now `site.title` in lowercase plus the accent dot (`ruang.` by default, identical markup to before), so renaming the site in Pengaturan renames it everywhere. The tagline "Sebuah ruang untuk berbagi cerita." and the nav labels stay hardcoded; a `site.tagline` setting would be the next candidate. `site.title` needs no override on cms: its default is `APP_NAME`, which is `Ruang`.
+- 2026-11-09 (step 9, `usecase/cms`): checks on the merged branch: `tsc` clean, 180 tests pass (the cms tests and the settings tests), build succeeds. Upgrade path checked with a throwaway test: a cms database that already holds posts and categories gets `0004_settings` applied afterwards, the data stays, and the runner accepts the migration recorded after the cms ones. Not checked in a browser: the cms public pages and `/admin/settings` on cms.
+- 2026-11-09 (step 9, lessons for the next branches): the leaks were in tests, not in code (see the earlier entry about `site-layout.test.ts`), and are fixed on `main`. The remaining conflicts are the append-only lists (`migrations.ts`, the nav array in `admin.tsx`) and adjacent lines around per-project constants. Fixing those belongs to the general extension system that SPEC lists as a non-goal for this work; each new branch will hit the same two. Merge order worth keeping: resolve `migrations.ts` with starter migrations first, then the branch's own prefix.
 
