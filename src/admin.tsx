@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { FileText, Files, LayoutDashboard, Tags, Users } from 'lucide-react'
+import { FileText, Files, LayoutDashboard, Settings, Tags, Users } from 'lucide-react'
 import routes from '~admin-pages'
 import { mountArea } from '@/ui/Shell'
 import { withCmsData } from '@/admin/cms'
@@ -14,6 +14,7 @@ mountArea({
     { path: '/admin/pages', label: 'Page', icon: Files },
     { path: '/admin/categories', label: 'Kategori', icon: Tags },
     { path: '/admin/users', label: 'Pengguna', icon: Users },
+    { path: '/admin/settings', label: 'Pengaturan', icon: Settings },
   ],
   crossLink: () => ({ href: '/app', label: 'Buka aplikasi' }),
   routes: withCmsData(routes),
