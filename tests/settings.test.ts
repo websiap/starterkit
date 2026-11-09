@@ -196,12 +196,13 @@ describe('publicSettings', () => {
 })
 
 describe('Db RPC', () => {
-  it('exposes the settings operations (the real registry has no settings yet)', async () => {
+  it('exposes the settings operations on the real registry', async () => {
     const { token } = await admin()
     const db = database(env)
-    expect(await db.adminSettings(token)).toEqual({ settings: {} })
-    expect(await db.saveSettings(token, 'site', {})).toMatchObject({ status: 404 })
-    expect(await db.publicSettings()).toEqual({})
+    const listing = await db.adminSettings(token)
+    expect(Object.keys((listing as unknown as { settings: object }).settings).sort()).toEqual(['auth.publicSignup', 'site.title'])
+    expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
+    expect(await db.publicSettings()).toEqual({ 'site.title': 'Starter', 'auth.publicSignup': false })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
   })
 })

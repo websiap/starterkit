@@ -44,11 +44,11 @@ Rules for every step:
 - [x] Tests (`tests/settings-secrets.test.ts`): round trip, stored text ≠ plaintext, ciphertext moved to another key fails, missing key fails closed while non-secret settings still work, wrong key → `null`, env lock wins and rejects saves, admin listing never contains the plaintext.
 
 ### 4. HTTP routes and the first real settings
-- [ ] `src/routes/api/admin/settings/index.ts` (`GET`) and `src/routes/api/admin/settings/[section].ts` (`PUT`, `422` with `{ errors }`).
-- [ ] `src/routes/api/auth/settings.ts` (`GET`, public settings only). Check that the `[action].ts` route under `api/auth` does not shadow it; adjust if it does and note it in Log.
-- [ ] `src/features/auth/settings.ts`: section `auth` (order 100), `auth.publicSignup`.
-- [ ] `src/features/site/settings.ts` (new feature folder holding only declarations): section `site` (order 0), `site.title` with default `APP_NAME`.
-- [ ] Tests: access per folder (anonymous, member, admin), `422` shape, public route returns only `public: true` keys, no secret plaintext in any response body (use a test-only secret declaration through `buildRegistry`, or a real one if one exists by then).
+- [x] `src/routes/api/admin/settings/index.ts` (`GET`) and `src/routes/api/admin/settings/[section].ts` (`PUT`, `422` with `{ errors }`).
+- [x] `src/routes/api/auth/settings.ts` (`GET`, public settings only). Check that the `[action].ts` route under `api/auth` does not shadow it; adjust if it does and note it in Log.
+- [x] `src/features/auth/settings.ts`: section `auth` (order 100), `auth.publicSignup`.
+- [x] `src/features/site/settings.ts` (new feature folder holding only declarations): section `site` (order 0), `site.title` with default `APP_NAME`.
+- [x] Tests: access per folder (anonymous, member, admin), `422` shape, public route returns only `public: true` keys, no secret plaintext in any response body (use a test-only secret declaration through `buildRegistry`, or a real one if one exists by then).
 
 ### 5. Move `PUBLIC_SIGNUP` and use `site.title`
 - [ ] `auth.register` reads `auth.publicSignup` inside the Durable Object; drop the `publicSignup` parameter and the import in `db.ts`.
@@ -103,3 +103,8 @@ Rules for every step:
 - 2026-11-09 (step 3): The admin listing gains `unavailable` on secrets (true when `SETTINGS_KEY` is unusable and no env value covers it). Not in the original SPEC; the form needs it to explain why a secret cannot be saved.
 - 2026-11-09 (step 3): Mutation check: leaking the plaintext into the secret listing fails two tests (round trip and "no leaks"); reverted.
 - 2026-11-09 (step 3): The local `.dev.vars` of this checkout also has a `DATA_KEY` line that belongs to another branch; the template script leaves unknown keys alone.
+- 2026-11-09 (step 4): `/api/auth/settings` is not shadowed by `routes/api/auth/[action].ts`: the route loader in `src/index.tsx` registers files without `[` first, so the static path wins. A test fails with the 404 body if that order ever changes.
+- 2026-11-09 (step 4): `auth.publicSignup` can be saved now, but nothing reads it until step 5 (`register` still uses `PUBLIC_SIGNUP`). Do not deploy between steps 4 and 5.
+- 2026-11-09 (step 4): No route-level "secret never appears" test: the real registry has no secret yet, and the route forwards the result of `adminSettings` unchanged. That guarantee is tested where the secret states are built (`tests/settings-secrets.test.ts`). Add a route-level test with the first real secret (for example an AI key).
+- 2026-11-09 (step 4): `getSetting(sql, 'auth.publicSignup')` and `getSetting(sql, 'site.title')` type as `boolean` and `string` (checked with a temporary `@ts-expect-error` probe); unknown keys and wrong types are compile errors.
+- 2026-11-09 (step 4): Types returned through the Durable Object RPC stub lose their shape (`SettingState.value` is `unknown`), so tests that call `db.adminSettings()` directly cast the result. Routes are unaffected.
