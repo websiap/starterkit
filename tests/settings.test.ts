@@ -201,9 +201,10 @@ describe('Db RPC', () => {
     const { token } = await admin()
     const db = database(env)
     const listing = await db.adminSettings(token)
-    expect(Object.keys((listing as unknown as { settings: object }).settings).sort()).toEqual(['auth.publicSignup', 'site.title'])
+    // A project adds its own settings, so check for the starter's, not for an exact list.
+    expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(['auth.publicSignup', 'site.title']))
     expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
-    expect(await db.publicSettings()).toEqual({ 'site.title': APP_NAME, 'auth.publicSignup': false })
+    expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME, 'auth.publicSignup': false })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
   })
 })

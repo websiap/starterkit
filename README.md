@@ -259,6 +259,8 @@ const grace = getSetting(storage.sql, 'attendance.grace') // number
 
 It reads SQLite directly (no cache) and falls back to the default when nothing valid is saved, for example after an option was removed from the code. Import from `settings/read`, not `settings/server`: the latter imports the auth module for its admin checks, and `features/auth` itself reads settings.
 
+**Another Durable Object class cannot read the table.** Settings live in the SQLite of `Db`. If your project has a second class with its own storage (a per-user chat object, say), give `Db` an RPC method that reads what that object needs and have it call the method when it needs the values (see `aiConfig()` on the `usecase/ai-agent-meal-helper` branch, which also decrypts a secret inside `Db` before handing it over).
+
 ### Public settings
 
 `public: true` makes a value readable without logging in: `GET /api/auth/settings` returns it, every page request has it in `c.get('publicSettings')`, and the SPAs get it embedded in the page (`getPublicSettings()` in `src/ui/site.ts`). The starter uses it for `site.title` (header, footer, page title) and `auth.publicSignup`. Only mark a value public if it is fine for anyone to see.
