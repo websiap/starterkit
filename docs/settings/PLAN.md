@@ -51,12 +51,12 @@ Rules for every step:
 - [x] Tests: access per folder (anonymous, member, admin), `422` shape, public route returns only `public: true` keys, no secret plaintext in any response body (use a test-only secret declaration through `buildRegistry`, or a real one if one exists by then).
 
 ### 5. Move `PUBLIC_SIGNUP` and use `site.title`
-- [ ] `auth.register` reads `auth.publicSignup` inside the Durable Object; drop the `publicSignup` parameter and the import in `db.ts`.
-- [ ] Signup redirect in `src/index.tsx` reads `publicSettings()`; the signup screen gets the flag the same way it does today (check how `authStatus` or the auth SPA learns about signup, and switch that source).
-- [ ] Public layout and page titles use `site.title`. Session cookie still derives from `APP_NAME`.
-- [ ] Remove `PUBLIC_SIGNUP` from `src/app.config.ts`.
-- [ ] Update existing auth tests that relied on the parameter: they now save the setting first.
-- [ ] Tests: signup refused when off, member signup works when on, first-admin bootstrap ignores the setting, public header shows a saved `site.title`.
+- [x] `auth.register` reads `auth.publicSignup` inside the Durable Object; drop the `publicSignup` parameter and the import in `db.ts`.
+- [x] Signup redirect in `src/index.tsx` reads `publicSettings()`; the signup screen gets the flag the same way it does today (check how `authStatus` or the auth SPA learns about signup, and switch that source).
+- [x] Public layout and page titles use `site.title`. Session cookie still derives from `APP_NAME`.
+- [x] Remove `PUBLIC_SIGNUP` from `src/app.config.ts`.
+- [x] Update existing auth tests that relied on the parameter: they now save the setting first.
+- [x] Tests: signup refused when off, member signup works when on, first-admin bootstrap ignores the setting, public header shows a saved `site.title`.
 
 ### 6. Admin UI
 - [ ] Add the shadcn `switch` component to `src/ui/components` (missing today).
@@ -108,3 +108,9 @@ Rules for every step:
 - 2026-11-09 (step 4): No route-level "secret never appears" test: the real registry has no secret yet, and the route forwards the result of `adminSettings` unchanged. That guarantee is tested where the secret states are built (`tests/settings-secrets.test.ts`). Add a route-level test with the first real secret (for example an AI key).
 - 2026-11-09 (step 4): `getSetting(sql, 'auth.publicSignup')` and `getSetting(sql, 'site.title')` type as `boolean` and `string` (checked with a temporary `@ts-expect-error` probe); unknown keys and wrong types are compile errors.
 - 2026-11-09 (step 4): Types returned through the Durable Object RPC stub lose their shape (`SettingState.value` is `unknown`), so tests that call `db.adminSettings()` directly cast the result. Routes are unaffected.
+- 2026-11-09 (step 5): The read half of `settings/server.ts` moved to `settings/read.ts` (`getSetting`, `readSetting`, `publicSettings`, `savedRows`, `stateOf`). `auth/server.ts` needs `getSetting`, and `settings/server.ts` already imports the admin check from `auth/server.ts`, so one file would have made an import cycle. `server.ts` re-exports the three read functions, so callers did not change.
+- 2026-11-09 (step 5): One middleware in `src/index.tsx` loads `publicSettings()` once per page request (not for `/api/*`) into `c.get('publicSettings')`. Cost: one extra Durable Object call per page view, including `/` and the 404 page that did not touch the database before. Keep that in mind for the Free plan's daily Durable Object request limit.
+- 2026-11-09 (step 5): SPA shells embed the public settings as `<script id="public-settings" type="application/json">`, with `<` escaped to `\u003c`; `src/ui/site.ts` reads it once (`publicSettings`, `SITE_TITLE`). So the login page knows whether to show "Buat akun" without a fetch or a flash. A test checks that a title containing `</script>` cannot break out.
+- 2026-11-09 (step 5): Beyond the plan: the sidebar brand in `Shell.tsx` and the headings in `ui/auth.tsx` use the site title too, not only the public pages. The name in a SPA changes after a reload, not live (step 6: reload or update `SITE_TITLE` after saving `site.title`).
+- 2026-11-09 (step 5): Behaviour is unchanged by default: `auth.publicSignup` defaults to `false`, like the removed `PUBLIC_SIGNUP`. The session cookie still derives from `APP_NAME`.
+- 2026-11-09 (step 5): README and `docs/starter/*` still mention `PUBLIC_SIGNUP`; step 8 rewrites them. The client side of the embed (`src/ui/site.ts`, `auth.tsx`, `Shell.tsx`) is covered by type-check and build only, not yet seen in a browser; step 6's browser check must include the login page and the sidebar.

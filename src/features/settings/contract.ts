@@ -1,5 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
-import type { SettingDefinition } from './define'
+import type { SettingDefinition, SettingValues } from './define'
 
 export const SETTING_LIMITS = { text: 200, textarea: 10_000, secret: 4_096 } as const
 
@@ -67,6 +67,9 @@ export function validateSetting(definition: SettingDefinition, value: unknown): 
   const message = (definition.validate as (value: unknown) => string | null)(checked.value)
   return message === null ? checked : fail(message)
 }
+
+/** Values of the `public: true` settings that exist, as the server embeds them in pages. A key can be absent. */
+export type PublicSettings = Partial<SettingValues>
 
 export type SettingsError = { error: string; status: number }
 

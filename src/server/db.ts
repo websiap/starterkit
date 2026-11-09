@@ -1,6 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as notes from '@/features/notes/server'
 import * as settings from '@/features/settings/server'
@@ -20,7 +19,7 @@ export class Db extends DurableObject<Cloudflare.Env> {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, PUBLIC_SIGNUP, username, password, clientKey) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
