@@ -12,6 +12,8 @@ Unofficial: not affiliated with Gojek, GoTo, GoPay, or kriskris.id. It talks to 
 the way the web dashboard does. That is a grey area under GoBiz's terms; the bridge can stop working if
 the portal changes.
 
+How it works inside, with diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Model
 
 - **User** (starter accounts, admin or member) owns **merchants**. A merchant is one website or shop.
