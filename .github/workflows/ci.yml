@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, cms]
+    branches: [main, 'usecase/**']
   pull_request:
 
 jobs:
