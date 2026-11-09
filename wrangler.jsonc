@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "meal-helper",
-  "compatibility_date": "2026-11-08",
+  "compatibility_date": "2026-10-26",
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
