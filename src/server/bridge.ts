@@ -4,14 +4,13 @@ import type { PingResult } from '@/features/callbacks/contract'
 import { expireInvoices, nextExpiryAt } from '@/features/invoices/server'
 import { GobizError, fetchTransactions, gobizConfig, refreshTokens } from '@/features/gobiz/client'
 import * as gobiz from '@/features/gobiz/server'
+import { POLL_INTERVAL_MS } from '@/features/gobiz/contract'
 import { seal, unseal } from './crypto'
 
 // Background work of the bridge, driven by the Durable Object's single alarm. The alarm wakes only when
 // something is due: a GoBiz poll (while invoices are pending on a connected outlet), the earliest pending
 // invoice expiry, or a callback retry. Nothing pending, no alarm, no requests to GoBiz.
 
-/** How often outlets with pending invoices are polled. The reference used 1 minute; kriskris updates every 5 s. */
-export const POLL_INTERVAL_MS = 10_000
 /** Workers on the Free plan allow 50 subrequests per invocation: 20 callbacks + 3 outlets × (4 pages + refresh + 4 pages). */
 const SEND_BATCH = 20
 const POLL_OUTLETS = 3

@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { type Workspace } from '@/ui/shared'
+import { BridgeOverview } from '@/features/overview/admin/BridgeOverview'
 
 const TILES: { key: keyof UserStats; label: string }[] = [
   { key: 'total', label: 'Total pengguna' },
@@ -21,7 +22,9 @@ export default function Dashboard() {
   const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
   const error = failure?.message
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Pantau bridge dan kelola akun dari sini.</p></div>
+    <BridgeOverview />
+    <h2 className="pt-2 text-lg font-semibold tracking-tight">Pengguna</h2>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {TILES.map(({ key, label }) => <Card key={key}>
@@ -29,7 +32,7 @@ export default function Dashboard() {
       </Card>)}
     </div>
     <Card className="max-w-xl">
-      <CardHeader><CardTitle>Pengguna</CardTitle><CardDescription>Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Kelola akun</CardTitle><CardDescription>Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.</CardDescription></CardHeader>
       <CardFooter><Button asChild><Link to="/admin/users">Kelola pengguna<ArrowRight /></Link></Button></CardFooter>
     </Card>
   </div>

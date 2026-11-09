@@ -14,3 +14,37 @@ h1,p{margin-top:0}
 .button{display:inline-flex;align-items:center;background:var(--accent);color:#fff;border-radius:7px;padding:12px 18px;font-size:13px;font-weight:600}
 .button:hover{background:#20573e}
 .site-footer{border-top:1px solid var(--border);padding:28px 0;font-size:12px;color:var(--muted)}
+
+.site-nav{display:flex;align-items:center;gap:18px;font-size:13px}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px}
+.button-outline{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.button-outline:hover{background:#eef4f0}
+/* /panduan */
+.guide{max-width:800px;padding:56px 0 80px;line-height:1.75}
+.guide-hero h1{font-size:clamp(30px,5vw,46px);letter-spacing:-1.5px;line-height:1.15;margin-bottom:18px}
+.guide-hero>p:not(.eyebrow){color:var(--muted);max-width:65ch}
+.guide-note{border-left:3px solid var(--accent);padding:8px 14px;background:#eef4f0;border-radius:0 6px 6px 0;color:#262c29!important;font-size:14px}
+.guide-toc{display:flex;flex-wrap:wrap;gap:8px;margin:32px 0 8px;position:sticky;top:0;background:#fafbf9;padding:10px 0;border-bottom:1px solid var(--border);z-index:1}
+.guide-toc a{font-size:13px;padding:6px 10px;border:1px solid var(--border);border-radius:999px}
+.guide-toc a:hover{border-color:var(--accent);color:var(--accent)}
+.guide-section{padding-top:40px;scroll-margin-top:56px}
+.guide-section h2{display:flex;align-items:center;gap:12px;font-size:24px;letter-spacing:-.5px;margin:0 0 6px}
+.guide-section h3{font-size:16px;margin:28px 0 6px}
+.guide-number{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-size:14px}
+.guide-lead{color:var(--muted)}
+.guide a:not(.button){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.guide-toc a{text-decoration:none!important;color:inherit!important}
+.guide-steps{counter-reset:step;list-style:none;padding:0;display:grid;gap:10px}
+.guide-steps li{counter-increment:step;display:grid;grid-template-columns:28px 1fr;column-gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:#fff}
+.guide-steps li::before{content:counter(step);grid-row:span 2;font-weight:700;color:var(--accent)}
+.guide-steps span{color:var(--muted);font-size:14px}
+.guide-list{padding-left:20px}
+.guide-list li{margin-bottom:6px}
+.guide code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#eef1ec;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.code{margin:14px 0;border:1px solid #1f2622;border-radius:8px;overflow:hidden;background:#151a17}
+.code figcaption{font-size:12px;color:#a7b3a3;padding:8px 14px;border-bottom:1px solid #2a332d}
+.code pre{margin:0;padding:14px;overflow-x:auto;color:#e7ece5;font-size:12.5px;line-height:1.6}
+.code code{background:none;padding:0;font-size:inherit;color:inherit;overflow-wrap:normal}
+.guide-table{width:100%;border-collapse:collapse;font-size:13px;margin:14px 0;display:block;overflow-x:auto}
+.guide-table th,.guide-table td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--border)}
+.guide-table th{font-size:12px;color:var(--muted)}

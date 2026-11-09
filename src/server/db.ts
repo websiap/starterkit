@@ -6,6 +6,7 @@ import * as merchants from '@/features/merchants/server'
 import * as invoices from '@/features/invoices/server'
 import * as callbacks from '@/features/callbacks/server'
 import * as gobiz from '@/features/gobiz/server'
+import * as overview from '@/features/overview/server'
 import type { GobizOutlet } from '@/features/gobiz/contract'
 import * as bridge from './bridge'
 import type { MerchantInput } from '@/features/merchants/contract'
@@ -61,6 +62,7 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   takeGobizOtp(userId: number, merchantId: string) { return gobiz.takeOtpChallenge(this.sql, userId, merchantId, Date.now()) }
   chooseGobizOutlet(userId: number, merchantId: string, outletId: string) { return bridge.thenSchedule(this.ctx.storage, gobiz.chooseOutlet(this.sql, userId, merchantId, outletId, Date.now())) }
   disconnectGobiz(userId: number, merchantId: string) { return gobiz.disconnect(this.sql, userId, merchantId, Date.now()) }
+  bridgeOverview() { return overview.bridgeOverview(this.sql, Date.now()) }
   override alarm() { return bridge.runAlarm(this.ctx.storage, this.env) }
 }
 

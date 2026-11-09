@@ -64,10 +64,16 @@ Rules for every step:
   only other formats use a canvas, and a tampered canvas gets its own message. Reproduced and verified with Playwright Firefox and the
   same prefs, in dev and in the production build (where jpeg-js only has a default export): the user's QRIS poster, palette / 1-bit /
   16-bit / gray+alpha / transparent PNGs, a JPEG photo, WebP (message), negatives. `tests/qr-image.test.ts` covers the PNG unpacking.
-- [ ] `/admin`: overview across users.
+- [x] `/admin`: GoBiz Bridge overview across users (`GET /api/admin/bridge`): merchants ready / total, GoBiz sessions, invoices in the
+  last 24 h with the paid sum, failed callbacks, and a "Perlu perhatian" list (expired session, poll error, callbacks that gave up)
+  with the owner. Refreshes every 30 s. Tests: `tests/overview.test.ts`. Checked in a browser, empty and with seeded problems.
 
 ### 6. Public guide
-- [ ] `/panduan` for this instance (API, callback, examples with this host).
+- [x] `/panduan` (SSR, public): setup, signing, create/read/cancel, rules and errors, callbacks, moving from kriskris. Limits and timers
+  come from the code; examples use the serving host; the sample `qr_payload` is a real dynamic QRIS for amount = base + code.
+- [x] The page's own bash, Node.js, and PHP examples were copied from the rendered page and run: the bash and Node requests were accepted
+  by a local server (signature valid), and both callback verifiers accept a right signature and reject a wrong one.
+- [x] Public home and header link to the guide and the dashboard.
 
 ## Log
 

@@ -1,5 +1,8 @@
 // Shared by client and server.
 
+/** How often outlets with pending invoices are polled. The reference used 1 minute; kriskris updates every 5 s. */
+export const POLL_INTERVAL_MS = 10_000
+
 export type GobizStatus = 'active' | 'expired'
 
 export type GobizOutlet = { id: string; name: string }
