@@ -15,6 +15,7 @@ Rules for every step:
 - [x] Name the Worker and package `gobiz-bridge`, `APP_NAME` "GoBiz Bridge", class `GobizBridgeDb`.
 - [x] Remove the `notes` example (migration `0002_notes` stays, as on the other use-case branches).
 - [x] `DATA_KEY` secret (`.dev.vars.example`, `secrets.required`, tests).
+- [x] 2026-11-09: merged the starter's settings system (docs/settings/). Decision (user): keep `DATA_KEY` for merchant data. Switching to `SETTINGS_KEY` would make every sealed value unreadable (different key derivation, format, and AAD) and the data is per merchant, not settings. `SETTINGS_KEY` is a third secret, used only by the settings system. The `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE` vars stay in `wrangler.jsonc`; they could become settings if editing them without a deploy is wanted.
 
 ### 2. Core without network
 - [x] Migration `gb_0001_bridge`: `gb_merchants`, `gb_invoices`, `gb_callbacks`, `gb_rate_limits`.

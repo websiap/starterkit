@@ -1,12 +1,26 @@
 # Template for .dev.vars (ignored by Git). `bun run dev` creates .dev.vars from it and fills in the values.
-# Directives, one line above a key: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal.
-# Production: bunx wrangler secret put AUTH_PEPPER. Back up the production value: losing it invalidates every stored password.
+# `bun run deploy` reads the same rules for production secrets (see scripts/lib/dev-vars-template.ts).
+# Directives, on the comment lines above a key:
+#   # @generate hex32      fill a random value (64 hex characters)
+#   # @generate hex32 ci   same, and `deploy --generate-missing` may do it without a terminal and without showing the value
+#   # @prompt              ask for the value in the terminal
+#   # @min 32              shortest value `deploy` accepts when you supply one
+# The other comment lines above a key are shown by `deploy` when it generates that secret.
+# Production: bunx wrangler secret put <NAME>, or just `bun run deploy`.
 
-# Random value, at least 32 characters.
+# Pepper for password hashes, at least 32 characters.
+# Back it up: if it is lost, every stored password stops working.
 # @generate hex32
+# @min 32
 AUTH_PEPPER=
 
 # Seals API secrets, callback secrets, and GoBiz tokens in the database. Production: bunx wrangler secret put DATA_KEY.
 # Back it up: losing it makes every stored secret unreadable (merchants must rotate their keys and reconnect GoBiz).
 # @generate hex32
 DATA_KEY=
+
+# Encrypts secret settings (API keys) in the database, 64 hex characters.
+# If it is lost, the saved secrets become unreadable: enter them again in Admin > Settings.
+# @generate hex32 ci
+# @min 64
+SETTINGS_KEY=

@@ -1,0 +1,126 @@
+/** @jsxImportSource react */
+import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { validateSetting, type SecretState, type SettingState, type SettingsMap } from '@/features/settings/contract'
+import { registry, type RegisteredSection } from '@/features/settings/registry'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
+import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
+import { updatePublicSettings } from '@/ui/site'
+import { SecretField, SettingField } from './SettingField'
+
+const ENDPOINT = '/api/admin/settings'
+type Listing = { settings: SettingsMap }
+/** Unsaved changes of one section: key → new value, or `null` to reset to the default (for a secret: delete it). */
+type Edits = Record<string, unknown>
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const isSecret = (state: SettingsMap[string]): state is SecretState => 'secret' in state
+
+function SectionCard({ section, settings, onStatus }: {
+  section: RegisteredSection
+  settings: SettingsMap
+  onStatus: (id: string, status: { dirty: boolean; busy: boolean }) => void
+}) {
+  const [edits, setEdits] = useState<Edits>({})
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const keys = section.keys.filter((key) => key in settings)
+  const dirty = Object.keys(edits).length > 0
+
+  useEffect(() => { onStatus(section.id, { dirty, busy }) }, [section.id, dirty, busy, onStatus])
+  useEffect(() => () => onStatus(section.id, { dirty: false, busy: false }), [section.id, onStatus])
+
+  function setEdit(key: string, value: unknown) {
+    setEdits((previous) => {
+      const next = { ...previous }
+      if (value === undefined) delete next[key]; else next[key] = value
+      return next
+    })
+    setServerErrors((previous) => { const next = { ...previous }; delete next[key]; return next })
+  }
+
+  /** The error to show under a field: the server's (until the field changes), else what validation says about the pending edit. */
+  function errorOf(key: string): string | undefined {
+    if (serverErrors[key]) return serverErrors[key]
+    const definition = registry.settings[key as keyof typeof registry.settings]!
+    if (!(key in edits) || edits[key] === null) return undefined
+    const checked = validateSetting(definition, edits[key])
+    return checked.ok ? undefined : checked.error
+  }
+  const invalid = Object.keys(edits).some((key) => errorOf(key))
+
+  async function save() {
+    const changes: Edits = {}
+    for (const [key, value] of Object.entries(edits)) {
+      const checked = value === null ? null : validateSetting(registry.settings[key as keyof typeof registry.settings]!, value)
+      changes[key] = checked === null ? null : checked.ok ? checked.value : value
+    }
+    setBusy(true); setServerErrors({})
+    try {
+      const result = await request<Listing>(`${ENDPOINT}/${section.id}`, 'PUT', { changes })
+      queryClient.setQueryData<Listing>([ENDPOINT], (old) => old && { settings: { ...old.settings, ...result.settings } })
+      // Public values (the site title, for one) show in the open page at once.
+      const publicValues: Record<string, unknown> = {}
+      for (const key of Object.keys(changes)) {
+        const definition = registry.settings[key as keyof typeof registry.settings]!
+        const state = result.settings[key]
+        if (definition.type !== 'secret' && definition.public && state && !isSecret(state)) publicValues[key] = state.value
+      }
+      updatePublicSettings(publicValues)
+      setEdits({})
+      toast.success(`${section.title} tersimpan.`)
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 422) {
+        setServerErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
+        toast.error('Periksa isian yang bertanda.')
+      } else toast.error(error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.')
+    } finally { setBusy(false) }
+  }
+
+  return <Card>
+    <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
+    <CardContent className="space-y-6">
+      {keys.map((key) => {
+        const definition = registry.settings[key as keyof typeof registry.settings]!
+        const state = settings[key]!
+        const id = `setting-${key.replace('.', '-')}`
+        if (definition.type === 'secret' && isSecret(state)) {
+          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} onChange={(edit) => setEdit(key, edit)} />
+        }
+        if (definition.type === 'secret' || isSecret(state)) return null
+        const edited = key in edits
+        const pendingReset = edits[key] === null
+        const value = pendingReset ? definition.default : edited ? edits[key] : state.value
+        const isDefault = edited ? pendingReset || same(edits[key], definition.default) : state.isDefault
+        return <SettingField key={key} id={id} definition={definition} state={state as SettingState} value={value} isDefault={isDefault} edited={edited} error={errorOf(key)}
+          onChange={(next) => setEdit(key, same(next, state.value) ? undefined : next)}
+          onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
+      })}
+    </CardContent>
+    <CardFooter className="justify-end gap-2">
+      {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>Batalkan</Button>}
+      <Button type="button" disabled={!dirty || busy || invalid} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+    </CardFooter>
+  </Card>
+}
+
+export default function Settings() {
+  const { data, error } = useQuery<Listing>({ queryKey: [ENDPOINT] })
+  const [status, setStatus] = useState<Record<string, { dirty: boolean; busy: boolean }>>({})
+  const onStatus = useCallback((id: string, next: { dirty: boolean; busy: boolean }) =>
+    setStatus((previous) => previous[id]?.dirty === next.dirty && previous[id]?.busy === next.busy ? previous : { ...previous, [id]: next }), [])
+  useUnsaved(Object.values(status).some((entry) => entry.dirty), Object.values(status).some((entry) => entry.busy))
+
+  const sections = data ? registry.sections.filter((section) => section.keys.some((key) => key in data.settings)) : []
+  return <div className="max-w-3xl space-y-6">
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1><p className="text-sm text-muted-foreground">Ubah pengaturan aplikasi. Setiap bagian disimpan sendiri-sendiri.</p></div>
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {!data && !error && <div className="space-y-4"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>}
+    {sections.map((section) => <SectionCard key={section.id} section={section} settings={data!.settings} onStatus={onStatus} />)}
+    {data && !sections.length && <p className="text-sm text-muted-foreground">Belum ada pengaturan.</p>}
+  </div>
+}

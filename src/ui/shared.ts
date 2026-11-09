@@ -15,10 +15,15 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, queryFn: ({ queryKey }) => request(queryKey[0] as string) } },
 })
 
+/** A failed request. `data` is the parsed response body, for APIs that return more than `error` (for example field `errors`). */
+export class RequestError extends Error {
+  constructor(message: string, readonly status: number, readonly data: unknown) { super(message) }
+}
+
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await response.json() as T & { error?: string }
-  if (!response.ok) throw new Error(data.error || 'Permintaan gagal. Coba lagi.')
+  if (!response.ok) throw new RequestError(data.error || 'Permintaan gagal. Coba lagi.', response.status, data)
   if (method !== 'GET') void queryClient.invalidateQueries() // a write may change any list or stat; mounted queries refetch
   return data
 }

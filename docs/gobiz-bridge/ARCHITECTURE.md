@@ -488,11 +488,13 @@ flowchart LR
 `seal`/`unseal` live in `src/server/crypto.ts`. Each value gets a fresh random 12-byte IV, and GCM rejects any
 tampered ciphertext.
 
-**Back up both secrets.** There is no key rotation. Losing `DATA_KEY` makes every sealed value unreadable:
+**Back up `AUTH_PEPPER` and `DATA_KEY`.** There is no key rotation. Losing `DATA_KEY` makes every sealed value unreadable:
 each merchant must generate a new API key and callback secret and log in to GoBiz again. Losing
 `AUTH_PEPPER` invalidates every password.
 
-Local development fills both in `.dev.vars` (`bun run dev`, from `.dev.vars.example`); production sets them
+A third key, `SETTINGS_KEY`, belongs to the starter's settings system (`docs/settings/SPEC.md`): it encrypts secret *settings* only, in a different format. It does not touch merchant data, and merchant data is not a setting (it is one row per merchant, not one value per declared key), so `DATA_KEY` stays as it is. Losing `SETTINGS_KEY` only means re-entering saved secret settings in Admin > Settings.
+
+Local development fills all three in `.dev.vars` (`bun run dev`, from `.dev.vars.example`); production sets them
 with `bunx wrangler secret put`.
 
 ## 10. Code map

@@ -7,7 +7,7 @@
   // GOBIZ_APP_VERSION: portal build id sent as X-AppVersion. GOBIZ_AUTH_BASE: host for /goid/* login calls
   // (https://api.gobiz.co.id, or https://portal.gofoodmerchant.co.id which the browser portal used from 2026-10).
   "vars": { "GOBIZ_APP_VERSION": "platform-v3.128.0-a941d748", "GOBIZ_AUTH_BASE": "https://api.gobiz.co.id" },
-  "secrets": { "required": ["AUTH_PEPPER", "DATA_KEY"] },
+  "secrets": { "required": ["AUTH_PEPPER", "DATA_KEY", "SETTINGS_KEY"] },
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "GobizBridgeDb" }]
   },

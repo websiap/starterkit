@@ -7,7 +7,7 @@ import { GET as publicNotFound } from '@/routes/public/[...all]'
 import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
-import { PUBLIC_SIGNUP } from '@/app.config'
+import type { PublicSettings } from '@/features/settings/contract'
 export { GobizBridgeDb } from '@/server/db'
 
 const app = new Hono<Env>()
@@ -45,6 +45,12 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
+// Every page (not /api) gets the public settings once per request: the site title and the signup flag.
+app.use(async (c, next) => {
+  if (!under(c.req.path, '/api')) c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
+  await next()
+})
+
 app.use(renderer)
 
 // ponytail: server paths support index and [param]; the public catch-all handles 404s.
@@ -72,12 +78,16 @@ html.dark .spa-loading>span::before{border-color:#2c352f;border-top-color:#5fb98
 @keyframes spa-loading-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spa-loading{animation-duration:1ms}.spa-loading>span::before{animation:none}}`
 
+// The SPAs read the public settings from this tag instead of fetching them. `<` is escaped so a value can never close the tag.
+const embeddedSettings = (c: Context<Env>) => JSON.stringify(c.get('publicSettings') ?? {}).replace(/</g, '\\u003c')
+
 // Write each <Script src="..."> literally: vite-ssr-components finds client entries by scanning for them.
 const spa = (c: Context<Env>, script: JSX.Element) => {
   c.header('Cache-Control', 'no-store')
   return c.render(<>
     <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
     <div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div>
+    <script id="public-settings" type="application/json" dangerouslySetInnerHTML={{ __html: embeddedSettings(c) }} />
     <noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>
     {script}
   </>)
@@ -89,7 +99,7 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
-  if (screen === 'setup' || (screen === 'signup' && !PUBLIC_SIGNUP)) return c.redirect('/login')
+  if (screen === 'setup' || (screen === 'signup' && !c.get('publicSettings')?.['auth.publicSignup'])) return c.redirect('/login')
   if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
   if (user) return c.redirect(user.must_change_password ? '/password' : '/app')
   return authScreen(c)

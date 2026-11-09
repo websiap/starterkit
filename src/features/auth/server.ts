@@ -1,3 +1,4 @@
+import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
@@ -47,7 +48,7 @@ async function digest(value: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))))
 }
 
-function sessionHash(token: string | null): Promise<string | null> {
+export function sessionHash(token: string | null): Promise<string | null> {
   return typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) ? digest(token) : Promise.resolve(null)
 }
 
@@ -95,7 +96,8 @@ function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
     WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ? AND users.active = 1`, hash, Date.now()).toArray()[0] ?? null
 }
 
-function administrator(sql: SqlStorage, hash: string | null): Credentials | AuthError {
+/** The signed-in admin for a session hash, or the error to return. Call inside `transactionSync`. */
+export function administrator(sql: SqlStorage, hash: string | null): Credentials | AuthError {
   const user = sessionUser(sql, hash)
   if (!user) return unauthorized
   if (user.must_change_password) return { error: 'Ganti password terlebih dahulu.', status: 403 }
@@ -137,13 +139,13 @@ export async function authStatus(storage: Storage, token: string | null): Promis
 }
 
 /**
- * The first account becomes `admin`. Later accounts are `member` and only allowed when `publicSignup` is true.
+ * The first account becomes `admin`. Later accounts are `member` and only allowed while the setting `auth.publicSignup` is on.
  */
-export async function register(storage: Storage, pepper: string, publicSignup: boolean, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
+export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
   if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Gunakan username 3–40 karakter dan password 12–128 karakter.', status: 400 }
   const attempt = storage.transactionSync(() => {
-    if (!publicSignup && hasUsers(storage.sql)) return registrationClosed
+    if (!getSetting(storage.sql, 'auth.publicSignup') && hasUsers(storage.sql)) return registrationClosed
     return reserveAttempt(storage.sql, username, clientKey)
   })
   if (attempt) return attempt
@@ -151,7 +153,7 @@ export async function register(storage: Storage, pepper: string, publicSignup: b
   const [hash, tokenHash] = await Promise.all([hashPassword(password, pepper), digest(token)])
   return storage.transactionSync(() => {
     const first = !hasUsers(storage.sql)
-    if (!first && !publicSignup) return registrationClosed
+    if (!first && !getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
     if (storage.sql.exec('SELECT id FROM users WHERE username = ?', username).toArray().length) return usernameTaken
     const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
       VALUES (?, ?, ?, 0, 1, ${NOW}) RETURNING *`, username, hash, first ? 'admin' : 'member').one()

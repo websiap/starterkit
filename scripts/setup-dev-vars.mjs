@@ -1,34 +1,18 @@
 // `bun run dev` / `bun run preview` run this first: build .dev.vars from .dev.vars.example.
-// Per key in the template, a directive on the line above says how to fill an empty value:
+// Per key in the template, a directive on the line above says how to fill an empty value (see scripts/lib/dev-vars-template.ts):
 //   # @generate hex32   a random value (64 hex characters)
 //   # @prompt           ask in the terminal (when there is one)
 // Values that are already filled in, or set in the environment, are never changed.
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { parseTemplate } from './lib/dev-vars-template.ts'
 
 const root = resolve(import.meta.dir, '..')
 const file = join(root, '.dev.vars')
 const read = async (name) => (existsSync(join(root, name)) ? readFile(join(root, name), 'utf8') : '')
 
-const generators = { hex32: () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex') }
 const keyLine = (line) => line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/)
-const directiveLine = (line) => line.match(/^\s*#\s*@(generate|prompt)(?:\s+(\w+))?\s*$/)
-
-/** The template as a list of keys, each with its comment lines, its directive and its default value. */
-function parseTemplate(text) {
-  const entries = []
-  let comments = []
-  let directive
-  for (const line of text.split('\n')) {
-    const key = keyLine(line)
-    if (key) entries.push({ name: key[1], value: key[2].trim(), comments, directive }), (comments = []), (directive = undefined)
-    else if (directiveLine(line)) directive = directiveLine(line).slice(1)
-    else if (line.trim().startsWith('#')) comments.push(line)
-    else (comments = []), (directive = undefined) // a blank line ends the block
-  }
-  return entries
-}
 
 const entries = parseTemplate(await read('.dev.vars.example'))
 const config = JSON.parse((await read('wrangler.jsonc')).replace(/^\s*\/\/.*$/gm, ''))
@@ -40,7 +24,7 @@ let changed = created
 const filled = []
 const unfilled = []
 
-for (const { name, value: fallback, comments, directive } of entries) {
+for (const { name, value: fallback, comments, generate, prompt: asks } of entries) {
   let at = lines.findIndex((line) => keyLine(line)?.[1] === name)
   if (at < 0) {
     if (lines.length) lines.push('')
@@ -51,8 +35,8 @@ for (const { name, value: fallback, comments, directive } of entries) {
   if (keyLine(lines[at])[2].trim() !== '' || process.env[name]) continue
 
   let value = fallback
-  if (!value && directive?.[0] === 'generate') value = generators[directive[1] ?? 'hex32']?.() ?? ''
-  if (!value && directive?.[0] === 'prompt' && process.stdin.isTTY) value = (prompt(`${name}:`) ?? '').trim()
+  if (!value && generate) value = generate.generator.generate()
+  if (!value && asks && process.stdin.isTTY) value = (prompt(`${name}:`) ?? '').trim()
   if (!value) { unfilled.push(name); continue }
   lines[at] = `${name}=${value}`
   filled.push(name)
