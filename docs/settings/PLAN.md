@@ -59,14 +59,14 @@ Rules for every step:
 - [x] Tests: signup refused when off, member signup works when on, first-admin bootstrap ignores the setting, public header shows a saved `site.title`.
 
 ### 6. Admin UI
-- [ ] Add the shadcn `switch` component to `src/ui/components` (missing today).
-- [ ] `src/features/settings/admin/Settings.tsx` and route `src/routes/admin/settings.tsx`; nav item "Pengaturan" in `src/admin.tsx`.
-- [ ] One card per section (sorted by `order`), fields in declaration order, renderer per type per SPEC.
-- [ ] Per card: dirty tracking, **Simpan** sends only changed keys, server errors under fields, "Reset ke default" per field, "Diubah <date> oleh <username>".
-- [ ] Secret field: "Tersimpan · diubah …" / "Belum diatur", **Ganti** and **Hapus**, env-locked state.
-- [ ] Client-side validation with `validateSetting` before sending.
-- [ ] Use the existing patterns: `useQuery`/`queryClient` from `src/ui/shared.ts`, `useUnsaved` for unsaved changes, `sonner` toasts.
-- [ ] Verify in a browser against `bun run dev`: save, validation error, reset, secret set/replace/delete, env-locked secret, member cannot open the page, public header updates after saving `site.title`. Note the result in Log.
+- [x] Add the shadcn `switch` component to `src/ui/components` (missing today).
+- [x] `src/features/settings/admin/Settings.tsx` and route `src/routes/admin/settings.tsx`; nav item "Pengaturan" in `src/admin.tsx`.
+- [x] One card per section (sorted by `order`), fields in declaration order, renderer per type per SPEC.
+- [x] Per card: dirty tracking, **Simpan** sends only changed keys, server errors under fields, "Reset ke default" per field, "Diubah <date> oleh <username>".
+- [x] Secret field: "Tersimpan · diubah …" / "Belum diatur", **Ganti** and **Hapus**, env-locked state.
+- [x] Client-side validation with `validateSetting` before sending.
+- [x] Use the existing patterns: `useQuery`/`queryClient` from `src/ui/shared.ts`, `useUnsaved` for unsaved changes, `sonner` toasts.
+- [x] Verify in a browser against `bun run dev`: save, validation error, reset, secret set/replace/delete, env-locked secret, member cannot open the page, public header updates after saving `site.title`. Note the result in Log.
 
 ### 7. Dev and deploy scripts
 - [ ] `scripts/lib/dev-vars-template.mjs`: shared template parser (keys, comment lines, directive with generator and `ci` flag). `setup-dev-vars.mjs` uses it; behaviour unchanged.
@@ -114,3 +114,9 @@ Rules for every step:
 - 2026-11-09 (step 5): Beyond the plan: the sidebar brand in `Shell.tsx` and the headings in `ui/auth.tsx` use the site title too, not only the public pages. The name in a SPA changes after a reload, not live (step 6: reload or update `SITE_TITLE` after saving `site.title`).
 - 2026-11-09 (step 5): Behaviour is unchanged by default: `auth.publicSignup` defaults to `false`, like the removed `PUBLIC_SIGNUP`. The session cookie still derives from `APP_NAME`.
 - 2026-11-09 (step 5): README and `docs/starter/*` still mention `PUBLIC_SIGNUP`; step 8 rewrites them. The client side of the embed (`src/ui/site.ts`, `auth.tsx`, `Shell.tsx`) is covered by type-check and build only, not yet seen in a browser; step 6's browser check must include the login page and the sidebar.
+- 2026-11-09 (step 6): Verified in a headless Chrome against `vite dev` with a clean local state (the real `.wrangler/state` was moved aside and put back afterwards): login page shows the site title and no "Buat akun" link; `/admin/settings` renders sections in `order`; edit → Batalkan/Reset/Simpan states per card; required and range errors; save updates the sidebar and tab title without a reload (`updatePublicSettings`); reset to default deletes the row; the switch persists across a reload; a temporary `features/zz/settings.ts` (removed afterwards) showed every field type (textarea, number, select, multiselect, time, secret, env-locked secret, hidden setting not shown); secret flow (set → "Tersimpan · diubah … oleh …" → Hapus → "Belum diatur"); the plaintext never appeared in the DOM or in `GET /api/admin/settings`; the env-locked secret's value (`AUTH_PEPPER` in the test) never appeared either; a faked 422 shows the message under the right field plus a toast; the unsaved-changes guard asks once for the whole page (dismiss stays, accept navigates).
+- 2026-11-09 (step 6): Not seen in a browser: the `unavailable` alert (needs a missing `SETTINGS_KEY`; covered by server tests), setting a time value (the time control was rendered but not edited), light theme, and a narrow mobile width.
+- 2026-11-09 (step 6): `request()` in `src/ui/shared.ts` now throws `RequestError` (message, `status`, parsed `data`) instead of a plain `Error`, so the form can read `errors` from a 422. Backwards compatible: it still extends `Error` with the same message.
+- 2026-11-09 (step 6): `src/ui/site.ts` became a small store (`getPublicSettings`, `updatePublicSettings`, `useSiteTitle`) so the site title can change live. `SITE_TITLE` and `publicSettings` exports are gone; `Shell.tsx` and `auth.tsx` use the new functions.
+- 2026-11-09 (step 6): After a server-side error (422) the Simpan button stays disabled until the field with the error is edited; the server's message clears when you touch that field. Client validation (`validateSetting`) runs on every edit, so in the real settings a 422 only happens for rules the client does not know.
+- 2026-11-09 (step 6): "Reset ke default" next to a field that has an unsaved edit but no saved value just discards that edit (the saved state is already the default); next to a saved value it marks the key for deletion, which Simpan sends as `null`.
