@@ -3,6 +3,7 @@ import { Agent, type AgentMessage } from '@earendil-works/pi-agent-core'
 import { createModels, createProvider, type Model } from '@earendil-works/pi-ai'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { database } from './db'
+import { AI_NOT_CONFIGURED, type AiConfig } from '@/features/ai/contract'
 import { createTools } from '@/features/meals/tools'
 import { ATTACHMENTS_MARKER, type ChatEvent, type ChatMessage, type ChatRow, type ContentBlock } from '@/shared/types'
 
@@ -12,9 +13,6 @@ const SESSION_GAP_MS = 6 * 60 * 60 * 1000
 const PAGE_ROWS = 40
 /** Upper bound on the rows handed to the agent as history. */
 const MAX_SESSION_ROWS = 1000
-/** Retries of a failed model request before the error reaches the user. */
-const AI_MAX_RETRIES = 3
-
 /** Thrown when a turn is already running. The route maps it to 409. */
 export const BUSY_MESSAGE = 'Giliran sebelumnya masih berjalan. Tunggu sebentar.'
 
@@ -150,17 +148,21 @@ export class Chat extends DurableObject<Cloudflare.Env> {
 
   private async run(userId: number, input: ChatInput, emit: (event: ChatEvent) => void) {
     const db = database(this.env)
+    // The connection settings live in MealHelperDb, so they are read at the start of every turn: a change in /admin/settings applies to the next message.
+    const config = await db.aiConfig()
+    if (!config.apiKey) throw new Error(AI_NOT_CONFIGURED)
+    const apiKey = config.apiKey
     const attached = await Promise.all(input.fileIds.map((id) => db.getFile(userId, id)))
     const text = attached.length
       ? `${input.text}${ATTACHMENTS_MARKER}${attached.map((f) => `- ${f.name} (file_id: ${f.id}, ${f.contentType})`).join('\n')}`
       : input.text
 
     const models = createModels()
-    const model = this.model()
+    const model = this.model(config)
     models.setProvider(createProvider({
       id: 'ai',
       name: 'AI provider',
-      auth: { apiKey: { name: 'API key', resolve: async () => ({ auth: { apiKey: this.env.AI_API_KEY } }) } },
+      auth: { apiKey: { name: 'API key', resolve: async () => ({ auth: { apiKey } }) } },
       models: [model],
       api: openAICompletionsApi(),
     }))
@@ -174,8 +176,8 @@ export class Chat extends DurableObject<Cloudflare.Env> {
         messages: this.session().map((row) => row.message as AgentMessage),
       },
       // Retries the request before the stream starts on network errors, 408/409/429 and 5xx (e.g. a 502 from the
-      // provider's proxy), with backoff of about 0.5s, 1s, 2s. A stream that fails midway is not retried.
-      streamFn: (model, context, options) => models.streamSimple(model, context, { ...options, maxRetries: AI_MAX_RETRIES }),
+      // provider's proxy), with backoff of about 0.5s, 1s, 2s, up to the setting ai.maxRetries. A stream that fails midway is not retried.
+      streamFn: (model, context, options) => models.streamSimple(model, context, { ...options, maxRetries: config.maxRetries }),
     })
 
     agent.subscribe(async (event) => {
@@ -209,19 +211,19 @@ export class Chat extends DurableObject<Cloudflare.Env> {
     await agent.prompt({ role: 'user', content: text, timestamp: Date.now() })
   }
 
-  /** An OpenAI-compatible chat-completions endpoint, configured by AI_BASE_URL and AI_MODEL. */
-  private model(): Model<'openai-completions'> {
+  /** An OpenAI-compatible chat-completions endpoint, configured by the AI settings. */
+  private model(config: AiConfig): Model<'openai-completions'> {
     return {
-      id: this.env.AI_MODEL,
-      name: this.env.AI_MODEL,
+      id: config.model,
+      name: config.model,
       api: 'openai-completions',
       provider: 'ai',
-      baseUrl: this.env.AI_BASE_URL,
+      baseUrl: config.baseUrl,
       reasoning: false,
       input: ['text', 'image'],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 272_000,
-      maxTokens: 16_000,
+      contextWindow: config.contextWindow,
+      maxTokens: config.maxTokens,
       compat: {
         supportsStore: false,
         supportsDeveloperRole: false,

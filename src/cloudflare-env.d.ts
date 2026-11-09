@@ -5,9 +5,8 @@ declare namespace Cloudflare {
     CHAT: DurableObjectNamespace<import('./server/chat').Chat>
     FILES: R2Bucket
     AUTH_PEPPER: string
-    /** OpenAI-compatible chat completions endpoint, e.g. https://example.com/v1 */
-    AI_BASE_URL: string
-    AI_API_KEY: string
-    AI_MODEL: string
+    /** Optional. When set it wins over the setting `ai.apiKey` and locks it in /admin/settings. */
+    AI_API_KEY?: string
+    SETTINGS_KEY: string
   }
 }

@@ -36,6 +36,16 @@ export const migrations: Migration[] = [
   UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
   },
   {
+    // One row per saved key. `value` is JSON. A missing row means the default from the declaration.
+    name: '0004_settings',
+    sql: `CREATE TABLE settings (
+    key TEXT PRIMARY KEY CHECK(length(key) BETWEEN 3 AND 100),
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );`,
+  },
+  {
     name: 'meals_0001_tables',
     sql: `CREATE TABLE recipes (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),

@@ -4,11 +4,7 @@
   "compatibility_date": "2026-11-08",
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
-  "secrets": { "required": ["AUTH_PEPPER", "AI_API_KEY"] },
-  "vars": {
-    "AI_BASE_URL": "https://ai9.zaduna.my.id/v1",
-    "AI_MODEL": "cx/gpt-6-luna"
-  },
+  "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
     "bindings": [
       { "name": "DB", "class_name": "MealHelperDb" },

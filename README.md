@@ -10,19 +10,20 @@ Built on [fullstack-hono-react-cf](https://github.com/fadlee/fullstack-hono-reac
 - **`MealHelperDb` Durable Object**: one SQLite database with accounts, sessions and all meal data (`src/server/migrations.ts`).
 - **`Chat` Durable Object**: one per user. Holds that user's chat history and runs the Pi agent, whose tools call `MealHelperDb` over RPC. A turn keeps running and is saved even if the browser disconnects.
 - **R2** (`FILES`): uploaded recipe photos and text files.
-- **Model**: any OpenAI-compatible endpoint (`AI_BASE_URL`, `AI_MODEL`, secret `AI_API_KEY`).
+- **Model**: any OpenAI-compatible endpoint with tool calling. An admin sets the base URL, API key, model, and limits in **Pengaturan > AI** (`/admin/settings`), no deploy needed. See [AI settings](#ai-settings).
 - **Auth**: username and password with cookie sessions, from the starter. The first account becomes admin; admins create the others in `/admin/users`.
+- **Settings**: the starter's settings system (`docs/settings/SPEC.md`): options declared in code, values in the database, write-only encrypted secrets.
 
 ## Setup
 
 ```sh
 bun install
-bun run dev   # builds .dev.vars from .dev.vars.example on first run: random AUTH_PEPPER, asks for AI_API_KEY
+bun run dev   # builds .dev.vars from .dev.vars.example on first run: random AUTH_PEPPER and SETTINGS_KEY
 ```
 
 Open the printed URL. Until the first account exists every page except the public site redirects to `/setup`. Data and uploads persist in `.wrangler/state`.
 
-`AI_BASE_URL` and `AI_MODEL` live in `wrangler.jsonc` under `vars`. The model needs tool calling; image input is used to read recipe photos.
+The assistant answers only after an admin has entered an API key: sign in, open **Pengaturan > AI**, and fill in the key (the base URL and model start with the defaults in `src/features/ai/settings.ts`). Until then the chat says the AI is not configured. The model needs tool calling; image input is used to read recipe photos.
 
 ## Scripts
 
@@ -32,7 +33,7 @@ Open the printed URL. Until the first account exists every page except the publi
 | `bun run check` | Type-check |
 | `bun run test` | Vitest inside workerd (isolated Durable Object storage and R2 per test) |
 | `bun run build` | Production build into `dist/` |
-| `bun run deploy` | Prompts for any missing secret, builds, runs `wrangler deploy` |
+| `bun run deploy` | Checks the secrets in `secrets.required` (`--generate-missing` for CI), builds, runs `wrangler deploy` |
 | `bun run auth:recover` | Reset an existing admin's password |
 
 ## Deploy
@@ -43,13 +44,20 @@ bunx wrangler r2 bucket create meal-helper-files # once
 bun run deploy
 ```
 
-`bun run deploy` asks for each missing secret in `secrets.required`. For `AUTH_PEPPER` accept the generated value and back it up (losing it invalidates every password). For `AI_API_KEY` answer `n` and paste your provider key. Open `/setup` right after the first deploy to create the admin.
+`bun run deploy` asks for each missing secret in `secrets.required` (`AUTH_PEPPER`, `SETTINGS_KEY`). For `AUTH_PEPPER` accept the generated value and back it up (losing it invalidates every password). `SETTINGS_KEY` encrypts the saved API key: accept the generated value too; if it is ever lost, only the saved key becomes unreadable and an admin enters it again. `bun run deploy --generate-missing` creates `SETTINGS_KEY` without a terminal and without showing it (for CI). Open `/setup` right after the first deploy to create the admin, then enter the AI key in **Pengaturan > AI**.
+
+To keep the key out of the database, set the Worker secret `AI_API_KEY` instead (`bunx wrangler secret put AI_API_KEY`, or in `.dev.vars` locally). When it is set it wins over the saved key, and the form shows it as locked.
 
 ## Structure
 
 ```text
 src/server/chat.ts            Chat Durable Object: history, agent run, SSE stream
 src/server/db.ts              MealHelperDb Durable Object: one RPC method per operation
+src/features/ai/
+  settings.ts                 The AI settings (base URL, API key, model, limits) shown in /admin/settings
+  server.ts                   aiConfig(): reads them inside MealHelperDb and decrypts the key
+  contract.ts                 AiConfig type
+src/features/settings/        The starter's settings engine (see docs/settings/SPEC.md)
 src/features/meals/
   contract.ts                 Input types and validation (client and server safe)
   server.ts                   SQL for recipes, plan, groceries, pantry, files (runs inside MealHelperDb)
@@ -63,6 +71,21 @@ tests/                        Vitest in workerd
 ```
 
 The starter's conventions still apply: routes stay thin, SQL lives in `features/*/server.ts`, ownership is checked there (another user's row behaves like a missing one), and migrations are append-only. See `docs/` in the starter repo for its layering rules.
+
+## AI settings
+
+The connection to the model is not in code or in `wrangler.jsonc`. It is six settings in `src/features/ai/settings.ts`, edited in **Pengaturan > AI**:
+
+| Setting | Default | |
+|---|---|---|
+| `ai.baseUrl` | `https://ai9.zaduna.my.id/v1` | OpenAI-compatible endpoint without `/chat/completions`. `https://`, or `http://` for a local server. |
+| `ai.apiKey` | none | Secret: encrypted in the database with `SETTINGS_KEY`, never sent to the browser. The Worker secret `AI_API_KEY` wins when set. |
+| `ai.model` | `cx/gpt-6-luna` | Must support tool calling. |
+| `ai.maxTokens` | 16,000 | Longest answer. |
+| `ai.contextWindow` | 272,000 | The model's context size, from the provider's documentation. |
+| `ai.maxRetries` | 3 | Retries before the stream starts (network errors, 408/409/429, 5xx). |
+
+The `Chat` object has its own SQLite, so it cannot read the settings table. At the start of every turn it calls `MealHelperDb.aiConfig()` over RPC, which reads the settings and decrypts the key inside `MealHelperDb`. A change therefore applies from the next message, with no deploy. Without a key the chat answers "AI belum dikonfigurasi" and never calls the provider. Add another parameter by adding a setting to that file and using it in `Chat.model()` or `Chat.run()`.
 
 ## Notes
 

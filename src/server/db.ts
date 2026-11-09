@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as meals from '@/features/meals/server'
 import type { GroceryItemInput, GroceryItemPatch, MealPlanInput, PantryInput, RecipeInput } from '@/features/meals/contract'
+import * as settings from '@/features/settings/server'
+import * as ai from '@/features/ai/server'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -19,7 +20,7 @@ export class MealHelperDb extends DurableObject<Cloudflare.Env> {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, PUBLIC_SIGNUP, username, password, clientKey) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
@@ -29,6 +30,12 @@ export class MealHelperDb extends DurableObject<Cloudflare.Env> {
   updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
   deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
   recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
+
+  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
+  saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes) }
+  publicSettings() { return settings.publicSettings(this.sql) }
+  /** The AI connection settings, with the API key decrypted. Called by the Chat object only; no route returns it. */
+  aiConfig() { return ai.aiConfig(this.ctx.storage, this.env) }
 
   // Meals. Every method takes the signed-in user's id; the feature code scopes each query to it.
   listRecipes(userId: number, query?: string) { return meals.listRecipes(this.ctx.storage, userId, query) }
