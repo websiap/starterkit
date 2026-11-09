@@ -1,6 +1,7 @@
 import { plainObject } from '@/features/common/contract'
 import type { LeaveType } from '@/features/leave/contract'
-import type { Timezone } from '@/features/settings/contract'
+import type { SettingsMap } from '@/features/settings/contract'
+import type { Timezone } from '@/features/common/time'
 
 // Shared by client and server: no React, Hono, or database imports.
 
@@ -85,3 +86,35 @@ export const REPORT_NOTE_MAX = 500
 /** The kinds of stored image an attendance row can have; each is served at `/api/attendance/:id/<kind>`. */
 export const PHOTO_KINDS = ['in', 'out', 'report-start', 'report-end'] as const
 export type PhotoKind = (typeof PHOTO_KINDS)[number]
+
+/** The attendance settings in one object, as the server code and the admin screens use them. */
+export type Settings = {
+  /** Minutes after the shift start that still count as on time. */
+  late_tolerance_min: number
+  timezone: Timezone
+  /**
+   * Whether the selfie dialog offers "pick a photo" next to the live camera. A display setting only: the server cannot tell a
+   * camera picture from an uploaded one, so it is not a security control. Off by default.
+   */
+  allow_photo_upload: boolean
+  /**
+   * Whether check-in and check-out must match the employee's enrolled face. Off by default: a selfie alone is enough. The match is
+   * computed in the employee's browser and the server compares the numbers it receives, so it stops casual buddy punching but a
+   * person who tampers with the app can still send numbers of their own.
+   */
+  require_face: boolean
+}
+
+/** `Settings` from the admin settings listing (`GET /api/admin/settings`). A value that is missing falls back to the default. */
+export function settingsFromListing(listing: SettingsMap): Settings {
+  const value = <T,>(key: string, fallback: T) => {
+    const state = listing[key]
+    return state && 'value' in state ? (state.value as T) : fallback
+  }
+  return {
+    late_tolerance_min: value('attendance.lateToleranceMin', 15),
+    timezone: value<Timezone>('attendance.timezone', 'Asia/Jakarta'),
+    allow_photo_upload: value('attendance.allowPhotoUpload', false),
+    require_face: value('attendance.requireFace', false),
+  }
+}

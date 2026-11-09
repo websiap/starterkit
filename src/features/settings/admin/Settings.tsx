@@ -1,72 +1,126 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { SETTINGS_LIMITS, TIMEZONES, type Settings as SettingsData } from '@/features/settings/contract'
+import { validateSetting, type SecretState, type SettingState, type SettingsMap } from '@/features/settings/contract'
+import { registry, type RegisteredSection } from '@/features/settings/registry'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Checkbox } from '@/ui/components/checkbox'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
-import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
-import { request } from '@/ui/shared'
+import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
+import { updatePublicSettings } from '@/ui/site'
+import { SecretField, SettingField } from './SettingField'
 
-function SettingsForm({ settings }: { settings: SettingsData }) {
+const ENDPOINT = '/api/admin/settings'
+type Listing = { settings: SettingsMap }
+/** Unsaved changes of one section: key → new value, or `null` to reset to the default (for a secret: delete it). */
+type Edits = Record<string, unknown>
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const isSecret = (state: SettingsMap[string]): state is SecretState => 'secret' in state
+
+function SectionCard({ section, settings, onStatus }: {
+  section: RegisteredSection
+  settings: SettingsMap
+  onStatus: (id: string, status: { dirty: boolean; busy: boolean }) => void
+}) {
+  const [edits, setEdits] = useState<Edits>({})
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [allowUpload, setAllowUpload] = useState(settings.allow_photo_upload)
-  const [requireFace, setRequireFace] = useState(settings.require_face)
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    setBusy(true)
-    try { await request('/api/admin/settings', 'PUT', { late_tolerance_min: Number(data.get('late_tolerance_min')), timezone: data.get('timezone'), allow_photo_upload: allowUpload, require_face: requireFace }); toast.success('Pengaturan disimpan.') }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.') }
-    finally { setBusy(false) }
+  const keys = section.keys.filter((key) => key in settings)
+  const dirty = Object.keys(edits).length > 0
+
+  useEffect(() => { onStatus(section.id, { dirty, busy }) }, [section.id, dirty, busy, onStatus])
+  useEffect(() => () => onStatus(section.id, { dirty: false, busy: false }), [section.id, onStatus])
+
+  function setEdit(key: string, value: unknown) {
+    setEdits((previous) => {
+      const next = { ...previous }
+      if (value === undefined) delete next[key]; else next[key] = value
+      return next
+    })
+    setServerErrors((previous) => { const next = { ...previous }; delete next[key]; return next })
   }
-  return <form onSubmit={save}>
-    <Card className="max-w-xl">
-      <CardHeader><CardTitle>Absensi</CardTitle><CardDescription>Berlaku untuk semua karyawan.</CardDescription></CardHeader>
-      <CardContent className="grid gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="tolerance">Toleransi keterlambatan (menit)</Label>
-          <Input id="tolerance" name="late_tolerance_min" type="number" min={0} max={SETTINGS_LIMITS.toleranceMax} step={1} required defaultValue={settings.late_tolerance_min} aria-describedby="tolerance-help" />
-          <p id="tolerance-help" className="text-xs text-muted-foreground">Absen masuk setelah jam shift ditambah toleransi ini dihitung terlambat.</p>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="timezone">Zona waktu</Label>
-          <Select name="timezone" defaultValue={settings.timezone}>
-            <SelectTrigger id="timezone" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>{TIMEZONES.map((zone) => <SelectItem key={zone.value} value={zone.value}>{zone.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">Menentukan jam shift dan batas pergantian hari.</p>
-        </div>
-        <div className="flex items-start gap-3">
-          <Checkbox id="require-face" checked={requireFace} onCheckedChange={(checked) => setRequireFace(checked === true)} className="mt-0.5" aria-describedby="require-face-help" />
-          <div className="space-y-1">
-            <Label htmlFor="require-face">Wajibkan verifikasi wajah saat check-in dan check-out</Label>
-            <p id="require-face-help" className="text-xs text-muted-foreground">Bawaannya mati: cukup selfie. Jika dinyalakan, karyawan mendaftarkan wajahnya sendiri (menu Akun → Wajah saya; admin bisa mereset di halaman Karyawan) dan wajahnya dicocokkan setiap absen. Karyawan yang belum mendaftar tidak bisa absen. Pencocokan dilakukan di perangkat karyawan lalu angkanya dikirim ke server, jadi ini menyulitkan titip absen biasa tetapi bukan pengaman penuh terhadap orang yang sengaja memanipulasi aplikasi.</p>
-          </div>
-        </div>
-        <div className="flex items-start gap-3">
-          <Checkbox id="allow-upload" checked={allowUpload} onCheckedChange={(checked) => setAllowUpload(checked === true)} className="mt-0.5" aria-describedby="allow-upload-help" />
-          <div className="space-y-1">
-            <Label htmlFor="allow-upload">Izinkan memilih foto dari perangkat</Label>
-            <p id="allow-upload-help" className="text-xs text-muted-foreground">Bawaannya mati: selfie hanya dari kamera langsung. Jika dinyalakan, dialog selfie menampilkan tombol "Pilih foto" (berguna jika kamera tidak bisa dibuka). Ini hanya mengatur tampilan, bukan pengaman: server tidak bisa membedakan foto kamera dari foto unggahan.</p>
-          </div>
-        </div>
-      </CardContent>
-      <CardFooter><Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button></CardFooter>
-    </Card>
-  </form>
+
+  /** The error to show under a field: the server's (until the field changes), else what validation says about the pending edit. */
+  function errorOf(key: string): string | undefined {
+    if (serverErrors[key]) return serverErrors[key]
+    const definition = registry.settings[key as keyof typeof registry.settings]!
+    if (!(key in edits) || edits[key] === null) return undefined
+    const checked = validateSetting(definition, edits[key])
+    return checked.ok ? undefined : checked.error
+  }
+  const invalid = Object.keys(edits).some((key) => errorOf(key))
+
+  async function save() {
+    const changes: Edits = {}
+    for (const [key, value] of Object.entries(edits)) {
+      const checked = value === null ? null : validateSetting(registry.settings[key as keyof typeof registry.settings]!, value)
+      changes[key] = checked === null ? null : checked.ok ? checked.value : value
+    }
+    setBusy(true); setServerErrors({})
+    try {
+      const result = await request<Listing>(`${ENDPOINT}/${section.id}`, 'PUT', { changes })
+      queryClient.setQueryData<Listing>([ENDPOINT], (old) => old && { settings: { ...old.settings, ...result.settings } })
+      // Public values (the site title, for one) show in the open page at once.
+      const publicValues: Record<string, unknown> = {}
+      for (const key of Object.keys(changes)) {
+        const definition = registry.settings[key as keyof typeof registry.settings]!
+        const state = result.settings[key]
+        if (definition.type !== 'secret' && definition.public && state && !isSecret(state)) publicValues[key] = state.value
+      }
+      updatePublicSettings(publicValues)
+      setEdits({})
+      toast.success(`${section.title} tersimpan.`)
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 422) {
+        setServerErrors((error.data as { errors?: Record<string, string> }).errors ?? {})
+        toast.error('Periksa isian yang bertanda.')
+      } else toast.error(error instanceof Error ? error.message : 'Gagal menyimpan pengaturan.')
+    } finally { setBusy(false) }
+  }
+
+  return <Card>
+    <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
+    <CardContent className="space-y-6">
+      {keys.map((key) => {
+        const definition = registry.settings[key as keyof typeof registry.settings]!
+        const state = settings[key]!
+        const id = `setting-${key.replace('.', '-')}`
+        if (definition.type === 'secret' && isSecret(state)) {
+          return <SecretField key={key} id={id} definition={definition} state={state} edit={edits[key] as string | null | undefined} error={errorOf(key)} onChange={(edit) => setEdit(key, edit)} />
+        }
+        if (definition.type === 'secret' || isSecret(state)) return null
+        const edited = key in edits
+        const pendingReset = edits[key] === null
+        const value = pendingReset ? definition.default : edited ? edits[key] : state.value
+        const isDefault = edited ? pendingReset || same(edits[key], definition.default) : state.isDefault
+        return <SettingField key={key} id={id} definition={definition} state={state as SettingState} value={value} isDefault={isDefault} edited={edited} error={errorOf(key)}
+          onChange={(next) => setEdit(key, same(next, state.value) ? undefined : next)}
+          onReset={() => setEdit(key, state.isDefault ? undefined : null)} />
+      })}
+    </CardContent>
+    <CardFooter className="justify-end gap-2">
+      {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEdits({}); setServerErrors({}) }}>Batalkan</Button>}
+      <Button type="button" disabled={!dirty || busy || invalid} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+    </CardFooter>
+  </Card>
 }
 
 export default function Settings() {
-  const { data, error } = useQuery<SettingsData>({ queryKey: ['/api/admin/settings'] })
-  return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1><p className="text-sm text-muted-foreground">Aturan umum absensi.</p></div>
+  const { data, error } = useQuery<Listing>({ queryKey: [ENDPOINT] })
+  const [status, setStatus] = useState<Record<string, { dirty: boolean; busy: boolean }>>({})
+  const onStatus = useCallback((id: string, next: { dirty: boolean; busy: boolean }) =>
+    setStatus((previous) => previous[id]?.dirty === next.dirty && previous[id]?.busy === next.busy ? previous : { ...previous, [id]: next }), [])
+  useUnsaved(Object.values(status).some((entry) => entry.dirty), Object.values(status).some((entry) => entry.busy))
+
+  const sections = data ? registry.sections.filter((section) => section.keys.some((key) => key in data.settings)) : []
+  return <div className="max-w-3xl space-y-6">
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengaturan</h1><p className="text-sm text-muted-foreground">Ubah pengaturan aplikasi. Setiap bagian disimpan sendiri-sendiri.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
-    {data ? <SettingsForm key={`${data.late_tolerance_min}-${data.timezone}-${data.allow_photo_upload}-${data.require_face}`} settings={data} /> : !error && <Skeleton className="h-64 max-w-xl" />}
+    {!data && !error && <div className="space-y-4"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>}
+    {sections.map((section) => <SectionCard key={section.id} section={section} settings={data!.settings} onStatus={onStatus} />)}
+    {data && !sections.length && <p className="text-sm text-muted-foreground">Belum ada pengaturan.</p>}
   </div>
 }

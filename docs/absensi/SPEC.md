@@ -15,7 +15,7 @@ Branch `usecase/absensi` rebuilds the PHP/MySQL app `taskora-absen` (and, from 2
 
 - No payroll. `gaji_pokok` (base salary) is stored for admins only; nothing computes with it.
 - No email, no self-service "forgot password" (admins reset passwords; `bun run auth:recover` covers the last admin).
-- No public signup (`PUBLIC_SIGNUP` stays `false`).
+- No public signup (the setting `auth.publicSignup` stays off).
 - No automatic sync with the old MySQL database. There is **one** import, from the `zaduna-absen` backup, run by an admin with a script (see "Import from zaduna-absen"). The earlier decision (2026-11-08) to start empty was reversed the same day at the user's request. Nothing from `taskora-absen` is imported.
 
 ## Language
@@ -44,7 +44,7 @@ Migrations are named `absensi_0001_*`, appended after the starter's. Times are s
 | `work_reports` | `laporan_kerja` | Photo + note, linked to an attendance row; `kind` start or end |
 | `holidays` | `tb_libur` (zaduna) | `date` PK, `name`. Sundays are always a day off and are not stored. |
 | `incidental_work` | `tb_simks` (zaduna) | "Lembur insidental": one session per `(user_id, date)` with `instruction`, `detail`, start and end time, fix, selfie, and face distance. |
-| `settings` | `pengaturan_aplikasi` | Key-value: `late_tolerance_min`, `timezone` (default `Asia/Jakarta`), `allow_photo_upload` (default off) |
+| `settings` (the starter's settings engine, `docs/settings/SPEC.md`) | `pengaturan_aplikasi` | Rows for `attendance.lateToleranceMin` (15), `attendance.timezone` (`Asia/Jakarta`), `attendance.requireFace` (off), `attendance.allowPhotoUpload` (off). A missing row means the default declared in `features/attendance/settings.ts`. |
 | `location_pings` | `pelacakan_lokasi` + `log_lokasi` | The two old tables hold the same data; merged. Phase 7. |
 
 The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the only source of work hours. An employee without a shift cannot check in.
@@ -126,7 +126,7 @@ A one-time import from the old app's phpMyAdmin dump, run by an admin: `bun scri
 
 - New Worker binding `FILES` (R2 bucket `absensi-files`). The starter has no R2; this branch adds it to `wrangler.jsonc` and the `Cloudflare.Env` type. R2 must be enabled on the account (free tier). `bun run deploy` creates the bucket when it is missing (`scripts/r2.ts`): it lists first, creates only what is absent, treats "already exists" as success, and stops with a clear message when R2 is not enabled or the account is not signed in. Local dev and tests use a simulated bucket.
 - **Selfies travel as base64 inside the normal JSON body.** The browser shrinks the picture to at most 640 px and re-encodes it as JPEG (about 50–100 KB, never more than 250 KB), so it fits the core's 512 KiB JSON limit. **No exception in the core middleware is needed.** (Phase 4 will need one for PDF attachments, or must limit them to images.)
-- **Camera only by default.** The selfie dialog offers only the live camera. An admin setting, `allow_photo_upload` (Pengaturan, off by default), adds a "Pilih foto" button that also works when the camera cannot open. It is a display setting, not a security control: the server cannot tell a camera picture from an uploaded one. With it off and the camera unavailable (permission denied, page not on HTTPS), the dialog shows the reason and a retry button.
+- **Camera only by default.** The selfie dialog offers only the live camera. An admin setting, `attendance.allowPhotoUpload` (Pengaturan, off by default), adds a "Pilih foto" button that also works when the camera cannot open. It is a display setting, not a security control: the server cannot tell a camera picture from an uploaded one. With it off and the camera unavailable (permission denied, page not on HTTPS), the dialog shows the reason and a retry button.
 - The server decodes the data URL, checks the size and the JPEG signature (not the claimed type), stores it under a random key (`attendance/<uuid>.jpg`, never client-chosen), and records only the key. If the punch is then refused (outside the radius, already checked in), the stored file is deleted again.
 - Photos are served only through `GET /api/attendance/:id/in` and `/out`, never by key. The owner and admins may read them; anyone else gets 404 (no existence leak). Responses are `image/jpeg`, inline, `nosniff`, `private`.
 - Photo storage lives in `features/files/server.ts`, which runs in the Worker (not in `AbsensiDb`): R2 is asynchronous and Durable Object SQL transactions must not await.
@@ -134,7 +134,7 @@ A one-time import from the old app's phpMyAdmin dump, run by an admin: `bun scri
 
 ## Face verification (phase 6)
 
-- **An admin setting decides.** `require_face` (Pengaturan, **off by default**): off means a selfie is enough; on means every check-in **and check-out** must match the employee's registered face (taskora verified both). An employee who has not registered a face cannot punch while it is on; the home screen says so and links to registration. Work reports and leave are not affected.
+- **An admin setting decides.** `attendance.requireFace` (Pengaturan, **off by default**): off means a selfie is enough; on means every check-in **and check-out** must match the employee's registered face (taskora verified both). An employee who has not registered a face cannot punch while it is on; the home screen says so and links to registration. Work reports and leave are not affected.
 - **Library and models.** `@vladmandic/face-api` (the maintained fork of face-api.js, same model weights). Only three models are served from `public/models/` (about 6.4 MB, cached by the browser after the first use): the tiny face detector, the tiny 68-point landmarks, and the recognition net. The library (about 1.3 MB, 330 KB gzipped) is a separate chunk that loads only when a face is needed, so the employee and admin bundles do not carry it.
 - **Self-enrollment, once.** The employee registers their own face at Akun → Wajah saya, with the live camera only (the "pick a photo" setting does not apply). The page explains what is stored and asks for an explicit consent checkbox. Three descriptors are taken half a second apart; they must be within 0.35 of each other (otherwise the capture was poor), and their average is stored. A second registration is refused until an admin resets the face (Karyawan → Reset data wajah), so a taken-over account cannot swap the face.
 - **What is stored.** 128 numbers per employee in their own table `face_profiles`, never an image. No API response ever carries them (tests scan the employee, today, history, report, detail, and export responses); admins only see a "Terdaftar / Belum" flag. They are deleted by an admin reset and with the account.
@@ -192,7 +192,7 @@ src/features/
   overtime/    contract.ts server.ts http.ts app/ admin/   (lembur insidental)
   legacy/      contract.ts server.ts          (one-time import batches, no routes)
   reports/     contract.ts server.ts admin/   (summary, detail, CSV)
-  settings/    contract.ts server.ts admin/   (late tolerance, timezone)
+  attendance/settings.ts config.ts   (the four attendance settings; edited in the starter's /admin/settings)
   files/       server.ts                      (R2 put/get, magic-byte checks)
 ```
 

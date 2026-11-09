@@ -1,7 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { register } from '@/features/auth/server'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 /** Admin creates a member; the member finishes the forced password change and logs in again. */
@@ -36,21 +35,33 @@ describe('API access by folder', () => {
 })
 
 describe('registration', () => {
-  const main = () => env.DB.get(env.DB.idFromName('main'))
-  const signup = (publicSignup: boolean, username: string) => runInDurableObject(main(), (_, state) =>
-    register(state.storage, env.AUTH_PEPPER, publicSignup, username, PASSWORD, 'test-client'))
+  const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
+  const setPublicSignup = async (cookie: string, value: boolean) =>
+    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
 
-  it('closes registration after the first admin when public signup is off', async () => {
+  it('closes registration after the first admin while auth.publicSignup is off', async () => {
     await bootstrapAdmin()
-    expect(await signup(false, 'second')).toEqual({ error: 'Pendaftaran ditutup.', status: 409 })
+    const response = await register('second')
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
   })
 
-  it('creates members after the first admin when public signup is on', async () => {
-    const first = await signup(true, 'first')
-    expect('user' in first && first.user.role).toBe('admin')
-    const second = await signup(true, 'second')
-    expect('user' in second && second.user.role).toBe('member')
-    expect('user' in second && second.user.must_change_password).toBe(false)
-    expect(await signup(true, 'second')).toEqual({ error: 'Username sudah dipakai.', status: 409 })
+  it('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
+    const { cookie } = await bootstrapAdmin()
+    await setPublicSignup(cookie, true)
+    const second = await register('second')
+    expect(second.status).toBe(200)
+    expect(await second.json()).toMatchObject({ user: { username: 'second', role: 'member', must_change_password: false } })
+    expect((await register('second')).status).toBe(409)
+    await setPublicSignup(cookie, false)
+    expect((await register('third')).status).toBe(409)
+  })
+
+  it('makes the first account an admin whatever the setting says', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
+      state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
+    })
+    expect(await (await register('first')).json()).toMatchObject({ user: { role: 'admin' } })
+    expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
   })
 })

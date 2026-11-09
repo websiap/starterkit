@@ -49,7 +49,20 @@ export const migrations: Migration[] = [
   UPDATE users SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');`,
   },
   {
-    // Attendance use case: master data. Shift times are HH:MM in the app timezone (settings.timezone).
+    // One row per saved key. `value` is JSON. A missing row means the default from the declaration.
+    name: '0004_settings',
+    sql: `CREATE TABLE settings (
+    key TEXT PRIMARY KEY CHECK(length(key) BETWEEN 3 AND 100),
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );`,
+  },
+  {
+    // Attendance use case: master data. Shift times are HH:MM in the app timezone (the setting attendance.timezone).
+    // Baseline reset 2026-11-09: this migration used to create and seed its own `settings (key, value)` table. Settings now live in
+    // the starter's 0004_settings (docs/settings), with defaults in features/attendance/settings.ts. A database that applied the
+    // old version must be deleted: `rm -rf .wrangler/state/v3/do/absensi-AbsensiDb`. Nothing had been deployed.
     name: 'absensi_0001_master_data',
     sql: `CREATE TABLE shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,12 +98,10 @@ export const migrations: Migration[] = [
     location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
     PRIMARY KEY (employee_id, location_id)
   ) WITHOUT ROWID;
-  CREATE INDEX employee_locations_location ON employee_locations(location_id);
-  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  INSERT INTO settings (key, value) VALUES ('late_tolerance_min', '15'), ('timezone', 'Asia/Jakarta');`,
+  CREATE INDEX employee_locations_location ON employee_locations(location_id);`,
   },
   {
-    // One row per employee per local date. Times are UTC ISO strings; `date` is the local date in settings.timezone.
+    // One row per employee per local date. Times are UTC ISO strings; `date` is the local date in the setting attendance.timezone.
     name: 'absensi_0002_attendance',
     sql: `CREATE TABLE attendance (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

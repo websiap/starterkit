@@ -7,7 +7,7 @@ import { FACE_DESCRIPTOR_LENGTH, FACE_MATCH_THRESHOLD, faceDistance, parseDescri
 import type { ListPage } from '@/features/list/contract'
 import type { ReportDetail } from '@/features/reports/contract'
 import { call, jpegDataUrl } from './helpers'
-import { near, punch, setupTeam } from './team'
+import { near, punch, saveSettings, setupTeam } from './team'
 
 /** A made-up descriptor (128 smooth numbers). Real ones come from the browser; the server only compares numbers. */
 const face = (seed = 1) => Array.from({ length: FACE_DESCRIPTOR_LENGTH }, (_, i) => Math.sin(i * seed) * 0.15)
@@ -19,7 +19,7 @@ const enroll = (cookie: string, descriptor: unknown) => call('/api/face', { meth
 const shoot = (kind: 'check-in' | 'check-out', cookie: string, descriptor?: unknown, extra: Record<string, unknown> = {}) =>
   punch(kind, cookie, { ...near, photo: jpegDataUrl(), ...(descriptor === undefined ? {} : { face: descriptor }), ...extra })
 const settings = (cookie: string, require_face: boolean) =>
-  call('/api/admin/settings', { method: 'PUT', cookie, body: { late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face } })
+  saveSettings(cookie, { late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face })
 const detail = async (cookie: string, id: number) => (await call(`/api/admin/reports/${id}`, { cookie })).json<ReportDetail>()
 
 describe('descriptor helpers', () => {
@@ -120,8 +120,7 @@ describe('the setting', () => {
 
   it('must be a real boolean', async () => {
     const { admin } = await setupTeam()
-    const valid = { late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false }
-    for (const require_face of ['yes', 1, null, undefined]) expect((await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { ...valid, require_face } })).status).toBe(400)
+    for (const require_face of ['yes', 1, 'true', []]) expect((await saveSettings(admin, { require_face })).status).toBe(422)
   })
 })
 

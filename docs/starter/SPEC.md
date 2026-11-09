@@ -58,11 +58,11 @@ Cloudflare Workers production rejects PBKDF2 with more than 100,000 iterations. 
 - Stored format, single column `users.password_hash`: `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`.
 - On successful login, if the stored iterations differ from the current setting, rehash and store the new value.
 - Unknown and disabled accounts still run one full derivation (timing equality), as today.
-- Local dev reads `AUTH_PEPPER` from `.dev.vars` (ignored by Git). `.dev.vars.example` is the template: `scripts/setup-dev-vars.mjs` (run by `predev`/`prepreview`) creates `.dev.vars` from it, filling `# @generate` keys with random values and asking for `# @prompt` keys. Tests set it in the test config.
+- Local dev reads `AUTH_PEPPER` from `.dev.vars` (ignored by Git). `.dev.vars.example` is the template: `scripts/setup-dev-vars.mjs` (run by `predev`/`prepreview`) creates `.dev.vars` from it, filling `# @generate` keys with random values and asking for `# @prompt` keys. `scripts/deploy.mjs` reads the same template for production (generator, minimum length, explanation, and which secrets `--generate-missing` may create). Tests set it in the test config. Details: `docs/settings/SPEC.md`, "Dev and deploy secrets".
 
 ### Users, roles, sessions
 
-- One `users` table. Roles: `admin`, `member`. The first registered account becomes `admin`. After that, registration is closed unless the constant `PUBLIC_SIGNUP` is `true`. Signup then creates `member` accounts.
+- One `users` table. Roles: `admin`, `member`. The first registered account becomes `admin`. After that, registration is closed unless the setting `auth.publicSignup` is on (default off; an admin changes it in `/admin/settings`). Signup then creates `member` accounts.
 - Username rules, password length (12–128), temporary passwords with forced change, deactivate instead of delete, last-active-admin protection, session cookie (HttpOnly, SameSite=Lax, Secure on HTTPS, 7 days, stored as SHA-256 hash), session revocation rules, and DB-backed rate limiting stay as they are.
 - The session cookie name derives from `APP_NAME`.
 - Admin recovery script stays. It must pass `AUTH_PEPPER` to the local bridge.
@@ -100,12 +100,16 @@ Enforced in one middleware in `src/index.tsx`:
 - `/app/notes`: a member lists, creates, edits, publishes, and deletes **their own** notes. Other users' notes return 404 (do not leak existence).
 - `/api/notes`, `/api/notes/:id`: logged in, ownership enforced in `features/notes/server.ts`.
 - `/notes/:id`: public SSR for published notes only. Escaped plain text. Drafts and missing notes return 404.
-- `/admin`: user management only (list, create with temporary password, change role, deactivate, reset password). No admin notes screen.
+- `/admin`: user management (list, create with temporary password, change role, deactivate, reset password) and settings (`/admin/settings`). No admin notes screen.
+
+## Settings
+
+Admin-editable settings (declared in code, values in the database, write-only encrypted secrets) are specified in [docs/settings/SPEC.md](../settings/SPEC.md) and were added after the steps in PLAN.md.
 
 ## Naming per project
 
-- `src/app.config.ts` exports `APP_NAME` (cookie name, page titles) and `PUBLIC_SIGNUP`.
-- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, the Durable Object class name, and `wrangler secret put AUTH_PEPPER`. The recovery script reads the Worker and class names from `wrangler.jsonc`.
+- `src/app.config.ts` exports `APP_NAME`, fixed at build time: it names the session cookie and is the default of the setting `site.title`. Values an admin may change live in settings (`features/*/settings.ts`), not in this file.
+- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, the Durable Object class name, and the production secrets (`bun run deploy` creates `AUTH_PEPPER` and `SETTINGS_KEY`; back up `AUTH_PEPPER`). A project may start from other defaults with `src/settings.overrides.ts`. The recovery script reads the Worker and class names from `wrangler.jsonc`.
 - The Durable Object class is `Db` in the starter and is **named after the project** in a real one (`AbsensiDb`), before the first deploy. A later rename needs `renamed_classes` in the migrations. The object name `main` and the migration tag `v1` stay as they are.
 
 ## Testing and CI

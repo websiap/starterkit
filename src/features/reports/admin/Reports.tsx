@@ -9,7 +9,7 @@ import { formatMinutes } from '@/features/attendance/hours'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import { EXPORT_MAX_ROWS, type DashboardSummary, type ReportRow } from '@/features/reports/contract'
-import type { Settings } from '@/features/settings/contract'
+import { useSettings } from '@/features/attendance/admin/useSettings'
 import type { Shift } from '@/features/shifts/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -31,7 +31,7 @@ const ALL = 'all'
 
 export default function Reports() {
   const table = useDataTable<ReportRow>({ endpoint: '/api/admin/reports', facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
-  const { data: settings } = useQuery<Settings>({ queryKey: ['/api/admin/settings'] })
+  const settings = useSettings()
   const { data: today } = useQuery<DashboardSummary>({ queryKey: ['/api/admin/dashboard'] })
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const shifts = useQuery<ListPage<Shift>>({ queryKey: ['/api/admin/shifts?size=100'] })

@@ -5,7 +5,7 @@ import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideI
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
-import { APP_NAME } from '@/app.config'
+import { useSiteTitle } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Avatar, AvatarFallback } from '@/ui/components/avatar'
@@ -84,6 +84,7 @@ function Layout({ area }: { area: Area }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
   const current = useCurrentItem(area)
+  const title = useSiteTitle()
   if (!data) return null
   const cross = area.crossLink?.(data.user)
   if (area.layout === 'bottom-nav') return <BottomNavLayout nav={area.nav} menu={area.menu} user={data.user} cross={cross} refresh={revalidator.revalidate} />
@@ -93,8 +94,8 @@ function Layout({ area }: { area: Area }) {
         <SidebarMenu><SidebarMenuItem>
           <SidebarMenuButton size="lg" asChild>
             <Link to={area.base}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{APP_NAME.slice(0, 1)}</div>
-              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{APP_NAME}</span><span className="truncate text-xs text-muted-foreground">{area.label}</span></div>
+              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{title.slice(0, 1)}</div>
+              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span><span className="truncate text-xs text-muted-foreground">{area.label}</span></div>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem></SidebarMenu>

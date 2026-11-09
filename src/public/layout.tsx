@@ -1,8 +1,12 @@
+import { useRequestContext } from 'hono/jsx-renderer'
 import type { Child } from 'hono/jsx'
-import { APP_NAME } from '@/app.config'
+import { siteTitle } from '@/features/site/title'
+import type { Env } from '@/server/types'
 
-const Header = () => <header class="site-header"><a class="brand" href="/">{APP_NAME}</a><nav aria-label="Navigasi utama"><a class="admin-link" href="/admin">Masuk</a></nav></header>
-const Footer = () => <footer class="site-footer"><span>© {APP_NAME}</span></footer>
+const useTitle = () => siteTitle(useRequestContext<Env>().get('publicSettings'))
+
+const Header = () => <header class="site-header"><a class="brand" href="/">{useTitle()}</a><nav aria-label="Navigasi utama"><a class="admin-link" href="/admin">Masuk</a></nav></header>
+const Footer = () => <footer class="site-footer"><span>© {useTitle()}</span></footer>
 
 export function PublicLayout({ children }: { children: Child }) {
   return <div class="public-shell"><Header />{children}<Footer /></div>

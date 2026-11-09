@@ -4,7 +4,7 @@ import { OPEN_WINDOW_MS, geofence, localTime, locationsOf, profileOf } from '@/f
 import type { Position } from '@/features/attendance/contract'
 import { verifyFace } from '@/features/face/server'
 import type { ListPage } from '@/features/list/contract'
-import { getSettings } from '@/features/settings/server'
+import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { AdminOvertime, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
 

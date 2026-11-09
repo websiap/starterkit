@@ -1,6 +1,6 @@
 import { isId, isIsoDate, plainObject, text } from '@/features/common/contract'
 import type { ReportKind } from '@/features/attendance/contract'
-import type { Timezone } from '@/features/settings/contract'
+import type { Timezone } from '@/features/common/time'
 
 // Shared by client and server: no React, Hono, or database imports.
 

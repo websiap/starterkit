@@ -8,7 +8,7 @@ import { EXPORT_MAX_ROWS, type DashboardSummary, type ReportDetail, type ReportR
 import { exportCsv, getDashboard } from '@/features/reports/server'
 import type { Shift } from '@/features/shifts/contract'
 import { call, PASSWORD } from './helpers'
-import { addEmployee, near, post, setupTeam } from './team'
+import { addEmployee, near, post, saveSettings, setupTeam } from './team'
 
 const PHOTO = 'attendance/test.jpg'
 const here: Position = near
@@ -149,7 +149,7 @@ describe('CSV export', () => {
 
   it('applies the same filters as the list and uses the app timezone', async () => {
     const { admin, aliceId } = await seeded()
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Makassar', allow_photo_upload: false, require_face: false } })
+    await saveSettings(admin, { late_tolerance_min: 15, timezone: 'Asia/Makassar', allow_photo_upload: false, require_face: false })
     const text = await (await call(`/api/admin/reports/export?employee=${aliceId}&status=on_time`, { cookie: admin })).text()
     expect(text.slice(1).trimEnd().split('\r\n')[1]).toBe('2026-11-02,alice,alice,Pagi,Kantor,2026-11-02 01:10,2026-11-02 17:00,950,Tepat waktu,,,,10,479,0') // UTC+8 now
   })

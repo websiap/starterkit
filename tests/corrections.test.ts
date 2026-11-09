@@ -6,9 +6,9 @@ import type { ListPage } from '@/features/list/contract'
 import { createCorrection } from '@/features/reports/corrections'
 import type { ReportDetail, ReportRow } from '@/features/reports/contract'
 import { getDashboard } from '@/features/reports/server'
-import { utcToLocalInput } from '@/features/settings/contract'
+import { utcToLocalInput } from '@/features/common/time'
 import { call, jpegDataUrl } from './helpers'
-import { addEmployee, near, punch, setupTeam } from './team'
+import { addEmployee, near, punch, saveSettings, setupTeam } from './team'
 
 /** A local date `daysAgo` days back, in the app's default timezone (Jakarta). */
 const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
@@ -42,7 +42,7 @@ describe('adding a row for a day with no attendance', () => {
 
   it('uses the configured timezone', async () => {
     const { admin, aliceId } = await setupTeam()
-    await call('/api/admin/settings', { method: 'PUT', cookie: admin, body: { late_tolerance_min: 15, timezone: 'Asia/Jayapura', allow_photo_upload: false, require_face: false } })
+    await saveSettings(admin, { late_tolerance_min: 15, timezone: 'Asia/Jayapura', allow_photo_upload: false, require_face: false })
     const row = await (await create(admin, { user_id: aliceId, check_in: `${day(2)}T08:00`, check_out: null, note: 'Zona WIT' })).json<ReportDetail>()
     expect(row.check_in_at).toBe(new Date(`${day(2)}T08:00:00+09:00`).toISOString())
   })

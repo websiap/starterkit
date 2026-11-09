@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { APP_NAME, PUBLIC_SIGNUP } from '@/app.config'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -9,6 +8,8 @@ import { Label } from '@/ui/components/label'
 import Password from '@/ui/Password'
 import { ThemeMenu } from '@/ui/ThemeMenu'
 import { request } from '@/ui/shared'
+import { siteTitle } from '@/features/site/title'
+import { getPublicSettings } from '@/ui/site'
 
 /** Only follow `?next=` into the SPAs, never to another origin. */
 function nextPath(fallback: string) {
@@ -17,9 +18,9 @@ function nextPath(fallback: string) {
 }
 
 const screens = {
-  '/login': { title: `Masuk ke ${APP_NAME}`, intro: 'Gunakan username dan password akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
+  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan username dan password akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => '/admin' },
-  '/signup': { title: `Daftar di ${APP_NAME}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/app' },
+  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/app' },
 } as const
 
 function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof screens] }) {
@@ -51,7 +52,7 @@ function AuthPage() {
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{screen.title}</h1><p className="text-muted-foreground">{screen.intro}</p></div>
     <CredentialsForm screen={screen} />
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {path === '/login' && PUBLIC_SIGNUP && <a className="underline" href="/signup">Buat akun</a>}
+      {path === '/login' && getPublicSettings()['auth.publicSignup'] && <a className="underline" href="/signup">Buat akun</a>}
       {path === '/signup' && <a className="underline" href="/login">Sudah punya akun? Masuk</a>}
       <a className="underline" href="/">Kembali ke situs</a>
     </div>

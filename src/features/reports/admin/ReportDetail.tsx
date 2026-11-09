@@ -10,7 +10,7 @@ import type { ListPage } from '@/features/list/contract'
 import type { Employee } from '@/features/employees/contract'
 import { FACE_MATCH_THRESHOLD } from '@/features/face/contract'
 import type { ReportDetail as Detail } from '@/features/reports/contract'
-import type { Settings } from '@/features/settings/contract'
+import { useSettings } from '@/features/attendance/admin/useSettings'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -47,7 +47,7 @@ function Punch({ title, id, kind, at, lat, lng, distance, radius, photo, face, t
 export default function ReportDetail() {
   const { id } = useParams()
   const { data, error } = useQuery<Detail>({ queryKey: [`/api/admin/reports/${id}`] })
-  const { data: settings } = useQuery<Settings>({ queryKey: ['/api/admin/settings'] })
+  const settings = useSettings()
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const [editing, setEditing] = useState(false)
   const timeZone = settings?.timezone ?? 'Asia/Jakarta'

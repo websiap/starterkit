@@ -16,7 +16,7 @@ Branch `usecase/absensi`: employee attendance, a rebuild of the PHP/MySQL app `t
 - **Laporan**: attendance per day with filters (dates, employee, shift, status), a detail page (both punches, distance from the location, selfies, work reports, audit trail), a CSV export, and audited corrections (add a row, change times, with a required reason).
 - **Karyawan, Shift, Lokasi**: master data. A new employee gets a temporary password and a profile (shift, work locations) in one step; **Reset data wajah** lets them register again.
 - **Izin**: approve or reject once (a decision is final). **Pengguna**: accounts. Admins do **not** check in.
-- **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face).
+- **Pengaturan**: late tolerance, timezone (WIB, WITA, WIT), **allow picking a photo** (off: the camera is the only way), and **require face verification** (off: a selfie is enough; on: check-in and check-out must match the registered face). They are declared in `src/features/attendance/settings.ts` and edited in the "Absensi" card of `/admin/settings`; code reads them through `getSettings(sql)` in `src/features/attendance/config.ts`.
 
 ## Set it up
 
@@ -58,9 +58,10 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 
 - **Public site**: server-rendered with Hono JSX. No client JavaScript.
 - **`/app`**: React SPA for every logged-in account.
-- **`/admin`**: React SPA for admins (user management).
+- **`/admin`**: React SPA for admins (users and settings).
 - **Data**: native SQLite in one Durable Object, with named migrations.
 - **Auth**: username and password, roles `admin` and `member`, cookie sessions.
+- **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
 - **Example feature**: `notes` on `main`. It is deleted on this branch; see the shifts, leave, and reports features for working examples.
 
 UI text and API error messages are in Indonesian. Code and docs are in English.
@@ -91,7 +92,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
 | `bun run build` | Production build into `dist/`. |
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
-| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones), build, then `wrangler deploy`. |
+| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
@@ -102,7 +103,8 @@ CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test
 src/
   index.tsx                  Hono entry: middleware, account screens, SPA areas, route registration
   renderer.tsx               HTML shell; picks the stylesheet per area
-  app.config.ts              APP_NAME, PUBLIC_SIGNUP
+  app.config.ts              APP_NAME (fixed at build time; also the default site title)
+  settings.overrides.ts      Optional, only in a project: change defaults and labels of settings declared elsewhere
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
     db.ts                    Durable Object `AbsensiDb`: runs migrations, exposes typed RPC methods
@@ -110,6 +112,8 @@ src/
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
   features/list/contract.ts  ListPage type and the URL parameters shared by every list (q, sort, page, size, facets)
+  features/settings/         The settings engine: define.ts (types), contract.ts (validation), registry.ts, read.ts, server.ts, crypto.ts, admin/ (the form)
+  features/<name>/settings.ts  A feature's own settings (optional; found automatically)
   features/<name>/
     contract.ts              Types and input validation. Safe on client and server.
     server.ts                SQL and rules. Runs only inside AbsensiDb. No Hono, no Response.
@@ -125,12 +129,14 @@ src/
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
     shared.ts                queryClient, request(), useUnsaved(), Workspace type
+    site.ts                  Public settings embedded in the page (site title), updated live after an admin saves
     style.css                Tailwind theme for SPAs and account screens
   app.tsx  admin.tsx         /app and /admin entries (nav, layout)
   public/  style.css         Public layout, 404 view, plain CSS (no Tailwind)
 tests/                       Vitest in workerd
-scripts/recover-admin.mjs
+scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, lib/dev-vars-template.ts
 docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
+docs/settings/               SPEC.md and PLAN.md of the settings system
 ```
 
 Imports use the `@/` alias for `src/`.
@@ -157,6 +163,8 @@ Enforced in one middleware in `src/index.tsx`:
 | `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
 | `/admin/*` | Same, and role `admin`. Members → `/app`. |
 
+`GET /api/auth/settings` is public on purpose: it returns only settings declared `public: true`.
+
 The middleware stores the session user in the context: `c.get('user')`. **Ownership** of a record (for example "this note is mine") is checked in `features/<name>/server.ts`, never in middleware. Return 404 for records the user does not own, so their existence does not leak.
 
 The middleware also rejects cross-origin writes (`Origin` must match), requires JSON for writes, limits bodies to 512 KiB, and sets `Cache-Control: no-store` on API responses.
@@ -173,14 +181,15 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 Use `shifts` (plain admin CRUD) or `leave` (per-user data that an admin reviews) as the template:
 
-1. **Migration**: append `{ name: '0004_<feature>', sql }` to `src/server/migrations.ts`.
+1. **Migration**: append `{ name: '0005_<feature>', sql }` to `src/server/migrations.ts` (use the next free number).
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
 4. **RPC**: one method per operation on `AbsensiDb` in `src/server/db.ts`.
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
-8. **Tests**: `tests/<name>.test.ts`.
+8. **Settings** (optional): options an admin should be able to change go in `features/<name>/settings.ts`, see [Settings](#settings).
+9. **Tests**: `tests/<name>.test.ts`.
 
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
@@ -204,7 +213,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
-- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With `PUBLIC_SIGNUP = true` in `src/app.config.ts`, anyone can also register as `member` at `/signup`.
+- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its history. Deleting (admin only, never your own account) is permanent and also removes the user's attendance, leave, face data, and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
@@ -243,6 +252,114 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recove
 
 This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
 
+## Settings
+
+Options that apply to the whole app and that an admin may change without a deploy. A feature **declares** its settings in code. The database stores only the values that were saved. `/admin/settings` builds its form from the declarations. A setting nobody has saved uses its `default`, so adding one needs no migration and no seed. Design and reasons: [docs/settings/SPEC.md](docs/settings/SPEC.md).
+
+### Declare a setting
+
+Create `src/features/<name>/settings.ts`. It is found automatically; there is no list to edit.
+
+```ts
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
+
+const declaration = defineSettings({
+  sections: [{ id: 'attendance', title: 'Absensi', order: 300 }],
+  settings: {
+    'attendance.startTime': { section: 'attendance', type: 'time', label: 'Jam masuk', default: '08:00', max: '12:00' },
+    'attendance.grace': {
+      section: 'attendance', type: 'number', label: 'Toleransi (menit)', description: 'Terlambat dihitung setelah toleransi.',
+      default: 10, min: 0, max: 60, integer: true,
+      validate: (value) => (value % 5 ? 'Gunakan kelipatan 5.' : null),
+    },
+  },
+})
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}
+```
+
+The `declare module` block is what gives `getSetting` the type of each key. Leave it out and the key is a type error.
+
+- **Key**: `<feature>.<name>`, camelCase (`auth.publicSignup`).
+- **Section**: `{ id, title, description?, order }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file.
+- **Every setting**: `section`, `type`, `label` (Indonesian), optional `description`, `default`, `public`, `hidden`, and `validate` (an extra rule that returns an Indonesian message, or `null`).
+- **Types**:
+
+| `type` | Value | Options |
+|---|---|---|
+| `text` | string | `required`, `maxLength` (200), `pattern` |
+| `textarea` | string | `required`, `maxLength` (10,000) |
+| `number` | number | `min`, `max`, `step`, `integer` |
+| `boolean` | boolean | none (a switch) |
+| `select` | string | `options: { value, label }[]` |
+| `multiselect` | string[] | `options`, `min`, `max` |
+| `time` | `HH:MM` | `min`, `max` |
+| `secret` | string | `env`, `maxLength` (4,096). See [Secrets](#secrets) |
+
+- **The file must be pure**: no React, Hono, database, or `cloudflare:*` imports. Both the admin bundle and the Durable Object import it.
+- A mistake in a declaration throws when the app starts: a duplicate key or section, an unknown section, a malformed key, a default that fails its own rules. `tests/settings-registry.test.ts` imports the real registry, so CI catches it.
+
+### Read a setting
+
+Inside a feature's `server.ts`, which runs in the Durable Object:
+
+```ts
+import { getSetting } from '@/features/settings/read'
+
+const grace = getSetting(storage.sql, 'attendance.grace') // number
+```
+
+It reads SQLite directly (no cache) and falls back to the default when nothing valid is saved, for example after an option was removed from the code. Import from `settings/read`, not `settings/server`: the latter imports the auth module for its admin checks, and `features/auth` itself reads settings.
+
+### Public settings
+
+`public: true` makes a value readable without logging in: `GET /api/auth/settings` returns it, every page request has it in `c.get('publicSettings')`, and the SPAs get it embedded in the page (`getPublicSettings()` in `src/ui/site.ts`). The starter uses it for `site.title` (header, footer, page title) and `auth.publicSignup`. Only mark a value public if it is fine for anyone to see.
+
+### Secrets
+
+For API keys and similar values:
+
+```ts
+'ai.openaiKey': { section: 'ai', type: 'secret', label: 'OpenAI API key', env: 'OPENAI_API_KEY' },
+```
+
+```ts
+import { getSecret } from '@/features/settings/server'
+
+const key = await getSecret(storage, env, 'ai.openaiKey') // string | null, server code only
+```
+
+Pass `this.env` from the `Db` method into your feature function, as `register` gets its pepper.
+
+- **Write-only.** No route, listing, or form ever receives the value, only whether it is set. A secret cannot be `public` (a type error).
+- **Encrypted** in the database with AES-256-GCM. The key is the Worker secret `SETTINGS_KEY` (64 hex characters; `bun run dev` and `bun run deploy` create it). If it is lost, the saved secrets become unreadable: enter them again in `/admin/settings`. If it is missing or malformed, saving a secret is refused and `getSecret` throws; other settings keep working.
+- **`env`**: when that environment variable is set, it wins and the form shows the secret as "Diatur lewat environment" and locked.
+
+### Project overrides
+
+A project that builds on the starter changes starter defaults in `src/settings.overrides.ts`, a file the starter does not have, so merging the starter never conflicts with it:
+
+```ts
+import type { SettingOverrides } from '@/features/settings/registry'
+
+export default {
+  'site.title': { default: 'Ruang' },
+  'auth.publicSignup': { hidden: true },
+} satisfies SettingOverrides
+```
+
+Only `default`, `label`, `description`, and `hidden` can be overridden. A new default must pass the setting's own rules.
+
+### Behaviour to know
+
+- The form saves one section at a time, all or nothing: one invalid field saves none of them. The last save wins when two admins edit at once. "Reset ke default" deletes the saved row.
+- A key removed from the code leaves its row in the database, ignored. A renamed key is a new key; the old value is not carried over.
+- Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
+- To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `tests/settings.test.ts`).
+
 ## Testing
 
 `bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`.
@@ -256,23 +373,26 @@ bunx wrangler login   # once per machine
 bun run deploy
 ```
 
-`bun run deploy` (`scripts/deploy.mjs`) first makes sure every bucket under `r2_buckets` exists (creating it if not; `scripts/r2.ts`). It then reads `secrets.required` from `wrangler.jsonc` and lists the secrets already on the Worker. For each missing one:
+`bun run deploy` (`scripts/deploy.mjs`) first makes sure every bucket under `r2_buckets` exists (creating it if not; `scripts/r2.ts`). It then reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
 
-- **In a terminal**: it offers to generate a random value and shows it once, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value instead.
-- **In CI or without a terminal**: set the secret as an environment variable (`AUTH_PEPPER=… bun run deploy`). Without it the script stops before building.
-- It never reuses `.dev.vars`: production needs its own value. `AUTH_PEPPER` must have at least 32 characters.
+- **A value in the environment**: `AUTH_PEPPER=… bun run deploy`. It must be at least as long as the template's `# @min` (32 for `AUTH_PEPPER`, 64 for `SETTINGS_KEY`).
+- **`bun run deploy --generate-missing`**: generates the missing secrets marked `# @generate hex32 ci` (`SETTINGS_KEY`) without asking and without a terminal, and **never prints the value**. Use it in CI. A secret without `ci` (`AUTH_PEPPER`) is not generated this way: losing it invalidates every password, so someone has to see and store it.
+- **No terminal and no value**: it stops before building.
+- **In a terminal**: it offers to generate a random value and shows it once, with the note from the template, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value.
 
-Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`.
+It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
+
+Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 5 of "Start a new project").
 
 `wrangler.jsonc` declares the Durable Object binding `DB` with its SQLite class and, on this branch, the R2 binding `FILES`; `bun run deploy` creates the bucket when it is missing (see Cloudflare above). Open `/setup` right after the first deploy and create the admin.
 
 ## Start a new project
 
 1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
-2. Set `APP_NAME` (and `PUBLIC_SIGNUP` if needed) in `src/app.config.ts`.
+2. Set `APP_NAME` in `src/app.config.ts` (it also names the session cookie). For another starting site title or other defaults, add `src/settings.overrides.ts` (see [Settings](#settings)).
 3. Set `name` in `wrangler.jsonc` (and the R2 bucket name) and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
 4. The Durable Object class is already named `AbsensiDb` on this branch. In a new project built from `main`, rename `Db` after the project before the first deploy (step 4 of the README on `main`).
-5. Add new local variables to `.dev.vars.example`. `bun run dev` creates `.dev.vars` from it: `# @generate hex32` above a key fills a random value, `# @prompt` asks for it in the terminal. Values already in `.dev.vars` are never changed.
+5. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
 6. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
 7. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
@@ -282,3 +402,4 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 - **`vite build` copies `.dev.vars` into `dist/<worker>/` for `preview`.** Rebuild after you create or change `.dev.vars`.
 - **Tailwind `@source` needs file globs** (`../features/*/app/**/*.tsx`). A directory glob (`../features/*/app`) silently matches nothing.
 - **`dev` and `preview` share local state.** Do not run them at the same time.
+- **Settings files stay pure and end with the `declare module` block.** An import of React, Hono, or the database in `features/*/settings.ts` breaks the admin bundle or the Durable Object, and a missing block makes `getSetting` reject the key.

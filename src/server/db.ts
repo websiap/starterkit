@@ -1,6 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import { PUBLIC_SIGNUP } from '@/app.config'
 import * as auth from '@/features/auth/server'
 import * as shifts from '@/features/shifts/server'
 import type { ShiftInput } from '@/features/shifts/contract'
@@ -21,7 +20,6 @@ import * as reports from '@/features/reports/server'
 import * as corrections from '@/features/reports/corrections'
 import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
 import type { LeaveInput } from '@/features/leave/contract'
-import type { Settings } from '@/features/settings/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -37,7 +35,7 @@ export class AbsensiDb extends DurableObject<Cloudflare.Env> {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, PUBLIC_SIGNUP, username, password, clientKey) }
+  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
@@ -63,8 +61,9 @@ export class AbsensiDb extends DurableObject<Cloudflare.Env> {
   listEmployees(search: string) { return employees.listEmployees(this.sql, search) }
   createEmployee(token: string | null, input: unknown) { return employees.createEmployee(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
   updateEmployee(id: number, input: unknown) { return employees.updateEmployee(this.ctx.storage, id, input) }
-  getSettings() { return settings.getSettings(this.sql) }
-  saveSettings(input: Settings) { return settings.saveSettings(this.sql, input) }
+  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
+  saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes) }
+  publicSettings() { return settings.publicSettings(this.sql) }
   todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
   checkIn(userId: number, position: Position, photoKey: string, face?: unknown) { return attendance.checkIn(this.sql, userId, position, photoKey, new Date(), face) }
   checkOut(userId: number, position: Position, photoKey: string, face?: unknown) { return attendance.checkOut(this.sql, userId, position, photoKey, new Date(), face) }

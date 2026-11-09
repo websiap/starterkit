@@ -5,7 +5,7 @@ import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/for
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
 import type { AdminOvertime } from '@/features/overtime/contract'
-import type { Settings } from '@/features/settings/contract'
+import { useSettings } from '@/features/attendance/admin/useSettings'
 import { Badge } from '@/ui/components/badge'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -19,7 +19,7 @@ const ALL = 'all'
 
 export default function Overtime() {
   const table = useDataTable<AdminOvertime>({ endpoint: '/api/admin/overtime', facets: ['punch'], defaultSort: '-date', extra: EXTRA })
-  const { data: settings } = useQuery<Settings>({ queryKey: ['/api/admin/settings'] })
+  const settings = useSettings()
   const employees = useQuery<ListPage<Employee>>({ queryKey: ['/api/admin/employees?size=100'] })
   const time = clock(settings?.timezone ?? 'Asia/Jakarta')
   const at = (iso: string | null) => iso ? time.format(new Date(iso)) : '–'

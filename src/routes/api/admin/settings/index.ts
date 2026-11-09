@@ -1,11 +1,10 @@
 import type { Handler } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Env } from '@/server/types'
-import { parseSettings } from '@/features/settings/contract'
-import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
+import { sessionToken } from '@/features/auth/http'
 
-export const GET: Handler<Env> = async (c) => c.json(await database(c.env).getSettings())
-export const PUT: Handler<Env> = async (c) => {
-  const input = parseSettings(await jsonInput(c))
-  return input ? c.json(await database(c.env).saveSettings(input)) : c.json({ error: 'Isi toleransi 0–240 menit dan pilih zona waktu.' }, 400)
+export const GET: Handler<Env> = async c => {
+  const result = await database(c.env).adminSettings(sessionToken(c))
+  return 'error' in result ? c.json({ error: result.error }, result.status as ContentfulStatusCode) : c.json(result)
 }

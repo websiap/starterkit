@@ -1,7 +1,7 @@
 import { evaluate, localTime } from '@/features/attendance/server'
 import type { Failure } from '@/features/common/contract'
-import { localInputToUtc, type Timezone } from '@/features/settings/contract'
-import { getSettings } from '@/features/settings/server'
+import { localInputToUtc, type Timezone } from '@/features/common/time'
+import { getSettings } from '@/features/attendance/config'
 import { MAX_SHIFT_HOURS, type CorrectionFields, type NewCorrection, type ReportDetail } from './contract'
 import { getReport } from './server'
 

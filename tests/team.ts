@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import type { Position } from '@/features/attendance/contract'
+import type { Position, Settings } from '@/features/attendance/contract'
 import type { Employee } from '@/features/employees/contract'
 import type { Location } from '@/features/locations/contract'
 import type { Shift } from '@/features/shifts/contract'
@@ -45,3 +45,17 @@ export async function addEmployee(admin: string, team: { shiftId: number; locati
 }
 
 export const punch = (kind: 'check-in' | 'check-out', cookie: string, body: Record<string, unknown>) => call(`/api/attendance/${kind}`, { method: 'POST', cookie, body })
+
+const SETTING_KEYS = {
+  late_tolerance_min: 'attendance.lateToleranceMin',
+  timezone: 'attendance.timezone',
+  allow_photo_upload: 'attendance.allowPhotoUpload',
+  require_face: 'attendance.requireFace',
+} as const
+
+/** Saves attendance settings the way an admin does in /admin/settings: one section, only the fields that change. */
+export const saveSettings = (cookie: string, values: { [K in keyof Settings]?: unknown }) =>
+  call('/api/admin/settings/attendance', {
+    method: 'PUT', cookie,
+    body: { changes: Object.fromEntries(Object.entries(values).map(([key, value]) => [SETTING_KEYS[key as keyof Settings], value])) },
+  })

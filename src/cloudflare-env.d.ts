@@ -4,5 +4,6 @@ declare namespace Cloudflare {
     DB: DurableObjectNamespace<import('./server/db').AbsensiDb>
     AUTH_PEPPER: string
     FILES: R2Bucket
+    SETTINGS_KEY: string
   }
 }

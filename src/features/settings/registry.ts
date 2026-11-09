@@ -1,0 +1,94 @@
+// Collects every `features/<name>/settings.ts` and the optional `src/settings.overrides.ts`.
+// Pure code: the Durable Object and the admin bundle both import it.
+import { validateSetting } from './contract'
+import type { SettingDefinition, SettingKey, SettingSection, SettingsDeclaration } from './define'
+
+/** What a downstream project may change on a setting declared elsewhere. */
+export type SettingOverride = {
+  default?: string | number | boolean | string[]
+  label?: string
+  description?: string
+  hidden?: boolean
+}
+export type SettingOverrides = Record<string, SettingOverride>
+
+export type RegisteredSection = SettingSection & { keys: SettingKey[] }
+export type Registry = {
+  /** Sorted by `order`, then `id`. Each lists its setting keys in declaration order. */
+  sections: RegisteredSection[]
+  settings: Record<SettingKey, SettingDefinition>
+}
+
+const KEY = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
+const SECTION_ID = /^[a-z][a-z0-9-]*$/
+const OVERRIDABLE = ['default', 'label', 'description', 'hidden'] as const
+
+function checkDefault(key: string, definition: SettingDefinition) {
+  if (definition.type === 'secret') return
+  const result = validateSetting(definition, definition.default)
+  if (!result.ok) throw new Error(`Default of "${key}" is invalid: ${result.error}`)
+}
+
+/**
+ * Merges declaration files into one registry and checks them. Throws on a bad or duplicate key,
+ * a duplicate or malformed section, an unknown section, a secret that is public or has a default,
+ * a default that fails the setting's own validation, and any invalid override.
+ * `modules` maps a file path to its module, so error messages can name the files.
+ */
+export function buildRegistry(modules: Record<string, { default: SettingsDeclaration }>, overrides: SettingOverrides = {}): Registry {
+  const sections = new Map<string, RegisteredSection & { file: string }>()
+  const settings: Record<string, SettingDefinition> = {}
+  const files = new Map<string, string>()
+
+  for (const [file, { default: declaration }] of Object.entries(modules)) {
+    for (const section of declaration.sections) {
+      if (!SECTION_ID.test(section.id)) throw new Error(`Invalid section id "${section.id}" in ${file}. Use lowercase letters, digits and dashes.`)
+      const existing = sections.get(section.id)
+      if (existing) throw new Error(`Duplicate section "${section.id}" in ${existing.file} and ${file}.`)
+      sections.set(section.id, { ...section, keys: [], file })
+    }
+  }
+
+  for (const [file, { default: declaration }] of Object.entries(modules)) {
+    for (const [key, definition] of Object.entries(declaration.settings)) {
+      if (!KEY.test(key)) throw new Error(`Invalid setting key "${key}" in ${file}. Use <feature>.<name> in camelCase.`)
+      const existing = files.get(key)
+      if (existing) throw new Error(`Duplicate setting key "${key}" in ${existing} and ${file}.`)
+      const section = sections.get(definition.section)
+      if (!section) throw new Error(`Setting "${key}" in ${file} uses unknown section "${definition.section}".`)
+      if (definition.type === 'secret') {
+        if (definition.public) throw new Error(`Secret "${key}" in ${file} cannot be public.`)
+        if (definition.default !== undefined) throw new Error(`Secret "${key}" in ${file} cannot have a default.`)
+      }
+      checkDefault(key, definition)
+      files.set(key, file)
+      settings[key] = definition
+      section.keys.push(key as SettingKey)
+    }
+  }
+
+  for (const [key, override] of Object.entries(overrides)) {
+    const definition = settings[key]
+    if (!definition) throw new Error(`Override for unknown setting "${key}".`)
+    for (const field of Object.keys(override)) {
+      if (!(OVERRIDABLE as readonly string[]).includes(field)) {
+        throw new Error(`Override of "${key}" may only change ${OVERRIDABLE.join(', ')}, not "${field}".`)
+      }
+    }
+    if (definition.type === 'secret' && 'default' in override) throw new Error(`Override of "${key}": a secret has no default.`)
+    const merged = { ...definition, ...override } as SettingDefinition
+    checkDefault(key, merged)
+    settings[key] = merged
+  }
+
+  const sorted = [...sections.values()]
+    .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(({ file: _file, ...section }) => section)
+  return { sections: sorted, settings }
+}
+
+const modules = import.meta.glob<{ default: SettingsDeclaration }>('/src/features/*/settings.ts', { eager: true })
+const overrideModules = import.meta.glob<{ default: SettingOverrides }>('/src/settings.overrides.ts', { eager: true })
+
+/** The registry of this build. Built once at import; a bad declaration throws here, at startup. */
+export const registry = buildRegistry(modules, Object.values(overrideModules)[0]?.default)

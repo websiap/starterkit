@@ -2,7 +2,7 @@
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import type { Employee } from '@/features/employees/contract'
 import { CORRECTION_NOTE_MAX } from '@/features/reports/contract'
-import { utcToLocalInput, type Timezone } from '@/features/settings/contract'
+import { utcToLocalInput, type Timezone } from '@/features/common/time'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'

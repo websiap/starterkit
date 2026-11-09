@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
 import type { Employee } from '@/features/employees/contract'
 import type { Location } from '@/features/locations/contract'
-import type { Settings } from '@/features/settings/contract'
+import { settingsFromListing } from '@/features/attendance/contract'
+import type { SettingsMap } from '@/features/settings/contract'
 import type { Shift } from '@/features/shifts/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { saveSettings } from './team'
 
 const shiftBody = { name: 'Pagi', start_time: '08:00', end_time: '16:00' }
 const locationBody = { name: 'Kantor pusat', latitude: -6.2, longitude: 106.816666, radius_m: 100 }
@@ -152,22 +154,23 @@ describe('employees', () => {
 })
 
 describe('settings', () => {
+  const read = async (cookie: string) => settingsFromListing((await (await call('/api/admin/settings', { cookie })).json<{ settings: SettingsMap }>()).settings)
+
   it('returns defaults and saves changes', async () => {
     const { cookie } = await bootstrapAdmin()
-    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false })
-    const saved = await call('/api/admin/settings', { method: 'PUT', cookie, body: { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false } })
-    expect(await saved.json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false })
-    expect(await (await call('/api/admin/settings', { cookie })).json<Settings>()).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false })
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false })
+    const saved = await saveSettings(cookie, { late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true })
+    expect(saved.status).toBe(200)
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 0, timezone: 'Asia/Makassar', allow_photo_upload: true, require_face: false })
   })
 
-  it('rejects invalid values', async () => {
+  it('rejects invalid values and saves nothing', async () => {
     const { cookie } = await bootstrapAdmin()
-    const valid = { late_tolerance_min: 5, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false }
-    for (const body of [
-      { ...valid, late_tolerance_min: -1 }, { ...valid, late_tolerance_min: 241 }, { ...valid, late_tolerance_min: 1.5 },
-      { ...valid, timezone: 'Mars/Olympus' }, { ...valid, late_tolerance_min: '5' }, { timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false },
-      { ...valid, allow_photo_upload: 'yes' }, { ...valid, allow_photo_upload: 1 }, { late_tolerance_min: 5, timezone: 'Asia/Jakarta' },
-    ]) expect((await call('/api/admin/settings', { method: 'PUT', cookie, body })).status).toBe(400)
+    for (const values of [
+      { late_tolerance_min: -1 }, { late_tolerance_min: 241 }, { late_tolerance_min: 1.5 }, { late_tolerance_min: '5' },
+      { timezone: 'Mars/Olympus' }, { allow_photo_upload: 'yes' }, { allow_photo_upload: 1 },
+    ]) expect((await saveSettings(cookie, { ...values, require_face: true })).status, JSON.stringify(values)).toBe(422)
+    expect(await read(cookie)).toEqual({ late_tolerance_min: 15, timezone: 'Asia/Jakarta', allow_photo_upload: false, require_face: false })
   })
 })
 
