@@ -104,7 +104,7 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
   answers the same token pair as password login. The otp_token stays sealed on the server; the request's
   x-uniqueid is reused for the exchange. The reference noted the portal held back OTP for server
   requests: unverified from Cloudflare.
-- `GOBIZ_AUTH_BASE` (wrangler vars) chooses the /goid/* host: api.gobiz.co.id (reference, proven from
+- The setting `gobiz.authBase` (Admin > Settings, https only; it was the var `GOBIZ_AUTH_BASE`) chooses the /goid/* host: api.gobiz.co.id (reference, proven from
   Cloudflare 2026-10-29) or portal.gofoodmerchant.co.id (browser portal from 2026-10-03).
 - One session per merchant (`gb_gobiz_sessions`), created from the dashboard. The account's outlets are
   stored at login; the merchant picks one. Another account's login clears an outlet it cannot see.
@@ -113,7 +113,7 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
   merchants is polled once. Per run: at most 3 outlets and 4 pages of 50 transactions each, to stay inside
   the Free plan's 50 subrequests with 20 callbacks.
 - Poll first, then expire, so a payment in the last seconds is matched before its invoice expires.
-- `GOBIZ_APP_VERSION` (wrangler vars) is the portal build id sent on auth calls; update it when logins fail.
+- The setting `gobiz.appVersion` (Admin > Settings; it was the var `GOBIZ_APP_VERSION`) is the portal build id sent on auth calls; update it when logins fail.
 - Matching: same outlet, `gross_amount / 100 == total`, not REFUND or PARTIAL_REFUND, transaction time no
   earlier than 120 s before the invoice, each transaction used once (`matched_tx_id` UNIQUE), oldest
   invoice first.

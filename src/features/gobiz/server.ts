@@ -1,5 +1,6 @@
 import { enqueueCallback, invoiceEventPayload } from '@/features/callbacks/server'
-import type { GobizTransaction } from './client'
+import { getSetting } from '@/features/settings/read'
+import type { GobizConfig, GobizTransaction } from './client'
 import type { GobizConnection, GobizOutlet, GobizStatus } from './contract'
 import { matchPayments } from './match'
 
@@ -148,4 +149,9 @@ export function applyTransactions(sql: SqlStorage, outletId: string, transaction
     paid++
   }
   return paid
+}
+
+/** The portal values from the settings (see settings.ts). Reads SQLite directly: no cache, and the defaults when nothing is saved. */
+export function gobizConfig(sql: SqlStorage): GobizConfig {
+  return { appVersion: getSetting(sql, 'gobiz.appVersion'), authBase: getSetting(sql, 'gobiz.authBase').replace(/\/+$/, '') }
 }

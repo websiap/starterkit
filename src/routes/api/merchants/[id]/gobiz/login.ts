@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { merchantMissing, merchantParam } from '@/features/merchants/http'
 import { jsonInput } from '@/features/auth/http'
 import { parseGobizLogin } from '@/features/gobiz/contract'
-import { gobizConfig, passwordLogin } from '@/features/gobiz/client'
+import { passwordLogin } from '@/features/gobiz/client'
 import { finishLogin, gobizFailure } from '@/features/gobiz/http'
 import { database } from '@/server/db'
 
@@ -21,6 +21,6 @@ export const POST: Handler<Env> = async (c) => {
   const limited = await db.hitRateLimit(`gobiz-login:${userId}`, Date.now(), 5)
   if (limited) return c.json({ error: `Terlalu banyak percobaan login. Coba lagi dalam ${limited.retryAfter} detik.` }, 429)
   try {
-    return await finishLogin(c, id, input.email, await passwordLogin(input.email, input.password, gobizConfig(c.env)))
+    return await finishLogin(c, id, input.email, await passwordLogin(input.email, input.password, await db.gobizConfig()))
   } catch (error) { return gobizFailure(c, error) }
 }

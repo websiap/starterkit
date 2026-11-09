@@ -15,7 +15,7 @@ Rules for every step:
 - [x] Name the Worker and package `gobiz-bridge`, `APP_NAME` "GoBiz Bridge", class `GobizBridgeDb`.
 - [x] Remove the `notes` example (migration `0002_notes` stays, as on the other use-case branches).
 - [x] `DATA_KEY` secret (`.dev.vars.example`, `secrets.required`, tests).
-- [x] 2026-11-09: merged the starter's settings system (docs/settings/). Decision (user): keep `DATA_KEY` for merchant data. Switching to `SETTINGS_KEY` would make every sealed value unreadable (different key derivation, format, and AAD) and the data is per merchant, not settings. `SETTINGS_KEY` is a third secret, used only by the settings system. The `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE` vars stay in `wrangler.jsonc`; they could become settings if editing them without a deploy is wanted.
+- [x] 2026-11-09: merged the starter's settings system (docs/settings/). Decision (user): keep `DATA_KEY` for merchant data. Switching to `SETTINGS_KEY` would make every sealed value unreadable (different key derivation, format, and AAD) and the data is per merchant, not settings. `SETTINGS_KEY` is a third secret, used only by the settings system. The `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE` vars stayed in `wrangler.jsonc` at first.
 
 ### 2. Core without network
 - [x] Migration `gb_0001_bridge`: `gb_merchants`, `gb_invoices`, `gb_callbacks`, `gb_rate_limits`.
@@ -30,8 +30,8 @@ Rules for every step:
   exchange, 5 attempts per code, 3 codes per 10 minutes per user. The dashboard offers OTP (default) or email+password.
 - [x] Tests: phone normalization, request/exchange shapes, otp_token never sent to the browser, attempts, expiry, rate limit.
 - [ ] **OTP not verified live, and not from Cloudflare.** The reference noted the portal held back OTP for server requests;
-  QrisMerchantID runs from user machines. If GoBiz refuses it from Cloudflare, try `GOBIZ_AUTH_BASE=https://portal.gofoodmerchant.co.id`,
-  then a newer `GOBIZ_APP_VERSION`; otherwise email+password remains.
+  QrisMerchantID runs from user machines. If GoBiz refuses it from Cloudflare, set `gobiz.authBase` to `https://portal.gofoodmerchant.co.id` in Admin > Settings,
+  then a newer `gobiz.appVersion`; otherwise email+password remains.
 - [x] OTP form checked in a browser on an isolated local state (the user's own local data was left untouched), with the two GoBiz
   endpoints stubbed in the page: phone validation, code step (masked phone, timers, resend), GoBiz error shown, connected state with
   the outlet picker. Fixed: a pasted code with spaces was cut by maxLength before the non-digits were removed.
@@ -119,3 +119,5 @@ reference; examples in bash, Node.js, and PHP.
 
 - 2026-11-09: OTP login requested from the start. The reference says the OTP path was held back for
   server requests and its recon notes are missing, so step 3 starts with a probe instead of guessing.
+- 2026-11-09: The two portal values are now settings (user's request), section "GoBiz" in Admin > Settings: `gobiz.authBase` (default `https://api.gobiz.co.id`, https only because the login sends credentials there) and `gobiz.appVersion` (default `platform-v3.128.0-a941d748`, letters, digits and `._+-` only so it is a safe header value). The defaults are the values the `vars` had, so nothing changes until an admin edits them. The `vars` block, the `GOBIZ_*` env types, `DEFAULT_AUTH_BASE`, `DEFAULT_APP_VERSION`, and the env-based `gobizConfig` are gone. `gobizConfig(sql)` (`features/gobiz/server.ts`) reads the settings; the three login routes ask the bridge object over RPC (`gobizConfig()`), the poller calls it directly inside the object. `tests/gobiz-settings.test.ts` (8): defaults, save and read back (trailing slash removed), validation, admin only, and that password login, the OTP request, and the poller's token refresh use the saved host and app version.
+

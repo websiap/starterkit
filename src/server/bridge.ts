@@ -2,7 +2,7 @@ import { claimDueCallbacks, enqueueCallback, nextCallbackAt, recordAttempt, type
 import { deliverCallback } from '@/features/callbacks/deliver'
 import type { PingResult } from '@/features/callbacks/contract'
 import { expireInvoices, nextExpiryAt } from '@/features/invoices/server'
-import { GobizError, fetchTransactions, gobizConfig, refreshTokens } from '@/features/gobiz/client'
+import { GobizError, fetchTransactions, refreshTokens } from '@/features/gobiz/client'
 import * as gobiz from '@/features/gobiz/server'
 import { POLL_INTERVAL_MS } from '@/features/gobiz/contract'
 import { seal, unseal } from './crypto'
@@ -37,7 +37,7 @@ export async function runAlarm(storage: Storage, env: Cloudflare.Env) {
  */
 async function poll(storage: Storage, env: Cloudflare.Env) {
   const sql = storage.sql
-  const config = gobizConfig(env)
+  const config = gobiz.gobizConfig(sql)
   for (const target of gobiz.pollTargets(sql, POLL_OUTLETS)) {
     try {
       const read = (token: string) => fetchTransactions(token, target.outlet_id, target.since - POLL_LOOKBACK_MS, Date.now(), POLL_PAGES)

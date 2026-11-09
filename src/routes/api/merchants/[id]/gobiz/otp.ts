@@ -3,7 +3,7 @@ import type { Env } from '@/server/types'
 import { merchantMissing, merchantParam } from '@/features/merchants/http'
 import { jsonInput } from '@/features/auth/http'
 import { maskPhone, parseOtpRequest, type OtpSent } from '@/features/gobiz/contract'
-import { gobizConfig, requestOtp } from '@/features/gobiz/client'
+import { requestOtp } from '@/features/gobiz/client'
 import { gobizFailure } from '@/features/gobiz/http'
 import { database } from '@/server/db'
 import { seal } from '@/server/crypto'
@@ -24,7 +24,7 @@ export const POST: Handler<Env> = async (c) => {
   if (limited) return c.json({ error: `Terlalu sering meminta OTP. Coba lagi dalam ${Math.ceil(limited.retryAfter / 60)} menit.` }, 429)
   try {
     const deviceId = crypto.randomUUID()
-    const challenge = await requestOtp(input.phone, gobizConfig(c.env), deviceId)
+    const challenge = await requestOtp(input.phone, await db.gobizConfig(), deviceId)
     const now = Date.now()
     const expiresAt = now + challenge.expiresInSeconds * 1000
     if (!await db.saveGobizOtp(userId, id, input.phone, await seal(c.env.DATA_KEY, challenge.otpToken), deviceId, expiresAt)) return merchantMissing(c)

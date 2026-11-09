@@ -49,6 +49,8 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
   saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes) }
   publicSettings() { return settings.publicSettings(this.sql) }
+  /** The GoBiz portal values (host, app version) from the settings. The login routes run outside this object and ask here. */
+  gobizConfig() { return gobiz.gobizConfig(this.sql) }
 
   listMerchants(userId: number) { return merchants.listMerchants(this.sql, userId) }
   getMerchant(userId: number, id: string) { return merchants.getMerchant(this.sql, userId, id) }

@@ -200,8 +200,10 @@ sequenceDiagram
 ```
 
 Code: `src/routes/api/merchants/[id]/gobiz/*`, `src/features/gobiz/client.ts` (HTTP calls),
-`src/features/gobiz/server.ts` (storage). Two portal values move without notice and live in
-`wrangler.jsonc` vars: `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE`.
+`src/features/gobiz/server.ts` (storage). Two portal values move without notice and are
+settings, edited in Admin > Settings (section "GoBiz") with no deploy: `gobiz.appVersion` (X-AppVersion) and `gobiz.authBase`
+(the /goid/* host, https only). The login routes run in the Worker and ask the bridge object for them (`gobizConfig()` RPC); the
+poller reads them inside the object, so a change applies to the next login or poll.
 
 A merchant is **ready to issue invoices** when it has a static QRIS payload, a chosen outlet, and an active
 GoBiz session. Otherwise invoice creation answers `gobiz_offline`.
@@ -538,7 +540,7 @@ Tests live in `tests/` and run inside workerd with a fake GoBiz portal (`tests/g
 ## 11. Known limits
 
 - **Unofficial.** The bridge calls the GoBiz portal the way its web dashboard does. Portal changes can break
-  login or polling; `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE` are the first knobs to check.
+  login or polling; the settings `gobiz.appVersion` and `gobiz.authBase` are the first knobs to check.
 - **Not yet verified against the real portal** (see PLAN.md): OTP login from Cloudflare, the outlet list
   shape, and a real payment.
 - **Detection delay** is up to about 10 s plus GoBiz's own delay in listing a transaction.

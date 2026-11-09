@@ -4,31 +4,26 @@ import type { GobizOutlet } from './contract'
 // login shapes come from AlfinAI/QrisMerchantID (MIT), which documents them from live portal HARs (Sep–Oct 2026).
 // Unofficial: these are the calls the portal's web dashboard makes. Quirks that shape the design:
 //  - The full "device" header set goes only to /goid/* (auth); data calls use a lean set.
-//  - X-AppVersion is the portal's moving build id, so it comes from the GOBIZ_APP_VERSION var.
+//  - X-AppVersion is the portal's moving build id, so it is a setting (gobiz.appVersion), as is the /goid/* host (gobiz.authBase).
 //  - Token responses carry no expires_in: a 401 on a data call is the only reliable "session dead" signal.
 //  - Refresh tokens rotate: the new pair must always be stored.
 //  - Transaction amounts (gross_amount) are in cents.
 
 const GOBIZ_API = 'https://api.gobiz.co.id'
 const GOJEK_API = 'https://api.gojekapi.com'
-/**
- * Host for /goid/* (login, token). The reference proved api.gobiz.co.id from Cloudflare on 2026-10-29;
- * QrisMerchantID saw the browser portal use portal.gofoodmerchant.co.id from 2026-10-03. Override with the
- * GOBIZ_AUTH_BASE var if one stops working.
- */
-export const DEFAULT_AUTH_BASE = GOBIZ_API
 const PORTAL_ORIGIN = 'https://portal.gofoodmerchant.co.id'
 const CLIENT_ID = 'go-biz-web-new'
-export const DEFAULT_APP_VERSION = 'platform-v3.128.0-a941d748'
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36'
 const TIMEOUT_MS = 15_000
 
 export type Tokens = { access_token: string; refresh_token: string | null }
 
-/** Portal settings that move without notice; read from Worker vars (see wrangler.jsonc). */
+/**
+ * Portal values that move without notice, from the settings (features/gobiz/settings.ts; read with `gobizConfig` in server.ts).
+ * authBase is the host for /goid/* (login, token): the reference proved api.gobiz.co.id from Cloudflare on 2026-10-29, and
+ * QrisMerchantID saw the browser portal use portal.gofoodmerchant.co.id from 2026-10-03.
+ */
 export type GobizConfig = { appVersion: string; authBase: string }
-export const gobizConfig = (env: Pick<Cloudflare.Env, 'GOBIZ_APP_VERSION' | 'GOBIZ_AUTH_BASE'>): GobizConfig =>
-  ({ appVersion: env.GOBIZ_APP_VERSION || DEFAULT_APP_VERSION, authBase: env.GOBIZ_AUTH_BASE || DEFAULT_AUTH_BASE })
 
 /** A GoBiz call failed. `expired` means the session is dead and the merchant must log in again. */
 export class GobizError extends Error {
