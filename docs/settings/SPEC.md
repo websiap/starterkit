@@ -1,6 +1,6 @@
 # Settings Spec
 
-Status: agreed 2026-11-09 (grilling session). No plan file yet.
+Status: implemented 2026-11-09 on `main`. Steps and build log: [PLAN.md](./PLAN.md).
 
 An admin-editable settings system for the starter. Features declare settings in code, the database stores only values, and `/admin/settings` renders the form from the declarations. Downstream projects (`usecase/*`) add settings by adding files, never by editing starter files.
 
@@ -123,21 +123,27 @@ CREATE TABLE settings (
 
 ## Server API (inside the Durable Object)
 
+Reads live in `src/features/settings/read.ts`, because `register` (in `features/auth/server.ts`) needs them and `settings/server.ts` imports the admin check from auth. `server.ts` re-exports the three read functions. Every function takes the registry as an optional last parameter (default: the real one) so tests can pass a fake.
+
+`src/features/settings/read.ts`:
+
+- `getSetting(sql, key)` → typed value (the type comes from `SettingValues`). Reads SQLite directly. No cache; the database runs in the same process. `readSetting(sql, registry, key)` is the untyped core. Both throw for an unregistered key and for a secret.
+- `publicSettings(sql)` → `{ [key]: value }` for `public: true` settings only (hidden ones included, secrets never).
+
 `src/features/settings/server.ts`:
 
-- `getSetting(sql, key)` → typed value. Reads SQLite directly. No cache; the database runs in the same process.
 - `getSecret(storage, env, key)` → `Promise<string | null>`. Env value wins when the declaration has `env` and that env var is non-empty. Otherwise decrypts the stored value. Server-only; never returned by any route.
 - `adminSettings(storage, env, token)` → every non-hidden setting with its current value, `isDefault`, `updated_at`, `updated_by` username. Secrets appear as the secret shape described under Secrets, never with a value.
-- `listPublicSettings(sql)` → `{ [key]: value }` for `public: true` settings only.
-- `saveSettings(sql, env, userId, sectionId, changes)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete).
-  - Every key must be registered, belong to `sectionId`, not be hidden, and (for env-locked secrets) not be locked.
-  - Validate everything first. On any error return `{ errors: { [key]: message } }` and write nothing.
-  - Otherwise write all rows in one `transactionSync`, set `updated_at` and `updated_by`.
+- `saveSettings(storage, env, token, sectionId, changes)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete). The admin check happens inside, from the session token.
+  - Errors: `401`/`403` (not an admin), `404` (unknown section), `400` (`changes` is not an object), `422` with `{ errors: { [key]: message } }`.
+  - Every key must be registered, belong to `sectionId`, not be hidden, and (for env-locked secrets) not be locked. An unknown, hidden, or wrong-section key all get the same message, so hidden keys are not revealed.
+  - Validate everything first (and encrypt secrets). On any error write nothing.
+  - Otherwise check the admin again and write all rows in one `transactionSync`, set `updated_at` and `updated_by`. Saving a value equal to the default still writes a row.
   - Concurrent saves: last write wins.
 
 `Db` gets thin RPC methods: `adminSettings(token)`, `saveSettings(token, sectionId, changes)`, `publicSettings()`. Admin methods check the admin role like the other admin operations.
 
-Worker code outside the Durable Object (for example `src/index.tsx` and the public SSR layout) reads public settings through `publicSettings()`.
+Worker code outside the Durable Object reads public settings through the `publicSettings()` RPC: see "Public settings in pages".
 
 ## Secrets
 
@@ -174,8 +180,13 @@ The admin bundle imports the declarations (registry plus overrides) directly, so
 - Each field that is not at its default shows "Reset ke default". Resetting is a change that needs Simpan.
 - Field rendering: `text` → input, `textarea` → textarea, `number` → number input, `boolean` → switch, `select` → select, `multiselect` → checkbox group, `time` → time input.
 - `secret`: shows "Tersimpan · diubah <date>" or "Belum diatur", with **Ganti** (reveals an empty password input) and **Hapus**. An empty input means no change. Env-locked secrets show "Diatur lewat environment" with no actions.
-- Hidden settings do not render.
-- Footer of each field: "Diubah <date> oleh <username>" when a row exists.
+- Hidden settings do not render. A section with no visible setting is not shown.
+- Footer of each field: "Diubah <date> oleh <username>" when a row exists and the field has no unsaved edit.
+- Each card also has **Batalkan** (discard the card's unsaved edits), shown only while there are some.
+- The client validates each edit with `validateSetting` and shows the message under the field. **Simpan** stays disabled while any edit is invalid. A message from the server stays until that field is edited.
+- An unsaved edit in any card makes leaving the page ask once for confirmation (`useUnsaved`).
+- A secret whose `SETTINGS_KEY` is unusable shows an alert instead of an input.
+- After a save, public values update the open page at once (the sidebar name and the tab title follow `site.title` without a reload).
 
 ## Moving constants out of `app.config.ts`
 
@@ -185,7 +196,13 @@ The admin bundle imports the declarations (registry plus overrides) directly, so
   - The first-admin bootstrap ignores it, as today.
   - Remove `PUBLIC_SIGNUP` from `app.config.ts` and update SPEC/README references.
 - `APP_NAME` stays in code. It derives the session cookie name, so changing it at runtime would log everyone out.
-- New setting `site.title` (`text`, default `APP_NAME`, `required`, `maxLength` 80, `public: true`, section `site`) for the display name in the public layout header/footer and page titles. Section `site` is order 0.
+- New setting `site.title` (`text`, default `APP_NAME`, `required`, `maxLength` 80, `public: true`, section `site`) for the display name in the public layout header/footer, the home page heading, the page `<title>`, the sidebar of both SPAs, and the headings of the login and signup screens. Section `site` is order 0. It lives in `features/site/settings.ts`, a feature that has no other code.
+
+## Public settings in pages
+
+- One middleware in `src/index.tsx` loads `publicSettings()` once per page request (not for `/api/*`) into `c.get('publicSettings')`. This costs one extra Durable Object call per page view, including the home page and the 404 page; keep it in mind for the Free plan's daily Durable Object request limit.
+- Server-rendered pages read it through `siteTitle(c.get('publicSettings'))` (`features/site/title.ts`), which falls back to `APP_NAME`.
+- SPA shells embed it as `<script id="public-settings" type="application/json">`, with every `<` escaped to `\u003c` so a value can never close the tag. `src/ui/site.ts` reads it once and exposes `getPublicSettings()`, `updatePublicSettings()` (called after an admin saves public values) and `useSiteTitle()`. So the login screen knows whether to show "Buat akun" without a request.
 
 ## Dev and deploy secrets
 
