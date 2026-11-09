@@ -46,7 +46,7 @@ async function admin() {
   return { token: tokenOf(cookie), cookie, user }
 }
 
-const save = (token: string | null, section: string, changes: unknown) => inMain(storage => saveSettings(storage, token, section, changes, fake))
+const save = (token: string | null, section: string, changes: unknown) => inMain(storage => saveSettings(storage, env, token, section, changes, fake))
 const read = (key: string) => inMain(storage => readSetting(storage.sql, fake, key))
 const rawRows = () => inMain(storage => storage.sql.exec<{ key: string; value: string }>('SELECT key, value FROM settings ORDER BY key').toArray())
 
@@ -155,12 +155,6 @@ describe('saveSettings', () => {
     expect((await rawRows()).map(row => row.key)).toEqual(['site.secretNote'])
   })
 
-  it('rejects secrets until they are supported (step 3)', async () => {
-    const { token } = await admin()
-    expect(await save(token, 'ai', { 'ai.openaiKey': 'sk-test' })).toMatchObject({ status: 422 })
-    expect(await rawRows()).toEqual([])
-  })
-
   it('refuses members, anonymous callers, and a bad token', async () => {
     const { cookie } = await admin()
     const member = await memberToken(cookie)
@@ -172,12 +166,13 @@ describe('saveSettings', () => {
 })
 
 describe('adminSettings', () => {
-  it('lists every visible setting with its value and source, and omits hidden ones and secrets', async () => {
+  it('lists every visible setting with its value and source, and omits hidden ones', async () => {
     const { token } = await admin()
     await save(token, 'auth', { 'auth.minLength': 15 })
-    const result = await inMain(storage => adminSettings(storage, token, fake))
+    const result = await inMain(storage => adminSettings(storage, env, token, fake))
     if ('error' in result) throw new Error(result.error)
-    expect(Object.keys(result.settings).sort()).toEqual(['auth.minLength', 'auth.mode', 'auth.publicSignup', 'site.secretNote', 'site.title'])
+    expect(Object.keys(result.settings).sort()).toEqual(['ai.openaiKey', 'auth.minLength', 'auth.mode', 'auth.publicSignup', 'site.secretNote', 'site.title'])
+    expect(result.settings['ai.openaiKey']).toMatchObject({ secret: true, configured: false })
     expect(result.settings['auth.minLength']).toMatchObject({ value: 15, isDefault: false, updated_by: 'owner' })
     expect(result.settings['auth.mode']).toEqual({ value: 'a', isDefault: true, updated_at: null, updated_by: null })
   })
@@ -185,8 +180,8 @@ describe('adminSettings', () => {
   it('refuses members and anonymous callers', async () => {
     const { cookie } = await admin()
     const member = await memberToken(cookie)
-    expect(await inMain(storage => adminSettings(storage, member, fake))).toMatchObject({ status: 403 })
-    expect(await inMain(storage => adminSettings(storage, null, fake))).toMatchObject({ status: 401 })
+    expect(await inMain(storage => adminSettings(storage, env, member, fake))).toMatchObject({ status: 403 })
+    expect(await inMain(storage => adminSettings(storage, env, null, fake))).toMatchObject({ status: 401 })
   })
 })
 

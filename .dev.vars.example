@@ -5,3 +5,8 @@
 # Random value, at least 32 characters.
 # @generate hex32
 AUTH_PEPPER=
+
+# Encrypts secret settings (API keys) in the database, 64 hex characters.
+# If it is lost, the saved secrets become unreadable: enter them again in Admin > Settings.
+# @generate hex32
+SETTINGS_KEY=

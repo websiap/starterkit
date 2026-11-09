@@ -126,8 +126,8 @@ CREATE TABLE settings (
 `src/features/settings/server.ts`:
 
 - `getSetting(sql, key)` → typed value. Reads SQLite directly. No cache; the database runs in the same process.
-- `getSecret(storage, env, key)` → `string | null`. Env value wins when the declaration has `env` and that env var is non-empty. Otherwise decrypts the stored value. Server-only; never returned by any route.
-- `listSettingsForAdmin(sql, env)` → every non-hidden setting with its current value, `isDefault`, `updated_at`, `updated_by` username. Secrets appear as `{ configured: boolean, source: 'env' | 'db' | null, updated_at }`, never with a value.
+- `getSecret(storage, env, key)` → `Promise<string | null>`. Env value wins when the declaration has `env` and that env var is non-empty. Otherwise decrypts the stored value. Server-only; never returned by any route.
+- `adminSettings(storage, env, token)` → every non-hidden setting with its current value, `isDefault`, `updated_at`, `updated_by` username. Secrets appear as the secret shape described under Secrets, never with a value.
 - `listPublicSettings(sql)` → `{ [key]: value }` for `public: true` settings only.
 - `saveSettings(sql, env, userId, sectionId, changes)` where `changes` is `{ [key]: value | null }` (`null` = reset to default; for a secret, `null` = delete).
   - Every key must be registered, belong to `sectionId`, not be hidden, and (for env-locked secrets) not be locked.
@@ -144,10 +144,16 @@ Worker code outside the Durable Object (for example `src/index.tsx` and the publ
 - Encrypted at the application level on top of Durable Object storage encryption.
 - Algorithm: AES-256-GCM through WebCrypto. Key: Worker secret `SETTINGS_KEY`, 64 hex characters (32 bytes), imported as a raw key.
 - Stored value: JSON string `"v1:<iv base64>:<ciphertext base64>"`, with a 12-byte random IV per write. The setting key is the additional authenticated data, so a ciphertext copied onto another key fails to decrypt.
-- Missing or malformed `SETTINGS_KEY`: secret reads and writes throw (fail closed). Non-secret settings keep working.
+- Missing or malformed `SETTINGS_KEY` (anything other than 64 hex characters) fails closed:
+  - `getSecret` throws when a saved value has to be decrypted. With nothing saved it returns `null`, and an environment value still works.
+  - Saving a new secret value answers `422` with an error on that key ("SETTINGS_KEY belum diatur di server"), not a 500, and the whole request saves nothing. Deleting a secret needs no key and still works.
+  - The admin listing marks every non-env secret `unavailable: true` so the form can warn before anyone tries.
+  - Non-secret settings keep working.
 - Decryption failure (wrong key): `getSecret` returns `null` and logs once. The admin form shows the secret as "not configured" so the admin can enter it again.
 - Losing `SETTINGS_KEY` is recoverable: re-enter the secrets in Admin → Settings. No backup is required, unlike `AUTH_PEPPER`.
-- Env lock: when a declaration has `env: 'OPENAI_API_KEY'` and that env var is set, the env value wins, the form shows "Diatur lewat environment" and disables the input, and saves to that key are rejected.
+- Env lock: when a declaration has `env: 'OPENAI_API_KEY'` and that env var is set (non-empty), the env value wins, the form shows "Diatur lewat environment" and disables the input, and any save to that key (a new value or a delete) is rejected with `422`. An empty variable counts as not set.
+- Admin listing shape for a secret: `{ secret: true, configured, source: 'env' | 'db' | null, updated_at, updated_by, unavailable }`. `configured` is true for `db` only when the saved value decrypts with the current key.
+- `saveSettings` encrypts before its write transaction (WebCrypto is async) and checks the admin again inside it.
 
 ## HTTP routes
 

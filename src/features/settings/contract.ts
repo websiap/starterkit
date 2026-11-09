@@ -80,7 +80,19 @@ export type SettingState = {
   updated_by: string | null
 }
 
-export type SettingsMap = Record<string, SettingState>
+/** A secret as the admin form sees it. It never carries the value. */
+export type SecretState = {
+  secret: true
+  configured: boolean
+  /** `env` when the environment variable wins (form locked), `db` when saved here. */
+  source: 'env' | 'db' | null
+  updated_at: string | null
+  updated_by: string | null
+  /** True when SETTINGS_KEY is missing or malformed, so this secret can neither be read nor saved. */
+  unavailable: boolean
+}
+
+export type SettingsMap = Record<string, SettingState | SecretState>
 export type AdminSettingsResult = { settings: SettingsMap } | SettingsError
 /** `errors` is keyed by setting key. Nothing was saved when it is present. */
 export type SaveSettingsResult = { settings: SettingsMap } | { errors: Record<string, string>; status: 422 } | SettingsError

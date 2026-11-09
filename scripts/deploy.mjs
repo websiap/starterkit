@@ -12,6 +12,7 @@ const interactive = process.stdin.isTTY === true
 /** Per-secret rules. A secret without an entry only has to be non-empty and is entered by hand. */
 const rules = {
   AUTH_PEPPER: { min: 32, generate: () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex') },
+  SETTINGS_KEY: { min: 64, generate: () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex') },
 }
 
 const fail = (message) => { console.error(`\n${message}`); process.exit(1) }

@@ -37,11 +37,11 @@ Rules for every step:
 - [x] Temporary test-only declarations: use fake modules through `buildRegistry`, or the first real settings from step 4. Do not add example settings that would ship.
 
 ### 3. Secrets
-- [ ] `SETTINGS_KEY`: add to `.dev.vars.example` (`# @generate hex32 ci` and the comment from SPEC), `secrets.required` in `wrangler.jsonc`, `src/cloudflare-env.d.ts`, and the Vitest config.
-- [ ] `src/features/settings/crypto.ts`: AES-256-GCM, `v1:<iv>:<ciphertext>`, key name as additional authenticated data, fail closed on missing or malformed key.
-- [ ] `getSecret(storage, env, key)`: env lock first, then decrypt. Decryption failure → `null` and one log line.
-- [ ] Secret handling in `saveSettings` (encrypt on write, `null` deletes, reject env-locked keys) and in `listSettingsForAdmin` (`{ configured, source, updated_at }`, never a value).
-- [ ] Tests (`tests/settings-secrets.test.ts`): round trip, stored text ≠ plaintext, ciphertext moved to another key fails, missing key fails closed while non-secret settings still work, wrong key → `null`, env lock wins and rejects saves, admin listing never contains the plaintext.
+- [x] `SETTINGS_KEY`: add to `.dev.vars.example` (`# @generate hex32 ci` and the comment from SPEC), `secrets.required` in `wrangler.jsonc`, `src/cloudflare-env.d.ts`, and the Vitest config.
+- [x] `src/features/settings/crypto.ts`: AES-256-GCM, `v1:<iv>:<ciphertext>`, key name as additional authenticated data, fail closed on missing or malformed key.
+- [x] `getSecret(storage, env, key)`: env lock first, then decrypt. Decryption failure → `null` and one log line.
+- [x] Secret handling in `saveSettings` (encrypt on write, `null` deletes, reject env-locked keys) and in `listSettingsForAdmin` (`{ configured, source, updated_at }`, never a value).
+- [x] Tests (`tests/settings-secrets.test.ts`): round trip, stored text ≠ plaintext, ciphertext moved to another key fails, missing key fails closed while non-secret settings still work, wrong key → `null`, env lock wins and rejects saves, admin listing never contains the plaintext.
 
 ### 4. HTTP routes and the first real settings
 - [ ] `src/routes/api/admin/settings/index.ts` (`GET`) and `src/routes/api/admin/settings/[section].ts` (`PUT`, `422` with `{ errors }`).
@@ -97,3 +97,9 @@ Rules for every step:
 - 2026-11-09 (step 2): Secrets are fenced off until step 3: `saveSettings` answers 422 for a secret key, `adminSettings` leaves secrets out, and `readSetting`/`getSetting` throw for them (use `getSecret`, step 3). Step 3 must replace all three rules.
 - 2026-11-09 (step 2): `isDefault` means "no valid saved row". Saving a value equal to the default still writes a row, so the form shows "Reset ke default" for it. A setting that is both `hidden` and `public` is still returned by `publicSettings`.
 - 2026-11-09 (step 2): Error statuses from `saveSettings`: 401/403 (not admin), 404 (unknown section), 400 (`changes` is not an object), 422 with `{ errors }` keyed by setting key. An unknown, hidden, or wrong-section key all get the same message, so the response does not reveal hidden keys.
+- 2026-11-09 (step 3): `.dev.vars.example` uses `# @generate hex32` for `SETTINGS_KEY` for now. `setup-dev-vars.mjs` only understands one word after `@generate`, so `hex32 ci` would silently stop dev from generating the key. Step 7 adds the `ci` flag together with the shared parser. For the same reason `deploy.mjs` got a temporary hard-coded `SETTINGS_KEY` rule; step 7 removes the whole `rules` object.
+- 2026-11-09 (step 3): `adminSettings`, `saveSettings` and `getSecret` now take `env` right after `storage`; `Db` passes `this.env`. Tests pass plain objects (`{ SETTINGS_KEY, OPENAI_API_KEY }`) to try missing, wrong, and locked cases without touching the real bindings.
+- 2026-11-09 (step 3): A missing or malformed `SETTINGS_KEY` makes a secret save answer 422 on that key instead of throwing (SPEC said "throw"; a 500 would tell the admin nothing). `getSecret` still throws. SPEC updated.
+- 2026-11-09 (step 3): The admin listing gains `unavailable` on secrets (true when `SETTINGS_KEY` is unusable and no env value covers it). Not in the original SPEC; the form needs it to explain why a secret cannot be saved.
+- 2026-11-09 (step 3): Mutation check: leaking the plaintext into the secret listing fails two tests (round trip and "no leaks"); reverted.
+- 2026-11-09 (step 3): The local `.dev.vars` of this checkout also has a `DATA_KEY` line that belongs to another branch; the template script leaves unknown keys alone.
