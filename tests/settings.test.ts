@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { APP_NAME } from '@/app.config'
 import { defineSettings } from '@/features/settings/define'
 import { buildRegistry } from '@/features/settings/registry'
 import { adminSettings, publicSettings, readSetting, saveSettings } from '@/features/settings/server'
@@ -202,7 +203,7 @@ describe('Db RPC', () => {
     const listing = await db.adminSettings(token)
     expect(Object.keys((listing as unknown as { settings: object }).settings).sort()).toEqual(['auth.publicSignup', 'site.title'])
     expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
-    expect(await db.publicSettings()).toEqual({ 'site.title': 'Starter', 'auth.publicSignup': false })
+    expect(await db.publicSettings()).toEqual({ 'site.title': APP_NAME, 'auth.publicSignup': false })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
   })
 })

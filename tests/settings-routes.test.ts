@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingsMap } from '@/features/settings/contract'
+import { APP_NAME } from '@/app.config'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 type Listing = { settings: SettingsMap }
@@ -20,7 +21,7 @@ describe('first real settings', () => {
     expect(response.status).toBe(200)
     const { settings } = await response.json<Listing>()
     expect(settings['auth.publicSignup']).toEqual({ value: false, isDefault: true, updated_at: null, updated_by: null })
-    expect(settings['site.title']).toMatchObject({ value: 'Starter', isDefault: true })
+    expect(settings['site.title']).toMatchObject({ value: APP_NAME, isDefault: true })
   })
 })
 
@@ -49,14 +50,14 @@ describe('PUT /api/admin/settings/:section', () => {
     const body = await response.json<{ errors: Record<string, string> }>()
     expect(Object.keys(body.errors)).toEqual(['site.title'])
     const listing = await (await call('/api/admin/settings', { cookie })).json<Listing>()
-    expect(listing.settings['site.title']).toMatchObject({ value: 'Starter', isDefault: true })
+    expect(listing.settings['site.title']).toMatchObject({ value: APP_NAME, isDefault: true })
   })
 
   it('resets a key to its default with null', async () => {
     const { cookie } = await bootstrapAdmin()
     await put(cookie, 'site', { changes: { 'site.title': 'Ruang' } })
     const response = await put(cookie, 'site', { changes: { 'site.title': null } })
-    expect(await response.json()).toMatchObject({ settings: { 'site.title': { value: 'Starter', isDefault: true } } })
+    expect(await response.json()).toMatchObject({ settings: { 'site.title': { value: APP_NAME, isDefault: true } } })
   })
 
   it('answers 404 for an unknown section and 400 for a bad body', async () => {
@@ -86,7 +87,7 @@ describe('GET /api/auth/settings', () => {
   it('is public and returns only public setting values, not an /api/auth/:action 404', async () => {
     const response = await call('/api/auth/settings')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ 'site.title': 'Starter', 'auth.publicSignup': false })
+    expect(await response.json()).toEqual({ 'site.title': APP_NAME, 'auth.publicSignup': false })
   })
 
   it('reflects a saved value', async () => {
