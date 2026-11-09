@@ -189,23 +189,30 @@ The admin bundle imports the declarations (registry plus overrides) directly, so
 
 ## Dev and deploy secrets
 
-- `.dev.vars.example` is the single source for generation rules. Add:
+- `.dev.vars.example` is the single source for how each secret is produced. Each key has a comment block above it: the explanation lines, then directives.
 
   ```
-  # Encrypts secret settings. If lost, re-enter the secrets in Admin → Settings.
+  # Encrypts secret settings (API keys) in the database, 64 hex characters.
+  # If it is lost, the saved secrets become unreadable: enter them again in Admin > Settings.
   # @generate hex32 ci
+  # @min 64
   SETTINGS_KEY=
   ```
 
-- `wrangler.jsonc`: `secrets.required` becomes `["AUTH_PEPPER", "SETTINGS_KEY"]`.
-- Directive grammar: `# @generate <generator> [ci]` and `# @prompt`. `ci` marks a secret that is safe to generate without anyone seeing or backing up the value.
-- A shared parser for `.dev.vars.example` (moved out of `setup-dev-vars.mjs` into `scripts/lib/dev-vars-template.mjs`) is used by both scripts.
-- `scripts/deploy.mjs`:
-  - Drops the hard-coded `rules` object. Generation and minimum length come from the template (`hex32` → exactly 64 hex characters; no directive → non-empty).
-  - Interactive (TTY): for a missing secret with `@generate`, ask to generate, store it, print the value once together with the template comment lines above the key as the consequence/backup hint.
-  - New flag `--generate-missing` for non-interactive runs (CI): generate missing secrets whose directive has `ci` without asking, and **do not print** the value. Missing secrets without `ci` (like `AUTH_PEPPER`) still fail unless supplied through the environment.
-  - Env-supplied values keep working as today.
-- `AUTH_PEPPER` stays `# @generate hex32` without `ci`.
+- `wrangler.jsonc`: `secrets.required` is `["AUTH_PEPPER", "SETTINGS_KEY"]`.
+- Directive grammar (one block per key; a blank line ends the block):
+  - `# @generate [generator] [ci]`: fill with a random value. The only generator is `hex32` (64 hex characters), also the default. `ci` marks a secret that is safe to generate without anyone seeing or backing up the value.
+  - `# @prompt`: ask for the value in the terminal (dev only).
+  - `# @min <n>`: the shortest value `deploy` accepts when one is supplied through the environment (default 1). It is separate from the generator because `AUTH_PEPPER` accepts 32 characters or more while a generated value has 64.
+  - Any other `@word`, a malformed directive, or `@generate` together with `@prompt` is an error that names the line.
+- One parser, `scripts/lib/dev-vars-template.ts` (TypeScript so `tsc` checks it and tests can import it; Bun runs it from the `.mjs` scripts), is used by `scripts/setup-dev-vars.mjs` and `scripts/deploy.mjs`.
+- `scripts/deploy.mjs [--generate-missing]`:
+  - No hard-coded `rules`. Generator, minimum length, and the explanation come from the template. A required secret with no template entry only has to be non-empty and is entered by hand.
+  - Order for a missing secret: a value from the environment (checked against `@min`), then `--generate-missing` for a `ci` secret, then no terminal (fail), then the interactive generate question, then manual entry.
+  - Interactive, answering yes: generate, store, and print the value once together with the template's explanation lines.
+  - `--generate-missing`: generate missing `ci` secrets without asking, in a terminal or not, and **never print the value** (the explanation lines are printed). A missing secret without `ci` (`AUTH_PEPPER`) still fails without a terminal unless supplied through the environment. The failure message mentions the flag only for `ci` secrets.
+  - An unknown option fails before anything runs.
+- `AUTH_PEPPER` is `# @generate hex32` with `# @min 32` and no `ci`: losing it invalidates every password, so a person must see and store it.
 
 ## Testing
 
@@ -217,7 +224,7 @@ The admin bundle imports the declarations (registry plus overrides) directly, so
 - No leaks: `GET /api/admin/settings` and `GET /api/auth/settings` never contain a secret value (assert the plaintext does not appear in the response body). Public route contains only `public: true` keys.
 - Access: admin routes reject members and anonymous users.
 - `auth.publicSignup`: off → signup refused; on → member signup works.
-- Deploy script template parsing: `ci` flag, generator length, comment extraction (unit test on the shared parser).
+- Template parser (`tests/dev-vars-template.test.ts`): directives, `ci` flag, `@min`, comment extraction, loud errors on mistakes, and the real `.dev.vars.example` (an entry for every `secrets.required`, expected flags and minimums, an explanation for each generated secret).
 
 ## Definition of done
 
