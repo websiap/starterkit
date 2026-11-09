@@ -80,11 +80,6 @@ export async function scheduleAlarm(storage: Storage, more = false) {
   if (current === null || current > at || current < Date.now()) await storage.setAlarm(at)
 }
 
-/** Runs after a write that may add due work, then returns the write's result. */
-export async function thenSchedule<T>(storage: Storage, result: T) {
-  await scheduleAlarm(storage)
-  return result
-}
 
 /** Queues a test.ping and sends it now, so the dashboard can show the result. A failure retries like any callback. */
 export async function sendTestPing(storage: Storage, env: Cloudflare.Env, userId: number, merchantId: string): Promise<PingResult | null> {

@@ -2,6 +2,9 @@
 import { Home, Store, BookOpen } from 'lucide-react'
 import routes from '~app-pages'
 import { mountArea } from '@/ui/Shell'
+import { startLive } from '@/features/live/app/live'
+
+startLive()
 
 mountArea({
   base: '/app',

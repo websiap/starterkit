@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
+import { isLiveConnected } from '@/features/live/app/live'
 
 const REASON: Record<AttentionReason, { label: string; variant: 'destructive' | 'outline' }> = {
   session_expired: { label: 'Sesi GoBiz berakhir', variant: 'destructive' },
@@ -26,10 +27,10 @@ function Tile({ label, value, note }: { label: string; value: string | number | 
 
 /** Admin dashboard section: the bridge across all users, and the merchants that need someone to act. */
 export function BridgeOverview() {
-  const { data, error } = useQuery<Overview>({ queryKey: ['/api/admin/bridge'], refetchInterval: 30_000 })
+  const { data, error } = useQuery<Overview>({ queryKey: ['/api/admin/bridge'], refetchInterval: () => isLiveConnected() ? 120_000 : 30_000 })
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   return <section className="space-y-4" aria-labelledby="bridge-title">
-    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">GoBiz Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant dari semua pengguna. Diperbarui tiap 30 detik.</p></div>
+    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">GoBiz Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant dari semua pengguna. Berubah begitu ada kejadian.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Tile label="Merchant siap terima bayar" value={data && `${data.merchants.ready} / ${data.merchants.total}`} note={data?.merchants.inactive ? `${data.merchants.inactive} nonaktif` : undefined} />
       <Tile label="Sesi GoBiz aktif" value={data?.sessions.active} note={data?.sessions.expired ? `${data.sessions.expired} berakhir, perlu login ulang` : undefined} />

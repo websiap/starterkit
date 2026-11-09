@@ -143,6 +143,40 @@ export const migrations: Migration[] = [
     name: 'gb_0004_invoice_source',
     sql: `ALTER TABLE gb_invoices ADD COLUMN created_via TEXT NOT NULL DEFAULT 'api' CHECK(created_via IN ('api', 'dashboard'));`,
   },
+  {
+    // Live updates: triggers record every change worth showing; the Durable Object sends them to open WebSockets and
+    // deletes them (src/server/live.ts). Triggers, not calls in each write path, so no path can forget to notify.
+    name: 'gb_0005_live_events',
+    sql: `CREATE TABLE gb_live_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('invoice', 'callback', 'gobiz')),
+    merchant_id TEXT NOT NULL,
+    invoice_id TEXT,
+    status TEXT
+  );
+  CREATE TRIGGER gb_live_invoice_insert AFTER INSERT ON gb_invoices BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, invoice_id, status) VALUES ('invoice', NEW.merchant_id, NEW.id, NEW.status);
+  END;
+  CREATE TRIGGER gb_live_invoice_status AFTER UPDATE OF status ON gb_invoices WHEN NEW.status IS NOT OLD.status BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, invoice_id, status) VALUES ('invoice', NEW.merchant_id, NEW.id, NEW.status);
+  END;
+  CREATE TRIGGER gb_live_callback_insert AFTER INSERT ON gb_callbacks BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, invoice_id) VALUES ('callback', NEW.merchant_id, NEW.invoice_id);
+  END;
+  CREATE TRIGGER gb_live_callback_attempt AFTER UPDATE OF attempts, delivered_at ON gb_callbacks BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, invoice_id) VALUES ('callback', NEW.merchant_id, NEW.invoice_id);
+  END;
+  CREATE TRIGGER gb_live_gobiz_insert AFTER INSERT ON gb_gobiz_sessions BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, status) VALUES ('gobiz', NEW.merchant_id, NEW.status);
+  END;
+  CREATE TRIGGER gb_live_gobiz_change AFTER UPDATE OF status, last_error ON gb_gobiz_sessions
+    WHEN NEW.status IS NOT OLD.status OR NEW.last_error IS NOT OLD.last_error BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id, status) VALUES ('gobiz', NEW.merchant_id, NEW.status);
+  END;
+  CREATE TRIGGER gb_live_gobiz_delete AFTER DELETE ON gb_gobiz_sessions BEGIN
+    INSERT INTO gb_live_events (kind, merchant_id) VALUES ('gobiz', OLD.merchant_id);
+  END;`,
+  },
 ]
 
 /**

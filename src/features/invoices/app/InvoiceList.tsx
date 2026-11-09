@@ -22,6 +22,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { request } from '@/ui/shared'
+import { cn } from '@/ui/utils'
+import { isLiveConnected, useLiveConnected } from '@/features/live/app/live'
 
 export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
   pending: { label: 'Menunggu', variant: 'outline' },
@@ -36,9 +38,13 @@ const FACETS: Facet[] = [
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
-/** While a shown invoice is pending: about the bridge's own poll interval. Otherwise: new invoices still appear. */
+/**
+ * Fallback polling when the live socket is down: while a shown invoice is pending, about the bridge's own poll
+ * interval; otherwise slower, so new API invoices still appear. With the socket up, only a slow safety net.
+ */
 const LIVE_MS = 5_000
 const IDLE_MS = 30_000
+const SAFETY_MS = 60_000
 
 const payLink = (id: string) => `${location.origin}/bayar/${id}`
 
@@ -51,7 +57,7 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
   const table = useDataTable<InvoiceRow>({
     endpoint: `/api/merchants/${merchant.id}/invoices`, facets: FACET_IDS, defaultSort: '-created_at',
     // Payments are matched on the server: follow pending rows closely, and still pick up new API invoices.
-    refresh: (page) => page?.items.some((invoice) => invoice.status === 'pending') ? LIVE_MS : IDLE_MS,
+    refresh: (page) => isLiveConnected() ? SAFETY_MS : page?.items.some((invoice) => invoice.status === 'pending') ? LIVE_MS : IDLE_MS,
   })
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -70,7 +76,10 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <p className="max-w-2xl text-sm text-muted-foreground">Tagihan dibuat server Anda lewat API, atau manual dari sini untuk dikirim ke pembeli. Status lunas tercatat sendiri saat pembayaran cocok.</p>
+      <div className="max-w-2xl space-y-1">
+        <p className="text-sm text-muted-foreground">Tagihan dibuat server Anda lewat API, atau manual dari sini untuk dikirim ke pembeli. Status lunas tercatat sendiri saat pembayaran cocok.</p>
+        <LiveBadge />
+      </div>
       <Button onClick={() => setCreating(true)} disabled={!canBill} title={canBill ? undefined : 'Sambungkan GoBiz dan isi QRIS dulu'}><Plus />Tagihan manual</Button>
     </div>
     {!canBill && <Alert><AlertDescription>{merchant.active ? <>Untuk membuat tagihan, isi QRIS dan sambungkan GoBiz di tab <Link className="underline" to={`/app/merchants/${merchant.id}/outlet`}>Outlet &amp; QRIS</Link>.</> : 'Merchant nonaktif. Aktifkan di tab Umum untuk membuat tagihan.'}</AlertDescription></Alert>}
@@ -86,6 +95,15 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
     {creating && <ManualInvoice merchant={merchant} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpen(id) }} />}
     <InvoiceSheet merchant={merchant} id={open} onClose={() => setOpen(null)} />
   </div>
+}
+
+/** Whether this list updates the moment something changes, or by periodic checks. */
+function LiveBadge() {
+  const live = useLiveConnected()
+  return <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+    <span className={cn('size-2 rounded-full', live ? 'bg-emerald-500' : 'bg-amber-500')} aria-hidden />
+    {live ? 'Live: berubah begitu ada pembayaran.' : 'Memperbarui berkala; menyambung ulang…'}
+  </p>
 }
 
 function ManualInvoice({ merchant, onClose, onCreated }: { merchant: Merchant; onClose: () => void; onCreated: (id: string) => void }) {
@@ -136,7 +154,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
 function InvoiceSheet({ merchant, id, onClose }: { merchant: Merchant; id: string | null; onClose: () => void }) {
   const { data: invoice, error } = useQuery<InvoiceDetail>({
     queryKey: [`/api/merchants/${merchant.id}/invoices/${id}`], enabled: id !== null,
-    refetchInterval: (query) => query.state.data?.status === 'pending' ? LIVE_MS : false,
+    refetchInterval: (query) => query.state.data?.status === 'pending' ? (isLiveConnected() ? SAFETY_MS : LIVE_MS) : false,
   })
   const [asking, setAsking] = useState(false)
   async function cancel() {

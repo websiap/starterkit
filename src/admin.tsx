@@ -2,6 +2,9 @@
 import { LayoutDashboard, Users, BookOpen } from 'lucide-react'
 import routes from '~admin-pages'
 import { mountArea } from '@/ui/Shell'
+import { startLive } from '@/features/live/app/live'
+
+startLive()
 
 mountArea({
   base: '/admin',

@@ -86,6 +86,19 @@ reference; examples in bash, Node.js, and PHP.
   dialog; language sync.
 - [ ] Pay page in the "paid" state not seen in a browser (needs a real payment); covered by the same template as the other states.
 
+### 8. Live updates (WebSocket)
+- [x] Migration `gb_0005_live_events`: triggers on invoices (insert, status), callbacks (insert, attempts/delivered), and GoBiz
+  sessions (status, error, delete) record changes; `src/server/live.ts` sends them to hibernatable WebSockets after every write
+  (`GobizBridgeDb.done`) and every alarm run, then deletes them. Pings are answered by the runtime (auto-response).
+- [x] `GET /api/live` (session + same Origin): tags `user:<id>`, plus `admin` for admins. `GET /bayar/:id/live`: one manual invoice.
+- [x] Client (`features/live/app/live.ts`): one socket per tab, refetches the changed merchant's queries, catches up on connect,
+  reconnects with backoff (1 s … 30 s), "Live" badge on the Tagihan tab. Polling stays as the fallback (60 s while live; 5/30 s
+  without). Pay page: WebSocket first, 5 s polling while it is down.
+- [x] Tests (`tests/live.test.ts`): access rules, per-user and admin delivery, poller and alarm changes, pay page channel, ping.
+- [x] Measured in a browser: an API invoice appears in the list in ~370 ms (was up to 30 s), a status change in ~310 ms (was up to
+  5 s), the pay page switches in ~400 ms. Production build (vite preview): server restart → badge falls back, then reconnects
+  without a page reload.
+
 ### 6. Public guide
 - [x] `/panduan` (SSR, public): setup, signing, create/read/cancel, rules and errors, callbacks, moving from kriskris. Limits and timers
   come from the code; examples use the serving host; the sample `qr_payload` is a real dynamic QRIS for amount = base + code.

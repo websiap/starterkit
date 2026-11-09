@@ -73,6 +73,13 @@ server does not know these invoices, so they send no callbacks. Each gets a publ
 noindex) with the QR as a server-rendered PNG; it shows the QR only while pending. API invoices have no pay page, because
 their ids may appear in a website's own pages.
 
+## Live updates
+
+Dashboard and pay pages get change notices over WebSockets to the Durable Object (hibernation API, so idle
+connections do not keep it running). SQLite triggers record changes; the object sends them after every write and
+alarm run. Notices only say what changed; clients refetch with their normal, access-checked requests. Detecting a
+payment still depends on the GoBiz poll (10 s); live updates remove the extra delay to the screen.
+
 ## Callbacks (step 4)
 
 POST to the merchant's callback URL with `X-Kriskris-Event` (`invoice.paid`, `invoice.expired`,

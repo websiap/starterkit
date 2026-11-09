@@ -10,6 +10,7 @@ import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { request } from '@/ui/shared'
+import { isLiveConnected } from '@/features/live/app/live'
 
 const FACETS: Facet[] = [
   { id: 'event', title: 'Event', options: ['invoice.paid', 'invoice.expired', 'test.ping'].map((value) => ({ value, label: value })) },
@@ -38,8 +39,8 @@ export default function CallbackListRoute() {
 function CallbackList({ merchant }: { merchant: Merchant }) {
   const table = useDataTable<CallbackDelivery>({
     endpoint: `/api/merchants/${merchant.id}/callbacks`, facets: FACET_IDS, defaultSort: '-created_at',
-    // Retries run on the server; follow them while any shown delivery is still queued.
-    refresh: (page) => page?.items.some((delivery) => delivery.delivered_at === null && delivery.next_attempt_at !== null) ? 15_000 : 60_000,
+    // Retries run on the server: live notices show them at once; without the socket, poll while one is queued.
+    refresh: (page) => !isLiveConnected() && page?.items.some((delivery) => delivery.delivered_at === null && delivery.next_attempt_at !== null) ? 15_000 : 60_000,
   })
   async function retry(delivery: CallbackDelivery) {
     try { await request(`/api/merchants/${merchant.id}/callbacks/${delivery.delivery_id}`, 'POST'); toast.success('Masuk antrean. Dikirim dalam beberapa detik.') }
