@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Check, Copy } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -26,12 +26,13 @@ function SecretField({ secret }: { secret: Secret }) {
 }
 
 /** Shows freshly generated secrets once. They cannot be shown again after the dialog closes. */
-export function SecretDialog({ title, secrets, onClose }: { title: string; secrets: Secret[]; onClose: () => void }) {
+export function SecretDialog({ title, secrets, onClose, children }: { title: string; secrets: Secret[]; onClose: () => void; children?: ReactNode }) {
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-    <DialogContent onInteractOutside={(event) => event.preventDefault()}>
+    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" onInteractOutside={(event) => event.preventDefault()}>
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>Simpan di server Anda sekarang, misalnya di variabel lingkungan.</DialogDescription></DialogHeader>
       <Alert><AlertDescription>Nilai ini hanya tampil sekali. Setelah dialog ditutup, buat yang baru bila hilang.</AlertDescription></Alert>
       {secrets.map((secret) => <SecretField key={secret.label} secret={secret} />)}
+      {children}
       <DialogFooter><Button onClick={onClose}>Sudah saya simpan</Button></DialogFooter>
     </DialogContent>
   </Dialog>

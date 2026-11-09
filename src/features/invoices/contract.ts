@@ -15,9 +15,12 @@ export type ApiInvoice = {
   paid_at: string | null
 }
 
+export type InvoiceSource = 'api' | 'dashboard'
+
 /** Invoice row as the dashboard lists it (times in epoch milliseconds). */
 export type InvoiceRow = {
   id: string
+  created_via: InvoiceSource
   status: InvoiceStatus
   total: number
   base_amount: number
@@ -56,4 +59,18 @@ export function parseInvoiceInput(value: unknown): InvoiceInput | { error: strin
   const text = (label ?? '').trim()
   if (text.length > INVOICE_RULES.labelMax) return { error: 'label_too_long' }
   return { amount, label: text }
+}
+
+/** One invoice as its owner sees it in the dashboard. */
+export type InvoiceDetail = InvoiceRow & { qr_payload: string; matched_tx_id: string | null }
+
+/** What anyone with a dashboard invoice's pay link sees. No ids of the merchant, outlet, or payment. */
+export type PublicInvoice = {
+  id: string
+  merchant_name: string
+  label: string
+  amount: number
+  status: InvoiceStatus
+  expires_at: number
+  paid_at: number | null
 }

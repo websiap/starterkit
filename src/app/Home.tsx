@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, BookOpen } from 'lucide-react'
 import type { Merchant } from '@/features/merchants/contract'
 import { readiness } from '@/features/merchants/app/readiness'
 import { Button } from '@/ui/components/button'
@@ -24,10 +24,13 @@ export default function Home() {
         <p className="text-sm text-muted-foreground">Merchant</p>
         <p className="text-2xl font-semibold tabular-nums">{data ? data.length : '…'}{data && data.length > 0 && <span className="ml-2 text-sm font-normal text-muted-foreground">{ready} siap terima bayar</span>}</p>
       </div>
-      <Button asChild><Link to="/app/merchants">{data?.length ? 'Kelola merchant' : 'Buat merchant pertama'}<ArrowRight /></Link></Button>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline"><a href="/panduan" target="_blank" rel="noreferrer"><BookOpen />Panduan API</a></Button>
+        <Button asChild><Link to="/app/merchants">{data?.length ? 'Kelola merchant' : 'Buat merchant pertama'}<ArrowRight /></Link></Button>
+      </div>
     </CardContent></Card>
     <ol className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-      {['Buat merchant untuk website Anda.', 'Tempel payload QRIS statis outlet dan sambungkan GoBiz.', 'Buat API key, isi callback URL, buat callback secret.', 'Kirim test.ping, lalu buat tagihan pertama dari server Anda.'].map((text, index) =>
+      {['Buat merchant untuk website Anda.', 'Sambungkan GoBiz dan unggah gambar QRIS statis outlet.', 'Buat API key, isi callback URL, buat callback secret.', 'Kirim test.ping, lalu buat tagihan dari server Anda, atau tagihan manual dari dashboard.'].map((text, index) =>
         <li key={text} className="rounded-xl border p-4"><span className="mb-2 block text-xs font-semibold text-primary">LANGKAH {index + 1}</span>{text}</li>)}
     </ol>
   </div>

@@ -128,12 +128,12 @@ export function recordPoll(sql: SqlStorage, merchantId: string, now: number, err
   sql.exec('UPDATE gb_gobiz_sessions SET last_polled_at = ?, last_error = ? WHERE merchant_id = ?', now, error, merchantId)
 }
 
-type PendingInvoice = { id: string; merchant_id: string; total: number; base_amount: number; unique_code: number; label: string; created_at: number }
+type PendingInvoice = { id: string; merchant_id: string; total: number; base_amount: number; unique_code: number; label: string; created_at: number; created_via: 'api' | 'dashboard' }
 
-/** Marks invoices of the outlet paid for matching transactions and queues invoice.paid for each. */
+/** Marks invoices of the outlet paid for matching transactions and queues invoice.paid for each API invoice. */
 export function applyTransactions(sql: SqlStorage, outletId: string, transactions: GobizTransaction[], now: number) {
   if (!transactions.length) return 0
-  const pending = sql.exec<PendingInvoice>("SELECT id, merchant_id, total, base_amount, unique_code, label, created_at FROM gb_invoices WHERE status = 'pending' AND outlet_id = ?", outletId).toArray()
+  const pending = sql.exec<PendingInvoice>("SELECT id, merchant_id, total, base_amount, unique_code, label, created_at, created_via FROM gb_invoices WHERE status = 'pending' AND outlet_id = ?", outletId).toArray()
   if (!pending.length) return 0
   const used = new Set(sql.exec<{ id: string }>('SELECT matched_tx_id AS id FROM gb_invoices WHERE matched_tx_id IN (SELECT value FROM json_each(?))',
     JSON.stringify(transactions.map(tx => tx.id))).toArray().map(row => row.id))
@@ -144,7 +144,7 @@ export function applyTransactions(sql: SqlStorage, outletId: string, transaction
     const updated = sql.exec("UPDATE gb_invoices SET status = 'paid', paid_at = ?, matched_tx_id = ? WHERE id = ? AND status = 'pending' RETURNING id", paidAt, tx.id, invoiceId).toArray().length
     if (!updated) continue
     const invoice = byId.get(invoiceId)!
-    enqueueCallback(sql, invoice.merchant_id, invoice.id, 'invoice.paid', invoiceEventPayload('invoice.paid', { ...invoice, paid_at: paidAt }), now, crypto.randomUUID())
+    if (invoice.created_via === 'api') enqueueCallback(sql, invoice.merchant_id, invoice.id, 'invoice.paid', invoiceEventPayload('invoice.paid', { ...invoice, paid_at: paidAt }), now, crypto.randomUUID())
     paid++
   }
   return paid

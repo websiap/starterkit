@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
@@ -25,6 +25,8 @@ type Area = {
   base: '/app' | '/admin'
   label: string
   nav: NavItem[]
+  /** Pages outside the SPA (for example a public guide), listed under the menu and opened in a new tab. */
+  links?: { href: string; label: string; icon: LucideIcon }[]
   /** Full-page link to the other SPA, shown when the user may open it. */
   crossLink?: (user: AuthUser) => { href: string; label: string } | null
   adminOnly?: boolean
@@ -104,6 +106,16 @@ function Layout({ area }: { area: Area }) {
             </SidebarMenuItem>)}
           </SidebarMenu>
         </SidebarGroup>
+        {area.links?.length ? <SidebarGroup>
+          <SidebarGroupLabel>Bantuan</SidebarGroupLabel>
+          <SidebarMenu aria-label="Bantuan">
+            {area.links.map((link) => <SidebarMenuItem key={link.href}>
+              <SidebarMenuButton asChild tooltip={link.label}>
+                <a href={link.href} target="_blank" rel="noreferrer"><link.icon />{link.label}<ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>)}
+          </SidebarMenu>
+        </SidebarGroup> : null}
       </SidebarContent>
       <SidebarFooter><NavUser user={data.user} cross={cross} /></SidebarFooter>
       <SidebarRail />

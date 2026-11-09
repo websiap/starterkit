@@ -15,6 +15,8 @@ import { Label } from '@/ui/components/label'
 import { request, useUnsaved } from '@/ui/shared'
 import { MerchantFrame } from './MerchantFrame'
 import { SecretDialog, type Secret } from './SecretDialog'
+import { CodeTabs, HowTo } from '@/features/guide/app/CodeTabs'
+import { PAID_CALLBACK_EXAMPLE, checkCredentials, createAndPoll, verifyCallback } from '@/features/guide/snippets'
 import { errorText } from './format'
 
 /** `/app/merchants/:id`: profile, API key, callback, and deletion. */
@@ -24,14 +26,22 @@ export default function MerchantGeneralRoute() {
 
 const inputOf = (merchant: Merchant) => ({ name: merchant.name, active: merchant.active, callback_url: merchant.callback_url ?? '' })
 
+type Shown = { title: string; secrets: Secret[]; credentials?: ApiCredentials }
+
 function MerchantGeneral({ merchant }: { merchant: Merchant }) {
-  const [shown, setShown] = useState<{ title: string; secrets: Secret[] } | null>(null)
+  const [shown, setShown] = useState<Shown | null>(null)
   return <div className="grid gap-6">
     <Profile merchant={merchant} />
     <ApiKey merchant={merchant} onSecrets={setShown} />
     <Callback merchant={merchant} onSecrets={setShown} />
     <Danger merchant={merchant} />
-    {shown && <SecretDialog title={shown.title} secrets={shown.secrets} onClose={() => setShown(null)} />}
+    {shown && <SecretDialog title={shown.title} secrets={shown.secrets} onClose={() => setShown(null)}>
+      {shown.credentials && <div className="grid min-w-0 gap-2 border-t pt-4">
+        <p className="text-sm font-medium">Coba sekarang</p>
+        <p className="text-sm text-muted-foreground">Contoh ini sudah berisi key dan secret Anda. Jalankan untuk memastikan tanda tangannya benar; permintaannya tidak membuat tagihan. Setelah itu, pindahkan secret ke variabel lingkungan server.</p>
+        <CodeTabs code={(language) => checkCredentials(language, { origin: location.origin, apiKey: shown.credentials!.api_key, apiSecret: shown.credentials!.api_secret })} />
+      </div>}
+    </SecretDialog>}
   </div>
 }
 
@@ -81,13 +91,13 @@ function Rotate({ exists, label, warning, onConfirm, busy }: { exists: boolean; 
   </>
 }
 
-function ApiKey({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown: { title: string; secrets: Secret[] }) => void }) {
+function ApiKey({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown: Shown) => void }) {
   const [busy, setBusy] = useState(false)
   async function generate() {
     setBusy(true)
     try {
       const credentials = await request<ApiCredentials>(`/api/merchants/${merchant.id}/api-key`, 'POST')
-      onSecrets({ title: 'API key baru', secrets: [{ label: 'API key', value: credentials.api_key }, { label: 'API secret', value: credentials.api_secret }] })
+      onSecrets({ title: 'API key baru', secrets: [{ label: 'API key', value: credentials.api_key }, { label: 'API secret', value: credentials.api_secret }], credentials })
     } catch (error) { toast.error(errorText(error, 'Gagal membuat API key.')) }
     finally { setBusy(false) }
   }
@@ -97,10 +107,17 @@ function ApiKey({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown
       <p className="text-sm">{merchant.api_key_prefix ? <>Aktif: <span className="font-mono">{merchant.api_key_prefix}…</span></> : <span className="text-muted-foreground">Belum ada API key.</span>}</p>
       <Rotate exists={!!merchant.api_key_prefix} label="API key" busy={busy} onConfirm={generate} warning="Key dan secret lama langsung berhenti bekerja. Perbarui server Anda segera setelah ini." />
     </CardContent>
+    <CardContent>
+      <HowTo title="Cara memakai API">
+        <p className="text-muted-foreground">Setiap request membawa <code>X-API-Key</code>, <code>X-Kriskris-Timestamp</code> (selisih maks. 5 menit), dan <code>X-Kriskris-Signature</code>: <code>v1=</code> + HMAC-SHA256 dengan API secret atas 5 baris (timestamp, METHOD, path, query, sha256 body). Fungsi <code>bridge</code> di bawah sudah mengerjakannya. Simpan key dan secret di variabel lingkungan <code>BRIDGE_API_KEY</code> dan <code>BRIDGE_API_SECRET</code>.</p>
+        <CodeTabs title="Buat & pantau tagihan" code={(language) => createAndPoll(language, { origin: location.origin })} />
+        <p className="text-xs text-muted-foreground">Batas 60 request per menit per key. Daftar error dan aturan nominal: <a className="underline" href="/panduan#status" target="_blank" rel="noreferrer">panduan lengkap</a>.</p>
+      </HowTo>
+    </CardContent>
   </Card>
 }
 
-function Callback({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown: { title: string; secrets: Secret[] }) => void }) {
+function Callback({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown: Shown) => void }) {
   const [busy, setBusy] = useState(false)
   const [pinging, setPinging] = useState(false)
   const [ping, setPing] = useState<PingResult | null>(null)
@@ -133,6 +150,11 @@ function Callback({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (sho
       {ping && <Alert variant={ping.delivered ? 'default' : 'destructive'} role="status"><Webhook /><AlertDescription>
         {ping.delivered ? `Diterima: server Anda membalas HTTP ${ping.status}.` : ping.status ? `Ditolak: server Anda membalas HTTP ${ping.status}. Kami coba lagi otomatis.` : 'Tidak ada balasan (alamat tidak terjangkau, timeout 10 detik, atau redirect). Kami coba lagi otomatis.'}
       </AlertDescription></Alert>}
+      <HowTo title="Contoh callback & verifikasi">
+        <p className="text-muted-foreground">Bridge mengirim POST JSON saat tagihan API lunas (<code>invoice.paid</code>) atau kedaluwarsa (<code>invoice.expired</code>). Tagihan manual tidak mengirim callback. Verifikasi tanda tangan atas body mentah, cocokkan <code>amount</code> dengan total pesanan, lalu balas 2xx dalam 10 detik. Gagal dibalas: dicoba ulang 5 kali (1 menit sampai 12 jam) dengan <code>delivery_id</code> yang sama, jadi abaikan <code>delivery_id</code> yang sudah diproses.</p>
+        <pre className="max-h-64 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-100"><code>{`POST ${merchant.callback_url ?? '/webhook/kriskris'}\nX-Kriskris-Event: invoice.paid\nX-Kriskris-Delivery: ${PAID_CALLBACK_EXAMPLE.delivery_id}\nX-Kriskris-Signature: sha256=<hex>\n\n${JSON.stringify({ ...PAID_CALLBACK_EXAMPLE, merchant_id: merchant.id }, null, 2)}`}</code></pre>
+        <CodeTabs title="Verifikasi tanda tangan" languages={['node', 'php']} code={(language) => verifyCallback(language as 'node' | 'php')} />
+      </HowTo>
     </CardContent>
   </Card>
 }

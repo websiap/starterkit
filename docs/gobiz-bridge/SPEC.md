@@ -66,6 +66,13 @@ QRIS: the outlet's static payload with tag 01 set to `12`, tag 54 set to the tot
 and the CRC16-CCITT (tag 63) recomputed. Stored on the invoice at creation, so later edits to the
 merchant's payload do not change issued codes.
 
+## Manual invoices and pay links
+
+The dashboard can create an invoice by hand (`created_via = 'dashboard'`), with the same rules as the API. The merchant's
+server does not know these invoices, so they send no callbacks. Each gets a public pay page `/bayar/:id` (unguessable id,
+noindex) with the QR as a server-rendered PNG; it shows the QR only while pending. API invoices have no pay page, because
+their ids may appear in a website's own pages.
+
 ## Callbacks (step 4)
 
 POST to the merchant's callback URL with `X-Kriskris-Event` (`invoice.paid`, `invoice.expired`,

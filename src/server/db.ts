@@ -52,6 +52,10 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
   invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
   cancelInvoice(merchantId: string, id: string) { return invoices.cancelInvoice(this.sql, merchantId, id) }
   listInvoices(userId: number, merchantId: string, search: string) { return invoices.listInvoices(this.sql, userId, merchantId, search) }
+  createManualInvoice(userId: number, merchantId: string, id: string, input: InvoiceInput) { return bridge.thenSchedule(this.ctx.storage, invoices.createManualInvoice(this.sql, userId, merchantId, id, input, Date.now(), Math.random)) }
+  getInvoiceDetail(userId: number, merchantId: string, id: string) { return invoices.getInvoiceDetail(this.sql, userId, merchantId, id) }
+  cancelOwnInvoice(userId: number, merchantId: string, id: string) { return invoices.cancelOwnInvoice(this.sql, userId, merchantId, id) }
+  findPublicInvoice(id: string) { return invoices.findPublicInvoice(this.sql, id) }
 
   listCallbacks(userId: number, merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, userId, merchantId, search) }
   retryCallback(userId: number, merchantId: string, deliveryId: string) { return bridge.thenSchedule(this.ctx.storage, callbacks.retryCallback(this.sql, userId, merchantId, deliveryId, Date.now())) }

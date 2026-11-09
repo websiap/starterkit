@@ -2,7 +2,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { buildDynamicQris } from '@/features/qris/emv'
 import { enqueueCallback, invoiceEventPayload } from '@/features/callbacks/server'
-import { INVOICE_RULES, type ApiInvoice, type InvoiceErrorCode, type InvoiceInput, type InvoiceRow } from './contract'
+import { INVOICE_RULES, type ApiInvoice, type InvoiceDetail, type InvoiceErrorCode, type InvoiceInput, type InvoiceRow, type InvoiceSource, type PublicInvoice } from './contract'
 
 // Runs inside the Db Durable Object. External API functions take the merchant id resolved from the API
 // key; a record of another merchant behaves like a missing one (404 in the contract).
@@ -37,7 +37,7 @@ export function pickUniqueCode(base: number, taken: Set<number>, random: () => n
  * so two concurrent requests can never get the same total on one outlet. Pending invoices past their
  * expiry still count until the poller has given their payment a last chance and expired them.
  */
-export function createInvoice(sql: SqlStorage, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number): ApiInvoice | { code: InvoiceErrorCode } {
+export function createInvoice(sql: SqlStorage, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number, via: InvoiceSource = 'api'): ApiInvoice | { code: InvoiceErrorCode } {
   const merchant = sql.exec<{ qris_payload: string | null; outlet_id: string | null; session: string | null }>(`SELECT m.qris_payload, m.outlet_id, s.status AS session
     FROM gb_merchants m LEFT JOIN gb_gobiz_sessions s ON s.merchant_id = m.id WHERE m.id = ?`, merchantId).toArray()[0]
   if (!merchant?.qris_payload || !merchant.outlet_id || merchant.session !== 'active') return { code: 'gobiz_offline' }
@@ -45,9 +45,9 @@ export function createInvoice(sql: SqlStorage, merchantId: string, id: string, i
   const code = pickUniqueCode(input.amount, taken, random)
   if (code === null) return { code: 'duplicate_pending' }
   const total = input.amount + code
-  const row = sql.exec<StoredInvoice>(`INSERT INTO gb_invoices (id, merchant_id, outlet_id, label, base_amount, unique_code, total, qr_payload, status, created_at, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) RETURNING *`,
-    id, merchantId, merchant.outlet_id, input.label, input.amount, code, total, buildDynamicQris(merchant.qris_payload, total), now, now + INVOICE_RULES.ttlMs).one()
+  const row = sql.exec<StoredInvoice>(`INSERT INTO gb_invoices (id, merchant_id, outlet_id, label, base_amount, unique_code, total, qr_payload, status, created_at, expires_at, created_via)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) RETURNING *`,
+    id, merchantId, merchant.outlet_id, input.label, input.amount, code, total, buildDynamicQris(merchant.qris_payload, total), now, now + INVOICE_RULES.ttlMs, via).one()
   return toApiInvoice(row)
 }
 
@@ -74,12 +74,12 @@ export function cancelInvoice(sql: SqlStorage, merchantId: string, id: string): 
 }
 
 /**
- * Expires pending invoices past their lifetime and queues an invoice.expired callback for each, in one
- * synchronous step. The poller calls this only after it has checked the outlet for their payments.
+ * Expires pending invoices past their lifetime and queues an invoice.expired callback for each API invoice
+ * (dashboard invoices are unknown to the merchant's server, so they send none), in one synchronous step. The poller calls this only after it has checked the outlet for their payments.
  */
 export function expireInvoices(sql: SqlStorage, now: number) {
   const expired = sql.exec<StoredInvoice>("UPDATE gb_invoices SET status = 'expired' WHERE status = 'pending' AND expires_at <= ? RETURNING *", now).toArray()
-  for (const invoice of expired) enqueueCallback(sql, invoice.merchant_id, invoice.id, 'invoice.expired', invoiceEventPayload('invoice.expired', invoice), now, crypto.randomUUID())
+  for (const invoice of expired.filter(invoice => invoice.created_via === 'api')) enqueueCallback(sql, invoice.merchant_id, invoice.id, 'invoice.expired', invoiceEventPayload('invoice.expired', invoice), now, crypto.randomUUID())
   return expired.length
 }
 
@@ -90,14 +90,47 @@ const INVOICE_LIST: ListSpec = {
   search: 'label',
   sort: { created_at: 'created_at', total: 'total', status: 'status' },
   defaultSort: '-created_at',
-  facets: { status: { column: 'status', values: { pending: 'pending', paid: 'paid', expired: 'expired', cancelled: 'cancelled' } } },
+  facets: {
+    status: { column: 'status', values: { pending: 'pending', paid: 'paid', expired: 'expired', cancelled: 'cancelled' } },
+    source: { column: 'created_via', values: { api: 'api', dashboard: 'dashboard' } },
+  },
 }
 
 /** Dashboard list of one merchant's invoices; null when the merchant is not the user's. */
 export function listInvoices(sql: SqlStorage, userId: number, merchantId: string, search: string): ListPage<InvoiceRow> | null {
   if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray().length) return null
-  return listPage<InvoiceRow>(sql, 'gb_invoices', 'id, status, total, base_amount, unique_code, label, created_at, expires_at, paid_at',
+  return listPage<InvoiceRow>(sql, 'gb_invoices', 'id, created_via, status, total, base_amount, unique_code, label, created_at, expires_at, paid_at',
     INVOICE_LIST, parseListQuery(new URLSearchParams(search), INVOICE_LIST), { where: 'merchant_id = ?', params: [merchantId] })
+}
+
+const ownedMerchant = (sql: SqlStorage, userId: number, merchantId: string) =>
+  sql.exec<{ active: number }>('SELECT active FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray()[0]
+
+/** A manual invoice from the dashboard: same rules as the API, no callbacks, and a public pay link. */
+export function createManualInvoice(sql: SqlStorage, userId: number, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number) {
+  const merchant = ownedMerchant(sql, userId, merchantId)
+  if (!merchant) return null
+  if (merchant.active !== 1) return { code: 'merchant_inactive' as const }
+  const created = createInvoice(sql, merchantId, id, input, now, random, 'dashboard')
+  return 'code' in created ? created : getInvoiceDetail(sql, userId, merchantId, id)!
+}
+
+export function getInvoiceDetail(sql: SqlStorage, userId: number, merchantId: string, id: string): InvoiceDetail | null {
+  return sql.exec<InvoiceDetail>(`SELECT i.id, i.created_via, i.status, i.total, i.base_amount, i.unique_code, i.label, i.created_at, i.expires_at, i.paid_at, i.qr_payload, i.matched_tx_id
+    FROM gb_invoices i JOIN gb_merchants m ON m.id = i.merchant_id WHERE i.id = ? AND i.merchant_id = ? AND m.user_id = ?`, id, merchantId, userId).toArray()[0] ?? null
+}
+
+/** The owner cancels a pending invoice (any source). A paid invoice stays paid. */
+export function cancelOwnInvoice(sql: SqlStorage, userId: number, merchantId: string, id: string): InvoiceDetail | null {
+  if (!ownedMerchant(sql, userId, merchantId)) return null
+  sql.exec("UPDATE gb_invoices SET status = 'cancelled' WHERE id = ? AND merchant_id = ? AND status = 'pending'", id, merchantId)
+  return getInvoiceDetail(sql, userId, merchantId, id)
+}
+
+/** Public pay page data, for dashboard invoices only (API invoice ids may appear in a website's pages). */
+export function findPublicInvoice(sql: SqlStorage, id: string): (PublicInvoice & { qr_payload: string }) | null {
+  return sql.exec<PublicInvoice & { qr_payload: string }>(`SELECT i.id, m.name AS merchant_name, i.label, i.total AS amount, i.status, i.expires_at, i.paid_at, i.qr_payload
+    FROM gb_invoices i JOIN gb_merchants m ON m.id = i.merchant_id WHERE i.id = ? AND i.created_via = 'dashboard'`, id).toArray()[0] ?? null
 }
 
 /** Fixed-window limit per key (the kriskris contract allows 60 requests per minute per API key). */

@@ -138,6 +138,11 @@ export const migrations: Migration[] = [
     created_at INTEGER NOT NULL
   );`,
   },
+  {
+    // Where an invoice came from. Dashboard (manual) invoices send no callbacks and get a public pay link (/bayar/:id).
+    name: 'gb_0004_invoice_source',
+    sql: `ALTER TABLE gb_invoices ADD COLUMN created_via TEXT NOT NULL DEFAULT 'api' CHECK(created_via IN ('api', 'dashboard'));`,
+  },
 ]
 
 /**

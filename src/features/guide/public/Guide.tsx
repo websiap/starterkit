@@ -5,6 +5,7 @@ import { INVOICE_RULES } from '@/features/invoices/contract'
 import { CALLBACK_BACKOFF_MS, CALLBACK_TIMEOUT_MS } from '@/features/callbacks/contract'
 import { buildDynamicQris, crc16 } from '@/features/qris/emv'
 import { POLL_INTERVAL_MS } from '@/features/gobiz/contract'
+import { LANGUAGES, PAID_CALLBACK_EXAMPLE, createAndPoll, moreCalls, verifyCallback } from '@/features/guide/snippets'
 
 // The public integration guide (/panduan). Every value shown comes from the code it describes (limits,
 // timers, payload shapes), and the examples use the host the page is served from, so they can be copied.
@@ -66,6 +67,7 @@ export function Guide({ origin }: { origin: string }) {
           ['Pasang callback', 'Isi callback URL, buat callback secret, lalu tekan Kirim test.ping. Server Anda harus membalas 2xx.'],
         ]} />
         <p>Selama outlet belum tersambung atau sesi GoBiz berakhir, API menjawab <code>422 gobiz_offline</code>.</p>
+        <p>Tanpa website pun bisa: buat <strong>tagihan manual</strong> dari tab Tagihan, lalu kirim link bayarnya (<code>/bayar/inv-…</code>) ke pembeli. Tagihan manual tidak mengirim callback. Contoh kode di panduan ini juga ada di dashboard, tepat di tempat Anda membutuhkannya.</p>
       </Section>
 
       <Section id="tagihan" number={2} title="Buat tagihan" lead="Server Anda membuat tagihan lewat API, lalu menampilkan qr_payload sebagai kode QR. Nominalnya sudah pasti, jadi pembeli tinggal scan dan bayar.">
@@ -80,49 +82,8 @@ hex(sha256(body))
 `}</Code>
         <p>Batas 60 request per menit per API key.</p>
 
-        <Code title="Buat tagihan (bash, macOS dan Linux)">{`
-BASE_URL="${origin}"
-API_KEY="MASUKKAN_API_KEY"
-API_SECRET="MASUKKAN_API_SECRET"
-REQ_PATH="/api/v1/external/invoices"
-BODY='{"amount":${BASE},"label":"Order 231"}'
-TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-DIGEST=$(printf '%s' "$BODY" | openssl dgst -sha256 | awk '{print $NF}')
-CANONICAL=$(printf '%s\\n%s\\n%s\\n%s\\n%s' "$TIMESTAMP" "POST" "$REQ_PATH" "" "$DIGEST")
-SIGNATURE="v1=$(printf '%s' "$CANONICAL" | openssl dgst -sha256 -hmac "$API_SECRET" | awk '{print $NF}')"
-curl -X POST "$BASE_URL$REQ_PATH" \\
-  -H "X-API-Key: $API_KEY" \\
-  -H "X-Kriskris-Timestamp: $TIMESTAMP" \\
-  -H "X-Kriskris-Signature: $SIGNATURE" \\
-  -H "Content-Type: application/json" \\
-  -d "$BODY"
-`}</Code>
-
-        <Code title="Buat tagihan (Node.js 18+)">{`
-import { createHash, createHmac } from 'node:crypto'
-
-const BASE_URL = '${origin}'
-async function bridge(method, path, body) {
-  const raw = body === undefined ? '' : JSON.stringify(body)
-  const url = new URL(BASE_URL + path)
-  const timestamp = new Date().toISOString()
-  const canonical = [timestamp, method, url.pathname, url.search.slice(1), createHash('sha256').update(raw).digest('hex')].join('\\n')
-  const response = await fetch(url, {
-    method,
-    headers: {
-      'X-API-Key': process.env.BRIDGE_API_KEY,
-      'X-Kriskris-Timestamp': timestamp,
-      'X-Kriskris-Signature': 'v1=' + createHmac('sha256', process.env.BRIDGE_API_SECRET).update(canonical).digest('hex'),
-      ...(raw ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: raw || undefined,
-  })
-  return response.json()
-}
-
-const { data: invoice } = await bridge('POST', '/api/v1/external/invoices', { amount: ${BASE}, label: 'Order 231' })
-`}</Code>
-
+        <p>Fungsi <code>bridge</code> di bawah menandatangani dan mengirim satu request. Simpan key dan secret di variabel lingkungan <code>BRIDGE_API_KEY</code> dan <code>BRIDGE_API_SECRET</code>.</p>
+        {LANGUAGES.map(({ id, label }) => <Code title={`Buat & pantau tagihan (${label})`}>{createAndPoll(id, { origin })}</Code>)}
         <Code title="Respons 201">{json({ ok: true, data: invoice })}</Code>
 
         <h3>Aturan nominal dan label</h3>
@@ -137,10 +98,11 @@ const { data: invoice } = await bridge('POST', '/api/v1/external/invoices', { am
 
       <Section id="status" number={3} title="Status & error" lead="Tunggu callback, atau cek status berkala bila server Anda tidak bisa menerima callback.">
         <Code title="Endpoint (auth yang sama)">{`
-GET  /api/v1/external/invoices/{id}                 satu tagihan
+GET  /api/v1/external/invoices/{id}                     satu tagihan
 GET  /api/v1/external/invoices/status?ids=inv-a,inv-b   sampai ${INVOICE_RULES.batchMax} tagihan, urut sesuai ids
-POST /api/v1/external/invoices/{id}/cancel          batalkan tagihan pending
+POST /api/v1/external/invoices/{id}/cancel              batalkan tagihan pending
 `}</Code>
+        {LANGUAGES.map(({ id, label }) => <Code title={`Panggilan lain (${label}, pakai fungsi bridge)`}>{moreCalls(id)}</Code>)}
         <p>Status tagihan: <code>pending</code>, <code>paid</code>, <code>expired</code>, <code>cancelled</code>. Membatalkan tagihan yang sudah lunas tidak mengubah apa pun; responsnya tetap <code>paid</code>. Pada batch, id yang tidak dikenal atau milik merchant lain dikembalikan sebagai <code>{'{"id": "…", "found": false}'}</code>; query <code>ids</code> ikut ditandatangani sebagai baris ke-4.</p>
         <p>Bridge membaca mutasi outlet sekitar setiap {POLL_INTERVAL_MS / 1000} detik selama ada tagihan pending. Cek status lebih sering dari itu tidak membuatnya lebih cepat; berhenti saat status sudah final.</p>
         <table class="guide-table">
@@ -164,29 +126,13 @@ X-Kriskris-Delivery: 9f2c1a40-7b1e-4c9a-8d3f-2e6a5b4c7d81
 X-Kriskris-Signature: sha256=<hex>
 Content-Type: application/json
 
-${json({ event: 'invoice.paid', delivery_id: '9f2c1a40-7b1e-4c9a-8d3f-2e6a5b4c7d81', invoice_id: invoice.id, merchant_id: 'm-7d2q8x1a', amount: TOTAL, base_amount: BASE, unique_code: CODE, label: 'Order 231', status: 'paid', paid_at: '2026-10-21T10:32:11.000Z' })}
+${json(PAID_CALLBACK_EXAMPLE)}
 `}</Code>
-        <p><code>invoice.expired</code> berisi field yang sama tanpa <code>paid_at</code>, dengan <code>status: "expired"</code>. <code>test.ping</code> (dari tombol di dashboard) berisi <code>event</code>, <code>delivery_id</code>, <code>merchant_id</code>, dan <code>ts</code>. Di semua event, <code>amount</code> adalah total yang dibayar pembeli.</p>
+        <p>Callback hanya dikirim untuk tagihan yang dibuat lewat API. <code>invoice.expired</code> berisi field yang sama tanpa <code>paid_at</code>, dengan <code>status: "expired"</code>. <code>test.ping</code> (dari tombol di dashboard) berisi <code>event</code>, <code>delivery_id</code>, <code>merchant_id</code>, dan <code>ts</code>. Di semua event, <code>amount</code> adalah total yang dibayar pembeli.</p>
         <h3>Verifikasi dan balasan</h3>
         <p>Hitung HMAC-SHA256 atas <strong>body mentah</strong> dengan callback secret, lalu cocokkan dengan header <code>X-Kriskris-Signature</code> (format <code>sha256=hex</code>). Balas 2xx dalam {CALLBACK_TIMEOUT_MS / 1000} detik. Redirect tidak diikuti. Bila gagal, kami coba ulang {CALLBACK_BACKOFF_MS.length} kali dengan jeda {retries}, memakai <code>delivery_id</code> yang sama. Simpan <code>delivery_id</code> yang sudah diproses dan abaikan duplikatnya. Cocokkan juga <code>amount</code> dengan total pesanan Anda sebelum menandainya lunas.</p>
-        <Code title="PHP">{`
-<?php
-// $body: body mentah; $signature: header X-Kriskris-Signature.
-function verify_callback($secret, $body, $signature) {
-    $expected = 'sha256=' . hash_hmac('sha256', $body, $secret);
-    return hash_equals($expected, (string) $signature);
-}
-// Laravel: verify_callback($secret, $request->getContent(), $request->header('X-Kriskris-Signature'));
-`}</Code>
-        <Code title="Node.js">{`
-import { createHmac, timingSafeEqual } from 'node:crypto'
-
-function verifyCallback(secret, rawBody, signature = '') {
-  const expected = Buffer.from('sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex'))
-  const given = Buffer.from(signature)
-  return given.length === expected.length && timingSafeEqual(given, expected)
-}
-`}</Code>
+        <Code title="Verifikasi (PHP)">{verifyCallback('php')}</Code>
+        <Code title="Verifikasi (Node.js)">{verifyCallback('node')}</Code>
         <p>Riwayat pengiriman dan tombol kirim ulang ada di tab Callback pada dashboard.</p>
       </Section>
 

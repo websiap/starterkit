@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Home, Store } from 'lucide-react'
+import { Home, Store, BookOpen } from 'lucide-react'
 import routes from '~app-pages'
 import { mountArea } from '@/ui/Shell'
 
@@ -10,6 +10,7 @@ mountArea({
     { path: '/app', label: 'Beranda', icon: Home },
     { path: '/app/merchants', label: 'Merchant', icon: Store },
   ],
+  links: [{ href: '/panduan', label: 'Panduan API', icon: BookOpen }],
   crossLink: (user) => user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null,
   routes,
 })

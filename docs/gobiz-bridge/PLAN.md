@@ -68,6 +68,24 @@ Rules for every step:
   last 24 h with the paid sum, failed callbacks, and a "Perlu perhatian" list (expired session, poll error, callbacks that gave up)
   with the owner. Refreshes every 30 s. Tests: `tests/overview.test.ts`. Checked in a browser, empty and with seeded problems.
 
+### 7. Manual invoices and contextual docs
+Decided with the user: manual invoices send no callbacks; buyers get the QR and a public pay link; /panduan stays as the
+reference; examples in bash, Node.js, and PHP.
+- [x] Migration `gb_0004_invoice_source` (`created_via`: api | dashboard). Callbacks only for API invoices.
+- [x] Tagihan tab: "Tagihan manual" dialog, source filter, invoice sheet (live status, QR, pay link, download, cancel, API call for it).
+- [x] Public pay page `/bayar/:id` (dashboard invoices only, noindex): amount, countdown, QR, steps, save QR; polls every 5 s and
+  reloads when the status changes; no QR once not payable. QR PNG rendered on the server (`src/server/qr-png.ts`, uqr + own PNG
+  encoder) because canvas output is unreliable in privacy-hardened browsers.
+- [x] Contextual docs from one source (`features/guide/snippets.ts`), also used by /panduan: new-key dialog "Coba sekarang" with the
+  real key and secret, API key "Cara memakai API", Tagihan "Buat & pantau lewat API" and per-invoice calls, Callback payload and
+  verification. Language choice is shared across panels and remembered.
+- [x] "Panduan API" link in the app and admin sidebars (new tab) and on the app home.
+- [x] Tests: `manual-invoices`, `qr-png` (PNG decodes back to the exact payload). Every snippet ran for real in bash, Node.js 26,
+  and PHP 8.3 against a local server: credential check, create and poll until final, one/batch/cancel. Browser: manual invoice →
+  sheet with QR → pay page → cancel from the dashboard → pay page switched to "dibatalkan" by itself; docs panels and the new-key
+  dialog; language sync.
+- [ ] Pay page in the "paid" state not seen in a browser (needs a real payment); covered by the same template as the other states.
+
 ### 6. Public guide
 - [x] `/panduan` (SSR, public): setup, signing, create/read/cancel, rules and errors, callbacks, moving from kriskris. Limits and timers
   come from the code; examples use the serving host; the sample `qr_payload` is a real dynamic QRIS for amount = base + code.
