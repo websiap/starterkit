@@ -36,32 +36,31 @@ describe('API access by folder', () => {
 
 describe('registration', () => {
   const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
-  const setPublicSignup = async (cookie: string, value: boolean) =>
-    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
 
-  it('closes registration after the first admin while auth.publicSignup is off', async () => {
+  it('closes registration permanently after the first admin', async () => {
     await bootstrapAdmin()
     const response = await register('second')
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
   })
 
-  it('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
+  it('rejects attempts to enable public registration and keeps account creation admin-only', async () => {
     const { cookie } = await bootstrapAdmin()
-    await setPublicSignup(cookie, true)
-    const second = await register('second')
-    expect(second.status).toBe(200)
-    expect(await second.json()).toMatchObject({ user: { username: 'second', role: 'member', must_change_password: false } })
+    const response = await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': true } } })
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({ errors: { 'auth.publicSignup': expect.any(String) } })
     expect((await register('second')).status).toBe(409)
-    await setPublicSignup(cookie, false)
-    expect((await register('third')).status).toBe(409)
+    expect((await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'second', password: PASSWORD, role: 'member' } })).status).toBe(201)
   })
 
-  it('makes the first account an admin whatever the setting says', async () => {
+  it('creates only the first admin even when a stale public-signup setting is true', async () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
       state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
     })
     expect(await (await register('first')).json()).toMatchObject({ user: { role: 'admin' } })
-    expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
+    const second = await register('second')
+    expect(second.status).toBe(409)
+    expect(await second.json()).toEqual({ error: 'Pendaftaran ditutup.' })
+    expect(await (await call('/api/auth/login', { method: 'POST', body: { username: 'second', password: PASSWORD } })).json()).toHaveProperty('error')
   })
 })

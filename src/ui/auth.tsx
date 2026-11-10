@@ -20,7 +20,6 @@ function nextPath(fallback: string) {
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan username dan password akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => '/admin' },
-  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/app' },
 } as const
 
 function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof screens] }) {
@@ -52,8 +51,6 @@ function AuthPage() {
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{screen.title}</h1><p className="text-muted-foreground">{screen.intro}</p></div>
     <CredentialsForm screen={screen} />
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {path === '/login' && getPublicSettings()['auth.publicSignup'] && <a className="underline" href="/signup">Buat akun</a>}
-      {path === '/signup' && <a className="underline" href="/login">Sudah punya akun? Masuk</a>}
       <a className="underline" href="/">Kembali ke situs</a>
     </div>
   </main>

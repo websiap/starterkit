@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "ruang-cms",
+      "name": "catatbareng",
       "dependencies": {
         "@tanstack/react-query": "^5.107.1",
         "class-variance-authority": "^0.7.1",

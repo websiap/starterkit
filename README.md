@@ -1,21 +1,27 @@
-# Starter
+# Catat Bareng
 
-A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
+A shared household expense book on Cloudflare Workers, with an Indonesian mobile-first interface, React, Hono, and SQLite in one Durable Object.
 
-- **Public site**: server-rendered with Hono JSX. No client JavaScript.
-- **`/app`**: React SPA for every logged-in account.
-- **`/admin`**: React SPA for admins (users and settings).
-- **Data**: native SQLite in one Durable Object, with named migrations.
-- **Auth**: username and password, roles `admin` and `member`, cookie sessions.
-- **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
-- **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
+## Using the shared book
 
-UI text and API error messages are in Indonesian. Code and docs are in English.
+1. Create the first admin at `/setup` before sharing the deployment URL.
+2. The admin creates other accounts at `/admin/users`. Members sign in at `/login` and change their temporary password before using `/app`.
+3. Record expenses with a date, positive whole-rupiah amount, optional note, and category or exact category splits. Every signed-in member can view, edit, and delete every expense and manage categories.
+4. Use daily, Monday-based weekly, monthly, or inclusive custom date ranges to review totals and category allocations. Admins configure the household timezone (default `Asia/Jakarta`) and manage accounts/settings in `/admin`.
 
-Use-case branches are built on this starter:
+One deployment serves one household/group and one shared book. There are no teams, join codes, public signup, income, wallets, transfers, debt splitting, public expense pages, or Convex migration. Public signup stays closed after initial setup, even if an old database setting says otherwise. Categories are archived to preserve history. Expense deletion is permanent after confirmation; there is no trash or audit history. Concurrent changes reject stale edits/deletes instead of overwriting newer work.
 
-- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
-- `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
+## Offline use and device privacy
+
+- Sign in online first. In a production build (`bun run preview` or deployment), the app can then reopen offline with the last account-local snapshot; it is not guaranteed to reflect current server data. Development mode does not install the service worker.
+- Offline writes are limited to creating expenses, including splits using cached categories. Editing/deleting saved expenses and managing categories require a connection.
+- Pending entries persist on the device, remain visibly pending, and synchronize independently on reconnect. Stable operation IDs prevent duplicate creates on retry. Failed entries stay visible/editable with their reasons; a network failure is not a successful save.
+- An expired session requires the **same account** to sign in online before queued entries can replay. Every replay is authorized and validated by the server; changing accounts must not expose or submit another account's local data.
+- Logout with pending entries offers cancellation or confirmed local discard. Confirmed logout clears all retained accounts' local data and the shell cache on that browser; confirmation includes all pending entries on the device. Do not discard unsynchronized entries unless you intend to lose them.
+- Offline devices cannot immediately learn that an account was revoked. Reconnection restores server authorization; the service worker does not cache private API responses. Use a trusted device for offline access.
+- Local snapshots and queues are not encrypted; device users and same-origin scripts can access browser storage. Entries whose delivery is uncertain must replay unchanged before correction or discard, so an accepted write cannot silently disappear.
+
+Approved scope and acceptance criteria: [docs/catatbareng/SPEC.md](docs/catatbareng/SPEC.md). UI text and API errors are Indonesian; code and reference docs are English.
 
 ## Quick start
 
@@ -68,7 +74,7 @@ src/
     api/  public/  app/  admin/
   ui/                        Shared React code for both SPAs
     Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
-    auth.tsx                 /login, /setup, /signup, /password
+    auth.tsx                 /login, /setup, /password
     components/              shadcn/ui components
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
@@ -92,7 +98,7 @@ All three kinds of routes are file-based.
 
 **API** (`src/routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
-**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
+**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/index.tsx` → `/`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
 **SPA pages** (`src/routes/app/**`, `src/routes/admin/**`): `vite-plugin-pages`, one instance per SPA (`~app-pages`, `~admin-pages`). Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`.
 
@@ -110,7 +116,7 @@ Enforced in one middleware in `src/index.tsx`:
 
 `GET /api/auth/settings` is public on purpose: it returns only settings declared `public: true`.
 
-The middleware stores the session user in the context: `c.get('user')`. **Ownership** of a record (for example "this note is mine") is checked in `features/<name>/server.ts`, never in middleware. Return 404 for records the user does not own, so their existence does not leak.
+The middleware stores the session user in the context: `c.get('user')`. Feature-specific permissions belong in `features/<name>/server.ts`, never in middleware. Catat Bareng expenses and categories are shared by all authenticated members, not owned privately by their creator.
 
 The middleware also rejects cross-origin writes (`Origin` must match), requires JSON for writes, limits bodies to 512 KiB, and sets `Cache-Control: no-store` on API responses.
 
@@ -124,9 +130,9 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 ## Add a feature
 
-Use `notes` as the template:
+Follow the existing feature layers:
 
-1. **Migration**: append `{ name: '0005_<feature>', sql }` to `src/server/migrations.ts` (use the next free number).
+1. **Migration**: append `{ name: '<next_unique_name>', sql }` to `src/server/migrations.ts` (use the next free name).
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
 4. **RPC**: one method per operation on `Db` in `src/server/db.ts`.
@@ -139,7 +145,7 @@ Use `notes` as the template:
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
 - Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
-- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see the admin user list). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`.
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
 
@@ -158,8 +164,8 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
-- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
-- **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
+- **More accounts**: only admins create them in `/admin/users` with a temporary password. The user must change it at first login. `/signup` redirects to `/login`; enabling `auth.publicSignup` is rejected, and stale saved values never enable registration.
+- **Deactivate or delete.** Deactivating keeps the account. Deleting an account (admin only, never your own account) removes its sessions, not the shared expense history. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
 
@@ -251,7 +257,7 @@ It reads SQLite directly (no cache) and falls back to the default when nothing v
 
 ### Public settings
 
-`public: true` makes a value readable without logging in: `GET /api/auth/settings` returns it, every page request has it in `c.get('publicSettings')`, and the SPAs get it embedded in the page (`getPublicSettings()` in `src/ui/site.ts`). The starter uses it for `site.title` (header, footer, page title) and `auth.publicSignup`. Only mark a value public if it is fine for anyone to see.
+`public: true` makes a value readable without logging in: `GET /api/auth/settings` returns it, every page request has it in `c.get('publicSettings')`, and the SPAs get it embedded in the page (`getPublicSettings()` in `src/ui/site.ts`). `site.title` supplies the site and page title. The retained `auth.publicSignup` setting cannot enable signup. Only mark a value public if it is fine for anyone to see.
 
 ### Secrets
 
@@ -332,8 +338,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
    ```
    This changes `class_name` and `new_sqlite_classes` in `wrangler.jsonc`, `src/server/db.ts`, `src/index.tsx`, and `src/cloudflare-env.d.ts`. The recovery script reads the class name from `wrangler.jsonc`, so it needs no change. Local data then lives in `.wrangler/state/v3/do/<worker>-MyAppDb/`.
 5. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
-6. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
-7. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Gotchas
 

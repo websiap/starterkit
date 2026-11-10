@@ -18,6 +18,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
+import { retainOfflineIdentity, readOfflineState, logoutWithOfflineGuard, registerOfflineWorker, markOfflineSessionExpired } from '@/features/expenses/offline'
 
 type NavItem = { path: string; label: string; icon: LucideIcon }
 type Area = {
@@ -33,7 +34,7 @@ type Area = {
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
-/** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
+/** Use the longest matching navigation prefix for nested pages. */
 function useCurrentItem(area: Area) {
   const { pathname } = useLocation()
   return area.nav
@@ -47,7 +48,13 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
   async function logout() {
     if (busy) return
     setBusy(true)
-    try { await request('/api/auth/logout', 'POST'); window.location.assign('/login') }
+    try {
+      const exited = await logoutWithOfflineGuard(user.id,
+        (count) => window.confirm(`${count} catatan belum terkirim. Buang catatan lokal dan keluar? Pilih Batal untuk tetap menyimpannya.`),
+        async () => { await request('/api/auth/logout', 'POST') })
+      if (exited) { queryClient.clear(); window.location.assign('/login') }
+      else setBusy(false)
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
   }
   return <SidebarMenu><SidebarMenuItem>
@@ -142,11 +149,25 @@ function LoadError() {
  * non-admin requests; the loader repeats those checks for client-side navigation after a session ends.
  */
 export function mountArea(area: Area) {
+  if (area.base === '/app') void registerOfflineWorker().catch((error) => toast.error(`Mode offline belum siap: ${error instanceof Error ? error.message : 'Penyimpanan gagal.'}`))
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
     path: '/', element: <Layout area={area} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
-      const me = await request<{ setup: boolean; user: AuthUser | null }>('/api/auth/me')
+      let me: { setup: boolean; user: AuthUser | null }
+      try {
+        me = await request('/api/auth/me')
+        if (me.user && !me.user.must_change_password) await retainOfflineIdentity(me.user)
+        else {
+          const local = await readOfflineState()
+          if (local) await markOfflineSessionExpired(local.user.id)
+        }
+      } catch (error) {
+        if (area.base !== '/app' || !(error instanceof TypeError)) throw error
+        const local = await readOfflineState()
+        if (!local || local.sessionExpired || local.user.must_change_password) throw error
+        me = { setup: false, user: local.user }
+      }
       const redirect = me.setup ? '/setup'
         : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname)}`
         : me.user.must_change_password ? '/password'

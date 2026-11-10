@@ -138,14 +138,12 @@ export async function authStatus(storage: Storage, token: string | null): Promis
   })
 }
 
-/**
- * The first account becomes `admin`. Later accounts are `member` and only allowed while the setting `auth.publicSignup` is on.
- */
+/** Only the first administrator can self-register; household members are created by an admin. */
 export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
   if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Gunakan username 3–40 karakter dan password 12–128 karakter.', status: 400 }
   const attempt = storage.transactionSync(() => {
-    if (!getSetting(storage.sql, 'auth.publicSignup') && hasUsers(storage.sql)) return registrationClosed
+    if (hasUsers(storage.sql)) return registrationClosed
     return reserveAttempt(storage.sql, username, clientKey)
   })
   if (attempt) return attempt
@@ -153,7 +151,7 @@ export async function register(storage: Storage, pepper: string, usernameInput: 
   const [hash, tokenHash] = await Promise.all([hashPassword(password, pepper), digest(token)])
   return storage.transactionSync(() => {
     const first = !hasUsers(storage.sql)
-    if (!first && !getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
+    if (!first) return registrationClosed
     if (storage.sql.exec('SELECT id FROM users WHERE username = ?', username).toArray().length) return usernameTaken
     const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
       VALUES (?, ?, ?, 0, 1, ${NOW}) RETURNING *`, username, hash, first ? 'admin' : 'member').one()

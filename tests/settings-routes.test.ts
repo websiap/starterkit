@@ -53,6 +53,15 @@ describe('PUT /api/admin/settings/:section', () => {
     expect(listing.settings['site.title']).toMatchObject({ value: APP_NAME, isDefault: true })
   })
 
+  it('rejects enabling public signup without saving it', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const response = await put(cookie, 'auth', { changes: { 'auth.publicSignup': true } })
+    expect(response.status).toBe(422)
+    expect(await response.json()).toMatchObject({ errors: { 'auth.publicSignup': expect.any(String) } })
+    const listing = await (await call('/api/admin/settings', { cookie })).json<Listing>()
+    expect(listing.settings['auth.publicSignup']).toMatchObject({ value: false, isDefault: true })
+  })
+
   it('resets a key to its default with null', async () => {
     const { cookie } = await bootstrapAdmin()
     await put(cookie, 'site', { changes: { 'site.title': 'Ruang' } })
@@ -93,8 +102,7 @@ describe('GET /api/auth/settings', () => {
   it('reflects a saved value', async () => {
     const { cookie } = await bootstrapAdmin()
     await put(cookie, 'site', { changes: { 'site.title': 'Ruang' } })
-    await put(cookie, 'auth', { changes: { 'auth.publicSignup': true } })
-    expect(await (await call('/api/auth/settings')).json()).toEqual({ 'site.title': 'Ruang', 'auth.publicSignup': true })
+    expect(await (await call('/api/auth/settings')).json()).toEqual({ 'site.title': 'Ruang', 'auth.publicSignup': false })
   })
 
   it('does not send cache headers that allow storing', async () => {

@@ -94,7 +94,7 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
-  if (screen === 'setup' || (screen === 'signup' && !c.get('publicSettings')?.['auth.publicSignup'])) return c.redirect('/login')
+  if (screen === 'setup' || screen === 'signup') return c.redirect('/login')
   if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
   if (user) return c.redirect(user.must_change_password ? '/password' : '/app')
   return authScreen(c)
@@ -108,6 +108,7 @@ for (const area of ['app', 'admin'] as const) {
     if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
     if (user.must_change_password) return c.redirect('/password')
     if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
+    if (area === 'app') c.header('X-Catatbareng-Shell', 'app')
     return spa(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
   })
 }

@@ -82,17 +82,19 @@ describe('GET /api/admin/users/stats', () => {
 })
 
 describe('DELETE /api/admin/users/:id', () => {
-  it('removes the account together with its sessions and notes', async () => {
+  it('removes the account and its sessions without removing shared expenses', async () => {
     const { cookie: admin } = await bootstrapAdmin('owner')
     const alice = await addUser(admin, 'alice')
     const aliceCookie = await signIn('alice')
-    expect((await call('/api/notes', { method: 'POST', cookie: aliceCookie, body: { title: 'T', content: 'C', status: 'draft' } })).status).toBe(201)
-    const count = (table: string) => inMain((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table} WHERE user_id = ?`, alice.id).one().n)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([1, 1])
+    expect((await call('/api/expenses', { method: 'POST', cookie: aliceCookie, body: { operationId: crypto.randomUUID(), accountId: alice.id, amount: 12000, date: '2026-11-10', note: 'Bersama', categoryId: null, splits: [] } })).status).toBe(201)
+    const sessions = () => inMain((sql) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM auth_sessions WHERE user_id = ?', alice.id).one().n)
+    expect(await sessions()).toBe(1)
 
     expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
-    expect([await count('notes'), await count('auth_sessions')]).toEqual([0, 0])
-    expect((await call('/api/notes', { cookie: aliceCookie })).status).toBe(401)
+    expect(await sessions()).toBe(0)
+    expect((await call('/api/expenses', { cookie: aliceCookie })).status).toBe(401)
+    const snapshot = await (await call('/api/expenses?start=2026-11-10&end=2026-11-10', { cookie: admin })).json<{ expenses: { note: string; createdByName: string }[] }>()
+    expect(snapshot.expenses).toMatchObject([{ note: 'Bersama', createdByName: 'alice' }])
     expect(usernames(await list(admin))).toEqual(['owner'])
   })
 

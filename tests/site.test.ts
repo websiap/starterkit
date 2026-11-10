@@ -1,3 +1,5 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
 import { bootstrapAdmin, call } from './helpers'
@@ -58,12 +60,16 @@ describe('public settings embedded in the SPA shells', () => {
 })
 
 describe('/signup screen', () => {
-  it('redirects to /login while auth.publicSignup is off and opens when it is on', async () => {
-    const { cookie } = await bootstrapAdmin()
+  it('always redirects to /login, including with a stale public-signup setting', async () => {
+    await bootstrapAdmin()
     const closed = await html('/signup')
     expect(closed.status).toBe(302)
     expect(closed.headers.get('location')).toBe('/login')
-    await save(cookie, 'auth', { 'auth.publicSignup': true })
-    expect((await html('/signup')).status).toBe(200)
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
+      state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
+    })
+    const stale = await html('/signup')
+    expect(stale.status).toBe(302)
+    expect(stale.headers.get('location')).toBe('/login')
   })
 })

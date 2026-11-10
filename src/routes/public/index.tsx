@@ -6,10 +6,9 @@ import { PublicLayout } from '@/public/layout'
 export const GET: Handler<Env> = (c) => c.render(
   <PublicLayout>
     <main class="hero">
-      <p class="eyebrow">STARTER KIT</p>
       <h1>{siteTitle(c.get('publicSettings'))}</h1>
-      <p>Situs publik dirender di server. Area aplikasi dan admin memerlukan login.</p>
-      <a class="button" href="/admin">Masuk</a>
+      <p>Catat pengeluaran bersama dalam satu buku rumah tangga. Masuk dengan akun yang dibuat oleh admin.</p>
+      <a class="button" href="/login">Masuk</a>
     </main>
   </PublicLayout>
 )

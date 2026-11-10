@@ -58,6 +58,41 @@ export const migrations: Migration[] = [
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   );`,
   },
+  {
+    name: 'catatbareng_0001_expenses',
+    sql: `CREATE TABLE expense_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(name) BETWEEN 1 AND 80),
+    color TEXT NOT NULL CHECK(length(color) = 7),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1)),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version BETWEEN 1 AND 9007199254740991)
+  );
+  CREATE TABLE expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 9007199254740991),
+    date TEXT NOT NULL CHECK(length(date) = 10),
+    note TEXT NOT NULL CHECK(length(note) <= 2000),
+    category_id INTEGER REFERENCES expense_categories(id),
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version BETWEEN 1 AND 9007199254740991),
+    created_by INTEGER NOT NULL,
+    created_by_name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX expenses_date ON expenses(date DESC, id DESC);
+  CREATE TABLE expense_splits (
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    category_id INTEGER NOT NULL REFERENCES expense_categories(id),
+    amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 9007199254740991),
+    PRIMARY KEY(expense_id, category_id)
+  );
+  CREATE TABLE expense_operations (
+    operation_id TEXT PRIMARY KEY CHECK(length(operation_id) = 36),
+    account_id INTEGER NOT NULL,
+    expense_id INTEGER NOT NULL,
+    payload_digest TEXT NOT NULL CHECK(length(payload_digest) = 64)
+  );`,
+  },
 ]
 
 /**
