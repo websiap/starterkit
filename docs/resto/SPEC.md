@@ -6,6 +6,8 @@ Rebuild the operational workflows of Ahwal Resto on this Hono/React/Cloudflare s
 
 This document holds requirements and acceptance criteria only, not an implementation plan.
 
+A visual version with diagrams and a clickable prototype lives in [spec.html](./spec.html) (Indonesian, open it in a browser). When the two disagree, this file wins.
+
 ## Goals
 
 - A complete cashier → kitchen → waiter → payment/closure workflow, including prepaid service.

@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spek POS Restoran Multi-outlet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column of spec sections, with a full-width interactive prototype "device" in the middle. */
+:root {
+  --bg: #f3f5f4;
+  --surface: #ffffff;
+  --ink: #16201c;
+  --muted: #5a6762;
+  --line: #d6ddda;
+  --accent: #0e6175;
+  --accent-soft: #dcecf0;
+  --accent-ink: #ffffff;
+  --ok: #217a4b; --ok-soft: #dff1e6;
+  --warn: #9a5b06; --warn-soft: #fbedd5;
+  --bad: #b3261e; --bad-soft: #fbe2df;
+  --info: #3d4fb3; --info-soft: #e3e7fa;
+  --font-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1412; --surface: #161f1c; --ink: #e4ebe8; --muted: #98a6a0; --line: #2b3733;
+    --accent: #6cc0d4; --accent-soft: #15343c; --accent-ink: #062027;
+    --ok: #6fcf97; --ok-soft: #173326; --warn: #f0b45a; --warn-soft: #3a2a10;
+    --bad: #f28b82; --bad-soft: #3b1a18; --info: #9fb0ff; --info-soft: #1d2447;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1412; --surface: #161f1c; --ink: #e4ebe8; --muted: #98a6a0; --line: #2b3733;
+  --accent: #6cc0d4; --accent-soft: #15343c; --accent-ink: #062027;
+  --ok: #6fcf97; --ok-soft: #173326; --warn: #f0b45a; --warn-soft: #3a2a10;
+  --bad: #f28b82; --bad-soft: #3b1a18; --info: #9fb0ff; --info-soft: #1d2447;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font-body); }
+a { color: var(--accent); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(28px, 4vw, 40px); }
+h2 { font-size: 24px; }
+h3 { font-size: 17px; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { padding: 36px 0 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+header.top .wrap { display: grid; gap: 14px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.tag.status { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+nav.toc { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+nav.toc .wrap { display: flex; gap: 4px; overflow-x: auto; padding-top: 8px; padding-bottom: 8px; }
+nav.toc a { white-space: nowrap; text-decoration: none; color: var(--muted); font-size: 13px; padding: 4px 10px; border-radius: 6px; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--ink); background: var(--surface); }
+main section { padding: 44px 0 8px; display: grid; gap: 18px; scroll-margin-top: 48px; }
+.kicker { font: 500 12px/1 var(--font-mono); color: var(--accent); letter-spacing: .04em; text-transform: uppercase; }
+.lede { color: var(--muted); }
+.grid3 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.grid2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; }
+.card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.card.no { border-style: dashed; }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+figure .scroll { overflow-x: auto; }
+figure svg { display: block; width: 100%; height: auto; min-width: 640px; color: var(--ink); }
+figcaption { font-size: 13px; color: var(--muted); }
+svg text { font-family: var(--font-body); fill: currentColor; }
+svg .sm { font-size: 11px; fill: var(--muted); }
+svg .md { font-size: 13px; }
+svg .b { font-weight: 600; }
+svg .mono { font-family: var(--font-mono); font-size: 12px; }
+svg .box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
+svg .soft { fill: var(--bg); stroke: var(--line); }
+svg .acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+svg .term { fill: var(--surface); stroke: currentColor; stroke-width: 2.4; }
+svg .bad { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 2.2; }
+svg .ln { stroke: currentColor; stroke-width: 1.3; fill: none; }
+svg .dash { stroke-dasharray: 5 4; }
+svg .accln { stroke: var(--accent); }
+svg .wall { stroke: var(--bad); stroke-width: 3; }
+svg .faint { opacity: .55; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 13px; color: var(--muted); background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+.matrix td:not(:first-child), .matrix th:not(:first-child) { text-align: center; white-space: nowrap; }
+.y { color: var(--ok); font-weight: 600; }
+.n { color: var(--muted); opacity: .6; }
+.p { color: var(--warn); font-weight: 600; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font: 500 11.5px/1 var(--font-mono); padding: 4px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.s-ADDED { color: var(--muted); }
+.s-SENT { color: var(--info); background: var(--info-soft); }
+.s-IN_PREP { color: var(--warn); background: var(--warn-soft); }
+.s-READY { color: var(--ok); background: var(--ok-soft); }
+.s-DELIVERED { color: var(--ink); background: var(--bg); }
+.s-CANCELED { color: var(--muted); text-decoration: line-through; }
+.s-VOID { color: var(--bad); background: var(--bad-soft); }
+.s-OPEN { color: var(--info); }
+.s-PAID { color: var(--ok); background: var(--ok-soft); }
+.s-CLOSED { color: var(--muted); }
+.lanes { display: grid; gap: 12px; }
+.lane { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; }
+.lane h3 { font-size: 15px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; list-style: none; margin: 0; padding: 0; }
+.steps li { display: flex; align-items: center; gap: 6px; }
+.steps li + li::before { content: "→"; color: var(--muted); }
+.step { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
+.step.pay { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.step.end { border-width: 2px; border-color: var(--ink); }
+.occ { height: 8px; border-radius: 4px; background: repeating-linear-gradient(45deg, var(--warn) 0 6px, var(--warn-soft) 6px 12px); }
+.occlbl { font-size: 12px; color: var(--muted); }
+.occgrid td.busy { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.occgrid td.free { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.occgrid td.na { color: var(--muted); font-style: italic; }
+.note { border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: 14px; max-width: 80ch; }
+
+/* Prototype */
+.device { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px -18px rgb(0 0 0 / .35); overflow: hidden; }
+.dbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--ink); color: var(--bg); }
+.dbar .outlet { font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dbar .outlet small { font: 400 12px var(--font-mono); opacity: .75; }
+.dbar label { font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.dbar select { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 0; }
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { border: 1px solid transparent; border-bottom: 0; background: none; padding: 9px 16px; font: 500 14px var(--font-body); color: var(--muted); border-radius: 8px 8px 0 0; cursor: pointer; min-height: 40px; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); border-color: var(--line); margin-bottom: -1px; }
+.msg { min-height: 40px; padding: 9px 14px; font-size: 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.msg.ok { background: var(--ok-soft); color: var(--ok); }
+.msg.bad { background: var(--bad-soft); color: var(--bad); }
+.msg.info { color: var(--muted); }
+.screen { padding: 16px; display: grid; gap: 16px; min-height: 420px; align-content: start; }
+.cols { display: grid; gap: 16px; grid-template-columns: minmax(240px, 300px) 1fr; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+.panel { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; align-content: start; }
+.panel h4 { margin: 0; font: 600 13px var(--font-body); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.tables { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 4px; font: 600 14px var(--font-body); color: var(--ink); cursor: pointer; min-height: 52px; display: grid; gap: 2px; justify-items: center; }
+.tbtn small { font: 400 11px var(--font-mono); color: var(--muted); }
+.tbtn.busy { background: var(--warn-soft); border-color: var(--warn); }
+.tbtn.busy small { color: var(--warn); }
+.tbtn[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.blist { display: grid; gap: 6px; }
+.brow { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; cursor: pointer; display: grid; gap: 4px; font: inherit; color: inherit; }
+.brow[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.brow .r1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
+.brow .r2 { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
+.btn { font: 500 14px var(--font-body); padding: 8px 14px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn:hover { border-color: var(--ink); }
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.dng { color: var(--bad); border-color: var(--bad); }
+.btn.sm { padding: 4px 10px; min-height: 32px; font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spread { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.bhead { display: grid; gap: 4px; }
+.bhead .no { font: 600 18px var(--font-mono); }
+.items { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.it { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.it:last-child { border-bottom: 0; }
+.it .nm { font-weight: 500; }
+.it .md { font-size: 12px; color: var(--muted); }
+.it .amt { text-align: right; font-variant-numeric: tabular-nums; }
+.it.dead .nm, .it.dead .amt { text-decoration: line-through; color: var(--muted); }
+.it .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.menu { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px dashed var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font: 13px var(--font-body); color: var(--ink); cursor: pointer; min-height: 34px; }
+.chip:hover { border-color: var(--accent); border-style: solid; }
+.total { display: flex; justify-content: space-between; font: 600 18px var(--font-body); font-variant-numeric: tabular-nums; padding-top: 6px; border-top: 2px solid var(--ink); }
+.field { display: grid; gap: 4px; font-size: 13px; }
+.field input, .field select { font: 15px var(--font-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); min-height: 40px; }
+.settle { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.sum { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 2px 16px; font-variant-numeric: tabular-nums; font-size: 14px; background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.receipt { font: 12.5px/1.5 var(--font-mono); background: var(--bg); border: 1px dashed var(--muted); border-radius: 6px; padding: 12px 14px; max-width: 360px; display: grid; gap: 2px; }
+.receipt .ln2 { display: flex; justify-content: space-between; gap: 10px; }
+.receipt hr { border: 0; border-top: 1px dashed var(--muted); margin: 6px 0; width: 100%; }
+.kq { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.ticket { border: 1px solid var(--line); border-left: 4px solid var(--info); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); }
+.ticket.prep { border-left-color: var(--warn); }
+.ticket .t1 { display: flex; justify-content: space-between; gap: 8px; font: 500 12px var(--font-mono); color: var(--muted); }
+.ticket .t2 { font-weight: 600; font-size: 16px; }
+.empty { color: var(--muted); font-size: 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; }
+.tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 2px; }
+.tile .v { font: 600 22px var(--font-display); font-variant-numeric: tabular-nums; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile.warn { border-color: var(--warn); background: var(--warn-soft); }
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: 90px 1fr 110px; gap: 10px; align-items: center; font-size: 13px; }
+.bar .tr { height: 14px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+.bar .fl { height: 100%; background: var(--accent); }
+.bar .vv { text-align: right; font-variant-numeric: tabular-nums; }
+.audit { border-top: 1px solid var(--line); padding: 12px 16px; background: var(--bg); display: grid; gap: 6px; }
+.audit ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font: 12px/1.45 var(--font-mono); max-height: 180px; overflow-y: auto; }
+.audit li { display: grid; grid-template-columns: 44px 170px 1fr; gap: 10px; }
+@media (max-width: 640px) { .audit li { grid-template-columns: 44px 1fr; } .audit li span:nth-child(3) { grid-column: 2; } }
+.lock { padding: 28px; text-align: center; border: 1px dashed var(--bad); color: var(--bad); border-radius: 10px; background: var(--bad-soft); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { font: 13px var(--font-body); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.acid { font: 600 13px var(--font-mono); white-space: nowrap; }
+.area { font-size: 12px; color: var(--muted); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+footer { padding: 40px 0 60px; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="kicker">usecase/resto · docs/resto/SPEC.md</div>
+    <h1>POS Restoran Multi-perusahaan, Multi-outlet</h1>
+    <p class="lede">Membangun ulang alur operasional Ahwal Resto di atas starter Hono/React/Cloudflare. Satu perusahaan menjalankan banyak outlet dengan satu katalog bersama, tanpa mencampur transaksi, antrean dapur, meja, atau akses staf antar outlet. Antar perusahaan saling terisolasi.</p>
+    <div class="meta">
+      <span class="tag status">Disepakati 11 Nov 2026</span>
+      <span class="tag">Belum diimplementasikan</span>
+      <span class="tag">Kebutuhan &amp; kriteria penerimaan, bukan rencana implementasi</span>
+    </div>
+  </div>
+</header>
+<nav class="toc" aria-label="Isi">
+  <div class="wrap">
+    <a href="#sekilas">Sekilas</a>
+    <a href="#batas-data">Batas data</a>
+    <a href="#peran">Peran &amp; izin</a>
+    <a href="#siklus-item">Siklus item</a>
+    <a href="#alur">Prabayar vs pascabayar</a>
+    <a href="#bill-meja">Bill, meja, split</a>
+    <a href="#pelunasan">Pelunasan</a>
+    <a href="#prototipe">Prototipe</a>
+    <a href="#laporan-audit">Laporan &amp; audit</a>
+    <a href="#kriteria">Kriteria penerimaan</a>
+    <a href="#batasan">Batasan starter</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<section id="sekilas">
+  <div class="kicker">01 · Sekilas</div>
+  <h2>Tujuan, default, dan yang tidak dikerjakan</h2>
+  <div class="grid3">
+    <div class="card">
+      <h3>Tujuan</h3>
+      <ul>
+        <li>Alur lengkap kasir → dapur → pelayan → bayar/tutup, termasuk layanan prabayar.</li>
+        <li>Administrasi tingkat perusahaan (katalog, outlet, anggota) dan operasi tingkat outlet (menu, meja, dapur, bill).</li>
+        <li>Lingkup perusahaan/outlet ditegakkan server di setiap baca dan tulis.</li>
+        <li>Pelunasan atomik dan idempoten, struk tak berubah, jejak audit.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Default yang dipilih</h3>
+      <ul>
+        <li>Sesi username/password starter; tanpa PIN/JWT.</li>
+        <li>Pelunasan penuh per bill, boleh beberapa metode bayar sekaligus. Tanpa cicilan.</li>
+        <li>Lunas ≠ diantar ≠ ditutup ≠ meja kosong.</li>
+        <li>Beberapa bill boleh di satu meja; tanpa reservasi atau gabung meja.</li>
+        <li>Struk cetak via browser dan laporan penjualan dasar.</li>
+        <li>Satu objek database (Durable Object) dengan isolasi eksplisit.</li>
+      </ul>
+    </div>
+    <div class="card no">
+      <h3>Tidak dikerjakan</h3>
+      <ul>
+        <li>Refund, koreksi penjualan lunas, bayar sebagian, split kuantitas, gabung bill, reservasi.</li>
+        <li>Offline-first, sinkronisasi, server jaringan lokal.</li>
+        <li>Printer ESC/POS/Bluetooth/USB, laci uang.</li>
+        <li>Inventori, resep, akuntansi, loyalti, pajak/service charge, rekonsiliasi shift.</li>
+        <li>Login PIN, absensi/payroll, verifikasi payment gateway, multi-mata uang, sharding per tenant.</li>
+        <li>Impor data dari database Ahwal lama.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="batas-data">
+  <div class="kicker">02 · Batas data</div>
+  <h2>Katalog milik perusahaan, harga dan dapur milik outlet</h2>
+  <p class="lede">Produk didefinisikan sekali di perusahaan. Setiap outlet memublikasikannya secara eksplisit dengan harga, ketersediaan, harga modifier, dan routing dapurnya sendiri. Mengubah menu outlet A tidak menyentuh outlet B.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 960 430" role="img" aria-label="Satu perusahaan memiliki katalog bersama yang dipublikasikan ke outlet A dan B dengan harga dan dapur berbeda; perusahaan lain terisolasi penuh.">
+      <defs>
+        <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+        <marker id="arwA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--accent)"/></marker>
+      </defs>
+      <rect x="20" y="16" width="640" height="398" rx="12" class="box"/>
+      <text x="40" y="44" class="md b">Perusahaan · Ahwal Resto</text>
+      <text x="640" y="44" class="sm" text-anchor="end">identitas, keanggotaan, admin perusahaan</text>
+      <rect x="40" y="60" width="600" height="80" rx="8" class="acc"/>
+      <text x="56" y="84" class="md b">Katalog bersama</text>
+      <text x="56" y="104" class="sm">kategori · produk · modifier · penugasan modifier ke produk</text>
+      <rect x="430" y="74" width="196" height="52" rx="6" class="box"/>
+      <text x="528" y="96" class="md b" text-anchor="middle">Nasi Goreng Kampung</text>
+      <text x="528" y="114" class="sm" text-anchor="middle">+ Telur ceplok · Pedas</text>
+      <line x1="470" y1="126" x2="180" y2="198" class="ln accln" marker-end="url(#arwA)"/>
+      <line x1="586" y1="126" x2="500" y2="198" class="ln accln" marker-end="url(#arwA)"/>
+      <text x="300" y="160" class="sm">publikasi</text>
+      <text x="556" y="170" class="sm">publikasi</text>
+      <rect x="40" y="200" width="280" height="190" rx="8" class="box"/>
+      <text x="56" y="224" class="md b">Outlet A · Kemang</text>
+      <text x="56" y="248" class="mono">Rp 32.000 → Dapur Panas</text>
+      <text x="56" y="272" class="sm">Station: Dapur Panas, Minuman</text>
+      <text x="56" y="292" class="sm">Meja: M1–M8</text>
+      <text x="56" y="312" class="sm">Staf: kasir, pelayan, dapur di A</text>
+      <text x="56" y="336" class="mono">A-261111-0014</text>
+      <text x="56" y="360" class="sm">Zona waktu Asia/Jakarta</text>
+      <rect x="360" y="200" width="280" height="190" rx="8" class="box"/>
+      <text x="376" y="224" class="md b">Outlet B · Denpasar</text>
+      <text x="376" y="248" class="mono">Rp 34.000 → Grill</text>
+      <text x="376" y="272" class="sm">Station: Grill, Bar</text>
+      <text x="376" y="292" class="sm">Meja: B1–B12</text>
+      <text x="376" y="312" class="sm">Staf: kasir, pelayan, dapur di B</text>
+      <text x="376" y="336" class="mono">B-261111-0009</text>
+      <text x="376" y="360" class="sm">Zona waktu Asia/Makassar</text>
+      <line x1="340" y1="204" x2="340" y2="386" class="ln wall dash"/>
+      <text x="340" y="406" class="sm" text-anchor="middle">bill, meja, antrean, staf tidak saling terlihat</text>
+      <line x1="680" y1="16" x2="680" y2="414" class="wall"/>
+      <g class="faint">
+        <rect x="700" y="16" width="240" height="398" rx="12" class="box dash"/>
+        <text x="716" y="44" class="md b">Perusahaan lain</text>
+        <text x="716" y="70" class="sm">katalog, outlet, bill sendiri</text>
+        <rect x="716" y="200" width="208" height="70" rx="8" class="soft"/>
+        <text x="730" y="226" class="sm">Outlet X</text>
+        <text x="730" y="248" class="sm">tidak bisa dirujuk</text>
+      </g>
+      <text x="810" y="330" class="md b" text-anchor="middle">ID lintas perusahaan</text>
+      <text x="810" y="350" class="sm" text-anchor="middle">→ "tidak ditemukan",</text>
+      <text x="810" y="368" class="sm" text-anchor="middle">tanpa membocorkan isi</text>
+    </svg>
+    </div>
+    <figcaption>Satu produk, dua outlet: harga dan station berbeda, nomor bill per outlet, zona waktu per outlet. Garis merah adalah batas isolasi yang dicek server pada setiap permintaan.</figcaption>
+  </figure>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Lingkup</th><th>Data dan aturan</th></tr></thead>
+      <tbody>
+        <tr><td><b>Perusahaan</b></td><td>Identitas, keanggotaan, kategori, produk, modifier, penugasan modifier.</td></tr>
+        <tr><td><b>Outlet</b></td><td>Kode, nama, alamat, zona waktu (dikunci setelah bill pertama), status aktif, penugasan staf, station dapur, meja, entri menu, identitas struk.</td></tr>
+        <tr><td><b>Menu outlet</b></td><td>Publikasi eksplisit produk perusahaan, harga outlet, ketersediaan, harga modifier lokal, routing dapur atau flag skip-kitchen.</td></tr>
+        <tr><td><b>Operasi outlet</b></td><td>Bill, item bill, pelunasan, snapshot struk, event audit, urutan nomor bill.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Aturan nilai</h3>
+      <ul>
+        <li>Uang: rupiah bilangan bulat ≥ 0. Kuantitas: bilangan bulat &gt; 0. Input pecahan, NaN, di luar rentang, atau enum tak dikenal ditolak di server.</li>
+        <li>Item bill menyimpan snapshot nama, harga, modifier, dan dapur tujuan. Perubahan katalog kemudian tidak menulis ulang pesanan atau struk.</li>
+        <li>Nomor bill: kode outlet + tanggal lokal + urutan harian per outlet, mis. <code>A-261111-0014</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Kunci unik dan arsip</h3>
+      <ul>
+        <li>Kode outlet unik per perusahaan; label meja dan nama station unik per outlet; nomor bill unik per outlet.</li>
+        <li>Data master yang sudah dirujuk diarsipkan, tidak dihapus. Item arsip tidak bisa dipesan baru, tapi pesanan yang ada tetap selesai.</li>
+        <li>Outlet, station, atau meja yang masih punya pekerjaan belum selesai tidak boleh diarsipkan.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="peran">
+  <div class="kicker">03 · Peran &amp; izin</div>
+  <h2>Akses ditentukan keanggotaan, bukan peran global</h2>
+  <p class="lede">Akun bersifat global. Izin restoran datang dari keanggotaan perusahaan dan penugasan outlet. Peran <code>admin</code> starter tidak otomatis memberi akses restoran. Satu akun boleh tergabung di beberapa perusahaan dengan peran berbeda.</p>
+  <div class="tbl">
+    <table class="matrix">
+      <thead><tr><th>Aksi</th><th>Admin perusahaan</th><th>Supervisor</th><th>Kasir</th><th>Pelayan</th><th>Dapur</th></tr></thead>
+      <tbody>
+        <tr><td>Kelola perusahaan, outlet, anggota</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Kelola katalog bersama</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Menu, harga, meja, station outlet</td><td class="y">✓</td><td class="y">✓ outlet sendiri</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Tugaskan staf dapur ke station</td><td class="y">✓</td><td class="y">✓ outlet sendiri</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Buat bill, tambah/ubah item, pindah meja, split</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Kirim pesanan ke dapur</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Batalkan item (hanya sebelum lunas)</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Void item (alasan wajib)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Pelunasan &amp; cetak struk</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Produksi dapur (mulai, siap)</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td><td class="n">—</td><td class="p">◐ station sendiri</td></tr>
+        <tr><td>Antar item</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+        <tr><td>Tutup bill satuan</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="p">◐ lewat lepas meja</td><td class="n">—</td></tr>
+        <tr><td>Lepas meja</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+        <tr><td>Laporan penjualan</td><td class="y">✓ semua outlet</td><td class="y">✓ outlet sendiri</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Siklus akun dan keanggotaan</h3>
+      <ul>
+        <li>Hanya admin starter yang membuat perusahaan, termasuk perusahaan pertama, sekaligus menunjuk admin perusahaan pertamanya. Daftar publik tidak memberi keanggotaan apa pun.</li>
+        <li>Admin perusahaan membuat atau menambahkan akun tanpa melihat atau mereset kredensial milik perusahaan lain.</li>
+        <li>Admin perusahaan aktif terakhir tidak bisa dihapus atau diturunkan.</li>
+        <li>Menonaktifkan keanggotaan langsung memblokir permintaan berikutnya, walau sesi login masih berlaku.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Penegakan di server</h3>
+      <ul>
+        <li>Pengguna memilih perusahaan dan outlet secara eksplisit; outlet aktif selalu terlihat. Tidak ada fallback diam-diam ke outlet lain.</li>
+        <li>Setiap baca/tulis mengecek keanggotaan, peran, outlet, dan record yang dirujuk saat itu juga. ID dari klien tidak dipercaya.</li>
+        <li>Record di luar lingkup → <b>tidak ditemukan</b>. Aksi terlarang pada record yang terlihat → <b>izin ditolak</b>.</li>
+        <li>Navigasi tersembunyi dan tombol nonaktif bukan pengganti otorisasi.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="siklus-item">
+  <div class="kicker">04 · Siklus item</div>
+  <h2>Status item dan siapa yang boleh memindahkannya</h2>
+  <p class="lede">Status keuangan bill (<code>OPEN</code>, <code>PAID</code>, <code>CANCELED</code>) terpisah dari status produksi tiap item. <code>DELIVERED</code>, <code>CANCELED</code>, dan <code>VOID</code> final; transisi yang dilompati, mundur, atau basi ditolak.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 960 380" role="img" aria-label="Mesin status item: ADDED ke SENT ke IN_PREP ke READY ke DELIVERED, skip-kitchen langsung ke READY, batal hanya sebelum lunas, void oleh supervisor; void dari ADDED dan SENT hanya setelah lunas.">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker>
+        <marker id="ar2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--bad)"/></marker>
+      </defs>
+      <path d="M100 128 C100 36, 700 36, 700 128" class="ln" marker-end="url(#ar2)"/>
+      <text x="400" y="46" class="sm" text-anchor="middle">kirim produk skip-kitchen (kasir)</text>
+      <rect x="40" y="128" width="120" height="44" rx="8" class="box"/><text x="100" y="155" class="mono b" text-anchor="middle">ADDED</text>
+      <rect x="240" y="128" width="120" height="44" rx="8" class="box"/><text x="300" y="155" class="mono b" text-anchor="middle">SENT</text>
+      <rect x="440" y="128" width="120" height="44" rx="8" class="box"/><text x="500" y="155" class="mono b" text-anchor="middle">IN_PREP</text>
+      <rect x="640" y="128" width="120" height="44" rx="8" class="box"/><text x="700" y="155" class="mono b" text-anchor="middle">READY</text>
+      <rect x="820" y="128" width="120" height="44" rx="8" class="term"/><text x="880" y="155" class="mono b" text-anchor="middle">DELIVERED</text>
+      <line x1="160" y1="150" x2="238" y2="150" class="ln" marker-end="url(#ar2)"/>
+      <text x="199" y="142" class="md" text-anchor="middle">kirim</text><text x="199" y="167" class="sm" text-anchor="middle">kasir</text>
+      <line x1="360" y1="150" x2="438" y2="150" class="ln" marker-end="url(#ar2)"/>
+      <text x="399" y="142" class="md" text-anchor="middle">mulai</text><text x="399" y="167" class="sm" text-anchor="middle">dapur</text>
+      <line x1="560" y1="150" x2="638" y2="150" class="ln" marker-end="url(#ar2)"/>
+      <text x="599" y="142" class="md" text-anchor="middle">siap</text><text x="599" y="167" class="sm" text-anchor="middle">dapur</text>
+      <line x1="760" y1="150" x2="818" y2="150" class="ln" marker-end="url(#ar2)"/>
+      <text x="789" y="142" class="md" text-anchor="middle">antar</text><text x="789" y="167" class="sm" text-anchor="middle">pelayan</text>
+      <rect x="150" y="270" width="120" height="44" rx="8" class="term"/><text x="210" y="297" class="mono b" text-anchor="middle">CANCELED</text>
+      <line x1="110" y1="172" x2="186" y2="268" class="ln" marker-end="url(#ar2)"/>
+      <line x1="285" y1="172" x2="240" y2="268" class="ln" marker-end="url(#ar2)"/>
+      <text x="210" y="334" class="sm" text-anchor="middle">batal · hanya sebelum lunas</text>
+      <rect x="330" y="270" width="430" height="44" rx="8" class="bad"/>
+      <text x="545" y="297" class="mono b" text-anchor="middle" style="fill: var(--bad)">VOID · supervisor/admin · alasan wajib</text>
+      <line x1="345" y1="172" x2="378" y2="268" class="ln dash" style="stroke: var(--bad)" marker-end="url(#ar2b)"/>
+      <line x1="500" y1="172" x2="500" y2="268" class="ln" style="stroke: var(--bad)" marker-end="url(#ar2b)"/>
+      <line x1="700" y1="172" x2="700" y2="268" class="ln" style="stroke: var(--bad)" marker-end="url(#ar2b)"/>
+      <path d="M62 172 V350 H420 V316" class="ln dash" style="stroke: var(--bad)" marker-end="url(#ar2b)"/>
+      <text x="240" y="368" class="sm" text-anchor="middle">void dari ADDED/SENT · hanya setelah lunas</text>
+      <line x1="790" y1="290" x2="830" y2="290" class="ln"/><text x="840" y="294" class="sm">kapan saja</text>
+      <line x1="790" y1="316" x2="830" y2="316" class="ln dash"/><text x="840" y="320" class="sm">setelah lunas</text>
+      <text x="790" y="344" class="sm">tebal = status final</text>
+    </svg>
+    </div>
+    <figcaption>Batal (CANCELED) hanya untuk bill yang belum lunas dan langsung mengurangi total. Void setelah lunas (paid void) tidak mengubah total, pembayaran, struk, atau pendapatan; ia hanya mengakhiri item supaya bill bisa ditutup.</figcaption>
+  </figure>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Dari</th><th>Ke</th><th>Pelaku dan syarat</th></tr></thead>
+      <tbody>
+        <tr><td><span class="pill s-ADDED">ADDED</span></td><td><span class="pill s-SENT">SENT</span></td><td>Kasir/supervisor/admin mengirim ke station outlet; bill prabayar harus sudah lunas.</td></tr>
+        <tr><td><span class="pill s-ADDED">ADDED</span></td><td><span class="pill s-READY">READY</span></td><td>Pengiriman produk skip-kitchen, dengan aturan prabayar yang sama.</td></tr>
+        <tr><td><span class="pill s-ADDED">ADDED</span></td><td><span class="pill s-CANCELED">CANCELED</span></td><td>Kasir/supervisor/admin, hanya sebelum lunas.</td></tr>
+        <tr><td><span class="pill s-ADDED">ADDED</span></td><td><span class="pill s-VOID">VOID</span></td><td>Supervisor/admin, alasan wajib, hanya setelah lunas.</td></tr>
+        <tr><td><span class="pill s-SENT">SENT</span></td><td><span class="pill s-IN_PREP">IN_PREP</span></td><td>Staf dapur di station itu, supervisor, atau admin.</td></tr>
+        <tr><td><span class="pill s-SENT">SENT</span></td><td><span class="pill s-CANCELED">CANCELED</span></td><td>Kasir/supervisor/admin, alasan wajib, hanya sebelum lunas.</td></tr>
+        <tr><td><span class="pill s-SENT">SENT</span></td><td><span class="pill s-VOID">VOID</span></td><td>Supervisor/admin, alasan wajib, hanya setelah lunas.</td></tr>
+        <tr><td><span class="pill s-IN_PREP">IN_PREP</span></td><td><span class="pill s-READY">READY</span></td><td>Staf dapur di station itu, supervisor, atau admin.</td></tr>
+        <tr><td><span class="pill s-IN_PREP">IN_PREP</span></td><td><span class="pill s-VOID">VOID</span></td><td>Supervisor/admin, alasan wajib.</td></tr>
+        <tr><td><span class="pill s-READY">READY</span></td><td><span class="pill s-DELIVERED">DELIVERED</span></td><td>Pelayan/kasir/supervisor/admin. Tidak pernah otomatis saat bayar atau tutup.</td></tr>
+        <tr><td><span class="pill s-READY">READY</span></td><td><span class="pill s-VOID">VOID</span></td><td>Supervisor/admin, alasan wajib.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="alur">
+  <div class="kicker">05 · Alur layanan</div>
+  <h2>Prabayar dan pascabayar beda di posisi pelunasan</h2>
+  <div class="lanes">
+    <div class="lane">
+      <h3>Prabayar (PREPAID)</h3>
+      <ol class="steps">
+        <li><span class="step">Pesan</span></li>
+        <li><span class="step pay">Lunas penuh</span></li>
+        <li><span class="step">Kirim ke dapur</span></li>
+        <li><span class="step">Dimasak</span></li>
+        <li><span class="step">Siap</span></li>
+        <li><span class="step">Diantar</span></li>
+        <li><span class="step end">Tutup</span></li>
+      </ol>
+      <div class="occ" aria-hidden="true"></div>
+      <div class="occlbl">Meja tetap terisi dari pesan sampai tutup, walau bill sudah lunas sejak awal.</div>
+    </div>
+    <div class="lane">
+      <h3>Pascabayar (POSTPAID)</h3>
+      <ol class="steps">
+        <li><span class="step">Pesan</span></li>
+        <li><span class="step">Kirim ke dapur</span></li>
+        <li><span class="step">Dimasak</span></li>
+        <li><span class="step">Siap</span></li>
+        <li><span class="step">Diantar</span></li>
+        <li><span class="step pay">Lunas penuh</span></li>
+        <li><span class="step end">Tutup</span></li>
+      </ol>
+      <div class="occ" aria-hidden="true"></div>
+      <div class="occlbl">Pelunasan boleh kapan saja sebelum tutup. Tutup selalu butuh lunas dan semua item aktif sudah diantar.</div>
+    </div>
+  </div>
+  <p class="note">Pesan lagi setelah lunas selalu membuat bill baru. Item, kuantitas, harga, meja, dan pembayaran bill yang lunas tidak bisa ditulis ulang secara keuangan.</p>
+</section>
+
+<section id="bill-meja">
+  <div class="kicker">06 · Bill, meja, split</div>
+  <h2>Meja kosong hanya setelah semua bill di atasnya ditutup</h2>
+  <div class="grid2">
+    <div class="tbl">
+      <table class="occgrid">
+        <thead><tr><th>Status keuangan bill</th><th>Belum ditutup</th><th>Sudah ditutup</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill s-OPEN">OPEN</span></td><td class="busy">Meja terisi</td><td class="na">Tidak mungkin: tutup butuh lunas</td></tr>
+          <tr><td><span class="pill s-PAID">PAID</span></td><td class="busy">Meja terisi</td><td class="free">Tidak membebani meja</td></tr>
+          <tr><td><span class="pill s-CANCELED">CANCELED</span></td><td class="free">Tidak membebani meja</td><td class="na">Tidak perlu ditutup</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Aturan meja</h3>
+      <ul>
+        <li>Beberapa bill boleh berbagi satu meja. Memindah bill hanya mengubah rujukan meja, ke meja aktif di outlet yang sama.</li>
+        <li><b>Lepas meja</b> berhasil hanya jika semua bill di meja itu lunas/batal dan semua item aktif sudah diantar. Bill yang memenuhi syarat ditutup bersama; kalau tidak, server menjelaskan sisa pekerjaan dan tidak mengubah apa pun.</li>
+        <li>Pelayan hanya bisa menutup bill lewat lepas meja. Kasir bisa menutup bill satu per satu; bill lain yang belum ditutup tetap membuat meja terisi.</li>
+        <li>Bill kosong yang dibuat tanpa item harus dibatalkan dulu sebelum meja bisa dilepas.</li>
+      </ul>
+    </div>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Split memindahkan baris L3 dan L4 dari bill A-0012 ke bill baru A-0016 dengan ID dan status produksi yang sama; tiket dapur dan pembayaran tidak berubah.">
+      <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      <rect x="20" y="44" width="220" height="166" rx="8" class="box"/>
+      <text x="36" y="68" class="mono b">A-261111-0012 · OPEN</text>
+      <text x="36" y="96" class="mono">L1 Nasi Goreng ×2</text><text x="226" y="96" class="sm" text-anchor="end">IN_PREP</text>
+      <text x="36" y="120" class="mono">L2 Es Teh ×2</text><text x="226" y="120" class="sm" text-anchor="end">READY</text>
+      <rect x="28" y="130" width="204" height="52" rx="4" class="acc"/>
+      <text x="36" y="150" class="mono">L3 Kerupuk ×1</text><text x="226" y="150" class="sm" text-anchor="end">DELIVERED</text>
+      <text x="36" y="172" class="mono">L4 Es Jeruk ×1</text><text x="226" y="172" class="sm" text-anchor="end">ADDED</text>
+      <line x1="244" y1="127" x2="322" y2="127" class="ln" marker-end="url(#ar3)"/>
+      <text x="283" y="118" class="sm" text-anchor="middle">split L3, L4</text>
+      <rect x="330" y="20" width="220" height="96" rx="8" class="box"/>
+      <text x="346" y="44" class="mono b">A-261111-0012 (sumber)</text>
+      <text x="346" y="72" class="mono">L1 Nasi Goreng ×2</text><text x="536" y="72" class="sm" text-anchor="end">IN_PREP</text>
+      <text x="346" y="96" class="mono">L2 Es Teh ×2</text><text x="536" y="96" class="sm" text-anchor="end">READY</text>
+      <rect x="330" y="134" width="220" height="96" rx="8" class="acc"/>
+      <text x="346" y="158" class="mono b">A-261111-0016 (baru)</text>
+      <text x="346" y="186" class="mono">L3 Kerupuk ×1</text><text x="536" y="186" class="sm" text-anchor="end">DELIVERED</text>
+      <text x="346" y="210" class="mono">L4 Es Jeruk ×1</text><text x="536" y="210" class="sm" text-anchor="end">ADDED</text>
+      <text x="580" y="60" class="md b">Tetap</text>
+      <text x="580" y="82" class="sm">ID baris, snapshot harga,</text>
+      <text x="580" y="100" class="sm">station, status produksi</text>
+      <text x="580" y="150" class="md b">Tidak terjadi</text>
+      <text x="580" y="172" class="sm">tiket dapur ganda,</text>
+      <text x="580" y="190" class="sm">pembayaran dipindah/dibuat,</text>
+      <text x="580" y="208" class="sm">sumber tanpa item aktif</text>
+    </svg>
+    </div>
+    <figcaption>Split hanya untuk bill OPEN yang belum lunas, per baris utuh (bukan sebagian kuantitas), ke bill bernomor baru di outlet yang sama. Bill baru mewarisi tipe dan mode layanan; boleh di meja yang sama atau tanpa meja.</figcaption>
+  </figure>
+</section>
+
+<section id="pelunasan">
+  <div class="kicker">07 · Pelunasan &amp; integritas</div>
+  <h2>Satu pelunasan, satu transaksi, satu hasil</h2>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 940 260" role="img" aria-label="Kasir mengirim pelunasan dengan kunci operasi; server memvalidasi lalu menyimpan alokasi, status PAID, snapshot struk, dan audit dalam satu transaksi. Gagal berarti rollback penuh; retry dengan kunci dan payload sama mengembalikan hasil asli.">
+      <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>
+      <path d="M95 110 V32 H840 V78" class="ln dash" marker-end="url(#ar4)"/>
+      <text x="470" y="24" class="sm" text-anchor="middle">retry dengan kunci dan payload sama → hasil asli, tanpa pembayaran kedua</text>
+      <rect x="20" y="110" width="150" height="60" rx="8" class="box"/>
+      <text x="95" y="134" class="md b" text-anchor="middle">Kasir kirim</text>
+      <text x="95" y="154" class="mono" text-anchor="middle">op-7f3a…</text>
+      <line x1="170" y1="140" x2="208" y2="140" class="ln" marker-end="url(#ar4)"/>
+      <rect x="210" y="110" width="140" height="60" rx="8" class="box"/>
+      <text x="280" y="134" class="md b" text-anchor="middle">Validasi server</text>
+      <text x="280" y="154" class="sm" text-anchor="middle">izin · total · alokasi</text>
+      <line x1="350" y1="140" x2="388" y2="140" class="ln" marker-end="url(#ar4)"/>
+      <rect x="390" y="50" width="330" height="190" rx="10" class="box dash"/>
+      <text x="406" y="72" class="sm">satu transaksi database</text>
+      <rect x="406" y="84" width="146" height="44" rx="6" class="acc"/><text x="479" y="111" class="md" text-anchor="middle">Alokasi bayar</text>
+      <rect x="560" y="84" width="146" height="44" rx="6" class="acc"/><text x="633" y="111" class="md" text-anchor="middle">Status PAID</text>
+      <rect x="406" y="140" width="146" height="44" rx="6" class="acc"/><text x="479" y="167" class="md" text-anchor="middle">Snapshot struk</text>
+      <rect x="560" y="140" width="146" height="44" rx="6" class="acc"/><text x="633" y="167" class="md" text-anchor="middle">Jejak audit</text>
+      <text x="555" y="218" class="sm" text-anchor="middle">semua tersimpan, atau tidak ada sama sekali</text>
+      <line x1="720" y1="104" x2="758" y2="104" class="ln" marker-end="url(#ar4)"/>
+      <rect x="760" y="80" width="160" height="52" rx="8" class="term"/>
+      <text x="840" y="102" class="md b" text-anchor="middle">Berhasil</text>
+      <text x="840" y="120" class="sm" text-anchor="middle">struk bisa dicetak ulang</text>
+      <line x1="720" y1="196" x2="758" y2="196" class="ln" style="stroke: var(--bad)" marker-end="url(#ar4)"/>
+      <rect x="760" y="170" width="160" height="52" rx="8" class="bad"/>
+      <text x="840" y="192" class="md b" text-anchor="middle" style="fill: var(--bad)">Gagal → rollback</text>
+      <text x="840" y="210" class="sm" text-anchor="middle">tak ada alokasi tersimpan</text>
+    </svg>
+    </div>
+    <figcaption>Pelunasan adalah pencatatan; sistem tidak memproses transaksi ke bank, penyedia QRIS, atau EDC. Kasir mengonfirmasi pembayaran non-tunai yang sudah selesai di luar sistem.</figcaption>
+  </figure>
+  <div class="grid2">
+    <div class="card">
+      <h3>Aturan nominal</h3>
+      <ul>
+        <li>Total dihitung server dari snapshot item aktif: Σ (harga produk + harga modifier) × qty. Total klien tidak dipakai. Setelah lunas, total tetap.</li>
+        <li>Bill bertotal positif: satu atau lebih alokasi positif (<code>CASH</code>, <code>QRIS</code>, <code>TRANSFER</code>, <code>DEBIT</code>, <code>CREDIT</code>, <code>OTHER</code>) yang jumlahnya tepat sama dengan total.</li>
+        <li>Bill bertotal nol yang tidak kosong dilunasi tanpa alokasi.</li>
+        <li>Tunai: uang diterima dan kembalian dicatat terpisah dari alokasi penjualan. Kembalian tidak menambah pendapatan.</li>
+        <li>Pembayaran hanya bisa ditambah; tidak ada endpoint ubah atau hapus.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Konkurensi dan retry</h3>
+      <ul>
+        <li>Setiap mutasi mengecek status yang diharapkan di transaksi yang sama. Permintaan terhadap status basi gagal dengan konflik dan tidak mengubah apa pun.</li>
+        <li><b>Bill baru, split, pelunasan</b> membawa kunci operasi. Kunci dan payload sama → hasil asli. Kunci sama, payload beda → ditolak.</li>
+        <li><b>Transisi status dan tutup</b> tanpa kunci. Retry yang menemukan transisi sudah terjadi mendapat konflik berisi status terkini, lalu UI memuat ulang.</li>
+        <li>Gagal cetak tidak membatalkan pelunasan; cetak ulang memakai snapshot yang sama.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="prototipe">
+  <div class="kicker">08 · Prototipe</div>
+  <h2>Coba alurnya: kasir, dapur, pelayan, laporan</h2>
+  <p class="lede">Prototipe ini berjalan di browser dengan data contoh outlet A dan menegakkan aturan spek seperti server: ganti peran untuk melihat penolakan izin, coba kirim bill prabayar sebelum lunas, atau lepas meja yang belum selesai. Data direset saat halaman dimuat ulang.</p>
+  <div class="device" id="proto">
+    <div class="dbar">
+      <div class="outlet">Ahwal Resto · Outlet A · Kemang <small>Asia/Jakarta · Rab 11 Nov 2026</small></div>
+      <label for="role">Masuk sebagai
+        <select id="role">
+          <option value="kasir">Dewi · Kasir</option>
+          <option value="supervisor">Bima · Supervisor</option>
+          <option value="admin">Sari · Admin perusahaan</option>
+          <option value="dapur">Joko · Dapur (Dapur Panas)</option>
+          <option value="pelayan">Rudi · Pelayan</option>
+        </select>
+      </label>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Layar">
+      <button role="tab" id="tab-kasir" aria-selected="true" data-tab="kasir">Kasir</button>
+      <button role="tab" id="tab-dapur" aria-selected="false" data-tab="dapur">Dapur</button>
+      <button role="tab" id="tab-pelayan" aria-selected="false" data-tab="pelayan">Pelayan</button>
+      <button role="tab" id="tab-laporan" aria-selected="false" data-tab="laporan">Laporan</button>
+    </div>
+    <div class="msg info" id="msg" role="status" aria-live="polite">Pilih meja atau bill untuk mulai. Meja M5 punya dua bill: satu prabayar lunas, satu pascabayar terbuka.</div>
+    <div class="screen" id="screen" role="tabpanel"></div>
+    <div class="audit">
+      <div class="spread"><b style="font-size:13px">Jejak audit</b><span class="area">terbaru di atas</span></div>
+      <ol id="audit"></ol>
+    </div>
+  </div>
+</section>
+
+<section id="laporan-audit">
+  <div class="kicker">09 · Laporan &amp; audit</div>
+  <h2>Laporan dasar per tanggal lokal outlet</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Laporan penjualan</h3>
+      <ul>
+        <li>Admin perusahaan: konsolidasi dan rincian per outlet. Supervisor: outlet yang ditugaskan saja. Peran lain tidak punya akses laporan.</li>
+        <li>Isi: rentang tanggal lokal, filter outlet, jumlah bill lunas, total penjualan, total per metode, jumlah dan nilai paid void (terpisah, tidak mengurangi penjualan), serta detail bill/struk yang berwenang.</li>
+        <li>Dihitung berdasarkan waktu pelunasan. Bill terbuka/batal bukan penjualan; uang diterima dan kembalian tidak menggelembungkan total metode.</li>
+        <li>Query konsolidasi memakai otorisasi server yang sama; tidak ada penyaringan di klien atas data tanpa batas.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Yang diaudit</h3>
+      <p>Setiap event mencatat perusahaan/outlet, pelaku, waktu, entitas, aksi, dan alasan bila ada. Tanpa password atau token sesi.</p>
+      <ul>
+        <li>Pembuatan perusahaan; perubahan anggota, peran, penugasan station</li>
+        <li>Perubahan menu/harga dan zona waktu outlet</li>
+        <li>Batal dan void item (termasuk paid void), batal bill</li>
+        <li>Split, penempatan/pindah meja, lepas meja</li>
+        <li>Pelunasan dan penutupan bill</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="kriteria">
+  <div class="kicker">10 · Kriteria penerimaan</div>
+  <h2>16 skenario yang harus lolos</h2>
+  <p class="lede">Diverifikasi terhadap perilaku Worker dan database yang sebenarnya, ditambah alur browser kasir/dapur/pelayan dari ujung ke ujung. Kompilasi saja bukan penerimaan.</p>
+  <div class="filters" role="group" aria-label="Saring kriteria">
+    <button type="button" aria-pressed="true" data-f="all">Semua</button>
+    <button type="button" aria-pressed="false" data-f="Lingkup">Lingkup &amp; izin</button>
+    <button type="button" aria-pressed="false" data-f="Alur">Alur operasional</button>
+    <button type="button" aria-pressed="false" data-f="Uang">Uang &amp; integritas</button>
+  </div>
+  <div class="tbl">
+    <table id="ac">
+      <thead><tr><th>ID</th><th>Area</th><th>Skenario dan hasil yang wajib</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="batasan">
+  <div class="kicker">11 · Batasan starter</div>
+  <h2>Mengikuti pola starter, tidak menambah lapisan baru</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Integrasi</h3>
+      <ul>
+        <li>Tetap memakai Hono, area app/admin React, SQLite Durable Object, sesi cookie, pengaman password, dan perilaku settings global.</li>
+        <li>Bentuk fitur: <code>contract.ts</code> → fungsi server fitur → RPC <code>Db</code> bertipe → route tipis → halaman UI. Tidak memindahkan repository SvelteKit/Drizzle.</li>
+        <li>Migrasi append-only berawalan <code>resto_</code>; riwayat migrasi starter tetap terbaca.</li>
+        <li>Konfigurasi operasional disimpan di record perusahaan/outlet, bukan key settings global.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Keamanan dan aksesibilitas</h3>
+      <ul>
+        <li>Halaman/API restoran memakai izin sadar-perusahaan, bukan guard admin global. Satu-satunya pengecualian: membuat perusahaan, khusus admin starter.</li>
+        <li>Tidak ada endpoint data restoran anonim. Proteksi same-origin, batas body, kedaluwarsa sesi tetap.</li>
+        <li>Teks antarmuka bahasa Indonesia; kode dan dokumen bahasa Inggris.</li>
+        <li>Layar kasir/dapur/pelayan ramah sentuh, kontrol berlabel, bisa dengan keyboard, fokus terlihat, status tidak hanya dibedakan warna.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Referensi sumber</h3>
+    <p>Implementasi lama adalah bukti alur kerja, bukan otoritas bila bertentangan dengan spek ini.</p>
+    <ul>
+      <li><code>../ahwal-resto/src/shared/db/schema.ts</code>: katalog/meja/dapur/user/bill global, tanpa kepemilikan perusahaan/outlet.</li>
+      <li><code>../ahwal-resto/src/features/billing/billing.repository.ts</code>: snapshot item, split, batal/void, penutupan.</li>
+      <li><code>../ahwal-resto/src/routes/api/bills/[billId]/payments/+server.ts</code>: pembayaran bertahap lama, bukan kontrak pelunasan penuh di sini.</li>
+      <li><code>../ahwal-resto/src/features/tables/tables.repository.ts</code>: okupansi lama terikat <code>OPEN</code>, tidak aman untuk prabayar.</li>
+      <li><code>../ahwal-resto/src/features/kitchen/</code>, <code>src/features/waiter/</code>: alur produksi dan pengantaran.</li>
+      <li>Starter <code>README.md</code>, <code>src/server/db.ts</code>, <code>src/server/migrations.ts</code>, <code>src/features/auth/contract.ts</code>.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Sumber kebenaran: <code>docs/resto/SPEC.md</code> di branch <code>usecase/resto</code>. Halaman ini adalah versi visualnya; bila berbeda, file spek yang berlaku.</div></footer>
+
+<script>
+(function () {
+  // ---------- Acceptance criteria ----------
+  var AC = [
+    ['AC-01','Lingkup','Satu perusahaan dengan outlet A/B. Satu produk bersama dipublikasikan dengan harga/station berbeda; pesanan di A/B memakai konfigurasinya sendiri dan edit di A tidak memengaruhi B.'],
+    ['AC-02','Lingkup','Pengguna yang hanya ditugaskan di A tidak bisa list/baca/ubah bill, meja, admin menu, antrean, struk, atau laporan B, termasuk lewat ID tebakan. Rujukan lintas perusahaan ditolak tanpa menulis data.'],
+    ['AC-03','Lingkup','Satu akun berpindah antar perusahaan/outlet yang diizinkan; peran mengikuti keanggotaan terpilih, dan pencabutan memblokir permintaan berikutnya. Status admin starter saja tidak memberi akses restoran, dan akun non-admin (termasuk yang baru daftar) tidak bisa membuat perusahaan walau belum ada satu pun.'],
+    ['AC-04','Lingkup','Menghapus admin perusahaan terakhir atau memakai produk/station milik perusahaan/outlet lain ditolak tanpa perubahan parsial; riwayat tetap bisa diakses anggota berwenang.'],
+    ['AC-05','Alur','Dine-in pascabayar: pesan → antrean station → siap → antar → lunas → tutup. Setiap aksi tercatat sekali dengan pelaku dan waktu yang benar; hanya penutupan yang membebaskan meja bila tak ada bill aktif lain.'],
+    ['AC-06','Alur','Bill prabayar lunas sebelum produksi dan tetap membuat meja terisi selama dimasak/diantar. Bill kedua bisa di meja yang sama; menutup satu tidak membebaskan meja selama yang lain belum ditutup. Lepas meja terlalu dini gagal secara atomik. Lepas meja oleh pelayan menutup bill yang memenuhi syarat dengan pelayan sebagai pelaku.'],
+    ['AC-07','Alur','Split baris utuh ke bill baru di outlet yang sama. ID item dan status produksi tetap, total terjaga, tidak ada tiket dapur ganda. Split bill lunas, lintas outlet, sumber kosong, atau item tidak valid gagal tanpa perubahan.'],
+    ['AC-08','Uang','Lunasi dengan alokasi tunai dan QRIS sebesar total hitungan server. Kurang bayar, alokasi berlebih, nominal negatif/pecahan/rusak, modifier tidak valid, dan pembayaran tanpa izin gagal tanpa record atau perubahan status. Kembalian tunai benar.'],
+    ['AC-09','Uang','Pelunasan bersamaan/diulang mencatat satu penjualan dan satu struk. Kegagalan transaksi tidak meninggalkan alokasi atau status lunas. Payload berbeda dengan kunci sama ditolak; tambah/ubah item setelah lunas gagal dan pesanan berikutnya memakai bill baru. Retry transisi status atau tutup mengembalikan konflik berisi status terkini dan hanya diterapkan sekali.'],
+    ['AC-10','Alur','Batal sebelum lunas/void berwenang memperbarui total dan audit; peran/transisi terlarang gagal, kasir dan dapur tidak bisa void. Staf dapur tidak bisa bertindak di station lain. Edit katalog/harga tidak menulis ulang baris atau struk yang ada.'],
+    ['AC-11','Alur','Takeaway mengikuti aturan produksi/antar tanpa meja. Baris skip-kitchen menjadi siap saat dikirim, tidak otomatis diantar. Bill bertotal nol yang tidak kosong dilunasi tanpa alokasi dan selesai tanpa memalsukan pendapatan.'],
+    ['AC-12','Uang','Pembayaran berhasil walau cetak gagal; cetak ulang sama dengan snapshot asli dan tidak menambah pendapatan. Batas tengah malam lokal outlet dan pembuatan bill bersamaan menghasilkan nomor bill unik sesuai lingkup. Mengubah zona waktu outlet yang sudah punya bill ditolak.'],
+    ['AC-13','Uang','Penjualan A/B sama dengan jumlah bill lunas dan alokasi berwenang pada tanggal lokal terpilih, tanpa bill terbuka/batal dan kembalian. Paid void tampil terpisah tanpa mengurangi penjualan. Supervisor A tidak bisa meminta total B atau konsolidasi.'],
+    ['AC-14','Alur','Perangkat kedua melihat pesanan terkirim dan update antar tanpa reload manual; gagal refresh terlihat dan mutasi gagal tidak ditandai berhasil secara optimistis.'],
+    ['AC-15','Lingkup','Autentikasi, batasan admin global/settings, dan data starter bertahan setelah migrasi. Tidak ada kebocoran data restoran publik; akses UI dan API langsung tanpa izin sama-sama ditolak.'],
+    ['AC-16','Uang','Item prabayar berstatus SENT setelah lunas di-void supervisor dengan alasan. Total, pembayaran, struk, dan penjualan tidak berubah; void diaudit dan dilaporkan sebagai paid void; bill lalu bisa ditutup dan meja bebas. Kasir yang mencoba void yang sama ditolak.']
+  ];
+  var areaLabel = { Lingkup: 'Lingkup & izin', Alur: 'Alur operasional', Uang: 'Uang & integritas' };
+  var acBody = document.querySelector('#ac tbody');
+  function renderAC(f) {
+    acBody.innerHTML = AC.filter(function (r) { return f === 'all' || r[1] === f; })
+      .map(function (r) { return '<tr><td class="acid">' + r[0] + '</td><td class="area">' + areaLabel[r[1]] + '</td><td>' + r[2] + '</td></tr>'; }).join('');
+  }
+  document.querySelectorAll('.filters button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.filters button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      renderAC(b.dataset.f);
+    });
+  });
+  renderAC('all');
+
+  // ---------- Prototype model ----------
+  var P = {
+    ng: { name: 'Nasi Goreng Kampung', price: 32000, station: 'Dapur Panas' },
+    ab: { name: 'Ayam Bakar Madu', price: 38000, station: 'Dapur Panas' },
+    sb: { name: 'Sop Buntut', price: 55000, station: 'Dapur Panas' },
+    et: { name: 'Es Teh Manis', price: 8000, station: 'Minuman' },
+    ej: { name: 'Es Jeruk', price: 12000, station: 'Minuman' },
+    kr: { name: 'Kerupuk Udang', price: 5000, station: null },
+    am: { name: 'Air Mineral', price: 6000, station: null }
+  };
+  var ROLES = {
+    kasir: { name: 'Dewi (Kasir)', can: ['bill', 'submit', 'cancel', 'settle', 'close', 'release', 'deliver'] },
+    supervisor: { name: 'Bima (Supervisor)', can: ['bill', 'submit', 'cancel', 'settle', 'close', 'release', 'deliver', 'void', 'kitchen', 'report'] },
+    admin: { name: 'Sari (Admin perusahaan)', can: ['bill', 'submit', 'cancel', 'settle', 'close', 'release', 'deliver', 'void', 'kitchen', 'report', 'reportAll'] },
+    dapur: { name: 'Joko (Dapur Panas)', can: ['kitchen'], station: 'Dapur Panas' },
+    pelayan: { name: 'Rudi (Pelayan)', can: ['deliver', 'release'] }
+  };
+  var ACTION_LABEL = { bill: 'membuat atau mengubah bill', submit: 'mengirim pesanan ke dapur', cancel: 'membatalkan', settle: 'melunasi bill', close: 'menutup bill', release: 'melepas meja', deliver: 'mengantar item', void: 'melakukan void', kitchen: 'mengubah status produksi', report: 'melihat laporan penjualan' };
+  var TABLES = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'];
+  var rp = function (n) { return 'Rp ' + n.toLocaleString('id-ID'); };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var minutes = 12 * 60 + 4, lineSeq = 0, sentSeq = 0, billSeq = 15;
+  function now() { var h = Math.floor(minutes / 60), m = minutes % 60; return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
+  function tick() { minutes += 1; return now(); }
+  function item(pid, qty, state, mods, sentAt) {
+    var it = { id: 'L' + String(++lineSeq).padStart(3, '0'), pid: pid, name: P[pid].name, unit: P[pid].price, mods: mods || [], qty: qty, state: state, station: P[pid].station, paidVoid: false };
+    if (state !== 'ADDED') { it.sentSeq = ++sentSeq; it.sentAt = sentAt || '11:50'; }
+    return it;
+  }
+  function lineTotal(it) { return (it.unit + it.mods.reduce(function (s, m) { return s + m.price; }, 0)) * it.qty; }
+  function live(b) { return b.items.filter(function (i) { return i.state !== 'CANCELED' && i.state !== 'VOID'; }); }
+  function total(b) { return b.status === 'PAID' ? b.settledTotal : live(b).reduce(function (s, i) { return s + lineTotal(i); }, 0); }
+  function undelivered(b) { return live(b).filter(function (i) { return i.state !== 'DELIVERED'; }); }
+  function snapshot(b) {
+    return { outlet: 'Ahwal Resto · Kemang', no: b.no, time: b.settledAt, lines: live(b).map(function (i) { return { name: i.name, mods: i.mods.map(function (m) { return m.name + (m.price ? ' +' + m.price.toLocaleString('id-ID') : ''); }).join(', '), qty: i.qty, amt: lineTotal(i) }; }), total: b.settledTotal, payments: b.payments.slice(), tendered: b.tendered, change: b.change };
+  }
+  function bill(n, table, mode, items, extra) {
+    var b = { no: 'A-261111-' + String(n).padStart(4, '0'), table: table, type: table ? 'DINE_IN' : 'TAKEAWAY', mode: mode, status: 'OPEN', items: items, payments: [], closedAt: null, customer: null };
+    for (var k in extra) b[k] = extra[k];
+    return b;
+  }
+  var telur = { name: 'Telur ceplok', price: 5000 }, pedas = { name: 'Pedas level 2', price: 0 };
+  var bills = [
+    bill(11, 'M1', 'POSTPAID', [item('ab', 2, 'DELIVERED', [], '11:21'), item('et', 2, 'DELIVERED', [], '11:21')]),
+    bill(12, 'M2', 'POSTPAID', [item('ng', 2, 'IN_PREP', [telur, pedas], '11:48'), item('et', 2, 'READY', [], '11:48'), item('kr', 1, 'DELIVERED', [], '11:48')]),
+    bill(13, 'M5', 'PREPAID', [item('ab', 1, 'SENT', [], '11:58'), item('sb', 1, 'SENT', [], '11:58')]),
+    bill(14, 'M5', 'POSTPAID', [item('ej', 2, 'ADDED')]),
+    bill(15, null, 'PREPAID', [item('ng', 1, 'ADDED'), item('am', 1, 'ADDED')], { customer: 'Bu Rina' })
+  ];
+  // Seed settlements.
+  (function () {
+    var b11 = bills[0]; b11.status = 'PAID'; b11.settledTotal = 92000; b11.settledAt = '11:47'; b11.payments = [{ method: 'QRIS', amount: 92000 }]; b11.tendered = null; b11.change = 0; b11.opKey = 'op-1c09'; b11.receipt = snapshot(b11);
+    var b13 = bills[2]; b13.status = 'PAID'; b13.settledTotal = 93000; b13.settledAt = '11:57'; b13.payments = [{ method: 'CASH', amount: 93000 }]; b13.tendered = 100000; b13.change = 7000; b13.opKey = 'op-52aa'; b13.receipt = snapshot(b13);
+  })();
+  var audit = [
+    { t: '11:57', who: 'Dewi (Kasir)', what: 'Pelunasan A-261111-0013 · CASH Rp 93.000 · kembalian Rp 7.000' },
+    { t: '11:56', who: 'Dewi (Kasir)', what: 'Bill A-261111-0014 dibuat di meja M5 (pascabayar)' },
+    { t: '11:47', who: 'Dewi (Kasir)', what: 'Pelunasan A-261111-0011 · QRIS Rp 92.000' },
+    { t: '11:32', who: 'Bima (Supervisor)', what: 'Harga Es Jeruk outlet A diubah Rp 10.000 → Rp 12.000' }
+  ];
+  var ui = { tab: 'kasir', role: 'kasir', table: 'M5', bill: 'A-261111-0013', settleOpen: false, station: 'Dapur Panas', reportOutlet: 'A', lastPayload: null };
+
+  var msgEl = document.getElementById('msg'), screen = document.getElementById('screen'), auditEl = document.getElementById('audit');
+  function say(text, kind) { msgEl.className = 'msg ' + (kind || 'info'); msgEl.textContent = text; }
+  function role() { return ROLES[ui.role]; }
+  function deny(action) { return role().can.indexOf(action) < 0 ? 'Ditolak: peran ' + role().name.replace(/.*\(|\)/g, '') + ' tidak boleh ' + ACTION_LABEL[action] + '.' : null; }
+  function log(what, reason) { audit.unshift({ t: tick(), who: role().name, what: what + (reason ? ' · alasan: ' + reason : '') }); }
+  function findBill(no) { return bills.filter(function (b) { return b.no === no; })[0]; }
+  function onTable(t) { return bills.filter(function (b) { return b.table === t && b.status !== 'CANCELED' && !b.closedAt; }); }
+  function run(fn) { var r = fn(); if (r && r.err) say(r.err, 'bad'); else if (r && r.ok) say(r.ok, 'ok'); render(); }
+
+  // ---------- Server-side rules (simulated) ----------
+  var api = {
+    newBill: function (table, mode) {
+      var d = deny('bill'); if (d) return { err: d };
+      var b = bill(++billSeq, table, mode, []); bills.push(b); ui.bill = b.no; ui.settleOpen = false;
+      log('Bill ' + b.no + ' dibuat ' + (table ? 'di meja ' + table : 'bawa pulang') + ' (' + (mode === 'PREPAID' ? 'prabayar' : 'pascabayar') + ')');
+      return { ok: 'Bill ' + b.no + ' dibuat. Tambahkan item dari menu.' };
+    },
+    add: function (b, pid) {
+      var d = deny('bill'); if (d) return { err: d };
+      if (b.status !== 'OPEN') return { err: 'Ditolak: bill ' + b.no + ' sudah ' + (b.status === 'PAID' ? 'lunas' : 'batal') + '. Pesanan baru harus memakai bill baru.' };
+      b.items.push(item(pid, 1, 'ADDED')); tick();
+      return { ok: P[pid].name + ' ditambahkan ke ' + b.no + '.' };
+    },
+    submit: function (b) {
+      var d = deny('submit'); if (d) return { err: d };
+      if (b.status === 'CANCELED') return { err: 'Ditolak: bill sudah dibatalkan.' };
+      var added = b.items.filter(function (i) { return i.state === 'ADDED'; });
+      if (!added.length) return { err: 'Tidak ada item baru untuk dikirim.' };
+      if (b.mode === 'PREPAID' && b.status !== 'PAID') return { err: 'Ditolak: bill prabayar harus lunas sebelum dikirim ke dapur.' };
+      var t = tick();
+      added.forEach(function (i) { i.state = i.station ? 'SENT' : 'READY'; i.sentSeq = ++sentSeq; i.sentAt = t; });
+      var skip = added.filter(function (i) { return !i.station; }).length;
+      return { ok: added.length + ' item dikirim' + (skip ? '; ' + skip + ' item skip-kitchen langsung siap diantar' : '') + '.' };
+    },
+    cancelItem: function (b, it, reason) {
+      var d = deny('cancel'); if (d) return { err: d };
+      if (b.status !== 'OPEN') return { err: 'Ditolak: item pada bill lunas tidak bisa dibatalkan. Minta supervisor melakukan void.' };
+      if (it.state === 'SENT' && !reason) return { err: 'Isi alasan untuk membatalkan item yang sudah dikirim ke dapur.' };
+      if (it.state !== 'ADDED' && it.state !== 'SENT') return { err: 'Ditolak: item ' + it.state + ' tidak bisa dibatalkan. Gunakan void oleh supervisor.' };
+      it.state = 'CANCELED'; log('Item ' + it.id + ' ' + it.name + ' di ' + b.no + ' dibatalkan', reason);
+      return { ok: it.name + ' dibatalkan. Total bill kini ' + rp(total(b)) + '.' };
+    },
+    voidItem: function (b, it, reason) {
+      var d = deny('void'); if (d) return { err: d };
+      if (!reason) return { err: 'Isi alasan untuk void.' };
+      if (['DELIVERED', 'CANCELED', 'VOID'].indexOf(it.state) >= 0) return { err: 'Ditolak: item sudah berstatus final ' + it.state + '.' };
+      if ((it.state === 'ADDED' || it.state === 'SENT') && b.status !== 'PAID') return { err: 'Sebelum lunas, item ' + it.state + ' dibatalkan, bukan di-void.' };
+      it.paidVoid = b.status === 'PAID'; it.state = 'VOID';
+      log((it.paidVoid ? 'Paid void ' : 'Void ') + it.id + ' ' + it.name + ' di ' + b.no, reason);
+      return { ok: it.paidVoid ? 'Paid void tercatat. Total lunas tetap ' + rp(b.settledTotal) + '; tidak ada refund.' : 'Item di-void. Total bill kini ' + rp(total(b)) + '.' };
+    },
+    cancelBill: function (b) {
+      var d = deny('cancel'); if (d) return { err: d };
+      if (b.status !== 'OPEN') return { err: 'Ditolak: hanya bill OPEN yang belum dilunasi yang bisa dibatalkan.' };
+      if (live(b).some(function (i) { return i.state !== 'ADDED'; })) return { err: 'Ditolak: selesaikan dulu item yang sudah masuk produksi lewat batal atau void.' };
+      b.items.forEach(function (i) { if (i.state === 'ADDED') i.state = 'CANCELED'; }); b.status = 'CANCELED';
+      log('Bill ' + b.no + ' dibatalkan');
+      return { ok: 'Bill ' + b.no + ' dibatalkan dan tidak lagi membebani meja.' };
+    },
+    settle: function (b, f) {
+      var d = deny('settle'); if (d) return { err: d };
+      if (b.status !== 'OPEN') return { err: 'Ditolak: bill ' + b.no + ' sudah ' + (b.status === 'PAID' ? 'lunas' : 'batal') + '.' };
+      if (!live(b).length) return { err: 'Ditolak: bill kosong tidak bisa dilunasi.' };
+      var vals = {}, bad = null;
+      ['cash', 'tendered', 'qris', 'debit'].forEach(function (k) { var s = (f[k] || '').trim(); if (s === '') { vals[k] = 0; return; } if (!/^\d{1,9}$/.test(s)) bad = k; else vals[k] = Number(s); });
+      if (bad) return { err: 'Nominal harus rupiah bilangan bulat tanpa titik, koma, atau tanda minus.' };
+      var T = total(b), sum = vals.cash + vals.qris + vals.debit;
+      if (T === 0 && sum !== 0) return { err: 'Bill bertotal nol dilunasi tanpa alokasi pembayaran.' };
+      if (sum < T) return { err: 'Kurang bayar ' + rp(T - sum) + '. Jumlah alokasi harus tepat ' + rp(T) + '.' };
+      if (sum > T) return { err: 'Alokasi melebihi total sebesar ' + rp(sum - T) + '. Kelebihan tunai dicatat sebagai kembalian, bukan alokasi.' };
+      if (vals.cash > 0 && vals.tendered < vals.cash) return { err: 'Uang tunai diterima (' + rp(vals.tendered) + ') kurang dari alokasi tunai (' + rp(vals.cash) + ').' };
+      b.payments = [];
+      if (vals.cash) b.payments.push({ method: 'CASH', amount: vals.cash });
+      if (vals.qris) b.payments.push({ method: 'QRIS', amount: vals.qris });
+      if (vals.debit) b.payments.push({ method: 'DEBIT', amount: vals.debit });
+      b.tendered = vals.cash ? vals.tendered : null; b.change = vals.cash ? vals.tendered - vals.cash : 0;
+      b.status = 'PAID'; b.settledTotal = T; b.settledAt = now(); b.opKey = 'op-' + Math.random().toString(16).slice(2, 6);
+      b.receipt = snapshot(b); ui.settleOpen = false;
+      ui.lastPayload = JSON.stringify(b.payments);
+      log('Pelunasan ' + b.no + ' · ' + (b.payments.map(function (p) { return p.method + ' ' + rp(p.amount); }).join(' + ') || 'tanpa alokasi (total nol)') + (b.change ? ' · kembalian ' + rp(b.change) : ''));
+      return { ok: 'Lunas ' + rp(T) + (b.change ? '. Kembalian ' + rp(b.change) : '') + '. Struk tersimpan sebagai snapshot.' };
+    },
+    close: function (b) {
+      var d = deny('close'); if (d) return { err: d };
+      if (b.closedAt) return { err: 'Konflik: bill sudah ditutup pukul ' + b.closedAt + '.' };
+      if (b.status !== 'PAID') return { err: 'Ditolak: bill harus lunas sebelum ditutup.' };
+      var u = undelivered(b); if (u.length) return { err: 'Ditolak: masih ada ' + u.length + ' item belum diantar (' + u.map(function (i) { return i.name + ' ' + i.state; }).join(', ') + ').' };
+      b.closedAt = tick(); b.closedBy = role().name; log('Bill ' + b.no + ' ditutup');
+      var rest = b.table ? onTable(b.table).length : 0;
+      return { ok: 'Bill ' + b.no + ' ditutup.' + (b.table ? (rest ? ' Meja ' + b.table + ' masih terisi oleh ' + rest + ' bill lain.' : ' Meja ' + b.table + ' kini kosong.') : '') };
+    },
+    release: function (t) {
+      var d = deny('release'); if (d) return { err: d };
+      var bs = onTable(t); if (!bs.length) return { err: 'Meja ' + t + ' sudah kosong.' };
+      var problems = [];
+      bs.forEach(function (b) {
+        if (b.status === 'OPEN') problems.push(b.no + ' belum lunas');
+        var u = undelivered(b); if (u.length) problems.push(b.no + ': ' + u.length + ' item belum diantar');
+      });
+      if (problems.length) return { err: 'Meja ' + t + ' belum bisa dilepas, tidak ada yang diubah. Sisa: ' + problems.join('; ') + '.' };
+      var at = tick(); bs.forEach(function (b) { b.closedAt = at; b.closedBy = role().name; });
+      log('Meja ' + t + ' dilepas; ditutup: ' + bs.map(function (b) { return b.no; }).join(', '));
+      return { ok: 'Meja ' + t + ' kosong. ' + bs.length + ' bill ditutup oleh ' + role().name + '.' };
+    },
+    kitchen: function (it, from, to) {
+      var d = deny('kitchen'); if (d) return { err: d };
+      if (role().station && role().station !== it.station) return { err: 'Ditolak: Anda tidak ditugaskan di station ' + it.station + '.' };
+      if (it.state !== from) return { err: 'Konflik: item sudah berstatus ' + it.state + '. Layar dimuat ulang.' };
+      it.state = to; tick();
+      return { ok: it.name + ' → ' + to + '.' };
+    },
+    deliver: function (it) {
+      var d = deny('deliver'); if (d) return { err: d };
+      if (it.state !== 'READY') return { err: 'Konflik: item sudah berstatus ' + it.state + '.' };
+      it.state = 'DELIVERED'; tick();
+      return { ok: it.name + ' diantar.' };
+    }
+  };
+
+  // ---------- Rendering ----------
+  function pill(s, label) { return '<span class="pill s-' + s + '">' + (label || s) + '</span>'; }
+  var STATE_MARK = { ADDED: '○ ADDED', SENT: '→ SENT', IN_PREP: '◔ IN_PREP', READY: '● READY', DELIVERED: '✓ DELIVERED', CANCELED: '✕ CANCELED', VOID: '⊘ VOID' };
+  function statePill(it) { return pill(it.state, STATE_MARK[it.state] + (it.paidVoid ? ' · lunas' : '')); }
+  function billPill(b) { return b.closedAt ? pill('CLOSED', '✓ DITUTUP') : pill(b.status); }
+
+  function renderKasir() {
+    var b = findBill(ui.bill);
+    var tableBtns = TABLES.map(function (t) {
+      var n = onTable(t).length;
+      return '<button class="tbtn' + (n ? ' busy' : '') + '" data-table="' + t + '" aria-pressed="' + (ui.table === t) + '">' + t + '<small>' + (n ? n + ' bill' : 'kosong') + '</small></button>';
+    }).join('');
+    var list = bills.filter(function (x) { return !x.closedAt && x.status !== 'CANCELED' && (ui.table === 'TA' ? !x.table : x.table === ui.table); });
+    var listHtml = list.length ? list.map(function (x) {
+      return '<button class="brow" data-bill="' + x.no + '" aria-pressed="' + (b && b.no === x.no) + '"><span class="r1"><span class="mono">' + x.no.slice(-4) + (x.customer ? ' · ' + esc(x.customer) : '') + '</span><span>' + rp(total(x)) + '</span></span><span class="r2">' + billPill(x) + '<span>' + (x.mode === 'PREPAID' ? 'Prabayar' : 'Pascabayar') + '</span></span></button>';
+    }).join('') : '<div class="empty">Tidak ada bill aktif di sini.</div>';
+    var left = '<div class="panel"><h4>Meja</h4><div class="tables">' + tableBtns + '</div><button class="tbtn' + (ui.table === 'TA' ? '' : '') + '" data-table="TA" aria-pressed="' + (ui.table === 'TA') + '">Bawa pulang<small>' + bills.filter(function (x) { return !x.table && !x.closedAt && x.status !== 'CANCELED'; }).length + ' bill</small></button></div>' +
+      '<div class="panel"><div class="spread"><h4>' + (ui.table === 'TA' ? 'Bill bawa pulang' : 'Bill di meja ' + ui.table) + '</h4></div><div class="blist">' + listHtml + '</div>' +
+      '<div class="row"><select id="nbmode" aria-label="Mode layanan bill baru" class="btn sm"><option value="POSTPAID">Pascabayar</option><option value="PREPAID">Prabayar</option></select><button class="btn sm" id="newbill">+ Bill baru</button></div></div>';
+    var right;
+    if (!b) right = '<div class="panel"><div class="empty">Pilih bill di kiri, atau buat bill baru.</div></div>';
+    else {
+      var itemsHtml = b.items.length ? b.items.map(function (it, idx) {
+        var dead = it.state === 'CANCELED' || it.state === 'VOID';
+        var acts = '';
+        if (!dead) {
+          if (it.state === 'ADDED' || it.state === 'SENT') acts += '<button class="btn sm" data-act="cancel" data-i="' + idx + '">Batalkan</button>';
+          if (it.state !== 'DELIVERED') acts += '<button class="btn sm dng" data-act="void" data-i="' + idx + '">Void</button>';
+          if (it.state === 'READY') acts += '<button class="btn sm" data-act="deliver" data-i="' + idx + '">Antar</button>';
+        }
+        return '<div class="it' + (dead ? ' dead' : '') + '"><div><div class="nm">' + it.name + ' × ' + it.qty + '</div><div class="md">' + it.id + (it.mods.length ? ' · ' + it.mods.map(function (m) { return m.name + (m.price ? ' +' + m.price.toLocaleString('id-ID') : ''); }).join(', ') : '') + (it.station ? ' · ' + it.station : ' · skip-kitchen') + '</div></div><div class="amt">' + rp(lineTotal(it)) + '<div style="margin-top:4px">' + statePill(it) + '</div></div>' + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
+      }).join('') : '<div class="empty" style="border:0">Belum ada item.</div>';
+      var menu = b.status === 'OPEN' ? '<div class="panel"><h4>Menu outlet A</h4><div class="menu">' + Object.keys(P).map(function (k) { return '<button class="chip" data-add="' + k + '">' + P[k].name + ' · ' + (P[k].price / 1000) + 'k</button>'; }).join('') + '</div></div>' : '';
+      var settle = '';
+      if (ui.settleOpen && b.status === 'OPEN') {
+        settle = '<div class="panel"><h4>Pelunasan · total server ' + rp(total(b)) + '</h4><div class="settle">' +
+          '<label class="field" for="f-cash">Alokasi tunai<input id="f-cash" inputmode="numeric" placeholder="0"></label>' +
+          '<label class="field" for="f-tendered">Uang tunai diterima<input id="f-tendered" inputmode="numeric" placeholder="0"></label>' +
+          '<label class="field" for="f-qris">QRIS<input id="f-qris" inputmode="numeric" placeholder="0"></label>' +
+          '<label class="field" for="f-debit">Debit<input id="f-debit" inputmode="numeric" placeholder="0"></label></div>' +
+          '<div class="sum" id="sumbox"></div><div class="row"><button class="btn pri" id="dosettle">Simpan pelunasan</button><button class="btn" id="fillqris">Isi semua ke QRIS</button><button class="btn" id="cancelsettle">Tutup panel</button></div></div>';
+      }
+      var receipt = '';
+      if (b.receipt) {
+        var r = b.receipt;
+        receipt = '<div class="panel"><h4>Struk (snapshot, tidak berubah)</h4><div class="receipt"><div style="text-align:center;font-weight:600">' + r.outlet + '</div><div style="text-align:center">' + r.no + ' · ' + r.time + '</div><hr>' +
+          r.lines.map(function (l) { return '<div class="ln2"><span>' + l.qty + '× ' + l.name + (l.mods ? '<br>&nbsp;&nbsp;' + l.mods : '') + '</span><span>' + l.amt.toLocaleString('id-ID') + '</span></div>'; }).join('') +
+          '<hr><div class="ln2"><b>TOTAL</b><b>' + r.total.toLocaleString('id-ID') + '</b></div>' +
+          r.payments.map(function (p) { return '<div class="ln2"><span>' + p.method + '</span><span>' + p.amount.toLocaleString('id-ID') + '</span></div>'; }).join('') +
+          (r.tendered ? '<div class="ln2"><span>Tunai diterima</span><span>' + r.tendered.toLocaleString('id-ID') + '</span></div><div class="ln2"><span>Kembalian</span><span>' + r.change.toLocaleString('id-ID') + '</span></div>' : '') +
+          '</div><div class="row"><button class="btn sm" id="reprint">Cetak ulang</button><button class="btn sm" id="retry">Kirim ulang pelunasan (kunci sama)</button><button class="btn sm" id="retrybad">Kunci sama, nominal beda</button></div><div class="area">Kunci operasi <span class="mono">' + b.opKey + '</span></div></div>';
+      }
+      var paidVoids = b.items.filter(function (i) { return i.paidVoid; });
+      right = '<div class="panel"><div class="spread"><div class="bhead"><span class="no">' + b.no + '</span><span class="area">' + (b.table ? 'Dine-in · meja ' + b.table : 'Bawa pulang' + (b.customer ? ' · ' + esc(b.customer) : '')) + ' · ' + (b.mode === 'PREPAID' ? 'Prabayar' : 'Pascabayar') + (b.closedAt ? ' · ditutup ' + b.closedAt : '') + '</span></div>' + billPill(b) + '</div>' +
+        '<div class="items">' + itemsHtml + '</div>' +
+        '<label class="field" for="reason">Alasan (wajib untuk batal setelah dikirim dan void)<input id="reason" placeholder="mis. bahan habis" style="font-family:var(--font-body)"></label>' +
+        '<div class="total"><span>' + (b.status === 'PAID' ? 'Total lunas' : 'Total') + '</span><span>' + rp(total(b)) + '</span></div>' +
+        (paidVoids.length ? '<div class="area">Paid void: ' + paidVoids.length + ' item senilai ' + rp(paidVoids.reduce(function (s, i) { return s + lineTotal(i); }, 0)) + ', tidak mengurangi total lunas.</div>' : '') +
+        '<div class="row"><button class="btn" id="submit">Kirim ke dapur</button><button class="btn pri" id="opensettle">Bayar</button><button class="btn" id="closebill">Tutup bill</button><button class="btn dng" id="cancelbill">Batalkan bill</button></div></div>' + settle + receipt + menu;
+    }
+    screen.innerHTML = '<div class="cols"><div style="display:grid;gap:16px;align-content:start">' + left + '</div><div style="display:grid;gap:16px;align-content:start">' + right + '</div></div>';
+
+    screen.querySelectorAll('[data-table]').forEach(function (el) { el.onclick = function () { ui.table = el.dataset.table; var l = bills.filter(function (x) { return !x.closedAt && x.status !== 'CANCELED' && (ui.table === 'TA' ? !x.table : x.table === ui.table); }); ui.bill = l.length ? l[0].no : null; ui.settleOpen = false; render(); }; });
+    screen.querySelectorAll('[data-bill]').forEach(function (el) { el.onclick = function () { ui.bill = el.dataset.bill; ui.settleOpen = false; render(); }; });
+    var nb = document.getElementById('newbill'); if (nb) nb.onclick = function () { var m = document.getElementById('nbmode').value; run(function () { return api.newBill(ui.table === 'TA' ? null : ui.table, m); }); };
+    if (!b) return;
+    var reasonVal = function () { return document.getElementById('reason').value.trim(); };
+    screen.querySelectorAll('[data-add]').forEach(function (el) { el.onclick = function () { run(function () { return api.add(b, el.dataset.add); }); }; });
+    screen.querySelectorAll('[data-act]').forEach(function (el) {
+      el.onclick = function () {
+        var it = b.items[Number(el.dataset.i)], r = reasonVal(), a = el.dataset.act;
+        run(function () { return a === 'cancel' ? api.cancelItem(b, it, r) : a === 'void' ? api.voidItem(b, it, r) : api.deliver(it); });
+      };
+    });
+    document.getElementById('submit').onclick = function () { run(function () { return api.submit(b); }); };
+    document.getElementById('closebill').onclick = function () { run(function () { return api.close(b); }); };
+    document.getElementById('cancelbill').onclick = function () { run(function () { return api.cancelBill(b); }); };
+    document.getElementById('opensettle').onclick = function () {
+      var d = deny('settle'); if (d) { say(d, 'bad'); return; }
+      if (b.status !== 'OPEN') { say('Bill ' + b.no + ' sudah ' + (b.status === 'PAID' ? 'lunas' : 'batal') + '. Pesanan tambahan memakai bill baru.', 'bad'); return; }
+      ui.settleOpen = true; render();
+    };
+    if (ui.settleOpen && b.status === 'OPEN') {
+      var ids = ['cash', 'tendered', 'qris', 'debit'];
+      var upd = function () {
+        var v = {}; ids.forEach(function (k) { var s = document.getElementById('f-' + k).value.trim(); v[k] = /^\d+$/.test(s) ? Number(s) : (s === '' ? 0 : NaN); });
+        var T = total(b), sum = v.cash + v.qris + v.debit;
+        var diff = isNaN(sum) ? 'input tidak valid' : sum === T ? 'pas' : sum < T ? 'kurang ' + rp(T - sum) : 'lebih ' + rp(sum - T);
+        var ch = v.cash > 0 && v.tendered >= v.cash ? rp(v.tendered - v.cash) : '—';
+        document.getElementById('sumbox').innerHTML = '<span>Total server</span><b>' + rp(T) + '</b><span>Teralokasi</span><span>' + (isNaN(sum) ? '—' : rp(sum)) + '</span><span>Selisih</span><span>' + diff + '</span><span>Kembalian</span><span>' + ch + '</span>';
+      };
+      ids.forEach(function (k) { document.getElementById('f-' + k).oninput = upd; }); upd();
+      document.getElementById('fillqris').onclick = function () { document.getElementById('f-qris').value = String(total(b)); document.getElementById('f-cash').value = ''; document.getElementById('f-tendered').value = ''; document.getElementById('f-debit').value = ''; upd(); };
+      document.getElementById('cancelsettle').onclick = function () { ui.settleOpen = false; render(); };
+      document.getElementById('dosettle').onclick = function () { var f = {}; ids.forEach(function (k) { f[k] = document.getElementById('f-' + k).value; }); run(function () { return api.settle(b, f); }); };
+    }
+    if (b.receipt) {
+      document.getElementById('reprint').onclick = function () { say('Struk ' + b.no + ' dicetak ulang dari snapshot pukul ' + b.receipt.time + '. Tidak ada pembayaran atau pendapatan baru.', 'ok'); };
+      document.getElementById('retry').onclick = function () { say('Kunci ' + b.opKey + ' dan payload sama: server mengembalikan hasil asli (lunas ' + rp(b.settledTotal) + '). Tidak ada pembayaran kedua.', 'ok'); };
+      document.getElementById('retrybad').onclick = function () { say('Ditolak: kunci operasi ' + b.opKey + ' sudah dipakai dengan payload berbeda.', 'bad'); };
+    }
+  }
+
+  function renderDapur() {
+    var all = [];
+    bills.forEach(function (b) { b.items.forEach(function (it) { if ((it.state === 'SENT' || it.state === 'IN_PREP') && it.station === ui.station) all.push({ b: b, it: it }); }); });
+    all.sort(function (x, y) { return x.it.sentSeq - y.it.sentSeq; });
+    function card(x) {
+      var prep = x.it.state === 'IN_PREP';
+      return '<div class="ticket' + (prep ? ' prep' : '') + '"><div class="t1"><span>' + x.b.no.slice(-4) + ' · ' + (x.b.table ? 'Meja ' + x.b.table : 'Bawa pulang') + '</span><span>masuk ' + x.it.sentAt + '</span></div><div class="t2">' + x.it.qty + '× ' + x.it.name + '</div>' + (x.it.mods.length ? '<div class="area">' + x.it.mods.map(function (m) { return m.name; }).join(', ') + '</div>' : '') +
+        '<div class="row">' + statePill(x.it) + '<button class="btn sm ' + (prep ? 'pri' : '') + '" data-k="' + x.it.id + '">' + (prep ? 'Tandai siap' : 'Mulai masak') + '</button></div></div>';
+    }
+    var sent = all.filter(function (x) { return x.it.state === 'SENT'; }), prep = all.filter(function (x) { return x.it.state === 'IN_PREP'; });
+    screen.innerHTML = '<div class="spread"><div class="filters" role="group" aria-label="Station">' + ['Dapur Panas', 'Minuman'].map(function (s) { return '<button type="button" data-st="' + s + '" aria-pressed="' + (ui.station === s) + '">' + s + '</button>'; }).join('') + '</div><span class="area">Urut dari pesanan terlama · item siap pindah ke layar pelayan</span></div>' +
+      '<div class="kq"><div class="panel"><h4>Masuk · ' + sent.length + '</h4>' + (sent.map(card).join('') || '<div class="empty">Tidak ada pesanan baru.</div>') + '</div><div class="panel"><h4>Dimasak · ' + prep.length + '</h4>' + (prep.map(card).join('') || '<div class="empty">Tidak ada yang sedang dimasak.</div>') + '</div></div>';
+    screen.querySelectorAll('[data-st]').forEach(function (el) { el.onclick = function () { ui.station = el.dataset.st; render(); }; });
+    screen.querySelectorAll('[data-k]').forEach(function (el) {
+      el.onclick = function () { var x = all.filter(function (y) { return y.it.id === el.dataset.k; })[0]; run(function () { return x.it.state === 'SENT' ? api.kitchen(x.it, 'SENT', 'IN_PREP') : api.kitchen(x.it, 'IN_PREP', 'READY'); }); };
+    });
+  }
+
+  function renderPelayan() {
+    var groups = {};
+    bills.forEach(function (b) { if (b.status === 'CANCELED') return; b.items.forEach(function (it) { if (it.state === 'READY') { var k = b.table ? 'Meja ' + b.table : 'Bawa pulang · ' + b.no.slice(-4) + (b.customer ? ' · ' + b.customer : ''); (groups[k] = groups[k] || []).push({ b: b, it: it }); } }); });
+    var keys = Object.keys(groups);
+    var ready = keys.length ? keys.map(function (k) {
+      return '<div class="panel"><h4>' + esc(k) + '</h4>' + groups[k].map(function (x) { return '<div class="spread"><span>' + x.it.qty + '× ' + x.it.name + ' <span class="area">' + x.b.no.slice(-4) + '</span></span><button class="btn sm pri" data-d="' + x.it.id + '">Antar</button></div>'; }).join('') + '</div>';
+    }).join('') : '<div class="empty">Belum ada item siap.</div>';
+    var occ = TABLES.filter(function (t) { return onTable(t).length; });
+    var tables = occ.length ? occ.map(function (t) {
+      var bs = onTable(t);
+      return '<div class="spread" style="border-bottom:1px solid var(--line);padding-bottom:8px"><div><b>' + t + '</b> <span class="area">' + bs.map(function (b) { return b.no.slice(-4) + ' ' + (b.status === 'PAID' ? 'lunas' : 'belum lunas') + ', ' + undelivered(b).length + ' belum diantar'; }).join(' · ') + '</span></div><button class="btn sm" data-rel="' + t + '">Lepas meja</button></div>';
+    }).join('') : '<div class="empty">Semua meja kosong.</div>';
+    screen.innerHTML = '<div class="kq"><div style="display:grid;gap:12px;align-content:start"><h3 style="font-size:15px">Siap diantar</h3>' + ready + '</div><div class="panel"><h4>Meja terisi</h4>' + tables + '<div class="area">Lepas meja menutup semua bill di meja itu sekaligus, hanya jika semuanya lunas/batal dan semua item sudah diantar.</div></div></div>';
+    screen.querySelectorAll('[data-d]').forEach(function (el) {
+      el.onclick = function () { var it; bills.forEach(function (b) { b.items.forEach(function (i) { if (i.id === el.dataset.d) it = i; }); }); run(function () { return api.deliver(it); }); };
+    });
+    screen.querySelectorAll('[data-rel]').forEach(function (el) { el.onclick = function () { run(function () { return api.release(el.dataset.rel); }); }; });
+  }
+
+  var BASE = {
+    A: { bills: 10, CASH: 512000, QRIS: 618000, DEBIT: 154000, TRANSFER: 0 },
+    B: { bills: 8, CASH: 402000, QRIS: 498000, DEBIT: 0, TRANSFER: 120000 }
+  };
+  function outletReport(o) {
+    var r = { bills: BASE[o].bills, CASH: BASE[o].CASH, QRIS: BASE[o].QRIS, DEBIT: BASE[o].DEBIT, TRANSFER: BASE[o].TRANSFER, pv: 0, pvAmt: 0 };
+    if (o === 'A') bills.forEach(function (b) {
+      if (b.status !== 'PAID') return; r.bills++;
+      b.payments.forEach(function (p) { r[p.method] += p.amount; });
+      b.items.forEach(function (i) { if (i.paidVoid) { r.pv++; r.pvAmt += lineTotal(i); } });
+    });
+    r.total = r.CASH + r.QRIS + r.DEBIT + r.TRANSFER; return r;
+  }
+  function renderLaporan() {
+    var d = deny('report');
+    if (d) { screen.innerHTML = '<div class="lock"><b>Izin ditolak</b><br>' + d + '<br><span class="area">Server menolak permintaan yang sama walau dikirim langsung ke API.</span></div>'; return; }
+    var all = role().can.indexOf('reportAll') >= 0;
+    var sel = ui.reportOutlet;
+    var denied = !all && sel !== 'A';
+    var head = '<div class="spread"><div class="filters" role="group" aria-label="Outlet">' + [['A', 'Outlet A · Kemang'], ['B', 'Outlet B · Denpasar'], ['ALL', 'Semua outlet']].map(function (o) { return '<button type="button" data-o="' + o[0] + '" aria-pressed="' + (sel === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div><span class="area">Tanggal lokal 11 Nov 2026 · per waktu pelunasan</span></div>';
+    if (denied) { screen.innerHTML = head + '<div class="lock"><b>Tidak ditemukan</b><br>Supervisor outlet A tidak punya akses ke ' + (sel === 'B' ? 'outlet B' : 'laporan konsolidasi') + '. Server tidak mengembalikan data apa pun.</div>'; }
+    else {
+      var rs = sel === 'ALL' ? [['A', outletReport('A')], ['B', outletReport('B')]] : [[sel, outletReport(sel)]];
+      var t = { bills: 0, total: 0, CASH: 0, QRIS: 0, DEBIT: 0, TRANSFER: 0, pv: 0, pvAmt: 0 };
+      rs.forEach(function (x) { for (var k in t) t[k] += x[1][k]; });
+      var methods = ['CASH', 'QRIS', 'DEBIT', 'TRANSFER'].filter(function (m) { return t[m] > 0; });
+      var max = Math.max.apply(null, methods.map(function (m) { return t[m]; }).concat([1]));
+      var bars = methods.map(function (m) { return '<div class="bar"><span class="mono">' + m + '</span><div class="tr"><div class="fl" style="width:' + (t[m] / max * 100).toFixed(1) + '%"></div></div><span class="vv">' + rp(t[m]) + '</span></div>'; }).join('');
+      var breakdown = sel === 'ALL' ? '<div class="tbl"><table><thead><tr><th>Outlet</th><th>Bill lunas</th><th>Penjualan</th><th>Paid void</th></tr></thead><tbody>' + rs.map(function (x) { return '<tr><td>' + (x[0] === 'A' ? 'A · Kemang' : 'B · Denpasar') + '</td><td>' + x[1].bills + '</td><td>' + rp(x[1].total) + '</td><td>' + x[1].pv + '</td></tr>'; }).join('') + '</tbody></table></div>' : '';
+      screen.innerHTML = head + '<div class="tiles"><div class="tile"><span class="k">Bill lunas</span><span class="v">' + t.bills + '</span></div><div class="tile"><span class="k">Penjualan</span><span class="v">' + rp(t.total) + '</span></div><div class="tile' + (t.pv ? ' warn' : '') + '"><span class="k">Paid void (tidak mengurangi penjualan)</span><span class="v">' + t.pv + ' · ' + rp(t.pvAmt) + '</span></div></div>' +
+        '<div class="panel"><h4>Per metode bayar</h4><div class="bars">' + bars + '</div><div class="area">Kembalian tunai tidak dihitung. Bill terbuka dan batal bukan penjualan.</div></div>' + breakdown;
+    }
+    screen.querySelectorAll('[data-o]').forEach(function (el) { el.onclick = function () { ui.reportOutlet = el.dataset.o; render(); }; });
+  }
+
+  function renderAudit() {
+    auditEl.innerHTML = audit.slice(0, 30).map(function (a) { return '<li><span>' + a.t + '</span><span>' + esc(a.who) + '</span><span>' + esc(a.what) + '</span></li>'; }).join('');
+  }
+  function render() {
+    document.querySelectorAll('.tabs button').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)); });
+    screen.setAttribute('aria-labelledby', 'tab-' + ui.tab);
+    ({ kasir: renderKasir, dapur: renderDapur, pelayan: renderPelayan, laporan: renderLaporan })[ui.tab]();
+    renderAudit();
+  }
+  document.querySelectorAll('.tabs button').forEach(function (t) { t.onclick = function () { ui.tab = t.dataset.tab; render(); }; });
+  document.getElementById('role').onchange = function (e) {
+    ui.role = e.target.value;
+    say('Masuk sebagai ' + role().name + '. Tombol tetap terlihat; server yang menentukan boleh atau tidak.', 'info');
+    render();
+  };
+  render();
+})();
+</script>
+</body>
+</html>
