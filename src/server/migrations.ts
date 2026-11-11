@@ -58,6 +58,63 @@ export const migrations: Migration[] = [
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   );`,
   },
+  // Restaurant POS (docs/resto). Downstream prefix `resto_`; append further resto_000N entries below.
+  {
+    name: 'resto_0001_company',
+    sql: `CREATE TABLE resto_companies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE resto_outlets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    code TEXT NOT NULL CHECK(length(code) BETWEEN 2 AND 8 AND code NOT GLOB '*[^A-Z0-9]*'),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    address TEXT NOT NULL DEFAULT '' CHECK(length(address) <= 300),
+    timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta' CHECK(length(timezone) BETWEEN 1 AND 64),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (company_id, code),
+    UNIQUE (id, company_id)
+  );
+  CREATE TABLE resto_members (
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    is_admin INTEGER NOT NULL DEFAULT 0 CHECK(is_admin IN (0, 1)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (company_id, user_id)
+  );
+  CREATE INDEX resto_members_user ON resto_members(user_id);
+  CREATE TABLE resto_outlet_staff (
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('supervisor', 'cashier', 'waiter', 'kitchen')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (outlet_id, user_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id),
+    FOREIGN KEY (company_id, user_id) REFERENCES resto_members(company_id, user_id)
+  );
+  CREATE INDEX resto_outlet_staff_user ON resto_outlet_staff(user_id);
+  CREATE TABLE resto_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    outlet_id INTEGER REFERENCES resto_outlets(id),
+    actor_user_id INTEGER NOT NULL REFERENCES users(id),
+    entity TEXT NOT NULL CHECK(length(entity) BETWEEN 1 AND 50),
+    entity_id TEXT CHECK(entity_id IS NULL OR length(entity_id) <= 64),
+    action TEXT NOT NULL CHECK(length(action) BETWEEN 1 AND 50),
+    reason TEXT CHECK(reason IS NULL OR length(reason) <= 300),
+    at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX resto_audit_company ON resto_audit(company_id, id);
+  CREATE INDEX resto_audit_outlet ON resto_audit(outlet_id, id);
+  CREATE TRIGGER resto_audit_no_update BEFORE UPDATE ON resto_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
+  CREATE TRIGGER resto_audit_no_delete BEFORE DELETE ON resto_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
+  },
 ]
 
 /**

@@ -47,12 +47,12 @@ Rules for every step:
 - [x] Note in Log which starter files will conflict on merges (`src/server/migrations.ts`, `src/server/db.ts`, nav arrays in `src/app.tsx`).
 
 ### 1. Foundations (AC-02, AC-03, AC-15)
-- [ ] `src/server/migrations.ts`: append `resto_0001_company` (companies, outlets with unique `(company_id, code)` and timezone, company memberships with active flag, outlet staff assignments with one role each, audit events). Foreign keys to `users(id)`; no change to `users.role`.
-- [ ] `src/features/resto/contract.ts`: roles, enums, id parser (`/^[1-9]\d{0,15}$/`), `parseMoney`, `parseQty`, shared types.
-- [ ] `src/features/resto/scope.ts`: `access()` per Decisions, plus a role-check helper. Reads active membership on every call.
-- [ ] `src/features/resto/audit.ts`: `writeAudit(sql, event)` with company, outlet, actor, entity, action, reason; never stores passwords or tokens.
-- [ ] `Db` delegation lines and one throwaway-free route (`GET /api/resto/me`: authorized companies and outlets for the current user).
-- [ ] Tests (`tests/resto-scope.test.ts`): global admin alone gets no restaurant access, unknown and foreign ids return 404, weak role returns 403, deactivated membership blocks the next request with a still-valid session, existing migrations and data survive (`tests/migrations.test.ts` stays green).
+- [x] `src/server/migrations.ts`: append `resto_0001_company` (companies, outlets with unique `(company_id, code)` and timezone, company memberships with active flag, outlet staff assignments with one role each, audit events). Foreign keys to `users(id)`; no change to `users.role`.
+- [x] `src/features/resto/contract.ts`: roles, enums, id parser (`/^[1-9]\d{0,15}$/`), `parseMoney`, `parseQty`, shared types.
+- [x] `src/features/resto/scope.ts`: `access()` per Decisions, plus a role-check helper. Reads active membership on every call.
+- [x] `src/features/resto/audit.ts`: `writeAudit(sql, event)` with company, outlet, actor, entity, action, reason; never stores passwords or tokens.
+- [x] `Db` delegation lines and one throwaway-free route (`GET /api/resto/me`: authorized companies and outlets for the current user).
+- [x] Tests (`tests/resto-scope.test.ts`): global admin alone gets no restaurant access, unknown and foreign ids return 404, weak role returns 403, deactivated membership blocks the next request with a still-valid session, existing migrations and data survive (`tests/migrations.test.ts` stays green).
 
 ### 2. Company, outlets, memberships (AC-03, AC-04)
 - [ ] `company.ts` + `POST /api/admin/resto/companies`: starter admin only, assigns the first company admin; a freshly signed-up account cannot create one even when none exists.
@@ -128,3 +128,7 @@ Rules for every step:
 - 2026-11-12 (step 0): `tests/resto-helpers.ts` has only `member()` (global account via the starter admin API, forced password change done). `setupCompany()` needs the company and membership APIs, so it lands in step 2 with the first test that uses it.
 - 2026-11-12 (step 0): Expected merge conflicts with `main` and other `usecase/*` branches: `src/server/migrations.ts` (append-only list; ours are `resto_000N_*`), `src/server/db.ts` (delegation lines, and `fetch()`/`done()` in step 8; gobiz-bridge and catatbareng also add `fetch()`), nav arrays in `src/app.tsx`.
 - 2026-11-12 (step 0): `createUser` in `features/auth/server.ts` requires a starter admin token (`administrator()`), so company admins cannot reuse it directly. Step 2 needs a membership-scoped account creation that shares the password hashing and `must_change_password` logic but checks company-admin access instead. Extract the shared part rather than copying it.
+- 2026-11-12 (step 1): Schema decisions in `resto_0001_company`: `resto_members(company_id, user_id, is_admin, active)` holds the company-admin flag and the active switch; `resto_outlet_staff` holds one operational role per outlet and has composite foreign keys, so staff can only point at an outlet of their own company and at a member of that company. Outlet codes are 2 to 8 uppercase alphanumerics. `resto_audit` rejects UPDATE and DELETE with triggers.
+- 2026-11-12 (step 1): Foreign keys to `users(id)` have no `ON DELETE` action (so RESTRICT) on purpose: history and last-admin rules must not vanish with an account. Consequence: the starter's `deleteUser` throws for any account with restaurant rows. Step 2 must make it return a 409 ("akun masih punya riwayat/keanggotaan restoran") instead of a 500, and test it.
+- 2026-11-12 (step 1): `satisfies()` lives in the contract so the client can reuse it for navigation; the server still re-checks everything. A supervisor satisfies cashier needs; anything else is an exact match, except company admin which satisfies all. Step 6 decides per action whether waiter/cashier both count (e.g. delivery) by passing several needs to `authorize()`.
+- 2026-11-12 (step 1): Verified: `check`, `test` (20 files, 188 tests), and `build` are green. Mutation check: removing `m.active = 1` from `access()` makes "stops at once when the membership or the account is deactivated" fail; restored afterwards. Tests seed rows with direct SQL (`seed` in `tests/resto-helpers.ts`) because no company API exists yet; replace with `setupCompany()` in step 2. Not verified: nothing is exercised in a browser yet (no UI in this step).

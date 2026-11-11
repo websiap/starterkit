@@ -3,6 +3,7 @@ import { applyMigrations } from './migrations'
 import * as auth from '@/features/auth/server'
 import * as notes from '@/features/notes/server'
 import * as settings from '@/features/settings/server'
+import * as restoScope from '@/features/resto/scope'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -33,6 +34,8 @@ export class Db extends DurableObject<Cloudflare.Env> {
   adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
   saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes) }
   publicSettings() { return settings.publicSettings(this.sql) }
+
+  restoMe(userId: number) { return restoScope.me(this.sql, userId) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
