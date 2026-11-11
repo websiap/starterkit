@@ -26,11 +26,16 @@ Rules for every step:
 - **Contracts:** hand-written `parseX(value: unknown): X | null` like `src/features/notes/contract.ts`. No zod.
 - **Scope guard:** `access(sql, userId, target)` returns `{ companyId, outletId?, role } | null`, called first inside every resto server function. `null` → 404 (also for cross-scope ids), role too weak → 403.
 - **URLs:** `/api/resto/companies/:companyId/...` (catalog, outlets, members) and `/api/resto/outlets/:outletId/...` (menu, tables, bills, queues, reports). Company creation only at `/api/admin/resto/companies` (starter-admin folder guard, re-checked inside the server function with `administrator()` from `features/auth/server`). Client pages live under `/app/resto/:outletId/...`; an invalid outlet shows the selector, never another outlet.
-- **Migrations:** `resto_0001_company` (companies, outlets, memberships, outlet staff, audit), `resto_0002_outlet_setup` (stations, station assignments, tables), `resto_0003_catalog_menu`, `resto_0004_bills`, `resto_0005_settlement` (settlements, payments, receipts, operations, bill counters).
+- **Migrations:** `resto_0001_company` (companies, outlets, memberships, outlet staff, audit), `resto_0002_outlet_setup` (stations, station assignments, tables), `resto_0003_catalog_menu`, `resto_0004_bills`, `resto_0005_settlement` (settlements, payments, receipts, operations, bill counters), `resto_0006_live_events` (event table and triggers, step 8).
 - **Concurrency:** preconditions are checked in the same `transactionSync` that applies the change, via `UPDATE ... WHERE id = ? AND status = ? RETURNING`. Zero rows → 409 with the current state. Operation keys live in `resto_operations(outlet_id, key, kind, payload_hash, result)` for new bill, split, and settlement. No `await` between a check and the write that depends on it.
 - **Bill numbers and dates:** `OUTLETCODE-YYYYMMDD-NNNN` from `resto_bill_counters(outlet_id, local_date)`, with the date computed via `Intl` in the outlet's timezone. Settlements store `business_date` (outlet-local) so reports and the timezone lock stay consistent.
 - **Money:** `parseMoney` and `parseQty` in the contract (safe integers, explicit caps). Totals are computed on the server from item snapshots only.
-- **Freshness (AC-14):** react-query `refetchInterval` (about 4 s) on the cashier board, kitchen, and waiter screens only, paused while the tab is hidden, with a visible stale/error banner. Risk: polling raises Durable Object request counts on the Free plan.
+- **Freshness (AC-14):** hibernatable WebSockets carry invalidation notices only, never data. A notice makes the client refetch through the normal access-checked API, so nothing leaks over the socket. Pattern and tests to copy: `usecase/gobiz-bridge` (`src/server/live.ts`, `src/routes/api/live.ts`, `src/features/live/app/live.ts`, `tests/live.test.ts`). Details:
+  - One socket per tab and active outlet at `/api/resto/outlets/:outletId/live`. The Worker route checks the session and `Origin` (a handshake is a GET, so the middleware's write check does not cover it), then asks the Durable Object `canListen(userId, outletId)` (uses `access()`), then upgrades with tags `outlet:<id>` and `user:<id>`.
+  - Triggers on `resto_bills`, `resto_bill_items`, and `resto_payments` fill `resto_live_events` (with `outlet_id`); `Db` flushes them to the tagged sockets after every write and deletes them, so no mutation can forget to notify. Message shape: `{ outletId, kinds: ('queue' | 'bill' | 'table')[] }`.
+  - Pings use `setWebSocketAutoResponse` so idle sockets never wake the object. Closing sockets tagged `user:<id>` when a membership is deactivated or changed.
+  - Client: reconnect with backoff (1 s to 30 s), full `invalidateQueries()` on open to catch up, "Live" badge. Slow polling (30 to 60 s, paused while the tab is hidden) remains only as fallback while the socket is down, plus a visible stale/error banner.
+  - Naming avoids merge clashes with `usecase/gobiz-bridge` and `usecase/catatbareng`: `src/features/resto/live.ts`, not `src/server/live.ts` or `/api/live`.
 - **Company-admin account creation:** reuse the starter's user-creation path (temporary password, `must_change_password`); never reset an existing account's credentials. Confirm the exact function in `features/auth/server.ts` at step 2.
 
 ## Steps
@@ -84,7 +89,7 @@ Rules for every step:
 - [ ] Void rules: before settlement removes the amount from the total; after settlement (paid void) keeps total, payments, receipt, and sales unchanged and is flagged for reporting; supervisor/admin only.
 - [ ] Split: whole lines only, `OPEN` and unsettled, new numbered bill (operation key), items keep identity and state, no kitchen duplicates, rejects canceled/void items and an empty source.
 - [ ] Kitchen queue per station (oldest submission first) and waiter ready list (grouped by table, or by bill for takeaway).
-- [ ] UI: kitchen screen, waiter screen, polling with stale/error banner, touch-friendly controls, statuses distinguishable without color.
+- [ ] UI: kitchen screen, waiter screen, touch-friendly controls, statuses distinguishable without color. Until step 8 lands they refetch on a short `refetchInterval`; step 8 replaces that with live notices.
 - [ ] Tests: every row of the state table (allowed and rejected), cashier and kitchen cannot void, wrong-station kitchen rejected, retried transition returns 409 with current state and applies once, second-device refresh test.
 
 ### 7. Settlement, closure, receipts (AC-06, AC-08, AC-09, AC-11, AC-12)
@@ -95,14 +100,23 @@ Rules for every step:
 - [ ] UI: payment dialog with several methods, receipt/print page, close and release actions.
 - [ ] Tests: AC-08 negatives (under, over, negative, fractional, malformed, unauthorized), parallel settlement of one bill through RPC records one sale, rollback leaves no allocations, same key with another payload rejected, edits after settlement fail and a new bill is used, prepaid table stays occupied, reprint equals the original snapshot.
 
-### 8. Reports and audit views (AC-13)
+### 8. Live updates (AC-14)
+- [ ] Migration `resto_0006_live_events`: `resto_live_events(seq, outlet_id, kind)` and triggers on `resto_bills`, `resto_bill_items`, `resto_payments` (kind `queue`, `bill`, or `table`; resolve `outlet_id` through the bill for items and payments).
+- [ ] `src/features/resto/live.ts`: tags (`outlet:<id>`, `user:<id>`), `accept()` building the `WebSocketPair` with `ctx.acceptWebSocket(server, tags)`, `flush()` (read events, delete them, send one grouped notice per outlet), `enableAutoPong()`, `closeUser(userId)`.
+- [ ] `Db`: `fetch()` for upgrades only, `enableAutoPong` in the constructor, `flush` after every resto write (one `done()` wrapper like gobiz-bridge), `canListen(userId, outletId)` delegating to `access()`. Membership deactivation or role change calls `closeUser`.
+- [ ] `src/routes/api/resto/outlets/[outletId]/live.ts`: 426 without `Upgrade`, 403 on foreign `Origin`, 404 when `canListen` is false.
+- [ ] Client `src/features/resto/app/live.ts`: socket for the active outlet, backoff reconnect, full invalidation on open, outlet-scoped invalidation on notice, `useLiveConnected()`, "Live" badge, stale/error banner, slow polling fallback paused while the tab is hidden. Remove the short `refetchInterval` from step 6.
+- [ ] Tests (`tests/resto-live.test.ts`, modeled on gobiz-bridge `tests/live.test.ts`): 401 without session, 403 foreign Origin, 426 plain request, 404 for another outlet or company, notices reach only sockets of the changed outlet, a deactivated member's socket is closed, a second device's submit/delivery notice arrives, ping answered, no payload data in any message.
+- [ ] Measure in a browser (two devices): time from submit to the kitchen screen and from ready to the waiter screen; check `vite dev` and `vite preview` both pass the upgrade through. Record numbers in Log.
+
+### 9. Reports and audit views (AC-13)
 - [ ] `reports.ts`: local date range, outlet filter, settled bill count, sales total, payment-method totals (allocations, not tender), paid-void count and amount shown separately, drill-down to authorized bills and receipts.
 - [ ] Scope: company admin sees all outlets with a breakdown, supervisor only assigned outlets, other roles no access.
 - [ ] Audit list for supervisors (outlet) and company admins (company).
 - [ ] UI: report page and audit page.
 - [ ] Tests: A + B totals equal the sum of authorized settled bills, open/canceled excluded, cash change excluded, paid voids separate, supervisor A cannot request B or company-wide totals.
 
-### 9. Acceptance
+### 10. Acceptance
 - [ ] `tests/resto-acceptance.test.ts` (or the existing files) covers AC-01 to AC-16; add an AC → test table to this file.
 - [ ] Browser walkthrough of cashier → kitchen → waiter → payment → closure on two devices; unauthorized UI and direct API access both rejected.
 - [ ] Accessibility pass on cashier, kitchen, and waiter screens: touch targets, labels, keyboard, visible focus, non-color status.
