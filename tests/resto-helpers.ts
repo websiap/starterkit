@@ -80,3 +80,13 @@ export async function setupCompany() {
 function expectOk(actual: number, expected: number) {
   if (actual !== expected) throw new Error(`setup step failed: expected ${expected}, got ${actual}`)
 }
+
+/** A second company ("Rival") with its own admin account and one outlet, to prove isolation. */
+export async function rivalCompany(admin: string, username = 'rival') {
+  const account = await member(admin, username)
+  const created = await createCompany(admin, 'Rival', username)
+  if (created.status !== 201) throw new Error(`create rival failed: ${created.status} ${JSON.stringify(created.body)}`)
+  const companyId = created.body.company.id
+  const outletId = await createOutlet(account.cookie, companyId, 'RRR', 'Rival outlet')
+  return { ...account, companyId, outletId }
+}

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { Pencil, Plus, Users } from 'lucide-react'
+import { BookOpen, Pencil, Plus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -29,6 +29,7 @@ export default function CompanyOutlets() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Outlet</h1><p className="text-sm text-muted-foreground">Setiap outlet punya kode unik di perusahaan ini. Kode tidak bisa diubah setelah dibuat.</p></div>
       <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/catalog`}><BookOpen />Katalog</Link></Button>
         <Button asChild variant="outline"><Link to={`/app/resto/c/${companyId}/members`}><Users />Anggota</Link></Button>
         <Button onClick={() => setDialog({ kind: 'create' })} disabled={!outlets.data}><Plus />Tambah outlet</Button>
       </div>

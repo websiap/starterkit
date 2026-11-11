@@ -169,3 +169,90 @@ export function parseMemberEdit(value: unknown): { admin?: boolean; active?: boo
 export function parseOutletRole(value: unknown): OutletRole | null {
   return typeof value === 'string' && (OUTLET_ROLES as readonly string[]).includes(value) ? value as OutletRole : null
 }
+
+// ---- Catalog (company scope) and outlet menu ----
+
+export type Category = { id: number; name: string; active: boolean }
+export type Modifier = { id: number; name: string; active: boolean }
+/** `required`: every order line of the product must include the modifier. `isDefault`: preselected when ordering. */
+export type ProductModifier = { modifierId: number; required: boolean; isDefault: boolean }
+export type Product = { id: number; name: string; description: string; categoryId: number | null; active: boolean; modifiers: ProductModifier[] }
+
+/** A name-only record (category or modifier): 1 to 50 characters, unique per company ignoring case. */
+export function parseNamed(value: unknown): { name: string } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['name'])) return null
+  const name = text(value.name, 1, 50)
+  return name ? { name } : null
+}
+
+export function parseNamedEdit(value: unknown): { name?: string; active?: boolean } | null {
+  return parseStationEdit(value)
+}
+
+const parseCategoryId = (value: unknown) => value === null ? null : parseIdNumber(value)
+const parseIdNumber = (value: unknown) => typeof value === 'number' ? parseId(value) : null
+
+export type ProductInput = { name: string; description: string; categoryId: number | null }
+export function parseNewProduct(value: unknown): ProductInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['name', 'description', 'categoryId'])) return null
+  const name = text(value.name, 1, 100)
+  const description = value.description === undefined ? '' : text(value.description, 0, 300)
+  const categoryId = value.categoryId === undefined ? null : parseCategoryId(value.categoryId)
+  return name && description !== null && (value.categoryId === undefined || value.categoryId === null || categoryId !== null) ? { name, description, categoryId } : null
+}
+
+export function parseProductEdit(value: unknown): (Partial<ProductInput> & { active?: boolean }) | null {
+  if (!isRecord(value) || !onlyKeys(value, ['name', 'description', 'categoryId', 'active']) || !Object.keys(value).length) return null
+  const result: Partial<ProductInput> & { active?: boolean } = {}
+  if ('name' in value) { const name = text(value.name, 1, 100); if (!name) return null; result.name = name }
+  if ('description' in value) { const description = text(value.description, 0, 300); if (description === null) return null; result.description = description }
+  if ('categoryId' in value) { const categoryId = parseCategoryId(value.categoryId); if (value.categoryId !== null && categoryId === null) return null; result.categoryId = categoryId }
+  if ('active' in value) { if (typeof value.active !== 'boolean') return null; result.active = value.active }
+  return result
+}
+
+/** The complete set of modifiers a product offers. Duplicates are rejected, not collapsed. */
+export function parseProductModifiers(value: unknown): ProductModifier[] | null {
+  if (!isRecord(value) || !onlyKeys(value, ['modifiers']) || !Array.isArray(value.modifiers) || value.modifiers.length > 50) return null
+  const result: ProductModifier[] = []
+  for (const item of value.modifiers) {
+    if (!isRecord(item) || !onlyKeys(item, ['modifierId', 'required', 'isDefault'])) return null
+    const modifierId = parseIdNumber(item.modifierId)
+    const required = item.required === undefined ? false : item.required
+    const isDefault = item.isDefault === undefined ? false : item.isDefault
+    if (modifierId === null || typeof required !== 'boolean' || typeof isDefault !== 'boolean' || result.some(r => r.modifierId === modifierId)) return null
+    result.push({ modifierId, required, isDefault })
+  }
+  return result
+}
+
+/** The menu entry of one product at one outlet, as it appears to staff. `entry` is null until first edited. */
+export type MenuEntry = { price: number; published: boolean; available: boolean; stationId: number | null; skipKitchen: boolean }
+export type MenuProduct = {
+  productId: number; name: string; categoryId: number | null; categoryName: string | null; productActive: boolean
+  entry: MenuEntry | null; modifiers: ProductModifier[]
+}
+/** A shared modifier as offered by one outlet: `price` is null while the outlet does not offer it. */
+export type OutletModifier = { modifierId: number; name: string; active: boolean; price: number | null; available: boolean }
+
+export type MenuEdit = { price?: number; published?: boolean; available?: boolean; stationId?: number | null; skipKitchen?: boolean }
+/** Partial edit of a menu entry. A station and skip-kitchen together are contradictory and rejected. */
+export function parseMenuEdit(value: unknown): MenuEdit | null {
+  if (!isRecord(value) || !onlyKeys(value, ['price', 'published', 'available', 'stationId', 'skipKitchen']) || !Object.keys(value).length) return null
+  const result: MenuEdit = {}
+  if ('price' in value) { const price = parseMoney(value.price); if (price === null) return null; result.price = price }
+  for (const key of ['published', 'available', 'skipKitchen'] as const) {
+    if (key in value) { if (typeof value[key] !== 'boolean') return null; result[key] = value[key] }
+  }
+  if ('stationId' in value) { const stationId = parseCategoryId(value.stationId); if (value.stationId !== null && stationId === null) return null; result.stationId = stationId }
+  if (result.skipKitchen === true && result.stationId != null) return null
+  return result
+}
+
+export function parseOutletModifierEdit(value: unknown): { price?: number; available?: boolean } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['price', 'available']) || !Object.keys(value).length) return null
+  const result: { price?: number; available?: boolean } = {}
+  if ('price' in value) { const price = parseMoney(value.price); if (price === null) return null; result.price = price }
+  if ('available' in value) { if (typeof value.available !== 'boolean') return null; result.available = value.available }
+  return result
+}

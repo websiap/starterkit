@@ -51,6 +51,7 @@ export function updateStation(storage: Storage, userId: number, outletId: number
     if (name.toLowerCase() !== current.name.toLowerCase() && sql.exec('SELECT 1 FROM resto_stations WHERE outlet_id = ? AND name = ? AND id <> ?', outletId, name, stationId).toArray().length) return conflict('Nama stasiun sudah dipakai di outlet ini.')
     const active = input.active === undefined ? current.active : input.active ? 1 : 0
     if (active === 0 && current.active === 1 && stationHasUnfinishedWork(sql, stationId)) return conflict('Stasiun masih punya pesanan yang belum selesai.')
+    if (active === 0 && current.active === 1 && sql.exec('SELECT 1 FROM resto_menu_items WHERE station_id = ? AND published = 1', stationId).toArray().length) return conflict('Stasiun masih dipakai menu yang terbit. Pindahkan atau tarik menunya dulu.')
     const updated = sql.exec<StationRow>('UPDATE resto_stations SET name = ?, active = ? WHERE id = ? RETURNING id, name, active', name, active, stationId).one()
     const audit = (action: string, detail?: string) => writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'station', entityId: String(stationId), action, detail })
     if (name !== current.name) audit('station.update', `${current.name} → ${name}`)

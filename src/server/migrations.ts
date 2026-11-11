@@ -150,6 +150,76 @@ export const migrations: Migration[] = [
     UNIQUE (id, outlet_id)
   );`,
   },
+  {
+    name: 'resto_0003_catalog_menu',
+    sql: `CREATE TABLE resto_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    name TEXT NOT NULL COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 50),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (company_id, name),
+    UNIQUE (id, company_id)
+  );
+  CREATE TABLE resto_products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    category_id INTEGER,
+    name TEXT NOT NULL COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 100),
+    description TEXT NOT NULL DEFAULT '' CHECK(length(description) <= 300),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (company_id, name),
+    UNIQUE (id, company_id),
+    FOREIGN KEY (category_id, company_id) REFERENCES resto_categories(id, company_id)
+  );
+  CREATE TABLE resto_modifiers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    company_id INTEGER NOT NULL REFERENCES resto_companies(id),
+    name TEXT NOT NULL COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 50),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (company_id, name),
+    UNIQUE (id, company_id)
+  );
+  CREATE TABLE resto_product_modifiers (
+    product_id INTEGER NOT NULL,
+    modifier_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    required INTEGER NOT NULL DEFAULT 0 CHECK(required IN (0, 1)),
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0, 1)),
+    PRIMARY KEY (product_id, modifier_id),
+    FOREIGN KEY (product_id, company_id) REFERENCES resto_products(id, company_id),
+    FOREIGN KEY (modifier_id, company_id) REFERENCES resto_modifiers(id, company_id)
+  );
+  CREATE TABLE resto_menu_items (
+    outlet_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    price INTEGER NOT NULL CHECK(price BETWEEN 0 AND 10000000000),
+    published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0, 1)),
+    available INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0, 1)),
+    station_id INTEGER,
+    skip_kitchen INTEGER NOT NULL DEFAULT 0 CHECK(skip_kitchen IN (0, 1)),
+    PRIMARY KEY (outlet_id, product_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id),
+    FOREIGN KEY (product_id, company_id) REFERENCES resto_products(id, company_id),
+    FOREIGN KEY (station_id, outlet_id) REFERENCES resto_stations(id, outlet_id),
+    CHECK (skip_kitchen = 0 OR station_id IS NULL),
+    CHECK (published = 0 OR skip_kitchen = 1 OR station_id IS NOT NULL)
+  );
+  CREATE INDEX resto_menu_items_station ON resto_menu_items(station_id);
+  CREATE TABLE resto_outlet_modifiers (
+    outlet_id INTEGER NOT NULL,
+    modifier_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    price INTEGER NOT NULL CHECK(price BETWEEN 0 AND 10000000000),
+    available INTEGER NOT NULL DEFAULT 1 CHECK(available IN (0, 1)),
+    PRIMARY KEY (outlet_id, modifier_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id),
+    FOREIGN KEY (modifier_id, company_id) REFERENCES resto_modifiers(id, company_id)
+  );`,
+  },
 ]
 
 /**

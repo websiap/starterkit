@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Settings2 } from 'lucide-react'
+import { Settings2, UtensilsCrossed } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -28,6 +28,7 @@ export default function OutletHome() {
     <p className="text-sm text-muted-foreground">Layar operasional outlet belum tersedia.</p>
     <div className="flex flex-wrap gap-2">
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild><Link to={`/app/resto/o/${outlet.id}/config`}><Settings2 />Pengaturan outlet</Link></Button>}
+      {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/menu`}><UtensilsCrossed />Menu outlet</Link></Button>}
       <Button asChild variant="outline"><Link to="/app/resto">Ganti outlet</Link></Button>
     </div>
   </div>

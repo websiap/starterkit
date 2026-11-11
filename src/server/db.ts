@@ -8,6 +8,8 @@ import * as restoCompany from '@/features/resto/company'
 import * as restoOutlet from '@/features/resto/outlet'
 import * as restoMembers from '@/features/resto/members'
 import * as restoSetup from '@/features/resto/setup'
+import * as restoCatalog from '@/features/resto/catalog'
+import * as restoMenu from '@/features/resto/menu'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -60,6 +62,20 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoUpdateTable(userId: number, outletId: number, tableId: number, input: unknown) { return restoSetup.updateTable(this.ctx.storage, userId, outletId, tableId, input) }
   restoStaff(userId: number, outletId: number) { return restoSetup.listStaff(this.sql, userId, outletId) }
   restoSetStations(userId: number, outletId: number, staffUserId: number, input: unknown) { return restoSetup.setStationAssignments(this.ctx.storage, userId, outletId, staffUserId, input) }
+  restoCategories(userId: number, companyId: number) { return restoCatalog.listCategories(this.sql, userId, companyId) }
+  restoCreateCategory(userId: number, companyId: number, input: unknown) { return restoCatalog.createCategory(this.ctx.storage, userId, companyId, input) }
+  restoUpdateCategory(userId: number, companyId: number, id: number, input: unknown) { return restoCatalog.updateCategory(this.ctx.storage, userId, companyId, id, input) }
+  restoCatalogModifiers(userId: number, companyId: number) { return restoCatalog.listModifiers(this.sql, userId, companyId) }
+  restoCreateModifier(userId: number, companyId: number, input: unknown) { return restoCatalog.createModifier(this.ctx.storage, userId, companyId, input) }
+  restoUpdateModifier(userId: number, companyId: number, id: number, input: unknown) { return restoCatalog.updateModifier(this.ctx.storage, userId, companyId, id, input) }
+  restoProducts(userId: number, companyId: number) { return restoCatalog.listProducts(this.sql, userId, companyId) }
+  restoCreateProduct(userId: number, companyId: number, input: unknown) { return restoCatalog.createProduct(this.ctx.storage, userId, companyId, input) }
+  restoUpdateProduct(userId: number, companyId: number, productId: number, input: unknown) { return restoCatalog.updateProduct(this.ctx.storage, userId, companyId, productId, input) }
+  restoSetProductModifiers(userId: number, companyId: number, productId: number, input: unknown) { return restoCatalog.setProductModifiers(this.ctx.storage, userId, companyId, productId, input) }
+  restoMenu(userId: number, outletId: number) { return restoMenu.listMenu(this.sql, userId, outletId) }
+  restoUpdateMenuEntry(userId: number, outletId: number, productId: number, input: unknown) { return restoMenu.updateMenuEntry(this.ctx.storage, userId, outletId, productId, input) }
+  restoOutletModifiers(userId: number, outletId: number) { return restoMenu.listOutletModifiers(this.sql, userId, outletId) }
+  restoUpdateOutletModifier(userId: number, outletId: number, modifierId: number, input: unknown) { return restoMenu.updateOutletModifier(this.ctx.storage, userId, outletId, modifierId, input) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
