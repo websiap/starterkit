@@ -7,7 +7,8 @@ export type RestoRole = 'company_admin' | OutletRole
 
 export const ROLE_LABELS: Record<RestoRole, string> = { company_admin: 'Admin perusahaan', supervisor: 'Supervisor', cashier: 'Kasir', waiter: 'Pelayan', kitchen: 'Dapur' }
 
-export type RestoError = { error: string; status: number }
+/** `current` carries the up-to-date state with a 409, so a stale client can refresh instead of guessing. */
+export type RestoError = { error: string; status: number; current?: unknown }
 
 /** The outlet and role the current user acts as. `outletId` is absent for company-level scope. */
 export type Access = { companyId: number; outletId?: number; role: RestoRole }
@@ -255,4 +256,91 @@ export function parseOutletModifierEdit(value: unknown): { price?: number; avail
   if ('price' in value) { const price = parseMoney(value.price); if (price === null) return null; result.price = price }
   if ('available' in value) { if (typeof value.available !== 'boolean') return null; result.available = value.available }
   return result
+}
+
+// ---- Bills ----
+
+export const SERVICE_TYPES = ['DINE_IN', 'TAKEAWAY'] as const
+export const SERVICE_MODES = ['PREPAID', 'POSTPAID'] as const
+export type ServiceType = (typeof SERVICE_TYPES)[number]
+export type ServiceMode = (typeof SERVICE_MODES)[number]
+export type BillStatus = 'OPEN' | 'PAID' | 'CANCELED'
+export type ItemStatus = 'ADDED' | 'SENT' | 'IN_PREP' | 'READY' | 'DELIVERED' | 'CANCELED' | 'VOID'
+
+/** Limits that keep every bill total far below Number.MAX_SAFE_INTEGER. */
+export const MAX_BILL_ITEMS = 100
+export const MAX_ITEM_MODIFIERS = 20
+
+export type BillItem = {
+  id: number; productId: number; name: string; unitPrice: number; qty: number; note: string
+  stationId: number | null; stationName: string | null; skipKitchen: boolean; status: ItemStatus; statusReason: string | null
+  modifiers: { modifierId: number; name: string; price: number }[]; lineTotal: number
+}
+export type BillSummary = {
+  id: number; number: string; businessDate: string; status: BillStatus; serviceType: ServiceType; serviceMode: ServiceMode
+  tableId: number | null; tableLabel: string | null; customerName: string; notes: string
+  createdAt: string; createdByName: string; closedAt: string | null; canceledAt: string | null; cancelReason: string | null
+  /** Sum of the lines that are not canceled or voided. */
+  total: number; itemCount: number
+}
+export type Bill = BillSummary & { items: BillItem[] }
+
+const OPERATION_KEY = /^[A-Za-z0-9_-]{8,64}$/
+export type NewBill = { key: string; serviceType: ServiceType; serviceMode: ServiceMode; tableId: number | null; customerName: string; notes: string }
+
+/** A new bill. `key` is the client's operation key: sending the same request again returns the same bill. */
+export function parseNewBill(value: unknown): NewBill | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'serviceType', 'serviceMode', 'tableId', 'customerName', 'notes'])) return null
+  const { key, serviceType, serviceMode } = value
+  if (typeof key !== 'string' || !OPERATION_KEY.test(key)) return null
+  if (!(SERVICE_TYPES as readonly unknown[]).includes(serviceType) || !(SERVICE_MODES as readonly unknown[]).includes(serviceMode)) return null
+  const tableId = value.tableId === undefined || value.tableId === null ? null : parseIdNumber(value.tableId)
+  const customerName = value.customerName === undefined ? '' : text(value.customerName, 0, 100)
+  const notes = value.notes === undefined ? '' : text(value.notes, 0, 300)
+  if (value.tableId != null && tableId === null) return null
+  if (customerName === null || notes === null || (serviceType === 'TAKEAWAY' && tableId !== null)) return null
+  return { key, serviceType: serviceType as ServiceType, serviceMode: serviceMode as ServiceMode, tableId, customerName, notes }
+}
+
+export type BillEdit = { customerName?: string; notes?: string; tableId?: number | null }
+export function parseBillEdit(value: unknown): BillEdit | null {
+  if (!isRecord(value) || !onlyKeys(value, ['customerName', 'notes', 'tableId']) || !Object.keys(value).length) return null
+  const result: BillEdit = {}
+  if ('customerName' in value) { const v = text(value.customerName, 0, 100); if (v === null) return null; result.customerName = v }
+  if ('notes' in value) { const v = text(value.notes, 0, 300); if (v === null) return null; result.notes = v }
+  if ('tableId' in value) { const v = value.tableId === null ? null : parseIdNumber(value.tableId); if (value.tableId !== null && v === null) return null; result.tableId = v }
+  return result
+}
+
+export type NewItem = { productId: number; qty: number; note: string; modifierIds: number[] }
+export function parseNewItem(value: unknown): NewItem | null {
+  if (!isRecord(value) || !onlyKeys(value, ['productId', 'qty', 'note', 'modifierIds'])) return null
+  const productId = parseIdNumber(value.productId)
+  const qty = parseQty(value.qty)
+  const note = value.note === undefined ? '' : text(value.note, 0, 200)
+  const raw = value.modifierIds === undefined ? [] : value.modifierIds
+  if (productId === null || qty === null || note === null || !Array.isArray(raw) || raw.length > MAX_ITEM_MODIFIERS) return null
+  const modifierIds: number[] = []
+  for (const item of raw) {
+    const id = parseIdNumber(item)
+    if (id === null || modifierIds.includes(id)) return null
+    modifierIds.push(id)
+  }
+  return { productId, qty, note, modifierIds }
+}
+
+export function parseItemEdit(value: unknown): { qty?: number; note?: string } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['qty', 'note']) || !Object.keys(value).length) return null
+  const result: { qty?: number; note?: string } = {}
+  if ('qty' in value) { const qty = parseQty(value.qty); if (qty === null) return null; result.qty = qty }
+  if ('note' in value) { const note = text(value.note, 0, 200); if (note === null) return null; result.note = note }
+  return result
+}
+
+/** A cancellation reason: 1 to 300 characters once trimmed. */
+export function parseReason(value: unknown, required: boolean): { reason: string | null } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['reason'])) return null
+  if (value.reason === undefined) return required ? null : { reason: null }
+  const reason = text(value.reason, required ? 1 : 0, 300)
+  return reason === null ? null : { reason: reason || null }
 }

@@ -90,3 +90,7 @@ export async function rivalCompany(admin: string, username = 'rival') {
   const outletId = await createOutlet(account.cookie, companyId, 'RRR', 'Rival outlet')
   return { ...account, companyId, outletId }
 }
+
+/** Runs `fn` inside the main Durable Object with its storage (transactions included), for calls that need an injected clock. */
+export const inStorage = <T>(fn: (storage: DurableObjectStorage) => T | Promise<T>) =>
+  runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage))

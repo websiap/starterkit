@@ -10,6 +10,8 @@ import * as restoMembers from '@/features/resto/members'
 import * as restoSetup from '@/features/resto/setup'
 import * as restoCatalog from '@/features/resto/catalog'
 import * as restoMenu from '@/features/resto/menu'
+import * as restoBills from '@/features/resto/bills'
+import * as restoItems from '@/features/resto/items'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -76,6 +78,14 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoUpdateMenuEntry(userId: number, outletId: number, productId: number, input: unknown) { return restoMenu.updateMenuEntry(this.ctx.storage, userId, outletId, productId, input) }
   restoOutletModifiers(userId: number, outletId: number) { return restoMenu.listOutletModifiers(this.sql, userId, outletId) }
   restoUpdateOutletModifier(userId: number, outletId: number, modifierId: number, input: unknown) { return restoMenu.updateOutletModifier(this.ctx.storage, userId, outletId, modifierId, input) }
+  restoBills(userId: number, outletId: number) { return restoBills.listBills(this.sql, userId, outletId) }
+  restoCreateBill(userId: number, outletId: number, input: unknown) { return restoBills.createBill(this.ctx.storage, userId, outletId, input) }
+  restoBill(userId: number, outletId: number, billId: number) { return restoBills.getBill(this.sql, userId, outletId, billId) }
+  restoUpdateBill(userId: number, outletId: number, billId: number, input: unknown) { return restoBills.updateBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoCancelBill(userId: number, outletId: number, billId: number, input: unknown) { return restoBills.cancelBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoAddItem(userId: number, outletId: number, billId: number, input: unknown) { return restoItems.addItem(this.ctx.storage, userId, outletId, billId, input) }
+  restoEditItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.editItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
+  restoCancelItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.cancelItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }

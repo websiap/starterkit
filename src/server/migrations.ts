@@ -220,6 +220,85 @@ export const migrations: Migration[] = [
     FOREIGN KEY (modifier_id, company_id) REFERENCES resto_modifiers(id, company_id)
   );`,
   },
+  {
+    name: 'resto_0004_bills',
+    sql: `CREATE TABLE resto_bills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    number TEXT NOT NULL CHECK(length(number) BETWEEN 1 AND 40),
+    business_date TEXT NOT NULL CHECK(business_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    seq INTEGER NOT NULL CHECK(seq >= 1),
+    service_type TEXT NOT NULL CHECK(service_type IN ('DINE_IN', 'TAKEAWAY')),
+    service_mode TEXT NOT NULL CHECK(service_mode IN ('PREPAID', 'POSTPAID')),
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN', 'PAID', 'CANCELED')),
+    table_id INTEGER,
+    customer_name TEXT NOT NULL DEFAULT '' CHECK(length(customer_name) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK(length(notes) <= 300),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    canceled_by INTEGER REFERENCES users(id),
+    canceled_at TEXT,
+    cancel_reason TEXT CHECK(cancel_reason IS NULL OR length(cancel_reason) <= 300),
+    closed_by INTEGER REFERENCES users(id),
+    closed_at TEXT,
+    UNIQUE (outlet_id, number),
+    UNIQUE (outlet_id, business_date, seq),
+    UNIQUE (id, outlet_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id),
+    FOREIGN KEY (table_id, outlet_id) REFERENCES resto_tables(id, outlet_id),
+    CHECK (service_type = 'DINE_IN' OR table_id IS NULL)
+  );
+  CREATE INDEX resto_bills_active ON resto_bills(outlet_id, status, closed_at);
+  CREATE INDEX resto_bills_table ON resto_bills(table_id);
+  CREATE TABLE resto_bill_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    product_name TEXT NOT NULL,
+    unit_price INTEGER NOT NULL CHECK(unit_price BETWEEN 0 AND 10000000000),
+    qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 1000),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 200),
+    station_id INTEGER,
+    station_name TEXT,
+    skip_kitchen INTEGER NOT NULL DEFAULT 0 CHECK(skip_kitchen IN (0, 1)),
+    status TEXT NOT NULL DEFAULT 'ADDED' CHECK(status IN ('ADDED', 'SENT', 'IN_PREP', 'READY', 'DELIVERED', 'CANCELED', 'VOID')),
+    status_reason TEXT CHECK(status_reason IS NULL OR length(status_reason) <= 300),
+    status_changed_by INTEGER REFERENCES users(id),
+    status_changed_at TEXT,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (bill_id, outlet_id) REFERENCES resto_bills(id, outlet_id),
+    FOREIGN KEY (product_id, company_id) REFERENCES resto_products(id, company_id),
+    FOREIGN KEY (station_id, outlet_id) REFERENCES resto_stations(id, outlet_id)
+  );
+  CREATE INDEX resto_bill_items_bill ON resto_bill_items(bill_id);
+  CREATE INDEX resto_bill_items_station ON resto_bill_items(station_id, status);
+  CREATE TABLE resto_bill_item_modifiers (
+    item_id INTEGER NOT NULL REFERENCES resto_bill_items(id),
+    modifier_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK(price BETWEEN 0 AND 10000000000),
+    PRIMARY KEY (item_id, modifier_id)
+  );
+  CREATE TABLE resto_bill_counters (
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    business_date TEXT NOT NULL,
+    last_seq INTEGER NOT NULL,
+    PRIMARY KEY (outlet_id, business_date)
+  );
+  CREATE TABLE resto_operations (
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    key TEXT NOT NULL CHECK(length(key) BETWEEN 8 AND 64),
+    kind TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (outlet_id, key)
+  );`,
+  },
 ]
 
 /**

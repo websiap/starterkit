@@ -1,14 +1,17 @@
-// Work that blocks locking or archiving outlet setup. There are no bills yet (step 5) and no kitchen work (step 6),
-// so nothing blocks today. Each check is already called where the rule applies; later steps only fill these in.
+// Work that locks or blocks changes to outlet setup. Kept in one place so the rules read together.
 
-/** True once the outlet has its first bill, which locks its timezone (bill numbers and report days must never shift). */
-export const outletHasBills = (_sql: SqlStorage, _outletId: number): boolean => false
+/** True once the outlet has its first bill (even a canceled one), which locks its timezone: bill numbers and report days must never shift. */
+export const outletHasBills = (sql: SqlStorage, outletId: number): boolean =>
+  sql.exec('SELECT 1 FROM resto_bills WHERE outlet_id = ? LIMIT 1', outletId).toArray().length > 0
 
-/** True while the outlet has unclosed bills or undelivered items. */
-export const outletHasUnfinishedWork = (_sql: SqlStorage, _outletId: number): boolean => false
+/** True while the outlet has a bill that is neither canceled nor operationally closed. */
+export const outletHasUnfinishedWork = (sql: SqlStorage, outletId: number): boolean =>
+  sql.exec("SELECT 1 FROM resto_bills WHERE outlet_id = ? AND status <> 'CANCELED' AND closed_at IS NULL LIMIT 1", outletId).toArray().length > 0
 
-/** True while a non-canceled item at this kitchen station is not yet delivered or voided. */
-export const stationHasUnfinishedWork = (_sql: SqlStorage, _stationId: number): boolean => false
+/** True while a line routed to this kitchen station has not reached DELIVERED, CANCELED, or VOID. */
+export const stationHasUnfinishedWork = (sql: SqlStorage, stationId: number): boolean =>
+  sql.exec("SELECT 1 FROM resto_bill_items WHERE station_id = ? AND status NOT IN ('DELIVERED', 'CANCELED', 'VOID') LIMIT 1", stationId).toArray().length > 0
 
-/** True while an unclosed, non-canceled bill is assigned to this table. */
-export const tableHasUnfinishedWork = (_sql: SqlStorage, _tableId: number): boolean => false
+/** True while an unclosed, non-canceled bill is assigned to this table (a paid but unclosed bill still occupies it). */
+export const tableHasUnfinishedWork = (sql: SqlStorage, tableId: number): boolean =>
+  sql.exec("SELECT 1 FROM resto_bills WHERE table_id = ? AND status <> 'CANCELED' AND closed_at IS NULL LIMIT 1", tableId).toArray().length > 0

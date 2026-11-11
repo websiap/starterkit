@@ -8,7 +8,8 @@ import { parseId } from './contract'
 /** Maps `{ error, status }` results to JSON errors; everything else is returned as-is with `ok` as the status. */
 export function reply(c: Context<Env>, result: unknown, ok: 200 | 201 = 200) {
   if (result && typeof result === 'object' && 'error' in result && 'status' in result) {
-    return c.json({ error: (result as { error: string }).error }, (result as { status: number }).status as ContentfulStatusCode)
+    const { error, status, current } = result as { error: string; status: number; current?: unknown }
+    return c.json(current === undefined ? { error } : { error, current }, status as ContentfulStatusCode)
   }
   return c.json(result as object, ok)
 }
