@@ -20,13 +20,13 @@ function publicUser(user: UserRow): AuthUser {
   return { id: user.id, username: user.username, role: user.role, must_change_password: user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
 }
 
-function usernameValue(value: unknown): string | null {
+export function usernameValue(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 80) return null
   const username = value.trim().toLowerCase()
   return /^[a-z0-9_-]{3,40}$/.test(username) ? username : null
 }
 
-function validPassword(value: unknown): value is string {
+export function validPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 12 && value.length <= 128
 }
 
@@ -261,11 +261,19 @@ export async function createUser(storage: Storage, pepper: string, token: string
   return storage.transactionSync(() => {
     const currentActor = administrator(storage.sql, tokenHash)
     if ('error' in currentActor) return currentActor
-    if (storage.sql.exec('SELECT id FROM users WHERE username = ?', input.username).toArray().length) return usernameTaken
-    const user = storage.sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
-      VALUES (?, ?, ?, 1, 1, ${NOW}) RETURNING *`, input.username, hash, input.role).one()
-    return { user: publicUser(user) }
+    return insertAccount(storage.sql, input.username, hash, input.role)
   })
+}
+
+/**
+ * Inserts an account that must change its password at first login. Shared by the starter admin screen and by
+ * company admins adding staff. Call inside `transactionSync`; the caller has already checked who may do this.
+ */
+export function insertAccount(sql: SqlStorage, username: string, passwordHash: string, role: CreateUserInput['role']): AuthUserResult {
+  if (sql.exec('SELECT id FROM users WHERE username = ?', username).toArray().length) return usernameTaken
+  const user = sql.exec<Credentials>(`INSERT INTO users (username, password_hash, role, must_change_password, active, created_at)
+    VALUES (?, ?, ?, 1, 1, ${NOW}) RETURNING *`, username, passwordHash, role).one()
+  return { user: publicUser(user) }
 }
 
 function updateInput(value: unknown): UpdateUserInput | null {
@@ -322,7 +330,13 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
     const actor = administrator(storage.sql, tokenHash)
     if ('error' in actor) return actor
     if (actor.id === id) return { error: 'Akun sendiri tidak dapat dihapus.', status: 409 }
-    if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+    try {
+      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+    } catch (error) {
+      // Other features keep history that points at accounts (foreign keys without ON DELETE). Nothing was deleted.
+      if (error instanceof Error && /FOREIGN KEY|constraint/i.test(error.message)) return { error: 'Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.', status: 409 }
+      throw error
+    }
     return { success: true }
   })
 }

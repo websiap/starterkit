@@ -31,10 +31,16 @@ export function access(sql: SqlStorage, userId: number, target: Target): Access 
   return 'outletId' in target ? { companyId: row.company_id, outletId: target.outletId, role } : { companyId: row.company_id, role }
 }
 
-/** `access` plus a role check: 404 out of scope, 403 when none of `needs` is satisfied by the user's role. */
+/** An active member of the company who holds no company-wide role: the company exists for them, the action is not theirs. */
+function isMember(sql: SqlStorage, userId: number, companyId: number): boolean {
+  return sql.exec(`SELECT 1 FROM resto_members m JOIN users u ON u.id = m.user_id AND u.active = 1
+    WHERE m.company_id = ? AND m.user_id = ? AND m.active = 1`, companyId, userId).toArray().length === 1
+}
+
+/** `access` plus a role check: 404 out of scope (including a company the user does not belong to), 403 when none of `needs` is satisfied by the user's role. */
 export function authorize(sql: SqlStorage, userId: number, target: Target, ...needs: RestoRole[]): Access | RestoError {
   const found = access(sql, userId, target)
-  if (!found) return notFound
+  if (!found) return 'companyId' in target && isMember(sql, userId, target.companyId) ? forbidden : notFound
   if (needs.length && !needs.some(need => satisfies(found.role, need))) return forbidden
   return found
 }

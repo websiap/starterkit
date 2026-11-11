@@ -42,3 +42,53 @@ export function parseId(value: unknown): number | null {
   const id = typeof value === 'string' && /^[1-9]\d{0,15}$/.test(value) ? Number(value) : value
   return typeof id === 'number' && Number.isSafeInteger(id) && id >= 1 ? id : null
 }
+
+// ---- Company, outlet, and member inputs ----
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const onlyKeys = (input: Record<string, unknown>, allowed: string[]) => Object.keys(input).every(key => allowed.includes(key))
+
+function text(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length >= min && trimmed.length <= max ? trimmed : null
+}
+
+export type Company = { id: number; name: string }
+export type Outlet = { id: number; code: string; name: string; address: string; timezone: string; active: boolean }
+export type Member = { userId: number; username: string; admin: boolean; active: boolean; outlets: { outletId: number; role: OutletRole }[] }
+
+export const parseCompanyName = (value: unknown) => text(value, 1, 100)
+
+export type OutletInput = { code: string; name: string; address: string }
+/** New outlet: uppercase letters and digits only, 2 to 8 characters. */
+export function parseNewOutlet(value: unknown): OutletInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['code', 'name', 'address'])) return null
+  const code = typeof value.code === 'string' ? value.code.trim().toUpperCase() : ''
+  const name = text(value.name, 1, 100)
+  const address = value.address === undefined ? '' : text(value.address, 0, 300)
+  return /^[A-Z0-9]{2,8}$/.test(code) && name && address !== null ? { code, name, address } : null
+}
+
+/** Outlet edits; the code never changes after creation. */
+export function parseOutletEdit(value: unknown): { name?: string; address?: string } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['name', 'address']) || !Object.keys(value).length) return null
+  const result: { name?: string; address?: string } = {}
+  if ('name' in value) { const name = text(value.name, 1, 100); if (!name) return null; result.name = name }
+  if ('address' in value) { const address = text(value.address, 0, 300); if (address === null) return null; result.address = address }
+  return result
+}
+
+/** Membership edits are only the two flags. Credentials are never editable here. */
+export function parseMemberEdit(value: unknown): { admin?: boolean; active?: boolean } | null {
+  if (!isRecord(value) || !onlyKeys(value, ['admin', 'active']) || !Object.keys(value).length) return null
+  const result: { admin?: boolean; active?: boolean } = {}
+  for (const key of ['admin', 'active'] as const) {
+    if (key in value) { if (typeof value[key] !== 'boolean') return null; result[key] = value[key] }
+  }
+  return result
+}
+
+export function parseOutletRole(value: unknown): OutletRole | null {
+  return typeof value === 'string' && (OUTLET_ROLES as readonly string[]).includes(value) ? value as OutletRole : null
+}

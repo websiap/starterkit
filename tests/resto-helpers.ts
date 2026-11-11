@@ -1,6 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { PASSWORD, call, cookieOf } from './helpers'
+import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 export const MEMBER_PASSWORD = 'Permanent-member-123!'
 
@@ -37,5 +37,46 @@ export const seed = {
     inMain(sql => { sql.exec('INSERT INTO resto_outlet_staff (outlet_id, company_id, user_id, role) VALUES (?, ?, ?, ?)', outletId, companyId, userId, role) }),
 }
 
-// setupCompany() (company, outlets A and B, one logged-in account per role) is added in step 2, once the
-// company and membership APIs exist. It builds on member() above.
+type Account = { id: number; cookie: string }
+export type Staff = Record<'supervisor' | 'cashier' | 'waiter' | 'kitchen', Account>
+
+/** Calls an API path as `cookie` and returns the status and parsed body. */
+export async function api<T = any>(path: string, cookie: string, method = 'GET', body?: unknown) {
+  const response = await call(path, { method, cookie, body })
+  return { status: response.status, body: (await response.json().catch(() => null)) as T }
+}
+
+export const createCompany = (admin: string, name: string, adminUsername: string) =>
+  api<{ company: { id: number; name: string } }>('/api/admin/resto/companies', admin, 'POST', { name, adminUsername })
+
+export async function createOutlet(cookie: string, companyId: number, code: string, name = code) {
+  const result = await api<{ outlet: { id: number } }>(`/api/resto/companies/${companyId}/outlets`, cookie, 'POST', { code, name })
+  if (result.status !== 201) throw new Error(`create outlet ${code} failed: ${result.status} ${JSON.stringify(result.body)}`)
+  return result.body.outlet.id
+}
+
+/**
+ * Company "Ahwal" with outlets A and B, run through the real APIs: `boss` is its company admin, and one account
+ * per outlet role works at outlet A. `admin` is the starter admin, who has no restaurant access by itself.
+ */
+export async function setupCompany() {
+  const { cookie: admin, user: owner } = await bootstrapAdmin()
+  const boss = await member(admin, 'boss')
+  const created = await createCompany(admin, 'Ahwal', 'boss')
+  if (created.status !== 201) throw new Error(`create company failed: ${created.status} ${JSON.stringify(created.body)}`)
+  const companyId = created.body.company.id
+  const a = await createOutlet(boss.cookie, companyId, 'AAA', 'Outlet A')
+  const b = await createOutlet(boss.cookie, companyId, 'BBB', 'Outlet B')
+  const staff = {} as Staff
+  for (const role of ['supervisor', 'cashier', 'waiter', 'kitchen'] as const) {
+    const account = await member(admin, role)
+    expectOk((await api(`/api/resto/companies/${companyId}/members`, boss.cookie, 'POST', { username: role })).status, 201)
+    expectOk((await api(`/api/resto/companies/${companyId}/members/${account.id}/outlets/${a}`, boss.cookie, 'PUT', { role })).status, 200)
+    staff[role] = account
+  }
+  return { admin, owner, boss, companyId, a, b, staff }
+}
+
+function expectOk(actual: number, expected: number) {
+  if (actual !== expected) throw new Error(`setup step failed: expected ${expected}, got ${actual}`)
+}

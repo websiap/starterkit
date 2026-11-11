@@ -144,3 +144,17 @@ describe('GET /api/resto/me', () => {
     expect(await (await call('/api/resto/me', { cookie: w.users.waiter.cookie })).json()).toEqual({ companies: [] })
   })
 })
+
+describe('authorize at company scope', () => {
+  it('answers 403 to an active member without a company-wide role, and 404 to everyone else', async () => {
+    const w = await world()
+    await inMain(sql => {
+      expect(authorize(sql, w.users.cashier.id, { companyId: w.company }, 'company_admin')).toEqual({ error: 'Tidak berwenang.', status: 403 })
+      expect(authorize(sql, w.users.boss.id, { companyId: w.company }, 'company_admin')).toMatchObject({ role: 'company_admin' })
+      expect(authorize(sql, w.users.other.id, { companyId: w.company }, 'company_admin')).toEqual({ error: 'Tidak ditemukan.', status: 404 })
+      expect(authorize(sql, w.owner.id, { companyId: w.company }, 'company_admin')).toEqual({ error: 'Tidak ditemukan.', status: 404 })
+      sql.exec('UPDATE resto_members SET active = 0 WHERE user_id = ?', w.users.cashier.id)
+      expect(authorize(sql, w.users.cashier.id, { companyId: w.company }, 'company_admin')).toEqual({ error: 'Tidak ditemukan.', status: 404 })
+    })
+  })
+})
