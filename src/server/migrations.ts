@@ -115,6 +115,41 @@ export const migrations: Migration[] = [
   CREATE TRIGGER resto_audit_no_update BEFORE UPDATE ON resto_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
   CREATE TRIGGER resto_audit_no_delete BEFORE DELETE ON resto_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
   },
+  {
+    name: 'resto_0002_outlet_setup',
+    sql: `ALTER TABLE resto_outlets ADD COLUMN receipt_header TEXT NOT NULL DEFAULT '' CHECK(length(receipt_header) <= 300);
+  ALTER TABLE resto_outlets ADD COLUMN receipt_footer TEXT NOT NULL DEFAULT '' CHECK(length(receipt_footer) <= 300);
+  ALTER TABLE resto_audit ADD COLUMN detail TEXT CHECK(detail IS NULL OR length(detail) <= 300);
+  CREATE TABLE resto_stations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    name TEXT NOT NULL COLLATE NOCASE CHECK(length(name) BETWEEN 1 AND 50),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (outlet_id, name),
+    UNIQUE (id, outlet_id)
+  );
+  CREATE TABLE resto_station_staff (
+    station_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    PRIMARY KEY (station_id, user_id),
+    FOREIGN KEY (station_id, outlet_id) REFERENCES resto_stations(id, outlet_id),
+    FOREIGN KEY (outlet_id, user_id) REFERENCES resto_outlet_staff(outlet_id, user_id) ON DELETE CASCADE
+  );
+  CREATE INDEX resto_station_staff_user ON resto_station_staff(outlet_id, user_id);
+  CREATE TABLE resto_tables (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL REFERENCES resto_outlets(id),
+    label TEXT NOT NULL COLLATE NOCASE CHECK(length(label) BETWEEN 1 AND 20),
+    area TEXT NOT NULL DEFAULT '' CHECK(length(area) <= 50),
+    capacity INTEGER CHECK(capacity IS NULL OR capacity BETWEEN 1 AND 500),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (outlet_id, label),
+    UNIQUE (id, outlet_id)
+  );`,
+  },
 ]
 
 /**

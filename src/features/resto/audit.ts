@@ -6,6 +6,8 @@ export type AuditEvent = {
   entityId?: string
   action: string
   reason?: string
+  /** What changed, in words or old → new values (for example a timezone or a price). Same secrecy rule as the rest. */
+  detail?: string
 }
 
 /**
@@ -13,6 +15,6 @@ export type AuditEvent = {
  * session tokens, or other secrets: only ids, actions, and the human reason.
  */
 export function writeAudit(sql: SqlStorage, event: AuditEvent) {
-  sql.exec(`INSERT INTO resto_audit (company_id, outlet_id, actor_user_id, entity, entity_id, action, reason)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`, event.companyId, event.outletId ?? null, event.actorUserId, event.entity, event.entityId ?? null, event.action, event.reason ?? null)
+  sql.exec(`INSERT INTO resto_audit (company_id, outlet_id, actor_user_id, entity, entity_id, action, reason, detail)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, event.companyId, event.outletId ?? null, event.actorUserId, event.entity, event.entityId ?? null, event.action, event.reason ?? null, event.detail ?? null)
 }

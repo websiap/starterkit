@@ -8,6 +8,7 @@ import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -64,11 +65,21 @@ export default function CompanyOutlets() {
     </FormDialog>}
     {dialog?.kind === 'edit' && <FormDialog title={`Ubah ${dialog.outlet.name}`} description={`Kode ${dialog.outlet.code} tetap.`} submit="Simpan" busyLabel="Menyimpan…" onClose={() => setDialog(null)}
       onSubmit={async (data) => {
-        await request(`${base}/outlets/${dialog.outlet.id}`, 'PUT', { name: data.get('name'), address: data.get('address') })
+        await request(`${base}/outlets/${dialog.outlet.id}`, 'PUT', { name: data.get('name'), address: data.get('address'), timezone: data.get('timezone'), active: data.get('active') !== null })
         done('Outlet disimpan.')
       }}>
       <div className="space-y-2"><Label htmlFor="edit-name">Nama</Label><Input id="edit-name" name="name" required maxLength={100} defaultValue={dialog.outlet.name} autoComplete="off" /></div>
       <div className="space-y-2"><Label htmlFor="edit-address">Alamat</Label><Input id="edit-address" name="address" maxLength={300} defaultValue={dialog.outlet.address} autoComplete="off" /></div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-timezone">Zona waktu</Label>
+        <Input id="edit-timezone" name="timezone" required maxLength={64} list="zones" defaultValue={dialog.outlet.timezone} autoComplete="off" aria-describedby="edit-timezone-help" />
+        <datalist id="zones"><option value="Asia/Jakarta" /><option value="Asia/Makassar" /><option value="Asia/Jayapura" /></datalist>
+        <p id="edit-timezone-help" className="text-xs text-muted-foreground">Dipakai untuk nomor bill harian dan laporan. Terkunci setelah outlet punya bill pertama.</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <Checkbox id="edit-active" name="active" defaultChecked={dialog.outlet.active} />
+        <Label htmlFor="edit-active">Outlet aktif</Label>
+      </div>
     </FormDialog>}
   </div>
 }

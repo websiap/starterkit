@@ -2,6 +2,7 @@ import { hashPassword, insertAccount, usernameValue, validPassword } from '@/fea
 import { parseMemberEdit, parseOutletRole, type Member, type OutletRole, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { authorize, notFound } from './scope'
+import { clearStationAssignments } from './setup'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 type MemberRow = { user_id: number; username: string; is_admin: number; active: number }
@@ -92,6 +93,7 @@ export function setStaffRole(storage: Storage, userId: number, companyId: number
     if (!memberOf(storage.sql, companyId, memberId)) return notFound
     if (!storage.sql.exec('SELECT 1 FROM resto_outlets WHERE id = ? AND company_id = ?', outletId, companyId).toArray().length) return notFound
     const had = storage.sql.exec<{ role: OutletRole }>('SELECT role FROM resto_outlet_staff WHERE outlet_id = ? AND user_id = ?', outletId, memberId).toArray()[0]
+    if (had?.role === 'kitchen' && role !== 'kitchen') clearStationAssignments(storage.sql, companyId, outletId, userId, memberId)
     if (role) {
       storage.sql.exec(`INSERT INTO resto_outlet_staff (outlet_id, company_id, user_id, role) VALUES (?, ?, ?, ?)
         ON CONFLICT(outlet_id, user_id) DO UPDATE SET role = excluded.role`, outletId, companyId, memberId, role)

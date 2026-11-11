@@ -7,6 +7,7 @@ import * as restoScope from '@/features/resto/scope'
 import * as restoCompany from '@/features/resto/company'
 import * as restoOutlet from '@/features/resto/outlet'
 import * as restoMembers from '@/features/resto/members'
+import * as restoSetup from '@/features/resto/setup'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -49,6 +50,16 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoAddMember(userId: number, companyId: number, input: unknown) { return restoMembers.addMember(this.ctx.storage, this.env.AUTH_PEPPER, userId, companyId, input) }
   restoUpdateMember(userId: number, companyId: number, memberId: number, input: unknown) { return restoMembers.updateMember(this.ctx.storage, userId, companyId, memberId, input) }
   restoSetStaffRole(userId: number, companyId: number, memberId: number, outletId: number, input: unknown) { return restoMembers.setStaffRole(this.ctx.storage, userId, companyId, memberId, outletId, input) }
+  restoOutlet(userId: number, outletId: number) { return restoOutlet.getOutlet(this.sql, userId, outletId) }
+  restoUpdateReceipt(userId: number, outletId: number, input: unknown) { return restoOutlet.updateReceipt(this.ctx.storage, userId, outletId, input) }
+  restoStations(userId: number, outletId: number) { return restoSetup.listStations(this.sql, userId, outletId) }
+  restoCreateStation(userId: number, outletId: number, input: unknown) { return restoSetup.createStation(this.ctx.storage, userId, outletId, input) }
+  restoUpdateStation(userId: number, outletId: number, stationId: number, input: unknown) { return restoSetup.updateStation(this.ctx.storage, userId, outletId, stationId, input) }
+  restoTables(userId: number, outletId: number) { return restoSetup.listTables(this.sql, userId, outletId) }
+  restoCreateTable(userId: number, outletId: number, input: unknown) { return restoSetup.createTable(this.ctx.storage, userId, outletId, input) }
+  restoUpdateTable(userId: number, outletId: number, tableId: number, input: unknown) { return restoSetup.updateTable(this.ctx.storage, userId, outletId, tableId, input) }
+  restoStaff(userId: number, outletId: number) { return restoSetup.listStaff(this.sql, userId, outletId) }
+  restoSetStations(userId: number, outletId: number, staffUserId: number, input: unknown) { return restoSetup.setStationAssignments(this.ctx.storage, userId, outletId, staffUserId, input) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
