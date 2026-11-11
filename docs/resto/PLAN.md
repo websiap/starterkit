@@ -42,9 +42,9 @@ Rules for every step:
 
 ### 0. Preparation
 - [x] SPEC.md, `spec.html`, and this PLAN.md written and agreed.
-- [ ] Baseline `bun install && bun run check && bun run test && bun run build` is green on a clean tree.
-- [ ] `tests/resto-helpers.ts` skeleton: `setupCompany()` returning a company, outlets A and B, and one logged-in account per role (admin, supervisor, cashier, waiter, kitchen) built on `bootstrapAdmin` and the member pattern in `tests/authz.test.ts`.
-- [ ] Note in Log which starter files will conflict on merges (`src/server/migrations.ts`, `src/server/db.ts`, nav arrays in `src/app.tsx`).
+- [x] Baseline `bun install && bun run check && bun run test && bun run build` is green on a clean tree.
+- [x] `tests/resto-helpers.ts` skeleton (`member()` now; `setupCompany()` is finished in step 2, see Log): `setupCompany()` returning a company, outlets A and B, and one logged-in account per role (admin, supervisor, cashier, waiter, kitchen) built on `bootstrapAdmin` and the member pattern in `tests/authz.test.ts`.
+- [x] Note in Log which starter files will conflict on merges (`src/server/migrations.ts`, `src/server/db.ts`, nav arrays in `src/app.tsx`).
 
 ### 1. Foundations (AC-02, AC-03, AC-15)
 - [ ] `src/server/migrations.ts`: append `resto_0001_company` (companies, outlets with unique `(company_id, code)` and timezone, company memberships with active flag, outlet staff assignments with one role each, audit events). Foreign keys to `users(id)`; no change to `users.role`.
@@ -124,4 +124,7 @@ Rules for every step:
 - [ ] Walk the SPEC's Definition of done and record what was and was not verified in Log.
 
 ## Log
-
+- 2026-11-12 (step 0): Baseline green on `usecase/resto` (18 test files, 169 tests; `check` and `build` clean). Branch pushed to `origin`.
+- 2026-11-12 (step 0): `tests/resto-helpers.ts` has only `member()` (global account via the starter admin API, forced password change done). `setupCompany()` needs the company and membership APIs, so it lands in step 2 with the first test that uses it.
+- 2026-11-12 (step 0): Expected merge conflicts with `main` and other `usecase/*` branches: `src/server/migrations.ts` (append-only list; ours are `resto_000N_*`), `src/server/db.ts` (delegation lines, and `fetch()`/`done()` in step 8; gobiz-bridge and catatbareng also add `fetch()`), nav arrays in `src/app.tsx`.
+- 2026-11-12 (step 0): `createUser` in `features/auth/server.ts` requires a starter admin token (`administrator()`), so company admins cannot reuse it directly. Step 2 needs a membership-scoped account creation that shares the password hashing and `must_change_password` logic but checks company-admin access instead. Extract the shared part rather than copying it.
