@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -28,6 +28,8 @@ type Area = {
   /** Full-page link to the other SPA, shown when the user may open it. */
   crossLink?: (user: AuthUser) => { href: string; label: string } | null
   adminOnly?: boolean
+  /** Optional component shown at the right end of the top bar (for example the active outlet). It renders inside the router. */
+  header?: ComponentType
   routes: RouteObject[]
 }
 
@@ -117,6 +119,7 @@ function Layout({ area }: { area: Area }) {
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>
+        {area.header && <div className="ml-auto min-w-0"><area.header /></div>}
       </header>
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></div>
     </SidebarInset>

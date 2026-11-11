@@ -5,6 +5,8 @@ export type OutletRole = (typeof OUTLET_ROLES)[number]
 /** `company_admin` is a company-wide membership flag; the others are per-outlet assignments. */
 export type RestoRole = 'company_admin' | OutletRole
 
+export const ROLE_LABELS: Record<RestoRole, string> = { company_admin: 'Admin perusahaan', supervisor: 'Supervisor', cashier: 'Kasir', waiter: 'Pelayan', kitchen: 'Dapur' }
+
 export type RestoError = { error: string; status: number }
 
 /** The outlet and role the current user acts as. `outletId` is absent for company-level scope. */
