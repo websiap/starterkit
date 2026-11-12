@@ -132,7 +132,7 @@ Use `notes` as the template:
 1. **Migration**: append `{ name: '0005_<feature>', sql }` to `src/server/migrations.ts` (use the next free number).
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one method per operation on `Db` in `src/server/db.ts`. Wrap every method that writes in `this.#lock.write(() => ...)` and add each new method to `READ` or `WRITE` in `tests/backup-lock.test.ts` (the test fails until you do).
+4. **RPC**: one method per operation on `Db` in `src/server/db.ts`. Wrap every method that writes in `this.#lock.write(() => ...)` and add each new method to `METHOD_KINDS` (`read` or `write`) at the bottom of the same file (`tests/backup-lock.test.ts` fails until you do).
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -322,8 +322,8 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - Every `Db` method that writes runs inside `this.#lock.write(...)`, including writes only to short-lived tables. Reads never wait.
 - During a backup a write waits for it, at most 10 s, and then fails with `503` ("Sedang membuat backup database…"; `app.onError` maps the `DbBusy` error). A backup waits for running writes before it starts. One backup at a time (`409`).
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
-- `tests/backup-lock.test.ts` lists every `Db` method as `READ` or `WRITE` and checks, with the lock held, that writes wait and reads answer. A new method fails the test until it is listed.
-- Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `Db.lockOf(instance).limits`.
+- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The list sits next to the methods so a project edits only `db.ts`; the backup tests never name the class.
+- Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
 
 ## Testing
 
@@ -371,5 +371,5 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 - **`vite build` copies `.dev.vars` into `dist/<worker>/` for `preview`.** Rebuild after you create or change `.dev.vars`.
 - **Tailwind `@source` needs file globs** (`../features/*/app/**/*.tsx`). A directory glob (`../features/*/app`) silently matches nothing.
 - **`dev` and `preview` share local state.** Do not run them at the same time.
-- **A `Db` method that writes must use `this.#lock.write(...)`.** Without it, a backup taken while that method runs can contain half of its change. `tests/backup-lock.test.ts` catches a new unlisted method, not a listed read that starts writing later.
+- **A `Db` method that writes must use `this.#lock.write(...)`.** Without it, a backup taken while that method runs can contain half of its change. `tests/backup-lock.test.ts` catches a method missing from `METHOD_KINDS` and a listed write that does not wait, not a method listed as `read` that writes.
 - **Settings files stay pure and end with the `declare module` block.** An import of React, Hono, or the database in `features/*/settings.ts` breaks the admin bundle or the Durable Object, and a missing block makes `getSetting` reject the key.

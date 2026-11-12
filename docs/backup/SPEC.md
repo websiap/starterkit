@@ -80,7 +80,7 @@ The dump is read in chunks across many event-loop turns, so other requests run i
 
 ### Rules
 
-- The lock is `WriteLock` in `src/server/lock.ts`, held by `Db` in the private field `#lock` (private fields are not RPC methods). It keeps two in-memory fields: `writers` (write methods currently running) and `held` (a backup holds the lock). `Db.lockOf(db)` (static, so not an RPC method either) hands it to the backup code and to tests.
+- The lock is `WriteLock` in `src/server/lock.ts`, held by `Db` in the private field `#lock` (private fields are not RPC methods). It keeps two in-memory fields: `writers` (write methods currently running) and `held` (a backup holds the lock). `Db.lockOf(db)` (static, so not an RPC method either) hands it to the backup code; tests use the module function `lockOf(instance)` from `@/server/db`, so they never name the class (projects rename it).
 - Every `Db` RPC method is either **read** or **write**. A write method's body is wrapped: `return this.#lock.write(() => auth.login(...))`.
 - `write(fn)`:
   - While a backup is running, wait for it to end, up to **10 s**. Still running → throw `DbBusy` (message "Sedang membuat backup database. Coba lagi sebentar."). Write methods return different shapes (`Note | null`, `boolean`, `{ error, status }` unions), so the error is thrown rather than returned: it crosses RPC as an `Error` with the same message, and `app.onError` in `src/index.tsx` answers `503 { error }` for it. Non-HTTP callers (`auth:recover`) get the exception.
@@ -100,7 +100,7 @@ Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`,
 
 Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
 
-A test lists every method on `Db.prototype` with its class. A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. `db.ts` has a comment stating the rule.
+The lists are `METHOD_KINDS` in `src/server/db.ts`, next to the methods, so a project that adds methods edits that file only. A test compares them with every method on the class (`rpcMethods()`). A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. `db.ts` has a comment stating the rule.
 
 ## Download flow
 

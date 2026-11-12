@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackupTickets } from '@/features/backup/tickets'
-import { Db, database } from '@/server/db'
+import { database, lockOf } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
@@ -27,7 +27,7 @@ async function member(adminCookie: string, username = 'alice', role = 'member') 
 
 /** Lowers the backup limits of the `main` object (inside it, so its timers belong to it). */
 const setLimits = (limits: { backupMs?: number; bufferBytes?: number }) =>
-  runInDurableObject(main(), instance => { Object.assign(Db.lockOf(instance as Db).limits, limits) })
+  runInDurableObject(main(), instance => { Object.assign(lockOf(instance).limits, limits) })
 
 async function ticketFor(token: string, password = PASSWORD) {
   const result = await database(env).createBackupTicket(token, password)

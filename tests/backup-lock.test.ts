@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { BUSY_MESSAGE, DbBusy, WriteLock, isBusy } from '@/server/lock'
-import { Db, database } from '@/server/db'
+import { METHOD_KINDS, database, lockOf, rpcMethods } from '@/server/db'
 import { bootstrapAdmin, call } from './helpers'
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -117,13 +117,13 @@ describe('WriteLock', () => {
   })
 })
 
-// Every RPC method on Db, by kind. A method missing here fails the test: decide whether it writes,
-// and wrap it in the write lock if it does (see the comment in src/server/db.ts).
-// startBackup is a read: it takes the lock itself (as the backup), it does not wait for it as a write.
-const READ = ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote', 'backupInfo', 'startBackup'] as const
-const WRITE = ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote', 'createBackupTicket'] as const
+// The read/write list lives next to the methods, in src/server/db.ts (METHOD_KINDS), so a project that
+// adds methods edits that file only.
+const READ: readonly string[] = METHOD_KINDS.read
+const WRITE: readonly string[] = METHOD_KINDS.write
 
-// Harmless arguments; only whether the call waits matters.
+// Harmless arguments; only whether the call waits matters. Methods not listed (a project's own) get none:
+// a write waits for the lock before it looks at them, and a read that throws on them still answered.
 const ARGS: Record<string, unknown[]> = {
   authStatus: [null], listUsers: [null, ''], userStats: [null], adminSettings: [null], publicSettings: [],
   listNotes: [1, ''], getNote: [1, 1], findPublishedNote: [1],
@@ -134,22 +134,21 @@ const ARGS: Record<string, unknown[]> = {
 }
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
-const lockOfMain = () => runInDurableObject(main(), instance => Db.lockOf(instance as Db))
+const lockOfMain = () => runInDurableObject(main(), instance => lockOf(instance))
 /**
  * Takes the backup lock inside the Durable Object (its promises and timers must belong to the object,
  * not to the test) and returns a release that also runs inside it.
  */
 async function holdLock() {
-  const held = await runInDurableObject(main(), instance => Db.lockOf(instance as Db).acquire())
+  const held = await runInDurableObject(main(), instance => lockOf(instance).acquire())
   if ('error' in held) throw new Error(held.error)
   return { release: () => runInDurableObject(main(), () => held.release()) }
 }
 
 describe('Db method classification', () => {
   it('lists every RPC method on Db as read or write', () => {
-    const methods = Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor').sort()
-    expect(methods).toEqual([...READ, ...WRITE].sort())
-    expect(READ.filter(name => (WRITE as readonly string[]).includes(name))).toEqual([])
+    expect(rpcMethods().sort()).toEqual([...READ, ...WRITE].sort())
+    expect(READ.filter(name => WRITE.includes(name))).toEqual([])
   })
 
   it('makes every write method wait while a backup holds the lock, and no read method', async () => {
@@ -157,8 +156,8 @@ describe('Db method classification', () => {
     lock.limits.writeWaitMs = 5_000
     const held = await holdLock()
     const db = database(env) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
-    const writes = Object.fromEntries(WRITE.map(name => [name, db[name]!(...ARGS[name]!)]))
-    const reads = Object.fromEntries(READ.map(name => [name, db[name]!(...ARGS[name]!)]))
+    const writes = Object.fromEntries(WRITE.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
+    const reads = Object.fromEntries(READ.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
     const readStates = Object.fromEntries(await Promise.all(READ.map(async name => [name, await stateAfter(reads[name]!, 500)])))
     const writeStates = Object.fromEntries(await Promise.all(WRITE.map(async name => [name, await stateAfter(writes[name]!, 100)])))
     expect(readStates).toEqual(Object.fromEntries(READ.map(name => [name, 'settled'])))

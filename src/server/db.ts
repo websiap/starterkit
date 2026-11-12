@@ -14,8 +14,9 @@ import type { NoteInput } from '@/features/notes/contract'
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
- * read must not. tests/backup-lock.test.ts lists every method as read or write and fails for a new
- * method until it is listed there (docs/backup/SPEC.md, "Consistency").
+ * read must not. List every method in `METHOD_KINDS` below: tests/backup-lock.test.ts fails for a
+ * method that is not listed, and checks that each `write` waits for a backup and each `read` does not
+ * (docs/backup/SPEC.md, "Consistency").
  */
 export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
@@ -58,6 +59,25 @@ export class Db extends DurableObject<Cloudflare.Env> {
   /** Takes the write lock as the backup; not wrapped in `write`. */
   startBackup(token: string | null, ticket: unknown) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket) }
 }
+
+/**
+ * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
+ * read this list, so they never need editing.
+ */
+export const METHOD_KINDS = {
+  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote', 'backupInfo',
+    // Takes the lock itself as the backup; it does not wait for it like a write.
+    'startBackup'],
+  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote',
+    // Updates auth_attempts.
+    'createBackupTicket'],
+} as const
+
+/** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
+export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')
+
+/** The write lock of a `Db` instance (from `runInDurableObject`). For tests, which never name the class. */
+export const lockOf = (instance: unknown) => Db.lockOf(instance as Db)
 
 /**
  * The only place that chooses a Db object. One object holds all data; if a project ever needs
