@@ -1,0 +1,62 @@
+/** @jsxImportSource react */
+import { useRef, useState } from 'react'
+import { Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { FormDialog } from '@/features/auth/admin/UserDialogs'
+import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { request } from '@/ui/shared'
+import { PAYMENT_METHODS, type Bill, type PaymentMethod } from '../../contract'
+import { rupiah } from '../format'
+
+export const METHOD_LABELS: Record<PaymentMethod, string> = { CASH: 'Tunai', QRIS: 'QRIS', TRANSFER: 'Transfer', DEBIT: 'Debit', CREDIT: 'Kredit', OTHER: 'Lainnya' }
+type Row = { id: number; method: PaymentMethod; amount: string; reference: string }
+const whole = (text: string) => /^\d{1,11}$/.test(text.trim()) ? Number(text.trim()) : null
+
+/**
+ * Settles a bill with one or more methods. The total shown is the one the screen knows; the server computes its own and
+ * answers 409 with the right total if lines changed. One operation key per dialog, so a retried payment is never recorded twice.
+ * Methods only record payments: non-cash payments are confirmed by the cashier outside this system.
+ */
+export default function PaymentDialog({ outletId, bill, onDone, onClose }: { outletId: number; bill: Bill; onDone: () => void; onClose: () => void }) {
+  const key = useRef(crypto.randomUUID())
+  const next = useRef(2)
+  const total = bill.total
+  const [rows, setRows] = useState<Row[]>(total ? [{ id: 1, method: 'CASH', amount: String(total), reference: '' }] : [])
+  const [tendered, setTendered] = useState('')
+  const edit = (id: number, patch: Partial<Row>) => setRows((r) => r.map((x) => x.id === id ? { ...x, ...patch } : x))
+  const amounts = rows.map((r) => whole(r.amount))
+  const allocated = amounts.reduce<number>((sum, a) => sum + (a ?? 0), 0)
+  const cash = rows.filter((r) => r.method === 'CASH').reduce((sum, r) => sum + (whole(r.amount) ?? 0), 0)
+  const given = tendered.trim() === '' ? cash : whole(tendered)
+  const valid = amounts.every((a) => a !== null && a > 0) && allocated === total && (cash === 0 || (given !== null && given >= cash))
+  return <FormDialog title={`Bayar ${bill.number}`} description={total ? `Total ${rupiah(total)}. Jumlah semua metode harus pas.` : 'Total Rp 0: tidak perlu pembayaran.'} submit={total ? 'Catat pembayaran' : 'Selesaikan bill'} busyLabel="Mencatat…" canSubmit={valid} onClose={onClose}
+    onSubmit={async () => {
+      await request(`/api/resto/outlets/${outletId}/bills/${bill.id}/settle`, 'POST', {
+        key: key.current,
+        payments: rows.map((r) => ({ method: r.method, amount: whole(r.amount), ...(r.reference.trim() ? { reference: r.reference.trim() } : {}) })),
+        ...(cash && tendered.trim() !== '' ? { cashTendered: given } : {}),
+      })
+      toast.success(`Bill ${bill.number} lunas.`)
+      onDone()
+    }}>
+    <div className="space-y-3">
+      {rows.map((r, n) => <div key={r.id} className="grid grid-cols-[8rem_1fr_auto] items-end gap-2">
+        <div className="space-y-1"><Label htmlFor={`pm-${r.id}`}>Metode</Label>
+          <Select value={r.method} onValueChange={(v) => edit(r.id, { method: v as PaymentMethod })}>
+            <SelectTrigger id={`pm-${r.id}`} className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{METHOD_LABELS[m]}</SelectItem>)}</SelectContent>
+          </Select></div>
+        <div className="space-y-1"><Label htmlFor={`pa-${r.id}`}>Jumlah</Label><Input id={`pa-${r.id}`} inputMode="numeric" value={r.amount} onChange={(e) => edit(r.id, { amount: e.target.value })} autoComplete="off" /></div>
+        <Button type="button" variant="ghost" size="icon" aria-label={`Hapus alokasi ${n + 1}`} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))}><X /></Button>
+        {r.method !== 'CASH' && <div className="col-span-3 space-y-1"><Label htmlFor={`pr-${r.id}`}>Referensi (opsional)</Label><Input id={`pr-${r.id}`} maxLength={100} value={r.reference} onChange={(e) => edit(r.id, { reference: e.target.value })} autoComplete="off" /></div>}
+      </div>)}
+      {total > 0 && rows.length < 10 && <Button type="button" variant="outline" size="sm" onClick={() => setRows((r) => [...r, { id: next.current++, method: 'QRIS', amount: String(Math.max(total - allocated, 0)), reference: '' }])}><Plus />Tambah metode</Button>}
+    </div>
+    {cash > 0 && <div className="space-y-1"><Label htmlFor="pay-tendered">Uang tunai diterima (opsional)</Label><Input id="pay-tendered" inputMode="numeric" value={tendered} placeholder={String(cash)} onChange={(e) => setTendered(e.target.value)} autoComplete="off" />
+      {given !== null && given >= cash && <p className="text-sm text-muted-foreground">Kembalian {rupiah(given - cash)}. Kembalian bukan pendapatan.</p>}</div>}
+    <p className={`text-sm ${allocated === total ? 'text-muted-foreground' : 'text-destructive'}`} role="status">{allocated === total ? 'Jumlah pas.' : allocated < total ? `Kurang ${rupiah(total - allocated)}.` : `Lebih ${rupiah(allocated - total)}.`}</p>
+  </FormDialog>
+}

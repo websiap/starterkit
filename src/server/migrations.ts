@@ -317,6 +317,57 @@ export const migrations: Migration[] = [
   CREATE TRIGGER resto_item_events_no_update BEFORE UPDATE ON resto_item_events BEGIN SELECT RAISE(ABORT, 'item events are append-only'); END;
   CREATE TRIGGER resto_item_events_no_delete BEFORE DELETE ON resto_item_events BEGIN SELECT RAISE(ABORT, 'item events are append-only'); END;`,
   },
+  {
+    name: 'resto_0006_settlement',
+    sql: `CREATE TABLE resto_settlements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL UNIQUE,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    business_date TEXT NOT NULL CHECK(business_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    total INTEGER NOT NULL CHECK(typeof(total) = 'integer' AND total BETWEEN 0 AND 10000000000),
+    cash_tendered INTEGER CHECK(cash_tendered IS NULL OR (typeof(cash_tendered) = 'integer' AND cash_tendered BETWEEN 0 AND 10000000000)),
+    cash_change INTEGER CHECK(cash_change IS NULL OR (typeof(cash_change) = 'integer' AND cash_change BETWEEN 0 AND 10000000000)),
+    settled_by INTEGER NOT NULL REFERENCES users(id),
+    settled_at TEXT NOT NULL,
+    UNIQUE (id, outlet_id),
+    CHECK ((cash_tendered IS NULL) = (cash_change IS NULL)),
+    FOREIGN KEY (bill_id, outlet_id) REFERENCES resto_bills(id, outlet_id),
+    FOREIGN KEY (outlet_id, company_id) REFERENCES resto_outlets(id, company_id)
+  );
+  CREATE INDEX resto_settlements_day ON resto_settlements(outlet_id, business_date);
+  CREATE TABLE resto_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    settlement_id INTEGER NOT NULL,
+    bill_id INTEGER NOT NULL,
+    outlet_id INTEGER NOT NULL,
+    company_id INTEGER NOT NULL,
+    method TEXT NOT NULL CHECK(method IN ('CASH', 'QRIS', 'TRANSFER', 'DEBIT', 'CREDIT', 'OTHER')),
+    amount INTEGER NOT NULL CHECK(typeof(amount) = 'integer' AND amount BETWEEN 1 AND 10000000000),
+    reference TEXT CHECK(reference IS NULL OR length(reference) <= 100),
+    actor_user_id INTEGER NOT NULL REFERENCES users(id),
+    at TEXT NOT NULL,
+    FOREIGN KEY (settlement_id, outlet_id) REFERENCES resto_settlements(id, outlet_id),
+    FOREIGN KEY (bill_id, outlet_id) REFERENCES resto_bills(id, outlet_id)
+  );
+  CREATE INDEX resto_payments_settlement ON resto_payments(settlement_id);
+  CREATE TABLE resto_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL UNIQUE,
+    settlement_id INTEGER NOT NULL UNIQUE,
+    outlet_id INTEGER NOT NULL,
+    snapshot TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (bill_id, outlet_id) REFERENCES resto_bills(id, outlet_id),
+    FOREIGN KEY (settlement_id, outlet_id) REFERENCES resto_settlements(id, outlet_id)
+  );
+  CREATE TRIGGER resto_settlements_no_update BEFORE UPDATE ON resto_settlements BEGIN SELECT RAISE(ABORT, 'settlements are append-only'); END;
+  CREATE TRIGGER resto_settlements_no_delete BEFORE DELETE ON resto_settlements BEGIN SELECT RAISE(ABORT, 'settlements are append-only'); END;
+  CREATE TRIGGER resto_payments_no_update BEFORE UPDATE ON resto_payments BEGIN SELECT RAISE(ABORT, 'payments are append-only'); END;
+  CREATE TRIGGER resto_payments_no_delete BEFORE DELETE ON resto_payments BEGIN SELECT RAISE(ABORT, 'payments are append-only'); END;
+  CREATE TRIGGER resto_receipts_no_update BEFORE UPDATE ON resto_receipts BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;
+  CREATE TRIGGER resto_receipts_no_delete BEFORE DELETE ON resto_receipts BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;`,
+  },
 ]
 
 /**

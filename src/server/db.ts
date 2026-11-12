@@ -15,6 +15,8 @@ import * as restoItems from '@/features/resto/items'
 import * as restoFulfillment from '@/features/resto/fulfillment'
 import * as restoQueues from '@/features/resto/queues'
 import * as restoSplit from '@/features/resto/split'
+import * as restoSettlement from '@/features/resto/settlement'
+import * as restoClosure from '@/features/resto/closure'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -94,6 +96,11 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoItemStatus(userId: number, outletId: number, itemId: number, input: unknown) { return restoFulfillment.changeStatus(this.ctx.storage, userId, outletId, itemId, input) }
   restoKitchenQueue(userId: number, outletId: number, stationId: number | null) { return restoQueues.kitchenQueue(this.sql, userId, outletId, stationId) }
   restoReadyList(userId: number, outletId: number) { return restoQueues.readyList(this.sql, userId, outletId) }
+  restoSettleBill(userId: number, outletId: number, billId: number, input: unknown) { return restoSettlement.settleBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoReceipt(userId: number, outletId: number, billId: number) { return restoSettlement.getReceipt(this.sql, userId, outletId, billId) }
+  restoCloseBill(userId: number, outletId: number, billId: number, input: unknown) { return restoClosure.closeBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoReleaseTable(userId: number, outletId: number, tableId: number, input: unknown) { return restoClosure.releaseTable(this.ctx.storage, userId, outletId, tableId, input) }
+  restoOccupiedTables(userId: number, outletId: number) { return restoClosure.occupiedTables(this.sql, userId, outletId) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }

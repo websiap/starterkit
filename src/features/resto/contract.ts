@@ -286,7 +286,12 @@ export type BillSummary = {
   /** Sum of the lines that are not canceled or voided. */
   total: number; itemCount: number
 }
-export type Bill = BillSummary & { items: BillItem[] }
+/** What was paid. `total` is the amount fixed at settlement; it never changes afterwards, whatever happens to the lines. */
+export type Settlement = {
+  settledAt: string; settledByName: string; businessDate: string; total: number
+  cashTendered: number | null; cashChange: number | null; payments: { method: PaymentMethod; amount: number; reference: string | null }[]
+}
+export type Bill = BillSummary & { items: BillItem[]; settlement: Settlement | null }
 
 const OPERATION_KEY = /^[A-Za-z0-9_-]{8,64}$/
 export type NewBill = { key: string; serviceType: ServiceType; serviceMode: ServiceMode; tableId: number | null; customerName: string; notes: string }
@@ -392,3 +397,51 @@ export type KitchenQueue = { stations: { id: number; name: string }[]; items: Qu
 /** Ready lines of one table (several bills may share it), or of one bill for takeaway and dine-in without a table. */
 export type ReadyGroup = { key: string; kind: 'TABLE' | 'BILL'; tableLabel: string | null; billNumber: string | null; items: QueueItem[] }
 export type ReadyList = { groups: ReadyGroup[] }
+
+// ---- Settlement, closure, receipts ----
+
+export const PAYMENT_METHODS = ['CASH', 'QRIS', 'TRANSFER', 'DEBIT', 'CREDIT', 'OTHER'] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+export const MAX_PAYMENTS = 10
+export type PaymentInput = { method: PaymentMethod; amount: number; reference: string | null }
+export type SettleInput = { key: string; payments: PaymentInput[]; cashTendered: number | null }
+
+/**
+ * A settlement request: an operation key, the allocations (each a positive whole amount in one method), and for cash the
+ * amount handed over. There is no total here: the server computes it. `cashTendered` needs a CASH allocation and must cover it.
+ */
+export function parseSettle(value: unknown): SettleInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'payments', 'cashTendered'])) return null
+  if (typeof value.key !== 'string' || !OPERATION_KEY.test(value.key)) return null
+  if (!Array.isArray(value.payments) || value.payments.length > MAX_PAYMENTS) return null
+  const payments: PaymentInput[] = []
+  for (const raw of value.payments) {
+    if (!isRecord(raw) || !onlyKeys(raw, ['method', 'amount', 'reference'])) return null
+    const amount = parseMoney(raw.amount)
+    const reference = raw.reference === undefined || raw.reference === null ? null : text(raw.reference, 0, 100)
+    if (!(PAYMENT_METHODS as readonly unknown[]).includes(raw.method) || amount === null || amount < 1 || (raw.reference != null && reference === null)) return null
+    payments.push({ method: raw.method as PaymentMethod, amount, reference: reference || null })
+  }
+  const cash = payments.filter(p => p.method === 'CASH').reduce((sum, p) => sum + p.amount, 0)
+  let cashTendered: number | null = null
+  if (value.cashTendered !== undefined && value.cashTendered !== null) {
+    cashTendered = parseMoney(value.cashTendered)
+    if (cashTendered === null || !cash || cashTendered < cash) return null
+  }
+  return { key: value.key, payments, cashTendered }
+}
+
+/** The immutable record of a sale, written with the settlement. Printing and reprinting read only this. */
+export type Receipt = {
+  billNumber: string; serviceType: ServiceType; serviceMode: ServiceMode; tableLabel: string | null; customerName: string
+  createdAt: string; settledAt: string; businessDate: string; cashierName: string
+  outlet: { code: string; name: string; address: string; receiptHeader: string; receiptFooter: string; timezone: string }
+  lines: { name: string; qty: number; unitPrice: number; modifiers: { name: string; price: number }[]; note: string; lineTotal: number }[]
+  total: number; payments: { method: PaymentMethod; amount: number; reference: string | null }[]; cashTendered: number | null; cashChange: number | null
+}
+
+/** A table with unclosed bills, and whether a waiter can release it now (every bill paid and every counted line delivered). */
+export type OccupiedTable = {
+  id: number; label: string; area: string; canRelease: boolean; blockers: string[]
+  bills: { id: number; number: string; status: BillStatus; serviceType: ServiceType; customerName: string }[]
+}

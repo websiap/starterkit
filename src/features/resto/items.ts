@@ -1,6 +1,6 @@
 import { MAX_BILL_ITEMS, MAX_MONEY, parseItemEdit, parseNewItem, parseReason, type Bill, type RestoError } from './contract'
 import { transition } from './fulfillment'
-import { billRow, conflict, loadBill } from './bills'
+import { billRow, billTotal, conflict, loadBill } from './bills'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -10,10 +10,6 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 // while the bill is OPEN and the line is still ADDED. Cancellation, production, and voids belong to fulfillment.ts.
 
 const TOTAL_LIMIT = 'Total bill melebihi batas.'
-
-const billTotal = (sql: SqlStorage, billId: number): number =>
-  sql.exec<{ total: number }>(`SELECT COALESCE(SUM((i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0)) * i.qty), 0) AS total
-    FROM resto_bill_items i WHERE i.bill_id = ? AND i.status NOT IN ('CANCELED', 'VOID')`, billId).one().total
 
 /** Adds a line. Validates the product and every modifier against this outlet's menu, then snapshots them. */
 export function addItem(storage: Storage, userId: number, outletId: number, billId: number, value: unknown): { bill: Bill } | RestoError {

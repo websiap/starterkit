@@ -4,7 +4,8 @@ import { api, inMain, setupCompany } from './resto-helpers'
 
 export type World = Awaited<ReturnType<typeof setupCompany>> & { bar: number; tea: number; rice: number; gula: number; boba: number }
 export type Item = { id: number; productId: number; name: string; unitPrice: number; qty: number; note: string; stationId: number | null; stationName: string | null; skipKitchen: boolean; status: string; statusReason: string | null; sentAt: string | null; statusChangedAt: string | null; modifiers: { modifierId: number; name: string; price: number }[]; lineTotal: number }
-export type Bill = { id: number; number: string; businessDate: string; status: string; serviceType: string; serviceMode: string; tableId: number | null; tableLabel: string | null; customerName: string; notes: string; total: number; itemCount: number; items: Item[]; canceledAt: string | null; cancelReason: string | null; closedAt: string | null }
+export type Bill = { id: number; number: string; businessDate: string; status: string; serviceType: string; serviceMode: string; tableId: number | null; tableLabel: string | null; customerName: string; notes: string; total: number; itemCount: number; items: Item[]; canceledAt: string | null; cancelReason: string | null; closedAt: string | null; settlement: Settlement | null }
+export type Settlement = { settledAt: string; settledByName: string; businessDate: string; total: number; cashTendered: number | null; cashChange: number | null; payments: { method: string; amount: number; reference: string | null }[] }
 
 export const base = (outletId: number) => `/api/resto/outlets/${outletId}`
 export const co = (w: World, tail: string) => `/api/resto/companies/${w.companyId}/${tail}`

@@ -1,4 +1,4 @@
-import { parseBillEdit, parseNewBill, parseReason, type Bill, type BillItem, type BillStatus, type BillSummary, type ItemStatus, type RestoError } from './contract'
+import { parseBillEdit, parseNewBill, parseReason, type Bill, type Settlement, type BillItem, type BillStatus, type BillSummary, type ItemStatus, type RestoError } from './contract'
 import { writeAudit } from './audit'
 import { authorize, notFound } from './scope'
 import { localDate } from './time'
@@ -16,7 +16,7 @@ export const conflict = (error: string, current?: unknown): RestoError => ({ err
 const LINE = `(i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0)) * i.qty`
 const SUMMARY = `SELECT b.id, b.number, b.business_date, b.status, b.service_type, b.service_mode, b.table_id, t.label AS table_label,
     b.customer_name, b.notes, b.created_at, u.username AS created_by_name, b.closed_at, b.canceled_at, b.cancel_reason,
-    COALESCE((SELECT SUM(${LINE}) FROM resto_bill_items i WHERE i.bill_id = b.id AND i.status NOT IN ('CANCELED', 'VOID')), 0) AS total,
+    COALESCE((SELECT s.total FROM resto_settlements s WHERE s.bill_id = b.id), (SELECT SUM(${LINE}) FROM resto_bill_items i WHERE i.bill_id = b.id AND i.status NOT IN ('CANCELED', 'VOID')), 0) AS total,
     (SELECT COUNT(*) FROM resto_bill_items i WHERE i.bill_id = b.id AND i.status NOT IN ('CANCELED', 'VOID')) AS item_count
   FROM resto_bills b
   LEFT JOIN resto_tables t ON t.id = b.table_id
@@ -54,8 +54,21 @@ export function loadBill(sql: SqlStorage, outletId: number, billId: number): Bil
         lineTotal: (i.unit_price + modifiers.reduce((sum, m) => sum + m.price, 0)) * i.qty,
       }
     })
-  return { ...summary(row), items }
+  return { ...summary(row), items, settlement: loadSettlement(sql, billId) }
 }
+
+/** The settlement of a bill with its allocations, or null while the bill is unpaid. */
+export function loadSettlement(sql: SqlStorage, billId: number): Settlement | null {
+  const s = sql.exec<{ id: number; settled_at: string; username: string; business_date: string; total: number; cash_tendered: number | null; cash_change: number | null }>(
+    'SELECT s.id, s.settled_at, u.username, s.business_date, s.total, s.cash_tendered, s.cash_change FROM resto_settlements s JOIN users u ON u.id = s.settled_by WHERE s.bill_id = ?', billId).toArray()[0]
+  if (!s) return null
+  const payments = sql.exec<{ method: Settlement['payments'][number]['method']; amount: number; reference: string | null }>('SELECT method, amount, reference FROM resto_payments WHERE settlement_id = ? ORDER BY id', s.id).toArray()
+  return { settledAt: s.settled_at, settledByName: s.username, businessDate: s.business_date, total: s.total, cashTendered: s.cash_tendered, cashChange: s.cash_change, payments }
+}
+
+/** Sum of the lines that count (not canceled, not voided) of a bill: (unit price + modifier prices) x quantity. */
+export const billTotal = (sql: SqlStorage, billId: number): number =>
+  sql.exec<{ total: number }>(`SELECT COALESCE(SUM(${LINE}), 0) AS total FROM resto_bill_items i WHERE i.bill_id = ? AND i.status NOT IN ('CANCELED', 'VOID')`, billId).one().total
 
 /** Bills still on the floor: not canceled and not operationally closed, newest first. Cashier-level roles read them. */
 export function listBills(sql: SqlStorage, userId: number, outletId: number): { bills: BillSummary[] } | RestoError {
@@ -71,10 +84,10 @@ export function getBill(sql: SqlStorage, userId: number, outletId: number, billI
   return bill ? { bill } : notFound
 }
 
-type BillRow = { id: number; number: string; status: BillStatus; service_type: string; service_mode: string; table_id: number | null }
+type BillRow = { id: number; number: string; status: BillStatus; service_type: string; service_mode: string; table_id: number | null; closed_at: string | null }
 /** The bill's own columns (not its items) within this outlet. */
 export const billRow = (sql: SqlStorage, outletId: number, billId: number) =>
-  sql.exec<BillRow>('SELECT id, number, status, service_type, service_mode, table_id FROM resto_bills WHERE id = ? AND outlet_id = ?', billId, outletId).toArray()[0]
+  sql.exec<BillRow>('SELECT id, number, status, service_type, service_mode, table_id, closed_at FROM resto_bills WHERE id = ? AND outlet_id = ?', billId, outletId).toArray()[0]
 
 export const outletIsActive = (sql: SqlStorage, outletId: number): boolean =>
   sql.exec<{ active: number }>('SELECT active FROM resto_outlets WHERE id = ?', outletId).one().active === 1
