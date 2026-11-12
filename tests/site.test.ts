@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
 import { bootstrapAdmin, call } from './helpers'
 
-// Layout and home page markup is tested in site-layout.test.ts; this file holds what every project shares.
+// Shared starter settings still control account screens and administrative shells; public donation branding is separate.
 const save = async (cookie: string, section: string, changes: Record<string, unknown>) =>
   expect((await call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body: { changes } })).status).toBe(200)
 const html = (path: string, cookie = '') => call(path, { cookie, headers: { 'Content-Type': 'text/html' } })
@@ -13,13 +13,13 @@ const embedded = async (response: Response) => {
 
 describe('site.title in the page title', () => {
   it('is APP_NAME until a value is saved', async () => {
-    expect(await (await html('/')).text()).toContain(`<title>${APP_NAME}</title>`)
+    expect(await (await html('/setup')).text()).toContain(`<title>${APP_NAME}</title>`)
   })
 
   it('shows a saved value, escaped', async () => {
     const { cookie } = await bootstrapAdmin()
     await save(cookie, 'site', { 'site.title': 'Ruang & <Co>' })
-    const text = await (await html('/')).text()
+    const text = await (await html('/login')).text()
     expect(text).toContain('<title>Ruang &amp; &lt;Co&gt;</title>')
     expect(text).not.toContain('<Co>')
   })

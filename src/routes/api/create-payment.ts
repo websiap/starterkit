@@ -1,0 +1,19 @@
+import { database, input, route } from '@/features/infaq/http'
+
+export const POST = route(async c => {
+  const b = await input(c)
+  const amount = typeof b.amount === 'number' ? b.amount : Number(b.amount)
+  if (!Number.isFinite(amount)) return c.json({ success: false, error: 'Invalid amount' }, 400)
+  const cf = c.req.raw.cf ?? {}
+  const str = (v: unknown) => typeof v === 'string' ? v : null
+  const ip = c.req.header('CF-Connecting-IP')
+  const ipMasked = ip?.includes('.') ? ip.replace(/\.\d+\.\d+$/, '.xxx.xxx') : ip?.includes(':') ? ip.split(':').slice(0, 4).join(':') + ':xxxx:xxxx' : null
+  const { status, body } = await database(c.env).createPayment({
+    amount, link: typeof b.link === 'string' ? b.link.slice(0, 2000) : '',
+    linkId: typeof b.linkId === 'string' ? b.linkId.slice(0, 40) : null,
+    flow: b.flow === 'pop' ? 'pop' : b.flow === 'voucher' ? 'voucher' : 'qris',
+    ...(typeof b.voucherCode === 'string' ? { voucherCode: b.voucherCode.slice(0, 100) } : {}),
+    origin: new URL(c.req.url).origin, ipMasked, country: str(cf.country), city: str(cf.city), region: str(cf.region),
+  })
+  return c.json(body, status as 200 | 400 | 502 | 503)
+})

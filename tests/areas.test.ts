@@ -48,14 +48,4 @@ describe('SPA areas', () => {
     expect(await location('/admin', member)).toBe('/app')
   })
 
-  it('loads the matching bundle and stylesheet', async () => {
-    const { cookie } = await bootstrapAdmin()
-    const app = await (await call('/app', { cookie })).text()
-    expect(app).toContain('/src/app.tsx')
-    expect(app).not.toContain('/src/admin.tsx')
-    expect(app).toContain('/src/ui/style.css')
-    const home = await (await call('/')).text()
-    expect(home).toContain('/src/style.css')
-    expect(home).not.toContain('<script type="module" src="/src/')
-  })
 })

@@ -58,6 +58,76 @@ export const migrations: Migration[] = [
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   );`,
   },
+  { name: 'infaqlink_0001_domain', sql: `CREATE TABLE links (
+     id TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     url TEXT NOT NULL,
+     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX idx_links_url ON links(url);
+   CREATE INDEX idx_links_created ON links(created_at);
+
+   CREATE TABLE transactions (
+     id TEXT PRIMARY KEY,
+     link_id TEXT REFERENCES links(id),
+     target_url TEXT NOT NULL DEFAULT '',
+     amount INTEGER NOT NULL CHECK (amount > 0),
+     flow TEXT NOT NULL CHECK (flow IN ('qris', 'pop', 'voucher')),
+     status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'expired', 'failed', 'cancelled')),
+     reference TEXT NOT NULL DEFAULT '',
+     payment_code TEXT NOT NULL DEFAULT '',
+     qr_string TEXT NOT NULL DEFAULT '',
+     voucher_code TEXT,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL,
+     paid_at INTEGER,
+     updated_at INTEGER NOT NULL,
+     ip_masked TEXT,
+     country TEXT,
+     city TEXT,
+     region TEXT
+   );
+   CREATE INDEX idx_tx_created ON transactions(created_at);
+   CREATE INDEX idx_tx_status_expires ON transactions(status, expires_at);
+   CREATE INDEX idx_tx_link ON transactions(link_id);
+   CREATE INDEX idx_tx_reference ON transactions(reference);
+
+   CREATE TABLE payment_events (
+     id INTEGER PRIMARY KEY,
+     transaction_id TEXT NOT NULL,
+     at INTEGER NOT NULL,
+     source TEXT NOT NULL CHECK (source IN ('create', 'webhook', 'expiry', 'recheck', 'admin', 'import')),
+     status_from TEXT,
+     status_to TEXT,
+     note TEXT NOT NULL DEFAULT '',
+     raw TEXT
+   );
+   CREATE INDEX idx_events_tx ON payment_events(transaction_id, at);
+
+   CREATE TABLE vouchers (
+     code TEXT PRIMARY KEY,
+     label TEXT NOT NULL DEFAULT '',
+     max_uses INTEGER,
+     used INTEGER NOT NULL DEFAULT 0,
+     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+     created_at INTEGER NOT NULL
+   );
+
+   CREATE TABLE gate_views (
+     day TEXT NOT NULL,
+     link_id TEXT NOT NULL DEFAULT '',
+     views INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (day, link_id)
+   );
+
+   CREATE TABLE audit_log (
+     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     event TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
+   );
+   CREATE INDEX idx_audit_at ON audit_log(at);` },
+  { name: 'infaqlink_0002_archive', sql: `ALTER TABLE transactions ADD COLUMN archived_at INTEGER;` },
 ]
 
 /**

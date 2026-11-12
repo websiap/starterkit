@@ -16,4 +16,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test
+      - run: bun run test:tools
+      - run: bun src/lib/public-client.check.ts
+      - run: bun src/features/infaq/admin/lib/admin-lib.test.ts
       - run: bun run build

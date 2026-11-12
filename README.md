@@ -1,21 +1,15 @@
-# Starter
+# InfaqLink
 
-A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
+Adaptasi lengkap `../infaq-dakwah` branch `rewrite/waku` (`d8d36ab`) ke Hono + React pada branch `usecase/infaqlink`. Tidak memakai Waku/RSC. Satu Worker dan SQLite Durable Object `InfaqlinkDb` per instansi; binding `DB`, instance `main`.
 
-- **Public site**: server-rendered with Hono JSX. No client JavaScript.
-- **`/app`**: React SPA for every logged-in account.
-- **`/admin`**: React SPA for admins (users and settings).
-- **Data**: native SQLite in one Durable Object, with named migrations.
-- **Auth**: username and password, roles `admin` and `member`, cookie sessions.
-- **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
-- **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
+- Publik: gate infaq sukarela di `/`, short link `/l/:id`, daftar materi `/links`, dan status pembayaran `/status/:orderId`.
+- Pembayaran: Duitku QRIS/POP, voucher, webhook bertanda tangan dengan pemeriksaan nominal, alarm kedaluwarsa, WebSocket hibernasi dengan fallback polling. Parameter URL dan callback popup bukan bukti pembayaran.
+- Admin: ringkasan, transaksi/detail/cek ulang/batal/arsip/CSV, laporan/cetak, materi/link, voucher, audit, serta brand/logo/gate/Duitku di `/admin/pengaturan`.
+- Akun memakai auth starter dan `/admin/users`; pengaturan umum starter tetap di `/admin/settings`. Pendaftaran publik mati secara bawaan.
+- Brand awal dan perilaku mengikuti sumber (dakwah.id); ubah semua teks/warna melalui admin atau seed `BRAND` per site. Logo bawaan memakai aset InfaqLink dari sumber.
+- Contoh notes starter tetap tersedia di `/app/notes`; bukan bagian alur donasi.
 
-UI text and API error messages are in Indonesian. Code and docs are in English.
-
-Use-case branches are built on this starter:
-
-- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
-- `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
+Desain dan rencana: [SPEC](docs/infaqlink/SPEC.md), [PLAN](docs/infaqlink/PLAN.md). Data, secret, token deploy, dan folder `sites/` lokal sumber tidak disalin. Pembayaran nyata dan deployment produksi memerlukan izin serta kredensial tersendiri.
 
 ## Quick start
 
@@ -37,8 +31,12 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
 | `bun run build` | Production build into `dist/`. |
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
-| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
+| `bun run deploy` | Menu deploy per instansi; `deploy <nama>`, `--all`, `--dry-run`, `-y`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
+| `bun run deploy:default` | Deploy Worker tunggal dari `wrangler.jsonc` memakai pengelolaan secret starter. |
+| `bun run test:tools` | Pengujian converter impor dan konfigurasi deploy di Bun, tanpa network. |
+| `bun run import-turso --verify` | Konversi dump SQLite legacy menjadi `data/import.json` dan cocokkan total. |
+| `ADMIN_USERNAME=… ADMIN_PASSWORD=… bun run import:push <origin>` | Impor eksplisit memakai sesi admin; idempotent, maksimal 500 baris dan 480 KiB per batch. |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
@@ -303,23 +301,32 @@ The test pool runs the same local runtime as `wrangler dev`, so it cannot catch 
 
 ## Deploy
 
+Satu Worker/DO per instansi, bukan multi-tenant dalam satu database. Jalankan `bun run deploy`, pilih **Site baru**, isi instansi/Worker/domain/akun dan seluruh brand. Wizard menyimpan konfigurasi non-secret di `sites/<nama>.jsonc`. Token disimpan hanya bila disetujui di `.deploy/accounts/<account_id>/token` dengan izin 600.
+
 ```sh
-bunx wrangler login   # once per machine
-bun run deploy
+bun run deploy                  # wizard/menu
+bun run deploy <nama> --dry-run # tanpa build, token, atau network
+bun run deploy <nama>          # Vite build sekali, deploy config site
+bun run deploy --all
 ```
 
-`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
+Config diturunkan dari `dist/infaqlink/wrangler.json`, bukan hasil build Waku. Secret `AUTH_PEPPER` dan `SETTINGS_KEY` yang belum ada dibuat acak (64 hex), dipasang, dan disalin secara privat ke `.deploy/keys/`. Secret yang sudah ada tidak dirotasi. Cadangkan keduanya: kehilangan pepper merusak login; kehilangan settings key membuat kredensial Duitku tersimpan tidak terbaca. Jangan salin `.dev.vars` development ke produksi.
 
-- **A value in the environment**: `AUTH_PEPPER=… bun run deploy`. It must be at least as long as the template's `# @min` (32 for `AUTH_PEPPER`, 64 for `SETTINGS_KEY`).
-- **`bun run deploy --generate-missing`**: generates the missing secrets marked `# @generate hex32 ci` (`SETTINGS_KEY`) without asking and without a terminal, and **never prints the value**. Use it in CI. A secret without `ci` (`AUTH_PEPPER`) is not generated this way: losing it invalidates every password, so someone has to see and store it.
-- **No terminal and no value**: it stops before building.
-- **In a terminal**: it offers to generate a random value and shows it once, with the note from the template, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value.
+Sesudah deploy buka `/setup` segera, buat admin, lalu `/admin/pengaturan` untuk gate/brand dan uji-simpan kredensial Duitku. `BRAND` per site menjadi nilai awal; perubahan admin mengalahkan seed. Tidak ada data atau kredensial source Ledger yang digunakan otomatis.
 
-It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
+Alternatif Worker tunggal: `bun run deploy:default [--generate-missing]`, memakai `scripts/deploy.mjs` dan aturan generator `.dev.vars.example`. Gunakan Wrangler login/API token seperti biasa. Jangan gunakan jalur ini untuk menimpa salah satu instansi secara tidak sengaja.
 
-Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 5 of "Start a new project").
+### Impor data legacy
 
-`wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
+Ambil dump Turso sendiri ke `data/infaq-dakwah.db` (gitignored), kemudian:
+
+```sh
+bun run import-turso --verify
+ADMIN_USERNAME=… ADMIN_PASSWORD=… bun run import:push https://<domain>
+```
+
+Admin harus sudah mengganti kata sandi sementara. Impor memvalidasi seluruh batch sebelum menulis, mempertahankan ID, dan tidak menduplikasi event yang dikirim ulang. Tidak memigrasikan admin/secret sumber. Ini konverter schema Turso legacy, bukan pembaca otomatis SQLite Ledger Waku; jangan arahkan dump Ledger langsung ke converter ini.
+
 
 ## Start a new project
 

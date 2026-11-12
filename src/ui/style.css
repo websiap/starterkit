@@ -30,6 +30,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -64,6 +66,8 @@
   --accent: #e2eadf;
   --accent-foreground: #305e3e;
   --destructive: #b3382b;
+  --success: #18794e;
+  --success-foreground: #ffffff;
   --border: #e0e6dc;
   --input: #d4ddce;
   --ring: #4b8964;
@@ -103,6 +107,8 @@
   --accent: #26332b;
   --accent-foreground: #cfe6d6;
   --destructive: #e0685a;
+  --success: #6ed3a0;
+  --success-foreground: #0d1f16;
   --border: #2c352f;
   --input: #38433b;
   --ring: #5fb988;
@@ -114,4 +120,10 @@
   --sidebar-accent-foreground: #cfe6d6;
   --sidebar-border: #2c352f;
   --sidebar-ring: #5fb988;
+}
+
+@media print {
+  [data-slot="sidebar"], [data-slot="sidebar-gap"], [data-slot="sidebar-container"], [data-slot="sidebar-rail"], [data-slot="sidebar-inset"] > header { display: none !important; }
+  [data-slot="sidebar-wrapper"], [data-slot="sidebar-inset"] { display: block !important; margin: 0 !important; min-height: 0 !important; width: 100% !important; }
+  body { background: white; color: black; }
 }

@@ -32,3 +32,8 @@ lerna-debug.log*
 
 # misc
 .DS_Store
+
+# InfaqLink deployment credentials and private imports
+.deploy/
+data/
+.env.local

@@ -157,5 +157,7 @@ export function mountArea(area: Area) {
     },
     children: area.routes,
   }])
-  createRoot(document.getElementById('spa-root')!).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+  const root = document.getElementById('spa-root')!
+  root.replaceChildren() // The server's loading node must not survive alongside React's routed fallback.
+  createRoot(root).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
 }

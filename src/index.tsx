@@ -8,13 +8,13 @@ import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
-export { Db } from '@/server/db'
+export { InfaqlinkDb } from '@/server/db'
 
 const app = new Hono<Env>()
 
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
-  if (c.req.method !== 'GET') {
+  if (c.req.method !== 'GET' && !(c.req.method === 'POST' && c.req.path === '/api/webhook/duitku')) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
       return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
     }
@@ -26,12 +26,13 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
-// Access by folder: routes/api/auth/* is public (each action checks its own session),
-// routes/api/admin/** needs role admin, and every other API route needs a logged-in user.
-// Ownership of a record is checked in features/<name>/server.ts, not here.
+// Donation endpoints are public only for their explicit methods; everything else stays protected.
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 app.use('/api/*', async (c, next) => {
-  if (under(c.req.path, '/api/auth')) return next()
+  const { method, path } = c.req
+  if (under(path, '/api/auth') ||
+    method === 'GET' && (['/api/infaq', '/api/links', '/api/brand/logo'].includes(path) || /^\/api\/links\/[^/]+$/.test(path) || /^\/api\/payment-status\/[^/]+(?:\/ws)?$/.test(path)) ||
+    method === 'POST' && ['/api/create-payment', '/api/gate-view', '/api/webhook/duitku'].includes(path)) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti kata sandi terlebih dahulu.' }, 403)
@@ -52,7 +53,7 @@ app.use(renderer)
 const routes = import.meta.glob<ServerRoute>(['./routes/api/**/*.ts', './routes/public/**/*.tsx', '!./routes/public/[[]...all].tsx'], { eager: true })
 for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(a.includes('[')) - Number(b.includes('[')) || a.localeCompare(b))) {
   const path = file.replace(/^\.\/routes(?:\/public)?/, '').replace(/\.tsx?$/, '').replace(/\/index$/, '').replace(/\[([\w]+)\]/g, ':$1') || '/'
-  for (const method of ['GET', 'POST', 'PUT', 'DELETE'] as const) {
+  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const) {
     const handler = handlers[method]
     if (handler) app.on(method, path, handler)
   }

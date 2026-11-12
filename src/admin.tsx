@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { LayoutDashboard, Settings, Users } from 'lucide-react'
+import { LayoutDashboard, Settings, Users, Receipt, ChartColumn, BookOpen, Ticket, History, SlidersHorizontal } from 'lucide-react'
 import routes from '~admin-pages'
 import { mountArea } from '@/ui/Shell'
 
@@ -9,9 +9,15 @@ mountArea({
   adminOnly: true,
   nav: [
     { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/admin/transaksi', label: 'Transaksi', icon: Receipt },
+    { path: '/admin/laporan', label: 'Laporan', icon: ChartColumn },
+    { path: '/admin/materi', label: 'Materi & link', icon: BookOpen },
+    { path: '/admin/voucher', label: 'Voucher', icon: Ticket },
+    { path: '/admin/audit', label: 'Audit log', icon: History },
+    { path: '/admin/pengaturan', label: 'Pengaturan Infaq', icon: SlidersHorizontal },
     { path: '/admin/users', label: 'Pengguna', icon: Users },
-    { path: '/admin/settings', label: 'Pengaturan', icon: Settings },
+    { path: '/admin/settings', label: 'Pengaturan sistem', icon: Settings },
   ],
-  crossLink: () => ({ href: '/app', label: 'Buka aplikasi' }),
+  crossLink: () => ({ href: '/', label: 'Buka situs' }),
   routes,
 })
