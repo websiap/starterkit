@@ -13,6 +13,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
 import { readiness } from './readiness'
+import { setupReady, type GobizSetup } from '@/features/gobiz/contract'
 import { errorText } from './format'
 
 function NewMerchant({ onClose }: { onClose: () => void }) {
@@ -44,11 +45,12 @@ function NewMerchant({ onClose }: { onClose: () => void }) {
 
 export default function MerchantList() {
   const { data, error } = useQuery<Merchant[]>({ queryKey: ['/api/admin/merchants'] })
+  const { data: setup } = useQuery<GobizSetup>({ queryKey: ['/api/admin/gobiz'] })
   const [creating, setCreating] = useState(false)
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Merchant</h1><p className="text-sm text-muted-foreground">Tiap merchant punya API key, callback, dan outlet GoBiz sendiri. Uang pembeli selalu masuk langsung ke outlet Anda.</p></div>
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Merchant</h1><p className="text-sm text-muted-foreground">Tiap merchant (satu website atau toko) punya API key dan callback sendiri, dan semuanya memakai satu koneksi GoBiz. Uang pembeli selalu masuk langsung ke outlet Anda.</p></div>
       <Button onClick={() => setCreating(true)}><Plus />Merchant baru</Button>
     </div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
@@ -56,18 +58,18 @@ export default function MerchantList() {
     {data?.length === 0 && <Card><CardContent className="flex flex-col items-center gap-3 py-12 text-center">
       <Store className="size-8 text-muted-foreground" />
       <p className="font-medium">Belum ada merchant.</p>
-      <p className="max-w-md text-sm text-muted-foreground">Buat satu untuk website Anda, lalu sambungkan outlet GoBiz dan buat API key.</p>
+      <p className="max-w-md text-sm text-muted-foreground">Buat satu untuk website Anda, lalu buat API key dan callback-nya.</p>
       <Button onClick={() => setCreating(true)}><Plus />Merchant baru</Button>
     </CardContent></Card>}
     {!!data?.length && <div className="grid gap-3">
       {data.map((merchant) => {
-        const steps = readiness(merchant)
+        const steps = readiness(merchant, setupReady(setup))
         const done = steps.filter((step) => step.done).length
         return <Link key={merchant.id} to={`/admin/merchants/${merchant.id}`} className="group rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40">
           <div className="flex items-center gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2"><span className="truncate font-medium">{merchant.name}</span>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>
-              <p className="truncate text-sm text-muted-foreground">{merchant.gobiz_status === 'expired' ? 'Sesi GoBiz berakhir, login ulang' : merchant.outlet_name ? `Outlet ${merchant.outlet_name}` : 'GoBiz belum terhubung'} · <span className="font-mono text-xs">{merchant.id}</span></p>
+              <p className="truncate text-sm text-muted-foreground"><span className="font-mono text-xs">{merchant.id}</span></p>
             </div>
             <Badge variant={done === steps.length ? 'default' : 'outline'}>{done === steps.length ? 'Siap terima bayar' : `${done}/${steps.length} langkah`}</Badge>
             <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />

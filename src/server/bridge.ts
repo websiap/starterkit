@@ -8,12 +8,11 @@ import { POLL_INTERVAL_MS } from '@/features/gobiz/contract'
 import { seal, unseal } from './crypto'
 
 // Background work of the bridge, driven by the Durable Object's single alarm. The alarm wakes only when
-// something is due: a GoBiz poll (while invoices are pending on a connected outlet), the earliest pending
+// something is due: a GoBiz poll (while invoices are pending on the connected outlet), the earliest pending
 // invoice expiry, or a callback retry. Nothing pending, no alarm, no requests to GoBiz.
 
-/** Workers on the Free plan allow 50 subrequests per invocation: 20 callbacks + 3 outlets × (4 pages + refresh + 4 pages). */
+/** Workers on the Free plan allow 50 subrequests per invocation: 20 callbacks + the outlet × (4 pages + refresh + 4 pages). */
 const SEND_BATCH = 20
-const POLL_OUTLETS = 3
 const POLL_PAGES = 4
 /** Payments are looked up from a little before the oldest pending invoice. */
 const POLL_LOOKBACK_MS = 5 * 60_000
@@ -31,14 +30,14 @@ export async function runAlarm(storage: Storage, env: Cloudflare.Env) {
 }
 
 /**
- * Reads each due outlet's recent transactions and matches them. A 401 refreshes the session once (the new
+ * Reads the outlet's recent transactions when it has pending invoices, and matches them. A 401 refreshes the session once (the new
  * token pair is stored, refresh tokens rotate); if that fails the session is marked expired and the merchant
  * must log in again. Other errors are recorded and retried on the next poll.
  */
 async function poll(storage: Storage, env: Cloudflare.Env) {
   const sql = storage.sql
   const config = gobiz.gobizConfig(sql)
-  for (const target of gobiz.pollTargets(sql, POLL_OUTLETS)) {
+  for (const target of gobiz.pollTargets(sql)) {
     try {
       const read = (token: string) => fetchTransactions(token, target.outlet_id, target.since - POLL_LOOKBACK_MS, Date.now(), POLL_PAGES)
       let transactions = await read(await unseal(env.DATA_KEY, target.access_token_sealed))
@@ -47,17 +46,17 @@ async function poll(storage: Storage, env: Cloudflare.Env) {
         const tokens = await refreshTokens(await unseal(env.DATA_KEY, target.refresh_token_sealed), config)
         const access = await seal(env.DATA_KEY, tokens.access_token)
         const refresh = tokens.refresh_token ? await seal(env.DATA_KEY, tokens.refresh_token) : null
-        if (!gobiz.storeTokens(sql, target.merchant_id, target.updated_at, access, refresh, Date.now())) continue // a new login replaced this session
+        if (!gobiz.storeTokens(sql, target.updated_at, access, refresh, Date.now())) continue // a new login replaced this session
         transactions = await read(tokens.access_token)
         if (transactions === 'unauthorized') throw new GobizError('Sesi GoBiz ditolak setelah diperbarui. Login ulang dari tab Outlet.', true)
       }
       gobiz.applyTransactions(sql, target.outlet_id, transactions, Date.now())
-      gobiz.recordPoll(sql, target.merchant_id, Date.now(), null)
+      gobiz.recordPoll(sql, Date.now(), null)
     } catch (error) {
       const message = error instanceof GobizError ? error.message : 'Gagal membaca mutasi GoBiz.'
       if (!(error instanceof GobizError)) console.error('gobiz poll', error)
-      if (error instanceof GobizError && error.expired) gobiz.expireSession(sql, target.merchant_id, target.updated_at, message, Date.now())
-      else gobiz.recordPoll(sql, target.merchant_id, Date.now(), message)
+      if (error instanceof GobizError && error.expired) gobiz.expireSession(sql, target.updated_at, message, Date.now())
+      else gobiz.recordPoll(sql, Date.now(), message)
     }
   }
 }

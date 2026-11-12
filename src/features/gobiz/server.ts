@@ -1,62 +1,65 @@
 import { enqueueCallback, invoiceEventPayload } from '@/features/callbacks/server'
 import { getSetting } from '@/features/settings/read'
 import type { GobizConfig, GobizTransaction } from './client'
-import type { GobizConnection, GobizOutlet, GobizStatus } from './contract'
+import type { GobizConnection, GobizOutlet, GobizSetup, GobizStatus } from './contract'
 import { matchPayments } from './match'
 
 // Runs inside the Db Durable Object. Network calls and sealing happen before these functions are called
 // (routes for login, the alarm for polling), so every check and its write run without an await between.
-// Token writes from the poller are compare-and-set on `updated_at`: if the merchant logged in again while
+// The bridge has one GoBiz login (gb_gobiz_sessions, id 1) and one receiving point (gb_connection, id 1).
+// Token writes from the poller are compare-and-set on `updated_at`: if the owner logged in again while
 // a poll was in flight, the poller's (older) tokens and verdicts are dropped.
 
 type SessionRow = {
-  merchant_id: string; email: string; access_token_sealed: string; refresh_token_sealed: string | null; outlets: string
+  email: string; access_token_sealed: string; refresh_token_sealed: string | null; outlets: string
   status: GobizStatus; last_error: string | null; last_polled_at: number | null; connected_at: number; updated_at: number
 }
-
-const exists = (sql: SqlStorage, merchantId: string) =>
-  sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length !== 0
 
 const toConnection = (row: SessionRow): GobizConnection => ({
   account: row.email, status: row.status, outlets: JSON.parse(row.outlets) as GobizOutlet[], last_error: row.last_error,
   last_polled_at: row.last_polled_at, connected_at: row.connected_at,
 })
 
-/** The merchant's connection, `null` when not connected, `undefined` when the merchant is not the user's. */
-export function getConnection(sql: SqlStorage, merchantId: string): GobizConnection | null | undefined {
-  if (!exists(sql, merchantId)) return undefined
-  const row = sql.exec<SessionRow>('SELECT * FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId).toArray()[0]
-  return row ? toConnection(row) : null
+const session = (sql: SqlStorage) => sql.exec<SessionRow>('SELECT * FROM gb_gobiz_sessions WHERE id = 1').toArray()[0]
+
+/** The login, the chosen outlet and the QRIS payload, as the dashboard shows them. */
+export function getSetup(sql: SqlStorage): GobizSetup {
+  const row = session(sql)
+  const point = sql.exec<{ qris_payload: string | null; outlet_id: string | null; outlet_name: string | null }>('SELECT qris_payload, outlet_id, outlet_name FROM gb_connection WHERE id = 1').one()
+  return { connection: row ? toConnection(row) : null, outlet_id: point.outlet_id, outlet_name: point.outlet_name, qris_payload: point.qris_payload }
+}
+
+/** Saves (or clears) the outlet's static QRIS payload. Tagged invoices already created keep theirs. */
+export function saveQris(sql: SqlStorage, payload: string | null, now: number) {
+  sql.exec('UPDATE gb_connection SET qris_payload = ?, updated_at = ? WHERE id = 1', payload, now)
 }
 
 /**
- * Stores a fresh login. If the merchant's chosen outlet is not among the outlets this account can see
- * (another account logged in), the outlet choice is cleared.
+ * Stores a fresh login. A chosen outlet the account can no longer see (another account logged in) is cleared; with
+ * no valid choice and exactly one outlet, that outlet is chosen, so the usual single-outlet account needs no extra step.
  */
-export function saveSession(sql: SqlStorage, merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[], now: number) {
-  if (!exists(sql, merchantId)) return undefined
-  sql.exec(`INSERT INTO gb_gobiz_sessions (merchant_id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
-    ON CONFLICT(merchant_id) DO UPDATE SET email = excluded.email, access_token_sealed = excluded.access_token_sealed,
+export function saveSession(sql: SqlStorage, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[], now: number) {
+  sql.exec(`INSERT INTO gb_gobiz_sessions (id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
+    VALUES (1, ?, ?, ?, ?, 'active', ?, ?)
+    ON CONFLICT(id) DO UPDATE SET email = excluded.email, access_token_sealed = excluded.access_token_sealed,
       refresh_token_sealed = excluded.refresh_token_sealed, outlets = excluded.outlets, status = 'active', last_error = NULL,
       connected_at = excluded.connected_at, updated_at = excluded.updated_at`,
-    merchantId, account, accessSealed, refreshSealed, JSON.stringify(outlets), now, now)
-  sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId)
-  const current = sql.exec<{ outlet_id: string | null }>('SELECT outlet_id FROM gb_merchants WHERE id = ?', merchantId).one().outlet_id
-  if (current && !outlets.some(outlet => outlet.id === current)) sql.exec('UPDATE gb_merchants SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = ?', now, merchantId)
-  else if (current) sql.exec('UPDATE gb_merchants SET outlet_name = ? WHERE id = ?', outlets.find(outlet => outlet.id === current)!.name, merchantId)
-  return getConnection(sql, merchantId)!
+    account, accessSealed, refreshSealed, JSON.stringify(outlets), now, now)
+  sql.exec('DELETE FROM gb_gobiz_otp WHERE id = 1')
+  const current = sql.exec<{ outlet_id: string | null }>('SELECT outlet_id FROM gb_connection WHERE id = 1').one().outlet_id
+  const chosen = outlets.find(outlet => outlet.id === current) ?? (outlets.length === 1 ? outlets[0] : undefined)
+  if (chosen) sql.exec('UPDATE gb_connection SET outlet_id = ?, outlet_name = ?, updated_at = ? WHERE id = 1', chosen.id, chosen.name, now)
+  else if (current) sql.exec('UPDATE gb_connection SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = 1', now)
+  return getSetup(sql)
 }
 
 export const OTP_MAX_ATTEMPTS = 5
 
-/** Remembers a sent code for the merchant, replacing any earlier one. */
-export function saveOtpChallenge(sql: SqlStorage, merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number, now: number) {
-  if (!exists(sql, merchantId)) return false
-  sql.exec(`INSERT INTO gb_gobiz_otp (merchant_id, phone, otp_token_sealed, device_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(merchant_id) DO UPDATE SET phone = excluded.phone, otp_token_sealed = excluded.otp_token_sealed, device_id = excluded.device_id,
-      attempts = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`, merchantId, phone, tokenSealed, deviceId, expiresAt, now)
-  return true
+/** Remembers a sent code, replacing any earlier one. */
+export function saveOtpChallenge(sql: SqlStorage, phone: string, tokenSealed: string, deviceId: string, expiresAt: number, now: number) {
+  sql.exec(`INSERT INTO gb_gobiz_otp (id, phone, otp_token_sealed, device_id, expires_at, created_at) VALUES (1, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET phone = excluded.phone, otp_token_sealed = excluded.otp_token_sealed, device_id = excluded.device_id,
+      attempts = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`, phone, tokenSealed, deviceId, expiresAt, now)
 }
 
 export type OtpChallengeRow = { phone: string; otp_token_sealed: string; device_id: string }
@@ -65,68 +68,58 @@ export type OtpChallengeRow = { phone: string; otp_token_sealed: string; device_
  * Hands out the pending code for one verification attempt, counting it first (synchronously), so a
  * guesser cannot run more than OTP_MAX_ATTEMPTS exchanges against GoBiz. The last allowed attempt deletes it.
  */
-export function takeOtpChallenge(sql: SqlStorage, merchantId: string, now: number): OtpChallengeRow | 'missing' | 'none' | 'expired' {
-  if (!exists(sql, merchantId)) return 'missing'
-  const row = sql.exec<OtpChallengeRow & { attempts: number; expires_at: number }>('SELECT phone, otp_token_sealed, device_id, attempts, expires_at FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId).toArray()[0]
+export function takeOtpChallenge(sql: SqlStorage, now: number): OtpChallengeRow | 'none' | 'expired' {
+  const row = sql.exec<OtpChallengeRow & { attempts: number; expires_at: number }>('SELECT phone, otp_token_sealed, device_id, attempts, expires_at FROM gb_gobiz_otp WHERE id = 1').toArray()[0]
   if (!row) return 'none'
-  if (row.expires_at <= now) { sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId); return 'expired' }
-  if (row.attempts + 1 >= OTP_MAX_ATTEMPTS) sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId)
-  else sql.exec('UPDATE gb_gobiz_otp SET attempts = attempts + 1 WHERE merchant_id = ?', merchantId)
+  if (row.expires_at <= now) { sql.exec('DELETE FROM gb_gobiz_otp WHERE id = 1'); return 'expired' }
+  if (row.attempts + 1 >= OTP_MAX_ATTEMPTS) sql.exec('DELETE FROM gb_gobiz_otp WHERE id = 1')
+  else sql.exec('UPDATE gb_gobiz_otp SET attempts = attempts + 1 WHERE id = 1')
   return { phone: row.phone, otp_token_sealed: row.otp_token_sealed, device_id: row.device_id }
 }
 
-/** Picks the outlet the merchant's invoices are paid into. It must be one the connected account can see. */
-export function chooseOutlet(sql: SqlStorage, merchantId: string, outletId: string, now: number): 'ok' | 'missing' | 'not_connected' | 'unknown_outlet' {
-  if (!exists(sql, merchantId)) return 'missing'
-  const row = sql.exec<SessionRow>('SELECT * FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId).toArray()[0]
+/** Picks the outlet invoices are paid into. It must be one the connected account can see. */
+export function chooseOutlet(sql: SqlStorage, outletId: string, now: number): 'ok' | 'not_connected' | 'unknown_outlet' {
+  const row = session(sql)
   if (!row || row.status !== 'active') return 'not_connected'
   const outlet = (JSON.parse(row.outlets) as GobizOutlet[]).find(outlet => outlet.id === outletId)
   if (!outlet) return 'unknown_outlet'
-  sql.exec('UPDATE gb_merchants SET outlet_id = ?, outlet_name = ?, updated_at = ? WHERE id = ?', outlet.id, outlet.name, now, merchantId)
+  sql.exec('UPDATE gb_connection SET outlet_id = ?, outlet_name = ?, updated_at = ? WHERE id = 1', outlet.id, outlet.name, now)
   return 'ok'
 }
 
-/** Forgets the session and the outlet choice. Pending invoices simply expire. */
-export function disconnect(sql: SqlStorage, merchantId: string, now: number) {
-  if (!exists(sql, merchantId)) return false
-  sql.exec('DELETE FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId)
-  sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId)
-  sql.exec('UPDATE gb_merchants SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = ?', now, merchantId)
-  return true
+/** Forgets the session and the outlet choice (the QRIS payload stays). Pending invoices simply expire. */
+export function disconnect(sql: SqlStorage, now: number) {
+  sql.exec('DELETE FROM gb_gobiz_sessions WHERE id = 1')
+  sql.exec('DELETE FROM gb_gobiz_otp WHERE id = 1')
+  sql.exec('UPDATE gb_connection SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = 1', now)
 }
 
-export type PollTarget = { outlet_id: string; merchant_id: string; access_token_sealed: string; refresh_token_sealed: string | null; updated_at: number; since: number }
+export type PollTarget = { outlet_id: string; access_token_sealed: string; refresh_token_sealed: string | null; updated_at: number; since: number }
 
-/**
- * Outlets with pending invoices and an active session to read them with, least recently polled first.
- * An outlet shared by several merchants is polled once, with any one of their sessions.
- */
-export function pollTargets(sql: SqlStorage, limit: number): PollTarget[] {
-  return sql.exec<PollTarget>(`SELECT pending.outlet_id, pending.since, s.merchant_id, s.access_token_sealed, s.refresh_token_sealed, s.updated_at
-    FROM (SELECT outlet_id, min(created_at) AS since FROM gb_invoices WHERE status = 'pending' GROUP BY outlet_id) AS pending
-    JOIN gb_gobiz_sessions s ON s.merchant_id = (
-      SELECT s2.merchant_id FROM gb_gobiz_sessions s2 JOIN gb_merchants m ON m.id = s2.merchant_id
-      WHERE m.outlet_id = pending.outlet_id AND s2.status = 'active' ORDER BY coalesce(s2.last_polled_at, 0) LIMIT 1)
-    ORDER BY coalesce(s.last_polled_at, 0) LIMIT ?`, limit).toArray()
+/** The chosen outlet when it has pending invoices and the session can read it: at most one target. */
+export function pollTargets(sql: SqlStorage): PollTarget[] {
+  return sql.exec<PollTarget>(`SELECT c.outlet_id, s.access_token_sealed, s.refresh_token_sealed, s.updated_at,
+      (SELECT min(created_at) FROM gb_invoices WHERE status = 'pending' AND outlet_id = c.outlet_id) AS since
+    FROM gb_connection c JOIN gb_gobiz_sessions s ON s.id = 1
+    WHERE c.outlet_id IS NOT NULL AND s.status = 'active' AND since IS NOT NULL`).toArray()
 }
 
-export const hasPollWork = (sql: SqlStorage) => sql.exec(`SELECT 1 FROM gb_invoices i JOIN gb_merchants m ON m.outlet_id = i.outlet_id
-  JOIN gb_gobiz_sessions s ON s.merchant_id = m.id WHERE i.status = 'pending' AND s.status = 'active' LIMIT 1`).toArray().length !== 0
+export const hasPollWork = (sql: SqlStorage) => pollTargets(sql).length !== 0
 
 /** Stores a rotated token pair unless the session changed since `expected` (a new login wins). */
-export function storeTokens(sql: SqlStorage, merchantId: string, expected: number, accessSealed: string, refreshSealed: string | null, now: number) {
-  return sql.exec('UPDATE gb_gobiz_sessions SET access_token_sealed = ?, refresh_token_sealed = ?, updated_at = ? WHERE merchant_id = ? AND updated_at = ? RETURNING merchant_id',
-    accessSealed, refreshSealed, now, merchantId, expected).toArray().length !== 0
+export function storeTokens(sql: SqlStorage, expected: number, accessSealed: string, refreshSealed: string | null, now: number) {
+  return sql.exec('UPDATE gb_gobiz_sessions SET access_token_sealed = ?, refresh_token_sealed = ?, updated_at = ? WHERE id = 1 AND updated_at = ? RETURNING id',
+    accessSealed, refreshSealed, now, expected).toArray().length !== 0
 }
 
-/** Marks the session dead (refresh failed), unless the merchant logged in again meanwhile. */
-export function expireSession(sql: SqlStorage, merchantId: string, expected: number, message: string, now: number) {
-  sql.exec("UPDATE gb_gobiz_sessions SET status = 'expired', last_error = ?, last_polled_at = ?, updated_at = ? WHERE merchant_id = ? AND updated_at = ?",
-    message, now, now, merchantId, expected)
+/** Marks the session dead (refresh failed), unless the owner logged in again meanwhile. */
+export function expireSession(sql: SqlStorage, expected: number, message: string, now: number) {
+  sql.exec("UPDATE gb_gobiz_sessions SET status = 'expired', last_error = ?, last_polled_at = ?, updated_at = ? WHERE id = 1 AND updated_at = ?",
+    message, now, now, expected)
 }
 
-export function recordPoll(sql: SqlStorage, merchantId: string, now: number, error: string | null) {
-  sql.exec('UPDATE gb_gobiz_sessions SET last_polled_at = ?, last_error = ? WHERE merchant_id = ?', now, error, merchantId)
+export function recordPoll(sql: SqlStorage, now: number, error: string | null) {
+  sql.exec('UPDATE gb_gobiz_sessions SET last_polled_at = ?, last_error = ? WHERE id = 1', now, error)
 }
 
 type PendingInvoice = { id: string; merchant_id: string; total: number; base_amount: number; unique_code: number; label: string; created_at: number; created_via: 'api' | 'dashboard' }

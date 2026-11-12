@@ -37,10 +37,10 @@ describe('manual invoices from the dashboard', () => {
     expect(await error(await manual(cookie, merchant.id, { amount: '5000' }))).toEqual([400, 'Isi nominal dalam rupiah, tanpa koma.'])
     expect((await manual(cookie, merchant.id, { amount: 5000, label: 'x'.repeat(65) })).status).toBe(400)
 
-    const offline = await setupMerchant(cookie, { outlet: null })
-    expect((await error(await manual(cookie, offline.merchant.id, { amount: 5000 })))[0]).toBe(422)
+    await call('/api/admin/gobiz', { method: 'DELETE', cookie }) // the connection is shared: with it gone, every merchant is offline
+    expect((await error(await manual(cookie, merchant.id, { amount: 5000 })))[0]).toBe(422)
 
-    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false } })
     expect(await error(await manual(cookie, merchant.id, { amount: 5000 }))).toEqual([422, 'Merchant nonaktif. Aktifkan dulu di tab Umum.'])
   })
 

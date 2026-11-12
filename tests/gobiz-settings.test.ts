@@ -73,7 +73,7 @@ describe('GoBiz portal settings', () => {
 
 describe('where the settings are used', () => {
   const login = (cookie: string, merchantId: string) =>
-    call(`/api/admin/merchants/${merchantId}/gobiz/login`, { method: 'POST', cookie, body: { email: 'owner@shop.example', password: 'rahasia-gobiz' } })
+    call(`/api/admin/gobiz/login`, { method: 'POST', cookie, body: { email: 'owner@shop.example', password: 'rahasia-gobiz' } })
 
   it('password login goes to the default host with the default app version until settings are saved', async () => {
     const gobiz = portal()
@@ -101,7 +101,7 @@ describe('where the settings are used', () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
     await save(cookie, SAVED)
-    const sent = await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    const sent = await call(`/api/admin/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
     expect(sent.status).toBe(200)
     expect(gobiz.auth).toEqual([{ host: 'portal.example.test', path: '/goid/login/request', appVersion: 'platform-v9.9.9-test' }])
   })
@@ -109,8 +109,8 @@ describe('where the settings are used', () => {
   it('the poller refreshes an expired session through the saved host and app version', async () => {
     const gobiz = portal()
     const { cookie } = await bootstrapAdmin()
-    const { merchant, credentials } = await setupMerchant(cookie, { outlet: null })
-    await connectOutlet(merchant.id, 'G123456789') // sealed access-1, refresh-1: the fake portal rejects access-1
+    const { credentials } = await setupMerchant(cookie, { outlet: null })
+    await connectOutlet('G123456789') // sealed access-1, refresh-1: the fake portal rejects access-1
     await save(cookie, SAVED)
     const created = await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 86500, label: 'Order' } })
     expect(created.status).toBe(201)

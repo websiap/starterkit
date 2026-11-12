@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import type { AttentionReason, BridgeOverview as Overview } from '@/features/overview/contract'
@@ -38,15 +39,15 @@ export function BridgeOverview() {
       <Tile label="Callback gagal" value={data?.callbacks.failed} note={data?.callbacks.retrying ? `${data.callbacks.retrying} sedang dicoba ulang` : undefined} />
     </div>
     <Card>
-      <CardHeader><CardTitle>Perlu perhatian</CardTitle><CardDescription>Selesaikan lewat login ulang GoBiz di tab Outlet, atau kirim ulang callback di tab Callback.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Perlu perhatian</CardTitle><CardDescription>Selesaikan lewat login ulang di Koneksi GoBiz, atau kirim ulang callback di tab Callback merchant.</CardDescription></CardHeader>
       <CardContent>
         {!data ? <Skeleton className="h-16 w-full" />
           : data.attention.length === 0 ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-primary" />Semua merchant berjalan normal.</p>
           : <ul className="divide-y">
-            {data.attention.map((item) => <li key={item.merchant_id + item.reason} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0">
+            {data.attention.map((item) => <li key={`${item.merchant_id ?? 'gobiz'}:${item.reason}`} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{item.merchant_name} <span className="font-normal text-muted-foreground">· <span className="font-mono text-xs">{item.merchant_id}</span></span></p>
+                <p className="font-medium">{item.merchant_name ?? 'Koneksi GoBiz'} <span className="font-normal text-muted-foreground">· {item.merchant_id ? <span className="font-mono text-xs">{item.merchant_id}</span> : <Link className="underline" to="/admin/connection">buka koneksi</Link>}</span></p>
                 <p className="text-muted-foreground">{item.reason === 'callbacks_failed' ? `${item.detail} pengiriman berhenti setelah semua percobaan ulang.` : item.detail || 'Tanpa pesan.'}</p>
               </div>
               <div className="flex items-center gap-2">

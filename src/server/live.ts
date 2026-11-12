@@ -35,7 +35,7 @@ function send(ctx: DurableObjectState, tag: string, message: LiveChanged | LiveI
   }
 }
 
-type Event = { seq: number; kind: 'invoice' | 'callback' | 'gobiz'; merchant_id: string; invoice_id: string | null; status: string | null }
+type Event = { seq: number; kind: 'invoice' | 'callback' | 'gobiz'; merchant_id: string | null; invoice_id: string | null; status: string | null }
 
 /** Sends the recorded changes to the sockets allowed to see them, then forgets them. Synchronous reads and writes. */
 export function flush(ctx: DurableObjectState) {
@@ -45,10 +45,14 @@ export function flush(ctx: DurableObjectState) {
   sql.exec('DELETE FROM gb_live_events WHERE seq <= ?', events.at(-1)!.seq)
 
   const all: LiveChanged['merchants'] = {}
+  let gobiz = false
   for (const event of events) {
-    const kinds = all[event.merchant_id] ??= []
-    if (!kinds.includes(event.kind)) kinds.push(event.kind)
+    if (event.kind === 'gobiz') gobiz = true
+    else if (event.merchant_id !== null) {
+      const kinds = all[event.merchant_id] ??= []
+      if (!kinds.includes(event.kind)) kinds.push(event.kind)
+    }
     if (event.kind === 'invoice' && event.invoice_id && event.status) send(ctx, invoiceTag(event.invoice_id), { type: 'invoice', id: event.invoice_id, status: event.status })
   }
-  send(ctx, ADMIN_TAG, { type: 'changed', merchants: all })
+  send(ctx, ADMIN_TAG, gobiz ? { type: 'changed', merchants: all, gobiz: true } : { type: 'changed', merchants: all })
 }

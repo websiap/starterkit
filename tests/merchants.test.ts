@@ -3,7 +3,7 @@ import type { ApiCredentials, CallbackSecret, Merchant } from '@/features/mercha
 import type { ListPage } from '@/features/list/contract'
 import type { InvoiceRow } from '@/features/invoices/contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
-import { STATIC_QRIS, external, inMain, setupMerchant } from './bridge'
+import { external, inMain, setupMerchant } from './bridge'
 
 async function member(admin: string, username: string) {
   await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role: 'member' } })
@@ -18,20 +18,20 @@ describe('merchants API', () => {
     const created = await call('/api/admin/merchants', { method: 'POST', cookie, body: { name: '  Toko Satu  ' } })
     expect(created.status).toBe(201)
     const merchant = await created.json<Merchant>()
-    expect(merchant).toMatchObject({ name: 'Toko Satu', active: true, api_key_prefix: null, has_callback_secret: false, callback_url: null, qris_payload: null, outlet_id: null })
+    expect(merchant).toMatchObject({ name: 'Toko Satu', active: true, api_key_prefix: null, has_callback_secret: false, callback_url: null })
     expect(merchant.id).toMatch(/^m-[a-z0-9]{8}$/)
     expect((await (await call('/api/admin/merchants', { cookie })).json<Merchant[]>()).map(m => m.id)).toEqual([merchant.id])
 
-    const updated = await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: 'Toko Dua', callback_url: 'https://shop.example/hook', qris_payload: STATIC_QRIS } })
-    expect(await updated.json()).toMatchObject({ name: 'Toko Dua', callback_url: 'https://shop.example/hook', qris_payload: STATIC_QRIS })
+    const updated = await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: 'Toko Dua', callback_url: 'https://shop.example/hook' } })
+    expect(await updated.json()).toMatchObject({ name: 'Toko Dua', callback_url: 'https://shop.example/hook' })
 
     expect((await call(`/api/admin/merchants/${merchant.id}`, { method: 'DELETE', cookie })).status).toBe(200)
     expect((await call(`/api/admin/merchants/${merchant.id}`, { cookie })).status).toBe(404)
   })
 
-  it('rejects invalid names, callback URLs, and QRIS payloads with a message', async () => {
+  it('rejects invalid names and callback URLs with a message', async () => {
     const { cookie } = await bootstrapAdmin()
-    for (const body of [{ name: '' }, { name: 'x'.repeat(81) }, { name: 'A', callback_url: 'ftp://x' }, { name: 'A', callback_url: 'https://u:p@x.example' }, { name: 'A', qris_payload: STATIC_QRIS.slice(0, -2) }]) {
+    for (const body of [{ name: '' }, { name: 'x'.repeat(81) }, { name: 'A', callback_url: 'ftp://x' }, { name: 'A', callback_url: 'https://u:p@x.example' }]) {
       const response = await call('/api/admin/merchants', { method: 'POST', cookie, body })
       expect(response.status).toBe(400)
       expect(await response.json()).toHaveProperty('error')

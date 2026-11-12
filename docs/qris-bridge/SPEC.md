@@ -19,13 +19,15 @@ How it works inside, with diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
 - The bridge has a single owner: an **admin** account manages every **merchant** from `/admin`. Merchants do not belong to a user
   (no `user_id`); other accounts (`member`) have no access to them. A merchant is one website or shop.
   New providers besides GoBiz are expected later, so a merchant belongs to the bridge, not to an account.
-- **Merchant**: name, active flag, API key pair, callback URL and secret, the outlet's static QRIS payload,
-  and the connected GoBiz outlet (`outlet_id`, `outlet_name`).
+- **Merchant**: name, active flag, API key pair, callback URL and secret. It only issues invoices.
+- **Connection**: one for the whole bridge, shared by every merchant: the GoBiz login (`gb_gobiz_sessions`), the chosen
+  GoBiz outlet (`outlet_id`, `outlet_name`) and the outlet's static QRIS payload (`gb_connection`). Managed in
+  Admin > Koneksi GoBiz. An account with one outlet gets it chosen at login.
 - **Invoice**: belongs to one merchant and records the outlet it was created for (`outlet_id`).
 - **Callback**: one row per delivery (`delivery_id`), kept for retries.
 
-Uniqueness of pending totals is per **outlet**, not per merchant: several merchants may share one outlet,
-and an incoming payment carries only its amount.
+Uniqueness of pending totals is bridge-wide (there is one outlet), not per merchant: an incoming payment carries
+only its amount, so all merchants share the same pool of totals.
 
 ## External API (kriskris-compatible)
 
@@ -96,7 +98,7 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
 - Data calls: `POST api.gobiz.co.id/v1/merchants/search` (outlet discovery, cheapest session probe) and
   `GET api.gojekapi.com/merchant-analytics/v2/merchants/transactions` (amounts in cents).
 - Session: access and refresh token, sealed in the database. Refresh tokens rotate: always store the new
-  pair. A 401 means the session is dead: refresh once, else the merchant must log in again.
+  pair. A 401 means the session is dead: refresh once, else the owner must log in again.
 - Login with **email + password** (`/goid/login/request` then `/goid/token` with `grant_type: password`)
   is proven from Cloudflare's network. The password is used once and never stored.
 - **OTP login** (phone + SMS code, as kriskris does), the default in the dashboard. Shapes from
@@ -108,12 +110,12 @@ more, after 1 min, 5 min, 30 min, 2 h, 12 h, with the same `delivery_id`.
   requests: unverified from Cloudflare.
 - The setting `gobiz.authBase` (Admin > Settings, https only; it was the var `GOBIZ_AUTH_BASE`) chooses the /goid/* host: api.gobiz.co.id (reference, proven from
   Cloudflare 2026-10-29) or portal.gofoodmerchant.co.id (browser portal from 2026-10-03).
-- One session per merchant (`gb_gobiz_sessions`), created from the dashboard. The account's outlets are
-  stored at login; the merchant picks one. Another account's login clears an outlet it cannot see.
-- Polling runs in the Durable Object alarm every 10 seconds, only while a connected outlet has pending
-  invoices; the reference used 1 minute to stay gentle with the portal. An outlet shared by several
-  merchants is polled once. Per run: at most 3 outlets and 4 pages of 50 transactions each, to stay inside
-  the Free plan's 50 subrequests with 20 callbacks.
+- One session for the whole bridge (`gb_gobiz_sessions`, a single row), created from the dashboard. The account's
+  outlets are stored at login; with exactly one it is chosen automatically, otherwise the owner picks one. Another
+  account's login clears an outlet it cannot see (the QRIS payload stays).
+- Polling runs in the Durable Object alarm every 10 seconds, only while the connected outlet has pending
+  invoices; the reference used 1 minute to stay gentle with the portal. Per run: one outlet, at most 4 pages of
+  50 transactions, to stay inside the Free plan's 50 subrequests with 20 callbacks.
 - Poll first, then expire, so a payment in the last seconds is matched before its invoice expires.
 - The setting `gobiz.appVersion` (Admin > Settings; it was the var `GOBIZ_APP_VERSION`) is the portal build id sent on auth calls; update it when logins fail.
 - Matching: same outlet, `gross_amount / 100 == total`, not REFUND or PARTIAL_REFUND, transaction time no

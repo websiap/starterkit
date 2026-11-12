@@ -49,11 +49,10 @@ describe('POST /api/v1/external/invoices', () => {
     expect(await create(credentials)).toMatchObject({ status: 422, body: { error: 'gobiz_offline', data: { code: 'gobiz_offline' } } })
   })
 
-  it('never gives two pending invoices on one outlet the same total, across merchants', async () => {
+  it('never gives two pending invoices the same total, across merchants', async () => {
     const { cookie } = await bootstrapAdmin()
     const a = await setupMerchant(cookie, { name: 'A' })
     const b = await setupMerchant(cookie, { name: 'B' })
-    const other = await setupMerchant(cookie, { name: 'C', outlet: 'G999999999' })
     // Take 89 of the 90 codes for Rp10.000 on the shared outlet.
     await inMain(sql => {
       for (let code = 10; code < 99; code++) {
@@ -64,7 +63,6 @@ describe('POST /api/v1/external/invoices', () => {
     const last = await create(b.credentials, { amount: 10000 })
     expect(last.body.data.amount).toBe(10099)
     expect(await create(b.credentials, { amount: 10000 })).toMatchObject({ status: 422, body: { error: 'duplicate_pending', data: { code: 'duplicate_pending' } } })
-    expect((await create(other.credentials, { amount: 10000 })).status).toBe(201)
     // A cancelled invoice frees its total again.
     await external(b.credentials, 'POST', `/api/v1/external/invoices/${last.body.data.id}/cancel`)
     expect((await create(b.credentials, { amount: 10000 })).body.data.amount).toBe(10099)
@@ -95,9 +93,9 @@ describe('external API authentication', () => {
     const probe = () => external(credentials, 'GET', '/api/v1/external/invoices/inv-x')
     expect((await probe()).status).toBe(404)
 
-    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false } })
     expect((await probe()).status).toBe(401)
-    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: true, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: true } })
     expect((await probe()).status).toBe(404)
 
 
@@ -133,7 +131,7 @@ describe('reading and cancelling invoices', () => {
   it('reads its own invoices only, in batch order, and signs the query', async () => {
     const { cookie: admin } = await bootstrapAdmin()
     const mine = await setupMerchant(admin)
-    const theirs = await setupMerchant(admin, { name: 'Toko Lain', outlet: 'G222222222' })
+    const theirs = await setupMerchant(admin, { name: 'Toko Lain', outlet: null })
     const a = (await create(mine.credentials)).body.data
     const b = (await create(mine.credentials, { amount: 5000 })).body.data
     const foreign = (await create(theirs.credentials)).body.data

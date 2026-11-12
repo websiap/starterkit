@@ -5,7 +5,7 @@ import type { InvoiceDetail } from '@/features/invoices/contract'
 import type { LiveMessage } from '@/features/live/contract'
 import { applyTransactions } from '@/features/gobiz/server'
 import { ORIGIN, PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
-import { external, inMain, setupMerchant } from './bridge'
+import { connectOutlet, external, inMain, setupMerchant } from './bridge'
 
 const open: WebSocket[] = []
 afterEach(() => { for (const socket of open.splice(0)) socket.close(); vi.restoreAllMocks() })
@@ -53,6 +53,20 @@ describe('/api/live', () => {
 
     await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 5000 } })
     expect(await adminLive.next()).toEqual({ type: 'changed', merchants: { [merchant.id]: ['invoice'] } })
+  })
+
+  it('tells the admin when the GoBiz connection changes, with no merchant attached', async () => {
+    const { cookie } = await bootstrapAdmin()
+    await inMain(sql => sql.exec('DELETE FROM gb_live_events'))
+    const live = await connect('/api/live', { cookie })
+    await call('/api/admin/gobiz', { method: 'DELETE', cookie }) // nothing to disconnect: no change, no notice
+    expect(await live.next()).toBeNull()
+    await connectOutlet('G123456789')
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.setAlarm(Date.now()))
+    await runDurableObjectAlarm(env.DB.get(env.DB.idFromName('main')))
+    expect(await live.next()).toEqual({ type: 'changed', merchants: {}, gobiz: true })
+    await call('/api/admin/gobiz', { method: 'DELETE', cookie })
+    expect(await live.next()).toEqual({ type: 'changed', merchants: {}, gobiz: true })
   })
 
   it('reports payments matched by the poller and callbacks queued for them', async () => {

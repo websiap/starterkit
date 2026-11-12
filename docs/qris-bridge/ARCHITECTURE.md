@@ -94,8 +94,8 @@ Schema: `src/server/migrations.ts`.
 ```mermaid
 erDiagram
   users ||--o{ auth_sessions : "logs in"
-  gb_merchants ||--o| gb_gobiz_sessions : "GoBiz login"
-  gb_merchants ||--o| gb_gobiz_otp : "pending SMS code"
+  gb_connection ||--o| gb_gobiz_sessions : "GoBiz login (one row)"
+  gb_connection ||--o| gb_gobiz_otp : "pending SMS code (one row)"
   gb_merchants ||--o{ gb_invoices : issues
   gb_merchants ||--o{ gb_callbacks : receives
   gb_invoices ||--o{ gb_callbacks : "paid / expired event"
@@ -113,11 +113,15 @@ erDiagram
     text api_secret_sealed
     text callback_url
     text callback_secret_sealed
+  }
+  gb_connection {
+    int id PK "always 1"
     text qris_payload "static QRIS"
     text outlet_id "chosen GoBiz outlet"
+    text outlet_name
   }
   gb_gobiz_sessions {
-    text merchant_id PK
+    int id PK "always 1"
     text access_token_sealed
     text refresh_token_sealed
     text outlets "JSON list at login"
@@ -158,13 +162,15 @@ erDiagram
 Supporting tables: `gb_rate_limits` (fixed windows for API keys and OTP requests), `gb_live_events` (a
 change log filled by triggers, section 8), `auth_attempts` (login throttling), and `_migrations`.
 
-**Outlet, not merchant, is the matching scope.** Several merchants can point at the same GoBiz outlet, and
-a payment only carries an amount, so unique totals are reserved per `outlet_id`.
+**One connection, shared by every merchant.** The bridge has a single GoBiz login, outlet and QRIS payload
+(`gb_connection`, `gb_gobiz_sessions`). A payment only carries an amount, so unique totals are reserved per
+`outlet_id` (invoices keep the outlet they were created for, even if the connection later changes).
 
 ## 4. Connecting a GoBiz outlet
 
-A merchant links a GoBiz account once from the dashboard (Outlet tab). OTP by SMS is the default; email and
-password also work (`/api/admin/merchants/:id/gobiz/login`). The password is used once and never stored.
+The owner links a GoBiz account once from the dashboard (Admin > Koneksi GoBiz). OTP by SMS is the default; email and
+password also work (`/api/admin/gobiz/login`). The password is used once and never stored. An account with one outlet
+gets it chosen at login.
 
 ```mermaid
 sequenceDiagram
@@ -193,18 +199,19 @@ sequenceDiagram
   W->>DB: saveGobizSession(tokens, outlets)
   W-->>O: connection {account, outlets}
 
-  O->>W: PUT /gobiz {outlet_id}
+  O->>W: PUT /api/admin/gobiz {outlet_id}
   W->>DB: chooseGobizOutlet (must be in the stored list)
 ```
 
-Code: `src/routes/api/admin/merchants/[id]/gobiz/*`, `src/features/gobiz/client.ts` (HTTP calls),
+Code: `src/routes/api/admin/gobiz*`, `src/features/gobiz/admin/Connection.tsx` (UI), `src/features/gobiz/client.ts` (HTTP calls),
 `src/features/gobiz/server.ts` (storage). Two portal values move without notice and are
 settings, edited in Admin > Settings (section "GoBiz") with no deploy: `gobiz.appVersion` (X-AppVersion) and `gobiz.authBase`
 (the /goid/* host, https only). The login routes run in the Worker and ask the bridge object for them (`gobizConfig()` RPC); the
 poller reads them inside the object, so a change applies to the next login or poll.
 
-A merchant is **ready to issue invoices** when it has a static QRIS payload, a chosen outlet, and an active
-GoBiz session. Otherwise invoice creation answers `gobiz_offline`.
+The bridge is **ready to issue invoices** when the connection has a static QRIS payload (`PUT /api/admin/gobiz/qris`,
+kept when disconnecting), a chosen outlet, and an active GoBiz session. Otherwise invoice creation answers `gobiz_offline`
+for every merchant.
 
 ## 5. The payment flow
 
@@ -313,7 +320,7 @@ no requests to GoBiz at all.
 
 ```mermaid
 flowchart TD
-  start(["alarm fires"]) --> poll["1. poll()<br/>up to 3 outlets, least recently polled first<br/>up to 4 pages x 50 transactions each"]
+  start(["alarm fires"]) --> poll["1. poll()<br/>the connected outlet, if it has pending invoices<br/>up to 4 pages x 50 transactions each"]
   poll --> match["match and mark paid<br/>queue invoice.paid"]
   match --> expire["2. expireInvoices()<br/>pending past expires_at -> expired<br/>queue invoice.expired"]
   expire --> claim["3. claimDueCallbacks()<br/>up to 20, lease 60 s"]
@@ -334,9 +341,9 @@ Details that matter:
 
 - **Poll before expire,** so a payment in an invoice's last seconds is matched before the invoice expires.
 - **Subrequest budget.** The Free plan allows 50 outbound requests per invocation:
-  20 callbacks + 3 outlets × (4 pages + 1 refresh + 4 pages after refresh) = 47.
-- **Shared outlet, one poll.** `pollTargets` groups pending invoices by outlet and reads each outlet once,
-  using any one active session that sees it.
+  20 callbacks + 1 outlet × (4 pages + 1 refresh + 4 pages after refresh) = 29.
+- **One outlet, one poll.** `pollTargets` returns the connected outlet only when it has pending invoices and the
+  session is active.
 - **The alarm only moves earlier.** Every write calls `scheduleAlarm`. Pushing the alarm later on each new
   invoice would starve polling while invoices keep arriving; an early alarm just runs and reschedules.
 
@@ -489,7 +496,7 @@ flowchart LR
 tampered ciphertext.
 
 **Back up `AUTH_PEPPER` and `DATA_KEY`.** There is no key rotation. Losing `DATA_KEY` makes every sealed value unreadable:
-each merchant must generate a new API key and callback secret and log in to GoBiz again. Losing
+each merchant must generate a new API key and callback secret, and the owner must log in to GoBiz again. Losing
 `AUTH_PEPPER` invalidates every password.
 
 A third key, `SETTINGS_KEY`, belongs to the starter's settings system (`docs/settings/SPEC.md`): it encrypts secret *settings* only, in a different format. It does not touch merchant data, and merchant data is not a setting (it is one row per merchant, not one value per declared key), so `DATA_KEY` stays as it is. Losing `SETTINGS_KEY` only means re-entering saved secret settings in Admin > Settings.

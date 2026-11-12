@@ -58,12 +58,12 @@ export function Guide({ origin }: { origin: string }) {
         <a href="#persiapan">1. Persiapan</a><a href="#tagihan">2. Buat tagihan</a><a href="#status">3. Status &amp; error</a><a href="#callback">4. Callback</a><a href="#kriskris">5. Pindah dari kriskris</a>
       </nav>
 
-      <Section id="persiapan" number={1} title="Persiapan" lead="Semua diatur dari dashboard. Satu merchant untuk satu website atau toko, dan setiap merchant memakai satu outlet GoBiz.">
+      <Section id="persiapan" number={1} title="Persiapan" lead="Semua diatur dari dashboard. Satu koneksi GoBiz dan satu QRIS untuk seluruh bridge; satu merchant untuk satu website atau toko.">
         <Steps items={[
+          ['Sambungkan GoBiz', <>Di <a href="/admin/connection">Koneksi GoBiz</a>, login akun GoBiz outlet dengan OTP lewat SMS atau email dan password. Akun dengan satu outlet langsung terpilih. Password tidak disimpan.</>],
+          ['Isi QRIS statis', 'Di halaman yang sama, unggah gambar QRIS statis outlet (stiker, poster, atau unduhan GoBiz), atau tempel teks payload-nya.'],
           ['Buat merchant', <>Masuk ke <a href="/admin/merchants">dashboard</a>, lalu tekan Merchant baru.</>],
-          ['Sambungkan GoBiz', 'Di tab Outlet & QRIS, login akun GoBiz outlet dengan OTP lewat SMS atau email dan password, lalu pilih outlet. Password tidak disimpan.'],
-          ['Isi QRIS statis', 'Unggah gambar QRIS statis outlet (stiker, poster, atau unduhan GoBiz), atau tempel teks payload-nya.'],
-          ['Buat API key', 'Di tab Umum. API key dan API secret hanya tampil sekali; simpan di server Anda.'],
+          ['Buat API key', 'Di tab Umum merchant. API key dan API secret hanya tampil sekali; simpan di server Anda.'],
           ['Pasang callback', 'Isi callback URL, buat callback secret, lalu tekan Kirim test.ping. Server Anda harus membalas 2xx.'],
         ]} />
         <p>Selama outlet belum tersambung atau sesi GoBiz berakhir, API menjawab <code>422 gobiz_offline</code>.</p>

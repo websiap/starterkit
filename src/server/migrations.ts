@@ -70,14 +70,20 @@ export const migrations: Migration[] = [
     api_secret_sealed TEXT,
     callback_url TEXT CHECK(callback_url IS NULL OR length(callback_url) <= 500),
     callback_secret_sealed TEXT,
-    qris_payload TEXT CHECK(qris_payload IS NULL OR length(qris_payload) <= 512),
-    outlet_id TEXT,
-    outlet_name TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX gb_merchants_created ON gb_merchants(created_at);
-  CREATE INDEX gb_merchants_outlet ON gb_merchants(outlet_id);
+  -- Where payments land, one row for the whole bridge: the outlet's static QRIS payload and the GoBiz outlet whose
+  -- transactions are read. Merchants (websites) only issue invoices; they all share this.
+  CREATE TABLE gb_connection (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    qris_payload TEXT CHECK(qris_payload IS NULL OR length(qris_payload) <= 512),
+    outlet_id TEXT,
+    outlet_name TEXT,
+    updated_at INTEGER NOT NULL
+  );
+  INSERT INTO gb_connection (id, updated_at) VALUES (1, 0);
   CREATE TABLE gb_invoices (
     id TEXT PRIMARY KEY CHECK(id GLOB 'inv-*'),
     merchant_id TEXT NOT NULL REFERENCES gb_merchants(id) ON DELETE CASCADE,
@@ -117,11 +123,11 @@ export const migrations: Migration[] = [
   );`,
   },
   {
-    // One GoBiz portal session per merchant. Tokens are sealed; the password is never stored.
+    // The one GoBiz portal session of the bridge (id is always 1). Tokens are sealed; the password is never stored.
     // `outlets` is the JSON list [{id, name}] the account could see at login, for choosing an outlet.
     name: 'gb_0002_gobiz_sessions',
     sql: `CREATE TABLE gb_gobiz_sessions (
-    merchant_id TEXT PRIMARY KEY REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    id INTEGER PRIMARY KEY CHECK(id = 1),
     email TEXT NOT NULL,
     access_token_sealed TEXT NOT NULL,
     refresh_token_sealed TEXT,
@@ -135,10 +141,10 @@ export const migrations: Migration[] = [
   },
   {
     // A sent OTP waiting for its code. The otp_token is sealed and never leaves the server; the device id
-    // is reused for the token exchange (same x-uniqueid as the request). One pending code per merchant.
+    // is reused for the token exchange (same x-uniqueid as the request). One pending code (id is always 1).
     name: 'gb_0003_gobiz_otp',
     sql: `CREATE TABLE gb_gobiz_otp (
-    merchant_id TEXT PRIMARY KEY REFERENCES gb_merchants(id) ON DELETE CASCADE,
+    id INTEGER PRIMARY KEY CHECK(id = 1),
     phone TEXT NOT NULL,
     otp_token_sealed TEXT NOT NULL,
     device_id TEXT NOT NULL,
@@ -159,7 +165,7 @@ export const migrations: Migration[] = [
     sql: `CREATE TABLE gb_live_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK(kind IN ('invoice', 'callback', 'gobiz')),
-    merchant_id TEXT NOT NULL,
+    merchant_id TEXT, -- null for the GoBiz connection, which belongs to no merchant
     invoice_id TEXT,
     status TEXT
   );
@@ -176,14 +182,14 @@ export const migrations: Migration[] = [
     INSERT INTO gb_live_events (kind, merchant_id, invoice_id) VALUES ('callback', NEW.merchant_id, NEW.invoice_id);
   END;
   CREATE TRIGGER gb_live_gobiz_insert AFTER INSERT ON gb_gobiz_sessions BEGIN
-    INSERT INTO gb_live_events (kind, merchant_id, status) VALUES ('gobiz', NEW.merchant_id, NEW.status);
+    INSERT INTO gb_live_events (kind, status) VALUES ('gobiz', NEW.status);
   END;
   CREATE TRIGGER gb_live_gobiz_change AFTER UPDATE OF status, last_error ON gb_gobiz_sessions
     WHEN NEW.status IS NOT OLD.status OR NEW.last_error IS NOT OLD.last_error BEGIN
-    INSERT INTO gb_live_events (kind, merchant_id, status) VALUES ('gobiz', NEW.merchant_id, NEW.status);
+    INSERT INTO gb_live_events (kind, status) VALUES ('gobiz', NEW.status);
   END;
   CREATE TRIGGER gb_live_gobiz_delete AFTER DELETE ON gb_gobiz_sessions BEGIN
-    INSERT INTO gb_live_events (kind, merchant_id) VALUES ('gobiz', OLD.merchant_id);
+    INSERT INTO gb_live_events (kind) VALUES ('gobiz');
   END;`,
   },
 ]

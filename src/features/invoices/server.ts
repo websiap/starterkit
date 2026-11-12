@@ -38,16 +38,16 @@ export function pickUniqueCode(base: number, taken: Set<number>, random: () => n
  * expiry still count until the poller has given their payment a last chance and expired them.
  */
 export function createInvoice(sql: SqlStorage, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number, via: InvoiceSource = 'api'): ApiInvoice | { code: InvoiceErrorCode } {
-  const merchant = sql.exec<{ qris_payload: string | null; outlet_id: string | null; session: string | null }>(`SELECT m.qris_payload, m.outlet_id, s.status AS session
-    FROM gb_merchants m LEFT JOIN gb_gobiz_sessions s ON s.merchant_id = m.id WHERE m.id = ?`, merchantId).toArray()[0]
-  if (!merchant?.qris_payload || !merchant.outlet_id || merchant.session !== 'active') return { code: 'gobiz_offline' }
-  const taken = new Set(sql.exec<{ total: number }>("SELECT total FROM gb_invoices WHERE status = 'pending' AND outlet_id = ?", merchant.outlet_id).toArray().map(row => row.total))
+  const point = sql.exec<{ qris_payload: string | null; outlet_id: string | null; session: string | null }>(`SELECT c.qris_payload, c.outlet_id, s.status AS session
+    FROM gb_connection c LEFT JOIN gb_gobiz_sessions s ON s.id = 1 WHERE c.id = 1`).one()
+  if (!point.qris_payload || !point.outlet_id || point.session !== 'active') return { code: 'gobiz_offline' }
+  const taken = new Set(sql.exec<{ total: number }>("SELECT total FROM gb_invoices WHERE status = 'pending' AND outlet_id = ?", point.outlet_id).toArray().map(row => row.total))
   const code = pickUniqueCode(input.amount, taken, random)
   if (code === null) return { code: 'duplicate_pending' }
   const total = input.amount + code
   const row = sql.exec<StoredInvoice>(`INSERT INTO gb_invoices (id, merchant_id, outlet_id, label, base_amount, unique_code, total, qr_payload, status, created_at, expires_at, created_via)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) RETURNING *`,
-    id, merchantId, merchant.outlet_id, input.label, input.amount, code, total, buildDynamicQris(merchant.qris_payload, total), now, now + INVOICE_RULES.ttlMs, via).one()
+    id, merchantId, point.outlet_id, input.label, input.amount, code, total, buildDynamicQris(point.qris_payload, total), now, now + INVOICE_RULES.ttlMs, via).one()
   return toApiInvoice(row)
 }
 

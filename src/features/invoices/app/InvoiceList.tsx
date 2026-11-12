@@ -8,7 +8,7 @@ import { INVOICE_RULES, type InvoiceDetail, type InvoiceRow, type InvoiceStatus 
 import type { Merchant } from '@/features/merchants/contract'
 import { MerchantFrame } from '@/features/merchants/app/MerchantFrame'
 import { dateTime, errorText, rupiah } from '@/features/merchants/app/format'
-import { readiness } from '@/features/merchants/app/readiness'
+import { setupReady, type GobizSetup } from '@/features/gobiz/contract'
 import { CodeTabs, HowTo } from '@/features/guide/app/CodeTabs'
 import { createAndPoll, moreCalls } from '@/features/guide/snippets'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -61,7 +61,8 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
   })
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  const canBill = merchant.active && readiness(merchant).slice(0, 2).every((step) => step.done)
+  const { data: setup } = useQuery<GobizSetup>({ queryKey: ['/api/admin/gobiz'] })
+  const canBill = merchant.active && setupReady(setup)
 
   const columns: Column<InvoiceRow>[] = [
     { id: 'label', header: 'Label', className: 'max-w-64', cell: (invoice) => <button type="button" onClick={() => setOpen(invoice.id)} className="block min-w-0 max-w-full text-left">
@@ -82,7 +83,7 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
       </div>
       <Button onClick={() => setCreating(true)} disabled={!canBill} title={canBill ? undefined : 'Sambungkan GoBiz dan isi QRIS dulu'}><Plus />Tagihan manual</Button>
     </div>
-    {!canBill && <Alert><AlertDescription>{merchant.active ? <>Untuk membuat tagihan, isi QRIS dan sambungkan GoBiz di tab <Link className="underline" to={`/admin/merchants/${merchant.id}/outlet`}>Outlet &amp; QRIS</Link>.</> : 'Merchant nonaktif. Aktifkan di tab Umum untuk membuat tagihan.'}</AlertDescription></Alert>}
+    {!canBill && <Alert><AlertDescription>{merchant.active ? <>Untuk membuat tagihan, sambungkan GoBiz dan isi QRIS di <Link className="underline" to="/admin/connection">Koneksi GoBiz</Link>.</> : 'Merchant nonaktif. Aktifkan di tab Umum untuk membuat tagihan.'}</AlertDescription></Alert>}
 
     <HowTo title="Buat & pantau tagihan lewat API">
       <p className="text-muted-foreground">Server Anda membuat tagihan, menampilkan <code>qr_payload</code> sebagai kode QR, lalu menunggu callback <code>invoice.paid</code>. Bila server tidak bisa menerima callback, cek status berkala seperti di bawah. API key dan secret dibuat di tab <Link className="underline" to={`/admin/merchants/${merchant.id}`}>Umum</Link>.</p>

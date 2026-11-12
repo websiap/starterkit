@@ -1,4 +1,5 @@
 // Shared by client and server.
+import { inspectStaticQris } from '@/features/qris/emv'
 
 /** How often outlets with pending invoices are polled. The reference used 1 minute; kriskris updates every 5 s. */
 export const POLL_INTERVAL_MS = 10_000
@@ -7,7 +8,7 @@ export type GobizStatus = 'active' | 'expired'
 
 export type GobizOutlet = { id: string; name: string }
 
-/** The merchant's GoBiz connection as the dashboard shows it. Tokens never leave the server. */
+/** The bridge's GoBiz login as the dashboard shows it. Tokens never leave the server. */
 export type GobizConnection = {
   /** The login identity: an email, or a masked phone number for OTP logins. */
   account: string
@@ -16,6 +17,30 @@ export type GobizConnection = {
   last_error: string | null
   last_polled_at: number | null
   connected_at: number
+}
+
+/**
+ * Everything the bridge needs to receive payments, one for the whole bridge: the login, the chosen outlet and
+ * the outlet's static QRIS payload. Merchants (websites) share it.
+ */
+export type GobizSetup = {
+  connection: GobizConnection | null
+  outlet_id: string | null
+  outlet_name: string | null
+  qris_payload: string | null
+}
+
+/** True when invoices can be created: a QRIS payload, a chosen outlet and a live session. */
+export const setupReady = (setup: GobizSetup | undefined) => !!setup && !!setup.qris_payload && !!setup.outlet_id && setup.connection?.status === 'active'
+
+/** Validates the static QRIS payload; an empty value clears it. */
+export function parseQris(value: unknown): { qris_payload: string | null } | { error: string } {
+  const raw = value && typeof value === 'object' ? (value as Record<string, unknown>).qris_payload : undefined
+  const text = typeof raw === 'string' ? raw.trim() : raw ?? null
+  if (text === null || text === '') return { qris_payload: null }
+  if (typeof text !== 'string' || text.length > 512) return { error: 'Payload QRIS tidak valid.' }
+  const checked = inspectStaticQris(text)
+  return 'error' in checked ? checked : { qris_payload: text }
 }
 
 export type GobizLogin = { email: string; password: string }

@@ -75,12 +75,13 @@ export class QrisBridgeDb extends DurableObject<Cloudflare.Env> {
   listCallbacks(merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, merchantId, search) }
   retryCallback(merchantId: string, deliveryId: string) { return this.done(callbacks.retryCallback(this.sql, merchantId, deliveryId, Date.now())) }
   async sendTestPing(merchantId: string) { return this.done(await bridge.sendTestPing(this.ctx.storage, this.env, merchantId)) }
-  getGobizConnection(merchantId: string) { return gobiz.getConnection(this.sql, merchantId) }
-  saveGobizSession(merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return this.done(gobiz.saveSession(this.sql, merchantId, account, accessSealed, refreshSealed, outlets, Date.now())) }
-  saveGobizOtp(merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number) { return gobiz.saveOtpChallenge(this.sql, merchantId, phone, tokenSealed, deviceId, expiresAt, Date.now()) }
-  takeGobizOtp(merchantId: string) { return gobiz.takeOtpChallenge(this.sql, merchantId, Date.now()) }
-  chooseGobizOutlet(merchantId: string, outletId: string) { return this.done(gobiz.chooseOutlet(this.sql, merchantId, outletId, Date.now())) }
-  disconnectGobiz(merchantId: string) { return this.done(gobiz.disconnect(this.sql, merchantId, Date.now())) }
+  gobizSetup() { return gobiz.getSetup(this.sql) }
+  saveGobizQris(payload: string | null) { return this.done(gobiz.saveQris(this.sql, payload, Date.now())) }
+  saveGobizSession(account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return this.done(gobiz.saveSession(this.sql, account, accessSealed, refreshSealed, outlets, Date.now())) }
+  saveGobizOtp(phone: string, tokenSealed: string, deviceId: string, expiresAt: number) { return gobiz.saveOtpChallenge(this.sql, phone, tokenSealed, deviceId, expiresAt, Date.now()) }
+  takeGobizOtp() { return gobiz.takeOtpChallenge(this.sql, Date.now()) }
+  chooseGobizOutlet(outletId: string) { return this.done(gobiz.chooseOutlet(this.sql, outletId, Date.now())) }
+  disconnectGobiz() { return this.done(gobiz.disconnect(this.sql, Date.now())) }
   bridgeOverview() { return overview.bridgeOverview(this.sql, Date.now()) }
   override async alarm() { await bridge.runAlarm(this.ctx.storage, this.env); live.flush(this.ctx) }
   /** WebSocket upgrades only (live updates); everything else is RPC. Tags come from the Worker route that checked access. */

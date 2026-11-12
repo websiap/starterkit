@@ -19,24 +19,26 @@ export const STATIC_QRIS = withCrc(
 export const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
 /**
- * Simulates a finished GoBiz login and outlet choice. Tokens are sealed with the test DATA_KEY, so the
- * poller can read them; `access` is what the fake GoBiz expects as the Bearer token.
+ * Simulates a finished GoBiz login, outlet choice and QRIS payload for the bridge. Tokens are sealed with the test
+ * DATA_KEY, so the poller can read them; `access` is what the fake GoBiz expects as the Bearer token. Replaces any
+ * earlier connection (the bridge has only one).
  */
-export async function connectOutlet(merchantId: string, outlet: string, { access = 'access-1', refresh = 'refresh-1' as string | null } = {}) {
+export async function connectOutlet(outlet: string, { access = 'access-1', refresh = 'refresh-1' as string | null, qris = true } = {}) {
   const sealedAccess = await seal(env.DATA_KEY, access)
   const sealedRefresh = refresh ? await seal(env.DATA_KEY, refresh) : null
   await inMain(sql => {
-    sql.exec(`INSERT INTO gb_gobiz_sessions (merchant_id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
-      VALUES (?, 'owner@shop.example', ?, ?, ?, 'active', 1, 1)`, merchantId, sealedAccess, sealedRefresh, JSON.stringify([{ id: outlet, name: 'Warung Barokah' }]))
-    sql.exec('UPDATE gb_merchants SET outlet_id = ?, outlet_name = ? WHERE id = ?', outlet, 'Warung Barokah', merchantId)
+    sql.exec('DELETE FROM gb_gobiz_sessions')
+    sql.exec(`INSERT INTO gb_gobiz_sessions (id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
+      VALUES (1, 'owner@shop.example', ?, ?, ?, 'active', 1, 1)`, sealedAccess, sealedRefresh, JSON.stringify([{ id: outlet, name: 'Warung Barokah' }]))
+    sql.exec('UPDATE gb_connection SET outlet_id = ?, outlet_name = ?, qris_payload = ?, updated_at = 1 WHERE id = 1', outlet, 'Warung Barokah', qris ? STATIC_QRIS : null)
   })
 }
 
-/** Creates a merchant with a QRIS payload and API credentials. `outlet` simulates a connected GoBiz outlet. */
+/** Creates a merchant with API credentials. `outlet` simulates the bridge's connected GoBiz outlet (null leaves the connection alone). */
 export async function setupMerchant(cookie: string, { name = 'Toko Uji', outlet = 'G123456789' as string | null } = {}) {
-  const merchant = await (await call('/api/admin/merchants', { method: 'POST', cookie, body: { name, qris_payload: STATIC_QRIS, callback_url: 'https://shop.example/webhook' } })).json<Merchant>()
+  const merchant = await (await call('/api/admin/merchants', { method: 'POST', cookie, body: { name, callback_url: 'https://shop.example/webhook' } })).json<Merchant>()
   const credentials = await (await call(`/api/admin/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })).json<ApiCredentials>()
-  if (outlet) await connectOutlet(merchant.id, outlet)
+  if (outlet) await connectOutlet(outlet)
   return { merchant, credentials }
 }
 

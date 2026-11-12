@@ -56,7 +56,7 @@ function Profile({ merchant }: { merchant: Merchant }) {
     if (busy) return
     setBusy(true); setError('')
     try {
-      const saved = await request<Merchant>(`/api/admin/merchants/${merchant.id}`, 'PUT', { ...form, qris_payload: merchant.qris_payload })
+      const saved = await request<Merchant>(`/api/admin/merchants/${merchant.id}`, 'PUT', form)
       setForm(inputOf(saved)); toast.success('Merchant tersimpan.')
     } catch (error) { setError(errorText(error, 'Gagal menyimpan merchant.')) }
     finally { setBusy(false) }

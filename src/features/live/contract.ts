@@ -1,7 +1,7 @@
 // Messages the server pushes over WebSocket. Shared by client and server.
 
-/** Dashboard: what changed, per merchant, so the client refetches only those queries. */
-export type LiveChanged = { type: 'changed'; merchants: Record<string, ('invoice' | 'callback' | 'gobiz')[]> }
+/** Dashboard: what changed, per merchant, so the client refetches only those queries; `gobiz` is the bridge's own GoBiz connection. */
+export type LiveChanged = { type: 'changed'; merchants: Record<string, ('invoice' | 'callback')[]>; gobiz?: true }
 /** Pay page: the new status of the one invoice it shows. */
 export type LiveInvoice = { type: 'invoice'; id: string; status: string }
 export type LiveMessage = LiveChanged | LiveInvoice

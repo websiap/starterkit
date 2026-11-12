@@ -1,5 +1,4 @@
 // Shared by client and server: no React, Hono, or database imports.
-import { inspectStaticQris } from '@/features/qris/emv'
 
 /** What the dashboard sees. Secrets are never returned after they are first shown. */
 export type Merchant = {
@@ -9,11 +8,6 @@ export type Merchant = {
   api_key_prefix: string | null
   has_callback_secret: boolean
   callback_url: string | null
-  qris_payload: string | null
-  outlet_id: string | null
-  outlet_name: string | null
-  /** GoBiz session state; null when never connected. */
-  gobiz_status: 'active' | 'expired' | null
   created_at: number
   updated_at: number
 }
@@ -22,7 +16,6 @@ export type MerchantInput = {
   name: string
   active: boolean
   callback_url: string | null
-  qris_payload: string | null
 }
 
 /** Shown once, right after they are generated. */
@@ -48,15 +41,7 @@ export function parseMerchant(value: unknown): MerchantInput | { error: string }
     callback_url = rawUrl
   }
 
-  const rawPayload = typeof body.qris_payload === 'string' ? body.qris_payload.trim() : body.qris_payload ?? null
-  let qris_payload: string | null = null
-  if (rawPayload !== null && rawPayload !== '') {
-    if (typeof rawPayload !== 'string' || rawPayload.length > 512) return { error: 'Payload QRIS tidak valid.' }
-    const checked = inspectStaticQris(rawPayload)
-    if ('error' in checked) return checked
-    qris_payload = rawPayload
-  }
-  return { name, active, callback_url, qris_payload }
+  return { name, active, callback_url }
 }
 
 function isHttpUrl(text: string) {

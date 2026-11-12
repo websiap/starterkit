@@ -4,6 +4,7 @@ import { Link, NavLink, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Circle } from 'lucide-react'
 import type { Merchant } from '@/features/merchants/contract'
+import { setupReady, type GobizSetup } from '@/features/gobiz/contract'
 import Missing from '@/ui/Missing'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -13,7 +14,6 @@ import { readiness } from './readiness'
 
 const TABS = [
   { path: '', label: 'Umum' },
-  { path: '/outlet', label: 'Outlet & QRIS' },
   { path: '/invoices', label: 'Tagihan' },
   { path: '/callbacks', label: 'Callback' },
 ]
@@ -22,10 +22,11 @@ const TABS = [
 export function MerchantFrame({ children }: { children: (merchant: Merchant) => ReactNode }) {
   const { id = '' } = useParams()
   const { data: merchant, error } = useQuery<Merchant>({ queryKey: [`/api/admin/merchants/${id}`] })
+  const { data: setup } = useQuery<GobizSetup>({ queryKey: ['/api/admin/gobiz'] })
   if (error) return error.message === 'Merchant tidak ditemukan.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!merchant) return <p role="status" className="text-sm text-muted-foreground">Memuat merchant…</p>
   const base = `/admin/merchants/${merchant.id}`
-  const steps = readiness(merchant)
+  const steps = readiness(merchant, setupReady(setup))
 
   return <div className="space-y-6">
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -36,7 +37,7 @@ export function MerchantFrame({ children }: { children: (merchant: Merchant) => 
       <Button variant="ghost" asChild><Link to="/admin/merchants">← Semua merchant</Link></Button>
     </div>
 
-    {steps.some((step) => !step.done) && <ol className="grid gap-2 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4" aria-label="Langkah persiapan">
+    {steps.some((step) => !step.done) && <ol className="grid gap-2 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-3" aria-label="Langkah persiapan">
       {steps.map((step) => <li key={step.label}><Link to={step.to} className={cn('flex items-center gap-2', step.done ? 'text-muted-foreground' : 'font-medium hover:text-primary')}>
         {step.done ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4" />}{step.label}
       </Link></li>)}

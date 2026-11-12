@@ -5,17 +5,14 @@ import type { Merchant, MerchantInput } from './contract'
 
 type MerchantRow = {
   id: string; name: string; active: number; api_key_prefix: string | null; callback_secret_sealed: string | null
-  callback_url: string | null; qris_payload: string | null; outlet_id: string | null; outlet_name: string | null
-  created_at: number; updated_at: number; gobiz_status: 'active' | 'expired' | null
+  callback_url: string | null; created_at: number; updated_at: number
 }
 
-const SELECT = `SELECT m.id, m.name, m.active, m.api_key_prefix, m.callback_secret_sealed, m.callback_url, m.qris_payload, m.outlet_id, m.outlet_name,
-  m.created_at, m.updated_at, s.status AS gobiz_status FROM gb_merchants m LEFT JOIN gb_gobiz_sessions s ON s.merchant_id = m.id`
+const SELECT = `SELECT m.id, m.name, m.active, m.api_key_prefix, m.callback_secret_sealed, m.callback_url, m.created_at, m.updated_at FROM gb_merchants m`
 
 const toMerchant = (row: MerchantRow): Merchant => ({
   id: row.id, name: row.name, active: row.active === 1, api_key_prefix: row.api_key_prefix,
-  has_callback_secret: row.callback_secret_sealed !== null, callback_url: row.callback_url, qris_payload: row.qris_payload,
-  outlet_id: row.outlet_id, outlet_name: row.outlet_name, gobiz_status: row.gobiz_status, created_at: row.created_at, updated_at: row.updated_at,
+  has_callback_secret: row.callback_secret_sealed !== null, callback_url: row.callback_url, created_at: row.created_at, updated_at: row.updated_at,
 })
 
 export function listMerchants(sql: SqlStorage): Merchant[] {
@@ -28,14 +25,14 @@ export function getMerchant(sql: SqlStorage, id: string): Merchant | null {
 }
 
 export function createMerchant(sql: SqlStorage, id: string, input: MerchantInput, now: number): Merchant {
-  sql.exec(`INSERT INTO gb_merchants (id, name, active, callback_url, qris_payload, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`, id, input.name, input.active ? 1 : 0, input.callback_url, input.qris_payload, now, now)
+  sql.exec(`INSERT INTO gb_merchants (id, name, active, callback_url, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)`, id, input.name, input.active ? 1 : 0, input.callback_url, now, now)
   return getMerchant(sql, id)!
 }
 
 export function updateMerchant(sql: SqlStorage, id: string, input: MerchantInput, now: number): Merchant | null {
-  sql.exec(`UPDATE gb_merchants SET name = ?, active = ?, callback_url = ?, qris_payload = ?, updated_at = ? WHERE id = ?`,
-    input.name, input.active ? 1 : 0, input.callback_url, input.qris_payload, now, id)
+  sql.exec(`UPDATE gb_merchants SET name = ?, active = ?, callback_url = ?, updated_at = ? WHERE id = ?`,
+    input.name, input.active ? 1 : 0, input.callback_url, now, id)
   return getMerchant(sql, id)
 }
 

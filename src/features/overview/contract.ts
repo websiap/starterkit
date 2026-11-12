@@ -1,10 +1,11 @@
-// Shared by client and server: the admin overview across all users.
+// Shared by client and server: the admin overview of the bridge.
 
 export type AttentionReason = 'session_expired' | 'poll_error' | 'callbacks_failed'
 
 export type Attention = {
-  merchant_id: string
-  merchant_name: string
+  /** The merchant concerned; null for the GoBiz connection (`session_expired`, `poll_error`), which belongs to none. */
+  merchant_id: string | null
+  merchant_name: string | null
   reason: AttentionReason
   /** Last GoBiz error, or the number of deliveries that gave up. */
   detail: string
