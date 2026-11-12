@@ -1,0 +1,91 @@
+/**
+ * Builds a plain-SQL dump of the Durable Object database, one chunk at a time, in the format of
+ * docs/backup/SPEC.md. The caller must make sure nothing writes while the generator runs (the backup
+ * write lock in `Db`): rows are read through cursors that stay open across chunks.
+ */
+
+/** Tables whose schema is dumped but whose rows are not (short-lived data). Projects may add theirs. */
+export const ROWLESS_TABLES: readonly string[] = ['auth_sessions', 'auth_attempts']
+
+export type DumpOptions = {
+  appName: string
+  username: string
+  now: Date
+  rowlessTables?: readonly string[]
+  /** Maximum number of INSERT statements per chunk. */
+  chunkRows?: number
+}
+
+type MasterRow = { type: string; name: string; tbl_name: string; sql: string }
+
+const ident = (name: string) => `"${name.replaceAll('"', '""')}"`
+const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_')
+const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ')
+
+/**
+ * SQL literal for one column, produced by SQLite itself: JavaScript numbers cannot tell 1 from 1.0
+ * and lose integers above 2^53. `printf('%!.17g')` round-trips reals and keeps `.0`; it writes
+ * infinities as `Inf`/`-Inf`, which `literalOf` maps to what `sqlite3 .dump` writes.
+ */
+const literalExpr = (column: string) =>
+  `CASE typeof(${ident(column)}) WHEN 'real' THEN printf('%!.17g', ${ident(column)}) ELSE quote(${ident(column)}) END`
+
+function literalOf(value: unknown): string {
+  if (value === 'Inf') return '9e999'
+  if (value === '-Inf') return '-9e999'
+  return String(value)
+}
+
+export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<string> {
+  const rowless = new Set(options.rowlessTables ?? ROWLESS_TABLES)
+  const chunkRows = Math.max(1, options.chunkRows ?? 500)
+
+  const objects = sql.exec<MasterRow>('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')
+    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name))
+  const tables = objects.filter(row => row.type === 'table')
+  const others = objects.filter(row => row.type !== 'table')
+  const migrations = tables.some(row => row.name === '_migrations')
+    ? sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(row => row.name) : []
+  const skipped = tables.map(row => row.name).filter(name => rowless.has(name))
+
+  yield [
+    `-- ${oneLine(options.appName)} database backup`,
+    `-- Created: ${options.now.toISOString()} by ${oneLine(options.username)}`,
+    `-- Migrations: ${migrations.join(', ') || '(none)'}`,
+    ...(skipped.length ? [`-- Rows of ${skipped.join(', ')} are not included.`] : []),
+    '-- Contains password hashes and encrypted settings. Keep this file private.',
+    'PRAGMA foreign_keys=OFF;',
+    'BEGIN TRANSACTION;',
+    '',
+  ].join('\n')
+
+  for (const table of tables) {
+    yield `${table.sql};\n`
+    if (rowless.has(table.name)) continue
+    const columns = sql.exec<{ name: string }>(`PRAGMA table_info(${ident(table.name)})`).toArray().map(row => row.name)
+    const prefix = `INSERT INTO ${ident(table.name)} (${columns.map(ident).join(',')}) VALUES (`
+    const cursor = sql.exec(`SELECT ${columns.map(literalExpr).join(', ')} FROM ${ident(table.name)}`).raw()
+    let lines: string[] = []
+    for (const row of cursor) {
+      lines.push(`${prefix}${row.map(literalOf).join(',')});\n`)
+      if (lines.length === chunkRows) { yield lines.join(''); lines = [] }
+    }
+    if (lines.length) yield lines.join('')
+  }
+
+  if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").toArray().length) {
+    const rows = [...sql.exec('SELECT quote(name), quote(seq) FROM sqlite_sequence').raw()]
+      .filter(([name]) => tables.some(table => `'${table.name.replaceAll("'", "''")}'` === name))
+    yield ['DELETE FROM sqlite_sequence;\n', ...rows.map(([name, seq]) => `INSERT INTO sqlite_sequence (name, seq) VALUES (${name},${seq});\n`)].join('')
+  }
+
+  if (others.length) yield others.map(row => `${row.sql};\n`).join('')
+  yield 'COMMIT;\n'
+}
+
+/** `backup-<app>-<YYYYMMDD-HHmmss>.sql`, UTC. */
+export function backupFileName(appName: string, now: Date): string {
+  const app = appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app'
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+  return `backup-${app}-${stamp}.sql`
+}

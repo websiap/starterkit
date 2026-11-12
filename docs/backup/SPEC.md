@@ -66,7 +66,7 @@ CREATE INDEX auth_sessions_user ON auth_sessions(user_id);
 COMMIT;
 ```
 
-- Order: tables (schema, then rows, in `sqlite_master` order), then `sqlite_sequence`, then indexes, triggers, views. Indexes come after the rows so loading is faster.
+- Order: tables (schema, then rows, in `sqlite_master` order), then `sqlite_sequence` (one chunk), then indexes, triggers, views in `sqlite_master` order. The `-- Rows of … are not included.` line appears only when such a table exists. Indexes come after the rows so loading is faster.
 - Values are turned into SQL literals by SQLite, not by JavaScript, because the JavaScript side cannot tell `1` from `1.0` and loses integers above 2^53. Each column is selected as `CASE typeof(c) WHEN 'real' THEN <real literal> ELSE quote(c) END`: `quote()` gives `NULL`, exact integers, text with `'` doubled, and BLOBs as `X'<hex>'`; reals use `printf('%!.17g', c)` (round-trips, keeps `.0`), with infinities (`printf` writes `Inf` / `-Inf`) mapped to `9e999` / `-9e999` like `sqlite3 .dump`. These functions are allowed in Durable Object SQLite (checked in step 1); the round-trip test is the proof.
 - Identifiers in `INSERT` are double-quoted with `"` doubled.
 - The file ends with `COMMIT;`. A dump that was cut off (timeout, error) has no `COMMIT;`, so `sqlite3` rolls it back instead of loading half.
@@ -118,7 +118,7 @@ Because errors at step 3 happen after navigation, the page cannot show them inli
 ## Streaming
 
 - `startBackup(token, ticket)` on `Db` returns a `ReadableStream<Uint8Array>` over RPC (or an error object). The stream's `pull()` runs inside the Durable Object.
-- Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (`SELECT * FROM "t" LIMIT 500 OFFSET n`, safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
+- Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (one cursor per table, `sql.exec(...).raw()`, kept open across chunks; safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
 - Each chunk is UTF-8 encoded with one `TextEncoder`.
 - The Worker route returns the stream as the response body without reading it.
 
