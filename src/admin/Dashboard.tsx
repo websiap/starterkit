@@ -29,11 +29,16 @@ export default function Dashboard() {
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader>
-            <CardDescription>Total Bisnis Terdaftar</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{businesses.length}</CardTitle>
-          </CardHeader>
+        <Card className="cursor-pointer hover:border-primary/50 transition-colors">
+          <Link to="/admin/businesses">
+            <CardHeader>
+              <CardDescription>Total Bisnis Terdaftar</CardDescription>
+              <CardTitle className="text-3xl tabular-nums flex items-baseline justify-between">
+                <span>{businesses.length}</span>
+                <span className="text-xs font-normal text-primary">Lihat semua &rarr;</span>
+              </CardTitle>
+            </CardHeader>
+          </Link>
         </Card>
         <Card>
           <CardHeader>
@@ -59,7 +64,21 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="flex flex-col justify-between">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Store className="size-5" /> Semua Bisnis
+            </CardTitle>
+            <CardDescription>Daftar seluruh bisnis klien, status review, dan kode QR.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild className="w-full">
+              <Link to="/admin/businesses">Buka Daftar Bisnis <ArrowRight className="ml-2 size-4" /></Link>
+            </Button>
+          </CardFooter>
+        </Card>
+
         <Card className="flex flex-col justify-between">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

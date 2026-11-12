@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { LayoutDashboard, Nfc, Printer, Settings, Users } from 'lucide-react'
+import { LayoutDashboard, Nfc, Settings, Store, Users } from 'lucide-react'
 import routes from '~admin-pages'
 import { mountArea } from '@/ui/Shell'
 
@@ -9,6 +9,7 @@ mountArea({
   adminOnly: true,
   nav: [
     { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/admin/businesses', label: 'Semua Bisnis', icon: Store },
     { path: '/admin/users', label: 'Pengguna', icon: Users },
     { path: '/admin/nfc-write', label: 'Tulis NFC', icon: Nfc },
     { path: '/admin/settings', label: 'Pengaturan', icon: Settings },

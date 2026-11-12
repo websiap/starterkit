@@ -242,29 +242,36 @@ export default function NfcWritePage() {
               <Button type="button" variant="outline" onClick={toggleCamera}>
                 <Camera className="size-4" />
               </Button>
-              <label>
-                <Button type="button" variant="outline" asChild className="cursor-pointer">
-                  <span>
-                    <Upload className="size-4" />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0]
-                        if (file && canvasRef.current) {
-                          const res = await scanImageFile(file, canvasRef.current)
-                          if (res) {
-                            setUrl(res)
-                            addLog(`URL diisi dari gambar: ${res}`, 'info')
-                          }
-                        }
-                      }}
-                    />
-                  </span>
-                </Button>
+              <label className="cursor-pointer">
+                <span className="inline-flex items-center justify-center rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground h-9">
+                  <Upload className="size-4" />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const inputEl = e.target as HTMLInputElement
+                      const file = inputEl.files?.[0]
+                      if (!file) return
+                      setError(null)
+                      addLog(`Membaca file gambar: ${file.name}…`, 'info')
+                      const res = await scanImageFile(file, canvasRef.current, () => {
+                        setError('Gagal membaca gambar QR code.')
+                      })
+                      if (res) {
+                        setUrl(res)
+                        addLog(`QR Code berhasil terbaca: ${res}`, 'success')
+                      } else {
+                        setError('Tidak ada QR code yang terdeteksi pada gambar. Pastikan gambar jelas dan tidak terlalu buram.')
+                        addLog('QR Code tidak ditemukan dalam gambar.', 'error')
+                      }
+                      inputEl.value = ''
+                    }}
+                  />
+                </span>
               </label>
             </div>
+            <canvas ref={canvasRef} className="hidden" />
           </div>
 
           {showScanner && (
