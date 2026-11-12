@@ -106,7 +106,8 @@ A test lists every method on `Db.prototype` with its class. A method that is in 
 2. The admin types their password and presses **Download backup**. The page sends `POST /api/admin/backup/ticket` with `{ password }`.
    - Rate limit: the same `auth_attempts` mechanism as login, key `backup:<userId>`, `MAX_ATTEMPTS` per `ATTEMPT_WINDOW`. `429` when exceeded. A correct password clears the key.
    - Wrong password → `400` "Kata sandi salah." No password rehash is written here.
-   - Success → `{ ticket }`: 32 random bytes, base64url. `Db` keeps `sha256(ticket) → { userId, expiresAt }` in memory, valid **30 s**, single use. Expired tickets are dropped on each ticket call.
+   - Success → `{ ticket }`: 32 random bytes as 64 hex characters (the session token format, so `sessionHash` hashes it). `Db` keeps `sha256(ticket) → { userId, expiresAt }` in memory (`BackupTickets`, `src/features/backup/tickets.ts`), valid **30 s**, single use: any redeem removes it, also one by the wrong admin. Expired tickets are dropped on each ticket call.
+   - Asking for a ticket is a write (it updates `auth_attempts`), so while another backup runs it waits like any write (up to 10 s, then `503`).
 3. The page navigates to `GET /api/admin/backup/download?ticket=<ticket>` (hidden `<a>` click, so the page stays). The browser handles the download.
    - The ticket must exist, be unexpired, and belong to the user of the current session cookie, who must still be an admin. It is removed on first use, even if the backup then fails. Bad ticket → `403` "Tiket tidak valid atau kedaluwarsa. Ulangi."
    - Then the backup starts (lock rules above). Errors before the first byte are JSON (`409`, `503`, `403`).
@@ -117,7 +118,8 @@ Because errors at step 3 happen after navigation, the page cannot show them inli
 
 ## Streaming
 
-- `startBackup(token, ticket)` on `Db` returns a `ReadableStream<Uint8Array>` over RPC (or an error object). The stream's `pull()` runs inside the Durable Object.
+- `startBackup(token, ticket)` on `Db` returns `{ stream, fileName }` over RPC (a `ReadableStream<Uint8Array>` nested in an object crosses RPC fine) or an error object. The stream's `pull()` runs inside the Durable Object.
+- On the 60 s timeout the object errors the stream; the Worker's reader sees a generic `ReadableStream received over RPC disconnected prematurely`, not the object's message. The response is already streaming by then, so the browser shows a failed download either way.
 - Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (one cursor per table, `sql.exec(...).raw()`, kept open across chunks; safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
 - Each chunk is UTF-8 encoded with one `TextEncoder`.
 - The Worker route returns the stream as the response body without reading it.

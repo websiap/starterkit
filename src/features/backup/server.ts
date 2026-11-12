@@ -1,0 +1,120 @@
+import { APP_NAME } from '@/app.config'
+import type { AuthError } from '@/features/auth/contract'
+import { administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
+import type { Held, WriteLock } from '@/server/lock'
+import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
+import type { BackupTickets } from './tickets'
+
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+
+export type BackupInfo = { sizeBytes: number; tables: { name: string; rows: number }[]; excludedRows: string[] }
+
+const wrongPassword: AuthError = { error: 'Kata sandi salah.', status: 400 }
+const invalidTicket: AuthError = { error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 }
+
+/** Size and row counts for the backup page. Admins only. */
+export async function backupInfo(storage: Storage, token: string | null): Promise<BackupInfo | AuthError> {
+  const hash = await sessionHash(token)
+  return storage.transactionSync(() => {
+    const user = administrator(storage.sql, hash)
+    if ('error' in user) return user
+    const tables = tableSizes(storage.sql)
+    const names = tables.map(table => table.name)
+    return { sizeBytes: storage.sql.databaseSize, tables, excludedRows: ROWLESS_TABLES.filter(name => names.includes(name)) }
+  })
+}
+
+/**
+ * Checks the admin's current password and issues a single-use download ticket. Wrong passwords count
+ * against `backup:<userId>` with the login limits; a correct one clears the count. No password rehash
+ * is written here.
+ */
+export async function createBackupTicket(storage: Storage, pepper: string, tickets: BackupTickets, token: string | null, password: unknown): Promise<{ ticket: string } | AuthError> {
+  const hash = await sessionHash(token)
+  const reserved = storage.transactionSync(() => {
+    const user = administrator(storage.sql, hash)
+    if ('error' in user) return user
+    return reserveAttemptKeys(storage.sql, [`backup:${user.id}`]) ?? { user }
+  })
+  if ('error' in reserved) return reserved
+  const { user } = reserved
+  if (typeof password !== 'string' || password.length > 128 || !(await verifyPassword(password, user.password_hash, pepper)).ok) return wrongPassword
+  const changed = storage.transactionSync(() => {
+    const current = administrator(storage.sql, hash)
+    if ('error' in current) return current
+    if (current.id !== user.id || current.password_hash !== user.password_hash) return wrongPassword
+    clearAttemptKeys(storage.sql, [`backup:${user.id}`])
+    return null
+  })
+  if (changed) return changed
+  return { ticket: await tickets.issue(user.id) }
+}
+
+/**
+ * Redeems the ticket, takes the write lock as the backup, and returns the dump as a stream. The lock is
+ * released when the stream ends, is cancelled, fails, or reaches `lock.limits.backupMs`.
+ */
+export async function startBackup(storage: Storage, lock: WriteLock, tickets: BackupTickets, token: string | null, ticket: unknown, now = new Date()): Promise<{ stream: ReadableStream<Uint8Array>; fileName: string } | AuthError> {
+  const hash = await sessionHash(token)
+  const user = storage.transactionSync(() => administrator(storage.sql, hash))
+  if ('error' in user) return user
+  if (!(await tickets.redeem(ticket, user.id))) return invalidTicket
+  const held = await lock.acquire()
+  if ('error' in held) return held
+  return {
+    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, limitMs: lock.limits.backupMs }),
+    fileName: backupFileName(APP_NAME, now),
+  }
+}
+
+type StreamMeta = { userId: number; username: string; now: Date; limitMs: number }
+type Outcome = 'done' | 'cancelled' | 'timeout' | 'error'
+
+function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder()
+  const chunks = dumpChunks(sql, { appName: APP_NAME, username: meta.username, now: meta.now })
+  const started = Date.now()
+  let bytes = 0
+  let rows = 0
+  let finished = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const finish = (outcome: Outcome) => {
+    if (finished) return false
+    finished = true
+    clearTimeout(timer)
+    chunks.return(undefined)
+    held.release()
+    console.log(JSON.stringify({ event: 'db.backup', userId: meta.userId, username: meta.username, outcome, bytes, rows, ms: Date.now() - started }))
+    return true
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      // Erroring the stream leaves the file without COMMIT, so a cut-off dump never loads half.
+      timer = setTimeout(() => { if (finish('timeout')) controller.error(new Error('Backup melewati batas waktu.')) }, meta.limitMs)
+    },
+    pull(controller) {
+      if (finished) return
+      try {
+        const next = chunks.next()
+        if (next.done) {
+          finish('done')
+          controller.close()
+          return
+        }
+        const data = encoder.encode(next.value)
+        bytes += data.byteLength
+        rows += next.value.match(/^INSERT INTO "/gm)?.length ?? 0
+        controller.enqueue(data)
+      } catch (error) {
+        console.error(error)
+        finish('error')
+        controller.error(error)
+      }
+    },
+    cancel() {
+      finish('cancelled')
+    },
+  }, { highWaterMark: 0 })
+}

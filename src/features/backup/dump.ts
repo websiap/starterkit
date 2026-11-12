@@ -36,12 +36,23 @@ function literalOf(value: unknown): string {
   return String(value)
 }
 
+/** Tables, indexes, triggers, views the dump covers, in `sqlite_master` order (no SQLite or Cloudflare internals). */
+function userObjects(sql: SqlStorage): MasterRow[] {
+  return sql.exec<MasterRow>('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')
+    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name))
+}
+
+/** Every table the dump covers with its row count, for the backup page. */
+export function tableSizes(sql: SqlStorage): { name: string; rows: number }[] {
+  return userObjects(sql).filter(row => row.type === 'table')
+    .map(row => ({ name: row.name, rows: sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${ident(row.name)}`).one().n }))
+}
+
 export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<string> {
   const rowless = new Set(options.rowlessTables ?? ROWLESS_TABLES)
   const chunkRows = Math.max(1, options.chunkRows ?? 500)
 
-  const objects = sql.exec<MasterRow>('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')
-    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name))
+  const objects = userObjects(sql)
   const tables = objects.filter(row => row.type === 'table')
   const others = objects.filter(row => row.type !== 'table')
   const migrations = tables.some(row => row.name === '_migrations')

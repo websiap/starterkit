@@ -15,7 +15,7 @@ function deferred<T = void>() {
 const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 
-const limits = { writeWaitMs: 200, startWaitMs: 200 }
+const limits = { writeWaitMs: 200, startWaitMs: 200, backupMs: 60_000 }
 
 describe('WriteLock', () => {
   it('runs writes at once while no backup holds the lock', async () => {
@@ -119,8 +119,9 @@ describe('WriteLock', () => {
 
 // Every RPC method on Db, by kind. A method missing here fails the test: decide whether it writes,
 // and wrap it in the write lock if it does (see the comment in src/server/db.ts).
-const READ = ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote'] as const
-const WRITE = ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote'] as const
+// startBackup is a read: it takes the lock itself (as the backup), it does not wait for it as a write.
+const READ = ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote', 'backupInfo', 'startBackup'] as const
+const WRITE = ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote', 'createBackupTicket'] as const
 
 // Harmless arguments; only whether the call waits matters.
 const ARGS: Record<string, unknown[]> = {
@@ -129,6 +130,7 @@ const ARGS: Record<string, unknown[]> = {
   register: ['x', 'y', 'k'], login: ['x', 'y', 'k'], logout: [null], changePassword: [null, 'a', 'b'],
   createUser: [null, {}], updateUser: [null, 1, {}], deleteUser: [null, 1], recoverAdmin: ['nobody', 'Some-password-123!'],
   saveSettings: [null, 'site', {}], saveNote: [1, { title: 'x', content: 'y', status: 'draft' }, 999], deleteNote: [1, 999],
+  backupInfo: [null], startBackup: [null, 'x'], createBackupTicket: [null, 'x'],
 }
 
 const main = () => env.DB.get(env.DB.idFromName('main'))

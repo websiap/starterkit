@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
 import * as auth from '@/features/auth/server'
+import * as backup from '@/features/backup/server'
+import { BackupTickets } from '@/features/backup/tickets'
 import * as notes from '@/features/notes/server'
 import * as settings from '@/features/settings/server'
 import type { NoteInput } from '@/features/notes/contract'
@@ -18,6 +20,7 @@ import type { NoteInput } from '@/features/notes/contract'
 export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
   readonly #lock = new WriteLock()
+  readonly #tickets = new BackupTickets()
 
   /** The instance's write lock, for the backup and for tests. Static, so it is not an RPC method. */
   static lockOf(db: Db) { return db.#lock }
@@ -49,6 +52,11 @@ export class Db extends DurableObject<Cloudflare.Env> {
   saveNote(userId: number, input: NoteInput, id?: number) { return this.#lock.write(() => notes.saveNote(this.sql, userId, input, id)) }
   deleteNote(userId: number, id: number) { return this.#lock.write(() => notes.deleteNote(this.sql, userId, id)) }
   findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+
+  backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
+  createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
+  /** Takes the write lock as the backup; not wrapped in `write`. */
+  startBackup(token: string | null, ticket: unknown) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket) }
 }
 
 /**
