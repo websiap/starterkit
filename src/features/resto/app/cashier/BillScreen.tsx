@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Pencil, Plus, Settings2, X } from 'lucide-react'
+import { ArrowLeft, Ban, Check, Pencil, Plus, Scissors, Send, Settings2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -14,16 +14,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/ui/components/separator'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
-import type { Bill, BillItem, MenuProduct, OutletModifier, Table } from '../../contract'
+import type { Bill, BillItem, MenuProduct, OutletModifier, RestoRole, Table } from '../../contract'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
+import { changeItemStatus } from '../fulfillment/status'
 import AddItemDialog from './AddItemDialog'
 import { BILL_STATUS_LABELS, ITEM_STATUS_LABELS, SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
+import SplitDialog from './SplitDialog'
 
 const NONE = 'none'
-type Dialog = { kind: 'add'; product: MenuProduct } | { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' }
+type Dialog = { kind: 'add'; product: MenuProduct } | { kind: 'edit-item'; item: BillItem } | { kind: 'cancel-item'; item: BillItem } | { kind: 'void-item'; item: BillItem } | { kind: 'bill' } | { kind: 'cancel-bill' } | { kind: 'split' }
 
-function Screen({ outletId }: { outletId: number }) {
+function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
   const { billId } = useParams()
   const base = `/api/resto/outlets/${outletId}`
   const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`] })
@@ -38,6 +40,19 @@ function Screen({ outletId }: { outletId: number }) {
   if (bill.isError) return <div className="space-y-4"><Alert variant="destructive" role="alert"><AlertDescription>{bill.error.message}</AlertDescription></Alert><Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/cashier`}>Kembali ke kasir</Link></Button></div>
   const b = bill.data.bill
   const open = b.status === 'OPEN'
+  const paid = b.status === 'PAID'
+  const manager = role === 'supervisor' || role === 'company_admin'
+  const fresh = b.items.filter((i) => i.status === 'ADDED').length
+  const active = b.items.filter((i) => i.status !== 'CANCELED' && i.status !== 'VOID').length
+  const prepaidUnpaid = b.serviceMode === 'PREPAID' && open
+  const deliver = async (item: BillItem) => {
+    try { await changeItemStatus(outletId, item, 'DELIVERED'); toast.success(`${item.name} diantar.`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengubah status.') }
+  }
+  const submit = async () => {
+    try { await request(`${base}/bills/${b.id}/submit`, 'POST', {}); toast.success(`${fresh} item dikirim.`) }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengirim pesanan.') }
+  }
   const orderable = (menu.data?.products ?? []).filter((p) => p.productActive && p.entry?.published && p.entry.available && p.name.toLowerCase().includes(search.trim().toLowerCase()))
   const itemUrl = (item: BillItem) => `${base}/bills/${b.id}/items/${item.id}`
 
@@ -57,10 +72,13 @@ function Screen({ outletId }: { outletId: number }) {
       </div>
       <div className="text-right"><div className="text-sm text-muted-foreground">Total</div><div className="text-2xl font-semibold" aria-live="polite">{rupiah(b.total)}</div></div>
     </div>
-    {open && <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={() => setDialog({ kind: 'bill' })}><Settings2 />Ubah meja dan catatan</Button>
-      <Button variant="outline" onClick={() => setDialog({ kind: 'cancel-bill' })}><X />Batalkan bill</Button>
+    {(open || paid) && <div className="flex flex-wrap items-center gap-2">
+      {fresh > 0 && <Button onClick={() => void submit()} disabled={prepaidUnpaid}><Send />Kirim ke dapur ({fresh})</Button>}
+      {open && <Button variant="outline" onClick={() => setDialog({ kind: 'bill' })}><Settings2 />Ubah meja dan catatan</Button>}
+      {open && active > 1 && <Button variant="outline" onClick={() => setDialog({ kind: 'split' })}><Scissors />Pisah bill</Button>}
+      {open && <Button variant="outline" onClick={() => setDialog({ kind: 'cancel-bill' })}><X />Batalkan bill</Button>}
     </div>}
+    {fresh > 0 && prepaidUnpaid && <p className="text-sm text-muted-foreground">Bill bayar di muka harus lunas sebelum pesanan dikirim ke dapur.</p>}
 
     <section className="space-y-3" aria-labelledby="bill-items">
       <h2 id="bill-items" className="text-lg font-semibold">Pesanan</h2>
@@ -78,10 +96,10 @@ function Screen({ outletId }: { outletId: number }) {
             <div className="flex items-center gap-2">
               <Badge variant={dead ? 'destructive' : 'secondary'}>{ITEM_STATUS_LABELS[i.status]}</Badge>
               <span className={`min-w-24 text-right font-medium ${dead ? 'text-muted-foreground line-through' : ''}`}>{rupiah(i.lineTotal)}</span>
-              {open && i.status === 'ADDED' && <>
-                <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah jumlah ${i.name}`} onClick={() => setDialog({ kind: 'edit-item', item: i })}><Pencil /></Button>
-                <Button variant="ghost" size="icon" className="size-8" aria-label={`Batalkan ${i.name}`} onClick={() => setDialog({ kind: 'cancel-item', item: i })}><X /></Button>
-              </>}
+              {open && i.status === 'ADDED' && <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah jumlah ${i.name}`} onClick={() => setDialog({ kind: 'edit-item', item: i })}><Pencil /></Button>}
+              {open && (i.status === 'ADDED' || i.status === 'SENT') && <Button variant="ghost" size="icon" className="size-8" aria-label={`Batalkan ${i.name}`} onClick={() => setDialog({ kind: 'cancel-item', item: i })}><X /></Button>}
+              {i.status === 'READY' && <Button variant="outline" size="sm" onClick={() => void deliver(i)}><Check />Sudah diantar</Button>}
+              {manager && (i.status === 'IN_PREP' || i.status === 'READY' || (paid && (i.status === 'ADDED' || i.status === 'SENT'))) && <Button variant="ghost" size="icon" className="size-8" aria-label={`Void ${i.name}`} onClick={() => setDialog({ kind: 'void-item', item: i })}><Ban /></Button>}
             </div>
           </li>
         })}
@@ -111,10 +129,15 @@ function Screen({ outletId }: { outletId: number }) {
       <div className="space-y-2"><Label htmlFor="ei-qty">Jumlah</Label><Input id="ei-qty" name="qty" type="number" inputMode="numeric" required min={1} max={1000} step={1} defaultValue={dialog.item.qty} /></div>
       <div className="space-y-2"><Label htmlFor="ei-note">Catatan</Label><Input id="ei-note" name="note" maxLength={200} defaultValue={dialog.item.note} autoComplete="off" /></div>
     </FormDialog>}
-    {dialog?.kind === 'cancel-item' && <FormDialog title={`Batalkan ${dialog.item.name}?`} description="Item dikeluarkan dari total. Pembatalan tercatat." submit="Batalkan item" busyLabel="Membatalkan…" destructive onClose={close}
+    {dialog?.kind === 'cancel-item' && <FormDialog title={`Batalkan ${dialog.item.name}?`} description={dialog.item.status === 'SENT' ? 'Item sudah dikirim ke dapur; dapur berhenti mengerjakannya. Alasan wajib dan tercatat.' : 'Item dikeluarkan dari total. Pembatalan tercatat.'} submit="Batalkan item" busyLabel="Membatalkan…" destructive onClose={close}
       onSubmit={async (data) => { await request(`${itemUrl(dialog.item)}/cancel`, 'POST', { reason: data.get('reason') }); toast.success('Item dibatalkan.'); close() }}>
-      <div className="space-y-2"><Label htmlFor="ci-reason">Alasan (opsional)</Label><Input id="ci-reason" name="reason" maxLength={300} autoComplete="off" /></div>
+      <div className="space-y-2"><Label htmlFor="ci-reason">Alasan{dialog.item.status === 'SENT' ? '' : ' (opsional)'}</Label><Input id="ci-reason" name="reason" required={dialog.item.status === 'SENT'} maxLength={300} autoComplete="off" /></div>
     </FormDialog>}
+    {dialog?.kind === 'void-item' && <FormDialog title={`Void ${dialog.item.name}?`} description={paid ? 'Bill sudah lunas: total, pembayaran, dan struk tidak berubah. Void ini dicatat dan dilaporkan terpisah; kompensasi ke pelanggan dilakukan di luar sistem.' : 'Item dikeluarkan dari total. Void tercatat dengan alasannya.'} submit="Void item" busyLabel="Memproses…" destructive onClose={close}
+      onSubmit={async (data) => { await changeItemStatus(outletId, dialog.item, 'VOID', String(data.get('reason') ?? '')); toast.success('Item di-void.'); close() }}>
+      <div className="space-y-2"><Label htmlFor="vi-reason">Alasan</Label><Input id="vi-reason" name="reason" required maxLength={300} autoComplete="off" /></div>
+    </FormDialog>}
+    {dialog?.kind === 'split' && <SplitDialog outletId={outletId} bill={b} onClose={close} />}
     {dialog?.kind === 'bill' && tables.data && <FormDialog title="Ubah bill" description="Pindah meja hanya mengubah letak bill, bukan pesanan atau pembayarannya." submit="Simpan" busyLabel="Menyimpan…" onClose={close}
       onSubmit={async (data) => {
         const table = String(data.get('tableId') ?? NONE)
@@ -140,6 +163,6 @@ function Screen({ outletId }: { outletId: number }) {
 /** One bill: lines, total, adding items from the outlet menu, table assignment, and cancellation. */
 export default function BillScreen() {
   return <OutletGate roles={['cashier']} denied="Hanya kasir, supervisor, dan admin perusahaan yang dapat membuka bill.">
-    {({ outletId }) => <Screen outletId={outletId} />}
+    {({ outletId, outlet }) => <Screen outletId={outletId} role={outlet.role} />}
   </OutletGate>
 }

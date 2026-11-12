@@ -12,6 +12,9 @@ import * as restoCatalog from '@/features/resto/catalog'
 import * as restoMenu from '@/features/resto/menu'
 import * as restoBills from '@/features/resto/bills'
 import * as restoItems from '@/features/resto/items'
+import * as restoFulfillment from '@/features/resto/fulfillment'
+import * as restoQueues from '@/features/resto/queues'
+import * as restoSplit from '@/features/resto/split'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -86,6 +89,11 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoAddItem(userId: number, outletId: number, billId: number, input: unknown) { return restoItems.addItem(this.ctx.storage, userId, outletId, billId, input) }
   restoEditItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.editItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
   restoCancelItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.cancelItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
+  restoSubmitBill(userId: number, outletId: number, billId: number, input: unknown) { return restoFulfillment.submitBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoSplitBill(userId: number, outletId: number, billId: number, input: unknown) { return restoSplit.splitBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoItemStatus(userId: number, outletId: number, itemId: number, input: unknown) { return restoFulfillment.changeStatus(this.ctx.storage, userId, outletId, itemId, input) }
+  restoKitchenQueue(userId: number, outletId: number, stationId: number | null) { return restoQueues.kitchenQueue(this.sql, userId, outletId, stationId) }
+  restoReadyList(userId: number, outletId: number) { return restoQueues.readyList(this.sql, userId, outletId) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
   getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }

@@ -265,7 +265,8 @@ export const SERVICE_MODES = ['PREPAID', 'POSTPAID'] as const
 export type ServiceType = (typeof SERVICE_TYPES)[number]
 export type ServiceMode = (typeof SERVICE_MODES)[number]
 export type BillStatus = 'OPEN' | 'PAID' | 'CANCELED'
-export type ItemStatus = 'ADDED' | 'SENT' | 'IN_PREP' | 'READY' | 'DELIVERED' | 'CANCELED' | 'VOID'
+export const ITEM_STATUSES = ['ADDED', 'SENT', 'IN_PREP', 'READY', 'DELIVERED', 'CANCELED', 'VOID'] as const
+export type ItemStatus = (typeof ITEM_STATUSES)[number]
 
 /** Limits that keep every bill total far below Number.MAX_SAFE_INTEGER. */
 export const MAX_BILL_ITEMS = 100
@@ -274,6 +275,8 @@ export const MAX_ITEM_MODIFIERS = 20
 export type BillItem = {
   id: number; productId: number; name: string; unitPrice: number; qty: number; note: string
   stationId: number | null; stationName: string | null; skipKitchen: boolean; status: ItemStatus; statusReason: string | null
+  /** When the line was submitted, and when it last changed status. */
+  sentAt: string | null; statusChangedAt: string | null
   modifiers: { modifierId: number; name: string; price: number }[]; lineTotal: number
 }
 export type BillSummary = {
@@ -344,3 +347,48 @@ export function parseReason(value: unknown, required: boolean): { reason: string
   const reason = text(value.reason, required ? 1 : 0, 300)
   return reason === null ? null : { reason: reason || null }
 }
+
+// ---- Fulfillment: status changes, kitchen queue, waiter list, split ----
+
+export type ItemTransition = { from: ItemStatus; to: ItemStatus; reason: string | null }
+
+/** A status change: the state the client saw (`from`), the one it wants, and a reason where the rules ask for one. */
+export function parseTransition(value: unknown): ItemTransition | null {
+  if (!isRecord(value) || !onlyKeys(value, ['from', 'to', 'reason'])) return null
+  const { from, to } = value
+  if (!(ITEM_STATUSES as readonly unknown[]).includes(from) || !(ITEM_STATUSES as readonly unknown[]).includes(to)) return null
+  const reason = value.reason === undefined ? '' : text(value.reason, 0, 300)
+  return reason === null ? null : { from: from as ItemStatus, to: to as ItemStatus, reason: reason || null }
+}
+
+/** Submitting a bill takes no input; an empty object is the only valid body. */
+export const parseEmpty = (value: unknown): boolean => isRecord(value) && Object.keys(value).length === 0
+
+export type SplitInput = { key: string; itemIds: number[]; keepTable: boolean }
+export const MAX_SPLIT_ITEMS = MAX_BILL_ITEMS
+
+/** Whole lines to move to a new bill. `keepTable` (default true) puts the new bill at the same table. */
+export function parseSplit(value: unknown): SplitInput | null {
+  if (!isRecord(value) || !onlyKeys(value, ['key', 'itemIds', 'keepTable'])) return null
+  if (typeof value.key !== 'string' || !OPERATION_KEY.test(value.key)) return null
+  if (!Array.isArray(value.itemIds) || !value.itemIds.length || value.itemIds.length > MAX_SPLIT_ITEMS) return null
+  const itemIds: number[] = []
+  for (const raw of value.itemIds) {
+    const id = parseIdNumber(raw)
+    if (id === null || itemIds.includes(id)) return null
+    itemIds.push(id)
+  }
+  if (value.keepTable !== undefined && typeof value.keepTable !== 'boolean') return null
+  return { key: value.key, itemIds, keepTable: value.keepTable ?? true }
+}
+
+/** A line on a kitchen or waiter screen: what to make and for whom, never a price. */
+export type QueueItem = {
+  id: number; billId: number; billNumber: string; serviceType: ServiceType; tableLabel: string | null; customerName: string
+  name: string; qty: number; note: string; modifiers: string[]; stationId: number | null; stationName: string | null
+  status: ItemStatus; sentAt: string | null; statusChangedAt: string | null
+}
+export type KitchenQueue = { stations: { id: number; name: string }[]; items: QueueItem[] }
+/** Ready lines of one table (several bills may share it), or of one bill for takeaway and dine-in without a table. */
+export type ReadyGroup = { key: string; kind: 'TABLE' | 'BILL'; tableLabel: string | null; billNumber: string | null; items: QueueItem[] }
+export type ReadyList = { groups: ReadyGroup[] }

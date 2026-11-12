@@ -299,6 +299,24 @@ export const migrations: Migration[] = [
     PRIMARY KEY (outlet_id, key)
   );`,
   },
+  {
+    name: 'resto_0005_fulfillment',
+    sql: `ALTER TABLE resto_bill_items ADD COLUMN sent_at TEXT;
+  CREATE INDEX resto_bill_items_outlet_status ON resto_bill_items(outlet_id, status);
+  CREATE TABLE resto_item_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL REFERENCES resto_bill_items(id),
+    from_status TEXT NOT NULL CHECK(from_status IN ('ADDED', 'SENT', 'IN_PREP', 'READY', 'DELIVERED', 'CANCELED', 'VOID')),
+    to_status TEXT NOT NULL CHECK(to_status IN ('ADDED', 'SENT', 'IN_PREP', 'READY', 'DELIVERED', 'CANCELED', 'VOID')),
+    actor_user_id INTEGER NOT NULL REFERENCES users(id),
+    at TEXT NOT NULL,
+    reason TEXT CHECK(reason IS NULL OR length(reason) <= 300),
+    settled INTEGER NOT NULL CHECK(settled IN (0, 1))
+  );
+  CREATE INDEX resto_item_events_item ON resto_item_events(item_id, id);
+  CREATE TRIGGER resto_item_events_no_update BEFORE UPDATE ON resto_item_events BEGIN SELECT RAISE(ABORT, 'item events are append-only'); END;
+  CREATE TRIGGER resto_item_events_no_delete BEFORE DELETE ON resto_item_events BEGIN SELECT RAISE(ABORT, 'item events are append-only'); END;`,
+  },
 ]
 
 /**

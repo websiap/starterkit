@@ -35,7 +35,7 @@ const summary = (r: SummaryRow): BillSummary => ({
 
 type ItemRow = {
   id: number; product_id: number; product_name: string; unit_price: number; qty: number; note: string; station_id: number | null; station_name: string | null
-  skip_kitchen: number; status: ItemStatus; status_reason: string | null
+  skip_kitchen: number; status: ItemStatus; status_reason: string | null; sent_at: string | null; status_changed_at: string | null
 }
 
 /** The bill with its lines, or null when it does not exist in this outlet. */
@@ -45,12 +45,12 @@ export function loadBill(sql: SqlStorage, outletId: number, billId: number): Bil
   const mods = sql.exec<{ item_id: number; modifier_id: number; name: string; price: number }>(
     'SELECT m.item_id, m.modifier_id, m.name, m.price FROM resto_bill_item_modifiers m JOIN resto_bill_items i ON i.id = m.item_id WHERE i.bill_id = ? ORDER BY m.item_id, m.modifier_id', billId).toArray()
   const items = sql.exec<ItemRow>(
-    `SELECT id, product_id, product_name, unit_price, qty, note, station_id, station_name, skip_kitchen, status, status_reason FROM resto_bill_items WHERE bill_id = ? ORDER BY id`, billId).toArray()
+    `SELECT id, product_id, product_name, unit_price, qty, note, station_id, station_name, skip_kitchen, status, status_reason, sent_at, status_changed_at FROM resto_bill_items WHERE bill_id = ? ORDER BY id`, billId).toArray()
     .map((i): BillItem => {
       const modifiers = mods.filter(m => m.item_id === i.id).map(m => ({ modifierId: m.modifier_id, name: m.name, price: m.price }))
       return {
         id: i.id, productId: i.product_id, name: i.product_name, unitPrice: i.unit_price, qty: i.qty, note: i.note, stationId: i.station_id, stationName: i.station_name,
-        skipKitchen: i.skip_kitchen === 1, status: i.status, statusReason: i.status_reason, modifiers,
+        skipKitchen: i.skip_kitchen === 1, status: i.status, statusReason: i.status_reason, sentAt: i.sent_at, statusChangedAt: i.status_changed_at, modifiers,
         lineTotal: (i.unit_price + modifiers.reduce((sum, m) => sum + m.price, 0)) * i.qty,
       }
     })
@@ -71,10 +71,26 @@ export function getBill(sql: SqlStorage, userId: number, outletId: number, billI
   return bill ? { bill } : notFound
 }
 
-type BillRow = { id: number; number: string; status: BillStatus; service_type: string; table_id: number | null }
+type BillRow = { id: number; number: string; status: BillStatus; service_type: string; service_mode: string; table_id: number | null }
 /** The bill's own columns (not its items) within this outlet. */
 export const billRow = (sql: SqlStorage, outletId: number, billId: number) =>
-  sql.exec<BillRow>('SELECT id, number, status, service_type, table_id FROM resto_bills WHERE id = ? AND outlet_id = ?', billId, outletId).toArray()[0]
+  sql.exec<BillRow>('SELECT id, number, status, service_type, service_mode, table_id FROM resto_bills WHERE id = ? AND outlet_id = ?', billId, outletId).toArray()[0]
+
+export const outletIsActive = (sql: SqlStorage, outletId: number): boolean =>
+  sql.exec<{ active: number }>('SELECT active FROM resto_outlets WHERE id = ?', outletId).one().active === 1
+
+type NewBillRow = { outletId: number; companyId: number; userId: number; serviceType: string; serviceMode: string; tableId: number | null; customerName: string; notes: string; now: Date }
+/** Takes the next number of the outlet's local day (OUTLET-YYYYMMDD-NNNN) and inserts an OPEN bill. Call inside a transaction, after the checks. */
+export function insertBill(sql: SqlStorage, bill: NewBillRow): { id: number; number: string } {
+  const outlet = sql.exec<{ code: string; timezone: string }>('SELECT code, timezone FROM resto_outlets WHERE id = ?', bill.outletId).one()
+  const date = localDate(bill.now, outlet.timezone)
+  const seq = sql.exec<{ last_seq: number }>(`INSERT INTO resto_bill_counters (outlet_id, business_date, last_seq) VALUES (?, ?, 1)
+    ON CONFLICT(outlet_id, business_date) DO UPDATE SET last_seq = last_seq + 1 RETURNING last_seq`, bill.outletId, date).one().last_seq
+  const number = `${outlet.code}-${date.replaceAll('-', '')}-${String(seq).padStart(4, '0')}`
+  const id = sql.exec<{ id: number }>(`INSERT INTO resto_bills (outlet_id, company_id, number, business_date, seq, service_type, service_mode, table_id, customer_name, notes, created_by, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, bill.outletId, bill.companyId, number, date, seq, bill.serviceType, bill.serviceMode, bill.tableId, bill.customerName, bill.notes, bill.userId, bill.now.toISOString()).one().id
+  return { id, number }
+}
 
 /**
  * Creates a bill with the next number of the outlet's local day (OUTLET-YYYYMMDD-NNNN). `key` makes the request
@@ -95,16 +111,10 @@ export function createBill(storage: Storage, userId: number, outletId: number, v
       return { bill: loadBill(sql, outletId, (JSON.parse(earlier.result) as { billId: number }).billId)!, replayed: true }
     }
     if (sql.exec('SELECT 1 FROM resto_operations WHERE outlet_id = ? AND key = ?', outletId, input.key).toArray().length) return conflict('Kunci operasi ini sudah dipakai untuk permintaan yang berbeda.')
-    const outlet = sql.exec<{ code: string; timezone: string; active: number }>('SELECT code, timezone, active FROM resto_outlets WHERE id = ?', outletId).one()
-    if (!outlet.active) return conflict('Outlet nonaktif tidak dapat membuat bill baru.')
+    if (!outletIsActive(sql, outletId)) return conflict('Outlet nonaktif tidak dapat membuat bill baru.')
     const table = tableCheck(sql, outletId, input.tableId)
     if (table && 'error' in table) return table
-    const date = localDate(now, outlet.timezone)
-    const seq = sql.exec<{ last_seq: number }>(`INSERT INTO resto_bill_counters (outlet_id, business_date, last_seq) VALUES (?, ?, 1)
-      ON CONFLICT(outlet_id, business_date) DO UPDATE SET last_seq = last_seq + 1 RETURNING last_seq`, outletId, date).one().last_seq
-    const number = `${outlet.code}-${date.replaceAll('-', '')}-${String(seq).padStart(4, '0')}`
-    const id = sql.exec<{ id: number }>(`INSERT INTO resto_bills (outlet_id, company_id, number, business_date, seq, service_type, service_mode, table_id, customer_name, notes, created_by, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, outletId, scope.companyId, number, date, seq, input.serviceType, input.serviceMode, input.tableId, input.customerName, input.notes, userId, now.toISOString()).one().id
+    const { id, number } = insertBill(sql, { outletId, companyId: scope.companyId, userId, ...input, now })
     sql.exec("INSERT INTO resto_operations (outlet_id, key, kind, payload, result) VALUES (?, ?, 'bill.create', ?, ?)", outletId, input.key, payload, JSON.stringify({ billId: id }))
     writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill', entityId: String(id), action: 'bill.create', detail: number })
     return { bill: loadBill(sql, outletId, id)! }

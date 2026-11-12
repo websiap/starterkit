@@ -1,13 +1,13 @@
 import { MAX_BILL_ITEMS, MAX_MONEY, parseItemEdit, parseNewItem, parseReason, type Bill, type RestoError } from './contract'
-import { writeAudit } from './audit'
+import { transition } from './fulfillment'
 import { billRow, conflict, loadBill } from './bills'
 import { authorize, notFound } from './scope'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 // Lines of a bill. A line snapshots the product name, the outlet price, the kitchen routing, and each chosen
-// modifier at the moment it is added; later menu or catalog changes never touch it. Lines can be added, edited, and
-// canceled only while the bill is OPEN and the line is still ADDED. Production and voids belong to fulfillment (step 6).
+// modifier at the moment it is added; later menu or catalog changes never touch it. Lines can be added and edited only
+// while the bill is OPEN and the line is still ADDED. Cancellation, production, and voids belong to fulfillment.ts.
 
 const TOTAL_LIMIT = 'Total bill melebihi batas.'
 
@@ -92,19 +92,13 @@ export function editItem(storage: Storage, userId: number, outletId: number, bil
   })
 }
 
-/** Cancels a line that is still ADDED, before settlement. Its amount leaves the total. The reason is optional here. */
+/**
+ * Cancels a line before settlement: a new line (reason optional) or one already sent to the kitchen (reason required).
+ * The rules live in fulfillment.ts; this keeps the bill screen's route and its `{ bill }` answer.
+ */
 export function cancelItem(storage: Storage, userId: number, outletId: number, billId: number, itemId: number, value: unknown, now = new Date()): { bill: Bill } | RestoError {
   const input = parseReason(value, false)
   if (!input) return { error: 'Alasan tidak valid (maksimal 300 karakter).', status: 400 }
-  return storage.transactionSync(() => {
-    const sql = storage.sql
-    const scope = authorize(sql, userId, { outletId }, 'cashier')
-    if ('error' in scope) return scope
-    const target = editable(sql, outletId, billId, itemId)
-    if ('error' in target) return target
-    const changed = sql.exec("UPDATE resto_bill_items SET status = 'CANCELED', status_reason = ?, status_changed_by = ?, status_changed_at = ? WHERE id = ? AND status = 'ADDED' RETURNING id", input.reason, userId, now.toISOString(), itemId).toArray()
-    if (!changed.length) return conflict('Item ini sudah berubah status dan tidak bisa dibatalkan.')
-    writeAudit(sql, { companyId: scope.companyId, outletId, actorUserId: userId, entity: 'bill_item', entityId: String(itemId), action: 'item.cancel', reason: input.reason ?? undefined, detail: `${target.bill.number}: ${target.item.product_name} ×${target.item.qty}` })
-    return { bill: loadBill(sql, outletId, billId)! }
-  })
+  const result = transition(storage, userId, outletId, itemId, { to: 'CANCELED', reason: input.reason }, billId, now)
+  return 'error' in result ? result : { bill: loadBill(storage.sql, outletId, billId)! }
 }
