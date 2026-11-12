@@ -54,7 +54,7 @@ The old global `jam_masuk` / `jam_pulang` settings are dropped: the shift is the
 Decided 2026-11-08, after comparing with the `taskora-absen` frontend (which the first two phases had ignored):
 
 - **Identity from taskora**: blue primary (`#2563eb`, taskora's `primary-600`), Inter, soft rounded cards. Set once as theme tokens in `src/ui/style.css`, so `/admin` gets it too. Dark mode keeps working.
-- **Employee area (`/app`) is mobile-first**: `Shell` gets a `layout: 'bottom-nav'` option (`src/ui/BottomNavLayout.tsx`): one narrow column, centered on wide screens, with a fixed bottom bar (Absen, Riwayat, later Izin, and an Akun tab that holds password, theme, and logout). The home screen is a big clock, a colored status line, and a grid of large action tiles. History is a month-at-a-time list of cards, not a table.
+- **Employee area (`/app`) is mobile-first**: `Shell` gets a `layout: 'bottom-nav'` option (`src/ui/BottomNavLayout.tsx`): one narrow column, centered on wide screens, with a fixed bottom bar (Absen, Riwayat, later Izin, and an Akun tab that holds password, theme, and logout). The home screen is a big clock, a colored status line, and **one primary button for the next step** (Check In, then Check Out; changed on 2026-11-12 from a 2x2 grid of colored tiles, which gave four equal-weight actions and failed text contrast). When the button cannot be pressed, the reason (no shift, no location, face not registered, location denied or too weak) sits right under it, with a retry or a link. Check-out always asks for confirmation, and warns when it would be recorded as leaving early and when the end report was not sent. History is a month-at-a-time list of cards, not a table.
 - **Admin area (`/admin`) keeps the starter's sidebar and tables.**
 - No taskora code is copied: the stacks differ (React 18, Tailwind 3, axios, localStorage JWT versus React 19, Tailwind 4, shadcn, cookie sessions), so the design and flows are rebuilt on the starter's components.
 
@@ -63,7 +63,7 @@ Decided 2026-11-08, after comparing with the `taskora-absen` frontend (which the
 Taskora gates check-out behind two photo reports (start and end of work). Decision: **reports are optional**; check-out never waits for them.
 
 - Each attendance row can hold one `start` and one `end` report: a photo (back camera, at most 1024 px and 300 KB) and a note (at most 500 characters, optional). Sent once per kind, and only while the check-in is open (before check-out).
-- On the home screen they are two more tiles next to Check In and Check Out (a 2x2 grid like taskora's); they turn green once sent. History cards show the report photos and notes.
+- On the home screen they are a card under the primary button ("Laporan kerja · opsional") with a send button per report while the check-in is open, and "Terkirim" once sent. History cards show the report photos and notes.
 - Photos are served at `/api/attendance/:id/report-start` and `/report-end` with the same access rule as selfies. The same photo dialog and the `allow_photo_upload` setting apply.
 
 ## Leave

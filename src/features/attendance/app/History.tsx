@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Clock, TriangleAlert } from 'lucide-react'
+import { CalendarX, ChevronLeft, ChevronRight, Clock, TriangleAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import type { AttendanceRow, TodayStatus } from '@/features/attendance/contract'
 import type { ListPage } from '@/features/list/contract'
@@ -43,7 +43,14 @@ export default function History() {
 
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <div className="space-y-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}</div>}
-    {data && data.items.length === 0 && <div className="rounded-lg bg-card p-8 text-center text-muted-foreground shadow-sm"><TriangleAlert className="mx-auto mb-2 size-8" />Tidak ada riwayat absensi untuk bulan ini.</div>}
+    {data && data.items.length === 0 && <div className="rounded-2xl bg-card p-8 text-center text-muted-foreground shadow-sm"><CalendarX className="mx-auto mb-2 size-8" aria-hidden />Tidak ada absensi di bulan ini.</div>}
+    {data && data.items.length > 0 && <dl className="grid grid-cols-3 divide-x rounded-2xl bg-card py-3 text-center shadow-sm" aria-label={`Ringkasan ${label}`}>
+      {([
+        ['Hari hadir', String(data.items.length)],
+        ['Terlambat', `${data.items.filter((row) => row.late).length}×`],
+        ['Lembur', formatMinutes(data.items.reduce((sum, row) => sum + row.overtime_min, 0))],
+      ] as const).map(([term, value]) => <div key={term}><dt className="text-xs text-muted-foreground">{term}</dt><dd className="text-lg font-bold tabular-nums">{value}</dd></div>)}
+    </dl>}
     {data && data.items.length > 0 && <ul className="space-y-4" aria-label={`Riwayat absen ${label}`}>
       {data.items.map((row) => <li key={row.id} className="overflow-hidden rounded-2xl bg-card p-4 shadow-sm">
         <div className="flex items-center justify-between">
@@ -55,9 +62,10 @@ export default function History() {
         </div>
         <div className="mt-4 flex items-center justify-around border-t pt-4">
           <div className="text-center"><p className="text-sm text-muted-foreground">Masuk</p><p className="font-semibold tabular-nums">{at(row.check_in_at)}</p></div>
-          <div className="text-center text-primary"><Clock className="mx-auto" /><p className="mt-1 text-xs font-semibold tabular-nums">{row.check_out_at ? duration(row.check_in_at, row.check_out_at) : 'Belum pulang'}</p></div>
+          <div className="text-center text-primary"><Clock className="mx-auto" /><p className="mt-1 text-xs font-semibold tabular-nums">{row.check_out_at ? duration(row.check_in_at, row.check_out_at) : row.id === today?.record?.id ? 'Belum pulang' : 'Tanpa check-out'}</p></div>
           <div className="text-center"><p className="text-sm text-muted-foreground">Pulang</p><p className="font-semibold tabular-nums">{at(row.check_out_at)}</p></div>
         </div>
+        {!row.check_out_at && today && row.id !== today.record?.id && <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"><TriangleAlert className="size-4 shrink-0" aria-hidden />Check-out hari ini tidak tercatat. Minta admin mengisi jam pulang Anda.</p>}
         {(row.late_min > 0 || row.early_min > 0 || row.overtime_min > 0) && <p className="mt-3 text-center text-xs text-muted-foreground">
           {[row.late_min > 0 && `Telat ${formatMinutes(row.late_min)}`, row.early_min > 0 && `Pulang cepat ${formatMinutes(row.early_min)}`, row.overtime_min > 0 && `Lembur ${formatMinutes(row.overtime_min)}`].filter(Boolean).join(' · ')}
         </p>}

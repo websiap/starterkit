@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Clock, LogIn, LogOut, MapPin, TriangleAlert } from 'lucide-react'
+import { Clock, LogIn, LogOut, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { clock, dayOf, duration, shortDate } from '@/features/attendance/app/format'
 import { PhotoDialog } from '@/features/attendance/app/PhotoDialog'
-import { usePosition } from '@/features/attendance/app/Today'
-import { MAX_ACCURACY_M, distanceMeters, type TodayStatus } from '@/features/attendance/contract'
+import { LocationLine, PrimaryAction, usePosition } from '@/features/attendance/app/Punch'
+import { blockerOf, nearestOf, outsideWarning } from '@/features/attendance/app/punch-state'
+import type { TodayStatus } from '@/features/attendance/contract'
 import { SELFIE } from '@/features/files/contract'
 import type { ListPage } from '@/features/list/contract'
 import { OVERTIME_LIMITS, type OvertimeRecord } from '@/features/overtime/contract'
@@ -35,10 +36,9 @@ export default function Overtime() {
   const record = today.record
   const open = record !== null && record.end_at === null
   const done = record !== null && record.end_at !== null
-  const nearest = fix.position ? employee.locations.map((location) => ({ location, distance: distanceMeters(fix.position!, location) })).sort((a, b) => a.distance - b.distance)[0] : undefined
-  const weak = fix.position?.accuracy != null && fix.position.accuracy > MAX_ACCURACY_M
-  const needsFace = status.face.required && !status.face.enrolled
-  const canAct = employee.locations.length > 0 && fix.position !== null && !weak && !needsFace
+  const nearest = nearestOf(fix.position, employee.locations)
+  // Incidental overtime needs no shift (it happens outside one), only an assigned location.
+  const blocker = blockerOf({ needShift: false, hasShift: true, locations: employee.locations.length, needsFace: status.face.required && !status.face.enrolled, fix })
 
   async function submit(kind: 'start' | 'finish', photo: string, note: string, face: number[] | null) {
     if (!fix.position) throw new Error('Lokasi belum terbaca. Tunggu sebentar lalu coba lagi.')
@@ -52,7 +52,7 @@ export default function Overtime() {
     <div><h1 className="text-2xl font-bold">Lembur insidental</h1><p className="text-muted-foreground">Lembur di luar jam kerja yang diminta atasan. Lembur setelah jam shift dan di hari libur sudah dihitung otomatis dari absen.</p></div>
 
     <section className="rounded-3xl bg-card p-6 text-center shadow-sm" aria-label="Status lembur">
-      <p className={`font-semibold ${done ? 'text-green-600 dark:text-green-400' : open ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>
+      <p className={`font-semibold ${done ? 'text-green-700 dark:text-green-400' : open ? 'text-blue-700 dark:text-blue-400' : 'text-muted-foreground'}`}>
         {done ? 'Lembur hari ini sudah selesai.' : open ? 'Lembur sedang berjalan.' : 'Belum ada lembur hari ini.'}
       </p>
       {record && <p className="mt-1 text-sm text-muted-foreground tabular-nums">
@@ -62,24 +62,10 @@ export default function Overtime() {
       {record?.instruction && <p className="mt-2 text-sm italic break-words text-muted-foreground">“{record.instruction}”</p>}
     </section>
 
-    {needsFace && <Alert role="status"><TriangleAlert /><AlertDescription>Admin mewajibkan verifikasi wajah. Daftarkan wajah Anda di menu Akun sebelum lembur.</AlertDescription></Alert>}
-    {!employee.locations.length && <Alert role="status"><TriangleAlert /><AlertDescription>Anda belum ditugaskan di lokasi kerja. Hubungi admin.</AlertDescription></Alert>}
-    {employee.locations.length > 0 && !done && <p className="flex items-start gap-2 text-sm" aria-live="polite">
-      <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      {fix.error ? <span className="text-destructive">{fix.error}</span>
-        : !nearest ? <span className="text-muted-foreground">Mencari lokasi Anda…</span>
-        : weak ? <span className="text-destructive"><strong>Sinyal GPS terlalu lemah (akurasi {Math.round(fix.position!.accuracy!)} m).</strong> Pindah ke tempat terbuka.</span>
-        : <span>{nearest.distance <= nearest.location.radius_m ? <strong className="text-green-600 dark:text-green-400">Di dalam radius {nearest.location.name}</strong> : <strong className="text-destructive">Di luar radius</strong>}
-            <span className="text-muted-foreground"> · {Math.round(nearest.distance)} m dari {nearest.location.name} (radius {nearest.location.radius_m} m)</span></span>}
-    </p>}
-
-    <div className="grid grid-cols-2 gap-4">
-      {([['start', 'Mulai Lembur', LogIn, 'from-green-500 to-green-600', !record && canAct, record !== null], ['finish', 'Selesai Lembur', LogOut, 'from-red-500 to-red-600', open && canAct, done]] as const).map(([kind, label, Icon, gradient, ready, finished]) =>
-        <button key={kind} type="button" disabled={!ready} onClick={() => setPending(kind)}
-          className={`relative flex h-32 flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center font-semibold transition-all duration-300 enabled:hover:scale-105 disabled:cursor-not-allowed ${ready ? `bg-gradient-to-br ${gradient} text-white shadow-lg` : finished ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300' : 'bg-muted text-muted-foreground'}`}>
-          <Icon />{label}
-        </button>)}
-    </div>
+    {!done && <div className="space-y-3">
+        {!blocker && <LocationLine nearest={nearest} />}
+        <PrimaryAction label={open ? 'Selesai Lembur' : 'Mulai Lembur'} icon={open ? LogOut : LogIn} blocker={blocker} onRetry={fix.retry} onClick={() => setPending(open ? 'finish' : 'start')} />
+      </div>}
 
     <section className="space-y-3" aria-label="Riwayat lembur">
       <h2 className="flex items-center gap-2 font-semibold"><Clock className="size-4" />Riwayat terakhir</h2>
@@ -98,12 +84,10 @@ export default function Overtime() {
     </section>
 
     {pending && <PhotoDialog allowUpload={status.allow_photo_upload} face={status.face.required} facing="user" limits={SELFIE}
-      title={pending === 'start' ? 'Mulai lembur' : 'Selesai lembur'} description={pending === 'start' ? 'Tulis instruksi lembur (dari siapa dan untuk apa), lalu ambil foto selfie.' : 'Ambil foto selfie sebagai bukti lembur selesai.'}
+      title={pending === 'start' ? 'Mulai lembur' : 'Selesai lembur'} description={pending === 'start' ? 'Ambil foto selfie, lalu tulis siapa yang meminta lembur dan untuk apa.' : 'Ambil foto selfie sebagai bukti lembur selesai.'}
       submit={pending === 'start' ? 'Mulai lembur' : 'Selesai lembur'}
-      note={pending === 'start' ? { label: 'Instruksi lembur (wajib)', max: OVERTIME_LIMITS.instruction } : undefined}
-      onCancel={() => setPending(null)} onConfirm={(photo, note, face) => {
-        if (pending === 'start' && !note.trim()) return Promise.reject(new Error('Isi instruksi lembur terlebih dahulu.'))
-        return submit(pending, photo, note, face)
-      }} />}
+      note={pending === 'start' ? { label: 'Instruksi lembur', max: OVERTIME_LIMITS.instruction, required: true, placeholder: 'Contoh: diminta atasan menyelesaikan stok opname gudang' } : undefined}
+      warning={outsideWarning(nearest)}
+      onCancel={() => setPending(null)} onConfirm={(photo, note, face) => submit(pending, photo, note, face)} />}
   </div>
 }

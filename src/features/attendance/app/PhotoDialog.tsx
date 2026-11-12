@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from 'react'
-import { Camera, CheckCircle, ImageUp, Loader, RotateCcw, Send } from 'lucide-react'
+import { Camera, CheckCircle, ImageUp, Loader, RotateCcw, Send, TriangleAlert } from 'lucide-react'
 import { describePhoto, loadFaceApi } from '@/features/face/app/faceapi'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -19,7 +19,7 @@ type FaceState = { kind: 'idle' } | { kind: 'checking' } | { kind: 'ok'; descrip
  * With `face`, the photo must hold exactly one clear face: its descriptor is computed here, from the very picture that is sent,
  * and handed to `onConfirm`. `onConfirm` may throw: the message is shown here and the photo stays, so a retry needs no new picture.
  */
-export function PhotoDialog({ allowUpload, face = false, facing, limits, title, description, submit, note: noteField, onCancel, onConfirm }: {
+export function PhotoDialog({ allowUpload, face = false, facing, limits, title, description, submit, note: noteField, warning, onCancel, onConfirm }: {
   allowUpload: boolean
   /** Require one recognizable face in the photo and send its descriptor along. */
   face?: boolean
@@ -27,8 +27,10 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
   facing: 'user' | 'environment'
   limits: ImageLimits
   title: string; description: string; submit: string
-  /** Adds an optional note field under the picture. */
-  note?: { label: string; max: number }
+  /** Adds a note field under the picture; with `required`, sending waits until it is filled. */
+  note?: { label: string; max: number; required?: boolean; placeholder?: string }
+  /** A caution shown above the camera, for example a GPS fix outside the radius. It never blocks sending. */
+  warning?: string
   onCancel: () => void
   onConfirm: (photo: string, note: string, face: number[] | null) => Promise<void>
 }) {
@@ -69,8 +71,11 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
     if (url) { setPhoto(url); setError('') } else setError('File itu bukan gambar yang bisa dibaca, atau terlalu besar.')
   }
 
+  const noteMissing = noteField?.required === true && !note.trim()
+  const sendable = photo !== null && !busy && !(face && faceState.kind !== 'ok') && !noteMissing
+
   async function send() {
-    if (!photo || busy || (face && faceState.kind !== 'ok')) return
+    if (!photo || !sendable) return
     setBusy(true); setError('')
     try { await onConfirm(photo, note.trim(), faceState.kind === 'ok' ? faceState.descriptor : null) } catch (failure) { setError(failure instanceof Error ? failure.message : 'Gagal mengirim.'); setBusy(false) }
   }
@@ -78,6 +83,7 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel() }}>
     <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+      {warning && <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"><TriangleAlert /><AlertDescription className="text-inherit">{warning}</AlertDescription></Alert>}
       <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
         {photo
           ? <img src={photo} alt="Foto yang akan dikirim" className="size-full object-cover" />
@@ -89,11 +95,15 @@ export function PhotoDialog({ allowUpload, face = false, facing, limits, title, 
         {faceState.kind === 'ok' && <><CheckCircle className="size-4 text-green-600 dark:text-green-400" />Wajah terdeteksi.</>}
         {faceState.kind === 'error' && faceState.message}
       </p>}
-      {noteField && <div className="space-y-2"><Label htmlFor="photo-note">{noteField.label}</Label><Textarea id="photo-note" rows={2} maxLength={noteField.max} value={note} onChange={(event) => setNote(event.target.value)} disabled={busy} /></div>}
+      {noteField && <div className="space-y-2">
+        <Label htmlFor="photo-note">{noteField.label}</Label>
+        <Textarea id="photo-note" rows={2} maxLength={noteField.max} value={note} placeholder={noteField.placeholder} required={noteField.required} aria-describedby={noteMissing ? 'photo-note-help' : undefined} onChange={(event) => setNote(event.target.value)} disabled={busy} />
+        {noteMissing && <p id="photo-note-help" className="text-xs text-muted-foreground">Wajib diisi sebelum dikirim.</p>}
+      </div>}
       {shown && <Alert variant="destructive" role="alert"><AlertDescription>{shown}</AlertDescription></Alert>}
       <DialogFooter className="gap-2 sm:flex-col">
         {photo ? <>
-          <Button onClick={() => void send()} disabled={busy || (face && faceState.kind !== 'ok')}><Send />{busy ? 'Mengirim…' : submit}</Button>
+          <Button onClick={() => void send()} disabled={!sendable}><Send />{busy ? 'Mengirim…' : submit}</Button>
           <Button variant="outline" onClick={() => { setPhoto(null); setError('') }} disabled={busy}><RotateCcw />Ulangi foto</Button>
         </> : <>
           <Button onClick={capture} disabled={!camera.ready}><Camera />Ambil foto</Button>

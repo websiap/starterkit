@@ -8,7 +8,7 @@ import { fileToJpegDataUrl } from '@/features/attendance/app/image'
 import type { TodayStatus } from '@/features/attendance/contract'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 import { ATTACHMENT } from '@/features/files/contract'
-import { LEAVE_LIMITS, LEAVE_STATUS_LABEL, LEAVE_TYPES, leaveTypeLabel, type LeaveList, type LeaveRequest, type LeaveStatus } from '@/features/leave/contract'
+import { daysInclusive, LEAVE_LIMITS, LEAVE_STATUS_LABEL, LEAVE_TYPES, leaveTypeLabel, type LeaveList, type LeaveRequest, type LeaveStatus } from '@/features/leave/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -34,6 +34,7 @@ export const period = (start: string, end: string) => start === end ? shortDate.
 function LeaveDialog({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: () => void }) {
   const [start, setStart] = useState(today)
   const [end, setEnd] = useState(today)
+  const days = start && end && end >= start ? daysInclusive(start, end) : 0
   return <FormDialog title="Ajukan izin" description="Admin akan meninjau pengajuan Anda. Pengajuan yang sudah diputuskan tidak bisa diubah."
     submit="Kirim pengajuan" busyLabel="Mengirim…" onClose={onClose}
     onSubmit={async (data) => {
@@ -57,11 +58,11 @@ function LeaveDialog({ today, onClose, onDone }: { today: string; onClose: () =>
     <div className="grid grid-cols-2 gap-4">
       <div className="space-y-2"><Label htmlFor="leave-start">Tanggal mulai</Label><Input id="leave-start" type="date" required value={start} onChange={(e) => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value) }} /></div>
       <div className="space-y-2"><Label htmlFor="leave-end">Tanggal selesai</Label><Input id="leave-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+      {days > 0 && <p className={`col-span-2 -mt-2 text-sm ${days > LEAVE_LIMITS.maxDays ? 'text-destructive' : 'text-muted-foreground'}`} aria-live="polite">{days} hari kalender, termasuk hari Minggu dan libur.{days > LEAVE_LIMITS.maxDays ? ` Paling lama ${LEAVE_LIMITS.maxDays} hari per pengajuan.` : ''}</p>}
     </div>
     <div className="space-y-2">
       <Label htmlFor="leave-reason">Alasan</Label>
       <Textarea id="leave-reason" name="reason" rows={3} required maxLength={LEAVE_LIMITS.reason} />
-      <p className="text-xs text-muted-foreground">Paling lama {LEAVE_LIMITS.maxDays} hari per pengajuan.</p>
     </div>
     <div className="space-y-2">
       <Label htmlFor="leave-file">Lampiran (opsional)</Label>

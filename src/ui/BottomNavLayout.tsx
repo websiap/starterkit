@@ -38,7 +38,7 @@ export function BottomNavLayout({ nav, menu = [], user, cross, refresh }: { nav:
           <DropdownMenu>
             <DropdownMenuTrigger className={`${tab} hover:text-primary data-[state=open]:text-primary`}><UserRound className="size-6" />Akun</DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="end" className="min-w-56">
-              <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role}</span></DropdownMenuLabel>
+              <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role === 'admin' ? 'Admin' : 'Karyawan'}</span></DropdownMenuLabel>
               <DropdownMenuSeparator />
               {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
               {menu.map((item) => <DropdownMenuItem key={item.path} asChild><Link to={item.path}><item.icon />{item.label}</Link></DropdownMenuItem>)}
