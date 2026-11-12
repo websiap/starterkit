@@ -58,7 +58,7 @@ Rules for every step:
 - [x] `docs/starter/SPEC.md`: one line pointing to this spec.
 
 ### 8. Merge (only with the user's go-ahead)
-- [ ] Merge `feat/db-backup` into `main`.
+- [x] Merge `feat/db-backup` into `main`.
 - [ ] Per `usecase/*` branch: wrap that branch's own write methods on its `Db` class (the classification test will fail until they are), add its short-lived tables to `ROWLESS_TABLES` if any, and note any second Durable Object class whose data the backup does not cover.
 
 ## Log
@@ -99,3 +99,4 @@ Rules for every step:
 - 2026-11-13 (step 6): Not checked: closing a real browser tab mid-download (curl stopping the transfer was used instead; same TCP close), the light theme, a phone width, production buffering and memory.
 - 2026-11-13 (step 7): README: new "Backup" section (file contents, `ROWLESS_TABLES`, loading with `sqlite3`, PITR for production, the write lock, the 32 MB buffer, limits, the classification test), the lock rule in "Layering rules", step 4 of "Add a feature", and "Gotchas", plus `lock.ts`, `features/backup/`, and `docs/backup/` in "Structure". `docs/starter/SPEC.md` got a "Backup" pointer and `/admin/backup` in the admin line.
 - 2026-11-13 (step 7): SPEC corrected where the build differed: the summary and the streaming goal (the 32 MB buffer means the object can hold part of the dump), `held` instead of `backup` in the acquire rule, the button label (**Unduh backup**), the page layout (two notes and two cards rather than one card), the buffer in the streaming section, and the Tests section now lists what the four test files actually cover. Status: implemented on `feat/db-backup`, not merged.
+- 2026-11-13 (step 8): Merged `feat/db-backup` into `main` with a merge commit (`91dfd73`, `--no-ff`; `main` had not moved, so there were no conflicts). On `main`: `tsc` clean, 214 tests pass, build succeeds. Local only, not pushed. The `usecase/*` merges are still open.

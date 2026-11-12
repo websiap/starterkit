@@ -1,6 +1,6 @@
 # Database Backup Spec
 
-Status: implemented 2026-11-13 on branch `feat/db-backup` (not merged into `main` yet). Steps and build log: [PLAN.md](./PLAN.md).
+Status: implemented 2026-11-13, merged into `main` (merge `91dfd73`). Not yet merged into the `usecase/*` branches. Steps and build log: [PLAN.md](./PLAN.md).
 
 An admin downloads a plain `.sql` dump of the live database from `/admin/backup`. The dump is a consistent snapshot: the `Db` Durable Object generates it while a write lock holds back every write, and streams it to the browser.
 
