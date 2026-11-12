@@ -1,4 +1,4 @@
-# GoBiz Bridge Architecture
+# QRIS Bridge Architecture
 
 How the bridge works inside: which parts exist, where data lives, and how a payment travels from invoice to
 callback. For the public contract (endpoints, error codes, limits) see [SPEC.md](SPEC.md); for progress see
@@ -18,7 +18,7 @@ flowchart LR
 
   subgraph cf["Cloudflare"]
     worker["Worker (Hono)<br/>src/index.tsx"]
-    subgraph dobox["Durable Object GobizBridgeDb"]
+    subgraph dobox["Durable Object QrisBridgeDb"]
       sqlite[("SQLite<br/>all tables")]
       alarm["Alarm<br/>poll · expire · callbacks"]
       ws["Hibernatable<br/>WebSockets"]
@@ -46,7 +46,7 @@ There are two runtime pieces:
 | Piece | Code | Job |
 |---|---|---|
 | **Worker** | `src/index.tsx`, `src/routes/**` | HTTP entry. Checks access (session, Origin, signature), validates input, makes outbound calls that need no database lock (GoBiz login, sealing), then calls the Durable Object. |
-| **Durable Object `GobizBridgeDb`** | `src/server/db.ts` | The only owner of data. One instance (`idFromName('main')`) holds one SQLite database. Each operation is a typed RPC method that delegates to `src/features/<name>/server.ts`. It also runs the alarm (background work) and holds the WebSockets. |
+| **Durable Object `QrisBridgeDb`** | `src/server/db.ts` | The only owner of data. One instance (`idFromName('main')`) holds one SQLite database. Each operation is a typed RPC method that delegates to `src/features/<name>/server.ts`. It also runs the alarm (background work) and holds the WebSockets. |
 
 There is no D1, KV, Queue, or cron trigger. The database is the Durable Object's built-in SQLite, and the
 object's single alarm replaces a cron.
@@ -482,7 +482,7 @@ old at once.
 ```mermaid
 flowchart LR
   pepper["AUTH_PEPPER"] --> pw["password hashes"]
-  dk["DATA_KEY"] --> kdf["SHA-256('gobiz-bridge:data:' + DATA_KEY)"]
+  dk["DATA_KEY"] --> kdf["SHA-256('qris-bridge:data:' + DATA_KEY)"]
   kdf --> aes["AES-256-GCM key"]
   aes --> sealed["v1.base64(iv + ciphertext)<br/>api_secret_sealed<br/>callback_secret_sealed<br/>access/refresh_token_sealed<br/>otp_token_sealed"]
 ```
@@ -505,7 +505,7 @@ with `bunx wrangler secret put`.
 src/
 ├── index.tsx                  Hono app: middleware, access rules, route mounting, SPA shells
 ├── server/
-│   ├── db.ts                  GobizBridgeDb Durable Object: RPC methods, alarm, WebSocket accept
+│   ├── db.ts                  QrisBridgeDb Durable Object: RPC methods, alarm, WebSocket accept
 │   ├── bridge.ts              Alarm work: poll GoBiz, expire, send callbacks, schedule
 │   ├── live.ts                WebSocket tags, flush of gb_live_events
 │   ├── crypto.ts              HMAC, hashing, seal/unseal (DATA_KEY)

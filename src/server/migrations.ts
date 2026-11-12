@@ -59,7 +59,7 @@ export const migrations: Migration[] = [
   );`,
   },
   {
-    // GoBiz Bridge. Times are epoch milliseconds (INTEGER). Sealed columns hold AES-GCM values (src/server/crypto.ts).
+    // QRIS Bridge. Times are epoch milliseconds (INTEGER). Sealed columns hold AES-GCM values (src/server/crypto.ts).
     name: 'gb_0001_bridge',
     sql: `CREATE TABLE gb_merchants (
     id TEXT PRIMARY KEY CHECK(id GLOB 'm-*'),

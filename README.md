@@ -1,6 +1,6 @@
-# GoBiz Bridge
+# QRIS Bridge
 
-Branch `usecase/gobiz-bridge`: a self-hosted, kriskris-compatible QRIS payment bridge for GoBiz (GoPay Merchant) outlets, built on the starter below (branch `main`). Websites create invoices through a signed API, show a dynamic QRIS code, and get a signed callback when the payment lands in the merchant's own outlet. The design is in [docs/gobiz-bridge/SPEC.md](docs/gobiz-bridge/SPEC.md); progress is in [docs/gobiz-bridge/PLAN.md](docs/gobiz-bridge/PLAN.md).
+Branch `usecase/qris-bridge`: a self-hosted, kriskris-compatible QRIS payment bridge for GoBiz (GoPay Merchant) outlets, built on the starter below (branch `main`). Websites create invoices through a signed API, show a dynamic QRIS code, and get a signed callback when the payment lands in the merchant's own outlet. The design is in [docs/qris-bridge/SPEC.md](docs/qris-bridge/SPEC.md); progress is in [docs/qris-bridge/PLAN.md](docs/qris-bridge/PLAN.md).
 
 Unofficial: not affiliated with Gojek, GoTo, GoPay, or kriskris.id.
 
@@ -323,7 +323,7 @@ bun run deploy
 - **No terminal and no value**: it stops before building.
 - **In a terminal**: it offers to generate a random value and shows it once, with the note from the template, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value.
 
-It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `DATA_KEY` (GoBiz Bridge) makes every sealed merchant secret and GoBiz token unreadable: each merchant must rotate its keys and reconnect GoBiz, so back it up like `AUTH_PEPPER`. `DATA_KEY` and `SETTINGS_KEY` are different keys with different formats, and the settings system never touches merchant data. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
+It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `DATA_KEY` (QRIS Bridge) makes every sealed merchant secret and GoBiz token unreadable: each merchant must rotate its keys and reconnect GoBiz, so back it up like `AUTH_PEPPER`. `DATA_KEY` and `SETTINGS_KEY` are different keys with different formats, and the settings system never touches merchant data. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
 
 Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 5 of "Start a new project").
 

@@ -18,7 +18,7 @@ export async function canonicalRequest(timestamp: string, method: string, path: 
   return [timestamp, method.toUpperCase(), path, query, await sha256Hex(body)].join('\n')
 }
 
-export const apiKeyHash = (apiKey: string) => sha256Hex(`gobiz-bridge:api-key:${apiKey}`)
+export const apiKeyHash = (apiKey: string) => sha256Hex(`qris-bridge:api-key:${apiKey}`)
 
 export type ExternalCaller = { merchantId: string; body: string }
 

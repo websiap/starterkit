@@ -1,11 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gobiz-bridge",
+  "name": "qris-bridge",
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "DATA_KEY", "SETTINGS_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "GobizBridgeDb" }]
+    "bindings": [{ "name": "DB", "class_name": "QrisBridgeDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GobizBridgeDb"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QrisBridgeDb"] }]
 }

@@ -15,7 +15,7 @@ export default function Home() {
 
   return <div className="space-y-8">
     <div className="space-y-2">
-      <p className="text-xs font-semibold tracking-[0.2em] text-primary">GOBIZ BRIDGE</p>
+      <p className="text-xs font-semibold tracking-[0.2em] text-primary">QRIS BRIDGE</p>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Halo, {user.username}.</h1>
       <p className="max-w-2xl text-muted-foreground">Terima QRIS di website Anda lewat outlet GoBiz sendiri. Bridge membuat tagihan, mencocokkan pembayaran yang masuk, lalu memberi tahu server Anda. Uang tidak pernah singgah di sini.</p>
     </div>

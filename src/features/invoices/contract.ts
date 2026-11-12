@@ -1,4 +1,4 @@
-// Shared by client and server. Mirrors the kriskris external API contract (docs/gobiz-bridge/SPEC.md).
+// Shared by client and server. Mirrors the kriskris external API contract (docs/qris-bridge/SPEC.md).
 
 export type InvoiceStatus = 'pending' | 'paid' | 'expired' | 'cancelled'
 

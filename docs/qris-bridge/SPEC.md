@@ -1,4 +1,4 @@
-# GoBiz Bridge Spec
+# QRIS Bridge Spec
 
 A self-hosted rebuild of the kriskris.id payment bridge on this starter. Reference implementation: the
 `gobiz-bridge` project (one-file Worker + D1 + cron). The public contract follows the kriskris guide

@@ -17,7 +17,7 @@ import * as settings from '@/features/settings/server'
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
  * `features/<name>/server.ts`. Keep logic out of this class.
  */
-export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
+export class QrisBridgeDb extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -88,7 +88,7 @@ export class GobizBridgeDb extends DurableObject<Cloudflare.Env> {
 }
 
 /**
- * The only place that chooses a GobizBridgeDb object. One object holds all data; if a project ever needs
+ * The only place that chooses a QrisBridgeDb object. One object holds all data; if a project ever needs
  * sharding (per tenant or site), change the name chosen here and pass the shard key in.
  */
 export function database(env: Pick<Cloudflare.Env, 'DB'>) {

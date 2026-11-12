@@ -1,4 +1,4 @@
-// Shared by client and server. Outgoing callbacks follow the kriskris contract (docs/gobiz-bridge/SPEC.md).
+// Shared by client and server. Outgoing callbacks follow the kriskris contract (docs/qris-bridge/SPEC.md).
 
 export type CallbackEvent = 'invoice.paid' | 'invoice.expired' | 'test.ping'
 

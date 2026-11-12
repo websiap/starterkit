@@ -36,7 +36,7 @@ const keys = new Map<string, Promise<CryptoKey>>()
 function dataKey(secret: string) {
   let key = keys.get(secret)
   if (!key) {
-    key = crypto.subtle.digest('SHA-256', encoder.encode(`gobiz-bridge:data:${secret}`))
+    key = crypto.subtle.digest('SHA-256', encoder.encode(`qris-bridge:data:${secret}`))
       .then(raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']))
     keys.set(secret, key)
   }

@@ -30,7 +30,7 @@ export function BridgeOverview() {
   const { data, error } = useQuery<Overview>({ queryKey: ['/api/admin/bridge'], refetchInterval: () => isLiveConnected() ? 120_000 : 30_000 })
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   return <section className="space-y-4" aria-labelledby="bridge-title">
-    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">GoBiz Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant dari semua pengguna. Berubah begitu ada kejadian.</p></div>
+    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">QRIS Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant dari semua pengguna. Berubah begitu ada kejadian.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Tile label="Merchant siap terima bayar" value={data && `${data.merchants.ready} / ${data.merchants.total}`} note={data?.merchants.inactive ? `${data.merchants.inactive} nonaktif` : undefined} />
       <Tile label="Sesi GoBiz aktif" value={data?.sessions.active} note={data?.sessions.expired ? `${data.sessions.expired} berakhir, perlu login ulang` : undefined} />

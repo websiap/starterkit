@@ -17,7 +17,7 @@ export async function deliverCallback(dataKey: string, due: DueCallback): Promis
       signal: AbortSignal.timeout(CALLBACK_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'gobiz-bridge',
+        'User-Agent': 'qris-bridge',
         'X-Kriskris-Event': due.event,
         'X-Kriskris-Delivery': due.delivery_id,
         'X-Kriskris-Signature': signature,

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { LANGUAGES, type Language } from '@/features/guide/snippets'
 import { cn } from '@/ui/utils'
 
-const KEY = 'gobiz-bridge:code-language'
+const KEY = 'qris-bridge:code-language'
 const listeners = new Set<(language: Language) => void>()
 
 /** The language last picked anywhere in the dashboard, shared by every CodeTabs on screen. */

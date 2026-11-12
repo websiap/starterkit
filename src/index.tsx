@@ -8,7 +8,7 @@ import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
-export { GobizBridgeDb } from '@/server/db'
+export { QrisBridgeDb } from '@/server/db'
 
 const app = new Hono<Env>()
 

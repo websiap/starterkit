@@ -1,18 +1,18 @@
-# GoBiz Bridge Plan and Tracking
+# QRIS Bridge Plan and Tracking
 
 Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
 
 Rules for every step:
 - Keep `check`, `test`, and `build` green at the end of the step.
 - No remote deploy, secret change, real GoBiz login, or push without asking the user.
-- Starter layering: `contract.ts` → `server.ts` → `GobizBridgeDb` RPC → thin routes. Crypto runs in routes,
+- Starter layering: `contract.ts` → `server.ts` → `QrisBridgeDb` RPC → thin routes. Crypto runs in routes,
   so Durable Object methods stay synchronous between a check and its write.
 
 ## Steps
 
 ### 1. Preparation
-- [x] Branch `usecase/gobiz-bridge` from `main`.
-- [x] Name the Worker and package `gobiz-bridge`, `APP_NAME` "GoBiz Bridge", class `GobizBridgeDb`.
+- [x] Branch `usecase/qris-bridge` from `main`.
+- [x] Name the Worker and package `qris-bridge`, `APP_NAME` "QRIS Bridge", class `QrisBridgeDb`.
 - [x] Remove the `notes` example (migration `0002_notes` stays, as on the other use-case branches).
 - [x] `DATA_KEY` secret (`.dev.vars.example`, `secrets.required`, tests).
 - [x] 2026-11-09: merged the starter's settings system (docs/settings/). Decision (user): keep `DATA_KEY` for merchant data. Switching to `SETTINGS_KEY` would make every sealed value unreadable (different key derivation, format, and AAD) and the data is per merchant, not settings. `SETTINGS_KEY` is a third secret, used only by the settings system. The `GOBIZ_APP_VERSION` and `GOBIZ_AUTH_BASE` vars stayed in `wrangler.jsonc` at first.
@@ -65,7 +65,7 @@ Rules for every step:
   only other formats use a canvas, and a tampered canvas gets its own message. Reproduced and verified with Playwright Firefox and the
   same prefs, in dev and in the production build (where jpeg-js only has a default export): the user's QRIS poster, palette / 1-bit /
   16-bit / gray+alpha / transparent PNGs, a JPEG photo, WebP (message), negatives. `tests/qr-image.test.ts` covers the PNG unpacking.
-- [x] `/admin`: GoBiz Bridge overview across users (`GET /api/admin/bridge`): merchants ready / total, GoBiz sessions, invoices in the
+- [x] `/admin`: QRIS Bridge overview across users (`GET /api/admin/bridge`): merchants ready / total, GoBiz sessions, invoices in the
   last 24 h with the paid sum, failed callbacks, and a "Perlu perhatian" list (expired session, poll error, callbacks that gave up)
   with the owner. Refreshes every 30 s. Tests: `tests/overview.test.ts`. Checked in a browser, empty and with seeded problems.
 
@@ -90,7 +90,7 @@ reference; examples in bash, Node.js, and PHP.
 ### 8. Live updates (WebSocket)
 - [x] Migration `gb_0005_live_events`: triggers on invoices (insert, status), callbacks (insert, attempts/delivered), and GoBiz
   sessions (status, error, delete) record changes; `src/server/live.ts` sends them to hibernatable WebSockets after every write
-  (`GobizBridgeDb.done`) and every alarm run, then deletes them. Pings are answered by the runtime (auto-response).
+  (`QrisBridgeDb.done`) and every alarm run, then deletes them. Pings are answered by the runtime (auto-response).
 - [x] `GET /api/live` (session + same Origin): tags `user:<id>`, plus `admin` for admins. `GET /bayar/:id/live`: one manual invoice.
 - [x] Client (`features/live/app/live.ts`): one socket per tab, refetches the changed merchant's queries, catches up on connect,
   reconnects with backoff (1 s … 30 s), "Live" badge on the Tagihan tab. Polling stays as the fallback (60 s while live; 5/30 s
