@@ -1,0 +1,67 @@
+# Database Backup Plan and Tracking
+
+Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step (each step ends with one or more commits named after it, prefix `backup:`).
+3. Run `bun install && bun run check && bun run test && bun run build` before continuing. If one of these fails on a clean tree, fix that first.
+4. Add short notes under **Log** when a decision changes or something surprising happens.
+
+Rules for every step:
+- Keep `check`, `test`, and `build` green at the end of the step.
+- New behaviour goes test-first: write the failing test, watch it fail, then implement.
+- No `Co-Authored-By` lines in commits.
+- No remote deploy, secret change, or push without asking the user.
+- Work on `feat/db-backup`. Merging into `main` and then into `usecase/*` branches needs the user's go-ahead.
+
+## Steps
+
+### 0. Preparation
+- [x] Grilling session; write SPEC.md and PLAN.md.
+- [ ] User reviews SPEC and PLAN.
+
+### 1. Spikes (confirm platform behaviour before building on it)
+- [ ] In the Vitest workers pool: a `ReadableStream` returned from a Durable Object RPC method reaches the Worker, and `pull()` runs inside the object (it can call `ctx.storage.sql`).
+- [ ] Cancelling the response body in the Worker calls the stream's `cancel()` inside the object. If it does not, the 60 s timeout is the only release path for a dropped download; note it in Log and in SPEC.
+- [ ] `quote()`, `typeof()`, and `printf('%!.17g', …)` work in Durable Object SQLite; integers above 2^53, `1.0`, infinities, BLOBs, and text with quotes and newlines come out as the SPEC says.
+- [ ] Names of the `_cf_*` tables in `sqlite_master` in local workerd (so the filter is tested against real names).
+- [ ] Throwaway code only; delete it at the end of the step. Record results in Log.
+
+### 2. Dump generator (pure-ish, no lock yet)
+- [ ] `src/features/backup/dump.ts`: `dumpChunks(sql, { appName, username, now, rowlessTables, chunkRows })` as a generator of strings in SPEC order (header, per table schema + rows, `sqlite_sequence`, indexes/triggers/views, `COMMIT;`). `ROWLESS_TABLES = ['auth_sessions', 'auth_attempts']`. File-name helper `backupFileName(appName, now)`.
+- [ ] Tests (`tests/backup-dump.test.ts`): round trip into a fresh database (test migration with REAL/BLOB/NULL/quotes/large integers, plus real users, notes, settings with a secret), excluded rows absent and schema present, `sqlite_sequence` restored, no `_cf_` names, header and trailing `COMMIT;`, file name format. Decide in this step how the round trip loads the dump (second Durable Object instance executing the statements, or `sqlite3` CLI); note it in Log.
+
+### 3. Write lock and method classification
+- [ ] In `src/server/db.ts`: `writers`, `backup` state, `write(fn)` (wait up to 10 s, then `503` result), and the backup start/finish hooks per SPEC. Limits (10 s, 60 s) as constructor-overridable fields or module constants the tests can lower.
+- [ ] Wrap every write method listed in SPEC with `this.write(...)`. Comment in `db.ts` with the rule.
+- [ ] Tests (`tests/backup-lock.test.ts`): classification of every `Db.prototype` method; a write during a backup waits then succeeds; a write held past the wait limit gets `503`; a backup waits for an in-flight write (one that is still awaiting password hashing); second backup `409`; existing auth, notes, settings, users tests still pass unchanged.
+
+### 4. Backup stream, tickets, RPC
+- [ ] `src/features/backup/server.ts`: `backupInfo(storage, token)`, `createBackupTicket(storage, env, token, password, tickets)` (admin check, `auth_attempts` key `backup:<userId>`, `verifyPassword` without rehash write, in-memory ticket map of hashes, 30 s, single use), and the stream builder that pulls from `dumpChunks`, enforces the 60 s timeout, releases the lock on done/cancel/timeout/error, and logs the `db.backup` line.
+- [ ] `Db` RPC: `backupInfo(token)`, `createBackupTicket(token, password)` (write), `startBackup(token, ticket)` (read; takes the lock itself).
+- [ ] Tests: snapshot (a write sent between two chunks is absent from the dump and present afterwards); `cancel()` releases the lock; timeout errors the stream, leaves no `COMMIT;`, releases the lock; ticket wrong password `400`, `429` after `MAX_ATTEMPTS`, single use, expiry, other admin's ticket `403`; log line fields.
+
+### 5. HTTP routes
+- [ ] `src/routes/api/admin/backup/index.ts` (`GET` info), `ticket.ts` (`POST`), `download.ts` (`GET`, headers per SPEC, body is the RPC stream unread).
+- [ ] Tests (`tests/backup-routes.test.ts`): anonymous `401`, member `403` on all three; full flow ticket → download returns the dump with `Content-Disposition`, `Content-Type`, `Cache-Control: no-store`; errors before the first byte are JSON.
+
+### 6. Admin page
+- [ ] `src/features/backup/admin/Backup.tsx`, `src/routes/admin/backup.tsx`, nav item "Backup" (`DatabaseBackup` icon) after "Pengaturan" in `src/admin.tsx`.
+- [ ] Card per SPEC: size, row counts (excluded tables marked "struktur saja"), sensitive-data warning, PITR note, password field, Download button, `400`/`429` errors under the field, "Unduhan dimulai…" note.
+- [ ] Check in a browser against local dev: download starts, file loads with `sqlite3`, wrong password message, a note saved in another tab during a download still saves. Record what was and was not checked in Log.
+
+### 7. Docs
+- [ ] README: a "Backup" section (what is in the file, the secrets it depends on, PITR for production, `ROWLESS_TABLES` for projects, the read/write rule for new `Db` methods).
+- [ ] Correct SPEC wherever the build differed; mark Status implemented.
+- [ ] `docs/starter/SPEC.md`: one line pointing to this spec.
+
+### 8. Merge (only with the user's go-ahead)
+- [ ] Merge `feat/db-backup` into `main`.
+- [ ] Per `usecase/*` branch: wrap that branch's own write methods on its `Db` class (the classification test will fail until they are), add its short-lived tables to `ROWLESS_TABLES` if any, and note any second Durable Object class whose data the backup does not cover.
+
+## Log
+
+- 2026-11-13 (step 0): Decisions from the grilling session: purpose is moving and inspecting data (production recovery stays with PITR); all admins; download only; schema of every table, rows of all but `auth_sessions`/`auth_attempts`; sensitive columns as stored; password re-entry with rate limit; `console.log` only; streaming with an application write lock (writes wait up to 10 s, one backup at a time, 60 s limit, released on done/cancel/timeout); explicit `this.write(...)` plus a classification test; plain `.sql`; page `/admin/backup`; two-step ticket download.
+- 2026-11-13 (step 0): Found while writing the SPEC: write methods `await` password hashing before their transaction, so starting a backup must also wait for in-flight writes (`writers === 0`), not only block new ones. Values are formatted with SQLite's `quote()`/`printf` instead of JavaScript, because JavaScript numbers cannot tell `1` from `1.0` and lose integers above 2^53.

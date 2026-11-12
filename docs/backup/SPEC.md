@@ -1,0 +1,156 @@
+# Database Backup Spec
+
+Status: draft 2026-11-13, not implemented. Branch `feat/db-backup`. Steps and build log: [PLAN.md](./PLAN.md).
+
+An admin downloads a plain `.sql` dump of the live database from `/admin/backup`. The dump is a consistent snapshot, streamed from the `Db` Durable Object to the browser while a write lock holds back every write.
+
+## Goals
+
+- A file that loads into an empty SQLite database with `sqlite3 new.db < backup.sql` and reproduces every table, index, and row (except the excluded rows below).
+- A file a person can read: plain SQL, one `INSERT` per row.
+- A consistent snapshot: no write lands between the first and the last row of the dump.
+- Streaming end to end: the Durable Object never holds the whole dump in memory, and the browser writes it straight to disk.
+- New tables from any feature or downstream project (`usecase/*`) are included with no change to the backup code.
+
+## Non-goals (v1)
+
+- Restore or upload through the UI. A restore tool, if needed, is a separate CLI script like `auth:recover`, designed separately.
+- A one-step import into the local dev Durable Object (`.wrangler/state`). The dump is checked with `sqlite3`; turning it into local dev state is manual for now.
+- Disaster recovery for production. Durable Object SQLite already has point-in-time recovery (30 days, bookmark API); the backup page says so.
+- Scheduled or automatic backups, storage in R2, retention.
+- Compression (`.sql.gz`).
+- An audit table. The download is logged with `console.log` only.
+- Redacting sensitive columns.
+- Backing up other Durable Object classes that a project may add (they have their own storage).
+
+## Access
+
+- Every user with `role = 'admin'` (the existing `/api/admin` folder rule plus `administrator()` inside the Durable Object). Members get `403`, anonymous users `401`.
+- The admin re-enters their password before every download (see Download flow).
+
+## What the dump contains
+
+Tables come from `sqlite_master`, read inside the lock:
+
+| Object | Schema | Rows |
+|---|---|---|
+| Any table not matched below | yes | yes |
+| `_migrations` | yes | yes (so `applyMigrations` does not run the migrations again on the loaded copy) |
+| `auth_sessions`, `auth_attempts` | yes | **no** (short-lived data; leaving them out keeps live session hashes out of the file) |
+| `sqlite_sequence` | no (SQLite creates it) | yes, as `DELETE FROM sqlite_sequence;` then one `INSERT` per row, like `sqlite3 .dump`, so `AUTOINCREMENT` counters survive |
+| `_cf_*` (Cloudflare internal) | no | no |
+| other `sqlite_*` (`sqlite_stat1`, …) | no | no |
+| indexes, triggers, views | yes (their `sql` from `sqlite_master`; auto-indexes with `sql IS NULL` are skipped) | – |
+
+The rows excluded are one constant list in the backup module (`ROWLESS_TABLES`), so a project can add its own short-lived tables there.
+
+`password_hash` and the encrypted values in `settings` are dumped as stored. They are only usable with the same `AUTH_PEPPER` and `SETTINGS_KEY`. A copy with other secrets needs `bun run auth:recover` for a login and the secret settings re-entered.
+
+## File format
+
+```sql
+-- <APP_NAME> database backup
+-- Created: 2026-11-13T08:15:02.123Z by <username>
+-- Migrations: 0001_auth, 0002_notes, 0003_users_created_at, 0004_settings
+-- Rows of auth_sessions, auth_attempts are not included.
+-- Contains password hashes and encrypted settings. Keep this file private.
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE users (...);
+INSERT INTO "users" ("id","username",...) VALUES (1,'admin',...);
+...
+DELETE FROM sqlite_sequence;
+INSERT INTO sqlite_sequence (name, seq) VALUES ('users',3);
+CREATE INDEX auth_sessions_user ON auth_sessions(user_id);
+...
+COMMIT;
+```
+
+- Order: tables (schema, then rows, in `sqlite_master` order), then `sqlite_sequence`, then indexes, triggers, views. Indexes come after the rows so loading is faster.
+- Values are turned into SQL literals by SQLite, not by JavaScript, because the JavaScript side cannot tell `1` from `1.0` and loses integers above 2^53. Each column is selected as `CASE typeof(c) WHEN 'real' THEN <real literal> ELSE quote(c) END`: `quote()` gives `NULL`, exact integers, text with `'` doubled, and BLOBs as `X'<hex>'`; reals use `printf('%!.17g', c)` (round-trips, keeps `.0`), with infinities as `9e999` / `-9e999` like `sqlite3 .dump`. Step 1 of the plan confirms these functions exist in Durable Object SQLite; the round-trip test is the proof.
+- Identifiers in `INSERT` are double-quoted with `"` doubled.
+- The file ends with `COMMIT;`. A dump that was cut off (timeout, error) has no `COMMIT;`, so `sqlite3` rolls it back instead of loading half.
+- Encoding UTF-8, `\n` line endings.
+- File name: `backup-<app>-<YYYYMMDD-HHmmss>.sql` (UTC), `<app>` = `APP_NAME` lowercased with non-`[a-z0-9]` runs replaced by `-`.
+
+## Consistency: the write lock
+
+The dump is read in chunks across many event-loop turns, so other requests run in between. A lock inside `Db` makes the snapshot consistent.
+
+### Rules
+
+- `Db` keeps two in-memory fields: `writers` (number of write methods currently running) and `backup` (the running backup, or `null`).
+- Every `Db` RPC method is either **read** or **write**. A write method's body is wrapped: `return this.write(() => auth.login(...))`.
+- `write(fn)`:
+  - While a backup is running, wait for it to end, up to **10 s**. Still running → return `{ error: 'Sedang membuat backup database. Coba lagi sebentar.', status: 503 }` (the result shape the routes already understand).
+  - Then `writers++`, run `fn`, `writers--` in `finally`.
+- Starting a backup:
+  - Another backup running → `409` "Backup lain sedang berjalan."
+  - Set `backup` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `backup`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
+- The lock ends when the stream is finished, when the client cancels (`cancel()` on the stream: tab closed, download stopped), or after **60 s** from the start. On timeout the stream errors, so the download fails and the file has no `COMMIT;`. In all three cases waiting writes are woken.
+- Read methods never wait.
+- Lock state is in memory. If the Durable Object restarts mid-backup the stream breaks and the lock is gone with it, which is the wanted result.
+- No size limit. The 60 s timeout is the limit; the page shows the current database size.
+
+### Method classification
+
+Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`, `listNotes`, `getNote`, `findPublishedNote`, `backupInfo`, `startBackup` and the stream it returns (the backup itself).
+
+Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
+
+A test lists every method on `Db.prototype` with its class. A method that is in neither list fails the test, so a new feature cannot forget the lock. `db.ts` gets a comment stating the rule.
+
+## Download flow
+
+1. The page loads `GET /api/admin/backup` → `{ sizeBytes, tables: [{ name, rows }], excludedRows: ['auth_sessions', 'auth_attempts'] }` (`ctx.storage.sql.databaseSize`, row counts).
+2. The admin types their password and presses **Download backup**. The page sends `POST /api/admin/backup/ticket` with `{ password }`.
+   - Rate limit: the same `auth_attempts` mechanism as login, key `backup:<userId>`, `MAX_ATTEMPTS` per `ATTEMPT_WINDOW`. `429` when exceeded. A correct password clears the key.
+   - Wrong password → `400` "Kata sandi salah." No password rehash is written here.
+   - Success → `{ ticket }`: 32 random bytes, base64url. `Db` keeps `sha256(ticket) → { userId, expiresAt }` in memory, valid **30 s**, single use. Expired tickets are dropped on each ticket call.
+3. The page navigates to `GET /api/admin/backup/download?ticket=<ticket>` (hidden `<a>` click, so the page stays). The browser handles the download.
+   - The ticket must exist, be unexpired, and belong to the user of the current session cookie, who must still be an admin. It is removed on first use, even if the backup then fails. Bad ticket → `403` "Tiket tidak valid atau kedaluwarsa. Ulangi."
+   - Then the backup starts (lock rules above). Errors before the first byte are JSON (`409`, `503`, `403`).
+   - Response: `200`, `Content-Type: application/sql; charset=utf-8`, `Content-Disposition: attachment; filename="…"`, `Cache-Control: no-store`, body = the stream from `Db`.
+4. Ticket storage is in memory: a Durable Object restart between steps 2 and 3 loses it and the admin repeats the download. Acceptable.
+
+Because errors at step 3 happen after navigation, the page cannot show them inline. The browser shows the JSON for an error response; the page also tells the admin to retry if the download does not start. (Step 3 errors are rare: a concurrent backup or a slow write.)
+
+## Streaming
+
+- `startBackup(token, ticket)` on `Db` returns a `ReadableStream<Uint8Array>` over RPC (or an error object). The stream's `pull()` runs inside the Durable Object.
+- Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (`SELECT * FROM "t" LIMIT 500 OFFSET n`, safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
+- Each chunk is UTF-8 encoded with one `TextEncoder`.
+- The Worker route returns the stream as the response body without reading it.
+
+## Logging
+
+One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username, outcome: 'done' | 'cancelled' | 'timeout' | 'error', bytes, rows, ms }`. Ticket failures are not logged beyond the rate limit.
+
+## HTTP routes
+
+| Route | Access | Purpose |
+|---|---|---|
+| `GET /api/admin/backup` | admin (folder) | Size and row counts for the page |
+| `POST /api/admin/backup/ticket` | admin | Body `{ password }` → `{ ticket }`, or `400`/`429` |
+| `GET /api/admin/backup/download?ticket=` | admin | The `.sql` stream, or `403`/`409`/`503` JSON |
+
+## Admin UI
+
+- Route `/admin/backup`, nav item "Backup" (icon `DatabaseBackup` from lucide) in `src/admin.tsx`, after "Pengaturan".
+- One card:
+  - Title "Backup database", short text: what the file is for (open with sqlite3 / DB Browser, move data to another environment).
+  - Current size (`sizeBytes`, formatted) and a small table of row counts per table; excluded tables marked "struktur saja".
+  - Warning: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
+  - Note: restoring production after a mistake uses Cloudflare's point-in-time recovery, not this file.
+  - Password input (required) and the **Download backup** button. Disabled while the ticket request runs. Errors (`400`, `429`) under the input. On success the password field clears and a short note says "Unduhan dimulai. Jika tidak mulai, ulangi."
+- Indonesian text, same components as the other admin pages.
+
+## Tests
+
+- Dump round trip: seed users, notes, settings (including a secret), and a BLOB/REAL/NULL/quote-heavy test table through a test migration; dump; load into a fresh SQLite (inside the Workers pool: a second Durable Object instance running the dump with `sql.exec` per statement, or the `sqlite3` CLI if the pool cannot); compare every table's rows and `sqlite_master` entries. Excluded rows are absent, their schema present; `sqlite_sequence` matches.
+- File shape: header lines, ends with `COMMIT;\n`, no `_cf_` names.
+- Lock: a write started during a backup waits and then succeeds; a write held longer than 10 s gets `503`; a backup waits for an in-flight write; a second backup gets `409`; `cancel()` releases the lock; the 60 s timeout errors the stream and releases the lock (fake timers or an injectable clock and limits).
+- Snapshot: a write issued between two chunks is not in the dump and is in the database afterwards.
+- Classification: every `Db.prototype` method is in exactly one list.
+- Ticket: wrong password `400`; rate limit `429` after `MAX_ATTEMPTS`; a ticket works once; expired ticket `403`; ticket of another admin `403`; member `403` on all three routes; anonymous `401`.
+- Response headers on download.
