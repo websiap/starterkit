@@ -1,6 +1,9 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { APP_NAME } from '@/app.config'
+import { backupFileName } from '@/features/backup/dump'
+import { migrations } from '@/server/migrations'
 import { BackupTickets } from '@/features/backup/tickets'
 import { database, lockOf } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
@@ -11,6 +14,8 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 const decoder = new TextDecoder()
+// Uses APP_NAME so the tests pass unchanged in a project with its own name.
+const fileNamePattern = new RegExp(`^${backupFileName(APP_NAME, new Date(0)).replace(/\d{8}-\d{6}\.sql$/, '')}\\d{8}-\\d{6}\\.sql$`)
 
 async function admin() {
   const { cookie, user } = await bootstrapAdmin()
@@ -87,7 +92,7 @@ describe('backupInfo', () => {
       { name: 'users', rows: 1 },
       { name: 'notes', rows: 1 },
       { name: 'auth_sessions', rows: 1 },
-      { name: '_migrations', rows: 4 },
+      { name: '_migrations', rows: migrations.length },
     ]))
     expect(info.tables.map(table => table.name)).not.toContain('sqlite_sequence')
   })
@@ -128,9 +133,9 @@ describe('startBackup', () => {
   it('streams the whole dump and names the file', async () => {
     const { token } = await admin()
     const { stream, fileName } = await start(token)
-    expect(fileName).toMatch(/^backup-starter-\d{8}-\d{6}\.sql$/)
+    expect(fileName).toMatch(fileNamePattern)
     const text = await new Response(stream).text()
-    expect(text.startsWith('-- Starter database backup\n-- Created: ')).toBe(true)
+    expect(text.startsWith(`-- ${APP_NAME} database backup\n-- Created: `)).toBe(true)
     expect(text).toContain(' by owner\n')
     expect(text).toContain('INSERT INTO "users"')
     expect(text.endsWith('COMMIT;\n')).toBe(true)

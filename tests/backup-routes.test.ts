@@ -1,6 +1,8 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { APP_NAME } from '@/app.config'
+import { backupFileName } from '@/features/backup/dump'
 import { lockOf } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
@@ -11,6 +13,8 @@ async function member(admin: string) {
   return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Permanent-member-123!' } }))
 }
 
+// Uses APP_NAME so the tests pass unchanged in a project with its own name.
+const prefix = backupFileName(APP_NAME, new Date(0)).replace(/\d{8}-\d{6}\.sql$/, '')
 const ticket = (cookie: string, password: unknown = PASSWORD) => call('/api/admin/backup/ticket', { method: 'POST', cookie, body: { password } })
 const download = (cookie: string, value: string) => call(`/api/admin/backup/download?ticket=${encodeURIComponent(value)}`, { cookie })
 
@@ -70,11 +74,11 @@ describe('GET /api/admin/backup/download', () => {
     const response = await download(cookie, value)
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toBe('application/sql; charset=utf-8')
-    expect(response.headers.get('Content-Disposition')).toMatch(/^attachment; filename="backup-starter-\d{8}-\d{6}\.sql"$/)
+    expect(response.headers.get('Content-Disposition')).toMatch(new RegExp(`^attachment; filename="${prefix}\\d{8}-\\d{6}\\.sql"$`))
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
     const text = await response.text()
-    expect(text.startsWith('-- Starter database backup')).toBe(true)
+    expect(text.startsWith(`-- ${APP_NAME} database backup`)).toBe(true)
     expect(text.endsWith('COMMIT;\n')).toBe(true)
   })
 

@@ -1,6 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
+import { migrations } from '@/server/migrations'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, type DumpOptions } from '@/features/backup/dump'
 import { bootstrapAdmin, call } from './helpers'
 
@@ -128,7 +129,7 @@ describe('dumpChunks', () => {
     expect(lines.slice(0, 7)).toEqual([
       '-- Starter database backup',
       '-- Created: 2026-11-13T08:15:02.123Z by owner',
-      '-- Migrations: 0001_auth, 0002_notes, 0003_users_created_at, 0004_settings',
+      `-- Migrations: ${migrations.map(migration => migration.name).join(', ')}`, // a project appends its own
       '-- Rows of auth_sessions, auth_attempts are not included.',
       '-- Contains password hashes and encrypted settings. Keep this file private.',
       'PRAGMA foreign_keys=OFF;',
