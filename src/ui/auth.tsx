@@ -1,15 +1,17 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import Password from '@/ui/Password'
+import { PasswordInput } from '@/ui/PasswordInput'
 import { ThemeMenu } from '@/ui/ThemeMenu'
 import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
+import type { AuthUser } from '@/features/auth/contract'
 
 /** Only follow `?next=` into the SPAs, never to another origin. */
 function nextPath(fallback: string) {
@@ -18,7 +20,7 @@ function nextPath(fallback: string) {
 }
 
 const screens = {
-  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan username dan password akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
+  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan nama pengguna dan kata sandi akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => '/admin' },
   '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/app' },
 } as const
@@ -37,16 +39,40 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
     } catch (error) { setError(error instanceof Error ? error.message : 'Tidak dapat terhubung.'); setBusy(false) }
   }
   return <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-5">
-    <div className="space-y-2"><Label htmlFor="username">Username</Label><Input id="username" name="username" autoComplete="username" required minLength={3} maxLength={40} pattern="[A-Za-z0-9_\-]+" /></div>
-    <div className="space-y-2"><Label htmlFor="password">Password</Label><Input id="password" name="password" type="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? 12 : 1} maxLength={128} aria-describedby={creating ? 'password-help' : undefined} />{creating && <p id="password-help" className="text-xs text-muted-foreground">12–128 karakter.</p>}</div>
+    <div className="space-y-2"><Label htmlFor="username">Nama pengguna</Label><Input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={40} pattern="[A-Za-z0-9_\-]+" /></div>
+    <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label><PasswordInput id="password" name="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? 12 : 1} maxLength={128} aria-describedby={creating ? 'password-help' : undefined} />{creating && <p id="password-help" className="text-xs text-muted-foreground">12–128 karakter.</p>}</div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <Button type="submit">{busy ? 'Memproses…' : screen.submit}</Button>
+    {screen.action === 'login' && <p className="text-sm text-muted-foreground">Lupa kata sandi? Hubungi admin untuk mengatur ulang kata sandi Anda.</p>}
   </fieldset></form>
+}
+
+/**
+ * The same screen serves the forced change after an admin sets a temporary password, and a change the user chose from the menu.
+ * A forced change cannot be cancelled (every page sends the user back here), so it offers to sign out instead.
+ */
+function PasswordPage() {
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined)
+  useEffect(() => {
+    request<{ user: AuthUser | null }>('/api/auth/me').then((me) => setUser(me.user), () => setUser(null))
+  }, [])
+  const [leaving, setLeaving] = useState(false)
+  async function logout() {
+    setLeaving(true)
+    try { await request('/api/auth/logout', 'POST') } finally { window.location.assign('/login') }
+  }
+  if (user === undefined) return <main className="px-5 py-16" aria-busy="true" />
+  const forced = user?.must_change_password === true
+  return <main className="px-5 py-16"><Password forced={forced} />
+    <p className="mt-6 text-center text-sm">{forced
+      ? <button type="button" className="underline disabled:opacity-50" disabled={leaving} onClick={() => void logout()}>{leaving ? 'Keluar…' : 'Keluar'}</button>
+      : <a className="underline" href="/app">Batal</a>}</p>
+  </main>
 }
 
 function AuthPage() {
   const path = window.location.pathname
-  if (path === '/password') return <main className="px-5 py-16"><Password /><p className="mt-6 text-center text-sm"><a className="underline" href="/app">Batal</a></p></main>
+  if (path === '/password') return <PasswordPage />
   const screen = screens[path as keyof typeof screens] ?? screens['/login']
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{screen.title}</h1><p className="text-muted-foreground">{screen.intro}</p></div>
