@@ -11,6 +11,7 @@ import type { PublicSettings } from '@/features/settings/contract'
 import { isNotFound } from '@/features/meals/server'
 export { MealHelperDb } from '@/server/db'
 export { Chat } from '@/server/chat'
+import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 
 const app = new Hono<Env>()
 
@@ -125,6 +126,8 @@ for (const area of ['app', 'admin'] as const) {
 
 app.notFound(publicNotFound)
 app.onError((error, c) => {
+  // A write that waited too long for a database backup (src/server/lock.ts).
+  if (isBusy(error)) return c.json({ error: BUSY_MESSAGE }, 503)
   if (isNotFound(error)) return c.json({ error: 'Data tidak ditemukan.' }, 404)
   console.error(error)
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)

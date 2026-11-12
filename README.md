@@ -69,6 +69,8 @@ src/features/meals/
 src/routes/api/               Thin REST routes (chat, recipes, meal-plan, grocery-lists, grocery-items, pantry, files)
 src/shared/types.ts           Types shared by server and client, including chat events
 src/features/auth/            Accounts and sessions (from the starter)
+src/features/backup/          Admin database download (from the starter, see docs/backup/SPEC.md)
+src/server/lock.ts            Write lock: MealHelperDb writes wait while a backup runs
 tests/                        Vitest in workerd
 ```
 
@@ -88,6 +90,12 @@ The connection to the model is not in code or in `wrangler.jsonc`. It is six set
 | `ai.maxRetries` | 3 | Retries before the stream starts (network errors, 408/409/429, 5xx). |
 
 The `Chat` object has its own SQLite, so it cannot read the settings table. At the start of every turn it calls `MealHelperDb.aiConfig()` over RPC, which reads the settings and decrypts the key inside `MealHelperDb`. A change therefore applies from the next message, with no deploy. Without a key the chat answers "AI belum dikonfigurasi" and never calls the provider. Add another parameter by adding a setting to that file and using it in `Chat.model()` or `Chat.run()`.
+
+## Backup
+
+Admins download `MealHelperDb`'s database as one `.sql` file from `/admin/backup` (from the starter; design in `docs/backup/SPEC.md`). What it does **not** contain: the chat history (the `Chat` objects have their own storage) and the uploaded files in R2 (the `files` table holds their keys only).
+
+Every `MealHelperDb` method that writes runs inside `this.#lock.write(...)` and is listed in `METHOD_KINDS` at the bottom of `src/server/db.ts`; `tests/backup-lock.test.ts` fails for a method that is not listed. During a backup a write waits (at most 10 s, then `503`). That includes the agent's tools, which call `MealHelperDb` over RPC: a tool call made during a backup waits, and in the rare case it waits too long the tool call ends as an error (`isError` in the chat events), like any other failing tool. `aiConfig()` is a read and never waits.
 
 ## Notes
 
