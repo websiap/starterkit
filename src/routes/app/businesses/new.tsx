@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -8,28 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { request } from '@/ui/shared'
+import { PlacesAutocomplete } from '@/features/ulaslink/ui/PlacesAutocomplete'
 import type { Business } from '@/features/ulaslink/contract'
-
-declare global {
-  interface Window {
-    google?: {
-      maps?: {
-        places?: {
-          Autocomplete: new (
-            input: HTMLInputElement,
-            options?: { types?: string[] }
-          ) => {
-            addListener: (event: string, callback: () => void) => void
-            getPlace: () => { name?: string; place_id?: string }
-          }
-        }
-      }
-    }
-  }
-}
 
 export default function NewBusiness() {
   const navigate = useNavigate()
+  const [apiKey, setApiKey] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -39,20 +23,10 @@ export default function NewBusiness() {
   const [ratingThreshold, setRatingThreshold] = useState(4)
   const [gatingEnabled, setGatingEnabled] = useState(false)
 
-  const nameInputRef = useRef<HTMLInputElement>(null)
-
   useEffect(() => {
-    if (!nameInputRef.current || !window.google?.maps?.places) return
-    try {
-      const autocomplete = new window.google.maps.places.Autocomplete(nameInputRef.current, { types: ['establishment'] })
-      autocomplete.addListener('place_changed', () => {
-        const place = autocomplete.getPlace()
-        if (place.name) setName(place.name)
-        if (place.place_id) setGoogleReviewUrl(`https://search.google.com/local/writereview?placeid=${place.place_id}`)
-      })
-    } catch {
-      // Places init fallback
-    }
+    request<{ apiKey: string | null }>('/api/places-config')
+      .then((res) => setApiKey(res.apiKey))
+      .catch(() => setApiKey(null))
   }, [])
 
   async function handleSubmit(e: FormEvent) {
@@ -94,17 +68,25 @@ export default function NewBusiness() {
         </Alert>
       )}
 
+      {/* Widget Pencarian Otomatis Maps */}
+      <PlacesAutocomplete
+        apiKey={apiKey}
+        onSelect={({ name: placeName, reviewUrl }) => {
+          setName(placeName)
+          setGoogleReviewUrl(reviewUrl)
+        }}
+      />
+
       <Card>
         <CardHeader>
           <CardTitle>Informasi Bisnis</CardTitle>
-          <CardDescription>Semua data dapat diubah kembali kapan saja.</CardDescription>
+          <CardDescription>Periksa dan sesuaikan data profil bisnis Anda.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="name">Nama Bisnis</Label>
               <Input
-                ref={nameInputRef}
                 id="name"
                 required
                 value={name}
@@ -121,10 +103,10 @@ export default function NewBusiness() {
                 required
                 value={googleReviewUrl}
                 onChange={(e) => setGoogleReviewUrl(e.target.value)}
-                placeholder="https://g.page/r/.../review"
+                placeholder="https://g.page/r/.../review atau https://search.google.com/local/writereview?placeid=..."
               />
               <p className="text-xs text-muted-foreground">
-                Link ulasan dari dashboard Google Bisnis Anda (format https://).
+                Terisi otomatis dari pencarian Maps di atas atau salin manual dari dashboard Google Bisnis Anda.
               </p>
             </div>
 
