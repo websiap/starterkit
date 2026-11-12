@@ -35,6 +35,27 @@ export default function Home() {
           </Button>
         </div>
       </div>
+      {/* Summary stats for member */}
+      {!isLoading && businesses.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3">
+          <Card className="p-4 sm:p-5">
+            <CardDescription className="text-xs sm:text-sm">Bisnis Aktif</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums mt-1">{businesses.length}</CardTitle>
+          </Card>
+          <Card className="p-4 sm:p-5">
+            <CardDescription className="text-xs sm:text-sm">Total Scan Masuk</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums mt-1">
+              {businesses.reduce((acc, curr) => acc + (curr.scan_count || 0), 0)}
+            </CardTitle>
+          </Card>
+          <Card className="p-4 sm:p-5 col-span-2 sm:col-span-1">
+            <CardDescription className="text-xs sm:text-sm">Gating Aktif</CardDescription>
+            <CardTitle className="text-2xl sm:text-3xl tabular-nums mt-1">
+              {businesses.filter((b) => b.gating_enabled).length}
+            </CardTitle>
+          </Card>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

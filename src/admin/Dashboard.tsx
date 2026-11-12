@@ -28,40 +28,54 @@ export default function Dashboard() {
 
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="cursor-pointer hover:border-primary/50 transition-colors">
-          <Link to="/admin/businesses">
-            <CardHeader>
-              <CardDescription>Total Bisnis Terdaftar</CardDescription>
-              <CardTitle className="text-3xl tabular-nums flex items-baseline justify-between">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <Link to="/admin/businesses" className="block group">
+          <Card className="h-full group-hover:border-primary/50 transition-colors">
+            <CardHeader className="p-4 sm:p-6">
+              <CardDescription className="text-xs sm:text-sm">Total Bisnis</CardDescription>
+              <CardTitle className="text-2xl sm:text-3xl tabular-nums flex items-baseline justify-between">
                 <span>{businesses.length}</span>
-                <span className="text-xs font-normal text-primary">Lihat semua &rarr;</span>
+                <span className="text-[10px] sm:text-xs font-normal text-primary hidden xs:inline group-hover:translate-x-0.5 transition-transform">&rarr;</span>
               </CardTitle>
             </CardHeader>
-          </Link>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Total Scan QR Global</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{scanCountText(totalScans)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Pemilik Aktif</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
-              {stats ? stats.total - stats.inactive : error ? '–' : <Skeleton className="h-9 w-16" />}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Menunggu Aktivasi</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">
-              {stats ? stats.mustChange : error ? '–' : <Skeleton className="h-9 w-16" />}
-            </CardTitle>
-          </CardHeader>
-        </Card>
+          </Card>
+        </Link>
+
+        <Link to="/admin/businesses" className="block group">
+          <Card className="h-full group-hover:border-primary/50 transition-colors">
+            <CardHeader className="p-4 sm:p-6">
+              <CardDescription className="text-xs sm:text-sm">Total Scan</CardDescription>
+              <CardTitle className="text-2xl sm:text-3xl tabular-nums flex items-baseline justify-between">
+                <span>{totalScans}</span>
+                <span className="text-[10px] sm:text-xs font-normal text-primary hidden xs:inline group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link to="/admin/users" className="block group">
+          <Card className="h-full group-hover:border-primary/50 transition-colors">
+            <CardHeader className="p-4 sm:p-6">
+              <CardDescription className="text-xs sm:text-sm">Pemilik Aktif</CardDescription>
+              <CardTitle className="text-2xl sm:text-3xl tabular-nums flex items-baseline justify-between">
+                <span>{stats ? stats.total - stats.inactive : error ? '–' : <Skeleton className="h-8 w-12" />}</span>
+                <span className="text-[10px] sm:text-xs font-normal text-primary hidden xs:inline group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link to="/admin/users" className="block group">
+          <Card className="h-full group-hover:border-primary/50 transition-colors">
+            <CardHeader className="p-4 sm:p-6">
+              <CardDescription className="text-xs sm:text-sm">Menunggu Aktivasi</CardDescription>
+              <CardTitle className="text-2xl sm:text-3xl tabular-nums flex items-baseline justify-between">
+                <span>{stats ? stats.mustChange : error ? '–' : <Skeleton className="h-8 w-12" />}</span>
+                <span className="text-[10px] sm:text-xs font-normal text-primary hidden xs:inline group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
