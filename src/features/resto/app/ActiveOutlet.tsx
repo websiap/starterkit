@@ -4,6 +4,7 @@ import { Store } from 'lucide-react'
 import { matchPath, useLocation } from 'react-router-dom'
 import { Badge } from '@/ui/components/badge'
 import { ROLE_LABELS, type Me } from '../contract'
+import { useLiveConnected, useOutletLive } from './live'
 
 /** The outlet in the URL (`/app/resto/o/:outletId`), shown in the top bar. Never falls back to another outlet. */
 export function useOutletId(): number | null {
@@ -17,6 +18,8 @@ export const useMe = () => useQuery<Me>({ queryKey: ['/api/resto/me'] })
 export default function ActiveOutlet() {
   const outletId = useOutletId()
   const me = useMe()
+  const live = useLiveConnected()
+  useOutletLive(outletId)
   if (outletId === null) return null
   if (me.isPending) return <span className="text-sm text-muted-foreground" role="status">Memuat outlet…</span>
   if (me.isError) return <Badge variant="destructive" role="status">Outlet tidak dapat dimuat</Badge>
@@ -29,5 +32,6 @@ export default function ActiveOutlet() {
     <span className="truncate font-medium">{outlet.code} · {outlet.name}</span>
     <span className="hidden truncate text-muted-foreground md:inline">{company.name}</span>
     <Badge variant="secondary">{ROLE_LABELS[outlet.role]}</Badge>
+    <Badge variant={live ? 'outline' : 'destructive'} title={live ? 'Perubahan tampil otomatis.' : 'Koneksi langsung terputus. Data diperbarui tiap 30 detik.'}>{live ? 'Live' : 'Terputus'}</Badge>
   </div>
 }

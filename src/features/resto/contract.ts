@@ -445,3 +445,12 @@ export type OccupiedTable = {
   id: number; label: string; area: string; canRelease: boolean; blockers: string[]
   bills: { id: number; number: string; status: BillStatus; serviceType: ServiceType; customerName: string }[]
 }
+
+// ---- Live notices ----
+
+export type LiveKind = 'queue' | 'bill' | 'table'
+/** What a socket receives: that something changed at an outlet, never what. The client refetches through the normal, access-checked API. */
+export type LiveNotice = { outletId: number; kinds: LiveKind[] }
+/** Clients send PING every 30 s; the runtime answers PONG without waking the Durable Object. */
+export const PING = 'ping'
+export const PONG = 'pong'

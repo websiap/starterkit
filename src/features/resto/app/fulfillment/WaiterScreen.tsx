@@ -9,7 +9,8 @@ import type { OccupiedTable, QueueItem, ReadyGroup, ReadyList } from '../../cont
 import OutletGate from '../OutletGate'
 import { SERVICE_TYPE_LABELS } from '../cashier/labels'
 import Freshness from './Freshness'
-import { POLL_MS, changeItemStatus, timeOf } from './status'
+import { useFallbackInterval } from '../live'
+import { changeItemStatus, timeOf } from './status'
 
 function Group({ group, busy, deliver }: { group: ReadyGroup; busy: Set<number>; deliver: (item: QueueItem) => void }) {
   const first = group.items[0]
@@ -31,15 +32,16 @@ function Group({ group, busy, deliver }: { group: ReadyGroup; busy: Set<number>;
 }
 
 function Board({ outletId }: { outletId: number }) {
+  const poll = useFallbackInterval()
   const [busy, setBusy] = useState<Set<number>>(new Set())
-  const ready = useQuery<ReadyList>({ queryKey: [`/api/resto/outlets/${outletId}/ready`], refetchInterval: POLL_MS })
+  const ready = useQuery<ReadyList>({ queryKey: [`/api/resto/outlets/${outletId}/ready`], refetchInterval: poll })
   const deliver = async (item: QueueItem) => {
     setBusy((b) => new Set(b).add(item.id))
     try { await changeItemStatus(outletId, item, 'DELIVERED'); toast.success(`${item.name} diantar.`) }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal mengubah status.') }
     finally { setBusy((b) => { const n = new Set(b); n.delete(item.id); return n }) }
   }
-  const tables = useQuery<{ tables: OccupiedTable[] }>({ queryKey: [`/api/resto/outlets/${outletId}/tables/occupied`], refetchInterval: POLL_MS })
+  const tables = useQuery<{ tables: OccupiedTable[] }>({ queryKey: [`/api/resto/outlets/${outletId}/tables/occupied`], refetchInterval: poll })
   const release = async (t: OccupiedTable) => {
     setBusy((b) => new Set(b).add(-t.id))
     try { await request(`/api/resto/outlets/${outletId}/tables/${t.id}/release`, 'POST', {}); toast.success(`Meja ${t.label} dilepas.`) }

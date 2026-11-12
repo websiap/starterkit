@@ -20,6 +20,7 @@ import { rupiah } from '../format'
 import { changeItemStatus } from '../fulfillment/status'
 import AddItemDialog from './AddItemDialog'
 import { BILL_STATUS_LABELS, ITEM_STATUS_LABELS, SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
+import { useFallbackInterval } from '../live'
 import PaymentDialog, { METHOD_LABELS } from './PaymentDialog'
 import SplitDialog from './SplitDialog'
 
@@ -29,7 +30,8 @@ type Dialog = { kind: 'add'; product: MenuProduct } | { kind: 'edit-item'; item:
 function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
   const { billId } = useParams()
   const base = `/api/resto/outlets/${outletId}`
-  const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`] })
+  const poll = useFallbackInterval()
+  const bill = useQuery<{ bill: Bill }>({ queryKey: [`${base}/bills/${billId}`], refetchInterval: poll })
   const menu = useQuery<{ products: MenuProduct[] }>({ queryKey: [`${base}/menu`] })
   const mods = useQuery<{ modifiers: OutletModifier[] }>({ queryKey: [`${base}/modifiers`] })
   const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })

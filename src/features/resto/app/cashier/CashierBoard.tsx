@@ -11,6 +11,7 @@ import type { BillSummary, Table } from '../../contract'
 import OutletGate from '../OutletGate'
 import { rupiah } from '../format'
 import { BILL_STATUS_LABELS, SERVICE_MODE_LABELS, SERVICE_TYPE_LABELS } from './labels'
+import { useFallbackInterval } from '../live'
 import NewBillDialog from './NewBillDialog'
 
 function BillLink({ outletId, bill }: { outletId: number; bill: BillSummary }) {
@@ -27,8 +28,9 @@ function BillLink({ outletId, bill }: { outletId: number; bill: BillSummary }) {
 
 function Board({ outletId, outletActive }: { outletId: number; outletActive: boolean }) {
   const base = `/api/resto/outlets/${outletId}`
-  const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`] })
-  const bills = useQuery<{ bills: BillSummary[] }>({ queryKey: [`${base}/bills`] })
+  const poll = useFallbackInterval()
+  const tables = useQuery<{ tables: Table[] }>({ queryKey: [`${base}/tables`], refetchInterval: poll })
+  const bills = useQuery<{ bills: BillSummary[] }>({ queryKey: [`${base}/bills`], refetchInterval: poll })
   const [creating, setCreating] = useState<{ tableId?: number } | null>(null)
   const error = tables.error ?? bills.error
   const ready = tables.data && bills.data

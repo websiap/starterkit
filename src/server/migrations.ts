@@ -368,6 +368,29 @@ export const migrations: Migration[] = [
   CREATE TRIGGER resto_receipts_no_update BEFORE UPDATE ON resto_receipts BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;
   CREATE TRIGGER resto_receipts_no_delete BEFORE DELETE ON resto_receipts BEGIN SELECT RAISE(ABORT, 'receipts are append-only'); END;`,
   },
+  {
+    name: 'resto_0007_live_events',
+    sql: `CREATE TABLE resto_live_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    outlet_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('queue', 'bill', 'table'))
+  );
+  CREATE TRIGGER resto_live_bills_insert AFTER INSERT ON resto_bills BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;
+  CREATE TRIGGER resto_live_bills_update AFTER UPDATE ON resto_bills BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;
+  CREATE TRIGGER resto_live_items_insert AFTER INSERT ON resto_bill_items BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'queue'), (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;
+  CREATE TRIGGER resto_live_items_update AFTER UPDATE ON resto_bill_items BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'queue'), (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;
+  CREATE TRIGGER resto_live_payments_insert AFTER INSERT ON resto_payments BEGIN
+    INSERT INTO resto_live_events (outlet_id, kind) VALUES (NEW.outlet_id, 'bill'), (NEW.outlet_id, 'table');
+  END;`,
+  },
 ]
 
 /**

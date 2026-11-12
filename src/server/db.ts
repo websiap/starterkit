@@ -17,6 +17,7 @@ import * as restoQueues from '@/features/resto/queues'
 import * as restoSplit from '@/features/resto/split'
 import * as restoSettlement from '@/features/resto/settlement'
 import * as restoClosure from '@/features/resto/closure'
+import * as restoLive from '@/features/resto/live'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -30,7 +31,13 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    restoLive.enableAutoPong(ctx)
   }
+
+  /** After a write: push the recorded restaurant changes to open WebSockets. */
+  private done<T>(result: T): T { restoLive.flush(this.ctx); return result }
+  /** After a membership change: drop the member's sockets so they reconnect and are checked again. */
+  private revoked<T>(result: T, memberId: number): T { if (!(result && typeof result === 'object' && 'error' in result)) restoLive.closeUser(this.ctx, memberId); return result }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
   register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
@@ -57,8 +64,8 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoUpdateOutlet(userId: number, companyId: number, outletId: number, input: unknown) { return restoOutlet.updateOutlet(this.ctx.storage, userId, companyId, outletId, input) }
   restoMembers(userId: number, companyId: number) { return restoMembers.listMembers(this.sql, userId, companyId) }
   restoAddMember(userId: number, companyId: number, input: unknown) { return restoMembers.addMember(this.ctx.storage, this.env.AUTH_PEPPER, userId, companyId, input) }
-  restoUpdateMember(userId: number, companyId: number, memberId: number, input: unknown) { return restoMembers.updateMember(this.ctx.storage, userId, companyId, memberId, input) }
-  restoSetStaffRole(userId: number, companyId: number, memberId: number, outletId: number, input: unknown) { return restoMembers.setStaffRole(this.ctx.storage, userId, companyId, memberId, outletId, input) }
+  restoUpdateMember(userId: number, companyId: number, memberId: number, input: unknown) { return this.revoked(restoMembers.updateMember(this.ctx.storage, userId, companyId, memberId, input), memberId) }
+  restoSetStaffRole(userId: number, companyId: number, memberId: number, outletId: number, input: unknown) { return this.revoked(restoMembers.setStaffRole(this.ctx.storage, userId, companyId, memberId, outletId, input), memberId) }
   restoOutlet(userId: number, outletId: number) { return restoOutlet.getOutlet(this.sql, userId, outletId) }
   restoUpdateReceipt(userId: number, outletId: number, input: unknown) { return restoOutlet.updateReceipt(this.ctx.storage, userId, outletId, input) }
   restoStations(userId: number, outletId: number) { return restoSetup.listStations(this.sql, userId, outletId) }
@@ -84,22 +91,23 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoOutletModifiers(userId: number, outletId: number) { return restoMenu.listOutletModifiers(this.sql, userId, outletId) }
   restoUpdateOutletModifier(userId: number, outletId: number, modifierId: number, input: unknown) { return restoMenu.updateOutletModifier(this.ctx.storage, userId, outletId, modifierId, input) }
   restoBills(userId: number, outletId: number) { return restoBills.listBills(this.sql, userId, outletId) }
-  restoCreateBill(userId: number, outletId: number, input: unknown) { return restoBills.createBill(this.ctx.storage, userId, outletId, input) }
+  restoCreateBill(userId: number, outletId: number, input: unknown) { return this.done(restoBills.createBill(this.ctx.storage, userId, outletId, input)) }
   restoBill(userId: number, outletId: number, billId: number) { return restoBills.getBill(this.sql, userId, outletId, billId) }
-  restoUpdateBill(userId: number, outletId: number, billId: number, input: unknown) { return restoBills.updateBill(this.ctx.storage, userId, outletId, billId, input) }
-  restoCancelBill(userId: number, outletId: number, billId: number, input: unknown) { return restoBills.cancelBill(this.ctx.storage, userId, outletId, billId, input) }
-  restoAddItem(userId: number, outletId: number, billId: number, input: unknown) { return restoItems.addItem(this.ctx.storage, userId, outletId, billId, input) }
-  restoEditItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.editItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
-  restoCancelItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return restoItems.cancelItem(this.ctx.storage, userId, outletId, billId, itemId, input) }
-  restoSubmitBill(userId: number, outletId: number, billId: number, input: unknown) { return restoFulfillment.submitBill(this.ctx.storage, userId, outletId, billId, input) }
-  restoSplitBill(userId: number, outletId: number, billId: number, input: unknown) { return restoSplit.splitBill(this.ctx.storage, userId, outletId, billId, input) }
-  restoItemStatus(userId: number, outletId: number, itemId: number, input: unknown) { return restoFulfillment.changeStatus(this.ctx.storage, userId, outletId, itemId, input) }
+  restoUpdateBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoBills.updateBill(this.ctx.storage, userId, outletId, billId, input)) }
+  restoCancelBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoBills.cancelBill(this.ctx.storage, userId, outletId, billId, input)) }
+  restoAddItem(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoItems.addItem(this.ctx.storage, userId, outletId, billId, input)) }
+  restoEditItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return this.done(restoItems.editItem(this.ctx.storage, userId, outletId, billId, itemId, input)) }
+  restoCancelItem(userId: number, outletId: number, billId: number, itemId: number, input: unknown) { return this.done(restoItems.cancelItem(this.ctx.storage, userId, outletId, billId, itemId, input)) }
+  restoSubmitBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoFulfillment.submitBill(this.ctx.storage, userId, outletId, billId, input)) }
+  restoSplitBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoSplit.splitBill(this.ctx.storage, userId, outletId, billId, input)) }
+  restoItemStatus(userId: number, outletId: number, itemId: number, input: unknown) { return this.done(restoFulfillment.changeStatus(this.ctx.storage, userId, outletId, itemId, input)) }
   restoKitchenQueue(userId: number, outletId: number, stationId: number | null) { return restoQueues.kitchenQueue(this.sql, userId, outletId, stationId) }
+  restoCanListen(userId: number, outletId: number) { return restoLive.canListen(this.sql, userId, outletId) }
   restoReadyList(userId: number, outletId: number) { return restoQueues.readyList(this.sql, userId, outletId) }
-  restoSettleBill(userId: number, outletId: number, billId: number, input: unknown) { return restoSettlement.settleBill(this.ctx.storage, userId, outletId, billId, input) }
+  restoSettleBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoSettlement.settleBill(this.ctx.storage, userId, outletId, billId, input)) }
   restoReceipt(userId: number, outletId: number, billId: number) { return restoSettlement.getReceipt(this.sql, userId, outletId, billId) }
-  restoCloseBill(userId: number, outletId: number, billId: number, input: unknown) { return restoClosure.closeBill(this.ctx.storage, userId, outletId, billId, input) }
-  restoReleaseTable(userId: number, outletId: number, tableId: number, input: unknown) { return restoClosure.releaseTable(this.ctx.storage, userId, outletId, tableId, input) }
+  restoCloseBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoClosure.closeBill(this.ctx.storage, userId, outletId, billId, input)) }
+  restoReleaseTable(userId: number, outletId: number, tableId: number, input: unknown) { return this.done(restoClosure.releaseTable(this.ctx.storage, userId, outletId, tableId, input)) }
   restoOccupiedTables(userId: number, outletId: number) { return restoClosure.occupiedTables(this.sql, userId, outletId) }
 
   listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
@@ -107,6 +115,8 @@ export class Db extends DurableObject<Cloudflare.Env> {
   saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
   deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
   findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+  /** WebSocket upgrades only (live restaurant updates); everything else is RPC. Tags come from the Worker route that checked access. */
+  override fetch(request: Request) { return restoLive.accept(this.ctx, request) }
 }
 
 /**

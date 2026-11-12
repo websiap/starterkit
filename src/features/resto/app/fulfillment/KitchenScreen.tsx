@@ -10,7 +10,8 @@ import type { ItemStatus, KitchenQueue, QueueItem } from '../../contract'
 import OutletGate from '../OutletGate'
 import { SERVICE_TYPE_LABELS } from '../cashier/labels'
 import Freshness from './Freshness'
-import { POLL_MS, changeItemStatus, timeOf } from './status'
+import { useFallbackInterval } from '../live'
+import { changeItemStatus, timeOf } from './status'
 
 const NEXT: Partial<Record<ItemStatus, { to: ItemStatus; label: string }>> = { SENT: { to: 'IN_PREP', label: 'Mulai disiapkan' }, IN_PREP: { to: 'READY', label: 'Tandai siap' } }
 const COLUMNS: { status: ItemStatus; title: string }[] = [{ status: 'SENT', title: 'Baru masuk' }, { status: 'IN_PREP', title: 'Sedang disiapkan' }]
@@ -35,10 +36,11 @@ function Card({ item, busy, run }: { item: QueueItem; busy: boolean; run: (item:
 }
 
 function Board({ outletId }: { outletId: number }) {
+  const poll = useFallbackInterval()
   const [station, setStation] = useState<number | null>(null)
   const [busy, setBusy] = useState<Set<number>>(new Set())
   const url = `/api/resto/outlets/${outletId}/queue${station === null ? '' : `?stationId=${station}`}`
-  const queue = useQuery<KitchenQueue>({ queryKey: [url], refetchInterval: POLL_MS })
+  const queue = useQuery<KitchenQueue>({ queryKey: [url], refetchInterval: poll })
   const run = async (item: QueueItem, to: ItemStatus) => {
     setBusy((b) => new Set(b).add(item.id))
     try { await changeItemStatus(outletId, item, to); toast.success(to === 'READY' ? `${item.name} siap diantar.` : `${item.name} mulai disiapkan.`) }
