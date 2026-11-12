@@ -31,7 +31,7 @@ type Area = {
   routes: RouteObject[]
 }
 
-const initials = (username: string) => username.slice(0, 2).toUpperCase()
+const initials = (email: string) => email.slice(0, 2).toUpperCase()
 
 /** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
 function useCurrentItem(area: Area) {
@@ -54,13 +54,13 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{user.role}</span></div>
+          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.email)}</AvatarFallback></Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.email}</span><span className="truncate text-xs text-muted-foreground">{user.role === 'admin' ? 'Super admin' : 'Pemilik'}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.email}</span><span className="block truncate text-xs text-muted-foreground">{user.role === 'admin' ? 'Super admin' : 'Pemilik'}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
         <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>

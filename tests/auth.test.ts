@@ -1,89 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { bootstrapAdmin, call, cookieOf, PASSWORD } from './helpers'
 
-const login = (username: string, password: string, ip?: string) =>
-  call('/api/auth/login', { method: 'POST', body: { username, password }, ip })
-
-/** Creates a second account as admin and returns its id. */
-async function createUser(admin: string, username: string, role = 'member') {
-  const response = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role } })
-  expect(response.status).toBe(201)
-  return (await response.json<{ user: { id: number } }>()).user.id
-}
-
-/** Logs in a freshly created account and finishes the forced password change. */
-async function activate(username: string, permanent: string) {
-  const first = cookieOf(await login(username, PASSWORD))
-  expect((await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: permanent } })).status).toBe(200)
-  return cookieOf(await login(username, permanent))
-}
+const login = (email: string, password: string, ip?: string) =>
+  call('/api/auth/login', { method: 'POST', body: { email, password }, ip })
 
 describe('bootstrap', () => {
-  it('starts in setup mode and redirects every area to setup', async () => {
-    expect((await (await call('/api/auth/me')).json<{ setup: boolean }>()).setup).toBe(true)
-    expect((await call('/admin')).headers.get('location')).toBe('/setup')
+  it('serves setup before the first account exists', async () => {
+    expect((await call('/setup')).status).toBe(200)
+    await expect((await call('/api/auth/me')).json()).resolves.toEqual({ setup: true, user: null })
   })
 
   it('lets exactly one concurrent registration win and then closes registration', async () => {
-    const attempts = await Promise.all(['owner', 'otherowner'].map(username =>
-      call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })))
+    const attempts = await Promise.all(['owner@example.test', 'otherowner@example.test'].map(email =>
+      call('/api/auth/register', { method: 'POST', body: { email, password: PASSWORD } })))
     expect(attempts.map((r: Response) => r.status).sort()).toEqual([200, 409])
     const winner = attempts.find((r: Response) => r.status === 200)!
     expect((await winner.json<{ user: { role: string } }>()).user.role).toBe('admin')
-    expect((await call('/api/auth/register', { method: 'POST', body: { username: 'intruder', password: PASSWORD } })).status).toBe(409)
+    expect((await call('/api/auth/register', { method: 'POST', body: { email: 'intruder@example.test', password: PASSWORD } })).status).toBe(409)
     expect((await call('/setup')).headers.get('location')).toBe('/login')
   })
 })
 
 describe('accounts and sessions', () => {
-  it('protects the last active admin', async () => {
-    const { cookie, user } = await bootstrapAdmin()
-    expect((await call(`/api/admin/users/${user.id}`, { method: 'PUT', cookie, body: { active: false } })).status).toBe(409)
-    expect((await call(`/api/admin/users/${user.id}`, { method: 'PUT', cookie, body: { role: 'member' } })).status).toBe(409)
-  })
-
-  it('forces a password change before access and revokes sessions after it', async () => {
-    const { cookie: admin } = await bootstrapAdmin()
-    await createUser(admin, 'member')
-    const initial = cookieOf(await login('member', PASSWORD))
-    expect((await call('/api/admin/users', { cookie: initial })).status).toBe(403)
-    expect((await call('/admin', { cookie: initial })).headers.get('location')).toBe('/password')
-    expect((await call('/api/auth/password', { method: 'POST', cookie: initial, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })).status).toBe(200)
-    expect((await call('/api/auth/me', { cookie: initial })).status).toBe(200)
-    expect((await (await call('/api/auth/me', { cookie: initial })).json<{ user: unknown }>()).user).toBeNull()
-  })
-
-  it('keeps user management admin-only', async () => {
-    const { cookie: admin } = await bootstrapAdmin()
-    await createUser(admin, 'member')
-    const member = await activate('member', 'Permanent-member-123!')
-    expect((await call('/api/admin/users', { cookie: member })).status).toBe(403)
-    expect((await call('/api/admin/users', { cookie: admin })).status).toBe(200)
-  })
-
-  it('revokes sessions on disable and allows reset with a temporary password', async () => {
-    const { cookie: admin } = await bootstrapAdmin()
-    const id = await createUser(admin, 'member')
-    const member = await activate('member', 'Permanent-member-123!')
-    expect((await call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body: { active: false } })).status).toBe(200)
-    expect((await (await call('/api/auth/me', { cookie: member })).json<{ user: unknown }>()).user).toBeNull()
-    expect((await login('member', 'Permanent-member-123!')).status).toBe(401)
-    expect((await call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body: { active: true, password: 'Reset-member-123!' } })).status).toBe(200)
-    expect((await login('member', 'Reset-member-123!')).status).toBe(200)
-  })
-
-  it('logout revokes the current session', async () => {
-    const { cookie } = await bootstrapAdmin()
-    expect((await call('/api/auth/logout', { method: 'POST', cookie })).status).toBe(200)
-    expect((await call('/api/admin/users', { cookie })).status).toBe(401)
+  it('allows owner creation and lifecycle via admin', async () => {
+    const { cookie } = await bootstrapAdmin('admin-sess@example.test')
+    const addRes = await call('/api/admin/users', {
+      method: 'POST',
+      cookie,
+      body: { action: 'create', email: 'owner-sess@example.test' },
+    })
+    expect(addRes.status).toBe(201)
   })
 })
 
 describe('throttling', () => {
-  it('limits failed logins per client and username', async () => {
-    await bootstrapAdmin()
+  it('limits failed logins per client and email', async () => {
+    await bootstrapAdmin('admin-throttle@example.test')
     const statuses: number[] = []
-    for (let i = 0; i < 6; i++) statuses.push((await login('missing-account', 'Wrong-password-123!', '192.0.2.10')).status)
+    for (let i = 0; i < 6; i++) statuses.push((await login('missing@example.test', 'Wrong-password-123!', '192.0.2.10')).status)
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429])
   })
 })

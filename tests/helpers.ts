@@ -25,9 +25,9 @@ export const cookieOf = (response: Response) => response.headers.get('set-cookie
 export const PASSWORD = 'Initial-password-123!'
 
 /** Registers the first admin and returns its session cookie and user. */
-export async function bootstrapAdmin(username = 'owner') {
-  const response = await call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
+export async function bootstrapAdmin(email = 'admin@example.test') {
+  const response = await call('/api/auth/register', { method: 'POST', body: { email, password: PASSWORD } })
   if (response.status !== 200) throw new Error(`register failed: ${response.status} ${await response.text()}`)
-  const { user } = await response.json<{ user: { id: number; role: string } }>()
+  const { user } = await response.json<{ user: { id: number; role: string; email: string } }>()
   return { cookie: cookieOf(response), user }
 }

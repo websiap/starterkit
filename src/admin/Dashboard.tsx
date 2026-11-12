@@ -1,36 +1,109 @@
 /** @jsxImportSource react */
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Nfc, Printer, QrCode, Store, Users } from 'lucide-react'
 import type { UserStats } from '@/features/auth/contract'
+import type { BusinessWithStats } from '@/features/ulaslink/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { type Workspace } from '@/ui/shared'
-
-const TILES: { key: keyof UserStats; label: string }[] = [
-  { key: 'total', label: 'Total pengguna' },
-  { key: 'admins', label: 'Admin' },
-  { key: 'inactive', label: 'Nonaktif' },
-  { key: 'mustChange', label: 'Wajib ganti sandi' },
-]
+import { scanCountText } from '@/features/ulaslink/time'
 
 export default function Dashboard() {
   const { user } = useOutletContext<Workspace>()
   const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
+  const { data: businesses = [] } = useQuery<BusinessWithStats[]>({ queryKey: ['/api/businesses'] })
   const error = failure?.message
-  return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
-    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {TILES.map(({ key, label }) => <Card key={key}>
-        <CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{stats ? stats[key] : error ? '–' : <Skeleton className="h-9 w-16" />}</CardTitle></CardHeader>
-      </Card>)}
+
+  const totalScans = businesses.reduce((acc, curr) => acc + (curr.scan_count || 0), 0)
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Super Admin Dashboard</h1>
+        <p className="text-sm text-muted-foreground">Halo, {user.email}. Kelola bisnis, pemilik, NFC, dan cetak QR massal.</p>
+      </div>
+
+      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardHeader>
+            <CardDescription>Total Bisnis Terdaftar</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{businesses.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Total Scan QR Global</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{scanCountText(totalScans)}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Pemilik Aktif</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">
+              {stats ? stats.total - stats.inactive : error ? '–' : <Skeleton className="h-9 w-16" />}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Menunggu Aktivasi</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">
+              {stats ? stats.mustChange : error ? '–' : <Skeleton className="h-9 w-16" />}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card className="flex flex-col justify-between">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="size-5" /> Pengguna & Pemilik
+            </CardTitle>
+            <CardDescription>Undang pemilik baru, reset password, dan transfer bisnis.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild className="w-full">
+              <Link to="/admin/users">Kelola Pemilik <ArrowRight className="ml-2 size-4" /></Link>
+            </Button>
+          </CardFooter>
+        </Card>
+
+        <Card className="flex flex-col justify-between">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Printer className="size-5" /> Cetak Batch QR
+            </CardTitle>
+            <CardDescription>Cetak 12/24/36 kode QR sekaligus dalam layout A4 siap cetak.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild variant="outline" className="w-full">
+              <a href="/admin/qr/batch" target="_blank" rel="noreferrer">
+                Buka Cetak Batch <ArrowRight className="ml-2 size-4" />
+              </a>
+            </Button>
+          </CardFooter>
+        </Card>
+
+        <Card className="flex flex-col justify-between">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Nfc className="size-5" /> Tulis Tag NFC
+            </CardTitle>
+            <CardDescription>Tulis dan kunci URL UlasLink ke kartu atau stiker NTAG.</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild variant="outline" className="w-full">
+              <Link to="/admin/nfc-write">Tulis Tag NFC <ArrowRight className="ml-2 size-4" /></Link>
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
     </div>
-    <Card className="max-w-xl">
-      <CardHeader><CardTitle>Pengguna</CardTitle><CardDescription>Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus akun.</CardDescription></CardHeader>
-      <CardFooter><Button asChild><Link to="/admin/users">Kelola pengguna<ArrowRight /></Link></Button></CardFooter>
-    </Card>
-  </div>
+  )
 }

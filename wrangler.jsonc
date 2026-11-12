@@ -1,9 +1,10 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "starter",
+  "name": "ulaslink",
   "compatibility_date": "2025-08-03",
+  "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
-  "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
+  "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY", "QR_SECRET"] },
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "Db" }]
   },

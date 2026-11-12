@@ -39,7 +39,7 @@ describe('saving and reading a secret', () => {
   it('stores it encrypted and getSecret returns the plaintext', async () => {
     const token = await admin()
     const result = await save(envOf(), token, { 'ai.anthropicKey': PLAIN })
-    expect(result).toMatchObject({ settings: { 'ai.anthropicKey': { secret: true, configured: true, source: 'db', updated_by: 'owner' } } })
+    expect(result).toMatchObject({ settings: { 'ai.anthropicKey': { secret: true, configured: true, source: 'db', updated_by: 'admin@example.test' } } })
     expect(JSON.stringify(result)).not.toContain('PLAINTEXT')
     expect(await secret(envOf(), 'ai.anthropicKey')).toBe(PLAIN)
     const [row] = await rows()

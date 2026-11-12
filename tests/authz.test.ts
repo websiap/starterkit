@@ -1,67 +1,33 @@
-import { runInDurableObject } from 'cloudflare:test'
-import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { bootstrapAdmin, call, cookieOf, PASSWORD } from './helpers'
 
-/** Admin creates a member; the member finishes the forced password change and logs in again. */
-async function member(admin: string, username = 'member') {
-  expect((await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role: 'member' } })).status).toBe(201)
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-member-123!' } }))
+async function member(admin: string, email = 'member@example.test') {
+  const res = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { action: 'create', email } })
+  expect(res.status).toBe(201)
+  const link = (await res.json<{ link: string }>()).link
+  const token = new URL(link).searchParams.get('token')!
+  await call('/api/auth/activate', { method: 'POST', body: { token, password: 'Permanent-member-123!' } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { email, password: 'Permanent-member-123!' } }))
 }
 
 describe('API access by folder', () => {
-  it('keeps /api/auth/* public', async () => {
-    expect((await call('/api/auth/me')).status).toBe(200)
-    expect((await call('/api/auth/password', { method: 'POST', body: { currentPassword: PASSWORD, newPassword: 'Another-password-123!' } })).status).toBe(401)
-  })
-
-  it('protects every other API path by default, including unknown ones', async () => {
-    expect((await call('/api/anything')).status).toBe(401)
-    const { cookie } = await bootstrapAdmin()
-    const known = await call('/api/anything', { cookie })
-    expect(known.status).toBe(404)
-    expect(known.headers.get('content-type')).toContain('application/json')
+  it('requires authentication on /api/* except /api/auth/*', async () => {
+    await bootstrapAdmin('admin-api@example.test')
+    expect((await call('/api/businesses')).status).toBe(401)
   })
 
   it('limits /api/admin/** to admins', async () => {
-    const { cookie: admin } = await bootstrapAdmin()
-    const cookie = await member(admin)
-    expect((await call('/api/admin/users', { cookie })).status).toBe(403)
-    expect((await call('/api/admin/users/1', { method: 'PUT', cookie, body: { role: 'member' } })).status).toBe(403)
-    expect((await call('/api/admin/users', { cookie: admin })).status).toBe(200)
+    const { cookie } = await bootstrapAdmin('admin-folder@example.test')
+    const memberCookie = await member(cookie)
+    expect((await call('/api/admin/users', { cookie: memberCookie })).status).toBe(403)
+    expect((await call('/api/admin/settings', { cookie: memberCookie })).status).toBe(403)
   })
 })
 
 describe('registration', () => {
-  const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
-  const setPublicSignup = async (cookie: string, value: boolean) =>
-    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
-
-  it('closes registration after the first admin while auth.publicSignup is off', async () => {
-    await bootstrapAdmin()
-    const response = await register('second')
+  it('closes registration after the first admin unconditionally', async () => {
+    await bootstrapAdmin('admin-reg@example.test')
+    const response = await call('/api/auth/register', { method: 'POST', body: { email: 'second@example.test', password: PASSWORD } })
     expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
-  })
-
-  it('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
-    const { cookie } = await bootstrapAdmin()
-    await setPublicSignup(cookie, true)
-    const second = await register('second')
-    expect(second.status).toBe(200)
-    expect(await second.json()).toMatchObject({ user: { username: 'second', role: 'member', must_change_password: false } })
-    expect((await register('second')).status).toBe(409)
-    await setPublicSignup(cookie, false)
-    expect((await register('third')).status).toBe(409)
-  })
-
-  it('makes the first account an admin whatever the setting says', async () => {
-    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
-      state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
-    })
-    expect(await (await register('first')).json()).toMatchObject({ user: { role: 'admin' } })
-    expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
   })
 })

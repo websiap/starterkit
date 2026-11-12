@@ -17,16 +17,18 @@ export const POST: Handler<Env> = async c => {
     sessionCookie(c, '', true)
     return c.json({ success: true })
   }
-  if (!['register', 'login', 'password'].includes(action!)) return c.json({ error: 'Tidak ditemukan.' }, 404)
+  if (!['register', 'login', 'password', 'activate'].includes(action!)) return c.json({ error: 'Tidak ditemukan.' }, 404)
   const input = await jsonInput(c)
   if (!input) return c.json({ error: 'Input tidak valid.' }, 400)
   const result = action === 'password'
     ? await db.changePassword(token, input.currentPassword, input.newPassword)
-    : action === 'register'
-      ? await db.register(input.username, input.password, clientKey(c))
-      : await db.login(input.username, input.password, clientKey(c))
+    : action === 'activate'
+      ? await db.activateAccount(input.token, input.password)
+      : action === 'register'
+        ? await db.register(input.email, input.password, clientKey(c))
+        : await db.login(input.email, input.password, clientKey(c))
   if ('error' in result) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   if ('token' in result) sessionCookie(c, result.token)
-  else sessionCookie(c, '', true)
+  else if (action === 'password' || action === 'logout') sessionCookie(c, '', true)
   return c.json('user' in result ? { user: result.user } : { success: true })
 }

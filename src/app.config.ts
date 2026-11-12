@@ -2,4 +2,4 @@
 // Rename checklist: README "Start a new project".
 
 /** Display name. Also the session cookie prefix (lowercased, non-alphanumerics → `_`). */
-export const APP_NAME = 'Starter'
+export const APP_NAME = 'UlasLink'

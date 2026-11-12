@@ -19,3 +19,9 @@ AUTH_PEPPER=
 # @generate hex32 ci
 # @min 64
 SETTINGS_KEY=
+
+# Signs QR codes (/q/:code) with HMAC-SHA256.
+# If it is lost, existing printed QR codes stop verifying.
+# @generate hex32
+# @min 32
+QR_SECRET=

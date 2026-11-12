@@ -6,9 +6,9 @@ import { registry as defaultRegistry, type Registry } from './registry'
 
 export type Row = { key: string; value: string; updated_at: string; updated_by: string | null }
 
-/** Saved rows by key, with the username of the last editor. Rows of unregistered keys are included; callers look up by registered key. */
+/** Saved rows by key, with the email of the last editor. Rows of unregistered keys are included; callers look up by registered key. */
 export function savedRows(sql: SqlStorage): Map<string, Row> {
-  const rows = sql.exec<Row>(`SELECT settings.key, settings.value, settings.updated_at, users.username AS updated_by
+  const rows = sql.exec<Row>(`SELECT settings.key, settings.value, settings.updated_at, users.email AS updated_by
     FROM settings LEFT JOIN users ON users.id = settings.updated_by`).toArray()
   return new Map(rows.map(row => [row.key, row]))
 }

@@ -58,6 +58,47 @@ export const migrations: Migration[] = [
     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   );`,
   },
+  {
+    name: 'ulaslink_0001_accounts',
+    sql: `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE;
+  CREATE UNIQUE INDEX ulaslink_users_email ON users(email);
+  CREATE UNIQUE INDEX ulaslink_single_admin ON users(role) WHERE role = 'admin';
+  CREATE TABLE auth_tokens (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    purpose TEXT NOT NULL CHECK(purpose IN ('activation', 'reset')),
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX auth_tokens_user ON auth_tokens(user_id);
+  CREATE INDEX auth_tokens_user_purpose ON auth_tokens(user_id, purpose);`,
+  },
+  {
+    name: 'ulaslink_0002_businesses',
+    sql: `CREATE TABLE businesses (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    google_review_url TEXT NOT NULL,
+    rating_threshold INTEGER NOT NULL DEFAULT 4 CHECK(rating_threshold BETWEEN 1 AND 5),
+    gating_enabled INTEGER NOT NULL DEFAULT 0 CHECK(gating_enabled IN (0, 1)),
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    whatsapp_contact TEXT NOT NULL,
+    website TEXT,
+    qr_code TEXT UNIQUE,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX businesses_owner ON businesses(owner_id);
+  CREATE INDEX businesses_slug ON businesses(slug);
+  CREATE TABLE scan_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX scan_events_business ON scan_events(business_id, created_at DESC);`,
+  },
 ]
 
 /**

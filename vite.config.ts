@@ -15,7 +15,7 @@ export default defineConfig({
     },
   },
   plugins: [
-    cloudflare(),
+    cloudflare({ persistState: { path: '.wrangler/ulaslink-state' } }),
     ssrPlugin(),
     tailwindcss(),
     // One route module per SPA so each bundle contains only its own pages.

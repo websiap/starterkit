@@ -3,9 +3,9 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const remote = process.argv.includes('--remote')
-const username = process.env.ADMIN_USERNAME
+const email = process.env.ADMIN_EMAIL
 const password = process.env.ADMIN_PASSWORD
-if (!username || !password) throw new Error('Set ADMIN_USERNAME and ADMIN_PASSWORD. Stop dev/preview first. Add --remote only for deployed Cloudflare data.')
+if (!email || !password) throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD. Stop dev/preview first. Add --remote only for deployed Cloudflare data.')
 const root = resolve(import.meta.dir, '..')
 // Worker name from wrangler.jsonc (strip // comments before parsing).
 const config = JSON.parse((await readFile(join(root, 'wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, ''))
@@ -22,7 +22,7 @@ try {
 export default { async fetch(request, env) {
  if (request.headers.get('Authorization') !== ${JSON.stringify(secret)}) return new Response(null, {status:403});
  const input = await request.json();
- const result = await env.DB.get(env.DB.idFromName('main')).recoverAdmin(input.username,input.password);
+ const result = await env.DB.get(env.DB.idFromName('main')).recoverAdmin(input.email,input.password);
  return Response.json(result);
 }}`)
   if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
@@ -36,7 +36,7 @@ export default { async fetch(request, env) {
     try { await fetch(`http://127.0.0.1:${port}`); ready = true; break } catch { await Bun.sleep(500) }
   }
   if (!ready) throw new Error('Recovery bridge timed out.')
-  const response = await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { Authorization: secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) })
+  const response = await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { Authorization: secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
   const result = await response.json()
   if (!response.ok || result.error) throw new Error(result.error ?? 'Recovery failed.')
   console.log('Admin recovered; all sessions revoked. Login and change the temporary password.')

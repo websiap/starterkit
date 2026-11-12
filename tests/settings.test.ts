@@ -36,10 +36,11 @@ const inMain = <R>(callback: (storage: DurableObjectStorage) => R | Promise<R>) 
 const tokenOf = (cookie: string) => cookie.split('=')[1]!
 
 async function memberToken(admin: string) {
-  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'alice', password: PASSWORD, role: 'member' } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return tokenOf(cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Permanent-member-123!' } })))
+  const res = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { action: 'create', email: 'alice-set@example.test' } })
+  const link = (await res.json<{ link: string }>()).link
+  const token = new URL(link).searchParams.get('token')!
+  await call('/api/auth/activate', { method: 'POST', body: { token, password: 'Permanent-member-123!' } })
+  return tokenOf(cookieOf(await call('/api/auth/login', { method: 'POST', body: { email: 'alice-set@example.test', password: 'Permanent-member-123!' } })))
 }
 
 async function admin() {
@@ -106,7 +107,7 @@ describe('saveSettings', () => {
   it('saves valid changes, trims text, and records who and when', async () => {
     const { token, user } = await admin()
     const result = await save(token, 'site', { 'site.title': '  Ruang  ' })
-    expect(result).toMatchObject({ settings: { 'site.title': { value: 'Ruang', isDefault: false, updated_by: 'owner' } } })
+    expect(result).toMatchObject({ settings: { 'site.title': { value: 'Ruang', isDefault: false, updated_by: 'admin@example.test' } } })
     expect(await read('site.title')).toBe('Ruang')
     const row = await inMain(storage => storage.sql.exec<{ updated_at: string; updated_by: number }>("SELECT updated_at, updated_by FROM settings WHERE key = 'site.title'").one())
     expect(row.updated_by).toBe(user.id)
@@ -174,7 +175,7 @@ describe('adminSettings', () => {
     if ('error' in result) throw new Error(result.error)
     expect(Object.keys(result.settings).sort()).toEqual(['ai.openaiKey', 'auth.minLength', 'auth.mode', 'auth.publicSignup', 'site.secretNote', 'site.title'])
     expect(result.settings['ai.openaiKey']).toMatchObject({ secret: true, configured: false })
-    expect(result.settings['auth.minLength']).toMatchObject({ value: 15, isDefault: false, updated_by: 'owner' })
+    expect(result.settings['auth.minLength']).toMatchObject({ value: 15, isDefault: false, updated_by: 'admin@example.test' })
     expect(result.settings['auth.mode']).toEqual({ value: 'a', isDefault: true, updated_at: null, updated_by: null })
   })
 
@@ -202,9 +203,9 @@ describe('Db RPC', () => {
     const db = database(env)
     const listing = await db.adminSettings(token)
     // A project adds its own settings, so check for the starter's, not for an exact list.
-    expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(['auth.publicSignup', 'site.title']))
+    expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(['site.title']))
     expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
-    expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME, 'auth.publicSignup': false })
+    expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
   })
 })

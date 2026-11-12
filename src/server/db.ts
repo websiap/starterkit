@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import * as auth from '@/features/auth/server'
-import * as notes from '@/features/notes/server'
 import * as settings from '@/features/settings/server'
-import type { NoteInput } from '@/features/notes/contract'
+import * as ulaslink from '@/features/ulaslink/server'
+import type { CreateBusinessInput, UpdateBusinessInput } from '@/features/ulaslink/contract'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -19,26 +19,29 @@ export class Db extends DurableObject<Cloudflare.Env> {
   }
 
   authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey) }
+  register(email: unknown, password: unknown, clientKey: unknown) { return auth.register(this.ctx.storage, this.env.AUTH_PEPPER, email, password, clientKey) }
+  login(email: unknown, password: unknown, clientKey: unknown) { return auth.login(this.ctx.storage, this.env.AUTH_PEPPER, email, password, clientKey) }
   logout(token: string | null) { return auth.logout(this.ctx.storage, token) }
   changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
+  activateAccount(tokenInput: unknown, password: unknown) { return auth.activateAccount(this.ctx.storage, this.env.AUTH_PEPPER, tokenInput, password) }
+  listOwners(token: string | null) { return auth.listOwners(this.ctx.storage, token) }
+  handleOwnerAction(token: string | null, origin: string, body: unknown) { return auth.handleOwnerAction(this.ctx.storage, this.env.AUTH_PEPPER, token, origin, body) }
   userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input) }
-  deleteUser(token: string | null, id: unknown) { return auth.deleteUser(this.ctx.storage, token, id) }
-  recoverAdmin(username: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password) }
+  recoverAdmin(email: unknown, password: unknown) { return auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, email, password) }
 
   adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
   saveSettings(token: string | null, sectionId: string, changes: unknown) { return settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes) }
   publicSettings() { return settings.publicSettings(this.sql) }
 
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return notes.saveNote(this.sql, userId, input, id) }
-  deleteNote(userId: number, id: number) { return notes.deleteNote(this.sql, userId, id) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+  listBusinesses(token: string | null) { return ulaslink.listAuthorizedBusinesses(this.ctx.storage, token) }
+  getBusiness(token: string | null, id: string) { return ulaslink.getAuthorizedBusiness(this.ctx.storage, token, id) }
+  createBusiness(token: string | null, input: CreateBusinessInput) { return ulaslink.createBusiness(this.ctx.storage, token, input) }
+  updateBusiness(token: string | null, id: string, input: UpdateBusinessInput) { return ulaslink.updateAuthorizedBusiness(this.ctx.storage, token, id, input) }
+  deleteBusiness(token: string | null, id: string) { return ulaslink.deleteAuthorizedBusiness(this.ctx.storage, token, id) }
+  lookupQrCode(token: string | null, code: string) { return ulaslink.lookupQrCode(this.ctx.storage, this.env.QR_SECRET, token, code) }
+  getBusinessByQrCode(qrCode: string) { return ulaslink.getBusinessByQrCode(this.ctx.storage, qrCode) }
+  getBusinessBySlug(slug: string) { return ulaslink.getBusinessBySlug(this.ctx.storage, slug) }
+  recordScan(businessId: string) { return ulaslink.recordScan(this.ctx.storage, businessId) }
 }
 
 /**
