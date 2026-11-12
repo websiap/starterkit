@@ -65,7 +65,7 @@ export default function CompanyMembers() {
                 return <li key={o.id} className="flex items-center gap-2">
                   <Label htmlFor={`role-${m.userId}-${o.id}`} className="w-16 shrink-0 font-mono text-xs">{o.code}</Label>
                   <Select value={role ?? NONE} onValueChange={(value) => void setRole(m, o, value)}>
-                    <SelectTrigger id={`role-${m.userId}-${o.id}`} size="sm" className="w-40" aria-label={`Peran ${m.username} di ${o.name}`}><SelectValue /></SelectTrigger>
+                    <SelectTrigger id={`role-${m.userId}-${o.id}`} className="w-40" aria-label={`Peran ${m.username} di ${o.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Tidak ada akses</SelectItem>
                       {OUTLET_ROLES.map((r: OutletRole) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
@@ -76,7 +76,7 @@ export default function CompanyMembers() {
           </TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${m.username}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10" aria-label={`Aksi untuk ${m.username}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuLabel>{m.username}</DropdownMenuLabel>
                 {m.admin

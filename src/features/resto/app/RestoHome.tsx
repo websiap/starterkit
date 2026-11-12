@@ -24,8 +24,8 @@ export default function RestoHome() {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2"><Building2 className="size-5" aria-hidden />{company.name}</CardTitle>
         {company.admin && <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm"><Link to={`/app/resto/c/${company.id}/outlets`}><Store />Kelola outlet</Link></Button>
-          <Button asChild variant="outline" size="sm"><Link to={`/app/resto/c/${company.id}/members`}><Users />Kelola anggota</Link></Button>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${company.id}/outlets`}><Store />Kelola outlet</Link></Button>
+          <Button asChild variant="outline"><Link to={`/app/resto/c/${company.id}/members`}><Users />Kelola anggota</Link></Button>
         </div>}
       </CardHeader>
       <CardContent>

@@ -40,8 +40,8 @@ export default function StationsPanel({ outletId }: { outletId: number }) {
           <TableCell className="font-medium">{s.name}</TableCell>
           <TableCell><Badge variant={s.active ? 'outline' : 'secondary'}>{s.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
           <TableCell className="text-right"><span className="inline-flex gap-1">
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah ${s.name}`} onClick={() => setDialog({ kind: 'edit', station: s })}><Pencil /></Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`${s.active ? 'Arsipkan' : 'Aktifkan kembali'} ${s.name}`} onClick={() => void setActive(s, !s.active)}>{s.active ? <Archive /> : <ArchiveRestore />}</Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah ${s.name}`} onClick={() => setDialog({ kind: 'edit', station: s })}><Pencil /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`${s.active ? 'Arsipkan' : 'Aktifkan kembali'} ${s.name}`} onClick={() => void setActive(s, !s.active)}>{s.active ? <Archive /> : <ArchiveRestore />}</Button>
           </span></TableCell>
         </TableRow>)}
       </TableBody>

@@ -51,9 +51,9 @@ export default function ProductsPanel({ base }: { base: string }) {
           <TableCell>{p.modifiers.length ? `${p.modifiers.length} modifier` : '—'}</TableCell>
           <TableCell><Badge variant={p.active ? 'outline' : 'secondary'}>{p.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
           <TableCell className="text-right"><span className="inline-flex gap-1">
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah produk ${p.name}`} onClick={() => setDialog({ kind: 'edit', product: p })}><Pencil /></Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`Atur modifier ${p.name}`} onClick={() => setDialog({ kind: 'modifiers', product: p })}><SlidersHorizontal /></Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`${p.active ? 'Arsipkan' : 'Aktifkan kembali'} produk ${p.name}`} onClick={() => void setActive(p, !p.active)}>{p.active ? <Archive /> : <ArchiveRestore />}</Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah produk ${p.name}`} onClick={() => setDialog({ kind: 'edit', product: p })}><Pencil /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`Atur modifier ${p.name}`} onClick={() => setDialog({ kind: 'modifiers', product: p })}><SlidersHorizontal /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`${p.active ? 'Arsipkan' : 'Aktifkan kembali'} produk ${p.name}`} onClick={() => void setActive(p, !p.active)}>{p.active ? <Archive /> : <ArchiveRestore />}</Button>
           </span></TableCell>
         </TableRow>)}
       </TableBody>

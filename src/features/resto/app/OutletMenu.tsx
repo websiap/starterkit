@@ -65,7 +65,7 @@ export default function OutletMenu() {
                 {p.entry?.published && !p.entry.available && <Badge variant="destructive">Habis</Badge>}
                 {!p.productActive && <Badge variant="outline">Produk diarsipkan</Badge>}
               </span></TableCell>
-              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-8" aria-label={`Atur menu ${p.name}`} onClick={() => setDialog({ kind: 'product', product: p })}><Pencil /></Button></TableCell>
+              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-10" aria-label={`Atur menu ${p.name}`} onClick={() => setDialog({ kind: 'product', product: p })}><Pencil /></Button></TableCell>
             </TableRow>)}
           </TableBody>
         </Table>
@@ -84,7 +84,7 @@ export default function OutletMenu() {
                 <Badge variant={m.price !== null && m.available ? 'default' : 'secondary'}>{m.price === null ? 'Belum ditawarkan' : m.available ? 'Tersedia' : 'Habis'}</Badge>
                 {!m.active && <Badge variant="outline">Diarsipkan</Badge>}
               </span></TableCell>
-              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-8" aria-label={`Atur modifier ${m.name}`} onClick={() => setDialog({ kind: 'modifier', modifier: m })}><Pencil /></Button></TableCell>
+              <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-10" aria-label={`Atur modifier ${m.name}`} onClick={() => setDialog({ kind: 'modifier', modifier: m })}><Pencil /></Button></TableCell>
             </TableRow>)}
           </TableBody>
         </Table>

@@ -52,8 +52,8 @@ export default function TablesPanel({ outletId }: { outletId: number }) {
           <TableCell>{t.capacity ?? '—'}</TableCell>
           <TableCell><Badge variant={t.active ? 'outline' : 'secondary'}>{t.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
           <TableCell className="text-right"><span className="inline-flex gap-1">
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah meja ${t.label}`} onClick={() => setDialog({ kind: 'edit', table: t })}><Pencil /></Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`${t.active ? 'Arsipkan' : 'Aktifkan kembali'} meja ${t.label}`} onClick={() => void setActive(t, !t.active)}>{t.active ? <Archive /> : <ArchiveRestore />}</Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah meja ${t.label}`} onClick={() => setDialog({ kind: 'edit', table: t })}><Pencil /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`${t.active ? 'Arsipkan' : 'Aktifkan kembali'} meja ${t.label}`} onClick={() => void setActive(t, !t.active)}>{t.active ? <Archive /> : <ArchiveRestore />}</Button>
           </span></TableCell>
         </TableRow>)}
       </TableBody>

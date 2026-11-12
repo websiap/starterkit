@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -18,6 +18,8 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The dialog has no Radix trigger (callers open it by state), so remember what had focus and give it back on close.
+  const opener = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null)
   async function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -26,7 +28,7 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
     catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan.'); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus() }}>
       <form onSubmit={handle} className="grid gap-4">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
         <fieldset disabled={busy} className="grid gap-4">{children}</fieldset>

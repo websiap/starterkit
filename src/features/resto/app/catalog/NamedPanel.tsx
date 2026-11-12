@@ -40,8 +40,8 @@ export default function NamedPanel({ url, listKey, title, description, noun }: {
           <TableCell className="font-medium">{item.name}</TableCell>
           <TableCell><Badge variant={item.active ? 'outline' : 'secondary'}>{item.active ? 'Aktif' : 'Diarsipkan'}</Badge></TableCell>
           <TableCell className="text-right"><span className="inline-flex gap-1">
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah ${noun} ${item.name}`} onClick={() => setDialog({ kind: 'edit', item })}><Pencil /></Button>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={`${item.active ? 'Arsipkan' : 'Aktifkan kembali'} ${noun} ${item.name}`} onClick={() => void setActive(item, !item.active)}>{item.active ? <Archive /> : <ArchiveRestore />}</Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah ${noun} ${item.name}`} onClick={() => setDialog({ kind: 'edit', item })}><Pencil /></Button>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={`${item.active ? 'Arsipkan' : 'Aktifkan kembali'} ${noun} ${item.name}`} onClick={() => void setActive(item, !item.active)}>{item.active ? <Archive /> : <ArchiveRestore />}</Button>
           </span></TableCell>
         </TableRow>)}
       </TableBody>

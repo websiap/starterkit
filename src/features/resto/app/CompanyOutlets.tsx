@@ -44,11 +44,11 @@ export default function CompanyOutlets() {
         {!outlets.data.outlets.length && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Belum ada outlet.</TableCell></TableRow>}
         {outlets.data.outlets.map((o) => <TableRow key={o.id}>
           <TableCell className="font-mono">{o.code}</TableCell>
-          <TableCell className="font-medium"><Link className="underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}`}>{o.name}</Link></TableCell>
+          <TableCell className="font-medium"><Link className="inline-block py-2 underline-offset-4 hover:underline" to={`/app/resto/o/${o.id}`}>{o.name}</Link></TableCell>
           <TableCell className="text-muted-foreground">{o.address || '—'}</TableCell>
           <TableCell>{o.timezone}</TableCell>
           <TableCell><Badge variant={o.active ? 'outline' : 'secondary'}>{o.active ? 'Aktif' : 'Nonaktif'}</Badge></TableCell>
-          <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah ${o.name}`} onClick={() => setDialog({ kind: 'edit', outlet: o })}><Pencil /></Button></TableCell>
+          <TableCell className="text-right"><Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah ${o.name}`} onClick={() => setDialog({ kind: 'edit', outlet: o })}><Pencil /></Button></TableCell>
         </TableRow>)}
       </TableBody>
     </Table>}
