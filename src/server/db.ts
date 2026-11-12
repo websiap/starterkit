@@ -18,6 +18,7 @@ import * as restoSplit from '@/features/resto/split'
 import * as restoSettlement from '@/features/resto/settlement'
 import * as restoClosure from '@/features/resto/closure'
 import * as restoLive from '@/features/resto/live'
+import * as restoReports from '@/features/resto/reports'
 import type { NoteInput } from '@/features/notes/contract'
 
 /**
@@ -102,6 +103,10 @@ export class Db extends DurableObject<Cloudflare.Env> {
   restoSplitBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoSplit.splitBill(this.ctx.storage, userId, outletId, billId, input)) }
   restoItemStatus(userId: number, outletId: number, itemId: number, input: unknown) { return this.done(restoFulfillment.changeStatus(this.ctx.storage, userId, outletId, itemId, input)) }
   restoKitchenQueue(userId: number, outletId: number, stationId: number | null) { return restoQueues.kitchenQueue(this.sql, userId, outletId, stationId) }
+  restoCompanyReport(userId: number, companyId: number, query: restoReports.ReportQuery) { return restoReports.companyReport(this.sql, userId, companyId, query) }
+  restoOutletReport(userId: number, outletId: number, query: restoReports.ReportQuery) { return restoReports.outletReport(this.sql, userId, outletId, query) }
+  restoCompanyAudit(userId: number, companyId: number, query: { limit?: string; before?: string; outletId?: string }) { return restoReports.companyAudit(this.sql, userId, companyId, query) }
+  restoOutletAudit(userId: number, outletId: number, query: { limit?: string; before?: string }) { return restoReports.outletAudit(this.sql, userId, outletId, query) }
   restoCanListen(userId: number, outletId: number) { return restoLive.canListen(this.sql, userId, outletId) }
   restoReadyList(userId: number, outletId: number) { return restoQueues.readyList(this.sql, userId, outletId) }
   restoSettleBill(userId: number, outletId: number, billId: number, input: unknown) { return this.done(restoSettlement.settleBill(this.ctx.storage, userId, outletId, billId, input)) }

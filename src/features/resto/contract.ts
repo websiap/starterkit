@@ -454,3 +454,38 @@ export type LiveNotice = { outletId: number; kinds: LiveKind[] }
 /** Clients send PING every 30 s; the runtime answers PONG without waking the Durable Object. */
 export const PING = 'ping'
 export const PONG = 'pong'
+
+// ---- Reports and audit views ----
+
+export type Totals = { billCount: number; sales: number; payments: { method: PaymentMethod; amount: number }[]; paidVoids: { count: number; amount: number } }
+export type OutletTotals = { id: number; code: string; name: string; totals: Totals }
+export type CompanyReport = { from: string; to: string; totals: Totals; outlets: OutletTotals[] }
+export type OutletReport = {
+  from: string; to: string; outlet: { id: number; code: string; name: string }; totals: Totals
+  bills: { id: number; number: string; businessDate: string; settledAt: string; total: number; customerName: string; closed: boolean; payments: { method: PaymentMethod; amount: number }[] }[]
+  paidVoids: { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }[]
+}
+export type AuditRow = { id: number; at: string; outletId: number | null; outletCode: string | null; actorName: string; entity: string; entityId: string | null; action: string; reason: string | null; detail: string | null }
+export type AuditPage = { rows: AuditRow[]; nextBefore: number | null }
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const dayNumber = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number)
+  const time = Date.UTC(y, m - 1, d)
+  const back = new Date(time)
+  return back.getUTCFullYear() === y && back.getUTCMonth() === m - 1 && back.getUTCDate() === d ? time / 86_400_000 : null
+}
+
+/** An inclusive range of local dates ("YYYY-MM-DD"), real calendar days, from not after to, at most 366 days. */
+export function parseDateRange(from: unknown, to: unknown): { from: string; to: string } | null {
+  if (typeof from !== 'string' || typeof to !== 'string' || !DATE.test(from) || !DATE.test(to)) return null
+  const a = dayNumber(from), b = dayNumber(to)
+  return a !== null && b !== null && a <= b && b - a <= 365 ? { from, to } : null
+}
+
+/** `limit` 1 to 200 (default 50) and an optional `before` id, both as they arrive in a query string. */
+export function parseAuditQuery(limit: unknown, before: unknown): { limit: number; before: number | null } | null {
+  const size = limit === undefined ? 50 : typeof limit === 'string' && /^\d{1,3}$/.test(limit) ? Number(limit) : 0
+  const cursor = before === undefined ? null : parseId(before)
+  return size >= 1 && size <= 200 && (before === undefined || cursor !== null) ? { limit: size, before: cursor } : null
+}

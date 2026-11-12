@@ -1,0 +1,113 @@
+import { parseAuditQuery, parseDateRange, parseId, type AuditPage, type CompanyReport, type OutletReport, type PaymentMethod, type RestoError, type Totals } from './contract'
+import { authorize, notFound } from './scope'
+import { localDate } from './time'
+
+// Sales and audit reading. Everything is aggregated from the immutable settlement records: sales are settled totals and
+// the method totals are allocations, so cash change never counts and open or canceled bills never appear. Days are the
+// outlet-local business dates stored at settlement. Paid voids are reported apart and never reduce sales.
+
+export type ReportQuery = { from?: string; to?: string; outletId?: string }
+const BAD_RANGE = { error: 'Isi rentang tanggal dengan format YYYY-MM-DD (dari tidak melebihi sampai, maksimal 366 hari).', status: 400 } as const
+
+type Outlet = { id: number; code: string; name: string; timezone: string }
+type Void = { itemId: number; billId: number; billNumber: string; name: string; qty: number; amount: number; reason: string; at: string; actorName: string }
+
+/** Paid voids whose local date (in the outlet's timezone) falls in the range, newest first. */
+function paidVoids(sql: SqlStorage, outlet: Outlet, from: string, to: string): Void[] {
+  const day = 86_400_000
+  const lo = new Date(Date.parse(`${from}T00:00:00Z`) - day).toISOString() // padded: the local date depends on the timezone
+  const hi = new Date(Date.parse(`${to}T00:00:00Z`) + 2 * day).toISOString()
+  return sql.exec<{ item_id: number; bill_id: number; number: string; name: string; qty: number; unit: number; reason: string | null; at: string; username: string }>(
+    `SELECT e.item_id, i.bill_id, b.number, i.product_name AS name, i.qty, e.reason, e.at, u.username,
+        i.unit_price + COALESCE((SELECT SUM(m.price) FROM resto_bill_item_modifiers m WHERE m.item_id = i.id), 0) AS unit
+      FROM resto_item_events e JOIN resto_bill_items i ON i.id = e.item_id JOIN resto_bills b ON b.id = i.bill_id JOIN users u ON u.id = e.actor_user_id
+      WHERE i.outlet_id = ? AND e.to_status = 'VOID' AND e.settled = 1 AND e.at >= ? AND e.at < ? ORDER BY e.id DESC`, outlet.id, lo, hi).toArray()
+    .filter(row => { const date = localDate(new Date(row.at), outlet.timezone); return date >= from && date <= to })
+    .map(row => ({ itemId: row.item_id, billId: row.bill_id, billNumber: row.number, name: row.name, qty: row.qty, amount: row.unit * row.qty, reason: row.reason ?? '', at: row.at, actorName: row.username }))
+}
+
+function totals(sql: SqlStorage, outlet: Outlet, from: string, to: string, voids: Void[]): Totals {
+  const sums = sql.exec<{ n: number; sales: number }>('SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS sales FROM resto_settlements WHERE outlet_id = ? AND business_date BETWEEN ? AND ?', outlet.id, from, to).one()
+  const payments = sql.exec<{ method: PaymentMethod; amount: number }>(
+    `SELECT p.method, SUM(p.amount) AS amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? GROUP BY p.method ORDER BY p.method`, outlet.id, from, to).toArray()
+  return { billCount: sums.n, sales: sums.sales, payments, paidVoids: { count: voids.length, amount: voids.reduce((sum, v) => sum + v.amount, 0) } }
+}
+
+const merge = (all: Totals[]): Totals => {
+  const methods = new Map<PaymentMethod, number>()
+  for (const t of all) for (const p of t.payments) methods.set(p.method, (methods.get(p.method) ?? 0) + p.amount)
+  return {
+    billCount: all.reduce((sum, t) => sum + t.billCount, 0), sales: all.reduce((sum, t) => sum + t.sales, 0),
+    payments: [...methods].sort(([a], [b]) => a.localeCompare(b)).map(([method, amount]) => ({ method, amount })),
+    paidVoids: { count: all.reduce((sum, t) => sum + t.paidVoids.count, 0), amount: all.reduce((sum, t) => sum + t.paidVoids.amount, 0) },
+  }
+}
+
+/** Consolidated sales of the company, with a breakdown per outlet; optionally one outlet of the company. Company admins only. */
+export function companyReport(sql: SqlStorage, userId: number, companyId: number, query: ReportQuery): CompanyReport | RestoError {
+  const scope = authorize(sql, userId, { companyId }, 'company_admin')
+  if ('error' in scope) return scope
+  const range = parseDateRange(query.from, query.to)
+  if (!range) return BAD_RANGE
+  const only = query.outletId === undefined ? null : parseId(query.outletId)
+  if (query.outletId !== undefined && only === null) return { error: 'ID outlet tidak valid.', status: 400 }
+  const outlets = sql.exec<Outlet>('SELECT id, code, name, timezone FROM resto_outlets WHERE company_id = ? ORDER BY id', companyId).toArray()
+  if (only !== null && !outlets.some(o => o.id === only)) return notFound
+  const rows = outlets.filter(o => only === null || o.id === only).map(o => ({ id: o.id, code: o.code, name: o.name, totals: totals(sql, o, range.from, range.to, paidVoids(sql, o, range.from, range.to)) }))
+  return { ...range, totals: merge(rows.map(r => r.totals)), outlets: rows }
+}
+
+/** Sales of one outlet with the settled bills and paid voids behind them. Supervisors of the outlet and company admins. */
+export function outletReport(sql: SqlStorage, userId: number, outletId: number, query: ReportQuery): OutletReport | RestoError {
+  const scope = authorize(sql, userId, { outletId }, 'supervisor')
+  if ('error' in scope) return scope
+  const range = parseDateRange(query.from, query.to)
+  if (!range) return BAD_RANGE
+  const outlet = sql.exec<Outlet>('SELECT id, code, name, timezone FROM resto_outlets WHERE id = ?', outletId).one()
+  const voids = paidVoids(sql, outlet, range.from, range.to)
+  const settled = sql.exec<{ sid: number; id: number; number: string; business_date: string; settled_at: string; total: number; customer_name: string; closed_at: string | null }>(
+    `SELECT s.id AS sid, b.id, b.number, s.business_date, s.settled_at, s.total, b.customer_name, b.closed_at
+      FROM resto_settlements s JOIN resto_bills b ON b.id = s.bill_id
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? ORDER BY s.settled_at DESC, s.id DESC LIMIT 500`, outletId, range.from, range.to).toArray()
+  const payments = sql.exec<{ settlement_id: number; method: PaymentMethod; amount: number }>(
+    `SELECT p.settlement_id, p.method, p.amount FROM resto_payments p JOIN resto_settlements s ON s.id = p.settlement_id
+      WHERE s.outlet_id = ? AND s.business_date BETWEEN ? AND ? ORDER BY p.id`, outletId, range.from, range.to).toArray()
+  return {
+    ...range, outlet: { id: outlet.id, code: outlet.code, name: outlet.name }, totals: totals(sql, outlet, range.from, range.to, voids),
+    bills: settled.map(b => ({ id: b.id, number: b.number, businessDate: b.business_date, settledAt: b.settled_at, total: b.total, customerName: b.customer_name, closed: b.closed_at !== null,
+      payments: payments.filter(p => p.settlement_id === b.sid).map(p => ({ method: p.method, amount: p.amount })) })),
+    paidVoids: voids,
+  }
+}
+
+type AuditRowSql = { id: number; at: string; outlet_id: number | null; code: string | null; username: string; entity: string; entity_id: string | null; action: string; reason: string | null; detail: string | null }
+function auditRows(sql: SqlStorage, where: string, params: SqlStorageValue[], limit: number, before: number | null): AuditPage {
+  const rows = sql.exec<AuditRowSql>(`SELECT a.id, a.at, a.outlet_id, o.code, u.username, a.entity, a.entity_id, a.action, a.reason, a.detail
+    FROM resto_audit a JOIN users u ON u.id = a.actor_user_id LEFT JOIN resto_outlets o ON o.id = a.outlet_id
+    WHERE ${where}${before === null ? '' : ' AND a.id < ?'} ORDER BY a.id DESC LIMIT ${limit + 1}`, ...params, ...(before === null ? [] : [before])).toArray()
+  const page = rows.slice(0, limit)
+  return {
+    rows: page.map(r => ({ id: r.id, at: r.at, outletId: r.outlet_id, outletCode: r.code, actorName: r.username, entity: r.entity, entityId: r.entity_id, action: r.action, reason: r.reason, detail: r.detail })),
+    nextBefore: rows.length > limit ? page.at(-1)!.id : null,
+  }
+}
+
+/** The audit trail of one outlet, newest first. Supervisors of the outlet and company admins. */
+export function outletAudit(sql: SqlStorage, userId: number, outletId: number, query: { limit?: string; before?: string }): AuditPage | RestoError {
+  const scope = authorize(sql, userId, { outletId }, 'supervisor')
+  if ('error' in scope) return scope
+  const paging = parseAuditQuery(query.limit, query.before)
+  return paging ? auditRows(sql, 'a.outlet_id = ?', [outletId], paging.limit, paging.before) : { error: 'Batas atau kursor tidak valid.', status: 400 }
+}
+
+/** The audit trail of the whole company (including company-level events), optionally one outlet. Company admins only. */
+export function companyAudit(sql: SqlStorage, userId: number, companyId: number, query: { limit?: string; before?: string; outletId?: string }): AuditPage | RestoError {
+  const scope = authorize(sql, userId, { companyId }, 'company_admin')
+  if ('error' in scope) return scope
+  const paging = parseAuditQuery(query.limit, query.before)
+  const only = query.outletId === undefined ? null : parseId(query.outletId)
+  if (!paging || (query.outletId !== undefined && only === null)) return { error: 'Batas, kursor, atau outlet tidak valid.', status: 400 }
+  if (only !== null && !sql.exec('SELECT 1 FROM resto_outlets WHERE id = ? AND company_id = ?', only, companyId).toArray().length) return notFound
+  return auditRows(sql, only === null ? 'a.company_id = ?' : 'a.company_id = ? AND a.outlet_id = ?', only === null ? [companyId] : [companyId, only], paging.limit, paging.before)
+}

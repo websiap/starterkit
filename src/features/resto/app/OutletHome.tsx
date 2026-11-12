@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { ChefHat, HandPlatter, Receipt, Settings2, UtensilsCrossed } from 'lucide-react'
+import { BarChart3, ChefHat, HandPlatter, History, Receipt, Settings2, UtensilsCrossed } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -31,6 +31,8 @@ export default function OutletHome() {
       {outlet.role !== 'kitchen' && <Button asChild variant={outlet.role === 'waiter' ? 'default' : 'outline'}><Link to={`/app/resto/o/${outlet.id}/waiter`}><HandPlatter />Siap diantar</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/config`}><Settings2 />Pengaturan outlet</Link></Button>}
       {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/menu`}><UtensilsCrossed />Menu outlet</Link></Button>}
+      {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/report`}><BarChart3 />Laporan</Link></Button>}
+      {(outlet.role === 'company_admin' || outlet.role === 'supervisor') && <Button asChild variant="outline"><Link to={`/app/resto/o/${outlet.id}/audit`}><History />Riwayat</Link></Button>}
       <Button asChild variant="outline"><Link to="/app/resto">Ganti outlet</Link></Button>
     </div>
   </div>
