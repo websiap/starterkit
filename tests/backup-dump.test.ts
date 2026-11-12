@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { migrations } from '@/server/migrations'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, type DumpOptions } from '@/features/backup/dump'
-import { bootstrapAdmin, call } from './helpers'
+import { PASSWORD, bootstrapAdmin, call } from './helpers'
 
 const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
@@ -13,6 +13,13 @@ const NOW = new Date('2026-11-13T08:15:02.123Z')
 const options = (extra: Partial<DumpOptions> = {}): DumpOptions => ({ appName: 'Starter', username: 'owner', now: NOW, ...extra })
 
 const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_') || name.startsWith('__miniflare_')
+
+/**
+ * A write every project has: an admin creates a member. (Not notes: several project branches drop the
+ * notes feature, and these tests must pass there unchanged.)
+ */
+const addUser = (cookie: string, username: string) =>
+  call('/api/admin/users', { method: 'POST', cookie, body: { username, password: PASSWORD, role: 'member' } })
 const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
 
 /** Every user object in sqlite_master, sorted, as comparable rows. */
@@ -51,11 +58,9 @@ function load(storage: DurableObjectStorage, dump: string) {
 
 async function seed() {
   const { cookie } = await bootstrapAdmin()
-  for (const title of ['Satu', "Dua 'kutip'", 'Tiga']) {
-    const response = await call('/api/notes', { method: 'POST', cookie, body: { title, content: `Isi ${title}\nbaris dua`, status: 'draft' } })
-    expect(response.status).toBe(201)
-  }
-  await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'alice', password: 'Another-password-123!', role: 'member' } })
+  // Members through the API (every project has user admin; several drop notes). Text with quotes and
+  // newlines comes from the `odd` table below.
+  for (const username of ['alice', 'budi', 'citra']) expect((await addUser(cookie, username)).status).toBe(201)
   await inMain(storage => {
     const sql = storage.sql
     sql.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('ai.openaiKey', '"v1:AAAA:BBBB"', '2026-11-13T00:00:00.000Z')`)
@@ -68,7 +73,7 @@ line2 -- not a comment; COMMIT;', 9e999, 9007199254740993)`)
     sql.exec(`DELETE FROM odd WHERE id = 4`) // AUTOINCREMENT counter (4) is now ahead of max(id)
     sql.exec(`CREATE TABLE "we""ird t" ("k ey" TEXT PRIMARY KEY, "v""al" INTEGER) WITHOUT ROWID`)
     sql.exec(`INSERT INTO "we""ird t" VALUES ('b', 2), ('a', 1)`)
-    sql.exec(`CREATE VIEW note_titles AS SELECT title FROM notes`)
+    sql.exec(`CREATE VIEW user_names AS SELECT username FROM users`)
     sql.exec(`CREATE TRIGGER odd_touch AFTER UPDATE ON odd BEGIN SELECT 1; END`)
     sql.exec(`CREATE INDEX odd_c ON odd(c)`)
     // Local dev (miniflare) adds this table to every Durable Object; the Vitest pool does not.
@@ -138,11 +143,11 @@ describe('dumpChunks', () => {
     expect(dump.endsWith('\nCOMMIT;\n')).toBe(true)
     const at = (text: string) => dump.indexOf(text)
     expect(at('CREATE TABLE users')).toBeLessThan(at('INSERT INTO "users"'))
-    expect(at('INSERT INTO "users"')).toBeLessThan(at('CREATE TABLE notes'))
+    expect(at('INSERT INTO "users"')).toBeLessThan(at('CREATE TABLE auth_sessions'))
     expect(at('INSERT INTO "odd"')).toBeLessThan(at('DELETE FROM sqlite_sequence;'))
     expect(at('DELETE FROM sqlite_sequence;')).toBeLessThan(at('CREATE INDEX auth_sessions_user'))
     expect(at('CREATE INDEX odd_c')).toBeLessThan(dump.lastIndexOf('COMMIT;')) // the odd table's text also contains COMMIT;
-    expect(dump).toContain('CREATE VIEW note_titles')
+    expect(dump).toContain('CREATE VIEW user_names')
     expect(dump).toContain('CREATE TRIGGER odd_touch')
   })
 
