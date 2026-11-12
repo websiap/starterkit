@@ -31,6 +31,9 @@ export type InvoiceRow = {
   paid_at: number | null
 }
 
+/** Invoice row in the all-merchants list: the usual row plus whose it is. */
+export type InvoiceFeedRow = InvoiceRow & { merchant_id: string; merchant_name: string }
+
 export const INVOICE_RULES = {
   minAmount: 1000,
   /** EMV tag 54 holds at most 13 characters; stay well inside it. */

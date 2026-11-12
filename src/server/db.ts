@@ -67,6 +67,7 @@ export class QrisBridgeDb extends DurableObject<Cloudflare.Env> {
   invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
   cancelInvoice(merchantId: string, id: string) { return this.done(invoices.cancelInvoice(this.sql, merchantId, id)) }
   listInvoices(merchantId: string, search: string) { return invoices.listInvoices(this.sql, merchantId, search) }
+  listAllInvoices(search: string) { return invoices.listAllInvoices(this.sql, search) }
   createManualInvoice(merchantId: string, id: string, input: InvoiceInput) { return this.done(invoices.createManualInvoice(this.sql, merchantId, id, input, Date.now(), Math.random)) }
   getInvoiceDetail(merchantId: string, id: string) { return invoices.getInvoiceDetail(this.sql, merchantId, id) }
   cancelOwnInvoice(merchantId: string, id: string) { return this.done(invoices.cancelOwnInvoice(this.sql, merchantId, id)) }

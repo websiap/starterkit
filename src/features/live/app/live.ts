@@ -28,7 +28,7 @@ function apply(message: LiveMessage) {
   void queryClient.invalidateQueries({
     predicate: ({ queryKey }) => {
       const key = keyOf(queryKey)
-      return key === '/api/admin/merchants' || key.startsWith('/api/admin/bridge') || (message.gobiz === true && key === '/api/admin/gobiz') || merchants.some((id) => key.startsWith(`/api/admin/merchants/${id}`))
+      return key === '/api/admin/merchants' || key.startsWith('/api/admin/bridge') || (merchants.length > 0 && key.startsWith('/api/admin/invoices')) || (message.gobiz === true && key === '/api/admin/gobiz') || merchants.some((id) => key.startsWith(`/api/admin/merchants/${id}`))
     },
   })
 }

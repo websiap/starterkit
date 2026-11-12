@@ -2,7 +2,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { buildDynamicQris } from '@/features/qris/emv'
 import { enqueueCallback, invoiceEventPayload } from '@/features/callbacks/server'
-import { INVOICE_RULES, type ApiInvoice, type InvoiceDetail, type InvoiceErrorCode, type InvoiceInput, type InvoiceRow, type InvoiceSource, type PublicInvoice } from './contract'
+import { INVOICE_RULES, type ApiInvoice, type InvoiceDetail, type InvoiceErrorCode, type InvoiceFeedRow, type InvoiceInput, type InvoiceRow, type InvoiceSource, type PublicInvoice } from './contract'
 
 // Runs inside the Db Durable Object. External API functions take the merchant id resolved from the API
 // key; a record of another merchant behaves like a missing one (404 in the contract).
@@ -101,6 +101,20 @@ export function listInvoices(sql: SqlStorage, merchantId: string, search: string
   if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length) return null
   return listPage<InvoiceRow>(sql, 'gb_invoices', 'id, created_via, status, total, base_amount, unique_code, label, created_at, expires_at, paid_at',
     INVOICE_LIST, parseListQuery(new URLSearchParams(search), INVOICE_LIST), { where: 'merchant_id = ?', params: [merchantId] })
+}
+
+/** Every merchant's invoices as one list; `merchant` narrows it to chosen merchants (ids from the URL; unknown ones match nothing). */
+export function listAllInvoices(sql: SqlStorage, search: string): ListPage<InvoiceFeedRow> {
+  const merchants = sql.exec<{ id: string }>('SELECT id FROM gb_merchants').toArray()
+  const spec: ListSpec = {
+    ...INVOICE_LIST,
+    search: '(label || char(10) || merchant_name)',
+    facets: { ...INVOICE_LIST.facets, merchant: { column: 'merchant_id', values: Object.fromEntries(merchants.map(({ id }) => [id, id])) } },
+  }
+  return listPage<InvoiceFeedRow>(sql,
+    '(SELECT i.id, i.created_via, i.status, i.total, i.base_amount, i.unique_code, i.label, i.created_at, i.expires_at, i.paid_at, i.merchant_id, m.name AS merchant_name FROM gb_invoices i JOIN gb_merchants m ON m.id = i.merchant_id)',
+    'id, created_via, status, total, base_amount, unique_code, label, created_at, expires_at, paid_at, merchant_id, merchant_name',
+    spec, parseListQuery(new URLSearchParams(search), spec))
 }
 
 const merchantRow = (sql: SqlStorage, merchantId: string) =>
