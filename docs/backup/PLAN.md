@@ -53,9 +53,9 @@ Rules for every step:
 - [x] Check in a browser against local dev: download starts, file loads with `sqlite3`, wrong password message, a note saved in another tab during a download still saves. Record what was and was not checked in Log.
 
 ### 7. Docs
-- [ ] README: a "Backup" section (what is in the file, the secrets it depends on, PITR for production, `ROWLESS_TABLES` for projects, the read/write rule for new `Db` methods).
-- [ ] Correct SPEC wherever the build differed; mark Status implemented.
-- [ ] `docs/starter/SPEC.md`: one line pointing to this spec.
+- [x] README: a "Backup" section (what is in the file, the secrets it depends on, PITR for production, `ROWLESS_TABLES` for projects, the read/write rule for new `Db` methods).
+- [x] Correct SPEC wherever the build differed; mark Status implemented.
+- [x] `docs/starter/SPEC.md`: one line pointing to this spec.
 
 ### 8. Merge (only with the user's go-ahead)
 - [ ] Merge `feat/db-backup` into `main`.
@@ -97,3 +97,5 @@ Rules for every step:
 - 2026-11-13 (step 6): After the change, same 27 MB at 2 MB/s (13 s download): the log says `done` after 118 ms, a note saved during the download answered `201` in 47 ms, and the downloaded file loads with `sqlite3` without that note (still a snapshot). At 40 MB (above the buffer) the lock is held while the reader catches up, as designed; but stopping curl after 4 s was not reported to the object as a cancel, and the lock stayed until the 60 s timeout (`outcome: timeout`, 60,013 ms; 40,583,257 bytes generated, so the transport also buffers beyond our 32 MB). Earlier, without the buffer, stopping curl was reported within about 3 s. Recorded in SPEC as a known limit above the buffer size.
 - 2026-11-13 (step 6): Tests: the snapshot, cancel, timeout and both `409` tests set `bufferBytes: 1` (otherwise the backup is done at once and nothing holds the lock); two new tests: the lock is released and a write goes through while a reader has read only the first piece, and the time limit does not cut a download whose dump was already generated. RPC can deliver several queued chunks in one `read()`. 214 tests, backup tests 5 times green.
 - 2026-11-13 (step 6): Not checked: closing a real browser tab mid-download (curl stopping the transfer was used instead; same TCP close), the light theme, a phone width, production buffering and memory.
+- 2026-11-13 (step 7): README: new "Backup" section (file contents, `ROWLESS_TABLES`, loading with `sqlite3`, PITR for production, the write lock, the 32 MB buffer, limits, the classification test), the lock rule in "Layering rules", step 4 of "Add a feature", and "Gotchas", plus `lock.ts`, `features/backup/`, and `docs/backup/` in "Structure". `docs/starter/SPEC.md` got a "Backup" pointer and `/admin/backup` in the admin line.
+- 2026-11-13 (step 7): SPEC corrected where the build differed: the summary and the streaming goal (the 32 MB buffer means the object can hold part of the dump), `held` instead of `backup` in the acquire rule, the button label (**Unduh backup**), the page layout (two notes and two cards rather than one card), the buffer in the streaming section, and the Tests section now lists what the four test files actually cover. Status: implemented on `feat/db-backup`, not merged.

@@ -1,15 +1,15 @@
 # Database Backup Spec
 
-Status: draft 2026-11-13, not implemented. Branch `feat/db-backup`. Steps and build log: [PLAN.md](./PLAN.md).
+Status: implemented 2026-11-13 on branch `feat/db-backup` (not merged into `main` yet). Steps and build log: [PLAN.md](./PLAN.md).
 
-An admin downloads a plain `.sql` dump of the live database from `/admin/backup`. The dump is a consistent snapshot, streamed from the `Db` Durable Object to the browser while a write lock holds back every write.
+An admin downloads a plain `.sql` dump of the live database from `/admin/backup`. The dump is a consistent snapshot: the `Db` Durable Object generates it while a write lock holds back every write, and streams it to the browser.
 
 ## Goals
 
 - A file that loads into an empty SQLite database with `sqlite3 new.db < backup.sql` and reproduces every table, index, and row (except the excluded rows below).
 - A file a person can read: plain SQL, one `INSERT` per row.
 - A consistent snapshot: no write lands between the first and the last row of the dump.
-- Streaming end to end: the Durable Object never holds the whole dump in memory, and the browser writes it straight to disk.
+- Streaming end to end: the Durable Object holds at most a bounded part of the dump in memory (32 MB generated ahead of the reader), and the browser writes it straight to disk.
 - New tables from any feature or downstream project (`usecase/*`) are included with no change to the backup code.
 
 ## Non-goals (v1)
@@ -87,7 +87,7 @@ The dump is read in chunks across many event-loop turns, so other requests run i
   - Re-check `held` after every wake-up (a new backup may take the lock between the wake-up and the continuation), then `writers++` in the same synchronous step, run `fn`, `writers--` in `finally`.
 - Starting a backup (`acquire()` → `{ release }` or `{ error, status }`):
   - Another backup running → `409` "Backup lain sedang berjalan."
-  - Set `held` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `backup`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
+  - Set `held` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `held`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
 - The object generates the dump up to **32 MB ahead of the reader** (`ByteLengthQueuingStrategy`, `limits.bufferBytes`). The lock ends when the dump is fully generated, which for a database that fits the buffer is well under a second however slowly the admin downloads, or when the client cancels (`cancel()` on the stream), or when generation passes **60 s** from the start. On timeout the stream errors, so the download fails and the file has no `COMMIT;`. Once generation has ended the time limit no longer applies: the rest is only the buffer draining. In all cases waiting writes are woken.
 - A database bigger than the buffer holds the lock while the reader catches up, so a slow download makes writes wait (and give `503` after 10 s), and a download that needs more than 60 s fails. Checked in local dev: for a 40 MB database a stopped download was **not** reported back to the object as a cancel; the lock was released by the 60 s timeout. Below the buffer size neither matters.
 - Read methods never wait.
@@ -105,7 +105,7 @@ A test lists every method on `Db.prototype` with its class. A method that is in 
 ## Download flow
 
 1. The page loads `GET /api/admin/backup` → `{ sizeBytes, tables: [{ name, rows }], excludedRows: ['auth_sessions', 'auth_attempts'] }` (`ctx.storage.sql.databaseSize`, row counts).
-2. The admin types their password and presses **Download backup**. The page sends `POST /api/admin/backup/ticket` with `{ password }`.
+2. The admin types their password and presses **Unduh backup**. The page sends `POST /api/admin/backup/ticket` with `{ password }`.
    - Rate limit: the same `auth_attempts` mechanism as login, key `backup:<userId>`, `MAX_ATTEMPTS` per `ATTEMPT_WINDOW`. `429` when exceeded. A correct password clears the key.
    - Wrong password → `400` "Kata sandi salah." No password rehash is written here.
    - Success → `{ ticket }`: 32 random bytes as 64 hex characters (the session token format, so `sessionHash` hashes it). `Db` keeps `sha256(ticket) → { userId, expiresAt }` in memory (`BackupTickets`, `src/features/backup/tickets.ts`), valid **30 s**, single use: any redeem removes it, also one by the wrong admin. Expired tickets are dropped on each ticket call.
@@ -123,7 +123,7 @@ Because errors at step 3 happen after navigation, the page cannot show them inli
 
 - `startBackup(token, ticket)` on `Db` returns `{ stream, fileName }` over RPC (a `ReadableStream<Uint8Array>` nested in an object crosses RPC fine) or an error object. The stream's `pull()` runs inside the Durable Object.
 - On the 60 s timeout the object errors the stream; the Worker's reader sees a generic `ReadableStream received over RPC disconnected prematurely`, not the object's message. The response is already streaming by then, so the browser shows a failed download either way.
-- Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (one cursor per table, `sql.exec(...).raw()`, kept open across chunks; safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
+- The stream uses `ByteLengthQueuingStrategy({ highWaterMark: bufferBytes })`, so the runtime keeps calling `pull()` until 32 MB are queued. Each `pull()` emits one chunk: the header, a table's schema, up to **500 rows** (one cursor per table, `sql.exec(...).raw()`, kept open across chunks; safe because nothing writes during the lock), `sqlite_sequence`, the trailing objects, `COMMIT;`. Rows are read with `sql.exec(...).raw()`: one string literal per column (see File format), joined into the `INSERT`. Column names come from `PRAGMA table_info`.
 - Each chunk is UTF-8 encoded with one `TextEncoder`.
 - The Worker route returns the stream as the response body without reading it.
 
@@ -142,20 +142,18 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
 ## Admin UI
 
 - Route `/admin/backup`, nav item "Backup" (icon `DatabaseBackup` from lucide) in `src/admin.tsx`, after "Pengaturan".
-- One card:
-  - Title "Backup database", short text: what the file is for (open with sqlite3 / DB Browser, move data to another environment).
-  - Current size (`sizeBytes`, formatted) and a small table of row counts per table; excluded tables marked "struktur saja".
-  - Warning: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
+- Page `src/features/backup/admin/Backup.tsx`, top to bottom:
+  - Heading "Backup database" and a short text: what the file is for (open with sqlite3 / DB Browser, move data to another environment).
+  - Note: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
+  - Card "Isi database": current size (`sizeBytes`, formatted) and a table of row counts per table, each marked "Struktur + isi" or "Struktur saja".
+  - Card "Unduh backup": password input (required) and the **Unduh backup** button, disabled while empty and while the ticket request runs. Errors (`400`, `429`, `503`) under the input. On success the password field clears and a status line says "Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi."
   - Note: restoring production after a mistake uses Cloudflare's point-in-time recovery, not this file.
-  - Password input (required) and the **Download backup** button. Disabled while the ticket request runs. Errors (`400`, `429`) under the input. On success the password field clears and a short note says "Unduhan dimulai. Jika tidak mulai, ulangi."
 - Indonesian text, same components as the other admin pages. The two static notes (sensitive data, point-in-time recovery) use `role="note"`, not the `Alert` default `role="alert"`, so screen readers do not announce them on load; the password error is the only live alert.
 
 ## Tests
 
-- Dump round trip: seed users, notes, settings (including a secret), and a BLOB/REAL/NULL/quote-heavy test table through a test migration; dump; load into a fresh SQLite (inside the Workers pool: a second Durable Object instance running the dump with `sql.exec` per statement, or the `sqlite3` CLI if the pool cannot); compare every table's rows and `sqlite_master` entries. Excluded rows are absent, their schema present; `sqlite_sequence` matches.
-- File shape: header lines, ends with `COMMIT;\n`, no `_cf_` names.
-- Lock: a write started during a backup waits and then succeeds; a write held longer than 10 s gets `503`; a backup waits for an in-flight write; a second backup gets `409`; `cancel()` releases the lock; the 60 s timeout errors the stream and releases the lock (fake timers or an injectable clock and limits).
-- Snapshot: a write issued between two chunks is not in the dump and is in the database afterwards.
-- Classification: every `Db.prototype` method is in exactly one list.
-- Ticket: wrong password `400`; rate limit `429` after `MAX_ATTEMPTS`; a ticket works once; expired ticket `403`; ticket of another admin `403`; member `403` on all three routes; anonymous `401`.
-- Response headers on download.
+- `tests/backup-dump.test.ts`: round trip of seeded data (users, notes, a settings row, a table with REAL/BLOB/NULL/quotes/large integers/emoji, a `WITHOUT ROWID` table with quoted names, a view, a trigger, an index, a `__miniflare_do_name` table) into a second `Db` object (wiped, then the dump run in one `transactionSync` without the three lines Durable Object SQLite refuses); `sqlite_master`, every row as SQL literals, and `sqlite_sequence` compared. Excluded rows absent, their schema present, no internal names, header and order, chunk size, a cursor kept across event-loop turns, file name.
+- `tests/backup-lock.test.ts`: `WriteLock` unit tests (wait then run, `503` after the wait, a backup waits for a running async write, `409`, release after a failing write, re-check after a same-turn release and acquire); every `Db` method listed as read or write, and with the lock held every write waits and every read answers; `503` and a completed waiting write over HTTP.
+- `tests/backup-server.test.ts`: ticket class (single use, owner, expiry, cleanup); `backupInfo`; ticket password, rate limit, admin only; the stream (full dump, ticket rules, `401`/`403`, snapshot with no buffer, lock released while a slow reader drains the buffer, time limit does not cut a generated dump, `409`, cancel releases and logs, timeout errors without `COMMIT;` and releases, log fields).
+- `tests/backup-routes.test.ts`: `401`/`403` on all three routes, info, ticket `400`/`429`/same-origin, download headers and body, used or unknown ticket `403`, `409` while a download is open.
+- Checked by hand (PLAN.md log): the real `sqlite3` CLI loads a dump and refuses a cut-off one; the page and a download in a browser against local dev; 27 MB and 40 MB databases with slow and stopped downloads.

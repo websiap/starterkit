@@ -100,11 +100,15 @@ Enforced in one middleware in `src/index.tsx`:
 - `/app/notes`: a member lists, creates, edits, publishes, and deletes **their own** notes. Other users' notes return 404 (do not leak existence).
 - `/api/notes`, `/api/notes/:id`: logged in, ownership enforced in `features/notes/server.ts`.
 - `/notes/:id`: public SSR for published notes only. Escaped plain text. Drafts and missing notes return 404.
-- `/admin`: user management (list, create with temporary password, change role, deactivate, reset password) and settings (`/admin/settings`). No admin notes screen.
+- `/admin`: user management (list, create with temporary password, change role, deactivate, reset password), settings (`/admin/settings`), and database backup (`/admin/backup`). No admin notes screen.
 
 ## Settings
 
 Admin-editable settings (declared in code, values in the database, write-only encrypted secrets) are specified in [docs/settings/SPEC.md](../settings/SPEC.md) and were added after the steps in PLAN.md.
+
+## Backup
+
+Admin download of the database as a `.sql` file, with a write lock in `Db` for a consistent snapshot, is specified in [docs/backup/SPEC.md](../backup/SPEC.md) and was added after the steps in PLAN.md.
 
 ## Naming per project
 
