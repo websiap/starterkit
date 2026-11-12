@@ -20,14 +20,14 @@ Rules for every step:
 
 ### 0. Preparation
 - [x] Grilling session; write SPEC.md and PLAN.md.
-- [ ] User reviews SPEC and PLAN.
+- [x] User reviews SPEC and PLAN.
 
 ### 1. Spikes (confirm platform behaviour before building on it)
-- [ ] In the Vitest workers pool: a `ReadableStream` returned from a Durable Object RPC method reaches the Worker, and `pull()` runs inside the object (it can call `ctx.storage.sql`).
-- [ ] Cancelling the response body in the Worker calls the stream's `cancel()` inside the object. If it does not, the 60 s timeout is the only release path for a dropped download; note it in Log and in SPEC.
-- [ ] `quote()`, `typeof()`, and `printf('%!.17g', …)` work in Durable Object SQLite; integers above 2^53, `1.0`, infinities, BLOBs, and text with quotes and newlines come out as the SPEC says.
-- [ ] Names of the `_cf_*` tables in `sqlite_master` in local workerd (so the filter is tested against real names).
-- [ ] Throwaway code only; delete it at the end of the step. Record results in Log.
+- [x] In the Vitest workers pool: a `ReadableStream` returned from a Durable Object RPC method reaches the Worker, and `pull()` runs inside the object (it can call `ctx.storage.sql`).
+- [x] Cancelling the response body in the Worker calls the stream's `cancel()` inside the object. If it does not, the 60 s timeout is the only release path for a dropped download; note it in Log and in SPEC.
+- [x] `quote()`, `typeof()`, and `printf('%!.17g', …)` work in Durable Object SQLite; integers above 2^53, `1.0`, infinities, BLOBs, and text with quotes and newlines come out as the SPEC says.
+- [x] Names of the `_cf_*` tables in `sqlite_master` in local workerd (so the filter is tested against real names).
+- [x] Throwaway code only; delete it at the end of the step. Record results in Log.
 
 ### 2. Dump generator (pure-ish, no lock yet)
 - [ ] `src/features/backup/dump.ts`: `dumpChunks(sql, { appName, username, now, rowlessTables, chunkRows })` as a generator of strings in SPEC order (header, per table schema + rows, `sqlite_sequence`, indexes/triggers/views, `COMMIT;`). `ROWLESS_TABLES = ['auth_sessions', 'auth_attempts']`. File-name helper `backupFileName(appName, now)`.
@@ -65,3 +65,8 @@ Rules for every step:
 
 - 2026-11-13 (step 0): Decisions from the grilling session: purpose is moving and inspecting data (production recovery stays with PITR); all admins; download only; schema of every table, rows of all but `auth_sessions`/`auth_attempts`; sensitive columns as stored; password re-entry with rate limit; `console.log` only; streaming with an application write lock (writes wait up to 10 s, one backup at a time, 60 s limit, released on done/cancel/timeout); explicit `this.write(...)` plus a classification test; plain `.sql`; page `/admin/backup`; two-step ticket download.
 - 2026-11-13 (step 0): Found while writing the SPEC: write methods `await` password hashing before their transaction, so starting a backup must also wait for in-flight writes (`writers === 0`), not only block new ones. Values are formatted with SQLite's `quote()`/`printf` instead of JavaScript, because JavaScript numbers cannot tell `1` from `1.0` and lose integers above 2^53.
+- 2026-11-13 (step 0): User approved SPEC and PLAN (commit `c524f72`).
+- 2026-11-13 (step 1): A `ReadableStream` returned from a `Db` RPC method reaches the caller and its `pull()` runs inside the object with `this.sql` usable. With `highWaterMark: 0` the transport still pulls one chunk ahead of the reader (`pull 0`, `pull 1` before the first chunk was consumed), so the lock may be held one chunk past a cancel; harmless.
+- 2026-11-13 (step 1): Cancel propagates: `reader.cancel()` on the RPC stream, and cancelling a `new Response(stream).body` (what the Worker route returns), both call the object's `cancel()` within 200 ms, with reason `Error: Network connection lost.`. Not yet seen with a real browser closing the download; check in step 6.
+- 2026-11-13 (step 1): `quote()`, `typeof()`, `printf('%!.17g')` are allowed in Durable Object SQLite (`sqlite_version()` is not: "not authorized to use function"). Output: `1.0` stays `1.0`, `0.1`, `1.0e-300`, BLOB `X'00FF10'` and empty `X''`, text with `'` and a newline quoted correctly, `9007199254740993` exact. Reading the same integer through JavaScript gave `9007199254740992`, which confirms formatting in SQL. `printf` writes infinities as `Inf` / `-Inf`; the dump maps exactly those two strings (only the real branch can produce them unquoted) to `9e999` / `-9e999`.
+- 2026-11-13 (step 1): No `_cf_*` table shows in `sqlite_master` in local workerd (the list was exactly the app's tables, their indexes, and `sqlite_sequence`). The filter stays, since production may differ. Auto-indexes (`sqlite_autoindex_*`) have `sql IS NULL` and are skipped as planned.

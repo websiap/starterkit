@@ -67,7 +67,7 @@ COMMIT;
 ```
 
 - Order: tables (schema, then rows, in `sqlite_master` order), then `sqlite_sequence`, then indexes, triggers, views. Indexes come after the rows so loading is faster.
-- Values are turned into SQL literals by SQLite, not by JavaScript, because the JavaScript side cannot tell `1` from `1.0` and loses integers above 2^53. Each column is selected as `CASE typeof(c) WHEN 'real' THEN <real literal> ELSE quote(c) END`: `quote()` gives `NULL`, exact integers, text with `'` doubled, and BLOBs as `X'<hex>'`; reals use `printf('%!.17g', c)` (round-trips, keeps `.0`), with infinities as `9e999` / `-9e999` like `sqlite3 .dump`. Step 1 of the plan confirms these functions exist in Durable Object SQLite; the round-trip test is the proof.
+- Values are turned into SQL literals by SQLite, not by JavaScript, because the JavaScript side cannot tell `1` from `1.0` and loses integers above 2^53. Each column is selected as `CASE typeof(c) WHEN 'real' THEN <real literal> ELSE quote(c) END`: `quote()` gives `NULL`, exact integers, text with `'` doubled, and BLOBs as `X'<hex>'`; reals use `printf('%!.17g', c)` (round-trips, keeps `.0`), with infinities (`printf` writes `Inf` / `-Inf`) mapped to `9e999` / `-9e999` like `sqlite3 .dump`. These functions are allowed in Durable Object SQLite (checked in step 1); the round-trip test is the proof.
 - Identifiers in `INSERT` are double-quoted with `"` doubled.
 - The file ends with `COMMIT;`. A dump that was cut off (timeout, error) has no `COMMIT;`, so `sqlite3` rolls it back instead of loading half.
 - Encoding UTF-8, `\n` line endings.
