@@ -48,7 +48,7 @@ const SAFETY_MS = 60_000
 
 const payLink = (id: string) => `${location.origin}/bayar/${id}`
 
-/** `/app/merchants/:id/invoices`. Invoices come from the merchant's server (API) or are made here by hand. */
+/** `/admin/merchants/:id/invoices`. Invoices come from the merchant's server (API) or are made here by hand. */
 export default function InvoiceListRoute() {
   return <MerchantFrame>{(merchant) => <InvoiceList merchant={merchant} />}</MerchantFrame>
 }
@@ -82,10 +82,10 @@ function InvoiceList({ merchant }: { merchant: Merchant }) {
       </div>
       <Button onClick={() => setCreating(true)} disabled={!canBill} title={canBill ? undefined : 'Sambungkan GoBiz dan isi QRIS dulu'}><Plus />Tagihan manual</Button>
     </div>
-    {!canBill && <Alert><AlertDescription>{merchant.active ? <>Untuk membuat tagihan, isi QRIS dan sambungkan GoBiz di tab <Link className="underline" to={`/app/merchants/${merchant.id}/outlet`}>Outlet &amp; QRIS</Link>.</> : 'Merchant nonaktif. Aktifkan di tab Umum untuk membuat tagihan.'}</AlertDescription></Alert>}
+    {!canBill && <Alert><AlertDescription>{merchant.active ? <>Untuk membuat tagihan, isi QRIS dan sambungkan GoBiz di tab <Link className="underline" to={`/admin/merchants/${merchant.id}/outlet`}>Outlet &amp; QRIS</Link>.</> : 'Merchant nonaktif. Aktifkan di tab Umum untuk membuat tagihan.'}</AlertDescription></Alert>}
 
     <HowTo title="Buat & pantau tagihan lewat API">
-      <p className="text-muted-foreground">Server Anda membuat tagihan, menampilkan <code>qr_payload</code> sebagai kode QR, lalu menunggu callback <code>invoice.paid</code>. Bila server tidak bisa menerima callback, cek status berkala seperti di bawah. API key dan secret dibuat di tab <Link className="underline" to={`/app/merchants/${merchant.id}`}>Umum</Link>.</p>
+      <p className="text-muted-foreground">Server Anda membuat tagihan, menampilkan <code>qr_payload</code> sebagai kode QR, lalu menunggu callback <code>invoice.paid</code>. Bila server tidak bisa menerima callback, cek status berkala seperti di bawah. API key dan secret dibuat di tab <Link className="underline" to={`/admin/merchants/${merchant.id}`}>Umum</Link>.</p>
       <CodeTabs title="Buat & pantau" code={(language) => createAndPoll(language, { origin: location.origin })} />
       <CodeTabs title="Panggilan lain (pakai fungsi bridge di atas)" code={(language) => moreCalls(language)} />
       <p className="text-xs text-muted-foreground">Aturan nominal, kode unik, dan daftar error: <a className="underline" href="/panduan#tagihan" target="_blank" rel="noreferrer">panduan lengkap</a>.</p>

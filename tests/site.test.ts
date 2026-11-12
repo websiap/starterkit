@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
-import { bootstrapAdmin, call } from './helpers'
+import { bootstrapAdmin, call, memberSession } from './helpers'
 
 // Layout and home page markup is tested in site-layout.test.ts; this file holds what every project shares.
 const save = async (cookie: string, section: string, changes: Record<string, unknown>) =>
@@ -52,7 +52,7 @@ describe('public settings embedded in the SPA shells', () => {
   it('is on /admin and /app too, and not on API responses', async () => {
     const { cookie } = await bootstrapAdmin()
     expect(await embedded(await html('/admin', cookie))).toMatchObject({ 'site.title': APP_NAME })
-    expect(await embedded(await html('/app', cookie))).toMatchObject({ 'site.title': APP_NAME })
+    expect(await embedded(await html('/app', await memberSession(cookie)))).toMatchObject({ 'site.title': APP_NAME })
     expect(await (await call('/api/auth/me')).text()).not.toContain('public-settings')
   })
 })

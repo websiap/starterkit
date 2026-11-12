@@ -11,8 +11,8 @@ Unofficial: not affiliated with Gojek, GoTo, GoPay, or kriskris.id.
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
 
 - **Public site**: server-rendered with Hono JSX. No client JavaScript.
-- **`/app`**: React SPA for every logged-in account.
-- **`/admin`**: React SPA for admins (users and settings).
+- **`/admin`**: React SPA for the admin (merchants, users and settings).
+- **`/app`**: React SPA for other logged-in accounts. Admins are sent to `/admin`.
 - **Data**: native SQLite in one Durable Object, with named migrations.
 - **Auth**: username and password, roles `admin` and `member`, cookie sessions.
 - **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
@@ -114,7 +114,7 @@ Enforced in one middleware in `src/index.tsx`:
 | `/api/admin/**` | Logged in, password changed, role `admin`. |
 | Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
 | `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
-| `/admin/*` | Same, and role `admin`. Members → `/app`. |
+| `/admin/*` | Same, and role `admin`. Members → `/app`; admins opening `/app` → `/admin`. |
 
 `GET /api/auth/settings` is public on purpose: it returns only settings declared `public: true`.
 

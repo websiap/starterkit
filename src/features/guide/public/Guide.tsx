@@ -60,7 +60,7 @@ export function Guide({ origin }: { origin: string }) {
 
       <Section id="persiapan" number={1} title="Persiapan" lead="Semua diatur dari dashboard. Satu merchant untuk satu website atau toko, dan setiap merchant memakai satu outlet GoBiz.">
         <Steps items={[
-          ['Buat merchant', <>Masuk ke <a href="/app/merchants">dashboard</a>, lalu tekan Merchant baru.</>],
+          ['Buat merchant', <>Masuk ke <a href="/admin/merchants">dashboard</a>, lalu tekan Merchant baru.</>],
           ['Sambungkan GoBiz', 'Di tab Outlet & QRIS, login akun GoBiz outlet dengan OTP lewat SMS atau email dan password, lalu pilih outlet. Password tidak disimpan.'],
           ['Isi QRIS statis', 'Unggah gambar QRIS statis outlet (stiker, poster, atau unduhan GoBiz), atau tempel teks payload-nya.'],
           ['Buat API key', 'Di tab Umum. API key dan API secret hanya tampil sekali; simpan di server Anda.'],

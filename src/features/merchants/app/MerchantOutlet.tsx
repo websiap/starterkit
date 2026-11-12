@@ -20,7 +20,7 @@ import { MerchantFrame } from './MerchantFrame'
 import { dateTime, errorText } from './format'
 import { readQrFromImage } from './qr-image'
 
-/** `/app/merchants/:id/outlet`: the GoBiz connection and the outlet's static QRIS payload. */
+/** `/admin/merchants/:id/outlet`: the GoBiz connection and the outlet's static QRIS payload. */
 export default function MerchantOutletRoute() {
   return <MerchantFrame>{(merchant) => <div className="grid gap-6"><GoBiz merchant={merchant} /><Qris key={merchant.qris_payload ?? ''} merchant={merchant} /></div>}</MerchantFrame>
 }

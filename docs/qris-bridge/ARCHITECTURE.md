@@ -29,7 +29,7 @@ flowchart LR
   outlet["Merchant's GoBiz outlet"]
 
   site -- "signed REST<br/>/api/v1/external" --> worker
-  owner -- "dashboard /app, /admin<br/>session cookie" --> worker
+  owner -- "dashboard /admin<br/>session cookie" --> worker
   payer -- "pay page /bayar/:id" --> worker
   worker -- "RPC" --> dobox
   alarm -- "read transactions" --> gobiz
@@ -68,7 +68,7 @@ flowchart TD
   req["Incoming request"] --> api{"/api/*?"}
   api -- no --> pages{"path"}
   pages -- "/login /setup /signup /password" --> auth["Auth screens (SPA)"]
-  pages -- "/app/*, /admin/*" --> spa["Dashboard SPA<br/>needs session; admin needs role"]
+  pages -- "/admin/*" --> spa["Dashboard SPA<br/>needs session and role admin"]
   pages -- "/bayar/:id, /panduan, /" --> pub["Public pages (SSR)"]
 
   api -- yes --> ext{"/api/v1/external/*?"}
@@ -77,7 +77,7 @@ flowchart TD
   browser --> authp{"/api/auth/*?"}
   authp -- yes --> action["Auth action<br/>checks its own session"]
   authp -- no --> session["Session required<br/>/api/admin/* needs admin"]
-  session --> owner["Route handler<br/>ownership checked in features/*/server.ts"]
+  session --> owner["Route handler<br/>/api/admin/merchants/* is admin only"]
   sig --> handler["External route handler"]
   owner --> rpc[("Durable Object RPC")]
   handler --> rpc
@@ -94,7 +94,6 @@ Schema: `src/server/migrations.ts`.
 ```mermaid
 erDiagram
   users ||--o{ auth_sessions : "logs in"
-  users ||--o{ gb_merchants : owns
   gb_merchants ||--o| gb_gobiz_sessions : "GoBiz login"
   gb_merchants ||--o| gb_gobiz_otp : "pending SMS code"
   gb_merchants ||--o{ gb_invoices : issues
@@ -109,7 +108,6 @@ erDiagram
   }
   gb_merchants {
     text id PK "m-xxxxxxxx"
-    int user_id FK
     text api_key_hash "sha256, unique"
     text api_key_prefix "first 12 chars"
     text api_secret_sealed
@@ -177,7 +175,7 @@ sequenceDiagram
   participant G as GoBiz /goid
 
   O->>W: POST /gobiz/otp {phone}
-  W->>DB: hitRateLimit (3 per 10 min per user)
+  W->>DB: hitRateLimit (3 per 10 min per merchant)
   W->>G: /goid/login/request {phone_number, country_code 62}<br/>x-uniqueid = new device id
   G-->>W: otp_token (about 12 min)
   W->>W: seal(otp_token) with DATA_KEY
@@ -414,7 +412,7 @@ sequenceDiagram
 
   B->>W: WebSocket /api/live or /bayar/:id/live
   W->>W: check session (or that the invoice is public)
-  W->>DB: fetch(upgrade) with tags<br/>user:7, admin, or invoice:inv-...
+  W->>DB: fetch(upgrade) with tags<br/>admin or invoice:inv-...
   DB-->>B: 101 Switching Protocols (hibernatable)
 
   Note over DB,T: any write, e.g. the alarm marks an invoice paid
@@ -427,7 +425,7 @@ sequenceDiagram
 - **Triggers, not code paths,** record changes (`gb_0005_live_events`). No write path can forget to notify.
 - **Notices carry no data,** only what changed per merchant. The client refetches through its normal,
   access-checked API, so a socket can never leak a record.
-- **Tags decide who hears what:** `user:<id>` for the owner's merchants, `admin` for all, `invoice:<id>` for
+- **Tags decide who hears what:** `admin` for every merchant, `invoice:<id>` for
   one pay page. The Worker route chooses the tags after checking access; the object trusts them.
 - **Hibernation.** Clients ping every 30 s and the runtime answers `pong` itself, so idle sockets do not wake
   or bill the object.

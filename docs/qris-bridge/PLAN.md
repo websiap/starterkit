@@ -27,7 +27,7 @@ Rules for every step:
 ### 3. GoBiz connection and polling
 - [x] OTP login (SMS code): shapes from AlfinAI/QrisMerchantID (MIT), which documents them from live portal HARs (Sep–Oct 2026).
   Migration `gb_0003_gobiz_otp`; the otp_token is sealed on the server between the two steps, the device id (x-uniqueid) is reused for the
-  exchange, 5 attempts per code, 3 codes per 10 minutes per user. The dashboard offers OTP (default) or email+password.
+  exchange, 5 attempts per code, 3 codes per 10 minutes per merchant. The dashboard offers OTP (default) or email+password.
 - [x] Tests: phone normalization, request/exchange shapes, otp_token never sent to the browser, attempts, expiry, rate limit.
 - [ ] **OTP not verified live, and not from Cloudflare.** The reference noted the portal held back OTP for server requests;
   QrisMerchantID runs from user machines. If GoBiz refuses it from Cloudflare, set `gobiz.authBase` to `https://portal.gofoodmerchant.co.id` in Admin > Settings,
@@ -36,7 +36,7 @@ Rules for every step:
   endpoints stubbed in the page: phone validation, code step (masked phone, timers, resend), GoBiz error shown, connected state with
   the outlet picker. Fixed: a pasted code with spaces was cut by maxLength before the non-digits were removed.
 - [x] Migration `gb_0002_gobiz_sessions`; GoBiz client ported from the reference (password login, rotating refresh, outlet list, transactions).
-- [x] Dashboard: log in per merchant (password used once, never stored; 5 attempts/min per user), choose an outlet from the account's list, disconnect.
+- [x] Dashboard: log in per merchant (password used once, never stored; 5 attempts/min per merchant), choose an outlet from the account's list, disconnect.
 - [x] Alarm polls every 10 s while a connected outlet has pending invoices (≤ 3 outlets and 4 pages each per run), matches, then expires.
 - [x] 401 → one refresh, rotated pair stored compare-and-set; refresh failure marks the session expired; `gobiz_offline` until login again.
 - [x] Tests (`tests/gobiz.test.ts`) against a fake portal: login, sealed storage, outlet choice, matching rules, shared outlet, refresh, expiry, transient errors, no polling when idle, stale-poller writes dropped.
@@ -53,7 +53,7 @@ Rules for every step:
 
 ### 5. Dashboard UI
 - [x] `/app` home: merchant count, ready count, four setup steps.
-- [x] `/app/merchants`: list with setup progress; new merchant dialog.
+- [x] `/admin/merchants`: list with setup progress; new merchant dialog.
 - [x] Merchant pages with route tabs (each list keeps its own URL state): Umum (profile, API key, callback secret shown once, test.ping, delete), Outlet & QRIS (live payload check, GoBiz status placeholder), Tagihan, Callback.
 - [x] Checked in a browser on a fresh local database: setup, create merchant, API key dialog, callback secret, test.ping, QRIS check (bad CRC refused, valid saved), callback list; console clean. The kriskris guide's bash signing example was accepted by the local server.
 - [ ] Invoice list with real rows not seen in a browser yet (needs a connected outlet, step 3).
@@ -91,7 +91,7 @@ reference; examples in bash, Node.js, and PHP.
 - [x] Migration `gb_0005_live_events`: triggers on invoices (insert, status), callbacks (insert, attempts/delivered), and GoBiz
   sessions (status, error, delete) record changes; `src/server/live.ts` sends them to hibernatable WebSockets after every write
   (`QrisBridgeDb.done`) and every alarm run, then deletes them. Pings are answered by the runtime (auto-response).
-- [x] `GET /api/live` (session + same Origin): tags `user:<id>`, plus `admin` for admins. `GET /bayar/:id/live`: one manual invoice.
+- [x] `GET /api/live` (admin session + same Origin): tag `admin`. `GET /bayar/:id/live`: one manual invoice.
 - [x] Client (`features/live/app/live.ts`): one socket per tab, refetches the changed merchant's queries, catches up on connect,
   reconnects with backoff (1 s … 30 s), "Live" badge on the Tagihan tab. Polling stays as the fallback (60 s while live; 5/30 s
   without). Pay page: WebSocket first, 5 s polling while it is down.
@@ -120,4 +120,5 @@ reference; examples in bash, Node.js, and PHP.
 - 2026-11-09: OTP login requested from the start. The reference says the OTP path was held back for
   server requests and its recon notes are missing, so step 3 starts with a probe instead of guessing.
 - 2026-11-09: The two portal values are now settings (user's request), section "GoBiz" in Admin > Settings: `gobiz.authBase` (default `https://api.gobiz.co.id`, https only because the login sends credentials there) and `gobiz.appVersion` (default `platform-v3.128.0-a941d748`, letters, digits and `._+-` only so it is a safe header value). The defaults are the values the `vars` had, so nothing changes until an admin edits them. The `vars` block, the `GOBIZ_*` env types, `DEFAULT_AUTH_BASE`, `DEFAULT_APP_VERSION`, and the env-based `gobizConfig` are gone. `gobizConfig(sql)` (`features/gobiz/server.ts`) reads the settings; the three login routes ask the bridge object over RPC (`gobizConfig()`), the poller calls it directly inside the object. `tests/gobiz-settings.test.ts` (8): defaults, save and read back (trailing slash removed), validation, admin only, and that password login, the OTP request, and the poller's token refresh use the saved host and app version.
-
+- 2026-11-12: Renamed the product from GoBiz Bridge to QRIS Bridge (package, Worker, `APP_NAME`, `QrisBridgeDb`, `docs/qris-bridge/`). `gobiz` stays as the provider name (`features/gobiz`, `gb_gobiz_*`, `gobiz_offline`, portal URLs) because other providers are planned.
+- 2026-11-12: Single owner (user's decision): `gb_merchants.user_id` and every `userId` parameter are gone (migration `gb_0001` edited in place, no deployed data). Merchant management moved to `/admin` (`/api/admin/merchants/**`, `routes/admin/merchants/**`), so the existing `/api/admin` guard replaces the ownership checks. `/api/live` is admin only (the `user:<id>` tags are gone), GoBiz login/OTP and manual invoice rate limits are per merchant, the overview no longer shows an owner. Starter files touched as little as possible: `/app` stays for non-admin accounts (a notice page, no live socket) and an admin opening `/app` is sent to `/admin` (one line in `index.tsx`); `auth.publicSignup`, the `member` role and Users stay as they are. Component files stayed in `features/*/app/` (Tailwind scans both). 232 tests pass, `tsc` clean, build succeeds.

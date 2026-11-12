@@ -19,7 +19,7 @@ import { CodeTabs, HowTo } from '@/features/guide/app/CodeTabs'
 import { PAID_CALLBACK_EXAMPLE, checkCredentials, createAndPoll, verifyCallback } from '@/features/guide/snippets'
 import { errorText } from './format'
 
-/** `/app/merchants/:id`: profile, API key, callback, and deletion. */
+/** `/admin/merchants/:id`: profile, API key, callback, and deletion. */
 export default function MerchantGeneralRoute() {
   return <MerchantFrame>{(merchant) => <MerchantGeneral key={merchant.id} merchant={merchant} />}</MerchantFrame>
 }
@@ -164,7 +164,7 @@ function Danger({ merchant }: { merchant: Merchant }) {
   const [typed, setTyped] = useState('')
   const navigate = useNavigate()
   async function remove() {
-    try { await request(`/api/admin/merchants/${merchant.id}`, 'DELETE'); toast.success('Merchant dihapus.'); await navigate('/app/merchants') }
+    try { await request(`/api/admin/merchants/${merchant.id}`, 'DELETE'); toast.success('Merchant dihapus.'); await navigate('/admin/merchants') }
     catch (error) { toast.error(errorText(error, 'Gagal menghapus merchant.')) }
   }
   return <Card className="border-destructive/40">

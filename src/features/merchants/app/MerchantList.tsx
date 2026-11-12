@@ -24,7 +24,7 @@ function NewMerchant({ onClose }: { onClose: () => void }) {
     event.preventDefault()
     if (busy) return
     setBusy(true); setError('')
-    try { const merchant = await request<Merchant>('/api/admin/merchants', 'POST', { name }); await navigate(`/app/merchants/${merchant.id}`) }
+    try { const merchant = await request<Merchant>('/api/admin/merchants', 'POST', { name }); await navigate(`/admin/merchants/${merchant.id}`) }
     catch (error) { setError(errorText(error, 'Gagal membuat merchant.')); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
@@ -63,7 +63,7 @@ export default function MerchantList() {
       {data.map((merchant) => {
         const steps = readiness(merchant)
         const done = steps.filter((step) => step.done).length
-        return <Link key={merchant.id} to={`/app/merchants/${merchant.id}`} className="group rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40">
+        return <Link key={merchant.id} to={`/admin/merchants/${merchant.id}`} className="group rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-primary/40">
           <div className="flex items-center gap-4">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2"><span className="truncate font-medium">{merchant.name}</span>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>

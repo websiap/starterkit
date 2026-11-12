@@ -31,3 +31,11 @@ export async function bootstrapAdmin(username = 'owner') {
   const { user } = await response.json<{ user: { id: number; role: string } }>()
   return { cookie: cookieOf(response), user }
 }
+
+/** Creates a `member` account (the admin sets a temporary password, the member changes it) and returns its session cookie. */
+export async function memberSession(admin: string, username = 'member') {
+  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role: 'member' } })
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-member-123!' } }))
+}

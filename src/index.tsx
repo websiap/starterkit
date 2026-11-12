@@ -105,7 +105,7 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   return authScreen(c)
 })
 
-// SPA areas: /app for every account, /admin for admins only.
+// SPA areas: /admin is the bridge's single owner (admins); /app is only what is left for other accounts.
 for (const area of ['app', 'admin'] as const) {
   app.on('GET', [`/${area}`, `/${area}/*`], async (c) => {
     const { setup, user } = await database(c.env).authStatus(sessionToken(c))
@@ -113,6 +113,7 @@ for (const area of ['app', 'admin'] as const) {
     if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
     if (user.must_change_password) return c.redirect('/password')
     if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
+    if (area === 'app' && user.role === 'admin') return c.redirect('/admin')
     return spa(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
   })
 }

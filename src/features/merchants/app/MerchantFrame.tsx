@@ -24,7 +24,7 @@ export function MerchantFrame({ children }: { children: (merchant: Merchant) => 
   const { data: merchant, error } = useQuery<Merchant>({ queryKey: [`/api/admin/merchants/${id}`] })
   if (error) return error.message === 'Merchant tidak ditemukan.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!merchant) return <p role="status" className="text-sm text-muted-foreground">Memuat merchant…</p>
-  const base = `/app/merchants/${merchant.id}`
+  const base = `/admin/merchants/${merchant.id}`
   const steps = readiness(merchant)
 
   return <div className="space-y-6">
@@ -33,7 +33,7 @@ export function MerchantFrame({ children }: { children: (merchant: Merchant) => 
         <p className="text-xs font-semibold tracking-widest text-muted-foreground">MERCHANT / <span className="font-mono normal-case">{merchant.id}</span></p>
         <div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-3xl font-semibold tracking-tight">{merchant.name}</h1>{!merchant.active && <Badge variant="secondary">Nonaktif</Badge>}</div>
       </div>
-      <Button variant="ghost" asChild><Link to="/app/merchants">← Semua merchant</Link></Button>
+      <Button variant="ghost" asChild><Link to="/admin/merchants">← Semua merchant</Link></Button>
     </div>
 
     {steps.some((step) => !step.done) && <ol className="grid gap-2 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4" aria-label="Langkah persiapan">

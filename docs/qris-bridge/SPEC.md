@@ -16,7 +16,9 @@ How it works inside, with diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Model
 
-- **User** (starter accounts, admin or member) owns **merchants**. A merchant is one website or shop.
+- The bridge has a single owner: an **admin** account manages every **merchant** from `/admin`. Merchants do not belong to a user
+  (no `user_id`); other accounts (`member`) have no access to them. A merchant is one website or shop.
+  New providers besides GoBiz are expected later, so a merchant belongs to the bridge, not to an account.
 - **Merchant**: name, active flag, API key pair, callback URL and secret, the outlet's static QRIS payload,
   and the connected GoBiz outlet (`outlet_id`, `outlet_name`).
 - **Invoice**: belongs to one merchant and records the outlet it was created for (`outlet_id`).

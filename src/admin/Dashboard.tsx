@@ -22,8 +22,15 @@ export default function Dashboard() {
   const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
   const error = failure?.message
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Pantau bridge dan kelola akun dari sini.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Pantau bridge, kelola merchant dan akun dari sini.</p></div>
     <BridgeOverview />
+    <Card className="max-w-xl">
+      <CardHeader><CardTitle>Merchant</CardTitle><CardDescription>Buat merchant, sambungkan outlet GoBiz, kelola kunci API, tagihan, dan callback.</CardDescription></CardHeader>
+      <CardFooter className="gap-2">
+        <Button asChild><Link to="/admin/merchants">Kelola merchant<ArrowRight /></Link></Button>
+        <Button asChild variant="outline"><a href="/panduan" target="_blank" rel="noreferrer">Panduan API</a></Button>
+      </CardFooter>
+    </Card>
     <h2 className="pt-2 text-lg font-semibold tracking-tight">Pengguna</h2>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -31,7 +31,7 @@ const columns: Column<CallbackDelivery>[] = [
   { id: 'created_at', header: 'Dibuat', sortable: true, cell: (delivery) => <span className="text-muted-foreground">{dateTime.format(delivery.created_at)}</span> },
 ]
 
-/** `/app/merchants/:id/callbacks`: every delivery with its retries; a delivery that gave up can be sent again. */
+/** `/admin/merchants/:id/callbacks`: every delivery with its retries; a delivery that gave up can be sent again. */
 export default function CallbackListRoute() {
   return <MerchantFrame>{(merchant) => <CallbackList merchant={merchant} />}</MerchantFrame>
 }

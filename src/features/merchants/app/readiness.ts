@@ -4,7 +4,7 @@ export type Step = { label: string; done: boolean; to: string }
 
 /** What a merchant still needs before its website can take payments. */
 export function readiness(merchant: Merchant): Step[] {
-  const base = `/app/merchants/${merchant.id}`
+  const base = `/admin/merchants/${merchant.id}`
   return [
     { label: 'Payload QRIS outlet', done: !!merchant.qris_payload, to: `${base}/outlet` },
     { label: 'Outlet GoBiz terhubung', done: !!merchant.outlet_id && merchant.gobiz_status === 'active', to: `${base}/outlet` },
