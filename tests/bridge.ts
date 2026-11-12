@@ -34,8 +34,8 @@ export async function connectOutlet(merchantId: string, outlet: string, { access
 
 /** Creates a merchant with a QRIS payload and API credentials. `outlet` simulates a connected GoBiz outlet. */
 export async function setupMerchant(cookie: string, { name = 'Toko Uji', outlet = 'G123456789' as string | null } = {}) {
-  const merchant = await (await call('/api/merchants', { method: 'POST', cookie, body: { name, qris_payload: STATIC_QRIS, callback_url: 'https://shop.example/webhook' } })).json<Merchant>()
-  const credentials = await (await call(`/api/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })).json<ApiCredentials>()
+  const merchant = await (await call('/api/admin/merchants', { method: 'POST', cookie, body: { name, qris_payload: STATIC_QRIS, callback_url: 'https://shop.example/webhook' } })).json<Merchant>()
+  const credentials = await (await call(`/api/admin/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })).json<ApiCredentials>()
   if (outlet) await connectOutlet(merchant.id, outlet)
   return { merchant, credentials }
 }

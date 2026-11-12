@@ -24,7 +24,7 @@ function NewMerchant({ onClose }: { onClose: () => void }) {
     event.preventDefault()
     if (busy) return
     setBusy(true); setError('')
-    try { const merchant = await request<Merchant>('/api/merchants', 'POST', { name }); await navigate(`/app/merchants/${merchant.id}`) }
+    try { const merchant = await request<Merchant>('/api/admin/merchants', 'POST', { name }); await navigate(`/app/merchants/${merchant.id}`) }
     catch (error) { setError(errorText(error, 'Gagal membuat merchant.')); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
@@ -43,7 +43,7 @@ function NewMerchant({ onClose }: { onClose: () => void }) {
 }
 
 export default function MerchantList() {
-  const { data, error } = useQuery<Merchant[]>({ queryKey: ['/api/merchants'] })
+  const { data, error } = useQuery<Merchant[]>({ queryKey: ['/api/admin/merchants'] })
   const [creating, setCreating] = useState(false)
 
   return <div className="space-y-6">

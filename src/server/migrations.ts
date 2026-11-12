@@ -63,7 +63,6 @@ export const migrations: Migration[] = [
     name: 'gb_0001_bridge',
     sql: `CREATE TABLE gb_merchants (
     id TEXT PRIMARY KEY CHECK(id GLOB 'm-*'),
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
     active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
     api_key_hash TEXT UNIQUE,
@@ -77,7 +76,7 @@ export const migrations: Migration[] = [
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  CREATE INDEX gb_merchants_user ON gb_merchants(user_id, created_at);
+  CREATE INDEX gb_merchants_created ON gb_merchants(created_at);
   CREATE INDEX gb_merchants_outlet ON gb_merchants(outlet_id);
   CREATE TABLE gb_invoices (
     id TEXT PRIMARY KEY CHECK(id GLOB 'inv-*'),

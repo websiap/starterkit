@@ -82,9 +82,8 @@ export async function scheduleAlarm(storage: Storage, more = false) {
 
 
 /** Queues a test.ping and sends it now, so the dashboard can show the result. A failure retries like any callback. */
-export async function sendTestPing(storage: Storage, env: Cloudflare.Env, userId: number, merchantId: string): Promise<PingResult | null> {
-  const owned = storage.sql.exec('SELECT 1 FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray().length
-  if (!owned) return null
+export async function sendTestPing(storage: Storage, env: Cloudflare.Env, merchantId: string): Promise<PingResult | null> {
+  if (!storage.sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length) return null
   const now = Date.now()
   const row = enqueueCallback(storage.sql, merchantId, null, 'test.ping', { merchant_id: merchantId, ts: new Date(now).toISOString() }, now, crypto.randomUUID(), true)!
   const status = await send(storage, env, row)

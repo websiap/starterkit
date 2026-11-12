@@ -26,7 +26,7 @@ export default function MerchantOutletRoute() {
 }
 
 function GoBiz({ merchant }: { merchant: Merchant }) {
-  const { data, error } = useQuery<{ connection: GobizConnection | null }>({ queryKey: [`/api/merchants/${merchant.id}/gobiz`] })
+  const { data, error } = useQuery<{ connection: GobizConnection | null }>({ queryKey: [`/api/admin/merchants/${merchant.id}/gobiz`] })
   const [relogin, setRelogin] = useState(false)
   const connection = data?.connection ?? null
   return <Card>
@@ -44,7 +44,7 @@ function GoBiz({ merchant }: { merchant: Merchant }) {
 function Session({ merchant, connection, onRelogin }: { merchant: Merchant; connection: GobizConnection; onRelogin: () => void }) {
   const [asking, setAsking] = useState(false)
   async function disconnect() {
-    try { await request(`/api/merchants/${merchant.id}/gobiz`, 'DELETE'); toast.success('GoBiz diputus.') }
+    try { await request(`/api/admin/merchants/${merchant.id}/gobiz`, 'DELETE'); toast.success('GoBiz diputus.') }
     catch (error) { toast.error(errorText(error, 'Gagal memutus GoBiz.')) }
   }
   return <div className="grid gap-3">
@@ -111,7 +111,7 @@ function OtpLogin({ merchant, onDone }: { merchant: Merchant; onDone: () => void
     event?.preventDefault()
     if (busy || !normalized) return
     setBusy(true); setError('')
-    try { setSent(await request<OtpSent>(`/api/merchants/${merchant.id}/gobiz/otp`, 'POST', { phone })); setCode('') }
+    try { setSent(await request<OtpSent>(`/api/admin/merchants/${merchant.id}/gobiz/otp`, 'POST', { phone })); setCode('') }
     catch (error) { setError(errorText(error, 'Gagal mengirim OTP.')) }
     finally { setBusy(false) }
   }
@@ -119,7 +119,7 @@ function OtpLogin({ merchant, onDone }: { merchant: Merchant; onDone: () => void
     event.preventDefault()
     if (busy) return
     setBusy(true); setError('')
-    try { await request(`/api/merchants/${merchant.id}/gobiz/otp/verify`, 'POST', { otp: code }); toast.success('GoBiz tersambung.'); onDone() }
+    try { await request(`/api/admin/merchants/${merchant.id}/gobiz/otp/verify`, 'POST', { otp: code }); toast.success('GoBiz tersambung.'); onDone() }
     catch (error) { setError(errorText(error, 'Kode OTP ditolak.')) }
     finally { setBusy(false) }
   }
@@ -158,7 +158,7 @@ function PasswordLogin({ merchant, email: knownEmail, onDone }: { merchant: Merc
     event.preventDefault()
     if (busy) return
     setBusy(true); setError('')
-    try { await request(`/api/merchants/${merchant.id}/gobiz/login`, 'POST', { email, password }); setPassword(''); toast.success('GoBiz tersambung.'); onDone() }
+    try { await request(`/api/admin/merchants/${merchant.id}/gobiz/login`, 'POST', { email, password }); setPassword(''); toast.success('GoBiz tersambung.'); onDone() }
     catch (error) { setError(errorText(error, 'Login GoBiz gagal.')) }
     finally { setBusy(false) }
   }
@@ -178,7 +178,7 @@ function OutletPicker({ merchant, connection }: { merchant: Merchant; connection
   const [busy, setBusy] = useState(false)
   async function save() {
     setBusy(true)
-    try { await request(`/api/merchants/${merchant.id}/gobiz`, 'PUT', { outlet_id: outlet }); toast.success('Outlet dipilih.') }
+    try { await request(`/api/admin/merchants/${merchant.id}/gobiz`, 'PUT', { outlet_id: outlet }); toast.success('Outlet dipilih.') }
     catch (error) { toast.error(errorText(error, 'Gagal memilih outlet.')) }
     finally { setBusy(false) }
   }
@@ -225,7 +225,7 @@ function Qris({ merchant }: { merchant: Merchant }) {
     if (busy) return
     setBusy(true); setError('')
     try {
-      await request<Merchant>(`/api/merchants/${merchant.id}`, 'PUT', { name: merchant.name, active: merchant.active, callback_url: merchant.callback_url, qris_payload: trimmed || null })
+      await request<Merchant>(`/api/admin/merchants/${merchant.id}`, 'PUT', { name: merchant.name, active: merchant.active, callback_url: merchant.callback_url, qris_payload: trimmed || null })
       toast.success('Payload QRIS tersimpan.')
     } catch (error) { setError(errorText(error, 'Gagal menyimpan payload QRIS.')) }
     finally { setBusy(false) }

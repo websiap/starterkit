@@ -55,7 +55,7 @@ export default function InvoiceListRoute() {
 
 function InvoiceList({ merchant }: { merchant: Merchant }) {
   const table = useDataTable<InvoiceRow>({
-    endpoint: `/api/merchants/${merchant.id}/invoices`, facets: FACET_IDS, defaultSort: '-created_at',
+    endpoint: `/api/admin/merchants/${merchant.id}/invoices`, facets: FACET_IDS, defaultSort: '-created_at',
     // Payments are matched on the server: follow pending rows closely, and still pick up new API invoices.
     refresh: (page) => isLiveConnected() ? SAFETY_MS : page?.items.some((invoice) => invoice.status === 'pending') ? LIVE_MS : IDLE_MS,
   })
@@ -116,7 +116,7 @@ function ManualInvoice({ merchant, onClose, onCreated }: { merchant: Merchant; o
     event.preventDefault()
     if (busy) return
     setBusy(true); setError('')
-    try { onCreated((await request<InvoiceDetail>(`/api/merchants/${merchant.id}/invoices`, 'POST', { amount: value, label })).id) }
+    try { onCreated((await request<InvoiceDetail>(`/api/admin/merchants/${merchant.id}/invoices`, 'POST', { amount: value, label })).id) }
     catch (error) { setError(errorText(error, 'Gagal membuat tagihan.')); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
@@ -153,12 +153,12 @@ function CopyField({ label, value }: { label: string; value: string }) {
 /** One invoice: live status while pending, the QR and pay link for manual invoices, cancel, and the API call for it. */
 function InvoiceSheet({ merchant, id, onClose }: { merchant: Merchant; id: string | null; onClose: () => void }) {
   const { data: invoice, error } = useQuery<InvoiceDetail>({
-    queryKey: [`/api/merchants/${merchant.id}/invoices/${id}`], enabled: id !== null,
+    queryKey: [`/api/admin/merchants/${merchant.id}/invoices/${id}`], enabled: id !== null,
     refetchInterval: (query) => query.state.data?.status === 'pending' ? (isLiveConnected() ? SAFETY_MS : LIVE_MS) : false,
   })
   const [asking, setAsking] = useState(false)
   async function cancel() {
-    try { await request(`/api/merchants/${merchant.id}/invoices/${id}/cancel`, 'POST'); toast.success('Tagihan dibatalkan.') }
+    try { await request(`/api/admin/merchants/${merchant.id}/invoices/${id}/cancel`, 'POST'); toast.success('Tagihan dibatalkan.') }
     catch (error) { toast.error(errorText(error, 'Gagal membatalkan.')) }
   }
   const manual = invoice?.created_via === 'dashboard'

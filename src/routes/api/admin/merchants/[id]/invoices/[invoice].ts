@@ -9,6 +9,6 @@ export const GET: Handler<Env> = async (c) => {
   const merchant = merchantParam(c)
   const invoice = invoiceParam(c)
   if (!merchant) return merchantMissing(c)
-  const detail = invoice && await database(c.env).getInvoiceDetail(c.get('user').id, merchant, invoice)
+  const detail = invoice && await database(c.env).getInvoiceDetail(merchant, invoice)
   return detail ? c.json(detail) : invoiceMissing(c)
 }

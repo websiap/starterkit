@@ -32,17 +32,17 @@ afterEach(() => { vi.restoreAllMocks() })
 
 async function merchantWithSecret(cookie: string) {
   const setup = await setupMerchant(cookie)
-  const { callback_secret } = await (await call(`/api/merchants/${setup.merchant.id}/callback-secret`, { method: 'POST', cookie })).json<CallbackSecret>()
+  const { callback_secret } = await (await call(`/api/admin/merchants/${setup.merchant.id}/callback-secret`, { method: 'POST', cookie })).json<CallbackSecret>()
   return { ...setup, callbackSecret: callback_secret }
 }
-const deliveries = async (cookie: string, merchantId: string, query = '') => (await call(`/api/merchants/${merchantId}/callbacks${query}`, { cookie })).json<ListPage<CallbackDelivery>>()
+const deliveries = async (cookie: string, merchantId: string, query = '') => (await call(`/api/admin/merchants/${merchantId}/callbacks${query}`, { cookie })).json<ListPage<CallbackDelivery>>()
 
 describe('test.ping', () => {
   it('sends a signed test.ping to the callback URL and records the delivery', async () => {
     const sent = receiver(204)
     const { cookie } = await bootstrapAdmin()
     const { merchant, callbackSecret } = await merchantWithSecret(cookie)
-    const result = await (await call(`/api/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json<PingResult>()
+    const result = await (await call(`/api/admin/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json<PingResult>()
     expect(result).toMatchObject({ delivered: true, status: 204 })
 
     expect(sent).toHaveLength(1)
@@ -65,23 +65,23 @@ describe('test.ping', () => {
     const { merchant } = await merchantWithSecret(cookie)
     receiver(500)
     const before = Date.now()
-    expect(await (await call(`/api/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 500 })
+    expect(await (await call(`/api/admin/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 500 })
     const [failed] = (await deliveries(cookie, merchant.id)).items
     expect(failed!.next_attempt_at! - before).toBeGreaterThanOrEqual(60_000)
     expect(await runInMainAlarm()).toBe(false) // retry not due yet: the alarm is set for later
     vi.restoreAllMocks()
 
     receiver(302)
-    expect(await (await call(`/api/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 0 })
+    expect(await (await call(`/api/admin/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 0 })
   })
 
   it('records status 0 when no callback secret is set yet, and hides other users’ merchants', async () => {
     const sent = receiver()
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie)
-    expect(await (await call(`/api/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 0 })
+    expect(await (await call(`/api/admin/merchants/${merchant.id}/test-ping`, { method: 'POST', cookie })).json()).toMatchObject({ delivered: false, status: 0 })
     expect(sent).toHaveLength(0)
-    expect((await call('/api/merchants/m-00000000/test-ping', { method: 'POST', cookie })).status).toBe(404)
+    expect((await call('/api/admin/merchants/m-00000000/test-ping', { method: 'POST', cookie })).status).toBe(404)
   })
 })
 
@@ -133,8 +133,8 @@ describe('retry schedule', () => {
       for (let i = 0; i < 6; i++) recordAttempt(sql, 'd-gave-up', 500, i)
     })
     expect((await deliveries(cookie, merchant.id, '?state=failed')).total).toBe(1)
-    expect((await call(`/api/merchants/${merchant.id}/callbacks/d-gave-up`, { method: 'POST', cookie })).status).toBe(200)
-    expect((await call(`/api/merchants/${merchant.id}/callbacks/d-gave-up`, { method: 'POST', cookie })).status).toBe(404) // already queued
+    expect((await call(`/api/admin/merchants/${merchant.id}/callbacks/d-gave-up`, { method: 'POST', cookie })).status).toBe(200)
+    expect((await call(`/api/admin/merchants/${merchant.id}/callbacks/d-gave-up`, { method: 'POST', cookie })).status).toBe(404) // already queued
     expect(await runInMainAlarm()).toBe(true)
     expect(sent).toHaveLength(1)
     expect((await deliveries(cookie, merchant.id, '?state=delivered')).items).toMatchObject([{ delivery_id: 'd-gave-up', attempts: 6, last_status: 200 }])

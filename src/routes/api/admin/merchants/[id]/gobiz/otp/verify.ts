@@ -15,7 +15,7 @@ export const POST: Handler<Env> = async (c) => {
   const input = parseOtpCode(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
   const db = database(c.env)
-  const challenge = await db.takeGobizOtp(c.get('user').id, id)
+  const challenge = await db.takeGobizOtp(id)
   if (challenge === 'missing') return merchantMissing(c)
   if (challenge === 'none') return c.json({ error: 'Minta kode OTP dulu.' }, 409)
   if (challenge === 'expired') return c.json({ error: 'Kode OTP sudah kedaluwarsa. Minta kode baru.' }, 409)

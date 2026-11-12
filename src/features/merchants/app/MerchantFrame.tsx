@@ -21,7 +21,7 @@ const TABS = [
 /** Header, setup checklist, and tabs shared by every page of one merchant. */
 export function MerchantFrame({ children }: { children: (merchant: Merchant) => ReactNode }) {
   const { id = '' } = useParams()
-  const { data: merchant, error } = useQuery<Merchant>({ queryKey: [`/api/merchants/${id}`] })
+  const { data: merchant, error } = useQuery<Merchant>({ queryKey: [`/api/admin/merchants/${id}`] })
   if (error) return error.message === 'Merchant tidak ditemukan.' ? <Missing /> : <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!merchant) return <p role="status" className="text-sm text-muted-foreground">Memuat merchant…</p>
   const base = `/app/merchants/${merchant.id}`

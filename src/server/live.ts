@@ -2,10 +2,9 @@ import type { LiveChanged, LiveInvoice } from '@/features/live/contract'
 import { PING, PONG } from '@/features/live/contract'
 
 // Live updates over hibernatable WebSockets. Each socket carries tags saying what it may hear:
-// `user:<id>` (that user's merchants), `admin` (every merchant), or `invoice:<id>` (one public pay page).
+// `admin` (every merchant, the single owner of the bridge) or `invoice:<id>` (one public pay page).
 // Triggers fill gb_live_events (migration gb_0005); flush() sends and deletes them after every write.
 
-export const userTag = (id: number) => `user:${id}`
 export const ADMIN_TAG = 'admin'
 export const invoiceTag = (id: string) => `invoice:${id}`
 
@@ -36,30 +35,20 @@ function send(ctx: DurableObjectState, tag: string, message: LiveChanged | LiveI
   }
 }
 
-type Event = { seq: number; kind: 'invoice' | 'callback' | 'gobiz'; merchant_id: string; invoice_id: string | null; status: string | null; user_id: number | null }
+type Event = { seq: number; kind: 'invoice' | 'callback' | 'gobiz'; merchant_id: string; invoice_id: string | null; status: string | null }
 
 /** Sends the recorded changes to the sockets allowed to see them, then forgets them. Synchronous reads and writes. */
 export function flush(ctx: DurableObjectState) {
   const sql = ctx.storage.sql
-  const events = sql.exec<Event>(`SELECT e.seq, e.kind, e.merchant_id, e.invoice_id, e.status, m.user_id
-    FROM gb_live_events e LEFT JOIN gb_merchants m ON m.id = e.merchant_id ORDER BY e.seq`).toArray()
+  const events = sql.exec<Event>(`SELECT seq, kind, merchant_id, invoice_id, status FROM gb_live_events ORDER BY seq`).toArray()
   if (!events.length) return
   sql.exec('DELETE FROM gb_live_events WHERE seq <= ?', events.at(-1)!.seq)
 
   const all: LiveChanged['merchants'] = {}
-  const byUser = new Map<number, LiveChanged['merchants']>()
   for (const event of events) {
-    const add = (target: LiveChanged['merchants']) => {
-      const kinds = target[event.merchant_id] ??= []
-      if (!kinds.includes(event.kind)) kinds.push(event.kind)
-    }
-    add(all)
-    if (event.user_id !== null) {
-      if (!byUser.has(event.user_id)) byUser.set(event.user_id, {})
-      add(byUser.get(event.user_id)!)
-    }
+    const kinds = all[event.merchant_id] ??= []
+    if (!kinds.includes(event.kind)) kinds.push(event.kind)
     if (event.kind === 'invoice' && event.invoice_id && event.status) send(ctx, invoiceTag(event.invoice_id), { type: 'invoice', id: event.invoice_id, status: event.status })
   }
-  for (const [user, merchants] of byUser) send(ctx, userTag(user), { type: 'changed', merchants })
   send(ctx, ADMIN_TAG, { type: 'changed', merchants: all })
 }

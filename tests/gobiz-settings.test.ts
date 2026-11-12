@@ -73,7 +73,7 @@ describe('GoBiz portal settings', () => {
 
 describe('where the settings are used', () => {
   const login = (cookie: string, merchantId: string) =>
-    call(`/api/merchants/${merchantId}/gobiz/login`, { method: 'POST', cookie, body: { email: 'owner@shop.example', password: 'rahasia-gobiz' } })
+    call(`/api/admin/merchants/${merchantId}/gobiz/login`, { method: 'POST', cookie, body: { email: 'owner@shop.example', password: 'rahasia-gobiz' } })
 
   it('password login goes to the default host with the default app version until settings are saved', async () => {
     const gobiz = portal()
@@ -101,7 +101,7 @@ describe('where the settings are used', () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
     await save(cookie, SAVED)
-    const sent = await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    const sent = await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
     expect(sent.status).toBe(200)
     expect(gobiz.auth).toEqual([{ host: 'portal.example.test', path: '/goid/login/request', appVersion: 'platform-v9.9.9-test' }])
   })

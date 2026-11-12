@@ -52,13 +52,13 @@ export class QrisBridgeDb extends DurableObject<Cloudflare.Env> {
   /** The GoBiz portal values (host, app version) from the settings. The login routes run outside this object and ask here. */
   gobizConfig() { return gobiz.gobizConfig(this.sql) }
 
-  listMerchants(userId: number) { return merchants.listMerchants(this.sql, userId) }
-  getMerchant(userId: number, id: string) { return merchants.getMerchant(this.sql, userId, id) }
-  createMerchant(userId: number, id: string, input: MerchantInput, now: number) { return merchants.createMerchant(this.sql, userId, id, input, now) }
-  updateMerchant(userId: number, id: string, input: MerchantInput, now: number) { return merchants.updateMerchant(this.sql, userId, id, input, now) }
-  deleteMerchant(userId: number, id: string) { return merchants.deleteMerchant(this.sql, userId, id) }
-  setApiKey(userId: number, id: string, keyHash: string, keyPrefix: string, secretSealed: string, now: number) { return merchants.setApiKey(this.sql, userId, id, keyHash, keyPrefix, secretSealed, now) }
-  setCallbackSecret(userId: number, id: string, secretSealed: string, now: number) { return merchants.setCallbackSecret(this.sql, userId, id, secretSealed, now) }
+  listMerchants() { return merchants.listMerchants(this.sql) }
+  getMerchant(id: string) { return merchants.getMerchant(this.sql, id) }
+  createMerchant(id: string, input: MerchantInput, now: number) { return merchants.createMerchant(this.sql, id, input, now) }
+  updateMerchant(id: string, input: MerchantInput, now: number) { return merchants.updateMerchant(this.sql, id, input, now) }
+  deleteMerchant(id: string) { return merchants.deleteMerchant(this.sql, id) }
+  setApiKey(id: string, keyHash: string, keyPrefix: string, secretSealed: string, now: number) { return merchants.setApiKey(this.sql, id, keyHash, keyPrefix, secretSealed, now) }
+  setCallbackSecret(id: string, secretSealed: string, now: number) { return merchants.setCallbackSecret(this.sql, id, secretSealed, now) }
   merchantForApiKey(keyHash: string) { return merchants.merchantForApiKey(this.sql, keyHash) }
 
   hitRateLimit(key: string, now: number, limit?: number, windowMs?: number) { return invoices.hitRateLimit(this.sql, key, now, limit, windowMs) }
@@ -66,21 +66,21 @@ export class QrisBridgeDb extends DurableObject<Cloudflare.Env> {
   getInvoice(merchantId: string, id: string) { return invoices.getInvoice(this.sql, merchantId, id) }
   invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
   cancelInvoice(merchantId: string, id: string) { return this.done(invoices.cancelInvoice(this.sql, merchantId, id)) }
-  listInvoices(userId: number, merchantId: string, search: string) { return invoices.listInvoices(this.sql, userId, merchantId, search) }
-  createManualInvoice(userId: number, merchantId: string, id: string, input: InvoiceInput) { return this.done(invoices.createManualInvoice(this.sql, userId, merchantId, id, input, Date.now(), Math.random)) }
-  getInvoiceDetail(userId: number, merchantId: string, id: string) { return invoices.getInvoiceDetail(this.sql, userId, merchantId, id) }
-  cancelOwnInvoice(userId: number, merchantId: string, id: string) { return this.done(invoices.cancelOwnInvoice(this.sql, userId, merchantId, id)) }
+  listInvoices(merchantId: string, search: string) { return invoices.listInvoices(this.sql, merchantId, search) }
+  createManualInvoice(merchantId: string, id: string, input: InvoiceInput) { return this.done(invoices.createManualInvoice(this.sql, merchantId, id, input, Date.now(), Math.random)) }
+  getInvoiceDetail(merchantId: string, id: string) { return invoices.getInvoiceDetail(this.sql, merchantId, id) }
+  cancelOwnInvoice(merchantId: string, id: string) { return this.done(invoices.cancelOwnInvoice(this.sql, merchantId, id)) }
   findPublicInvoice(id: string) { return invoices.findPublicInvoice(this.sql, id) }
 
-  listCallbacks(userId: number, merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, userId, merchantId, search) }
-  retryCallback(userId: number, merchantId: string, deliveryId: string) { return this.done(callbacks.retryCallback(this.sql, userId, merchantId, deliveryId, Date.now())) }
-  async sendTestPing(userId: number, merchantId: string) { return this.done(await bridge.sendTestPing(this.ctx.storage, this.env, userId, merchantId)) }
-  getGobizConnection(userId: number, merchantId: string) { return gobiz.getConnection(this.sql, userId, merchantId) }
-  saveGobizSession(userId: number, merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return this.done(gobiz.saveSession(this.sql, userId, merchantId, account, accessSealed, refreshSealed, outlets, Date.now())) }
-  saveGobizOtp(userId: number, merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number) { return gobiz.saveOtpChallenge(this.sql, userId, merchantId, phone, tokenSealed, deviceId, expiresAt, Date.now()) }
-  takeGobizOtp(userId: number, merchantId: string) { return gobiz.takeOtpChallenge(this.sql, userId, merchantId, Date.now()) }
-  chooseGobizOutlet(userId: number, merchantId: string, outletId: string) { return this.done(gobiz.chooseOutlet(this.sql, userId, merchantId, outletId, Date.now())) }
-  disconnectGobiz(userId: number, merchantId: string) { return this.done(gobiz.disconnect(this.sql, userId, merchantId, Date.now())) }
+  listCallbacks(merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, merchantId, search) }
+  retryCallback(merchantId: string, deliveryId: string) { return this.done(callbacks.retryCallback(this.sql, merchantId, deliveryId, Date.now())) }
+  async sendTestPing(merchantId: string) { return this.done(await bridge.sendTestPing(this.ctx.storage, this.env, merchantId)) }
+  getGobizConnection(merchantId: string) { return gobiz.getConnection(this.sql, merchantId) }
+  saveGobizSession(merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return this.done(gobiz.saveSession(this.sql, merchantId, account, accessSealed, refreshSealed, outlets, Date.now())) }
+  saveGobizOtp(merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number) { return gobiz.saveOtpChallenge(this.sql, merchantId, phone, tokenSealed, deviceId, expiresAt, Date.now()) }
+  takeGobizOtp(merchantId: string) { return gobiz.takeOtpChallenge(this.sql, merchantId, Date.now()) }
+  chooseGobizOutlet(merchantId: string, outletId: string) { return this.done(gobiz.chooseOutlet(this.sql, merchantId, outletId, Date.now())) }
+  disconnectGobiz(merchantId: string) { return this.done(gobiz.disconnect(this.sql, merchantId, Date.now())) }
   bridgeOverview() { return overview.bridgeOverview(this.sql, Date.now()) }
   override async alarm() { await bridge.runAlarm(this.ctx.storage, this.env); live.flush(this.ctx) }
   /** WebSocket upgrades only (live updates); everything else is RPC. Tags come from the Worker route that checked access. */

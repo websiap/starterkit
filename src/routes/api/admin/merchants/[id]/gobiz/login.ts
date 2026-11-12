@@ -13,12 +13,11 @@ import { database } from '@/server/db'
  */
 export const POST: Handler<Env> = async (c) => {
   const id = merchantParam(c)
-  const userId = c.get('user').id
   const db = database(c.env)
-  if (!id || !await db.getMerchant(userId, id)) return merchantMissing(c)
+  if (!id || !await db.getMerchant(id)) return merchantMissing(c)
   const input = parseGobizLogin(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
-  const limited = await db.hitRateLimit(`gobiz-login:${userId}`, Date.now(), 5)
+  const limited = await db.hitRateLimit(`gobiz-login:${id}`, Date.now(), 5)
   if (limited) return c.json({ error: `Terlalu banyak percobaan login. Coba lagi dalam ${limited.retryAfter} detik.` }, 429)
   try {
     return await finishLogin(c, id, input.email, await passwordLogin(input.email, input.password, await db.gobizConfig()))

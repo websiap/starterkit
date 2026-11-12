@@ -7,7 +7,7 @@ import { database } from '@/server/db'
 
 export const GET: Handler<Env> = async (c) => {
   const id = merchantParam(c)
-  const merchant = id && await database(c.env).getMerchant(c.get('user').id, id)
+  const merchant = id && await database(c.env).getMerchant(id)
   return merchant ? c.json(merchant) : merchantMissing(c)
 }
 
@@ -16,11 +16,11 @@ export const PUT: Handler<Env> = async (c) => {
   if (!id) return merchantMissing(c)
   const input = parseMerchant(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
-  const merchant = await database(c.env).updateMerchant(c.get('user').id, id, input, Date.now())
+  const merchant = await database(c.env).updateMerchant(id, input, Date.now())
   return merchant ? c.json(merchant) : merchantMissing(c)
 }
 
 export const DELETE: Handler<Env> = async (c) => {
   const id = merchantParam(c)
-  return id && await database(c.env).deleteMerchant(c.get('user').id, id) ? c.json({ deleted: true }) : merchantMissing(c)
+  return id && await database(c.env).deleteMerchant(id) ? c.json({ deleted: true }) : merchantMissing(c)
 }

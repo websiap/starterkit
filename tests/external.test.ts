@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiInvoice } from '@/features/invoices/contract'
 import { parseTlv } from '@/features/qris/emv'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { bootstrapAdmin, call } from './helpers'
 import { external, inMain, setupMerchant, sign } from './bridge'
 
 type Envelope<T> = { ok: boolean; data: T; error?: string }
@@ -89,22 +89,19 @@ describe('external API authentication', () => {
     expect(await error(tampered)).toEqual([401, 'invalid_signature'])
   })
 
-  it('stops accepting a key after rotation, after deactivation, and when the owner is deactivated', async () => {
-    const { cookie, user } = await bootstrapAdmin()
+  it('stops accepting a key after rotation, and after deactivation', async () => {
+    const { cookie } = await bootstrapAdmin()
     const { merchant, credentials } = await setupMerchant(cookie)
     const probe = () => external(credentials, 'GET', '/api/v1/external/invoices/inv-x')
     expect((await probe()).status).toBe(404)
 
-    await call(`/api/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
     expect((await probe()).status).toBe(401)
-    await call(`/api/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: true, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: true, qris_payload: merchant.qris_payload } })
     expect((await probe()).status).toBe(404)
 
-    await inMain(sql => sql.exec('UPDATE users SET active = 0 WHERE id = ?', user.id))
-    expect((await probe()).status).toBe(401)
-    await inMain(sql => sql.exec('UPDATE users SET active = 1 WHERE id = ?', user.id))
 
-    const rotated = await call(`/api/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })
+    const rotated = await call(`/api/admin/merchants/${merchant.id}/api-key`, { method: 'POST', cookie })
     expect(rotated.status).toBe(201)
     expect((await probe()).status).toBe(401)
   })
@@ -116,7 +113,7 @@ describe('external API authentication', () => {
     const response = await call('/api/v1/external/invoices', { method: 'POST', headers: { Origin: '', 'Content-Type': '' } })
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({ ok: false, error: 'invalid_api_key' })
-    expect((await call('/api/merchants')).status).toBe(401)
+    expect((await call('/api/admin/merchants')).status).toBe(401)
   })
 
   it('limits each API key to 60 requests per minute', async () => {
@@ -133,15 +130,10 @@ describe('external API authentication', () => {
 })
 
 describe('reading and cancelling invoices', () => {
-  it('reads own invoices only, in batch order, and signs the query', async () => {
+  it('reads its own invoices only, in batch order, and signs the query', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'bob', password: PASSWORD, role: 'member' } })
-    const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'bob', password: PASSWORD } }))
-    await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-    const bob = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'bob', password: 'Permanent-member-123!' } }))
-
     const mine = await setupMerchant(admin)
-    const theirs = await setupMerchant(bob, { outlet: 'G222222222' })
+    const theirs = await setupMerchant(admin, { name: 'Toko Lain', outlet: 'G222222222' })
     const a = (await create(mine.credentials)).body.data
     const b = (await create(mine.credentials, { amount: 5000 })).body.data
     const foreign = (await create(theirs.credentials)).body.data

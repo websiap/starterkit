@@ -28,7 +28,7 @@ function apply(message: LiveMessage) {
   void queryClient.invalidateQueries({
     predicate: ({ queryKey }) => {
       const key = keyOf(queryKey)
-      return key === '/api/merchants' || key.startsWith('/api/admin/bridge') || merchants.some((id) => key.startsWith(`/api/merchants/${id}`))
+      return key === '/api/admin/merchants' || key.startsWith('/api/admin/bridge') || merchants.some((id) => key.startsWith(`/api/admin/merchants/${id}`))
     },
   })
 }

@@ -56,7 +56,7 @@ function Profile({ merchant }: { merchant: Merchant }) {
     if (busy) return
     setBusy(true); setError('')
     try {
-      const saved = await request<Merchant>(`/api/merchants/${merchant.id}`, 'PUT', { ...form, qris_payload: merchant.qris_payload })
+      const saved = await request<Merchant>(`/api/admin/merchants/${merchant.id}`, 'PUT', { ...form, qris_payload: merchant.qris_payload })
       setForm(inputOf(saved)); toast.success('Merchant tersimpan.')
     } catch (error) { setError(errorText(error, 'Gagal menyimpan merchant.')) }
     finally { setBusy(false) }
@@ -96,7 +96,7 @@ function ApiKey({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (shown
   async function generate() {
     setBusy(true)
     try {
-      const credentials = await request<ApiCredentials>(`/api/merchants/${merchant.id}/api-key`, 'POST')
+      const credentials = await request<ApiCredentials>(`/api/admin/merchants/${merchant.id}/api-key`, 'POST')
       onSecrets({ title: 'API key baru', secrets: [{ label: 'API key', value: credentials.api_key }, { label: 'API secret', value: credentials.api_secret }], credentials })
     } catch (error) { toast.error(errorText(error, 'Gagal membuat API key.')) }
     finally { setBusy(false) }
@@ -124,14 +124,14 @@ function Callback({ merchant, onSecrets }: { merchant: Merchant; onSecrets: (sho
   async function generate() {
     setBusy(true)
     try {
-      const result = await request<CallbackSecret>(`/api/merchants/${merchant.id}/callback-secret`, 'POST')
+      const result = await request<CallbackSecret>(`/api/admin/merchants/${merchant.id}/callback-secret`, 'POST')
       onSecrets({ title: 'Callback secret baru', secrets: [{ label: 'Callback secret', value: result.callback_secret }] })
     } catch (error) { toast.error(errorText(error, 'Gagal membuat secret.')) }
     finally { setBusy(false) }
   }
   async function sendPing() {
     setPinging(true); setPing(null)
-    try { setPing(await request<PingResult>(`/api/merchants/${merchant.id}/test-ping`, 'POST')) }
+    try { setPing(await request<PingResult>(`/api/admin/merchants/${merchant.id}/test-ping`, 'POST')) }
     catch (error) { toast.error(errorText(error, 'Gagal mengirim test.ping.')) }
     finally { setPinging(false) }
   }
@@ -164,7 +164,7 @@ function Danger({ merchant }: { merchant: Merchant }) {
   const [typed, setTyped] = useState('')
   const navigate = useNavigate()
   async function remove() {
-    try { await request(`/api/merchants/${merchant.id}`, 'DELETE'); toast.success('Merchant dihapus.'); await navigate('/app/merchants') }
+    try { await request(`/api/admin/merchants/${merchant.id}`, 'DELETE'); toast.success('Merchant dihapus.'); await navigate('/app/merchants') }
     catch (error) { toast.error(errorText(error, 'Gagal menghapus merchant.')) }
   }
   return <Card className="border-destructive/40">

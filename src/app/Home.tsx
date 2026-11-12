@@ -10,7 +10,7 @@ import type { Workspace } from '@/ui/shared'
 
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
-  const { data } = useQuery<Merchant[]>({ queryKey: ['/api/merchants'] })
+  const { data } = useQuery<Merchant[]>({ queryKey: ['/api/admin/merchants'] })
   const ready = data?.filter((merchant) => readiness(merchant).every((step) => step.done)).length ?? 0
 
   return <div className="space-y-8">

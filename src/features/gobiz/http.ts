@@ -12,7 +12,7 @@ export async function finishLogin(c: Context<Env>, merchantId: string, account: 
   const outlets = await listOutlets(tokens.access_token)
   if (outlets === 'unauthorized') return c.json({ error: 'GoBiz menolak sesi baru ini. Coba login lagi.' }, 502)
   if (!outlets.length) return c.json({ error: 'Akun GoBiz ini tidak punya outlet.' }, 400)
-  const connection = await database(c.env).saveGobizSession(c.get('user').id, merchantId, account, await seal(c.env.DATA_KEY, tokens.access_token),
+  const connection = await database(c.env).saveGobizSession(merchantId, account, await seal(c.env.DATA_KEY, tokens.access_token),
     tokens.refresh_token ? await seal(c.env.DATA_KEY, tokens.refresh_token) : null, outlets)
   return connection ? c.json({ connection }) : c.json({ error: 'Merchant tidak ditemukan.' }, 404)
 }

@@ -22,14 +22,14 @@ export function bridgeOverview(sql: SqlStorage, now: number): BridgeOverview {
     FROM gb_callbacks WHERE delivered_at IS NULL`)
 
   const attention = sql.exec<Attention>(`
-    SELECT m.id AS merchant_id, m.name AS merchant_name, u.username AS owner,
+    SELECT m.id AS merchant_id, m.name AS merchant_name,
       CASE s.status WHEN 'expired' THEN 'session_expired' ELSE 'poll_error' END AS reason,
       coalesce(s.last_error, '') AS detail, s.last_polled_at AS at
-    FROM gb_gobiz_sessions s JOIN gb_merchants m ON m.id = s.merchant_id JOIN users u ON u.id = m.user_id
+    FROM gb_gobiz_sessions s JOIN gb_merchants m ON m.id = s.merchant_id
     WHERE s.status = 'expired' OR s.last_error IS NOT NULL
     UNION ALL
-    SELECT m.id, m.name, u.username, 'callbacks_failed', CAST(count(*) AS TEXT), max(c.created_at)
-    FROM gb_callbacks c JOIN gb_merchants m ON m.id = c.merchant_id JOIN users u ON u.id = m.user_id
+    SELECT m.id, m.name, 'callbacks_failed', CAST(count(*) AS TEXT), max(c.created_at)
+    FROM gb_callbacks c JOIN gb_merchants m ON m.id = c.merchant_id
     WHERE c.delivered_at IS NULL AND c.next_attempt_at IS NULL
     GROUP BY m.id
     ORDER BY at DESC LIMIT ?`, ATTENTION_LIMIT).toArray()

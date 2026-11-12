@@ -8,7 +8,7 @@ export const POST: Handler<Env> = async (c) => {
   const id = merchantParam(c)
   const delivery = c.req.param('delivery') ?? ''
   if (!id) return merchantMissing(c)
-  return await database(c.env).retryCallback(c.get('user').id, id, delivery)
+  return await database(c.env).retryCallback(id, delivery)
     ? c.json({ queued: true })
     : c.json({ error: 'Pengiriman tidak ditemukan atau masih dalam antrean.' }, 404)
 }

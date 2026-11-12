@@ -5,7 +5,6 @@ export type AttentionReason = 'session_expired' | 'poll_error' | 'callbacks_fail
 export type Attention = {
   merchant_id: string
   merchant_name: string
-  owner: string
   reason: AttentionReason
   /** Last GoBiz error, or the number of deliveries that gave up. */
   detail: string

@@ -20,13 +20,12 @@ describe('GET /api/admin/bridge', () => {
     expect((await call('/api/admin/bridge', { cookie: admin })).status).toBe(200)
   })
 
-  it('summarizes every user’s merchants, sessions, invoices, and callbacks, and lists what needs attention', async () => {
+  it('summarizes the merchants, sessions, invoices, and callbacks, and lists what needs attention', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    const alice = await member(admin, 'alice')
-    const ready = await setupMerchant(alice, { name: 'Siap' })
-    await call(`/api/merchants/${ready.merchant.id}/callback-secret`, { method: 'POST', cookie: alice })
+    const ready = await setupMerchant(admin, { name: 'Siap' })
+    await call(`/api/admin/merchants/${ready.merchant.id}/callback-secret`, { method: 'POST', cookie: admin })
     const expired = await setupMerchant(admin, { name: 'Sesi mati', outlet: 'G222222222' })
-    await call('/api/merchants', { method: 'POST', cookie: admin, body: { name: 'Baru', active: false } })
+    await call('/api/admin/merchants', { method: 'POST', cookie: admin, body: { name: 'Baru', active: false } })
 
     const created: { id: string; amount: number }[] = []
     for (const amount of [5000, 7000, 9000]) created.push((await (await external(ready.credentials, 'POST', '/api/v1/external/invoices', { body: { amount } })).json<{ data: { id: string; amount: number } }>()).data)
@@ -50,9 +49,9 @@ describe('GET /api/admin/bridge', () => {
     expect(overview.pending).toBe(1)
     expect(overview.callbacks).toEqual({ failed: 1, retrying: 1 })
     expect(overview.attention).toEqual(expect.arrayContaining([
-      { merchant_id: expired.merchant.id, merchant_name: 'Sesi mati', owner: 'owner', reason: 'session_expired', detail: 'Sesi GoBiz berakhir. Login ulang dari tab Outlet.', at: 5 },
-      { merchant_id: ready.merchant.id, merchant_name: 'Siap', owner: 'alice', reason: 'poll_error', detail: 'Mutasi GoBiz gagal dibaca (HTTP 503).', at: 6 },
-      { merchant_id: ready.merchant.id, merchant_name: 'Siap', owner: 'alice', reason: 'callbacks_failed', detail: '1', at: 10 },
+      { merchant_id: expired.merchant.id, merchant_name: 'Sesi mati', reason: 'session_expired', detail: 'Sesi GoBiz berakhir. Login ulang dari tab Outlet.', at: 5 },
+      { merchant_id: ready.merchant.id, merchant_name: 'Siap', reason: 'poll_error', detail: 'Mutasi GoBiz gagal dibaca (HTTP 503).', at: 6 },
+      { merchant_id: ready.merchant.id, merchant_name: 'Siap', reason: 'callbacks_failed', detail: '1', at: 10 },
     ]))
     expect(overview.attention).toHaveLength(3)
   })

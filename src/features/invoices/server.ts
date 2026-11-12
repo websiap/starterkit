@@ -97,34 +97,34 @@ const INVOICE_LIST: ListSpec = {
 }
 
 /** Dashboard list of one merchant's invoices; null when the merchant is not the user's. */
-export function listInvoices(sql: SqlStorage, userId: number, merchantId: string, search: string): ListPage<InvoiceRow> | null {
-  if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray().length) return null
+export function listInvoices(sql: SqlStorage, merchantId: string, search: string): ListPage<InvoiceRow> | null {
+  if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length) return null
   return listPage<InvoiceRow>(sql, 'gb_invoices', 'id, created_via, status, total, base_amount, unique_code, label, created_at, expires_at, paid_at',
     INVOICE_LIST, parseListQuery(new URLSearchParams(search), INVOICE_LIST), { where: 'merchant_id = ?', params: [merchantId] })
 }
 
-const ownedMerchant = (sql: SqlStorage, userId: number, merchantId: string) =>
-  sql.exec<{ active: number }>('SELECT active FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray()[0]
+const merchantRow = (sql: SqlStorage, merchantId: string) =>
+  sql.exec<{ active: number }>('SELECT active FROM gb_merchants WHERE id = ?', merchantId).toArray()[0]
 
 /** A manual invoice from the dashboard: same rules as the API, no callbacks, and a public pay link. */
-export function createManualInvoice(sql: SqlStorage, userId: number, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number) {
-  const merchant = ownedMerchant(sql, userId, merchantId)
+export function createManualInvoice(sql: SqlStorage, merchantId: string, id: string, input: InvoiceInput, now: number, random: () => number) {
+  const merchant = merchantRow(sql, merchantId)
   if (!merchant) return null
   if (merchant.active !== 1) return { code: 'merchant_inactive' as const }
   const created = createInvoice(sql, merchantId, id, input, now, random, 'dashboard')
-  return 'code' in created ? created : getInvoiceDetail(sql, userId, merchantId, id)!
+  return 'code' in created ? created : getInvoiceDetail(sql, merchantId, id)!
 }
 
-export function getInvoiceDetail(sql: SqlStorage, userId: number, merchantId: string, id: string): InvoiceDetail | null {
+export function getInvoiceDetail(sql: SqlStorage, merchantId: string, id: string): InvoiceDetail | null {
   return sql.exec<InvoiceDetail>(`SELECT i.id, i.created_via, i.status, i.total, i.base_amount, i.unique_code, i.label, i.created_at, i.expires_at, i.paid_at, i.qr_payload, i.matched_tx_id
-    FROM gb_invoices i JOIN gb_merchants m ON m.id = i.merchant_id WHERE i.id = ? AND i.merchant_id = ? AND m.user_id = ?`, id, merchantId, userId).toArray()[0] ?? null
+    FROM gb_invoices i JOIN gb_merchants m ON m.id = i.merchant_id WHERE i.id = ? AND i.merchant_id = ?`, id, merchantId).toArray()[0] ?? null
 }
 
 /** The owner cancels a pending invoice (any source). A paid invoice stays paid. */
-export function cancelOwnInvoice(sql: SqlStorage, userId: number, merchantId: string, id: string): InvoiceDetail | null {
-  if (!ownedMerchant(sql, userId, merchantId)) return null
+export function cancelOwnInvoice(sql: SqlStorage, merchantId: string, id: string): InvoiceDetail | null {
+  if (!merchantRow(sql, merchantId)) return null
   sql.exec("UPDATE gb_invoices SET status = 'cancelled' WHERE id = ? AND merchant_id = ? AND status = 'pending'", id, merchantId)
-  return getInvoiceDetail(sql, userId, merchantId, id)
+  return getInvoiceDetail(sql, merchantId, id)
 }
 
 /** Public pay page data, for dashboard invoices only (API invoice ids may appear in a website's pages). */

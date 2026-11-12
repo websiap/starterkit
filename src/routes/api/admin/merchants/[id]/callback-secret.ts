@@ -10,6 +10,6 @@ export const POST: Handler<Env> = async (c) => {
   const id = merchantParam(c)
   if (!id) return merchantMissing(c)
   const result: CallbackSecret = { callback_secret: `gbc_${randomHex(32)}` }
-  const saved = await database(c.env).setCallbackSecret(c.get('user').id, id, await seal(c.env.DATA_KEY, result.callback_secret), Date.now())
+  const saved = await database(c.env).setCallbackSecret(id, await seal(c.env.DATA_KEY, result.callback_secret), Date.now())
   return saved ? c.json(result, 201) : merchantMissing(c)
 }

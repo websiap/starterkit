@@ -25,7 +25,7 @@ function Tile({ label, value, note }: { label: string; value: string | number | 
   </Card>
 }
 
-/** Admin dashboard section: the bridge across all users, and the merchants that need someone to act. */
+/** Admin dashboard section: the bridge, and the merchants that need someone to act. */
 export function BridgeOverview() {
   const { data, error } = useQuery<Overview>({ queryKey: ['/api/admin/bridge'], refetchInterval: () => isLiveConnected() ? 120_000 : 30_000 })
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
@@ -46,7 +46,7 @@ export function BridgeOverview() {
             {data.attention.map((item) => <li key={item.merchant_id + item.reason} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{item.merchant_name} <span className="font-normal text-muted-foreground">· {item.owner} · <span className="font-mono text-xs">{item.merchant_id}</span></span></p>
+                <p className="font-medium">{item.merchant_name} <span className="font-normal text-muted-foreground">· <span className="font-mono text-xs">{item.merchant_id}</span></span></p>
                 <p className="text-muted-foreground">{item.reason === 'callbacks_failed' ? `${item.detail} pengiriman berhenti setelah semua percobaan ulang.` : item.detail || 'Tanpa pesan.'}</p>
               </div>
               <div className="flex items-center gap-2">

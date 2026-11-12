@@ -38,12 +38,12 @@ export default function CallbackListRoute() {
 
 function CallbackList({ merchant }: { merchant: Merchant }) {
   const table = useDataTable<CallbackDelivery>({
-    endpoint: `/api/merchants/${merchant.id}/callbacks`, facets: FACET_IDS, defaultSort: '-created_at',
+    endpoint: `/api/admin/merchants/${merchant.id}/callbacks`, facets: FACET_IDS, defaultSort: '-created_at',
     // Retries run on the server: live notices show them at once; without the socket, poll while one is queued.
     refresh: (page) => !isLiveConnected() && page?.items.some((delivery) => delivery.delivered_at === null && delivery.next_attempt_at !== null) ? 15_000 : 60_000,
   })
   async function retry(delivery: CallbackDelivery) {
-    try { await request(`/api/merchants/${merchant.id}/callbacks/${delivery.delivery_id}`, 'POST'); toast.success('Masuk antrean. Dikirim dalam beberapa detik.') }
+    try { await request(`/api/admin/merchants/${merchant.id}/callbacks/${delivery.delivery_id}`, 'POST'); toast.success('Masuk antrean. Dikirim dalam beberapa detik.') }
     catch (error) { toast.error(errorText(error, 'Gagal mengantrekan ulang.')) }
   }
   return <div className="space-y-3">

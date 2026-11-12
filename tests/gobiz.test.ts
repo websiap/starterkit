@@ -77,22 +77,22 @@ describe('connecting GoBiz from the dashboard', () => {
     const gobiz = fakeGobiz()
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
-    expect(await (await call(`/api/merchants/${merchant.id}/gobiz`, { cookie })).json()).toEqual({ connection: null })
-    expect((await call(`/api/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G123456789' } })).status).toBe(409)
+    expect(await (await call(`/api/admin/merchants/${merchant.id}/gobiz`, { cookie })).json()).toEqual({ connection: null })
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G123456789' } })).status).toBe(409)
 
-    const wrong = await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'Owner@Shop.example', password: 'salah' } })
+    const wrong = await call(`/api/admin/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'Owner@Shop.example', password: 'salah' } })
     expect(wrong.status).toBe(502)
     expect((await wrong.json<{ error: string }>()).error).toContain('Email atau kata sandi salah')
 
-    const login = await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'Owner@Shop.example', password: 'rahasia-gobiz' } })
+    const login = await call(`/api/admin/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'Owner@Shop.example', password: 'rahasia-gobiz' } })
     expect(login.status).toBe(200)
     const { connection } = await login.json<{ connection: GobizConnection }>()
     expect(connection).toMatchObject({ account: 'owner@shop.example', status: 'active', last_error: null, outlets: gobiz.outlets })
     const stored = await inMain(sql => JSON.stringify(sql.exec('SELECT * FROM gb_gobiz_sessions').toArray()))
     for (const secret of ['rahasia-gobiz', 'access-2', 'refresh-2']) expect(stored).not.toContain(secret)
 
-    expect((await call(`/api/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G999' } })).status).toBe(400)
-    const chosen = await call(`/api/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G222222222' } })
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G999' } })).status).toBe(400)
+    const chosen = await call(`/api/admin/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G222222222' } })
     expect(await chosen.json()).toMatchObject({ outlet_id: 'G222222222', outlet_name: 'Cabang Dua', gobiz_status: 'active' })
   })
 
@@ -102,22 +102,22 @@ describe('connecting GoBiz from the dashboard', () => {
     const { merchant, credentials } = await setupMerchant(cookie)
     expect((await invoice(credentials)).status).toBe('pending')
     gobiz.outlets = [{ id: 'G555555555', name: 'Lain' }]
-    await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'other@shop.example', password: 'rahasia-gobiz' } })
-    expect(await (await call(`/api/merchants/${merchant.id}`, { cookie })).json()).toMatchObject({ outlet_id: null, gobiz_status: 'active' })
+    await call(`/api/admin/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'other@shop.example', password: 'rahasia-gobiz' } })
+    expect(await (await call(`/api/admin/merchants/${merchant.id}`, { cookie })).json()).toMatchObject({ outlet_id: null, gobiz_status: 'active' })
     expect((await invoice(credentials)).code).toBe('gobiz_offline')
 
-    await call(`/api/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G555555555' } })
-    expect((await call(`/api/merchants/${merchant.id}/gobiz`, { method: 'DELETE', cookie })).status).toBe(200)
-    expect(await (await call(`/api/merchants/${merchant.id}`, { cookie })).json()).toMatchObject({ outlet_id: null, gobiz_status: null })
+    await call(`/api/admin/merchants/${merchant.id}/gobiz`, { method: 'PUT', cookie, body: { outlet_id: 'G555555555' } })
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz`, { method: 'DELETE', cookie })).status).toBe(200)
+    expect(await (await call(`/api/admin/merchants/${merchant.id}`, { cookie })).json()).toMatchObject({ outlet_id: null, gobiz_status: null })
   })
 
   it('limits login attempts and hides other users’ merchants', async () => {
     fakeGobiz()
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
-    for (let i = 0; i < 5; i++) await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })
-    expect((await call(`/api/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })).status).toBe(429)
-    expect((await call('/api/merchants/m-00000000/gobiz', { cookie })).status).toBe(404)
+    for (let i = 0; i < 5; i++) await call(`/api/admin/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz/login`, { method: 'POST', cookie, body: { email: 'a@b.co', password: 'x' } })).status).toBe(429)
+    expect((await call('/api/admin/merchants/m-00000000/gobiz', { cookie })).status).toBe(404)
   })
 })
 
@@ -132,7 +132,7 @@ describe('OTP login', () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
     const before = Date.now()
-    const response = await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '0812-3456-7890' } })
+    const response = await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '0812-3456-7890' } })
     expect(response.status).toBe(200)
     const text = await response.text()
     expect(text).not.toContain('otp-token')
@@ -143,41 +143,41 @@ describe('OTP login', () => {
     expect(gobiz.otpRequests[0]!.body).toEqual({ client_id: 'go-biz-web-new', phone_number: '81234567890', country_code: '62' })
     expect(await inMain(sql => JSON.stringify(sql.exec('SELECT * FROM gb_gobiz_otp').toArray()))).not.toContain('otp-token')
 
-    const wrong = await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '0000' } })
+    const wrong = await call(`/api/admin/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '0000' } })
     expect(wrong.status).toBe(502)
     expect((await wrong.json<{ error: string }>()).error).toContain('Kode OTP salah')
 
-    const right = await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })
+    const right = await call(`/api/admin/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })
     expect(right.status).toBe(200)
     expect((await right.json<{ connection: GobizConnection }>()).connection).toMatchObject({ account: '+62 812•••7890', status: 'active', outlets: gobiz.outlets })
     // The token exchange reuses the request's device id, as the portal does within one login.
     expect(gobiz.otpExchanges.at(-1)!.body).toEqual({ client_id: 'go-biz-web-new', grant_type: 'otp', data: { otp: '4321', otp_token: 'otp-token-1' } })
     expect(gobiz.otpExchanges.every(exchange => exchange.device === gobiz.otpRequests[0]!.device)).toBe(true)
     expect(await inMain(sql => sql.exec('SELECT count(*) AS n FROM gb_gobiz_otp').one().n)).toBe(0)
-    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })).status).toBe(409)
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp: '4321' } })).status).toBe(409)
   })
 
   it('allows 5 attempts per code, refuses expired codes, and limits how often codes are sent', async () => {
     fakeGobiz()
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie, { outlet: null })
-    const verify = (otp: string) => call(`/api/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp } })
+    const verify = (otp: string) => call(`/api/admin/merchants/${merchant.id}/gobiz/otp/verify`, { method: 'POST', cookie, body: { otp } })
     expect((await verify('4321')).status).toBe(409) // nothing requested yet
-    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: 'abc' } })).status).toBe(400)
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: 'abc' } })).status).toBe(400)
 
-    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
     for (let i = 0; i < 5; i++) expect((await verify('0000')).status).toBe(502)
     expect((await verify('4321')).status).toBe(409) // the code is gone after 5 attempts
 
-    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
     await inMain(sql => sql.exec('UPDATE gb_gobiz_otp SET expires_at = 1'))
     const expired = await verify('4321')
     expect(expired.status).toBe(409)
     expect((await expired.json<{ error: string }>()).error).toContain('kedaluwarsa')
 
-    await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
-    expect((await call(`/api/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(429)
-    expect((await call('/api/merchants/m-00000000/gobiz/otp', { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(404)
+    await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })
+    expect((await call(`/api/admin/merchants/${merchant.id}/gobiz/otp`, { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(429)
+    expect((await call('/api/admin/merchants/m-00000000/gobiz/otp', { method: 'POST', cookie, body: { phone: '081234567890' } })).status).toBe(404)
   })
 })
 
@@ -186,7 +186,7 @@ describe('polling and matching', () => {
     const gobiz = fakeGobiz()
     const { cookie } = await bootstrapAdmin()
     const setup = await setupMerchant(cookie)
-    await call(`/api/merchants/${setup.merchant.id}/callback-secret`, { method: 'POST', cookie }).then(r => r.json<CallbackSecret>())
+    await call(`/api/admin/merchants/${setup.merchant.id}/callback-secret`, { method: 'POST', cookie }).then(r => r.json<CallbackSecret>())
     return { gobiz, cookie, ...setup }
   }
 
@@ -261,7 +261,7 @@ describe('polling and matching', () => {
     gobiz.access = new Set()
     gobiz.refresh = null
     await runDurableObjectAlarm(main())
-    const { connection } = await (await call(`/api/merchants/${merchant.id}/gobiz`, { cookie })).json<{ connection: GobizConnection }>()
+    const { connection } = await (await call(`/api/admin/merchants/${merchant.id}/gobiz`, { cookie })).json<{ connection: GobizConnection }>()
     expect(connection).toMatchObject({ status: 'expired' })
     expect(connection.last_error).toContain('Login ulang')
     expect((await invoice(credentials, 5000)).code).toBe('gobiz_offline')
@@ -278,7 +278,7 @@ describe('polling and matching', () => {
     vi.restoreAllMocks()
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 503 }))
     await runDurableObjectAlarm(main())
-    const { connection } = await (await call(`/api/merchants/${merchant.id}/gobiz`, { cookie })).json<{ connection: GobizConnection }>()
+    const { connection } = await (await call(`/api/admin/merchants/${merchant.id}/gobiz`, { cookie })).json<{ connection: GobizConnection }>()
     expect(connection).toMatchObject({ status: 'active', last_error: 'Mutasi GoBiz gagal dibaca (HTTP 503).' })
     expect(await alarmAt()).not.toBeNull()
   })

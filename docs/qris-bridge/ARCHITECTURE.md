@@ -166,7 +166,7 @@ a payment only carries an amount, so unique totals are reserved per `outlet_id`.
 ## 4. Connecting a GoBiz outlet
 
 A merchant links a GoBiz account once from the dashboard (Outlet tab). OTP by SMS is the default; email and
-password also work (`/api/merchants/:id/gobiz/login`). The password is used once and never stored.
+password also work (`/api/admin/merchants/:id/gobiz/login`). The password is used once and never stored.
 
 ```mermaid
 sequenceDiagram
@@ -199,7 +199,7 @@ sequenceDiagram
   W->>DB: chooseGobizOutlet (must be in the stored list)
 ```
 
-Code: `src/routes/api/merchants/[id]/gobiz/*`, `src/features/gobiz/client.ts` (HTTP calls),
+Code: `src/routes/api/admin/merchants/[id]/gobiz/*`, `src/features/gobiz/client.ts` (HTTP calls),
 `src/features/gobiz/server.ts` (storage). Two portal values move without notice and are
 settings, edited in Admin > Settings (section "GoBiz") with no deploy: `gobiz.appVersion` (X-AppVersion) and `gobiz.authBase`
 (the /goid/* host, https only). The login routes run in the Worker and ask the bridge object for them (`gobizConfig()` RPC); the
@@ -524,7 +524,7 @@ src/
 │   └── auth/                  Accounts and sessions (from the starter)
 └── routes/
     ├── api/v1/external/       Merchant server API (signed)
-    ├── api/merchants/         Dashboard API (session)
+    ├── api/admin/merchants/   Dashboard API (admin session)
     ├── api/admin/             Admin API
     ├── api/live.ts            Dashboard WebSocket
     └── public/bayar/[id]/     Pay page, QR PNG, status, WebSocket

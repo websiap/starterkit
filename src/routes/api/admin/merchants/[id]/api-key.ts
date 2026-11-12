@@ -11,7 +11,7 @@ export const POST: Handler<Env> = async (c) => {
   const id = merchantParam(c)
   if (!id) return merchantMissing(c)
   const credentials: ApiCredentials = { api_key: `gbk_${randomHex(20)}`, api_secret: `gbs_${randomHex(32)}` }
-  const saved = await database(c.env).setApiKey(c.get('user').id, id, await apiKeyHash(credentials.api_key), credentials.api_key.slice(0, 12),
+  const saved = await database(c.env).setApiKey(id, await apiKeyHash(credentials.api_key), credentials.api_key.slice(0, 12),
     await seal(c.env.DATA_KEY, credentials.api_secret), Date.now())
   return saved ? c.json(credentials, 201) : merchantMissing(c)
 }

@@ -43,21 +43,16 @@ describe('/api/live', () => {
     expect((await connect('/api/live', { cookie })).status).toBe(101)
   })
 
-  it('tells each user about their own merchants, and admins about all', async () => {
+  it('tells the admin about every merchant and refuses other users', async () => {
     const { cookie: admin } = await bootstrapAdmin()
-    const alice = await member(admin, 'alice')
     const bob = await member(admin, 'bob')
-    const { merchant, credentials } = await setupMerchant(alice)
+    const { merchant, credentials } = await setupMerchant(admin)
     await inMain(sql => sql.exec('DELETE FROM gb_live_events')) // changes made while setting up
-    const aliceLive = await connect('/api/live', { cookie: alice })
-    const bobLive = await connect('/api/live', { cookie: bob })
+    expect((await connect('/api/live', { cookie: bob })).status).toBe(403)
     const adminLive = await connect('/api/live', { cookie: admin })
 
     await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 5000 } })
-    const expected = { type: 'changed', merchants: { [merchant.id]: ['invoice'] } }
-    expect(await aliceLive.next()).toEqual(expected)
-    expect(await adminLive.next()).toEqual(expected)
-    expect(await bobLive.next()).toBeNull()
+    expect(await adminLive.next()).toEqual({ type: 'changed', merchants: { [merchant.id]: ['invoice'] } })
   })
 
   it('reports payments matched by the poller and callbacks queued for them', async () => {
@@ -86,15 +81,15 @@ describe('/bayar/:id/live', () => {
   it('tells a pay page about its own invoice only, and exists only for manual invoices', async () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant, credentials } = await setupMerchant(cookie)
-    const create = async (amount: number) => (await call(`/api/merchants/${merchant.id}/invoices`, { method: 'POST', cookie, body: { amount } })).json<InvoiceDetail>()
+    const create = async (amount: number) => (await call(`/api/admin/merchants/${merchant.id}/invoices`, { method: 'POST', cookie, body: { amount } })).json<InvoiceDetail>()
     const mine = await create(5000)
     const other = await create(6000)
     const page = await connect(`/bayar/${mine.id}/live`, { origin: 'https://anything.example' })
     expect(page.status).toBe(101)
 
-    await call(`/api/merchants/${merchant.id}/invoices/${other.id}/cancel`, { method: 'POST', cookie })
+    await call(`/api/admin/merchants/${merchant.id}/invoices/${other.id}/cancel`, { method: 'POST', cookie })
     expect(await page.next()).toBeNull()
-    await call(`/api/merchants/${merchant.id}/invoices/${mine.id}/cancel`, { method: 'POST', cookie })
+    await call(`/api/admin/merchants/${merchant.id}/invoices/${mine.id}/cancel`, { method: 'POST', cookie })
     expect(await page.next()).toEqual({ type: 'invoice', id: mine.id, status: 'cancelled' })
 
     const api = (await (await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 7000 } })).json<{ data: { id: string } }>()).data
@@ -104,7 +99,7 @@ describe('/bayar/:id/live', () => {
   it('hears an expiry decided by the alarm', async () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie)
-    const invoice = await (await call(`/api/merchants/${merchant.id}/invoices`, { method: 'POST', cookie, body: { amount: 5000 } })).json<InvoiceDetail>()
+    const invoice = await (await call(`/api/admin/merchants/${merchant.id}/invoices`, { method: 'POST', cookie, body: { amount: 5000 } })).json<InvoiceDetail>()
     const page = await connect(`/bayar/${invoice.id}/live`)
     // The alarm polls GoBiz first; keep the test off the network.
     const portal = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 503 }))

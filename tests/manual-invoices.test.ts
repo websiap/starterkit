@@ -9,7 +9,7 @@ import { pngToRgba } from '@/features/merchants/app/qr-image'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 import { external, inMain, setupMerchant } from './bridge'
 
-const manual = (cookie: string, merchantId: string, body: unknown) => call(`/api/merchants/${merchantId}/invoices`, { method: 'POST', cookie, body })
+const manual = (cookie: string, merchantId: string, body: unknown) => call(`/api/admin/merchants/${merchantId}/invoices`, { method: 'POST', cookie, body })
 
 describe('manual invoices from the dashboard', () => {
   it('creates an invoice with the API rules, marked as a dashboard invoice', async () => {
@@ -25,7 +25,7 @@ describe('manual invoices from the dashboard', () => {
     // Same merchant, so the API sees it too; the list can filter by source.
     expect((await external(credentials, 'GET', `/api/v1/external/invoices/${invoice.id}`)).status).toBe(200)
     await external(credentials, 'POST', '/api/v1/external/invoices', { body: { amount: 5000 } })
-    const list = await (await call(`/api/merchants/${merchant.id}/invoices?source=dashboard`, { cookie })).json<ListPage<InvoiceRow>>()
+    const list = await (await call(`/api/admin/merchants/${merchant.id}/invoices?source=dashboard`, { cookie })).json<ListPage<InvoiceRow>>()
     expect(list.items.map(row => [row.id, row.created_via])).toEqual([[invoice.id, 'dashboard']])
   })
 
@@ -40,11 +40,11 @@ describe('manual invoices from the dashboard', () => {
     const offline = await setupMerchant(cookie, { outlet: null })
     expect((await error(await manual(cookie, offline.merchant.id, { amount: 5000 })))[0]).toBe(422)
 
-    await call(`/api/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
+    await call(`/api/admin/merchants/${merchant.id}`, { method: 'PUT', cookie, body: { name: merchant.name, active: false, qris_payload: merchant.qris_payload } })
     expect(await error(await manual(cookie, merchant.id, { amount: 5000 }))).toEqual([422, 'Merchant nonaktif. Aktifkan dulu di tab Umum.'])
   })
 
-  it('hides other users’ merchants and invoices', async () => {
+  it('is for admins only', async () => {
     const { cookie: admin } = await bootstrapAdmin()
     await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'bob', password: PASSWORD, role: 'member' } })
     const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'bob', password: PASSWORD } }))
@@ -52,10 +52,10 @@ describe('manual invoices from the dashboard', () => {
     const bob = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'bob', password: 'Permanent-member-123!' } }))
     const { merchant } = await setupMerchant(admin)
     const invoice = await (await manual(admin, merchant.id, { amount: 5000 })).json<InvoiceDetail>()
-    expect((await manual(bob, merchant.id, { amount: 5000 })).status).toBe(404)
-    expect((await call(`/api/merchants/${merchant.id}/invoices/${invoice.id}`, { cookie: bob })).status).toBe(404)
-    expect((await call(`/api/merchants/${merchant.id}/invoices/${invoice.id}/cancel`, { method: 'POST', cookie: bob })).status).toBe(404)
-    expect((await call(`/api/merchants/${merchant.id}/invoices/${invoice.id}`, { cookie: admin })).status).toBe(200)
+    expect((await manual(bob, merchant.id, { amount: 5000 })).status).toBe(403)
+    expect((await call(`/api/admin/merchants/${merchant.id}/invoices/${invoice.id}`, { cookie: bob })).status).toBe(403)
+    expect((await call(`/api/admin/merchants/${merchant.id}/invoices/${invoice.id}/cancel`, { method: 'POST', cookie: bob })).status).toBe(403)
+    expect((await call(`/api/admin/merchants/${merchant.id}/invoices/${invoice.id}`, { cookie: admin })).status).toBe(200)
   })
 
   it('sends no callbacks for dashboard invoices, but still does for API invoices', async () => {
@@ -72,7 +72,7 @@ describe('manual invoices from the dashboard', () => {
       return sql.exec<{ event: string; invoice_id: string }>('SELECT event, invoice_id FROM gb_callbacks').toArray()
     })
     expect(events).toEqual([{ event: 'invoice.paid', invoice_id: api.id }])
-    expect((await (await call(`/api/merchants/${merchant.id}/invoices/${dashboard.id}`, { cookie })).json<InvoiceDetail>()).status).toBe('paid')
+    expect((await (await call(`/api/admin/merchants/${merchant.id}/invoices/${dashboard.id}`, { cookie })).json<InvoiceDetail>()).status).toBe('paid')
   })
 
   it('cancels a pending invoice from the dashboard but never a paid one', async () => {
@@ -81,7 +81,7 @@ describe('manual invoices from the dashboard', () => {
     const a = await (await manual(cookie, merchant.id, { amount: 5000 })).json<InvoiceDetail>()
     const b = await (await manual(cookie, merchant.id, { amount: 6000 })).json<InvoiceDetail>()
     await inMain(sql => sql.exec("UPDATE gb_invoices SET status = 'paid', paid_at = 1 WHERE id = ?", b.id))
-    const cancel = async (id: string) => (await (await call(`/api/merchants/${merchant.id}/invoices/${id}/cancel`, { method: 'POST', cookie })).json<InvoiceDetail>()).status
+    const cancel = async (id: string) => (await (await call(`/api/admin/merchants/${merchant.id}/invoices/${id}/cancel`, { method: 'POST', cookie })).json<InvoiceDetail>()).status
     expect([await cancel(a.id), await cancel(b.id)]).toEqual(['cancelled', 'paid'])
   })
 })
@@ -115,7 +115,7 @@ describe('public pay link', () => {
     const { cookie } = await bootstrapAdmin()
     const { merchant } = await setupMerchant(cookie)
     const invoice = await (await manual(cookie, merchant.id, { amount: 5000 })).json<InvoiceDetail>()
-    await call(`/api/merchants/${merchant.id}/invoices/${invoice.id}/cancel`, { method: 'POST', cookie })
+    await call(`/api/admin/merchants/${merchant.id}/invoices/${invoice.id}/cancel`, { method: 'POST', cookie })
     expect((await call(`/bayar/${invoice.id}/qr.png`)).status).toBe(404)
     const html = await (await call(`/bayar/${invoice.id}`)).text()
     expect(html).toContain('dibatalkan penjual')

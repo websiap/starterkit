@@ -69,9 +69,8 @@ export const nextCallbackAt = (sql: SqlStorage) =>
   sql.exec<{ at: number | null }>('SELECT min(next_attempt_at) AS at FROM gb_callbacks WHERE delivered_at IS NULL').one().at
 
 /** Puts a delivery that gave up back in the queue for one more send now. */
-export function retryCallback(sql: SqlStorage, userId: number, merchantId: string, deliveryId: string, now: number): boolean {
-  return sql.exec(`UPDATE gb_callbacks SET next_attempt_at = ?, attempts = min(attempts, ?) WHERE delivery_id = ? AND merchant_id = ? AND delivered_at IS NULL AND next_attempt_at IS NULL
-    AND merchant_id IN (SELECT id FROM gb_merchants WHERE user_id = ?) RETURNING delivery_id`, now, CALLBACK_MAX_SENDS - 1, deliveryId, merchantId, userId).toArray().length !== 0
+export function retryCallback(sql: SqlStorage, merchantId: string, deliveryId: string, now: number): boolean {
+  return sql.exec(`UPDATE gb_callbacks SET next_attempt_at = ?, attempts = min(attempts, ?) WHERE delivery_id = ? AND merchant_id = ? AND delivered_at IS NULL AND next_attempt_at IS NULL RETURNING delivery_id`, now, CALLBACK_MAX_SENDS - 1, deliveryId, merchantId).toArray().length !== 0
 }
 
 const CALLBACK_LIST: ListSpec = {
@@ -86,8 +85,8 @@ const CALLBACK_LIST: ListSpec = {
 }
 
 /** Dashboard list of one merchant's deliveries; null when the merchant is not the user's. */
-export function listCallbacks(sql: SqlStorage, userId: number, merchantId: string, search: string): ListPage<CallbackDelivery> | null {
-  if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray().length) return null
+export function listCallbacks(sql: SqlStorage, merchantId: string, search: string): ListPage<CallbackDelivery> | null {
+  if (!sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length) return null
   return listPage<CallbackDelivery>(sql, 'gb_callbacks', 'delivery_id, event, invoice_id, attempts, last_status, delivered_at, next_attempt_at, created_at',
     CALLBACK_LIST, parseListQuery(new URLSearchParams(search), CALLBACK_LIST), { where: 'merchant_id = ?', params: [merchantId] })
 }

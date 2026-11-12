@@ -14,8 +14,8 @@ type SessionRow = {
   status: GobizStatus; last_error: string | null; last_polled_at: number | null; connected_at: number; updated_at: number
 }
 
-const owns = (sql: SqlStorage, userId: number, merchantId: string) =>
-  sql.exec('SELECT 1 FROM gb_merchants WHERE id = ? AND user_id = ?', merchantId, userId).toArray().length !== 0
+const exists = (sql: SqlStorage, merchantId: string) =>
+  sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length !== 0
 
 const toConnection = (row: SessionRow): GobizConnection => ({
   account: row.email, status: row.status, outlets: JSON.parse(row.outlets) as GobizOutlet[], last_error: row.last_error,
@@ -23,8 +23,8 @@ const toConnection = (row: SessionRow): GobizConnection => ({
 })
 
 /** The merchant's connection, `null` when not connected, `undefined` when the merchant is not the user's. */
-export function getConnection(sql: SqlStorage, userId: number, merchantId: string): GobizConnection | null | undefined {
-  if (!owns(sql, userId, merchantId)) return undefined
+export function getConnection(sql: SqlStorage, merchantId: string): GobizConnection | null | undefined {
+  if (!exists(sql, merchantId)) return undefined
   const row = sql.exec<SessionRow>('SELECT * FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId).toArray()[0]
   return row ? toConnection(row) : null
 }
@@ -33,8 +33,8 @@ export function getConnection(sql: SqlStorage, userId: number, merchantId: strin
  * Stores a fresh login. If the merchant's chosen outlet is not among the outlets this account can see
  * (another account logged in), the outlet choice is cleared.
  */
-export function saveSession(sql: SqlStorage, userId: number, merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[], now: number) {
-  if (!owns(sql, userId, merchantId)) return undefined
+export function saveSession(sql: SqlStorage, merchantId: string, account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[], now: number) {
+  if (!exists(sql, merchantId)) return undefined
   sql.exec(`INSERT INTO gb_gobiz_sessions (merchant_id, email, access_token_sealed, refresh_token_sealed, outlets, status, connected_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
     ON CONFLICT(merchant_id) DO UPDATE SET email = excluded.email, access_token_sealed = excluded.access_token_sealed,
@@ -45,14 +45,14 @@ export function saveSession(sql: SqlStorage, userId: number, merchantId: string,
   const current = sql.exec<{ outlet_id: string | null }>('SELECT outlet_id FROM gb_merchants WHERE id = ?', merchantId).one().outlet_id
   if (current && !outlets.some(outlet => outlet.id === current)) sql.exec('UPDATE gb_merchants SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = ?', now, merchantId)
   else if (current) sql.exec('UPDATE gb_merchants SET outlet_name = ? WHERE id = ?', outlets.find(outlet => outlet.id === current)!.name, merchantId)
-  return getConnection(sql, userId, merchantId)!
+  return getConnection(sql, merchantId)!
 }
 
 export const OTP_MAX_ATTEMPTS = 5
 
 /** Remembers a sent code for the merchant, replacing any earlier one. */
-export function saveOtpChallenge(sql: SqlStorage, userId: number, merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number, now: number) {
-  if (!owns(sql, userId, merchantId)) return false
+export function saveOtpChallenge(sql: SqlStorage, merchantId: string, phone: string, tokenSealed: string, deviceId: string, expiresAt: number, now: number) {
+  if (!exists(sql, merchantId)) return false
   sql.exec(`INSERT INTO gb_gobiz_otp (merchant_id, phone, otp_token_sealed, device_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(merchant_id) DO UPDATE SET phone = excluded.phone, otp_token_sealed = excluded.otp_token_sealed, device_id = excluded.device_id,
       attempts = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`, merchantId, phone, tokenSealed, deviceId, expiresAt, now)
@@ -65,8 +65,8 @@ export type OtpChallengeRow = { phone: string; otp_token_sealed: string; device_
  * Hands out the pending code for one verification attempt, counting it first (synchronously), so a
  * guesser cannot run more than OTP_MAX_ATTEMPTS exchanges against GoBiz. The last allowed attempt deletes it.
  */
-export function takeOtpChallenge(sql: SqlStorage, userId: number, merchantId: string, now: number): OtpChallengeRow | 'missing' | 'none' | 'expired' {
-  if (!owns(sql, userId, merchantId)) return 'missing'
+export function takeOtpChallenge(sql: SqlStorage, merchantId: string, now: number): OtpChallengeRow | 'missing' | 'none' | 'expired' {
+  if (!exists(sql, merchantId)) return 'missing'
   const row = sql.exec<OtpChallengeRow & { attempts: number; expires_at: number }>('SELECT phone, otp_token_sealed, device_id, attempts, expires_at FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId).toArray()[0]
   if (!row) return 'none'
   if (row.expires_at <= now) { sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId); return 'expired' }
@@ -76,8 +76,8 @@ export function takeOtpChallenge(sql: SqlStorage, userId: number, merchantId: st
 }
 
 /** Picks the outlet the merchant's invoices are paid into. It must be one the connected account can see. */
-export function chooseOutlet(sql: SqlStorage, userId: number, merchantId: string, outletId: string, now: number): 'ok' | 'missing' | 'not_connected' | 'unknown_outlet' {
-  if (!owns(sql, userId, merchantId)) return 'missing'
+export function chooseOutlet(sql: SqlStorage, merchantId: string, outletId: string, now: number): 'ok' | 'missing' | 'not_connected' | 'unknown_outlet' {
+  if (!exists(sql, merchantId)) return 'missing'
   const row = sql.exec<SessionRow>('SELECT * FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId).toArray()[0]
   if (!row || row.status !== 'active') return 'not_connected'
   const outlet = (JSON.parse(row.outlets) as GobizOutlet[]).find(outlet => outlet.id === outletId)
@@ -87,8 +87,8 @@ export function chooseOutlet(sql: SqlStorage, userId: number, merchantId: string
 }
 
 /** Forgets the session and the outlet choice. Pending invoices simply expire. */
-export function disconnect(sql: SqlStorage, userId: number, merchantId: string, now: number) {
-  if (!owns(sql, userId, merchantId)) return false
+export function disconnect(sql: SqlStorage, merchantId: string, now: number) {
+  if (!exists(sql, merchantId)) return false
   sql.exec('DELETE FROM gb_gobiz_sessions WHERE merchant_id = ?', merchantId)
   sql.exec('DELETE FROM gb_gobiz_otp WHERE merchant_id = ?', merchantId)
   sql.exec('UPDATE gb_merchants SET outlet_id = NULL, outlet_name = NULL, updated_at = ? WHERE id = ?', now, merchantId)
