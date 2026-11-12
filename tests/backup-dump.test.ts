@@ -11,7 +11,7 @@ const inMain = <R>(callback: (storage: DurableObjectStorage) => R | Promise<R>) 
 const NOW = new Date('2026-11-13T08:15:02.123Z')
 const options = (extra: Partial<DumpOptions> = {}): DumpOptions => ({ appName: 'Starter', username: 'owner', now: NOW, ...extra })
 
-const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_')
+const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_') || name.startsWith('__miniflare_')
 const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
 
 /** Every user object in sqlite_master, sorted, as comparable rows. */
@@ -70,6 +70,9 @@ line2 -- not a comment; COMMIT;', 9e999, 9007199254740993)`)
     sql.exec(`CREATE VIEW note_titles AS SELECT title FROM notes`)
     sql.exec(`CREATE TRIGGER odd_touch AFTER UPDATE ON odd BEGIN SELECT 1; END`)
     sql.exec(`CREATE INDEX odd_c ON odd(c)`)
+    // Local dev (miniflare) adds this table to every Durable Object; the Vitest pool does not.
+    sql.exec(`CREATE TABLE __miniflare_do_name (name TEXT)`)
+    sql.exec(`INSERT INTO __miniflare_do_name VALUES ('main')`)
   })
 }
 
@@ -115,7 +118,7 @@ describe('dumpChunks', () => {
     expect(dump).not.toContain('INSERT INTO "auth_sessions"')
     expect(dump).not.toContain('INSERT INTO "auth_attempts"')
     expect(dump).toContain('INSERT INTO "_migrations"')
-    expect(dump).not.toMatch(/sqlite_autoindex|_cf_/)
+    expect(dump).not.toMatch(/sqlite_autoindex|_cf_|__miniflare_/)
   })
 
   it('writes a header, the objects in order, and ends with COMMIT', async () => {

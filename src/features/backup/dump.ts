@@ -19,7 +19,8 @@ export type DumpOptions = {
 type MasterRow = { type: string; name: string; tbl_name: string; sql: string }
 
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`
-const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_')
+// SQLite's own tables, Cloudflare's (`_cf_*`), and the one local miniflare adds to every object (`__miniflare_do_name`).
+const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_') || name.startsWith('__miniflare_')
 const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ')
 
 /**

@@ -15,7 +15,7 @@ function deferred<T = void>() {
 const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 
-const limits = { writeWaitMs: 200, startWaitMs: 200, backupMs: 60_000 }
+const limits = { writeWaitMs: 200, startWaitMs: 200, backupMs: 60_000, bufferBytes: 1 }
 
 describe('WriteLock', () => {
   it('runs writes at once while no backup holds the lock', async () => {

@@ -1,13 +1,12 @@
 import { APP_NAME } from '@/app.config'
 import type { AuthError } from '@/features/auth/contract'
+import type { BackupInfo } from './contract'
 import { administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import type { Held, WriteLock } from '@/server/lock'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
 import type { BackupTickets } from './tickets'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
-
-export type BackupInfo = { sizeBytes: number; tables: { name: string; rows: number }[]; excludedRows: string[] }
 
 const wrongPassword: AuthError = { error: 'Kata sandi salah.', status: 400 }
 const invalidTicket: AuthError = { error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 }
@@ -52,7 +51,8 @@ export async function createBackupTicket(storage: Storage, pepper: string, ticke
 
 /**
  * Redeems the ticket, takes the write lock as the backup, and returns the dump as a stream. The lock is
- * released when the stream ends, is cancelled, fails, or reaches `lock.limits.backupMs`.
+ * released when the dump is fully generated (up to `bufferBytes` ahead of the reader), when the stream
+ * is cancelled or fails, or when generation reaches `lock.limits.backupMs`.
  */
 export async function startBackup(storage: Storage, lock: WriteLock, tickets: BackupTickets, token: string | null, ticket: unknown, now = new Date()): Promise<{ stream: ReadableStream<Uint8Array>; fileName: string } | AuthError> {
   const hash = await sessionHash(token)
@@ -62,12 +62,12 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
   const held = await lock.acquire()
   if ('error' in held) return held
   return {
-    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, limitMs: lock.limits.backupMs }),
+    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
     fileName: backupFileName(APP_NAME, now),
   }
 }
 
-type StreamMeta = { userId: number; username: string; now: Date; limitMs: number }
+type StreamMeta = { userId: number; username: string; now: Date; limitMs: number; bufferBytes: number }
 type Outcome = 'done' | 'cancelled' | 'timeout' | 'error'
 
 function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableStream<Uint8Array> {
@@ -116,5 +116,8 @@ function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableSt
     cancel() {
       finish('cancelled')
     },
-  }, { highWaterMark: 0 })
+  // The stream keeps calling pull() until `bufferBytes` are queued, so the dump is generated ahead of a
+  // slow reader and the lock is released as soon as generation ends. Once it ended, the time limit no
+  // longer applies: the rest is only the buffer draining to the browser.
+  }, new ByteLengthQueuingStrategy({ highWaterMark: meta.bufferBytes }))
 }

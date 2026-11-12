@@ -18,9 +18,14 @@ export class DbBusy extends Error {
 /** True for a `DbBusy`, also after it crossed RPC (where only the message survives). */
 export const isBusy = (error: unknown) => error instanceof Error && error.message === BUSY_MESSAGE
 
-/** `backupMs` is enforced by the backup stream (features/backup/server.ts); it lives here so tests can lower it per object. */
-export type LockLimits = { writeWaitMs: number; startWaitMs: number; backupMs: number }
-export const LOCK_LIMITS: LockLimits = { writeWaitMs: 10_000, startWaitMs: 10_000, backupMs: 60_000 }
+/**
+ * `backupMs` and `bufferBytes` are enforced by the backup stream (features/backup/server.ts); they live
+ * here so tests can lower them per object. `bufferBytes`: how much of the dump the object generates ahead
+ * of the reader. A dump that fits is generated at once and the lock is released, however slowly the
+ * admin downloads it; a bigger one holds the lock until the reader has caught up to the rest.
+ */
+export type LockLimits = { writeWaitMs: number; startWaitMs: number; backupMs: number; bufferBytes: number }
+export const LOCK_LIMITS: LockLimits = { writeWaitMs: 10_000, startWaitMs: 10_000, backupMs: 60_000, bufferBytes: 32 * 1024 * 1024 }
 
 export type Held = { release: () => void }
 export type LockError = { error: string; status: 409 | 503 }

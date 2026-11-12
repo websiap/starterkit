@@ -39,6 +39,7 @@ Tables come from `sqlite_master`, read inside the lock:
 | `auth_sessions`, `auth_attempts` | yes | **no** (short-lived data; leaving them out keeps live session hashes out of the file) |
 | `sqlite_sequence` | no (SQLite creates it) | yes, as `DELETE FROM sqlite_sequence;` then one `INSERT` per row, like `sqlite3 .dump`, so `AUTOINCREMENT` counters survive |
 | `_cf_*` (Cloudflare internal) | no | no |
+| `__miniflare_*` (local dev adds `__miniflare_do_name` to every object; not in production or the Vitest pool) | no | no |
 | other `sqlite_*` (`sqlite_stat1`, …) | no | no |
 | indexes, triggers, views | yes (their `sql` from `sqlite_master`; auto-indexes with `sql IS NULL` are skipped) | – |
 
@@ -87,10 +88,11 @@ The dump is read in chunks across many event-loop turns, so other requests run i
 - Starting a backup (`acquire()` → `{ release }` or `{ error, status }`):
   - Another backup running → `409` "Backup lain sedang berjalan."
   - Set `held` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `backup`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
-- The lock ends when the stream is finished, when the client cancels (`cancel()` on the stream: tab closed, download stopped), or after **60 s** from the start. On timeout the stream errors, so the download fails and the file has no `COMMIT;`. In all three cases waiting writes are woken.
+- The object generates the dump up to **32 MB ahead of the reader** (`ByteLengthQueuingStrategy`, `limits.bufferBytes`). The lock ends when the dump is fully generated, which for a database that fits the buffer is well under a second however slowly the admin downloads, or when the client cancels (`cancel()` on the stream), or when generation passes **60 s** from the start. On timeout the stream errors, so the download fails and the file has no `COMMIT;`. Once generation has ended the time limit no longer applies: the rest is only the buffer draining. In all cases waiting writes are woken.
+- A database bigger than the buffer holds the lock while the reader catches up, so a slow download makes writes wait (and give `503` after 10 s), and a download that needs more than 60 s fails. Checked in local dev: for a 40 MB database a stopped download was **not** reported back to the object as a cancel; the lock was released by the 60 s timeout. Below the buffer size neither matters.
 - Read methods never wait.
 - Lock state is in memory. If the Durable Object restarts mid-backup the stream breaks and the lock is gone with it, which is the wanted result.
-- No size limit. The 60 s timeout is the limit; the page shows the current database size.
+- No size limit. The 60 s generation timeout is the limit; the page shows the current database size.
 
 ### Method classification
 
@@ -146,7 +148,7 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
   - Warning: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
   - Note: restoring production after a mistake uses Cloudflare's point-in-time recovery, not this file.
   - Password input (required) and the **Download backup** button. Disabled while the ticket request runs. Errors (`400`, `429`) under the input. On success the password field clears and a short note says "Unduhan dimulai. Jika tidak mulai, ulangi."
-- Indonesian text, same components as the other admin pages.
+- Indonesian text, same components as the other admin pages. The two static notes (sensitive data, point-in-time recovery) use `role="note"`, not the `Alert` default `role="alert"`, so screen readers do not announce them on load; the password error is the only live alert.
 
 ## Tests
 

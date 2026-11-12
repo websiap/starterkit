@@ -1,4 +1,7 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { Db } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 async function member(admin: string) {
@@ -90,6 +93,8 @@ describe('GET /api/admin/backup/download', () => {
     const { cookie } = await bootstrapAdmin()
     const first = (await (await ticket(cookie)).json<{ ticket: string }>()).ticket
     const second = (await (await ticket(cookie)).json<{ ticket: string }>()).ticket
+    // With no buffer the first backup holds the lock until its response is read.
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), instance => { Db.lockOf(instance as Db).limits.bufferBytes = 1 })
     const running = await download(cookie, first)
     expect(running.status).toBe(200)
     const blocked = await download(cookie, second)
