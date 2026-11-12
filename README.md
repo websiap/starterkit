@@ -295,6 +295,19 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 - Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
 - To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `tests/settings.test.ts`).
 
+## Restaurant POS (`usecase/resto`)
+
+A multi-company, multi-outlet restaurant POS on the starter. The agreed behavior is in `docs/resto/SPEC.md`; `docs/resto/PLAN.md` tracks the build, the decisions, and which test covers which acceptance criterion.
+
+- **Areas and pages:** everything lives under `/app/resto`. Company pages are `/app/resto/c/:companyId/{outlets,members,catalog,report,audit}`; outlet pages are `/app/resto/o/:outletId/{cashier,kitchen,waiter,menu,config,report,audit}`. The active outlet is the one in the URL, shown in the top bar with a "Live" badge, and never falls back to another outlet.
+- **Roles:** company admin, supervisor, cashier, waiter, kitchen. They come from company membership and outlet assignment (`resto_members`, `resto_outlet_staff`), never from the starter's global `admin`/`member` role. Only a starter admin creates companies (`POST /api/admin/resto/companies`).
+- **Code:** `src/features/resto/` (one file per domain: `scope.ts` for access, `bills.ts`, `fulfillment.ts`, `settlement.ts`, `closure.ts`, `reports.ts`, `live.ts`, and so on; UI in `app/`). Routes are under `src/routes/api/resto/` (company and outlet scoped) and `src/routes/app/resto/`. Every server function resolves access first and re-reads membership on each call; ids from the client are never trusted, and anything outside the user's scope answers 404.
+- **Data:** migrations are `resto_0001` to `resto_0007` in `src/server/migrations.ts` (company and membership, outlet setup, catalog and menu, bills, fulfillment history, settlement, live events). Money is whole rupiah. Settlements, payments, receipts, audit rows, and item history are append-only (triggers).
+- **Live updates:** one hibernatable WebSocket per tab for the outlet in the URL (`/api/resto/outlets/:outletId/live`). It carries invalidation notices only (`{ outletId, kinds }`); the client refetches through the normal API. While the socket is down, screens poll every 30 s.
+- **Tests:** `tests/resto-*.test.ts`, with the shared fixture in `tests/resto-world.ts` and `tests/resto-helpers.ts`. `tests/resto-acceptance.test.ts` sweeps every restaurant route for session and scope checks.
+- **Merging:** `src/server/migrations.ts` and `src/server/db.ts` are the files that conflict with other `usecase/*` branches (append-only migration list, delegation lines, and the `fetch()`/auto-pong that gobiz-bridge also adds to `Db`).
+- **Not included:** direct printer integration (receipts print from the browser), refunds, offline sync, reservations, table merging, bank or QRIS provider integration.
+
 ## Testing
 
 `bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`.

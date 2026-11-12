@@ -53,7 +53,7 @@ export default function PaymentDialog({ outletId, bill, onDone, onClose }: { out
         <Button type="button" variant="ghost" size="icon" aria-label={`Hapus alokasi ${n + 1}`} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))}><X /></Button>
         {r.method !== 'CASH' && <div className="col-span-3 space-y-1"><Label htmlFor={`pr-${r.id}`}>Referensi (opsional)</Label><Input id={`pr-${r.id}`} maxLength={100} value={r.reference} onChange={(e) => edit(r.id, { reference: e.target.value })} autoComplete="off" /></div>}
       </div>)}
-      {total > 0 && rows.length < 10 && <Button type="button" variant="outline" size="sm" onClick={() => setRows((r) => [...r, { id: next.current++, method: 'QRIS', amount: String(Math.max(total - allocated, 0)), reference: '' }])}><Plus />Tambah metode</Button>}
+      {total > 0 && rows.length < 10 && <Button type="button" variant="outline" onClick={() => setRows((r) => [...r, { id: next.current++, method: 'QRIS', amount: String(Math.max(total - allocated, 0)), reference: '' }])}><Plus />Tambah metode</Button>}
     </div>
     {cash > 0 && <div className="space-y-1"><Label htmlFor="pay-tendered">Uang tunai diterima (opsional)</Label><Input id="pay-tendered" inputMode="numeric" value={tendered} placeholder={String(cash)} onChange={(e) => setTendered(e.target.value)} autoComplete="off" />
       {given !== null && given >= cash && <p className="text-sm text-muted-foreground">Kembalian {rupiah(given - cash)}. Kembalian bukan pendapatan.</p>}</div>}

@@ -59,7 +59,7 @@ function Board({ outletId, outletActive }: { outletId: number; outletActive: boo
                 <Badge variant={list.length ? 'default' : 'outline'}>{list.length ? `Terisi (${list.length} bill)` : t.active ? 'Kosong' : 'Diarsipkan'}</Badge>
               </div>
               {list.map((b) => <BillLink key={b.id} outletId={outletId} bill={b} />)}
-              {t.active && outletActive && <Button variant="outline" size="sm" onClick={() => setCreating({ tableId: t.id })}><Plus />Bill di meja {t.label}</Button>}
+              {t.active && outletActive && <Button variant="outline" onClick={() => setCreating({ tableId: t.id })}><Plus />Bill di meja {t.label}</Button>}
             </li>
           })}
         </ul>

@@ -66,7 +66,7 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
   const itemUrl = (item: BillItem) => `${base}/bills/${b.id}/items/${item.id}`
 
   return <div className="space-y-6">
-    <Button asChild variant="ghost" size="sm"><Link to={`/app/resto/o/${outletId}/cashier`}><ArrowLeft />Kembali ke kasir</Link></Button>
+    <Button asChild variant="ghost"><Link to={`/app/resto/o/${outletId}/cashier`}><ArrowLeft />Kembali ke kasir</Link></Button>
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
         <h1 className="font-mono text-2xl font-semibold tracking-tight">{b.number}</h1>
@@ -93,8 +93,8 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
       {b.settlement.payments.map((p, i) => <div key={i} className="text-muted-foreground">{METHOD_LABELS[p.method]}{p.reference ? ` (${p.reference})` : ''}: {rupiah(p.amount)}</div>)}
       {b.settlement.cashChange !== null && <div className="text-muted-foreground">Tunai diterima {rupiah(b.settlement.cashTendered!)} · kembalian {rupiah(b.settlement.cashChange)}</div>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button asChild variant="outline" size="sm"><Link to={`/app/resto/o/${outletId}/cashier/receipt/${b.id}`}><ReceiptIcon />Struk</Link></Button>
-        {!closed && <Button size="sm" variant="outline" disabled={undelivered > 0} onClick={() => void closeBill()}><DoorClosed />Tutup bill</Button>}
+        <Button asChild variant="outline"><Link to={`/app/resto/o/${outletId}/cashier/receipt/${b.id}`}><ReceiptIcon />Struk</Link></Button>
+        {!closed && <Button variant="outline" disabled={undelivered > 0} onClick={() => void closeBill()}><DoorClosed />Tutup bill</Button>}
         {!closed && undelivered > 0 && <span className="text-muted-foreground">Masih {undelivered} item belum diantar.</span>}
       </div>
     </section>}
@@ -116,10 +116,10 @@ function Screen({ outletId, role }: { outletId: number; role: RestoRole }) {
             <div className="flex items-center gap-2">
               <Badge variant={dead ? 'destructive' : 'secondary'}>{ITEM_STATUS_LABELS[i.status]}</Badge>
               <span className={`min-w-24 text-right font-medium ${dead ? 'text-muted-foreground line-through' : ''}`}>{rupiah(i.lineTotal)}</span>
-              {open && i.status === 'ADDED' && <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah jumlah ${i.name}`} onClick={() => setDialog({ kind: 'edit-item', item: i })}><Pencil /></Button>}
-              {open && (i.status === 'ADDED' || i.status === 'SENT') && <Button variant="ghost" size="icon" className="size-8" aria-label={`Batalkan ${i.name}`} onClick={() => setDialog({ kind: 'cancel-item', item: i })}><X /></Button>}
-              {i.status === 'READY' && <Button variant="outline" size="sm" onClick={() => void deliver(i)}><Check />Sudah diantar</Button>}
-              {manager && (i.status === 'IN_PREP' || i.status === 'READY' || (paid && (i.status === 'ADDED' || i.status === 'SENT'))) && <Button variant="ghost" size="icon" className="size-8" aria-label={`Void ${i.name}`} onClick={() => setDialog({ kind: 'void-item', item: i })}><Ban /></Button>}
+              {open && i.status === 'ADDED' && <Button variant="ghost" size="icon" className="size-10" aria-label={`Ubah jumlah ${i.name}`} onClick={() => setDialog({ kind: 'edit-item', item: i })}><Pencil /></Button>}
+              {open && (i.status === 'ADDED' || i.status === 'SENT') && <Button variant="ghost" size="icon" className="size-10" aria-label={`Batalkan ${i.name}`} onClick={() => setDialog({ kind: 'cancel-item', item: i })}><X /></Button>}
+              {i.status === 'READY' && <Button variant="outline" onClick={() => void deliver(i)}><Check />Sudah diantar</Button>}
+              {manager && (i.status === 'IN_PREP' || i.status === 'READY' || (paid && (i.status === 'ADDED' || i.status === 'SENT'))) && <Button variant="ghost" size="icon" className="size-10" aria-label={`Void ${i.name}`} onClick={() => setDialog({ kind: 'void-item', item: i })}><Ban /></Button>}
             </div>
           </li>
         })}
