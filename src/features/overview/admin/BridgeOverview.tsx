@@ -30,7 +30,7 @@ export function BridgeOverview() {
   const { data, error } = useQuery<Overview>({ queryKey: ['/api/admin/bridge'], refetchInterval: () => isLiveConnected() ? 120_000 : 30_000 })
   if (error) return <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>
   return <section className="space-y-4" aria-labelledby="bridge-title">
-    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">QRIS Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant dari semua pengguna. Berubah begitu ada kejadian.</p></div>
+    <div className="space-y-1"><h2 id="bridge-title" className="text-lg font-semibold tracking-tight">QRIS Bridge</h2><p className="text-sm text-muted-foreground">Semua merchant. Berubah begitu ada kejadian.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Tile label="Merchant siap terima bayar" value={data && `${data.merchants.ready} / ${data.merchants.total}`} note={data?.merchants.inactive ? `${data.merchants.inactive} nonaktif` : undefined} />
       <Tile label="Sesi GoBiz aktif" value={data?.sessions.active} note={data?.sessions.expired ? `${data.sessions.expired} berakhir, perlu login ulang` : undefined} />
@@ -38,7 +38,7 @@ export function BridgeOverview() {
       <Tile label="Callback gagal" value={data?.callbacks.failed} note={data?.callbacks.retrying ? `${data.callbacks.retrying} sedang dicoba ulang` : undefined} />
     </div>
     <Card>
-      <CardHeader><CardTitle>Perlu perhatian</CardTitle><CardDescription>Pemilik merchant yang bisa menyelesaikannya: login ulang GoBiz di tab Outlet, atau kirim ulang callback di tab Callback.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Perlu perhatian</CardTitle><CardDescription>Selesaikan lewat login ulang GoBiz di tab Outlet, atau kirim ulang callback di tab Callback.</CardDescription></CardHeader>
       <CardContent>
         {!data ? <Skeleton className="h-16 w-full" />
           : data.attention.length === 0 ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-primary" />Semua merchant berjalan normal.</p>
