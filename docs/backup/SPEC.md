@@ -111,7 +111,8 @@ A test lists every method on `Db.prototype` with its class. A method that is in 
 3. The page navigates to `GET /api/admin/backup/download?ticket=<ticket>` (hidden `<a>` click, so the page stays). The browser handles the download.
    - The ticket must exist, be unexpired, and belong to the user of the current session cookie, who must still be an admin. It is removed on first use, even if the backup then fails. Bad ticket → `403` "Tiket tidak valid atau kedaluwarsa. Ulangi."
    - Then the backup starts (lock rules above). Errors before the first byte are JSON (`409`, `503`, `403`).
-   - Response: `200`, `Content-Type: application/sql; charset=utf-8`, `Content-Disposition: attachment; filename="…"`, `Cache-Control: no-store`, body = the stream from `Db`.
+   - Response: `200`, `Content-Type: application/sql; charset=utf-8`, `Content-Disposition: attachment; filename="…"`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, body = the stream from `Db`.
+   - The route is a `GET` (a link the browser opens), so the existing same-origin check for non-`GET` API requests does not apply to it; the single-use ticket, bound to the session's admin, is what protects it. The ticket request is a `POST` and does get the check.
 4. Ticket storage is in memory: a Durable Object restart between steps 2 and 3 loses it and the admin repeats the download. Acceptable.
 
 Because errors at step 3 happen after navigation, the page cannot show them inline. The browser shows the JSON for an error response; the page also tells the admin to retry if the download does not start. (Step 3 errors are rare: a concurrent backup or a slow write.)

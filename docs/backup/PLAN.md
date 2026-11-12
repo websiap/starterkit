@@ -44,8 +44,8 @@ Rules for every step:
 - [x] Tests: snapshot (a write sent between two chunks is absent from the dump and present afterwards); `cancel()` releases the lock; timeout errors the stream, leaves no `COMMIT;`, releases the lock; ticket wrong password `400`, `429` after `MAX_ATTEMPTS`, single use, expiry, other admin's ticket `403`; log line fields.
 
 ### 5. HTTP routes
-- [ ] `src/routes/api/admin/backup/index.ts` (`GET` info), `ticket.ts` (`POST`), `download.ts` (`GET`, headers per SPEC, body is the RPC stream unread).
-- [ ] Tests (`tests/backup-routes.test.ts`): anonymous `401`, member `403` on all three; full flow ticket → download returns the dump with `Content-Disposition`, `Content-Type`, `Cache-Control: no-store`; errors before the first byte are JSON.
+- [x] `src/routes/api/admin/backup/index.ts` (`GET` info), `ticket.ts` (`POST`), `download.ts` (`GET`, headers per SPEC, body is the RPC stream unread).
+- [x] Tests (`tests/backup-routes.test.ts`): anonymous `401`, member `403` on all three; full flow ticket → download returns the dump with `Content-Disposition`, `Content-Type`, `Cache-Control: no-store`; errors before the first byte are JSON.
 
 ### 6. Admin page
 - [ ] `src/features/backup/admin/Backup.tsx`, `src/routes/admin/backup.tsx`, nav item "Backup" (`DatabaseBackup` icon) after "Pengaturan" in `src/admin.tsx`.
@@ -88,3 +88,4 @@ Rules for every step:
 - 2026-11-13 (step 4): Asking for a ticket is a write, so it waits while a backup runs. The `409` test therefore gets its second ticket before starting the first backup. For the UI this means a second admin pressing Download during someone else's backup waits up to 10 s and then gets `503` at the ticket step, not `409`. SPEC says so.
 - 2026-11-13 (step 4): `ReadableStream` nested in the returned object (`{ stream, fileName }`) crosses RPC. The table list and row counts for the page come from `tableSizes()` in `dump.ts`, which shares the object filter with the dump. `backupMs` (60 s) moved into `LockLimits` so a test can lower it per object.
 - 2026-11-13 (step 4): On timeout the reader in the Worker gets `ReadableStream received over RPC disconnected prematurely` rather than the object's error message; the file has no `COMMIT;` and the lock is free for the next write (tested). workerd also prints the object's error as `Uncaught (in promise)`. Backup and lock tests ran 5 times in a row green; full suite 204 tests.
+- 2026-11-13 (step 5): Routes are thin: `index.ts` (`GET`), `ticket.ts` (`POST`, `jsonInput` → `400 Input tidak valid.` for a non-object body), `download.ts` (`GET`, returns `new Response(stream)` with the four headers; `nosniff` added beyond SPEC). The existing `/api/*` middleware already gives `401`/`403` by folder, the same-origin check on `POST`, and `Cache-Control: no-store`. 8 route tests, including `409` for a second download while the first response is still open. Full suite 212 tests, `build` green.
