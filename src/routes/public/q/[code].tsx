@@ -34,7 +34,11 @@ export const GET: Handler<Env> = async c => {
     return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`, 302)
   }
 
-  const apiKey = c.env.GOOGLE_MAPS_API_KEY || ''
+  const publicSettings = (c.get('publicSettings') ?? {}) as Record<string, unknown>
+  const settingKey = publicSettings['ulaslink.googleMapsApiKey']
+  const apiKey = typeof settingKey === 'string' && settingKey.trim()
+    ? settingKey.trim()
+    : c.env.GOOGLE_MAPS_API_KEY || ''
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
