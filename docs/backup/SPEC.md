@@ -79,14 +79,14 @@ The dump is read in chunks across many event-loop turns, so other requests run i
 
 ### Rules
 
-- `Db` keeps two in-memory fields: `writers` (number of write methods currently running) and `backup` (the running backup, or `null`).
-- Every `Db` RPC method is either **read** or **write**. A write method's body is wrapped: `return this.write(() => auth.login(...))`.
+- The lock is `WriteLock` in `src/server/lock.ts`, held by `Db` in the private field `#lock` (private fields are not RPC methods). It keeps two in-memory fields: `writers` (write methods currently running) and `held` (a backup holds the lock). `Db.lockOf(db)` (static, so not an RPC method either) hands it to the backup code and to tests.
+- Every `Db` RPC method is either **read** or **write**. A write method's body is wrapped: `return this.#lock.write(() => auth.login(...))`.
 - `write(fn)`:
-  - While a backup is running, wait for it to end, up to **10 s**. Still running → return `{ error: 'Sedang membuat backup database. Coba lagi sebentar.', status: 503 }` (the result shape the routes already understand).
-  - Then `writers++`, run `fn`, `writers--` in `finally`.
-- Starting a backup:
+  - While a backup is running, wait for it to end, up to **10 s**. Still running → throw `DbBusy` (message "Sedang membuat backup database. Coba lagi sebentar."). Write methods return different shapes (`Note | null`, `boolean`, `{ error, status }` unions), so the error is thrown rather than returned: it crosses RPC as an `Error` with the same message, and `app.onError` in `src/index.tsx` answers `503 { error }` for it. Non-HTTP callers (`auth:recover`) get the exception.
+  - Re-check `held` after every wake-up (a new backup may take the lock between the wake-up and the continuation), then `writers++` in the same synchronous step, run `fn`, `writers--` in `finally`.
+- Starting a backup (`acquire()` → `{ release }` or `{ error, status }`):
   - Another backup running → `409` "Backup lain sedang berjalan."
-  - Set `backup` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `backup`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
+  - Set `held` first (new writes now wait), then wait until `writers === 0`, up to 10 s; timeout → clear `backup`, wake waiting writes, `503`. This matters because write methods `await` (password hashing) before their `transactionSync`.
 - The lock ends when the stream is finished, when the client cancels (`cancel()` on the stream: tab closed, download stopped), or after **60 s** from the start. On timeout the stream errors, so the download fails and the file has no `COMMIT;`. In all three cases waiting writes are woken.
 - Read methods never wait.
 - Lock state is in memory. If the Durable Object restarts mid-backup the stream breaks and the lock is gone with it, which is the wanted result.
@@ -98,7 +98,7 @@ Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`,
 
 Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
 
-A test lists every method on `Db.prototype` with its class. A method that is in neither list fails the test, so a new feature cannot forget the lock. `db.ts` gets a comment stating the rule.
+A test lists every method on `Db.prototype` with its class. A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. `db.ts` has a comment stating the rule.
 
 ## Download flow
 
