@@ -1,8 +1,8 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { AttendanceRecord, AttendanceRow, Position, TodayStatus } from '@/features/attendance/contract'
-import { checkIn, checkOut, getToday, isLate, localTime } from '@/features/attendance/server'
+import type { AttendanceRecord, AttendanceRow, MonthContext, Position, TodayStatus } from '@/features/attendance/contract'
+import { checkIn, checkOut, getToday, isLate, localTime, monthContext } from '@/features/attendance/server'
 import type { Failure } from '@/features/common/contract'
 import type { Employee } from '@/features/employees/contract'
 import type { ListPage } from '@/features/list/contract'
@@ -236,5 +236,46 @@ describe('attendance API', () => {
     expect(await dates('?q=2026-11')).toEqual(['2026-11-03', '2026-11-02'])
     expect(await dates('?status=late')).toEqual(['2026-11-02'])
     expect(await dates('?status=on_time&size=1&page=2')).toEqual(['2026-10-30'])
+  })
+})
+
+describe('month context for the history page', () => {
+  it('returns the month\'s holidays and the employee\'s own approved leave only', async () => {
+    const { userId } = await setup()
+    await run((sql) => {
+      sql.exec("INSERT INTO holidays (date, name) VALUES ('2026-10-31', 'Oktober'), ('2026-11-10', 'Hari Pahlawan'), ('2026-12-01', 'Desember')")
+      for (const [start, end, status] of [['2026-10-30', '2026-11-02', 'approved'], ['2026-11-20', '2026-11-21', 'pending'], ['2026-11-25', '2026-11-25', 'rejected'], ['2026-12-01', '2026-12-02', 'approved']]) {
+        sql.exec("INSERT INTO leave_requests (user_id, type, start_date, end_date, reason, status) VALUES (?, 'sick', ?, ?, 'x', ?)", userId, start, end, status)
+      }
+      sql.exec("INSERT INTO leave_requests (user_id, type, start_date, end_date, reason, status) VALUES (1, 'annual', '2026-11-05', '2026-11-05', 'x', 'approved')")
+    })
+    const context = await run((sql) => monthContext(sql, userId, '2026-11', at('01:00', '2026-11-12')))
+    expect(context.holidays).toEqual([{ date: '2026-11-10', name: 'Hari Pahlawan' }])
+    expect(context.leave).toEqual([{ type: 'sick', start_date: '2026-10-30', end_date: '2026-11-02' }])
+    expect(context.today).toBe('2026-11-12')
+  })
+
+  it('starts at the earliest attendance or the profile\'s creation, never before joined_on', async () => {
+    const { userId } = await setup()
+    const since = () => run((sql) => monthContext(sql, userId, '2026-11', at('01:00', '2026-11-12')).since)
+    const created = await run((sql) => sql.exec<{ created_at: string }>('SELECT created_at FROM employees WHERE user_id = ?', userId).one().created_at)
+    expect(await since()).toBe(localTime(new Date(created), 'Asia/Jakarta').date)
+    await run((sql) => sql.exec("INSERT INTO attendance (user_id, date, check_in_at, late) VALUES (?, '2020-03-02', '2020-03-02T01:00:00.000Z', 0)", userId))
+    expect(await since()).toBe('2020-03-02')
+    // Joined long before the first attendance: still counted from the attendance. Joined after it: counted from joining.
+    await run((sql) => sql.exec("UPDATE employees SET joined_on = '2019-01-01' WHERE user_id = ?", userId))
+    expect(await since()).toBe('2020-03-02')
+    await run((sql) => sql.exec("UPDATE employees SET joined_on = '2020-06-01' WHERE user_id = ?", userId))
+    expect(await since()).toBe('2020-06-01')
+  })
+
+  it('serves the signed-in employee through the route, refuses a bad month, and gives an admin no start date', async () => {
+    const { admin, alice } = await setup()
+    const response = await call('/api/attendance/calendar?month=2026-11', { cookie: alice })
+    expect(response.status).toBe(200)
+    expect(await response.json<MonthContext>()).toMatchObject({ month: '2026-11', holidays: [], leave: [] })
+    for (const month of ['', '2026-13', '2026-1', 'x']) expect((await call(`/api/attendance/calendar?month=${month}`, { cookie: alice })).status).toBe(400)
+    expect(await (await call('/api/attendance/calendar?month=2026-11', { cookie: admin })).json<MonthContext>()).toMatchObject({ since: null })
+    expect((await call('/api/attendance/calendar?month=2026-11')).status).toBe(401)
   })
 })

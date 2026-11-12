@@ -1,4 +1,5 @@
 import { plainObject } from '@/features/common/contract'
+import type { Holiday } from '@/features/holidays/contract'
 import type { LeaveType } from '@/features/leave/contract'
 import type { SettingsMap } from '@/features/settings/contract'
 import type { Timezone } from '@/features/common/time'
@@ -56,6 +57,25 @@ export type TodayStatus = {
   face: { required: boolean; enrolled: boolean }
   /** Whether the selfie dialog may offer picking a photo besides the live camera (admin setting). */
   allow_photo_upload: boolean
+}
+
+/** `YYYY-MM`, as the history page keeps it in the URL. */
+export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/** What the history page needs, besides the month's attendance rows, to show every day of the month. */
+export type MonthContext = {
+  month: string
+  /** Today's local date. Later days are not shown, and today is not called missing while it is still running. */
+  today: string
+  /**
+   * First date the employee is expected to have attendance: the earliest attendance row or, without one, the day the profile was
+   * created; never before `joined_on`. Null without an employee profile. Earlier days are not listed.
+   */
+  since: string | null
+  /** Listed holidays of the month (Sundays are not stored: they are always a day off). */
+  holidays: Holiday[]
+  /** The employee's approved leave overlapping the month. */
+  leave: { type: LeaveType; start_date: string; end_date: string }[]
 }
 
 export type Position = { latitude: number; longitude: number; /** Meters, from the browser; null when unknown. */ accuracy: number | null }

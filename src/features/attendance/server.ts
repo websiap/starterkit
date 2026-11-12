@@ -6,7 +6,7 @@ import { holidayName } from '@/features/holidays/server'
 import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { isDayOff, minutesSince, workHours, type Hours } from './hours'
-import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
+import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
 // Runs inside the AbsensiDb Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
@@ -175,6 +175,26 @@ export function listMyAttendance(sql: SqlStorage, userId: number, search: string
   return { items: page.items.map((row) => ({ id: row.id, date: row.date, check_in_at: row.check_in_at, check_out_at: row.check_out_at, late: row.late === 1, location_name: row.location_name,
     check_in_photo: row.check_in_photo === 1, check_out_photo: row.check_out_photo === 1, report_start: row.report_start, report_end: row.report_end,
     late_min: row.late_min, early_min: row.early_min, overtime_min: row.overtime_min })), total: page.total }
+}
+
+/** Holidays, approved leave, and the start date the history page needs to fill in the days of `month` (`YYYY-MM`) without attendance. */
+export function monthContext(sql: SqlStorage, userId: number, month: string, now: Date): MonthContext {
+  const { timezone } = getSettings(sql)
+  const today = localTime(now, timezone).date
+  const profile = sql.exec<{ joined_on: string | null; created_at: string }>('SELECT joined_on, created_at FROM employees WHERE user_id = ?', userId).toArray()[0]
+  if (!profile) return { month, today, since: null, holidays: [], leave: [] }
+  // `joined_on` alone is not enough: an employee who joined years before the app was introduced has no attendance for those years.
+  const first = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM attendance WHERE user_id = ?', userId).one().date
+  const created = localTime(new Date(profile.created_at), timezone).date
+  const start = first !== null && first < created ? first : created
+  const since = profile.joined_on !== null && profile.joined_on > start ? profile.joined_on : start
+  const from = `${month}-01`; const to = `${month}-31` // string comparison: every real date of the month sorts between these
+  return {
+    month, today, since,
+    holidays: sql.exec<{ date: string; name: string }>('SELECT date, name FROM holidays WHERE date BETWEEN ? AND ? ORDER BY date', from, to).toArray().map(({ date, name }) => ({ date, name })),
+    leave: sql.exec<MonthContext['leave'][number]>(`SELECT type, start_date, end_date FROM leave_requests WHERE user_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ? ORDER BY start_date`, userId, to, from)
+      .toArray().map(({ type, start_date, end_date }) => ({ type, start_date, end_date })),
+  }
 }
 
 /** Sends a work report for the open check-in. Optional for the employee; one per kind, and only before check-out. */

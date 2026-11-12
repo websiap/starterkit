@@ -89,6 +89,7 @@ export class AbsensiDb extends DurableObject<Cloudflare.Env> {
   listAllOvertime(search: string) { return overtime.listAllOvertime(this.sql, search) }
   overtimePhotoKey(viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) { return overtime.overtimePhotoKey(this.sql, viewer, id, kind) }
   listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
+  attendanceMonth(userId: number, month: string) { return attendance.monthContext(this.sql, userId, month, new Date()) }
 }
 
 /**
