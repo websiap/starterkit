@@ -35,6 +35,7 @@ The assistant answers only after an admin has entered an API key: sign in, open 
 | `bun run build` | Production build into `dist/` |
 | `bun run deploy` | Checks the secrets in `secrets.required` (`--generate-missing` for CI), builds, runs `wrangler deploy` |
 | `bun run auth:recover` | Reset an existing admin's password |
+| `bun run sync-main` | Merge `origin/main` (the starter), then check names, types, and tests (see the starter README) |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on pushes to `main` and `usecase/*` and on pull requests.
 
@@ -54,7 +55,8 @@ To keep the key out of the database, set the Worker secret `AI_API_KEY` instead 
 
 ```text
 src/server/chat.ts            Chat Durable Object: history, agent run, SSE stream
-src/server/db.ts              MealHelperDb Durable Object: one RPC method per operation
+src/durable-objects.ts        The exported classes: `Db` as `MealHelperDb`, and `Chat`
+src/server/db.ts              Db Durable Object (deployed as MealHelperDb): one RPC method per operation
 src/features/ai/
   settings.ts                 The AI settings (base URL, API key, model, limits) shown in /admin/settings
   server.ts                   aiConfig(): reads them inside MealHelperDb and decrypts the key

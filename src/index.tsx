@@ -9,9 +9,8 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { isNotFound } from '@/features/meals/server'
-export { MealHelperDb } from '@/server/db'
-export { Chat } from '@/server/chat'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
+export * from '@/durable-objects'
 
 const app = new Hono<Env>()
 

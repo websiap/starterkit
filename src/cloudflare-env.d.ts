@@ -1,7 +1,7 @@
 // Worker bindings. Keep in sync with wrangler.jsonc and secrets (.dev.vars locally).
 declare namespace Cloudflare {
   interface Env {
-    DB: DurableObjectNamespace<import('./server/db').MealHelperDb>
+    DB: DurableObjectNamespace<import('./server/db').Db>
     CHAT: DurableObjectNamespace<import('./server/chat').Chat>
     FILES: R2Bucket
     AUTH_PEPPER: string

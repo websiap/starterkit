@@ -8,6 +8,7 @@ An admin downloads a plain `.sql` dump of the live database from `/admin/backup`
 
 - A file that loads into an empty SQLite database with `sqlite3 new.db < backup.sql` and reproduces every table, index, and row (except the excluded rows below).
 - A file a person can read: plain SQL, one `INSERT` per row.
+- A choice per download: the full database (schema and rows) or the schema only.
 - A consistent snapshot: no write lands between the first and the last row of the dump.
 - Streaming end to end: the Durable Object holds at most a bounded part of the dump in memory (32 MB generated ahead of the reader), and the browser writes it straight to disk.
 - New tables from any feature or downstream project (`usecase/*`) are included with no change to the backup code.
@@ -46,6 +47,17 @@ Tables come from `sqlite_master`, read inside the lock:
 The rows excluded are one constant list in the backup module (`ROWLESS_TABLES`), so a project can add its own short-lived tables there.
 
 `password_hash` and the encrypted values in `settings` are dumped as stored. They are only usable with the same `AUTH_PEPPER` and `SETTINGS_KEY`. A copy with other secrets needs `bun run auth:recover` for a login and the secret settings re-entered.
+
+## Modes
+
+The admin picks one per download; the page sends it as `mode` on the download URL.
+
+| Mode | Rows in the file | File name |
+|---|---|---|
+| `full` (default) | every table except `ROWLESS_TABLES`; `sqlite_sequence` | `backup-<app>-<time>.sql` |
+| `schema` | only `_migrations` (without it a loaded copy would run every migration again and fail on the existing tables); no `sqlite_sequence` | `backup-<app>-schema-<time>.sql` |
+
+Both modes carry every table, index, trigger and view, take the same lock, and log `mode`. A schema-only header says `-- Schema only: no table rows except _migrations.` instead of the `Rows of …` line and leaves out the sensitive-data line, since the file holds no data. An unknown `mode` answers `400` "Mode backup tidak dikenal." before the ticket is redeemed, so the ticket stays usable.
 
 ## File format
 
@@ -100,7 +112,7 @@ Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`,
 
 Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
 
-The lists are `METHOD_KINDS` in `src/server/db.ts`, next to the methods, so a project that adds methods edits that file only. A test compares them with every method on the class (`rpcMethods()`). A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. `db.ts` has a comment stating the rule.
+The lists are `METHOD_KINDS` in `src/server/db.ts`, next to the methods, so a project that adds methods edits that file only. A test compares them with every method on the class (`rpcMethods()`). A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. Durable Object handlers (`fetch`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`) are listed the same way but called inside the object, since they are not RPC methods. `db.ts` has a comment stating the rule.
 
 ## Download flow
 
@@ -129,7 +141,7 @@ Because errors at step 3 happen after navigation, the page cannot show them inli
 
 ## Logging
 
-One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username, outcome: 'done' | 'cancelled' | 'timeout' | 'error', bytes, rows, ms }`. Ticket failures are not logged beyond the rate limit.
+One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username, mode, outcome: 'done' | 'cancelled' | 'timeout' | 'error', bytes, rows, ms }`. Ticket failures are not logged beyond the rate limit.
 
 ## HTTP routes
 
@@ -137,7 +149,7 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
 |---|---|---|
 | `GET /api/admin/backup` | admin (folder) | Size and row counts for the page |
 | `POST /api/admin/backup/ticket` | admin | Body `{ password }` → `{ ticket }`, or `400`/`429` |
-| `GET /api/admin/backup/download?ticket=` | admin | The `.sql` stream, or `403`/`409`/`503` JSON |
+| `GET /api/admin/backup/download?ticket=&mode=full\|schema` | admin | The `.sql` stream, or `400` (unknown mode)/`403`/`409`/`503` JSON |
 
 ## Admin UI
 
@@ -146,7 +158,7 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
   - Heading "Backup database" and a short text: what the file is for (open with sqlite3 / DB Browser, move data to another environment).
   - Note: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
   - Card "Isi database": current size (`sizeBytes`, formatted) and a table of row counts per table, each marked "Struktur + isi" or "Struktur saja".
-  - Card "Unduh backup": password input (required) and the **Unduh backup** button, disabled while empty and while the ticket request runs. Errors (`400`, `429`, `503`) under the input. On success the password field clears and a status line says "Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi."
+  - Card "Unduh backup": a radio group "Isi file" (**Lengkap (struktur + data)**, the default, or **Struktur saja**, each with a one-line hint; the table above follows the choice), a password input (required) and the **Unduh backup** button, disabled while empty and while the ticket request runs. Errors (`400`, `429`, `503`) under the input. On success the password field clears and a status line says "Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi."
   - Note: restoring production after a mistake uses Cloudflare's point-in-time recovery, not this file.
 - Indonesian text, same components as the other admin pages. The two static notes (sensitive data, point-in-time recovery) use `role="note"`, not the `Alert` default `role="alert"`, so screen readers do not announce them on load; the password error is the only live alert.
 

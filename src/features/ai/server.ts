@@ -5,7 +5,7 @@ import type { AiConfig } from './contract'
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 /**
- * The AI connection settings in one object, with the API key decrypted. Runs inside MealHelperDb and is handed to the
+ * The AI connection settings in one object, with the API key decrypted. Runs inside Db and is handed to the
  * Chat object over RPC; no route returns it. The key is `AI_API_KEY` when that is set, otherwise the saved setting.
  */
 export async function aiConfig(storage: Storage, env: object): Promise<AiConfig> {
