@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useOutletContext } from 'react-router-dom'
 import { Download, Info, ShieldAlert } from 'lucide-react'
-import type { BackupInfo } from '@/features/backup/contract'
+import type { BackupInfo, BackupMode } from '@/features/backup/contract'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -24,9 +24,9 @@ function size(bytes: number) {
 }
 
 /** Lets the browser download the file itself (streamed to disk), without leaving the page. */
-function startDownload(ticket: string) {
+function startDownload(ticket: string, mode: BackupMode) {
   const link = document.createElement('a')
-  link.href = `${ENDPOINT}/download?ticket=${encodeURIComponent(ticket)}`
+  link.href = `${ENDPOINT}/download?ticket=${encodeURIComponent(ticket)}&mode=${mode}`
   link.rel = 'noopener'
   document.body.appendChild(link)
   link.click()
@@ -40,6 +40,7 @@ export default function Backup() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [started, setStarted] = useState(false)
+  const [mode, setMode] = useState<BackupMode>('full')
 
   if (user.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>Hanya admin yang dapat membuat backup.</AlertDescription></Alert>
 
@@ -50,7 +51,7 @@ export default function Backup() {
     try {
       const { ticket } = await request<{ ticket: string }>(`${ENDPOINT}/ticket`, 'POST', { password })
       setPassword('')
-      startDownload(ticket)
+      startDownload(ticket, mode)
       setStarted(true)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Gagal memulai backup.')
@@ -60,6 +61,8 @@ export default function Backup() {
   }
 
   const excluded = new Set(data?.excludedRows ?? [])
+  /** What the chosen mode puts in the file for a table. Schema only keeps the `_migrations` rows. */
+  const rowsIncluded = (table: string) => mode === 'schema' ? table === '_migrations' : !excluded.has(table)
 
   return <div className="mx-auto max-w-3xl space-y-6">
     <div className="space-y-1">
@@ -92,7 +95,7 @@ export default function Backup() {
             {data.tables.map((table) => <TableRow key={table.name}>
               <TableCell className="font-mono text-sm">{table.name}</TableCell>
               <TableCell className="text-right tabular-nums">{number.format(table.rows)}</TableCell>
-              <TableCell>{excluded.has(table.name) ? <Badge variant="secondary">Struktur saja</Badge> : <Badge variant="outline">Struktur + isi</Badge>}</TableCell>
+              <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">Struktur + isi</Badge> : <Badge variant="secondary">Struktur saja</Badge>}</TableCell>
             </TableRow>)}
           </TableBody>
         </Table>}
@@ -106,6 +109,19 @@ export default function Backup() {
       </CardHeader>
       <CardContent>
         <form onSubmit={submit}><fieldset disabled={busy} className="space-y-4">
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Isi file</legend>
+            {([
+              ['full', 'Lengkap (struktur + data)', 'Semua tabel beserta isinya, kecuali data sementara (sesi login, percobaan login).'],
+              ['schema', 'Struktur saja', 'Tabel, index, view dan trigger tanpa isi. Hanya daftar migrasi yang ikut, agar salinannya tidak menjalankan migrasi lagi.'],
+            ] as const).map(([value, title, hint]) => <label key={value} className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50">
+              <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1 accent-primary" aria-labelledby={`mode-${value}-title`} aria-describedby={`mode-${value}-hint`} />
+              <span className="space-y-0.5">
+                <span id={`mode-${value}-title`} className="block text-sm font-medium">{title}</span>
+                <span id={`mode-${value}-hint`} className="block text-xs text-muted-foreground">{hint}</span>
+              </span>
+            </label>)}
+          </fieldset>
           <div className="space-y-2">
             <Label htmlFor="backup-password">Kata sandi Anda</Label>
             <PasswordInput id="backup-password" name="password" autoComplete="current-password" required maxLength={128}

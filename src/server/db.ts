@@ -4,6 +4,7 @@ import { WriteLock } from './lock'
 import * as auth from '@/features/auth/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
+import type { BackupMode } from '@/features/backup/contract'
 import * as settings from '@/features/settings/server'
 import * as realtime from '@/features/expenses/realtime'
 import * as expenses from '@/features/expenses/server'
@@ -65,7 +66,7 @@ export class Db extends DurableObject<Cloudflare.Env> {
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
-  startBackup(token: string | null, ticket: unknown) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket) }
+  startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
 /**
