@@ -6,6 +6,14 @@ import { GobizError, fetchTransactions, refreshTokens } from '@/features/gobiz/c
 import * as gobiz from '@/features/gobiz/server'
 import { POLL_INTERVAL_MS } from '@/features/gobiz/contract'
 import { seal, unseal } from './crypto'
+import { isBusy } from './lock'
+
+/**
+ * Runs one synchronous database step under the backup write lock (`this.#lock.write` of the Db). The
+ * alarm and the test ping take it per step, never around a request to GoBiz or to a merchant, so a slow
+ * network call does not hold up a backup (docs/backup/SPEC.md).
+ */
+export type Write = <T>(step: () => T) => Promise<T>
 
 // Background work of the bridge, driven by the Durable Object's single alarm. The alarm wakes only when
 // something is due: a GoBiz poll (while invoices are pending on the connected outlet), the earliest pending
@@ -19,13 +27,13 @@ const POLL_LOOKBACK_MS = 5 * 60_000
 
 type Storage = DurableObjectStorage
 
-export async function runAlarm(storage: Storage, env: Cloudflare.Env) {
+export async function runAlarm(storage: Storage, env: Cloudflare.Env, write: Write) {
   const sql = storage.sql
   // Payments first, so an invoice paid in its last seconds is matched before it expires.
-  await poll(storage, env)
-  expireInvoices(sql, Date.now())
-  const due = claimDueCallbacks(sql, Date.now(), SEND_BATCH)
-  await Promise.all(due.map(row => send(storage, env, row)))
+  await poll(storage, env, write)
+  await write(() => expireInvoices(sql, Date.now()))
+  const due = await write(() => claimDueCallbacks(sql, Date.now(), SEND_BATCH))
+  await Promise.all(due.map(row => send(storage, env, row, write)))
   await scheduleAlarm(storage, due.length === SEND_BATCH)
 }
 
@@ -34,7 +42,7 @@ export async function runAlarm(storage: Storage, env: Cloudflare.Env) {
  * token pair is stored, refresh tokens rotate); if that fails the session is marked expired and the merchant
  * must log in again. Other errors are recorded and retried on the next poll.
  */
-async function poll(storage: Storage, env: Cloudflare.Env) {
+async function poll(storage: Storage, env: Cloudflare.Env, write: Write) {
   const sql = storage.sql
   const config = gobiz.gobizConfig(sql)
   for (const target of gobiz.pollTargets(sql)) {
@@ -46,24 +54,30 @@ async function poll(storage: Storage, env: Cloudflare.Env) {
         const tokens = await refreshTokens(await unseal(env.DATA_KEY, target.refresh_token_sealed), config)
         const access = await seal(env.DATA_KEY, tokens.access_token)
         const refresh = tokens.refresh_token ? await seal(env.DATA_KEY, tokens.refresh_token) : null
-        if (!gobiz.storeTokens(sql, target.updated_at, access, refresh, Date.now())) continue // a new login replaced this session
+        if (!(await write(() => gobiz.storeTokens(sql, target.updated_at, access, refresh, Date.now())))) continue // a new login replaced this session
         transactions = await read(tokens.access_token)
         if (transactions === 'unauthorized') throw new GobizError('Sesi GoBiz ditolak setelah diperbarui. Login ulang dari tab Outlet.', true)
       }
-      gobiz.applyTransactions(sql, target.outlet_id, transactions, Date.now())
-      gobiz.recordPoll(sql, Date.now(), null)
+      await write(() => {
+        gobiz.applyTransactions(sql, target.outlet_id, transactions, Date.now())
+        gobiz.recordPoll(sql, Date.now(), null)
+      })
     } catch (error) {
+      // A backup that held the lock too long is not a GoBiz failure: let the alarm fail and be retried.
+      if (isBusy(error)) throw error
       const message = error instanceof GobizError ? error.message : 'Gagal membaca mutasi GoBiz.'
       if (!(error instanceof GobizError)) console.error('gobiz poll', error)
-      if (error instanceof GobizError && error.expired) gobiz.expireSession(sql, target.updated_at, message, Date.now())
-      else gobiz.recordPoll(sql, Date.now(), message)
+      await write(() => {
+        if (error instanceof GobizError && error.expired) gobiz.expireSession(sql, target.updated_at, message, Date.now())
+        else gobiz.recordPoll(sql, Date.now(), message)
+      })
     }
   }
 }
 
-async function send(storage: Storage, env: Cloudflare.Env, row: DueCallback) {
+async function send(storage: Storage, env: Cloudflare.Env, row: DueCallback, write: Write) {
   const status = await deliverCallback(env.DATA_KEY, row)
-  recordAttempt(storage.sql, row.delivery_id, status, Date.now())
+  await write(() => recordAttempt(storage.sql, row.delivery_id, status, Date.now()))
   return status
 }
 
@@ -81,11 +95,11 @@ export async function scheduleAlarm(storage: Storage, more = false) {
 
 
 /** Queues a test.ping and sends it now, so the dashboard can show the result. A failure retries like any callback. */
-export async function sendTestPing(storage: Storage, env: Cloudflare.Env, merchantId: string): Promise<PingResult | null> {
+export async function sendTestPing(storage: Storage, env: Cloudflare.Env, merchantId: string, write: Write): Promise<PingResult | null> {
   if (!storage.sql.exec('SELECT 1 FROM gb_merchants WHERE id = ?', merchantId).toArray().length) return null
   const now = Date.now()
-  const row = enqueueCallback(storage.sql, merchantId, null, 'test.ping', { merchant_id: merchantId, ts: new Date(now).toISOString() }, now, crypto.randomUUID(), true)!
-  const status = await send(storage, env, row)
+  const row = (await write(() => enqueueCallback(storage.sql, merchantId, null, 'test.ping', { merchant_id: merchantId, ts: new Date(now).toISOString() }, now, crypto.randomUUID(), true)))!
+  const status = await send(storage, env, row, write)
   await scheduleAlarm(storage)
   return { delivery_id: row.delivery_id, delivered: status >= 200 && status < 300, status }
 }
