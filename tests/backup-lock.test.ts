@@ -141,6 +141,21 @@ const ARGS: Record<string, unknown[]> = {
 }
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
+
+// Durable Object handlers on the class (a project may add them: `fetch` for WebSockets, `alarm`). They
+// must be listed in METHOD_KINDS too (an `alarm` that writes must use the lock), but they are not RPC
+// methods, so the test calls them inside the object instead of over RPC.
+const HANDLERS = new Set(['fetch', 'alarm', 'webSocketMessage', 'webSocketClose', 'webSocketError'])
+
+/** Calls one listed method the way it is reached in production; a synchronous throw becomes a rejection. */
+function invoke(name: string): Promise<unknown> {
+  if (HANDLERS.has(name)) {
+    return runInDurableObject(main(), instance => (instance as unknown as Record<string, (...args: unknown[]) => unknown>)[name]!(...(ARGS[name] ?? [])))
+  }
+  const db = database(env) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
+  return Promise.resolve().then(() => db[name]!(...(ARGS[name] ?? [])))
+}
+
 const lockOfMain = () => runInDurableObject(main(), instance => lockOf(instance))
 /**
  * Takes the backup lock inside the Durable Object (its promises and timers must belong to the object,
@@ -162,9 +177,8 @@ describe('Db method classification', () => {
     const lock = await lockOfMain()
     lock.limits.writeWaitMs = 5_000
     const held = await holdLock()
-    const db = database(env) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
-    const writes = Object.fromEntries(WRITE.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
-    const reads = Object.fromEntries(READ.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
+    const writes = Object.fromEntries(WRITE.map(name => [name, invoke(name)]))
+    const reads = Object.fromEntries(READ.map(name => [name, invoke(name)]))
     const readStates = Object.fromEntries(await Promise.all(READ.map(async name => [name, await stateAfter(reads[name]!, 500)])))
     const writeStates = Object.fromEntries(await Promise.all(WRITE.map(async name => [name, await stateAfter(writes[name]!, 100)])))
     expect(readStates).toEqual(Object.fromEntries(READ.map(name => [name, 'settled'])))
