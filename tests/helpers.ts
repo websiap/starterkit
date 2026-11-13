@@ -31,3 +31,27 @@ export async function bootstrapAdmin(email = 'admin@example.test') {
   const { user } = await response.json<{ user: { id: number; role: string; email: string } }>()
   return { cookie: cookieOf(response), user }
 }
+
+// Account management through the API, for tests shared with the starter (the backup tests). The starter's versions
+// post a username and password; on this branch an admin creates an owner by email and the owner sets a password
+// through the activation link, so these two are replaced here and the shared tests stay unchanged.
+
+const emailOf = (name: string) => `${name}@example.test`
+
+/**
+ * A write every project has: an admin creates an account. Resolves to the HTTP response, `ok` on success.
+ * The API only creates owners (role `member`), and the database allows one admin (`ulaslink_single_admin`).
+ */
+export function addAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
+  if (role === 'admin') throw new Error('This project has a single admin (MULTIPLE_ADMINS is false).')
+  return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { action: 'create', email: emailOf(name) } })
+}
+
+/** Creates an account, activates it through its link, and signs in. Returns its session cookie. */
+export async function accountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {
+  const created = await addAccount(adminCookie, name, role)
+  if (!created.ok) throw new Error(`addAccount failed: ${created.status} ${await created.text()}`)
+  const token = new URL((await created.json<{ link: string }>()).link).searchParams.get('token')
+  await call('/api/auth/activate', { method: 'POST', body: { token, password: 'Permanent-member-123!' } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { email: emailOf(name), password: 'Permanent-member-123!' } }))
+}

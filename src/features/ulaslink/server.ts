@@ -232,7 +232,9 @@ export async function deleteAuthorizedBusiness(storage: Storage, token: string |
   })
 }
 
-export async function lookupQrCode(storage: Storage, qrSecret: string, token: string | null, rawCode: string): Promise<QrLookupResult | { error: string; status: number }> {
+export async function lookupQrCode(storage: Storage, qrSecret: string, token: string | null, rawCode: unknown): Promise<QrLookupResult | { error: string; status: number }> {
+  // RPC does not check types: a missing code answers 400 instead of throwing inside the Durable Object.
+  if (typeof rawCode !== 'string') return { error: 'Kode QR tidak valid.', status: 400 }
   let code = rawCode.trim()
   try {
     if (code.startsWith('http://') || code.startsWith('https://')) {

@@ -6,7 +6,7 @@
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY", "QR_SECRET"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [{ "name": "DB", "class_name": "UlaslinkDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UlaslinkDb"] }]
 }

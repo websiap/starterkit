@@ -113,9 +113,16 @@ export function administrator(sql: SqlStorage, hash: string | null): UserRow | A
 }
 
 function reserveAttempt(sql: SqlStorage, email: string, clientKey: string): AuthError | null {
+  return reserveAttemptKeys(sql, [`client:${clientKey}`, `email:${email}`])
+}
+
+/**
+ * Counts one attempt against every key, or answers 429 when any key reached `MAX_ATTEMPTS` within
+ * `ATTEMPT_WINDOW`. Call inside `transactionSync`. Also used by the backup password check (`backup:<id>`).
+ */
+export function reserveAttemptKeys(sql: SqlStorage, keys: string[]): AuthError | null {
   const now = Date.now()
   sql.exec('DELETE FROM auth_attempts WHERE reset_at <= ?', now)
-  const keys = [`client:${clientKey}`, `email:${email}`]
   for (const key of keys) {
     const attempts = sql.exec<{ attempts: number }>('SELECT attempts FROM auth_attempts WHERE key = ?', key).toArray()[0]?.attempts ?? 0
     if (attempts >= MAX_ATTEMPTS) return { error: 'Terlalu banyak percobaan. Coba lagi nanti.', status: 429 }
@@ -128,7 +135,11 @@ function reserveAttempt(sql: SqlStorage, email: string, clientKey: string): Auth
 }
 
 function clearAttempts(sql: SqlStorage, email: string, clientKey: string) {
-  sql.exec('DELETE FROM auth_attempts WHERE key IN (?, ?)', `client:${clientKey}`, `email:${email}`)
+  clearAttemptKeys(sql, [`client:${clientKey}`, `email:${email}`])
+}
+
+export function clearAttemptKeys(sql: SqlStorage, keys: string[]) {
+  for (const key of keys) sql.exec('DELETE FROM auth_attempts WHERE key = ?', key)
 }
 
 function addSession(sql: SqlStorage, userId: number, hash: string) {

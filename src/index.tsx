@@ -9,7 +9,8 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { generateQrSvg, signQrCode } from '@/features/ulaslink/qr'
-export { Db } from '@/server/db'
+import { BUSY_MESSAGE, isBusy } from '@/server/lock'
+export * from '@/durable-objects'
 
 const app = new Hono<Env>()
 
@@ -253,6 +254,8 @@ for (const area of ['app', 'admin'] as const) {
 
 app.notFound(publicNotFound)
 app.onError((error, c) => {
+  // A write that waited too long for a database backup (src/server/lock.ts).
+  if (isBusy(error)) return c.json({ error: BUSY_MESSAGE }, 503)
   console.error(error)
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })
