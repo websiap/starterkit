@@ -3,7 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { leaveTypeLabel, type AdminLeaveRequest, type LeaveInput, type LeaveList, type LeaveRequest, type LeaveStatus, type LeaveType } from './contract'
 
-// Runs inside the AbsensiDb Durable Object.
+// Runs inside the Db Durable Object.
 
 type Row = Omit<AdminLeaveRequest, 'has_attachment'> & { has_attachment: number }
 

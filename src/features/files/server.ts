@@ -1,6 +1,6 @@
 import { JPEG_DATA_URL_PREFIX } from './contract'
 
-// Runs in the Worker, not inside AbsensiDb: R2 is asynchronous, and Durable Object SQL transactions must not await.
+// Runs in the Worker, not inside Db: R2 is asynchronous, and Durable Object SQL transactions must not await.
 // The database stores only the object key; routes decide who may read a file.
 
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff]

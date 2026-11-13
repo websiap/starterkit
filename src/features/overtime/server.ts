@@ -8,7 +8,7 @@ import { getSettings } from '@/features/attendance/config'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { AdminOvertime, OvertimePhotoKind, OvertimeRecord, OvertimeStart } from './contract'
 
-// Runs inside the AbsensiDb Durable Object. One session per employee per local date, like the old app.
+// Runs inside the Db Durable Object. One session per employee per local date, like the old app.
 
 type Row = Omit<AdminOvertime, 'start_photo' | 'end_photo'> & { start_photo: number; end_photo: number }
 

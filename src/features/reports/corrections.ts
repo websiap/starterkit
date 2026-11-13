@@ -5,7 +5,7 @@ import { getSettings } from '@/features/attendance/config'
 import { MAX_SHIFT_HOURS, type CorrectionFields, type NewCorrection, type ReportDetail } from './contract'
 import { getReport } from './server'
 
-// Runs inside the AbsensiDb Durable Object. Admin routes only. A correction changes times only: it records no GPS fix and no
+// Runs inside the Db Durable Object. Admin routes only. A correction changes times only: it records no GPS fix and no
 // selfie, and every change leaves an audit entry with the old and new times and the admin's reason.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>

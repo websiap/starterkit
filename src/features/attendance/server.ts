@@ -8,7 +8,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { isDayOff, minutesSince, workHours, type Hours } from './hours'
 import { MAX_ACCURACY_M, distanceMeters, type AttendanceRecord, type MonthContext, type AttendanceRow, type PhotoKind, type Position, type ReportKind, type TodayStatus, type WorkLocation } from './contract'
 
-// Runs inside the AbsensiDb Durable Object. Every function takes the current time so tests can control it.
+// Runs inside the Db Durable Object. Every function takes the current time so tests can control it.
 // Durable Object SQL is synchronous, so each check-then-write below is atomic (no `await` in between).
 
 type RecordRow = Omit<AttendanceRecord, 'late' | 'check_in_photo' | 'check_out_photo'> & { late: number; check_in_photo: number; check_out_photo: number }

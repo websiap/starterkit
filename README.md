@@ -107,7 +107,7 @@ src/
   settings.overrides.ts      Optional, only in a project: change defaults and labels of settings declared elsewhere
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
-    db.ts                    Durable Object `AbsensiDb`: runs migrations, exposes typed RPC methods
+    db.ts                    Durable Object `Db` (exported as `AbsensiDb`): runs migrations, exposes typed RPC methods
     migrations.ts            Named migrations + runner
     lock.ts                  WriteLock: writes wait while a backup runs (see Backup)
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
@@ -118,7 +118,7 @@ src/
   features/backup/           Database download: dump.ts (SQL generator), server.ts (info, ticket, stream), tickets.ts, admin/ (the page)
   features/<name>/
     contract.ts              Types and input validation. Safe on client and server.
-    server.ts                SQL and rules. Runs only inside AbsensiDb. No Hono, no Response.
+    server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
   routes/                    Thin route files only (see Routing)
@@ -187,7 +187,7 @@ Use `shifts` (plain admin CRUD) or `leave` (per-user data that an admin reviews)
 1. **Migration**: append `{ name: '0005_<feature>', sql }` to `src/server/migrations.ts` (use the next free number).
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one method per operation on `AbsensiDb` in `src/server/db.ts`. Wrap every method that writes in `this.#lock.write(() => ...)` and add each new method to `METHOD_KINDS` (`read` or `write`) at the bottom of the same file (`tests/backup-lock.test.ts` fails until you do).
+4. **RPC**: one method per operation on `Db` in `src/server/db.ts`. Wrap every method that writes in `this.#lock.write(() => ...)` and add each new method to `METHOD_KINDS` (`read` or `write`) at the bottom of the same file (`tests/backup-lock.test.ts` fails until you do).
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -206,11 +206,12 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 ## Data and migrations
 
 - `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
-- The `AbsensiDb` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
+- The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
 - Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
-- Name the class after the project (here `AbsensiDb`) **before the first deploy**. Renaming it later needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`. The `auth:recover` and `import-zaduna` scripts read the class name from `wrangler.jsonc`.
-- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-AbsensiDb/`. Delete that folder to start over.
+- The class is called `Db` in the source. **A real project exports it under the project's name** (`AbsensiDb`, `RuangCmsDb`) so the Cloudflare dashboard, logs, and the data folder say which app it belongs to: `bun run init-project` (step 3 of "Start a new project") writes `export { Db as AbsensiDb }` in `src/durable-objects.ts` and sets `class_name` and the v1 migration in `wrangler.jsonc`. Everything else keeps saying `Db`, so merges from the starter do not conflict. `tests/project-identity.test.ts` fails if the export and `wrangler.jsonc` disagree. On this branch it is `AbsensiDb`; the `auth:recover` and `import-zaduna` scripts read it from `wrangler.jsonc`.
+- Name it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
+- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`absensi-AbsensiDb` on this branch). Delete that folder to start over.
 
 ## Authentication
 
@@ -367,7 +368,7 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 
 ## Backup
 
-Admins download the whole database as one `.sql` file from `/admin/backup` (password asked again). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
+Admins download the database as one `.sql` file from `/admin/backup` (password asked again): either **full** (schema and rows) or **schema only** (every table, index, trigger and view, with only the `_migrations` rows so a loaded copy does not rerun migrations; file name `backup-<app>-schema-<time>.sql`). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
 
 ### What is in the file
 
@@ -389,7 +390,7 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - Every `Db` method that writes runs inside `this.#lock.write(...)`, including writes only to short-lived tables. Reads never wait.
 - During a backup a write waits for it, at most 10 s, and then fails with `503` ("Sedang membuat backup database…"; `app.onError` maps the `DbBusy` error). A backup waits for running writes before it starts. One backup at a time (`409`).
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
-- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The list sits next to the methods so a project edits only `db.ts`; the backup tests never name the class.
+- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The list sits next to the methods so a project edits only `db.ts`; the backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
 
 ## Testing
@@ -414,19 +415,32 @@ bun run deploy
 
 It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
 
-Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 5 of "Start a new project").
+Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
 
 `wrangler.jsonc` declares the Durable Object binding `DB` with its SQLite class and, on this branch, the R2 binding `FILES`; `bun run deploy` creates the bucket when it is missing (see Cloudflare above). Open `/setup` right after the first deploy and create the admin.
 
 ## Start a new project
 
-1. Copy the repo: use it as a GitHub template, or `bunx degit <owner>/<repo> my-app`.
-2. Set `APP_NAME` in `src/app.config.ts` (it also names the session cookie). For another starting site title or other defaults, add `src/settings.overrides.ts` (see [Settings](#settings)).
-3. Set `name` in `wrangler.jsonc` (and the R2 bucket name) and in `package.json`. The recovery script reads the Worker name from `wrangler.jsonc`.
-4. The Durable Object class is already named `AbsensiDb` on this branch. In a new project built from `main`, rename `Db` after the project before the first deploy (step 4 of the README on `main`).
-5. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
-6. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
-7. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+1. Start a branch from `main` (`git switch -c usecase/my-app main`), so you can merge later starter changes (see [Keep a project up to date](#keep-a-project-up-to-date)). A copy (`bunx degit <owner>/<repo> my-app`) works too, but loses that.
+2. For another starting site title or other defaults, add `src/settings.overrides.ts` (see [Settings](#settings)).
+3. Name the project, **before the first deploy**:
+   ```bash
+   bun run init-project my-app --app-name "My App"
+   ```
+   This sets `name` in `wrangler.jsonc` and `package.json` (on this branch, also rename the R2 bucket in `wrangler.jsonc` by hand), names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `APP_NAME` in `src/app.config.ts` (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree. Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
+5. On `main`, keep `notes` as a reference or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`. It is already deleted on `usecase/absensi`.
+6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+
+## Keep a project up to date
+
+On the project branch, with no uncommitted changes:
+
+```bash
+bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
+```
+
+It merges, then checks the project names (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
 
 ## Gotchas
 

@@ -7,7 +7,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { EXPORT_MAX_ROWS, type AuditEntry, type DashboardSummary, type ReportDetail, type ReportRow } from './contract'
 import { toCsv } from './csv'
 
-// Runs inside the AbsensiDb Durable Object. Admin routes only.
+// Runs inside the Db Durable Object. Admin routes only.
 
 /** Employees counted in the dashboard and report: those whose account is active. */
 const ACTIVE = 'users.active = 1'

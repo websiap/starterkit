@@ -15,7 +15,9 @@
     "build": "vite build",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
-    "deploy": "bun scripts/deploy.mjs"
+    "deploy": "bun scripts/deploy.mjs",
+    "init-project": "bun scripts/init-project.mjs",
+    "sync-main": "bash scripts/sync-main.sh"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",

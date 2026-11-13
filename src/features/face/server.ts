@@ -1,7 +1,7 @@
 import type { Failure } from '@/features/common/contract'
 import { FACE_MATCH_THRESHOLD, faceDistance, parseDescriptor } from './contract'
 
-// Runs inside the AbsensiDb Durable Object. The stored descriptor never leaves this file: no query that returns data to a client
+// Runs inside the Db Durable Object. The stored descriptor never leaves this file: no query that returns data to a client
 // selects it, and an enrolled face can only be replaced by an admin resetting it first.
 
 export function isEnrolled(sql: SqlStorage, userId: number): boolean {

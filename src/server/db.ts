@@ -12,6 +12,7 @@ import type { LocationInput } from '@/features/locations/contract'
 import * as employees from '@/features/employees/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
+import type { BackupMode } from '@/features/backup/contract'
 import * as settings from '@/features/settings/server'
 import * as attendance from '@/features/attendance/server'
 import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
@@ -34,13 +35,13 @@ import type { LeaveInput } from '@/features/leave/contract'
  * method that is not listed, and checks that each `write` waits for a backup and each `read` does not
  * (docs/backup/SPEC.md, "Consistency").
  */
-export class AbsensiDb extends DurableObject<Cloudflare.Env> {
+export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
   readonly #lock = new WriteLock()
   readonly #tickets = new BackupTickets()
 
   /** The instance's write lock, for the backup and for tests. Static, so it is not an RPC method. */
-  static lockOf(db: AbsensiDb) { return db.#lock }
+  static lockOf(db: Db) { return db.#lock }
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
@@ -108,7 +109,7 @@ export class AbsensiDb extends DurableObject<Cloudflare.Env> {
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
-  startBackup(token: string | null, ticket: unknown) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket) }
+  startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
 /**
@@ -134,13 +135,13 @@ export const METHOD_KINDS = {
 } as const
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
-export const rpcMethods = () => Object.getOwnPropertyNames(AbsensiDb.prototype).filter(name => name !== 'constructor')
+export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')
 
-/** The write lock of an `AbsensiDb` instance (from `runInDurableObject`). For tests, which never name the class. */
-export const lockOf = (instance: unknown) => AbsensiDb.lockOf(instance as AbsensiDb)
+/** The write lock of an `Db` instance (from `runInDurableObject`). For tests, which never name the class. */
+export const lockOf = (instance: unknown) => Db.lockOf(instance as Db)
 
 /**
- * The only place that chooses an AbsensiDb object. One object holds all data; if a project ever needs
+ * The only place that chooses a Db object. One object holds all data; if a project ever needs
  * sharding (per tenant or site), change the name chosen here and pass the shard key in.
  */
 export function database(env: Pick<Cloudflare.Env, 'DB'>) {

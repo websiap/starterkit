@@ -73,7 +73,7 @@ describe('password hashing', () => {
     expect(await storedHash()).toBe(outdated)
   })
 
-  it('recovers an admin with a temporary password through the AbsensiDb RPC', async () => {
+  it('recovers an admin with a temporary password through the Db RPC', async () => {
     await bootstrapAdmin()
     expect(await main().recoverAdmin('owner', 'Recovered-password-123!')).toEqual({ success: true })
     const response = await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: 'Recovered-password-123!' } })

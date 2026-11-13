@@ -2,7 +2,7 @@ import type { Failure } from '@/features/common/contract'
 import { plainObject, text } from '@/features/common/contract'
 import { BCRYPT, CLOCK, USERNAME, batchRows, isCoordinate, isInstant, isIsoDate, type ImportBatch, type ImportResult } from './contract'
 
-// Runs inside the AbsensiDb Durable Object, reachable only through the RPC stub (the import script's temporary bridge), never through a route.
+// Runs inside the Db Durable Object, reachable only through the RPC stub (the import script's temporary bridge), never through a route.
 // Every batch is idempotent: rows that already exist are skipped, so an interrupted import can simply be run again.
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>

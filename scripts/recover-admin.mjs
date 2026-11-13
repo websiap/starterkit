@@ -18,7 +18,8 @@ const dir = await mkdtemp(join(root, '.recovery-'))
 const secret = crypto.randomUUID()
 let child
 try {
-  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { ${dbClass} } from '../src/server/db'`}
+  // The class is `Db` in the source; src/durable-objects.ts exports it under the project name.
+  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { Db as ${dbClass} } from '../src/server/db'`}
 export default { async fetch(request, env) {
  if (request.headers.get('Authorization') !== ${JSON.stringify(secret)}) return new Response(null, {status:403});
  const input = await request.json();

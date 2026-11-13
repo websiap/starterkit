@@ -35,15 +35,15 @@ const dir = await mkdtemp(join(root, '.import-'))
 const secret = crypto.randomUUID()
 let child
 try {
-  // A temporary Worker that exposes AbsensiDb.importLegacy over a secret-guarded URL on 127.0.0.1 for the length of this run. Like auth:recover,
+  // A temporary Worker that exposes Db.importLegacy (exported under the class_name) over a secret-guarded URL on 127.0.0.1 for the length of this run. Like auth:recover,
   // nothing about it stays in the app: there is no import route to attack in production.
-  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { ${dbClass} } from '../src/server/db'`}
+  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { Db as ${dbClass} } from '../src/server/db'`}
 export default { async fetch(request, env) {
  if (request.headers.get('Authorization') !== ${JSON.stringify(secret)}) return new Response(null, {status:403});
  return Response.json(await env.DB.get(env.DB.idFromName('main')).importLegacy(await request.json()));
 }}`)
   if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
-  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-import` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: dbClass, ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: ['AbsensiDb'] }] }) }))
+  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-import` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: dbClass, ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: [dbClass] }] }) }))
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
   const port = server.port; await server.stop(true)
   child = Bun.spawn(['bunx', '--no-install', 'wrangler', 'dev', '--config', join(dir, 'wrangler.json'), '--ip', '127.0.0.1', '--port', String(port), ...(remote ? ['--remote'] : ['--persist-to', resolve(process.env.STATE_DIR ?? join(root, '.wrangler/state'))])], { cwd: root, stdout: 'ignore', stderr: 'inherit' })
