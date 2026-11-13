@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useLocation } from "react-router-dom";
 import { AdminQuery } from "@/features/infaq/admin/queries";
-import type { InfaqlinkDb } from "@/server/db";
-type PageData = Awaited<ReturnType<InfaqlinkDb["listAudit"]>>;
+import type { Db } from "@/server/db";
+type PageData = Awaited<ReturnType<Db["listAudit"]>>;
 
 export default function Page() {
   const { search } = useLocation();

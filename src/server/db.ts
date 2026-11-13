@@ -22,13 +22,13 @@ type InfaqArgs<T extends (...args: never[]) => unknown> = Parameters<T> extends 
  * method that is not listed, and checks that each `write` waits for a backup and each `read` does not
  * (docs/backup/SPEC.md, "Consistency").
  */
-export class InfaqlinkDb extends DurableObject<Cloudflare.Env> {
+export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
   readonly #lock = new WriteLock()
   readonly #tickets = new BackupTickets()
 
   /** The instance's write lock, for the backup and for tests. Static, so it is not an RPC method. */
-  static lockOf(db: InfaqlinkDb) { return db.#lock }
+  static lockOf(db: Db) { return db.#lock }
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env)
@@ -125,13 +125,13 @@ export const METHOD_KINDS = {
 } as const
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
-export const rpcMethods = () => Object.getOwnPropertyNames(InfaqlinkDb.prototype).filter(name => name !== 'constructor')
+export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')
 
-/** The write lock of an `InfaqlinkDb` instance (from `runInDurableObject`). For tests, which never name the class. */
-export const lockOf = (instance: unknown) => InfaqlinkDb.lockOf(instance as InfaqlinkDb)
+/** The write lock of a `Db` instance (from `runInDurableObject`). For tests, which never name the class. */
+export const lockOf = (instance: unknown) => Db.lockOf(instance as Db)
 
 /**
- * The only place that chooses an InfaqlinkDb object. One object holds all data; if a project ever needs
+ * The only place that chooses a Db object. One object holds all data; if a project ever needs
  * sharding (per tenant or site), change the name chosen here and pass the shard key in.
  */
 export function database(env: Pick<Cloudflare.Env, 'DB'>) {

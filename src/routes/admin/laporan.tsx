@@ -2,8 +2,8 @@
 import { useLocation } from "react-router-dom";
 import { AdminQuery } from "@/features/infaq/admin/queries";
 import type { DashboardData } from "@/features/infaq/admin/ledger";
-import type { InfaqlinkDb } from "@/server/db";
-type PageData = { dashboard: DashboardData; links: Awaited<ReturnType<InfaqlinkDb["linkReport"]>> };
+import type { Db } from "@/server/db";
+type PageData = { dashboard: DashboardData; links: Awaited<ReturnType<Db["linkReport"]>> };
 
 export default function Page() {
   const { search } = useLocation();
