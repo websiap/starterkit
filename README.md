@@ -11,6 +11,8 @@ Adaptasi lengkap `../infaq-dakwah` branch `rewrite/waku` (`d8d36ab`) ke Hono + R
 
 Desain dan rencana: [SPEC](docs/infaqlink/SPEC.md), [PLAN](docs/infaqlink/PLAN.md). Data, secret, token deploy, dan folder `sites/` lokal sumber tidak disalin. Pembayaran nyata dan deployment produksi memerlukan izin serta kredensial tersendiri.
 
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+
 ## Quick start
 
 ```sh
@@ -83,6 +85,7 @@ scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, 
 docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
 docs/settings/               SPEC.md and PLAN.md of the settings system
 docs/backup/                 SPEC.md and PLAN.md of the database backup
+AGENTS.md                    Rules for coding agents (CLAUDE.md imports it). A project adds its own in AGENTS.project.md
 ```
 
 Imports use the `@/` alias for `src/`.
