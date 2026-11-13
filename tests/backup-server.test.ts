@@ -6,7 +6,7 @@ import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { migrations } from '@/server/migrations'
 import { BackupTickets } from '@/features/backup/tickets'
 import { database, lockOf } from '@/server/db'
-import { PASSWORD, accountSession, addAccount, bootstrapAdmin } from './helpers'
+import { MULTIPLE_ADMINS, PASSWORD, accountSession, addAccount, bootstrapAdmin } from './helpers'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const tokenOf = (cookie: string) => cookie.split('=')[1]!
@@ -144,12 +144,21 @@ describe('startBackup', () => {
     expect(text.endsWith('COMMIT;\n')).toBe(true)
   })
 
-  it('accepts a ticket once, only for the admin it was issued to', async () => {
+  it.skipIf(!MULTIPLE_ADMINS)('refuses a ticket issued to another admin, and the ticket is then spent', async () => {
     const { token, cookie } = await admin()
     const other = await member(cookie, 'second', 'admin')
     const ticket = await ticketFor(token)
     expect(await database(env).startBackup(other.token, ticket)).toEqual({ error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 })
     expect(await database(env).startBackup(token, ticket)).toMatchObject({ status: 403 })
+  })
+
+  it('accepts a ticket once', async () => {
+    const { token } = await admin()
+    const ticket = await ticketFor(token)
+    const first = await database(env).startBackup(token, ticket)
+    if ('error' in first) throw new Error(first.error)
+    await first.stream.cancel()
+    expect(await database(env).startBackup(token, ticket)).toEqual({ error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 })
     expect(await database(env).startBackup(token, 'f'.repeat(64))).toMatchObject({ status: 403 })
     const fresh = await database(env).startBackup(token, await ticketFor(token))
     if ('error' in fresh) throw new Error(fresh.error)
