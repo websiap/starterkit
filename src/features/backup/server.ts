@@ -62,7 +62,7 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
   const held = await lock.acquire()
   if ('error' in held) return held
   return {
-    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
+    stream: backupStream(storage.sql, held, { userId: user.id, username: user.email ?? user.username, now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
     fileName: backupFileName(APP_NAME, now, mode),
   }
 }
