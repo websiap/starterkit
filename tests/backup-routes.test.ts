@@ -4,14 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
 import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { lockOf } from '@/server/db'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { PASSWORD, accountSession, bootstrapAdmin, call } from './helpers'
 
-async function member(admin: string) {
-  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'alice', password: PASSWORD, role: 'member' } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Permanent-member-123!' } }))
-}
+const member = (admin: string) => accountSession(admin)
 
 // Uses APP_NAME so the tests pass unchanged in a project with its own name.
 const prefix = backupFileName(APP_NAME, new Date(0)).replace(/\d{8}-\d{6}\.sql$/, '')

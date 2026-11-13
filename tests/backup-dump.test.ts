@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { migrations } from '@/server/migrations'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, type DumpOptions } from '@/features/backup/dump'
-import { PASSWORD, bootstrapAdmin, call } from './helpers'
+import { addAccount, bootstrapAdmin } from './helpers'
 
 const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
@@ -14,12 +14,6 @@ const options = (extra: Partial<DumpOptions> = {}): DumpOptions => ({ appName: '
 
 const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith('_cf_') || name.startsWith('__miniflare_')
 
-/**
- * A write every project has: an admin creates a member. (Not notes: several project branches drop the
- * notes feature, and these tests must pass there unchanged.)
- */
-const addUser = (cookie: string, username: string) =>
-  call('/api/admin/users', { method: 'POST', cookie, body: { username, password: PASSWORD, role: 'member' } })
 const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
 
 /** Every user object in sqlite_master, sorted, as comparable rows. */
@@ -60,7 +54,7 @@ async function seed() {
   const { cookie } = await bootstrapAdmin()
   // Members through the API (every project has user admin; several drop notes). Text with quotes and
   // newlines comes from the `odd` table below.
-  for (const username of ['alice', 'budi', 'citra']) expect((await addUser(cookie, username)).status).toBe(201)
+  for (const username of ['alice', 'budi', 'citra']) expect((await addAccount(cookie, username)).ok).toBe(true)
   await inMain(storage => {
     const sql = storage.sql
     sql.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('ai.openaiKey', '"v1:AAAA:BBBB"', '2026-11-13T00:00:00.000Z')`)
