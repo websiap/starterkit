@@ -11,6 +11,8 @@ A shared household expense book on Cloudflare Workers, with an Indonesian mobile
 
 One deployment serves one household/group and one shared book. There are no teams, join codes, public signup, income, wallets, transfers, debt splitting, public expense pages, or Convex migration. Public signup stays closed after initial setup, even if an old database setting says otherwise. Categories are archived to preserve history. Expense deletion is permanent after confirmation; there is no trash or audit history. Concurrent changes reject stale edits/deletes instead of overwriting newer work.
 
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+
 ## Offline use and device privacy
 
 - Sign in online first. In a production build (`bun run preview` or deployment), the app can then reopen offline with the last account-local snapshot; it is not guaranteed to reflect current server data. Development mode does not install the service worker.
@@ -91,6 +93,7 @@ scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, 
 docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
 docs/settings/               SPEC.md and PLAN.md of the settings system
 docs/backup/                 SPEC.md and PLAN.md of the database backup
+AGENTS.md                    Rules for coding agents (CLAUDE.md imports it). A project adds its own in AGENTS.project.md
 ```
 
 Imports use the `@/` alias for `src/`.
