@@ -18,7 +18,8 @@ const dir = await mkdtemp(join(root, '.recovery-'))
 const secret = crypto.randomUUID()
 let child
 try {
-  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { ${dbClass} } from '../src/server/db'`}
+  // The class is `Db` in the source; src/durable-objects.ts exports it under the project name.
+  await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { Db as ${dbClass} } from '../src/server/db'`}
 export default { async fetch(request, env) {
  if (request.headers.get('Authorization') !== ${JSON.stringify(secret)}) return new Response(null, {status:403});
  const input = await request.json();
@@ -26,7 +27,7 @@ export default { async fetch(request, env) {
  return Response.json(result);
 }}`)
   if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
-  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-recovery` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: dbClass, ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: ['Db'] }] }) }))
+  await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-recovery` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: dbClass, ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: [dbClass] }] }) }))
   const server = Bun.serve({ port: 0, fetch: () => new Response() })
   const port = server.port; await server.stop(true)
   child = Bun.spawn(['bunx', '--no-install', 'wrangler', 'dev', '--config', join(dir, 'wrangler.json'), '--ip', '127.0.0.1', '--port', String(port), ...(remote ? ['--remote'] : ['--persist-to', resolve(process.env.STATE_DIR ?? join(root, '.wrangler/state'))])], { cwd: root, stdout: 'inherit', stderr: 'inherit' })
