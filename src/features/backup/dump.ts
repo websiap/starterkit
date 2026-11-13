@@ -4,6 +4,8 @@
  * write lock in `Db`): rows are read through cursors that stay open across chunks.
  */
 
+import type { BackupMode } from './contract'
+
 /** Tables whose schema is dumped but whose rows are not (short-lived data). Projects may add theirs. */
 export const ROWLESS_TABLES: readonly string[] = ['auth_sessions', 'auth_attempts']
 
@@ -14,6 +16,8 @@ export type DumpOptions = {
   rowlessTables?: readonly string[]
   /** Maximum number of INSERT statements per chunk. */
   chunkRows?: number
+  /** `schema`: no rows except `_migrations` (default `full`). */
+  mode?: BackupMode
 }
 
 type MasterRow = { type: string; name: string; tbl_name: string; sql: string }
@@ -58,14 +62,17 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
   const others = objects.filter(row => row.type !== 'table')
   const migrations = tables.some(row => row.name === '_migrations')
     ? sql.exec<{ name: string }>('SELECT name FROM _migrations ORDER BY rowid').toArray().map(row => row.name) : []
+  const schemaOnly = options.mode === 'schema'
+  // Schema only still carries `_migrations`: without it, a loaded copy would run every migration again and fail.
+  const withoutRows = (name: string) => schemaOnly ? name !== '_migrations' : rowless.has(name)
   const skipped = tables.map(row => row.name).filter(name => rowless.has(name))
 
   yield [
     `-- ${oneLine(options.appName)} database backup`,
     `-- Created: ${options.now.toISOString()} by ${oneLine(options.username)}`,
     `-- Migrations: ${migrations.join(', ') || '(none)'}`,
-    ...(skipped.length ? [`-- Rows of ${skipped.join(', ')} are not included.`] : []),
-    '-- Contains password hashes and encrypted settings. Keep this file private.',
+    ...(schemaOnly ? ['-- Schema only: no table rows except _migrations.'] : skipped.length ? [`-- Rows of ${skipped.join(', ')} are not included.`] : []),
+    ...(schemaOnly ? [] : ['-- Contains password hashes and encrypted settings. Keep this file private.']),
     'PRAGMA foreign_keys=OFF;',
     'BEGIN TRANSACTION;',
     '',
@@ -73,7 +80,7 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
 
   for (const table of tables) {
     yield `${table.sql};\n`
-    if (rowless.has(table.name)) continue
+    if (withoutRows(table.name)) continue
     const columns = sql.exec<{ name: string }>(`PRAGMA table_info(${ident(table.name)})`).toArray().map(row => row.name)
     const prefix = `INSERT INTO ${ident(table.name)} (${columns.map(ident).join(',')}) VALUES (`
     const cursor = sql.exec(`SELECT ${columns.map(literalExpr).join(', ')} FROM ${ident(table.name)}`).raw()
@@ -85,7 +92,7 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
     if (lines.length) yield lines.join('')
   }
 
-  if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").toArray().length) {
+  if (!schemaOnly && sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").toArray().length) {
     const rows = [...sql.exec('SELECT quote(name), quote(seq) FROM sqlite_sequence').raw()]
       .filter(([name]) => tables.some(table => `'${table.name.replaceAll("'", "''")}'` === name))
     yield ['DELETE FROM sqlite_sequence;\n', ...rows.map(([name, seq]) => `INSERT INTO sqlite_sequence (name, seq) VALUES (${name},${seq});\n`)].join('')
@@ -95,9 +102,9 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
   yield 'COMMIT;\n'
 }
 
-/** `backup-<app>-<YYYYMMDD-HHmmss>.sql`, UTC. */
-export function backupFileName(appName: string, now: Date): string {
+/** `backup-<app>-<YYYYMMDD-HHmmss>.sql` (`backup-<app>-schema-…` for a schema-only dump), UTC. */
+export function backupFileName(appName: string, now: Date, mode: BackupMode = 'full'): string {
   const app = appName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app'
   const stamp = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
-  return `backup-${app}-${stamp}.sql`
+  return `backup-${app}-${mode === 'schema' ? 'schema-' : ''}${stamp}.sql`
 }

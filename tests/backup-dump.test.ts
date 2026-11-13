@@ -184,9 +184,33 @@ describe('dumpChunks', () => {
   })
 })
 
+describe('dumpChunks, schema only', () => {
+  it('has every table, index, view and trigger but no rows except _migrations', async () => {
+    await seed()
+    const dump = (await dumpMain({ mode: 'schema' })).join('')
+    expect(dump).toContain('-- Schema only: no table rows except _migrations.\n')
+    expect(dump).not.toContain('-- Rows of ')
+    expect(dump).not.toContain('Contains password hashes')
+    expect(dump.match(/^INSERT INTO "(\w+)"/gm)?.every(line => line === 'INSERT INTO "_migrations"')).toBe(true)
+    expect(dump).toContain('INSERT INTO "_migrations"')
+    expect(dump).not.toContain('sqlite_sequence')
+    expect(dump.endsWith('\nCOMMIT;\n')).toBe(true)
+
+    const before = await inMain(storage => snapshot(storage.sql))
+    const after = await inObject('restore', storage => {
+      storage.deleteAll()
+      load(storage, dump)
+      return snapshot(storage.sql)
+    })
+    expect(after.schema).toEqual(before.schema)
+    for (const [table, rows] of Object.entries(after.rows)) expect(rows, table).toEqual(table === '_migrations' ? before.rows._migrations : [])
+  })
+})
+
 describe('backupFileName', () => {
-  it('uses the app name and the UTC time', () => {
+  it('uses the app name, the mode, and the UTC time', () => {
     expect(backupFileName('Starter', NOW)).toBe('backup-starter-20261113-081502.sql')
     expect(backupFileName('Ruang CMS!', NOW)).toBe('backup-ruang-cms-20261113-081502.sql')
+    expect(backupFileName('Starter', NOW, 'schema')).toBe('backup-starter-schema-20261113-081502.sql')
   })
 })

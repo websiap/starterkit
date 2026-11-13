@@ -277,7 +277,7 @@ describe('startBackup', () => {
     const text = await new Response(stream).text()
     const [entry] = backupLogs(log)
     expect(entry).toEqual({
-      event: 'db.backup', userId: user.id, username: 'owner', outcome: 'done',
+      event: 'db.backup', userId: user.id, username: 'owner', mode: 'full', outcome: 'done',
       bytes: new TextEncoder().encode(text).length, rows: text.match(/^INSERT INTO "/gm)!.length, ms: expect.any(Number),
     })
   })

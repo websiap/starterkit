@@ -82,6 +82,27 @@ describe('GET /api/admin/backup/download', () => {
     expect(text.endsWith('COMMIT;\n')).toBe(true)
   })
 
+  it('downloads the schema only with mode=schema', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { ticket: value } = await (await ticket(cookie)).json<{ ticket: string }>()
+    const response = await call(`/api/admin/backup/download?ticket=${value}&mode=schema`, { cookie })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Disposition')).toMatch(new RegExp(`^attachment; filename="${prefix}schema-\\d{8}-\\d{6}\\.sql"$`))
+    const text = await response.text()
+    expect(text).toContain('-- Schema only:')
+    expect(text).toContain('CREATE TABLE users')
+    expect(text).not.toContain('INSERT INTO "users"')
+  })
+
+  it('answers 400 for an unknown mode without using the ticket', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { ticket: value } = await (await ticket(cookie)).json<{ ticket: string }>()
+    const bad = await call(`/api/admin/backup/download?ticket=${value}&mode=everything`, { cookie })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toEqual({ error: 'Mode backup tidak dikenal.' })
+    expect((await download(cookie, value)).status).toBe(200)
+  })
+
   it('answers JSON 403 for a used, unknown, or missing ticket', async () => {
     const { cookie } = await bootstrapAdmin()
     const { ticket: value } = await (await ticket(cookie)).json<{ ticket: string }>()
