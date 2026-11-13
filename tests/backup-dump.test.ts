@@ -131,11 +131,15 @@ describe('dumpChunks', () => {
     await seed()
     const dump = (await dumpMain()).join('')
     const lines = dump.split('\n')
+    // A project may add its own short-lived tables to ROWLESS_TABLES; they are named in table order.
+    const rowless = await inMain(storage => storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid")
+      .toArray().map(row => row.name).filter(name => ROWLESS_TABLES.includes(name)))
+    expect(rowless).toEqual(expect.arrayContaining(['auth_sessions', 'auth_attempts']))
     expect(lines.slice(0, 7)).toEqual([
       '-- Starter database backup',
       '-- Created: 2026-11-13T08:15:02.123Z by owner',
       `-- Migrations: ${migrations.map(migration => migration.name).join(', ')}`, // a project appends its own
-      '-- Rows of auth_sessions, auth_attempts are not included.',
+      `-- Rows of ${rowless.join(', ')} are not included.`,
       '-- Contains password hashes and encrypted settings. Keep this file private.',
       'PRAGMA foreign_keys=OFF;',
       'BEGIN TRANSACTION;',
@@ -184,9 +188,33 @@ describe('dumpChunks', () => {
   })
 })
 
+describe('dumpChunks, schema only', () => {
+  it('has every table, index, view and trigger but no rows except _migrations', async () => {
+    await seed()
+    const dump = (await dumpMain({ mode: 'schema' })).join('')
+    expect(dump).toContain('-- Schema only: no table rows except _migrations.\n')
+    expect(dump).not.toContain('-- Rows of ')
+    expect(dump).not.toContain('Contains password hashes')
+    expect(dump.match(/^INSERT INTO "(\w+)"/gm)?.every(line => line === 'INSERT INTO "_migrations"')).toBe(true)
+    expect(dump).toContain('INSERT INTO "_migrations"')
+    expect(dump).not.toContain('sqlite_sequence')
+    expect(dump.endsWith('\nCOMMIT;\n')).toBe(true)
+
+    const before = await inMain(storage => snapshot(storage.sql))
+    const after = await inObject('restore', storage => {
+      storage.deleteAll()
+      load(storage, dump)
+      return snapshot(storage.sql)
+    })
+    expect(after.schema).toEqual(before.schema)
+    for (const [table, rows] of Object.entries(after.rows)) expect(rows, table).toEqual(table === '_migrations' ? before.rows._migrations : [])
+  })
+})
+
 describe('backupFileName', () => {
-  it('uses the app name and the UTC time', () => {
+  it('uses the app name, the mode, and the UTC time', () => {
     expect(backupFileName('Starter', NOW)).toBe('backup-starter-20261113-081502.sql')
     expect(backupFileName('Ruang CMS!', NOW)).toBe('backup-ruang-cms-20261113-081502.sql')
+    expect(backupFileName('Starter', NOW, 'schema')).toBe('backup-starter-schema-20261113-081502.sql')
   })
 })

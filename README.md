@@ -298,7 +298,7 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 
 ## Backup
 
-Admins download the whole database as one `.sql` file from `/admin/backup` (password asked again). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
+Admins download the database as one `.sql` file from `/admin/backup` (password asked again): either **full** (schema and rows) or **schema only** (every table, index, trigger and view, with only the `_migrations` rows so a loaded copy does not rerun migrations; file name `backup-<app>-schema-<time>.sql`). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
 
 ### What is in the file
 
