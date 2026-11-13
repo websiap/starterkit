@@ -131,11 +131,15 @@ describe('dumpChunks', () => {
     await seed()
     const dump = (await dumpMain()).join('')
     const lines = dump.split('\n')
+    // A project may add its own short-lived tables to ROWLESS_TABLES; they are named in table order.
+    const rowless = await inMain(storage => storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid")
+      .toArray().map(row => row.name).filter(name => ROWLESS_TABLES.includes(name)))
+    expect(rowless).toEqual(expect.arrayContaining(['auth_sessions', 'auth_attempts']))
     expect(lines.slice(0, 7)).toEqual([
       '-- Starter database backup',
       '-- Created: 2026-11-13T08:15:02.123Z by owner',
       `-- Migrations: ${migrations.map(migration => migration.name).join(', ')}`, // a project appends its own
-      '-- Rows of auth_sessions, auth_attempts are not included.',
+      `-- Rows of ${rowless.join(', ')} are not included.`,
       '-- Contains password hashes and encrypted settings. Keep this file private.',
       'PRAGMA foreign_keys=OFF;',
       'BEGIN TRANSACTION;',

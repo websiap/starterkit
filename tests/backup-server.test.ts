@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_NAME } from '@/app.config'
-import { backupFileName } from '@/features/backup/dump'
+import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { migrations } from '@/server/migrations'
 import { BackupTickets } from '@/features/backup/tickets'
 import { database, lockOf } from '@/server/db'
@@ -94,7 +94,9 @@ describe('backupInfo', () => {
     const info = await database(env).backupInfo(token)
     if ('error' in info) throw new Error(info.error)
     expect(info.sizeBytes).toBeGreaterThan(0)
-    expect(info.excludedRows).toEqual(['auth_sessions', 'auth_attempts'])
+    // The starter's two, plus any short-lived tables a project adds to ROWLESS_TABLES.
+    expect(info.excludedRows).toEqual(ROWLESS_TABLES.filter(name => info.tables.some(table => table.name === name)))
+    expect(info.excludedRows).toEqual(expect.arrayContaining(['auth_sessions', 'auth_attempts']))
     expect(info.tables).toEqual(expect.arrayContaining([
       { name: 'users', rows: 2 },
       { name: 'auth_sessions', rows: 1 },
