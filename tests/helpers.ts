@@ -36,11 +36,14 @@ export async function bootstrapAdmin(email = 'admin@example.test') {
 // post a username and password; on this branch an admin creates an owner by email and the owner sets a password
 // through the activation link, so these two are replaced here and the shared tests stay unchanged.
 
+/** This project allows one admin (`ulaslink_single_admin`), so tests that need two skip. */
+export const MULTIPLE_ADMINS = false
+
 const emailOf = (name: string) => `${name}@example.test`
 
 /**
  * A write every project has: an admin creates an account. Resolves to the HTTP response, `ok` on success.
- * The API only creates owners (role `member`), and the database allows one admin (`ulaslink_single_admin`).
+ * The API only creates owners (role `member`).
  */
 export function addAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
   if (role === 'admin') throw new Error('This project has a single admin (MULTIPLE_ADMINS is false).')
