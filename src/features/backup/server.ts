@@ -1,6 +1,6 @@
 import { APP_NAME } from '@/app.config'
 import type { AuthError } from '@/features/auth/contract'
-import type { BackupInfo } from './contract'
+import type { BackupInfo, BackupMode } from './contract'
 import { administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import type { Held, WriteLock } from '@/server/lock'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
@@ -54,7 +54,7 @@ export async function createBackupTicket(storage: Storage, pepper: string, ticke
  * released when the dump is fully generated (up to `bufferBytes` ahead of the reader), when the stream
  * is cancelled or fails, or when generation reaches `lock.limits.backupMs`.
  */
-export async function startBackup(storage: Storage, lock: WriteLock, tickets: BackupTickets, token: string | null, ticket: unknown, now = new Date()): Promise<{ stream: ReadableStream<Uint8Array>; fileName: string } | AuthError> {
+export async function startBackup(storage: Storage, lock: WriteLock, tickets: BackupTickets, token: string | null, ticket: unknown, mode: BackupMode = 'full', now = new Date()): Promise<{ stream: ReadableStream<Uint8Array>; fileName: string } | AuthError> {
   const hash = await sessionHash(token)
   const user = storage.transactionSync(() => administrator(storage.sql, hash))
   if ('error' in user) return user
@@ -62,17 +62,17 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
   const held = await lock.acquire()
   if ('error' in held) return held
   return {
-    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
-    fileName: backupFileName(APP_NAME, now),
+    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
+    fileName: backupFileName(APP_NAME, now, mode),
   }
 }
 
-type StreamMeta = { userId: number; username: string; now: Date; limitMs: number; bufferBytes: number }
+type StreamMeta = { userId: number; username: string; now: Date; mode: BackupMode; limitMs: number; bufferBytes: number }
 type Outcome = 'done' | 'cancelled' | 'timeout' | 'error'
 
 function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder()
-  const chunks = dumpChunks(sql, { appName: APP_NAME, username: meta.username, now: meta.now })
+  const chunks = dumpChunks(sql, { appName: APP_NAME, username: meta.username, now: meta.now, mode: meta.mode })
   const started = Date.now()
   let bytes = 0
   let rows = 0
@@ -85,7 +85,7 @@ function backupStream(sql: SqlStorage, held: Held, meta: StreamMeta): ReadableSt
     clearTimeout(timer)
     chunks.return(undefined)
     held.release()
-    console.log(JSON.stringify({ event: 'db.backup', userId: meta.userId, username: meta.username, outcome, bytes, rows, ms: Date.now() - started }))
+    console.log(JSON.stringify({ event: 'db.backup', userId: meta.userId, username: meta.username, mode: meta.mode, outcome, bytes, rows, ms: Date.now() - started }))
     return true
   }
 

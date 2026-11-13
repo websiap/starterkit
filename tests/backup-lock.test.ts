@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { BUSY_MESSAGE, DbBusy, WriteLock, isBusy } from '@/server/lock'
 import { METHOD_KINDS, database, lockOf, rpcMethods } from '@/server/db'
-import { bootstrapAdmin, call } from './helpers'
+import { PASSWORD, bootstrapAdmin, call } from './helpers'
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 function deferred<T = void>() {
@@ -16,6 +16,13 @@ const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 
 const limits = { writeWaitMs: 200, startWaitMs: 200, backupMs: 60_000, bufferBytes: 1 }
+
+/**
+ * A write every project has: an admin creates a member. (Not notes: several project branches drop the
+ * notes feature, and these tests must pass there unchanged.)
+ */
+const addUser = (cookie: string, username: string) =>
+  call('/api/admin/users', { method: 'POST', cookie, body: { username, password: PASSWORD, role: 'member' } })
 
 describe('WriteLock', () => {
   it('runs writes at once while no backup holds the lock', async () => {
@@ -134,6 +141,21 @@ const ARGS: Record<string, unknown[]> = {
 }
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
+
+// Durable Object handlers on the class (a project may add them: `fetch` for WebSockets, `alarm`). They
+// must be listed in METHOD_KINDS too (an `alarm` that writes must use the lock), but they are not RPC
+// methods, so the test calls them inside the object instead of over RPC.
+const HANDLERS = new Set(['fetch', 'alarm', 'webSocketMessage', 'webSocketClose', 'webSocketError'])
+
+/** Calls one listed method the way it is reached in production; a synchronous throw becomes a rejection. */
+function invoke(name: string): Promise<unknown> {
+  if (HANDLERS.has(name)) {
+    return runInDurableObject(main(), instance => (instance as unknown as Record<string, (...args: unknown[]) => unknown>)[name]!(...(ARGS[name] ?? [])))
+  }
+  const db = database(env) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
+  return Promise.resolve().then(() => db[name]!(...(ARGS[name] ?? [])))
+}
+
 const lockOfMain = () => runInDurableObject(main(), instance => lockOf(instance))
 /**
  * Takes the backup lock inside the Durable Object (its promises and timers must belong to the object,
@@ -155,9 +177,8 @@ describe('Db method classification', () => {
     const lock = await lockOfMain()
     lock.limits.writeWaitMs = 5_000
     const held = await holdLock()
-    const db = database(env) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
-    const writes = Object.fromEntries(WRITE.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
-    const reads = Object.fromEntries(READ.map(name => [name, db[name]!(...(ARGS[name] ?? []))]))
+    const writes = Object.fromEntries(WRITE.map(name => [name, invoke(name)]))
+    const reads = Object.fromEntries(READ.map(name => [name, invoke(name)]))
     const readStates = Object.fromEntries(await Promise.all(READ.map(async name => [name, await stateAfter(reads[name]!, 500)])))
     const writeStates = Object.fromEntries(await Promise.all(WRITE.map(async name => [name, await stateAfter(writes[name]!, 100)])))
     expect(readStates).toEqual(Object.fromEntries(READ.map(name => [name, 'settled'])))
@@ -173,7 +194,7 @@ describe('write lock through HTTP', () => {
     const lock = await lockOfMain()
     lock.limits.writeWaitMs = 30
     const held = await holdLock()
-    const response = await call('/api/notes', { method: 'POST', cookie, body: { title: 'x', content: 'y', status: 'draft' } })
+    const response = await addUser(cookie, 'tertahan')
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: BUSY_MESSAGE })
     await held.release()
@@ -182,7 +203,7 @@ describe('write lock through HTTP', () => {
   it('lets a write that waited complete once the backup ends', async () => {
     const { cookie } = await bootstrapAdmin()
     const held = await holdLock()
-    const pending = call('/api/notes', { method: 'POST', cookie, body: { title: 'tunggu', content: 'y', status: 'draft' } })
+    const pending = addUser(cookie, 'tunggu')
     expect(await stateAfter(pending, 100)).toBe('pending')
     await held.release()
     expect((await pending).status).toBe(201)

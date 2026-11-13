@@ -9,7 +9,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
-export { RuangCmsDb } from '@/server/db'
+export * from '@/durable-objects'
 
 const app = new Hono<Env>()
 

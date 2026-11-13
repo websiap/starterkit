@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
-import { backupFileName } from '@/features/backup/dump'
+import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { lockOf } from '@/server/db'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
@@ -39,7 +39,9 @@ describe('GET /api/admin/backup', () => {
     const info = await response.json<{ sizeBytes: number; tables: { name: string; rows: number }[]; excludedRows: string[] }>()
     expect(info.sizeBytes).toBeGreaterThan(0)
     expect(info.tables).toContainEqual({ name: 'users', rows: 1 })
-    expect(info.excludedRows).toEqual(['auth_sessions', 'auth_attempts'])
+    // The starter's two, plus any short-lived tables a project adds to ROWLESS_TABLES.
+    expect(info.excludedRows).toEqual(ROWLESS_TABLES.filter(name => info.tables.some(table => table.name === name)))
+    expect(info.excludedRows).toEqual(expect.arrayContaining(['auth_sessions', 'auth_attempts']))
   })
 })
 
@@ -80,6 +82,27 @@ describe('GET /api/admin/backup/download', () => {
     const text = await response.text()
     expect(text.startsWith(`-- ${APP_NAME} database backup`)).toBe(true)
     expect(text.endsWith('COMMIT;\n')).toBe(true)
+  })
+
+  it('downloads the schema only with mode=schema', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { ticket: value } = await (await ticket(cookie)).json<{ ticket: string }>()
+    const response = await call(`/api/admin/backup/download?ticket=${value}&mode=schema`, { cookie })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Disposition')).toMatch(new RegExp(`^attachment; filename="${prefix}schema-\\d{8}-\\d{6}\\.sql"$`))
+    const text = await response.text()
+    expect(text).toContain('-- Schema only:')
+    expect(text).toContain('CREATE TABLE users')
+    expect(text).not.toContain('INSERT INTO "users"')
+  })
+
+  it('answers 400 for an unknown mode without using the ticket', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { ticket: value } = await (await ticket(cookie)).json<{ ticket: string }>()
+    const bad = await call(`/api/admin/backup/download?ticket=${value}&mode=everything`, { cookie })
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toEqual({ error: 'Mode backup tidak dikenal.' })
+    expect((await download(cookie, value)).status).toBe(200)
   })
 
   it('answers JSON 403 for a used, unknown, or missing ticket', async () => {
