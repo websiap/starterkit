@@ -14,6 +14,8 @@ Built on [fullstack-hono-react-cf](https://github.com/fadlee/fullstack-hono-reac
 - **Auth**: username and password with cookie sessions, from the starter. The first account becomes admin; admins create the others in `/admin/users`.
 - **Settings**: the starter's settings system (`docs/settings/SPEC.md`): options declared in code, values in the database, write-only encrypted secrets.
 
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+
 ## Setup
 
 ```sh
