@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { BUSY_MESSAGE, DbBusy, WriteLock, isBusy } from '@/server/lock'
 import { METHOD_KINDS, database, lockOf, rpcMethods } from '@/server/db'
-import { PASSWORD, bootstrapAdmin, call } from './helpers'
+import { addAccount, bootstrapAdmin } from './helpers'
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 function deferred<T = void>() {
@@ -16,13 +16,6 @@ const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 
 const limits = { writeWaitMs: 200, startWaitMs: 200, backupMs: 60_000, bufferBytes: 1 }
-
-/**
- * A write every project has: an admin creates a member. (Not notes: several project branches drop the
- * notes feature, and these tests must pass there unchanged.)
- */
-const addUser = (cookie: string, username: string) =>
-  call('/api/admin/users', { method: 'POST', cookie, body: { username, password: PASSWORD, role: 'member' } })
 
 describe('WriteLock', () => {
   it('runs writes at once while no backup holds the lock', async () => {
@@ -194,7 +187,7 @@ describe('write lock through HTTP', () => {
     const lock = await lockOfMain()
     lock.limits.writeWaitMs = 30
     const held = await holdLock()
-    const response = await addUser(cookie, 'tertahan')
+    const response = await addAccount(cookie, 'tertahan')
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: BUSY_MESSAGE })
     await held.release()
@@ -203,9 +196,9 @@ describe('write lock through HTTP', () => {
   it('lets a write that waited complete once the backup ends', async () => {
     const { cookie } = await bootstrapAdmin()
     const held = await holdLock()
-    const pending = addUser(cookie, 'tunggu')
+    const pending = addAccount(cookie, 'tunggu')
     expect(await stateAfter(pending, 100)).toBe('pending')
     await held.release()
-    expect((await pending).status).toBe(201)
+    expect((await pending).ok).toBe(true)
   })
 })
