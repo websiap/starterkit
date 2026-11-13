@@ -24,6 +24,8 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 
 UI text and API error messages are in Indonesian. Code and docs are in English.
 
+Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
+
 Use-case branches are built on this starter:
 
 - `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
@@ -97,6 +99,7 @@ scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, 
 docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
 docs/settings/               SPEC.md and PLAN.md of the settings system
 docs/backup/                 SPEC.md and PLAN.md of the database backup
+AGENTS.md                    Rules for coding agents (CLAUDE.md imports it). A project adds its own in AGENTS.project.md
 ```
 
 Imports use the `@/` alias for `src/`.
