@@ -6,7 +6,7 @@ import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { migrations } from '@/server/migrations'
 import { BackupTickets } from '@/features/backup/tickets'
 import { database, lockOf } from '@/server/db'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { MULTIPLE_ADMINS, PASSWORD, accountSession, addAccount, bootstrapAdmin } from './helpers'
 
 const main = () => env.DB.get(env.DB.idFromName('main'))
 const tokenOf = (cookie: string) => cookie.split('=')[1]!
@@ -15,12 +15,6 @@ const stateAfter = (promise: Promise<unknown>, ms = 60) =>
   Promise.race([promise.then(() => 'settled', () => 'settled'), sleep(ms).then(() => 'pending')])
 const decoder = new TextDecoder()
 
-/**
- * A write every project has: an admin creates a member. (Not notes: several project branches drop the
- * notes feature, and these tests must pass there unchanged.)
- */
-const addUser = (cookie: string, username: string) =>
-  call('/api/admin/users', { method: 'POST', cookie, body: { username, password: PASSWORD, role: 'member' } })
 // Uses APP_NAME so the tests pass unchanged in a project with its own name.
 const fileNamePattern = new RegExp(`^${backupFileName(APP_NAME, new Date(0)).replace(/\d{8}-\d{6}\.sql$/, '')}\\d{8}-\\d{6}\\.sql$`)
 
@@ -29,13 +23,14 @@ async function admin() {
   return { token: tokenOf(cookie), cookie, user }
 }
 
-async function member(adminCookie: string, username = 'alice', role = 'member') {
-  await call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username, password: PASSWORD, role } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Changed-password-123!' } })
-  const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Changed-password-123!' } }))
+async function member(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {
+  const cookie = await accountSession(adminCookie, name, role)
   return { token: tokenOf(cookie), cookie }
 }
+
+/** The name the backup header and log show for an account (a project may not let you choose it, e.g. sign-up by email). */
+const usernameOf = (id: number) =>
+  runInDurableObject(main(), (_instance, state) => state.storage.sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', id).one().username)
 
 /** Lowers the backup limits of the `main` object (inside it, so its timers belong to it). */
 const setLimits = (limits: { backupMs?: number; bufferBytes?: number }) =>
@@ -90,7 +85,7 @@ describe('BackupTickets', () => {
 describe('backupInfo', () => {
   it('reports the database size and row counts, marking short-lived tables', async () => {
     const { token, cookie } = await admin()
-    expect((await addUser(cookie, 'alice')).status).toBe(201)
+    expect((await addAccount(cookie, 'alice')).ok).toBe(true)
     const info = await database(env).backupInfo(token)
     if ('error' in info) throw new Error(info.error)
     expect(info.sizeBytes).toBeGreaterThan(0)
@@ -139,22 +134,31 @@ describe('createBackupTicket', () => {
 
 describe('startBackup', () => {
   it('streams the whole dump and names the file', async () => {
-    const { token } = await admin()
+    const { token, user } = await admin()
     const { stream, fileName } = await start(token)
     expect(fileName).toMatch(fileNamePattern)
     const text = await new Response(stream).text()
     expect(text.startsWith(`-- ${APP_NAME} database backup\n-- Created: `)).toBe(true)
-    expect(text).toContain(' by owner\n')
+    expect(text).toContain(` by ${await usernameOf(user.id)}\n`)
     expect(text).toContain('INSERT INTO "users"')
     expect(text.endsWith('COMMIT;\n')).toBe(true)
   })
 
-  it('accepts a ticket once, only for the admin it was issued to', async () => {
+  it.skipIf(!MULTIPLE_ADMINS)('refuses a ticket issued to another admin, and the ticket is then spent', async () => {
     const { token, cookie } = await admin()
     const other = await member(cookie, 'second', 'admin')
     const ticket = await ticketFor(token)
     expect(await database(env).startBackup(other.token, ticket)).toEqual({ error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 })
     expect(await database(env).startBackup(token, ticket)).toMatchObject({ status: 403 })
+  })
+
+  it('accepts a ticket once', async () => {
+    const { token } = await admin()
+    const ticket = await ticketFor(token)
+    const first = await database(env).startBackup(token, ticket)
+    if ('error' in first) throw new Error(first.error)
+    await first.stream.cancel()
+    expect(await database(env).startBackup(token, ticket)).toEqual({ error: 'Tiket tidak valid atau kedaluwarsa. Ulangi.', status: 403 })
     expect(await database(env).startBackup(token, 'f'.repeat(64))).toMatchObject({ status: 403 })
     const fresh = await database(env).startBackup(token, await ticketFor(token))
     if ('error' in fresh) throw new Error(fresh.error)
@@ -176,7 +180,7 @@ describe('startBackup', () => {
     const first = await reader.read()
     expect(decoder.decode(first.value)).toContain('BEGIN TRANSACTION;')
 
-    const write = addUser(cookie, 'saat-backup')
+    const write = addAccount(cookie, 'saat-backup')
     expect(await stateAfter(write, 100)).toBe('pending')
 
     let rest = ''
@@ -187,7 +191,7 @@ describe('startBackup', () => {
     }
     expect(rest.endsWith('COMMIT;\n')).toBe(true)
     expect(rest).not.toContain('saat-backup')
-    expect((await write).status).toBe(201)
+    expect((await write).ok).toBe(true)
   })
 
   it('releases the lock once the dump is generated, while a slow reader is still downloading the buffer', async () => {
@@ -199,9 +203,9 @@ describe('startBackup', () => {
     let text = decoder.decode((await reader.read()).value)
     await sleep(50)
     expect(backupLogs(log)).toEqual([expect.objectContaining({ outcome: 'done' })])
-    const write = addUser(cookie, 'saat-unduh')
+    const write = addAccount(cookie, 'saat-unduh')
     expect(await stateAfter(write, 500)).toBe('settled')
-    expect((await write).status).toBe(201)
+    expect((await write).ok).toBe(true)
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
@@ -238,16 +242,16 @@ describe('startBackup', () => {
 
   it('releases the lock when the download is cancelled, and logs it', async () => {
     const log = vi.spyOn(console, 'log')
-    const { token, cookie } = await admin()
+    const { token, cookie, user } = await admin()
     await setLimits({ bufferBytes: 1 })
     const { stream } = await start(token)
     const reader = stream.getReader()
     await reader.read()
     await reader.cancel()
     await sleep(100)
-    const response = await addUser(cookie, 'sesudah')
-    expect(response.status).toBe(201)
-    expect(backupLogs(log)).toEqual([expect.objectContaining({ event: 'db.backup', username: 'owner', outcome: 'cancelled' })])
+    const response = await addAccount(cookie, 'sesudah')
+    expect(response.ok).toBe(true)
+    expect(backupLogs(log)).toEqual([expect.objectContaining({ event: 'db.backup', username: await usernameOf(user.id), outcome: 'cancelled' })])
   })
 
   it('stops after the time limit: the stream errors without COMMIT and the lock is released', async () => {
@@ -267,8 +271,8 @@ describe('startBackup', () => {
     })().catch(e => e)
     expect(error).toBeInstanceOf(Error)
     expect(text).not.toContain('COMMIT;')
-    const response = await addUser(cookie, 'sesudah')
-    expect(response.status).toBe(201)
+    const response = await addAccount(cookie, 'sesudah')
+    expect(response.ok).toBe(true)
     expect(backupLogs(log)).toEqual([expect.objectContaining({ outcome: 'timeout' })])
   })
 
@@ -279,7 +283,7 @@ describe('startBackup', () => {
     const text = await new Response(stream).text()
     const [entry] = backupLogs(log)
     expect(entry).toEqual({
-      event: 'db.backup', userId: user.id, username: 'owner', mode: 'full', outcome: 'done',
+      event: 'db.backup', userId: user.id, username: await usernameOf(user.id), mode: 'full', outcome: 'done',
       bytes: new TextEncoder().encode(text).length, rows: text.match(/^INSERT INTO "/gm)!.length, ms: expect.any(Number),
     })
   })
