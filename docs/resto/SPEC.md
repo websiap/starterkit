@@ -1,6 +1,6 @@
 # Restaurant POS Spec
 
-Status: agreed 2026-11-11 on `usecase/resto`. Not implemented; a PLAN.md comes with the implementation request.
+Status: agreed 2026-11-11 on `usecase/resto`. Implemented 2026-11-12: every step of [PLAN.md](./PLAN.md) is done and AC-01 to AC-16 are covered by tests (the AC → test table is in PLAN.md). Not yet verified: a real deployment, real printers, load, and the legacy data (no import was built); see the step 10 entry in the PLAN.md Log.
 
 Rebuild the operational workflows of Ahwal Resto on this Hono/React/Cloudflare starter. A company can operate multiple outlets without duplicating its product catalog or mixing outlet transactions, kitchen queues, tables, or staff access. Different companies are isolated from each other; a company is not just a display label.
 
