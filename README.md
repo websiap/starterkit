@@ -1,3 +1,11 @@
+# Resto
+
+Branch `usecase/resto`: a restaurant point of sale for companies with several outlets, built on the starter below (branch `main`). One shared product catalog per company; menus, tables, kitchen stations, staff, and bills per outlet. Cashier → kitchen → waiter → payment and closure, with browser-printed receipts, sales reports, an audit trail, and live updates over WebSockets. Every read and write is scoped to the user's company and outlet on the server. Requirements are in [docs/resto/SPEC.md](docs/resto/SPEC.md) (visual version: [spec.html](docs/resto/spec.html)); progress is in [docs/resto/PLAN.md](docs/resto/PLAN.md).
+
+The app lives under `/app/resto` (outlet work) and `/admin/resto` (companies). Worker `resto`, Durable Object class exported as `RestoDb`.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
