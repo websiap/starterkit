@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { definePlugin, installRpc, read, write, type Plugin } from '@/server/plugin'
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
@@ -152,5 +154,12 @@ describe('installRpc', () => {
   it('refuses a method name that is already taken', () => {
     const proto = class extends Fake { existing() {} }.prototype
     expect(() => installRpc(proto, definePlugin({ name: 'demo', rpc: { existing: read(() => 1) } }), lockOf as never)).toThrow(/"existing" already exists/)
+  })
+})
+
+describe('Db.fetch', () => {
+  it('answers 404 when no enabled plugin takes the request', async () => {
+    const response = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), instance => (instance as unknown as { fetch: (request: Request) => Promise<Response> }).fetch(new Request('https://example.com/anything')))
+    expect(response.status).toBe(404)
   })
 })

@@ -5,8 +5,8 @@ import type { WriteLock } from './lock'
 import type { Migration } from './migrations'
 import type { FilterFns } from './filters'
 
-/** What an RPC handler may touch inside the Durable Object. */
-export type RpcContext = { sql: SqlStorage; storage: DurableObjectStorage; env: Cloudflare.Env }
+/** What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`). */
+export type RpcContext = { sql: SqlStorage; storage: DurableObjectStorage; state: DurableObjectState; env: Cloudflare.Env }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler = (ctx: RpcContext, ...args: any[]) => unknown
@@ -32,6 +32,17 @@ export type Plugin = {
   rowlessTables?: string[]
   /** Changes to values the starter computes (src/server/filters.ts). A disabled plugin's filters do not run. */
   filters?: FilterFns
+  /**
+   * Runs each time the Durable Object starts, after the migrations: runtime setup such as
+   * `state.setWebSocketAutoResponse`. It runs outside the write lock, so it must not write.
+   */
+  init?: (ctx: RpcContext) => void
+  /**
+   * Answers a request sent to the Durable Object's `fetch` (a WebSocket upgrade built by one of the plugin's routes),
+   * or returns null when the request is not the plugin's. Plugins are asked in order. Runs outside the write lock:
+   * never write in it.
+   */
+  fetch?: (ctx: RpcContext, request: Request) => Response | null | Promise<Response | null>
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
@@ -59,6 +70,9 @@ export type RpcOf<P extends Plugin> = {
 
 type DbLike = { ctx: DurableObjectState; env: Cloudflare.Env }
 
+/** The context a plugin's code receives from a `Db` instance. */
+export const contextOf = (state: DurableObjectState, env: Cloudflare.Env): RpcContext => ({ sql: state.storage.sql, storage: state.storage, state, env })
+
 /**
  * Defines each RPC method of `plugin` on `prototype`. `lockOf` reads the instance's private write lock
  * (a function outside the class body cannot read `#lock` itself). Throws on a name already taken.
@@ -71,7 +85,7 @@ export function installRpc(prototype: object, plugin: Plugin, lockOf: (db: never
     Object.defineProperty(prototype, name, {
       configurable: false, enumerable: false, writable: false,
       value: function (this: DbLike, ...args: unknown[]) {
-        const ctx: RpcContext = { sql: this.ctx.storage.sql, storage: this.ctx.storage, env: this.env }
+        const ctx = contextOf(this.ctx, this.env)
         return kind === 'write' ? lockOf(this as never).write(() => run(ctx, ...args)) : run(ctx, ...args)
       },
     })

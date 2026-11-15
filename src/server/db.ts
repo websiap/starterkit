@@ -4,7 +4,7 @@ import { WriteLock } from './lock'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import { installRpc } from './plugin'
+import { contextOf, installRpc } from './plugin'
 import { plugins } from './plugins'
 
 /**
@@ -30,6 +30,17 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env))
+  }
+
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
   }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
@@ -48,6 +59,8 @@ const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin
 
 export const METHOD_KINDS = {
   read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hands a request to the plugins' `fetch` (src/server/plugin.ts), which must not write.
+    'fetch',
     // Takes the lock itself as the backup; it does not wait for it like a write.
     'startBackup'],
   write: [...pluginKinds.flatMap(k => k.write),
