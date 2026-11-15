@@ -33,18 +33,25 @@ export async function bootstrapAdmin(username = 'owner') {
 }
 
 // Account management through the API, for tests shared with project branches (the backup tests). A project whose
-// accounts work differently (by email, activation links) replaces these two functions, not the tests that call them.
+// accounts work differently (by email, activation links) exports its own `MULTIPLE_ADMINS`, `addAccount`, or
+// `accountSession` from src/project/testing.ts (a file `main` does not have); they replace the ones below.
+type ProjectTesting = { MULTIPLE_ADMINS?: boolean; addAccount?: typeof starterAddAccount; accountSession?: typeof starterAccountSession }
+const project: ProjectTesting = Object.values(import.meta.glob<ProjectTesting>('/src/project/testing.ts', { eager: true }))[0] ?? {}
 
 /** Whether the project allows more than one admin. A project with a single admin sets false; tests that need two skip. */
-export const MULTIPLE_ADMINS = true
+export const MULTIPLE_ADMINS = project.MULTIPLE_ADMINS ?? true
 
 /** A write every project has: an admin creates an account. Resolves to the HTTP response, `ok` on success. */
-export function addAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
+export const addAccount = (...args: Parameters<typeof starterAddAccount>) => (project.addAccount ?? starterAddAccount)(...args)
+
+/** Creates an account, signs in as it, and finishes the first-login password change. Returns its session cookie. */
+export const accountSession = (...args: Parameters<typeof starterAccountSession>) => (project.accountSession ?? starterAccountSession)(...args)
+
+function starterAddAccount(adminCookie: string, name: string, role: 'member' | 'admin' = 'member') {
   return call('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: name, password: PASSWORD, role } })
 }
 
-/** Creates an account, signs in as it, and finishes the first-login password change. Returns its session cookie. */
-export async function accountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {
+async function starterAccountSession(adminCookie: string, name = 'alice', role: 'member' | 'admin' = 'member') {
   const created = await addAccount(adminCookie, name, role)
   if (!created.ok) throw new Error(`addAccount failed: ${created.status} ${await created.text()}`)
   const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: name, password: PASSWORD } }))

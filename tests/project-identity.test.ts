@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import wrangler from '../wrangler.jsonc?raw'
 import durableObjects from '../src/durable-objects.ts?raw'
 import packageJson from '../package.json?raw'
-import appConfig from '../src/app.config.ts?raw'
 import { applyIdentity, defaultClassName, identityProblems, isWorkerName, readIdentity, type IdentityFiles } from '../scripts/lib/project-identity'
 
-const real: IdentityFiles = { wrangler, durableObjects, packageJson, appConfig }
+// Optional: `main` has no src/project/config.ts.
+const projectConfig = Object.values(import.meta.glob<string>('../src/project/config.ts', { query: '?raw', import: 'default', eager: true }))[0] ?? ''
+const real: IdentityFiles = { wrangler, durableObjects, packageJson, projectConfig }
 
 const starter: IdentityFiles = {
   wrangler: `{
@@ -18,7 +19,7 @@ const starter: IdentityFiles = {
 }`,
   durableObjects: "// header\nexport { Db } from '@/server/db'\n",
   packageJson: '{\n  "name": "starter",\n  "type": "module"\n}\n',
-  appConfig: "export const APP_NAME = 'Starter'\n",
+  projectConfig: '',
 }
 
 describe('this branch', () => {
@@ -28,7 +29,7 @@ describe('this branch', () => {
 })
 
 describe('applyIdentity', () => {
-  it('renames the Worker, the class alias, the v1 migration, the package, and APP_NAME', () => {
+  it('renames the Worker, the class alias, the v1 migration, the package, and the app name', () => {
     const next = applyIdentity(starter, { worker: 'qris-bridge', dbClass: 'QrisBridgeDb', appName: "Qris's Bridge" })
     expect(readIdentity(next)).toEqual({
       worker: 'qris-bridge', dbClass: 'QrisBridgeDb', exportedAs: 'QrisBridgeDb', v1Classes: ['QrisBridgeDb'],
@@ -37,11 +38,20 @@ describe('applyIdentity', () => {
     expect(next.durableObjects).toBe("// header\nexport { Db as QrisBridgeDb } from '@/server/db'\n")
     expect(next.wrangler).toContain('// comment')
     expect(identityProblems(next)).toEqual([])
+    expect(next.projectConfig).toContain("appName: 'Qris\\'s Bridge',")
   })
 
-  it('leaves APP_NAME alone without appName, and is idempotent', () => {
+  it('changes appName in an existing project config and keeps the rest', () => {
+    const files = { ...starter, projectConfig: "export default {\n  appName: 'Old',\n  disabled: ['notes'],\n} satisfies ProjectConfig\n" }
+    const next = applyIdentity(files, { worker: 'resto', dbClass: 'RestoDb', appName: 'Resto' })
+    expect(next.projectConfig).toBe("export default {\n  appName: 'Resto',\n  disabled: ['notes'],\n} satisfies ProjectConfig\n")
+    const without = applyIdentity({ ...files, projectConfig: "export default {\n  disabled: ['notes'],\n}\n" }, { worker: 'resto', dbClass: 'RestoDb', appName: 'Resto' })
+    expect(readIdentity(without).appName).toBe('Resto')
+  })
+
+  it('leaves the app name alone without appName, and is idempotent', () => {
     const once = applyIdentity(starter, { worker: 'absensi', dbClass: 'AbsensiDb' })
-    expect(once.appConfig).toBe(starter.appConfig)
+    expect(once.projectConfig).toBe(starter.projectConfig)
     expect(applyIdentity(once, { worker: 'absensi', dbClass: 'AbsensiDb' })).toEqual(once)
   })
 

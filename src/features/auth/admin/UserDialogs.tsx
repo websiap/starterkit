@@ -11,7 +11,7 @@ import { request } from '@/ui/shared'
 
 type Done = (message: string) => void
 
-/** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. */
+/** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. Plugins may use it. */
 export function FormDialog({ title, description, submit, busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
   title: string; description: ReactNode; submit: string; busyLabel: string; destructive?: boolean; canSubmit?: boolean
   onClose: () => void; onSubmit: (data: FormData) => Promise<void>; children: ReactNode

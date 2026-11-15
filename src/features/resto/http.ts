@@ -3,7 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { Env } from '@/server/types'
 import { parseId } from './contract'
 
-// Server-only helpers for the thin resto routes under src/routes/api/resto and src/routes/api/admin/resto.
+// Server-only helpers for the thin resto routes under routes/api/resto and routes/api/admin/resto.
 
 /** Maps `{ error, status }` results to JSON errors; everything else is returned as-is with `ok` as the status. */
 export function reply(c: Context<Env>, result: unknown, ok: 200 | 201 = 200) {

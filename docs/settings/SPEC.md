@@ -10,7 +10,7 @@ An admin-editable settings system for the starter. Features declare settings in 
 - Typed reads on the server (`getSetting(sql, 'auth.publicSignup')` returns `boolean`).
 - A generic admin form, with no per-setting UI code.
 - Secrets (AI API keys and similar) that only the backend can read.
-- Merge-friendly: a downstream project adds `features/<name>/settings.ts` and optionally `src/settings.overrides.ts`. It edits no starter file.
+- Merge-friendly: a downstream project adds `features/<name>/settings.ts` and optionally `src/project/settings.overrides.ts`. It edits no starter file.
 
 ## Non-goals (v1)
 
@@ -100,7 +100,7 @@ Validation lives in `src/features/settings/contract.ts` (pure, shared by client 
 
 ### Downstream overrides
 
-- Optional file `src/settings.overrides.ts`, loaded with `import.meta.glob('/src/settings.overrides.ts', { eager: true })` (empty when absent). The starter never ships this file, so merges never conflict on it.
+- Optional file `src/project/settings.overrides.ts`, loaded with `import.meta.glob('/src/project/settings.overrides.ts', { eager: true })` (empty when absent; the old place `src/settings.overrides.ts` is refused). The starter never ships this file, so merges never conflict on it.
 - Its default export maps existing keys to partial overrides of `default`, `label`, `description`, `hidden` only. The type forbids other fields.
 - An override for an unknown key throws at import, as does an override of any field other than the four above, or of the `default` of a secret. An overridden `default` must pass the setting's own validation; otherwise the registry throws.
 
