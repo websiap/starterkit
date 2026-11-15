@@ -5,9 +5,8 @@ import * as auth from '@/features/auth/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as notes from '@/features/notes/server'
 import * as settings from '@/features/settings/server'
-import type { NoteInput } from '@/features/notes/contract'
+import { installRpc, type Plugin } from './plugin'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
@@ -49,12 +48,6 @@ export class Db extends DurableObject<Cloudflare.Env> {
   saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
   publicSettings() { return settings.publicSettings(this.sql) }
 
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return this.#lock.write(() => notes.saveNote(this.sql, userId, input, id)) }
-  deleteNote(userId: number, id: number) { return this.#lock.write(() => notes.deleteNote(this.sql, userId, id)) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
-
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
@@ -65,14 +58,18 @@ export class Db extends DurableObject<Cloudflare.Env> {
  * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
  * read this list, so they never need editing.
  */
+// SPIKE: plugins found by glob put their RPC methods on Db.prototype when this module loads.
+const plugins = import.meta.glob<{ default: Plugin }>('/src/features/*/plugin.ts', { eager: true })
+const pluginKinds = Object.values(plugins).map(({ default: plugin }) => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db)))
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote', 'backupInfo',
+  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo', ...pluginKinds.flatMap(k => k.read),
     // Takes the lock itself as the backup; it does not wait for it like a write.
     'startBackup'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote',
+  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', ...pluginKinds.flatMap(k => k.write),
     // Updates auth_attempts.
     'createBackupTicket'],
-} as const
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')
