@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
@@ -18,25 +18,30 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
+import { PROJECT } from '@/app.config'
+import { headerSlots, navItems, type ClientPlugin, type NavItem } from '@/ui/pages'
 
-type NavItem = { path: string; label: string; icon: LucideIcon }
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
   base: '/app' | '/admin'
   label: string
-  nav: NavItem[]
   /** Full-page link to the other SPA, shown when the user may open it. */
   crossLink?: (user: AuthUser) => { href: string; label: string } | null
   adminOnly?: boolean
   routes: RouteObject[]
 }
 
+const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
+const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
+/** Each area's sidebar, from the enabled plugins' client.ts and the project's `nav` choices. */
+const navOf = (area: Area): NavItem[] => navItems(areaName(area), clientModules, PROJECT)
+
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
 /** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
 function useCurrentItem(area: Area) {
   const { pathname } = useLocation()
-  return area.nav
+  return navOf(area)
     .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0]
 }
@@ -98,7 +103,7 @@ function Layout({ area }: { area: Area }) {
         <SidebarGroup>
           <SidebarGroupLabel>Menu</SidebarGroupLabel>
           <SidebarMenu aria-label={`Navigasi ${area.label}`}>
-            {area.nav.map((item) => <SidebarMenuItem key={item.path}>
+            {navOf(area).map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
                 <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
               </SidebarMenuButton>
@@ -117,6 +122,8 @@ function Layout({ area }: { area: Area }) {
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>
+        {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
+        {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className={index === 0 ? 'ml-auto min-w-0' : 'min-w-0'}><Slot /></div>)}
       </header>
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></div>
     </SidebarInset>

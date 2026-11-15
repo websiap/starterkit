@@ -6,12 +6,10 @@
 @source "../app.tsx";
 @source "../admin.tsx";
 @source "./";
-@source "../app";
-@source "../admin";
-@source "../routes/app";
-@source "../routes/admin";
 @source "../features/*/app/**/*.tsx";
 @source "../features/*/admin/**/*.tsx";
+@source "../features/*/routes/app/**/*.tsx";
+@source "../features/*/routes/admin/**/*.tsx";
 
 @theme inline {
   --font-sans: 'DM Sans', sans-serif;
