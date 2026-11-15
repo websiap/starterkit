@@ -1,9 +1,12 @@
+import { plugins } from './plugins'
+
 export type Migration = { name: string; sql: string }
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
 // Append only. Never rename or edit an entry once any database has applied it.
-// Starter migrations use a numeric prefix (0001_*); downstream branches and projects use their own prefix (cms_0001_*).
-export const migrations: Migration[] = [
+// These are the starter's core migrations (numeric prefix, 0001_*). A feature's own tables are migrations in its
+// src/features/<name>/plugin.ts, prefixed with the plugin name (notes_0001_*); they run after these.
+const coreMigrations: Migration[] = [
   {
     name: '0001_auth',
     sql: `CREATE TABLE users (
@@ -29,19 +32,6 @@ export const migrations: Migration[] = [
   CREATE INDEX auth_attempts_expiry ON auth_attempts(reset_at);`,
   },
   {
-    name: '0002_notes',
-    sql: `CREATE TABLE notes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
-    content TEXT NOT NULL CHECK(length(content) BETWEEN 1 AND 100000),
-    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'published')),
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-  );
-  CREATE INDEX notes_user ON notes(user_id, updated_at DESC);`,
-  },
-  {
     // SQLite cannot add a column with a non-constant default, so existing accounts are backfilled with the migration time
     // and new accounts get their value from the INSERT statements in features/auth/server.ts.
     name: '0003_users_created_at',
@@ -59,6 +49,11 @@ export const migrations: Migration[] = [
   );`,
   },
 ]
+
+/** Every migration of this build, in the order a fresh database applies them: the core list, then each plugin's (src/server/plugins.ts). */
+export const migrations: Migration[] = [...coreMigrations, ...plugins.all.flatMap(plugin => plugin.migrations ?? [])]
+const duplicate = migrations.find((migration, index) => migrations.findIndex(other => other.name === migration.name) !== index)
+if (duplicate) throw new Error(`Two migrations are named "${duplicate.name}".`)
 
 /**
  * Applies every migration whose name is not recorded in `_migrations`, in list order, inside one

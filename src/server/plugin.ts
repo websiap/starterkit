@@ -1,6 +1,8 @@
-// SPIKE (docs: plugin spec, phase 1). Plugins declare their Durable Object RPC methods here instead of editing
-// src/server/db.ts. `installRpc` puts each method on `Db.prototype` when the module loads.
+// The plugin contract. Each feature declares itself in `src/features/<name>/plugin.ts` (found by src/server/plugins.ts):
+// its migrations, its Durable Object RPC methods, and its short-lived tables. A project adds features this way
+// instead of editing src/server/db.ts, src/server/migrations.ts, or src/features/backup/dump.ts.
 import type { WriteLock } from './lock'
+import type { Migration } from './migrations'
 
 /** What an RPC handler may touch inside the Durable Object. */
 export type RpcContext = { sql: SqlStorage; storage: DurableObjectStorage; env: Cloudflare.Env }
@@ -14,8 +16,30 @@ export const read = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'read'
 /** A method that writes. It runs inside the write lock, so a backup sees a consistent snapshot. */
 export const write = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'write', run })
 
-export type Plugin = { name: string; rpc?: Record<string, RpcMethod> }
+export type Plugin = {
+  /** The folder name under src/features/. Also the prefix of the plugin's new migration names (`notes_0001_tags`). */
+  name: string
+  /** Plugins whose migrations must run first. The starter's core migrations always run before every plugin's. */
+  after?: string[]
+  /** Append only, like src/server/migrations.ts. Never edit, rename, or reorder one a database may have applied. */
+  migrations?: Migration[]
+  /** Durable Object methods, each wrapped in `read` or `write`. A disabled plugin installs none. */
+  rpc?: Record<string, RpcMethod>
+  /** Short-lived tables (sessions, attempts) whose rows a backup leaves out. */
+  rowlessTables?: string[]
+}
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
+
+/**
+ * A project's choices, in `src/project/config.ts` (a file `main` does not have): `export default { ... } satisfies ProjectConfig`.
+ * Keep the file pure (no React, Hono, database, or `cloudflare:*` imports): the browser bundles read it too.
+ */
+export type ProjectConfig = {
+  /** Display name. Also the session cookie prefix (lowercased, non-alphanumerics → `_`). Default `Starter`. */
+  appName?: string
+  /** Plugins this project turns off. Their migrations still run (databases keep their history); nothing else loads. */
+  disabled?: string[]
+}
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never
 type Result<F> = F extends (...args: never[]) => infer R ? R : never

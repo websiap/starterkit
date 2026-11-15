@@ -50,12 +50,16 @@ CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test
 src/
   index.tsx                  Hono entry: middleware, account screens, SPA areas, route registration
   renderer.tsx               HTML shell; picks the stylesheet per area
-  app.config.ts              APP_NAME (fixed at build time; also the default site title)
-  settings.overrides.ts      Optional, only in a project: change defaults and labels of settings declared elsewhere
+  app.config.ts              APP_NAME, read from src/project/config.ts (fixed at build time; also the default site title)
+  project/                   Only in a project, never on main:
+    config.ts                  app name, disabled plugins (ProjectConfig in server/plugin.ts)
+    settings.overrides.ts      change defaults and labels of settings declared elsewhere
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
     db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
-    migrations.ts            Named migrations + runner
+    migrations.ts            Core migrations + runner; appends each plugin's migrations
+    plugin.ts                The plugin contract: definePlugin, read/write RPC wrappers, ProjectConfig
+    plugins.ts               Finds features/*/plugin.ts, validates and orders them
     lock.ts                  WriteLock: writes wait while a backup runs (see Backup)
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
@@ -132,10 +136,10 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 Use `notes` as the template:
 
-1. **Migration**: append `{ name: '0005_<feature>', sql }` to `src/server/migrations.ts` (use the next free number).
+1. **Plugin**: `features/<name>/plugin.ts` with `definePlugin({ name, migrations, rpc })` (see `features/notes/plugin.ts`). Migrations are named `<name>_0001_<what>`; add `after: ['other']` when they need another plugin's tables first.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one method per operation on `Db` in `src/server/db.ts`. Wrap every method that writes in `this.#lock.write(() => ...)` and add each new method to `METHOD_KINDS` (`read` or `write`) at the bottom of the same file (`tests/backup-lock.test.ts` fails until you do).
+4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`.
 5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
 7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -156,7 +160,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
 - The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
-- Use your own prefix for project or branch migrations (`cms_0001_posts`), so merges from this starter never collide.
+- Core migrations live in `src/server/migrations.ts`; a feature's live in its `plugin.ts` and start with the plugin name (`notes_0001_tags`), so merges from this starter never collide. Older names (`0002_notes`, `cms_0001_posts`) keep their names. Core migrations run first, then each plugin's, ordered by `after` and then by name. A plugin disabled in `src/project/config.ts` still runs its migrations.
 - The class is called `Db` in the source. **A real project exports it under the project's name** (`AbsensiDb`, `RuangCmsDb`) so the Cloudflare dashboard, logs, and the data folder say which app it belongs to: `bun run init-project` (step 3 of "Start a new project") writes `export { Db as AbsensiDb }` in `src/durable-objects.ts` and sets `class_name` and the v1 migration in `wrangler.jsonc`. Everything else keeps saying `Db`, so merges from the starter do not conflict. `tests/project-identity.test.ts` fails if the export and `wrangler.jsonc` disagree.
 - Name it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
@@ -282,7 +286,7 @@ Pass `this.env` from the `Db` method into your feature function, as `register` g
 
 ### Project overrides
 
-A project that builds on the starter changes starter defaults in `src/settings.overrides.ts`, a file the starter does not have, so merging the starter never conflicts with it:
+A project that builds on the starter changes starter defaults in `src/project/settings.overrides.ts`, a file the starter does not have, so merging the starter never conflicts with it:
 
 ```ts
 import type { SettingOverrides } from '@/features/settings/registry'
@@ -309,7 +313,7 @@ Admins download the database as one `.sql` file from `/admin/backup` (password a
 ### What is in the file
 
 - Schema and rows of every table, found in `sqlite_master` at backup time, so a project's own tables are included with no change. Tables of SQLite, Cloudflare (`_cf_*`), and local miniflare (`__miniflare_*`) are skipped.
-- Only the schema of short-lived tables: `ROWLESS_TABLES` in `src/features/backup/dump.ts` (`auth_sessions`, `auth_attempts`). Add a project's own short-lived tables there.
+- Only the schema of short-lived tables: `ROWLESS_TABLES` in `src/features/backup/dump.ts` (`auth_sessions`, `auth_attempts`, then each plugin's `rowlessTables`). A project declares its own in its plugin.
 - `_migrations` and `sqlite_sequence` rows, so a loaded copy does not rerun migrations and keeps its `AUTOINCREMENT` counters.
 - Password hashes and encrypted secret settings as stored. They only work with the same `AUTH_PEPPER` and `SETTINGS_KEY`. With other secrets, use `bun run auth:recover` for a login and re-enter the secret settings.
 
@@ -326,7 +330,7 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - Every `Db` method that writes runs inside `this.#lock.write(...)`, including writes only to short-lived tables. Reads never wait.
 - During a backup a write waits for it, at most 10 s, and then fails with `503` ("Sedang membuat backup database…"; `app.onError` maps the `DbBusy` error). A backup waits for running writes before it starts. One backup at a time (`409`).
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
-- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The list sits next to the methods so a project edits only `db.ts`; the backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
+- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
 
 ## Testing
@@ -358,14 +362,14 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 ## Start a new project
 
 1. Start a branch from `main` (`git switch -c usecase/my-app main`), so you can merge later starter changes (see [Keep a project up to date](#keep-a-project-up-to-date)). A copy (`bunx degit <owner>/<repo> my-app`) works too, but loses that.
-2. For another starting site title or other defaults, add `src/settings.overrides.ts` (see [Settings](#settings)).
+2. For another starting site title or other defaults, add `src/project/settings.overrides.ts` (see [Settings](#settings)).
 3. Name the project, **before the first deploy**:
    ```bash
    bun run init-project my-app --app-name "My App"
    ```
-   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `APP_NAME` in `src/app.config.ts` (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree. Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree. Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
 4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
-5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, the notes methods and imports in `src/server/db.ts`, the nav entry in `src/app.tsx`, migration `0002_notes` (only before any database applies it), and `tests/notes.test.ts`.
+5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, `src/features/notes/plugin.ts` (it holds migration `0002_notes`: only before any database applies it), the nav entry in `src/app.tsx`, and `tests/notes.test.ts`.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Keep a project up to date
@@ -384,5 +388,5 @@ It merges, then checks the project names (`init-project --check`), typechecks, a
 - **`vite build` copies `.dev.vars` into `dist/<worker>/` for `preview`.** Rebuild after you create or change `.dev.vars`.
 - **Tailwind `@source` needs file globs** (`../features/*/app/**/*.tsx`). A directory glob (`../features/*/app`) silently matches nothing.
 - **`dev` and `preview` share local state.** Do not run them at the same time.
-- **A `Db` method that writes must use `this.#lock.write(...)`.** Without it, a backup taken while that method runs can contain half of its change. `tests/backup-lock.test.ts` catches a method missing from `METHOD_KINDS` and a listed write that does not wait, not a method listed as `read` that writes.
+- **A `Db` method that writes must take the write lock**: `write(...)` in a plugin's `rpc`, `this.#lock.write(...)` on the class. Without it, a backup taken while that method runs can contain half of its change. `tests/backup-lock.test.ts` catches a method missing from `METHOD_KINDS` and a listed write that does not wait, not a method marked `read` that writes.
 - **Settings files stay pure and end with the `declare module` block.** An import of React, Hono, or the database in `features/*/settings.ts` breaks the admin bundle or the Durable Object, and a missing block makes `getSetting` reject the key.

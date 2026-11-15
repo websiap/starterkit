@@ -6,11 +6,13 @@ import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
 import * as settings from '@/features/settings/server'
-import { installRpc, type Plugin } from './plugin'
+import { installRpc } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the starter's own.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -54,13 +56,13 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db)))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
-// SPIKE: plugins found by glob put their RPC methods on Db.prototype when this module loads.
-const plugins = import.meta.glob<{ default: Plugin }>('/src/features/*/plugin.ts', { eager: true })
-const pluginKinds = Object.values(plugins).map(({ default: plugin }) => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db)))
 
 export const METHOD_KINDS = {
   read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo', ...pluginKinds.flatMap(k => k.read),

@@ -22,16 +22,18 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 - No controller, service, or repository layers, single-implementation interfaces, or barrel files.
 - React files start with `/** @jsxImportSource react */` (the default JSX runtime is Hono's).
 
-## The Durable Object `Db`
+## Plugins and the Durable Object `Db`
 
-- **Every method that writes** wraps its work in `this.#lock.write(() => ...)`, including writes to short-lived tables (sessions, attempts). Without it a backup can capture half a change.
-- **Every method** (and handler such as `alarm` or `fetch`) is listed in `METHOD_KINDS` at the bottom of `src/server/db.ts`, as `read` or `write`. `tests/backup-lock.test.ts` fails for a missing one, but it cannot catch a method listed as `read` that writes: classify carefully.
-- A short-lived table a project adds goes in `ROWLESS_TABLES` in `src/features/backup/dump.ts`.
+- A feature declares itself in `src/features/<name>/plugin.ts` (`definePlugin`, found automatically): its migrations, its `Db` RPC methods, and its short-lived tables (`rowlessTables`, left out of backups). A project adds features this way; it does not edit `src/server/db.ts`, `src/server/migrations.ts`, or `src/features/backup/dump.ts`.
+- **Every RPC method that writes** is wrapped in `write(...)` (it runs inside the backup write lock), including writes to short-lived tables (sessions, attempts); one that only reads in `read(...)`. Without the lock a backup can capture half a change. `tests/backup-lock.test.ts` cannot catch a method wrapped in `read` that writes: classify carefully.
+- A plugin's file ends with `declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }`, so `database(env).<method>()` is typed.
+- Methods written on the `Db` class itself (the starter's, and handlers such as `alarm` or `fetch`) use `this.#lock.write(() => ...)` and are listed by hand in `METHOD_KINDS` at the bottom of `src/server/db.ts`.
 
 ## Migrations
 
 - Append only. Never edit, rename, or reorder a migration a database may have applied; the Worker refuses to start on an unknown name.
-- On a project branch, prefix the names with the project (`cms_0001_posts`) so starter migrations never collide.
+- A plugin's new migrations start with its name (`notes_0001_tags`); the build refuses others. Names from before plugins (`0002_notes`, `cms_0001_posts`) stay as they are. Core migrations run first, then each plugin's, ordered by `after` and then by name.
+- A disabled plugin's migrations still run: databases keep their history.
 
 ## Project names
 
@@ -43,7 +45,8 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 ## Settings and secrets
 
 - Options an admin may change go in `src/features/<name>/settings.ts` (found automatically). The file stays pure (no React, Hono, database, or `cloudflare:*` imports) and ends with the `declare module` block.
-- Change a starter default in `src/settings.overrides.ts`, not in the starter's declaration.
+- Change a starter default in `src/project/settings.overrides.ts`, not in the starter's declaration.
+- A project's own choices (app name, disabled plugins) go in `src/project/config.ts`. `main` has no `src/project/`, so merges never conflict there.
 - A new Worker secret goes in `.dev.vars.example` (with a comment block and directives), `secrets.required` in `wrangler.jsonc`, and `src/cloudflare-env.d.ts`.
 - Never print, log, or commit a secret value. `.dev.vars` is not committed.
 

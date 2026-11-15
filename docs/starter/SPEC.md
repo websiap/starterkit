@@ -112,8 +112,8 @@ Admin download of the database as a `.sql` file, with a write lock in `Db` for a
 
 ## Naming per project
 
-- `src/app.config.ts` exports `APP_NAME`, fixed at build time: it names the session cookie and is the default of the setting `site.title`. Values an admin may change live in settings (`features/*/settings.ts`), not in this file.
-- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, the Durable Object class name, and the production secrets (`bun run deploy` creates `AUTH_PEPPER` and `SETTINGS_KEY`; back up `AUTH_PEPPER`). A project may start from other defaults with `src/settings.overrides.ts`. The recovery script reads the Worker and class names from `wrangler.jsonc`.
+- `src/app.config.ts` exports `APP_NAME` (from `appName` in `src/project/config.ts`, default `Starter`), fixed at build time: it names the session cookie and is the default of the setting `site.title`. Values an admin may change live in settings (`features/*/settings.ts`), not in this file.
+- README checklist for a new project: `APP_NAME`, `wrangler.jsonc` `name`, `package.json` `name`, the Durable Object class name, and the production secrets (`bun run deploy` creates `AUTH_PEPPER` and `SETTINGS_KEY`; back up `AUTH_PEPPER`). A project may start from other defaults with `src/project/settings.overrides.ts`. The recovery script reads the Worker and class names from `wrangler.jsonc`.
 - The Durable Object class is `Db` in the starter and is **named after the project** in a real one (`AbsensiDb`), before the first deploy. A later rename needs `renamed_classes` in the migrations. The object name `main` and the migration tag `v1` stay as they are.
 
 ## Testing and CI

@@ -1,4 +1,4 @@
-// Collects every `features/<name>/settings.ts` and the optional `src/settings.overrides.ts`.
+// Collects every `features/<name>/settings.ts` and the optional `src/project/settings.overrides.ts`.
 // Pure code: the Durable Object and the admin bundle both import it.
 import { validateSetting } from './contract'
 import type { SettingDefinition, SettingKey, SettingSection, SettingsDeclaration } from './define'
@@ -88,7 +88,11 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
 }
 
 const modules = import.meta.glob<{ default: SettingsDeclaration }>('/src/features/*/settings.ts', { eager: true })
-const overrideModules = import.meta.glob<{ default: SettingOverrides }>('/src/settings.overrides.ts', { eager: true })
+const overrideModules = import.meta.glob<{ default: SettingOverrides }>('/src/project/settings.overrides.ts', { eager: true })
+// The file's old place. Refused rather than ignored, so a project's overrides never silently stop applying.
+if (Object.keys(import.meta.glob('/src/settings.overrides.ts')).length) {
+  throw new Error('Move src/settings.overrides.ts to src/project/settings.overrides.ts.')
+}
 
 /** The registry of this build. Built once at import; a bad declaration throws here, at startup. */
 export const registry = buildRegistry(modules, Object.values(overrideModules)[0]?.default)
