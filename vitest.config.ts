@@ -2,8 +2,9 @@ import { cloudflareTest } from '@cloudflare/vitest-plugin'
 import { runnerImport } from 'vite'
 import { defineConfig } from 'vitest/config'
 import ssrPlugin from 'vite-ssr-components/plugin'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { ProjectConfig } from './src/server/plugin'
+import { parseTemplate, testBindings } from './scripts/lib/dev-vars-template'
 
 // A disabled plugin's tests are skipped along with the plugin (src/project/config.ts, only in a project).
 const project: ProjectConfig = existsSync('./src/project/config.ts')
@@ -16,7 +17,8 @@ export default defineConfig({
     ssrPlugin(),
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { AUTH_PEPPER: 'test-pepper-0123456789abcdef0123456789', SETTINGS_KEY: '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' } },
+      // Every secret in .dev.vars.example, the project's own included, with a fixed test value.
+      miniflare: { bindings: testBindings(parseTemplate(readFileSync('./.dev.vars.example', 'utf8'))) },
     }),
   ],
   test: {

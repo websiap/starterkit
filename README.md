@@ -58,6 +58,7 @@ src/
     filters.ts                 the project's filters (FilterFns), run after the plugins'
     client.tsx                 the project's sidebar entries and top-bar components (defineClient)
     head.tsx                   additions to <head>: stylesheets (theme.css), favicon, loading-screen colors
+    env.d.ts                   the project's bindings and secrets (Cloudflare.Env)
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
     db.ts                    Durable Object `Db`: runs migrations, installs the plugins' RPC methods
@@ -369,7 +370,7 @@ bun run deploy
 
 It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
 
-Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `src/cloudflare-env.d.ts`, and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
+Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `Cloudflare.Env` in `src/project/env.d.ts` (on `main`: `src/cloudflare-env.d.ts`), and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
 
 `wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
 
@@ -381,14 +382,22 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
    ```bash
    bun run init-project my-app --app-name "My App"
    ```
-   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree. Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
-4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
+   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, on a project branch, that no file from `main` is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production. Tests give every key a fixed value, so a new secret needs no test setup. Declare its type in `src/project/env.d.ts`:
+
+   ```ts
+   declare namespace Cloudflare {
+     interface Env {
+       DATA_KEY: string
+     }
+   }
+   ```
 5. Keep `notes` as a reference, or turn it off with `disabled: ['notes']` in `src/project/config.ts` (its table stays; its pages, API, sidebar entry, and tests go). Do the same with `home` once the project serves its own `/`, `/app`, and `/admin` pages. Do not delete the folders: merges from the starter would conflict.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Change the starter from a project
 
-A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, and `src/durable-objects.ts` are shared). Everything else goes through these:
+A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` are shared). Everything else goes through these:
 
 | To change | Use |
 |---|---|
@@ -399,6 +408,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | The account helpers the shared tests use | `src/project/testing.ts` |
+| A secret or binding's type | `src/project/env.d.ts` |
 
 **Filters** (`src/server/filters.ts`) run in plugin order, then the project's; each receives what the previous returned:
 
@@ -433,6 +443,8 @@ The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each 
 
 If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
 
+The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
+
 ## Keep a project up to date
 
 On the project branch, with no uncommitted changes:
@@ -441,7 +453,16 @@ On the project branch, with no uncommitted changes:
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
 ```
 
-It merges, then checks the project names (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
+It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
+
+Before pushing a change to `main`, see what it does to every project:
+
+```bash
+bun run check-branches                 # every local usecase/* branch
+bun run check-branches usecase/resto   # some of them
+```
+
+For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
 
 ## Gotchas
 

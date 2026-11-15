@@ -7,6 +7,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 - `bun run check`: typecheck. `bun run test`: Vitest inside workerd. Run both before you say a change is done. Never `bun test` (Bun's own runner cannot load the Worker).
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
 - `bun run init-project` and `bun run sync-main`: see "Project names" and "Merging the starter".
+- `bun run check-branches` (on `main`, before pushing): merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. Run it when you change a plugin contract, a filter, or a slot.
 
 ## Language
 
@@ -45,13 +46,13 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 ## Project names
 
 - The class is `Db` in all source code, on every branch. A project exports it under its own name in `src/durable-objects.ts` only (`export { Db as AbsensiDb } from '@/server/db'`), matching `class_name` and the v1 migration in `wrangler.jsonc`. Do not rename `Db` anywhere else: merges from the starter would conflict.
-- `bun run init-project <worker-name>` sets those names on a new project branch (it refuses to run on `main`). `bun run init-project --check` verifies they agree.
+- `bun run init-project <worker-name>` sets those names on a new project branch (it refuses to run on `main`). `bun run init-project --check` verifies they agree and, on a project branch, that no file from `main` is edited.
 - After the first deploy, never change the class name or the Durable Object name `main` without a `renamed_classes` migration in `wrangler.jsonc`; otherwise the Worker opens an empty database.
 - Another Durable Object class (a per-user chat, say) is exported from `src/durable-objects.ts` too. It cannot read `Db`'s tables: give `Db` an RPC method instead.
 
 ## Changing the starter from a project
 
-- On a project branch, never edit a file that comes from `main` except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, and `src/durable-objects.ts`. Use `src/project/` (config, settings overrides, filters, client, head, testing) and plugin `filters` (README, "Change the starter from a project").
+- On a project branch, never edit, delete, or add to a file or plugin folder that comes from `main`, except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico`. Use `src/project/` (config, settings overrides, filters, client, head, testing, env.d.ts), the project's own plugins, and plugin `filters` (README, "Change the starter from a project"). `init-project --check` and `sync-main` fail otherwise (the list is `SHARED_FILES` in `scripts/lib/core-edits.ts`).
 - When none of those fits, the change is a new filter or slot made on `main` first, with the old behaviour as its default; then `bun run sync-main`. Add one only for a real need, never speculatively.
 
 ## Settings and secrets
@@ -59,7 +60,7 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 - Options an admin may change go in `src/features/<name>/settings.ts` (found automatically). The file stays pure (no React, Hono, database, or `cloudflare:*` imports) and ends with the `declare module` block.
 - Change a starter default in `src/project/settings.overrides.ts`, not in the starter's declaration.
 - A project's own choices (app name, disabled plugins) go in `src/project/config.ts`. `main` has no `src/project/`, so merges never conflict there.
-- A new Worker secret goes in `.dev.vars.example` (with a comment block and directives), `secrets.required` in `wrangler.jsonc`, and `src/cloudflare-env.d.ts`.
+- A new Worker secret goes in `.dev.vars.example` (with a comment block and directives), `secrets.required` in `wrangler.jsonc`, and the `Cloudflare.Env` type: `src/cloudflare-env.d.ts` on `main`, `src/project/env.d.ts` in a project. Tests get a fixed value for every key in `.dev.vars.example`; do not add one to `vitest.config.ts`.
 - Never print, log, or commit a secret value. `.dev.vars` is not committed.
 
 ## Tests
@@ -70,7 +71,7 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 
 ## Merging the starter (project branches)
 
-- Run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, checks names, typechecks, and runs the tests.
+- Run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
 

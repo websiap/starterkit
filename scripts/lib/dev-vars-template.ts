@@ -73,3 +73,12 @@ export function parseTemplate(text: string, source = '.dev.vars.example'): Templ
   })
   return entries
 }
+
+/**
+ * Fixed values for every key, for the test Worker (vitest.config.ts), so a project's own secrets need no test setup:
+ * a generated key gets a hex pattern of the generator's length, any other `test-<name>` padded to its `@min`.
+ */
+export function testBindings(entries: TemplateEntry[]): Record<string, string> {
+  const pattern = (length: number) => '00112233445566778899aabbccddeeff'.repeat(Math.ceil(length / 32)).slice(0, length)
+  return Object.fromEntries(entries.map(entry => [entry.name, entry.generate ? pattern(entry.generate.generator.length) : `test-${entry.name.toLowerCase()}`.padEnd(entry.min, '0')]))
+}

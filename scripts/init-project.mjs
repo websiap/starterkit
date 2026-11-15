@@ -4,10 +4,13 @@
 // with --app-name, `appName` in src/project/config.ts (created if missing). The class name defaults to the Worker name in PascalCase + `Db`.
 // The class stays `Db` in the source, so merges from main do not conflict (see README "Start a new project").
 //
-// `bun run init-project --check`: only checks that those files agree with each other (exit code 1 if not).
+// `bun run init-project --check [--base <ref>]`: only checks that those files agree with each other and, on a project
+// branch (Worker name other than `starter`), that it edits no file from main (scripts/lib/core-edits.ts) compared with
+// its merge-base with <ref> (default origin/main, or main without a remote). Exit code 1 on a problem.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { applyIdentity, defaultClassName, identityProblems, readIdentity } from './lib/project-identity.ts'
+import { CORE_EDITS_HELP, coreEdits, pluginNames } from './lib/core-edits.ts'
 
 const root = resolve(import.meta.dir, '..')
 const paths = { wrangler: 'wrangler.jsonc', durableObjects: 'src/durable-objects.ts', packageJson: 'package.json', projectConfig: 'src/project/config.ts' }
@@ -27,11 +30,34 @@ const option = (name) => {
   return value
 }
 
+const git = (...gitArgs) => {
+  const result = Bun.spawnSync(['git', ...gitArgs], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
+  return { ok: result.exitCode === 0, out: result.stdout.toString(), err: result.stderr.toString().trim() }
+}
+
 if (args.includes('--check')) {
   const problems = identityProblems(files)
   if (problems.length) fail(`Project identity is inconsistent:\n- ${problems.join('\n- ')}`)
   const { worker, dbClass } = readIdentity(files)
   console.log(`OK: Worker ${worker}, Durable Object class ${dbClass}.`)
+  // `main` and branches that change the starter itself keep the Worker name `starter`: they may edit anything.
+  if (worker === 'starter') process.exit(0)
+
+  const ref = option('--base') ?? (git('rev-parse', '--verify', '--quiet', 'origin/main').ok ? 'origin/main' : 'main')
+  const base = git('merge-base', 'HEAD', ref)
+  if (!base.ok) fail(`Cannot find where this branch left ${ref}: ${base.err || 'no common commit'}.`)
+  const sha = base.out.trim()
+  const diff = git('diff', '--name-status', '--no-renames', sha)
+  const tree = git('ls-tree', '-r', '--name-only', sha, '--', 'src/features')
+  if (!diff.ok || !tree.ok) fail(diff.err || tree.err)
+  const edits = coreEdits(diff.out, pluginNames(tree.out))
+  if (edits.length) {
+    fail(`This project branch edits ${edits.length} file(s) from main (compared with ${ref} at ${sha.slice(0, 7)}, uncommitted changes included):
+${edits.map(({ file, change }) => `- ${file} (${change})`).join('\n')}
+
+${CORE_EDITS_HELP}`)
+  }
+  console.log(`OK: no file from main edited (compared with ${ref} at ${sha.slice(0, 7)}).`)
   process.exit(0)
 }
 
@@ -41,7 +67,7 @@ const force = args.includes('--force')
 const [worker, ...rest] = args.filter((arg) => arg !== '--force')
 if (!worker || rest.length) fail('Usage: bun run init-project <worker-name> [--class MyAppDb] [--app-name "My App"] [--force]\n       bun run init-project --check')
 
-const branch = (await new Response(Bun.spawn(['git', 'branch', '--show-current'], { cwd: root, stdout: 'pipe', stderr: 'ignore' }).stdout).text()).trim()
+const branch = git('branch', '--show-current').out.trim()
 if (branch === 'main' && !force) fail('This is main, which stays the starter (Worker "starter", class Db). Create the project branch first, or pass --force.')
 
 const current = readIdentity(files)

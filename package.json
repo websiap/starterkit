@@ -17,7 +17,8 @@
     "preview": "bun run build && vite preview",
     "deploy": "bun scripts/deploy.mjs",
     "init-project": "bun scripts/init-project.mjs",
-    "sync-main": "bash scripts/sync-main.sh"
+    "sync-main": "bash scripts/sync-main.sh",
+    "check-branches": "bash scripts/check-branches.sh"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
@@ -37,6 +38,7 @@
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@cloudflare/workers-types": "^5.20261023.1",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.3",

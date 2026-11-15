@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import template from '../.dev.vars.example?raw'
 import wrangler from '../wrangler.jsonc?raw'
-import { commentLines, generators, parseTemplate } from '../scripts/lib/dev-vars-template'
+import { commentLines, generators, parseTemplate, testBindings } from '../scripts/lib/dev-vars-template'
 
 const parse = (text: string) => parseTemplate(text)
 const only = (text: string) => parse(text)[0]!
@@ -107,5 +107,15 @@ describe('the real .dev.vars.example', () => {
   it('explains the consequence of losing each generated secret', () => {
     expect(commentLines(byName('AUTH_PEPPER')).join(' ')).toMatch(/lost/i)
     expect(commentLines(byName('SETTINGS_KEY')).join(' ')).toMatch(/lost/i)
+  })
+})
+
+describe('testBindings', () => {
+  it('gives every key a fixed value the key accepts', () => {
+    expect(testBindings(parse('# @generate hex32\nKEY=\n# @prompt\n# @min 40\nAPI_TOKEN=\nPLAIN=\n'))).toEqual({
+      KEY: '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff',
+      API_TOKEN: 'test-api_token0000000000000000000000000000'.slice(0, 40),
+      PLAIN: 'test-plain',
+    })
   })
 })
