@@ -8,10 +8,10 @@ import { plugins } from '@/server/plugins'
 import type { BackupMode } from './contract'
 
 /**
- * Tables whose schema is dumped but whose rows are not (short-lived data): the starter's two, then each plugin's
- * `rowlessTables` (disabled plugins too: their tables still exist).
+ * Tables whose schema is dumped but whose rows are not (short-lived data): each plugin's `rowlessTables`
+ * (auth's `auth_sessions` and `auth_attempts` first; disabled plugins too, since their tables still exist).
  */
-export const ROWLESS_TABLES: readonly string[] = ['auth_sessions', 'auth_attempts', ...plugins.all.flatMap(plugin => plugin.rowlessTables ?? [])]
+export const ROWLESS_TABLES: readonly string[] = plugins.all.flatMap(plugin => plugin.rowlessTables ?? [])
 
 export type DumpOptions = {
   appName: string

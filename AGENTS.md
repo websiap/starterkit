@@ -14,9 +14,9 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 
 ## Layering
 
-- `src/routes/*`: thin. Read the request, validate with the feature's `contract.ts`, call `database(c.env).<method>()`, return JSON or a view. No SQL.
+- `src/features/<name>/routes/*`: thin. Read the request, validate with the feature's `contract.ts`, call `database(c.env).<method>()`, return JSON or a view. No SQL.
 - `src/features/<name>/server.ts`: SQL and rules. Runs only inside the Durable Object. No Hono, no `Response`. Do not `await` between a check and the write that depends on it.
-- `src/server/db.ts`: one RPC method per operation, delegating to a feature. No logic there.
+- `src/features/<name>/plugin.ts`: one RPC entry per operation, delegating to the feature's `server.ts`. No logic there.
 - Ownership ("this record is mine") is checked in `server.ts`. A record the user does not own answers like a missing one (404).
 - Client code never imports `features/*/server.ts` or public views.
 - No controller, service, or repository layers, single-implementation interfaces, or barrel files.
@@ -34,6 +34,13 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 - Append only. Never edit, rename, or reorder a migration a database may have applied; the Worker refuses to start on an unknown name.
 - A plugin's new migrations start with its name (`notes_0001_tags`); the build refuses others. Names from before plugins (`0002_notes`, `cms_0001_posts`) stay as they are. Core migrations run first, then each plugin's, ordered by `after` and then by name.
 - A disabled plugin's migrations still run: databases keep their history.
+
+## Routes, pages, and tests of a plugin
+
+- Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `nav.ts`. Never under `src/routes` (it no longer exists).
+- `nav.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`.
+- Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
+- A plugin's tests sit next to it (`src/features/<name>/*.test.ts`) and test only that plugin; a disabled plugin's tests are skipped.
 
 ## Project names
 

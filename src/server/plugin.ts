@@ -19,6 +19,8 @@ export const write = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'writ
 export type Plugin = {
   /** The folder name under src/features/. Also the prefix of the plugin's new migration names (`notes_0001_tags`). */
   name: string
+  /** A plugin the others rely on (auth, settings, backup, site). A project cannot disable it. */
+  required?: boolean
   /** Plugins whose migrations must run first. The starter's core migrations always run before every plugin's. */
   after?: string[]
   /** Append only, like src/server/migrations.ts. Never edit, rename, or reorder one a database may have applied. */
@@ -39,6 +41,8 @@ export type ProjectConfig = {
   appName?: string
   /** Plugins this project turns off. Their migrations still run (databases keep their history); nothing else loads. */
   disabled?: string[]
+  /** Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `hide` removes entries. */
+  nav?: { order?: string[]; rename?: Record<string, string>; hide?: string[] }
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

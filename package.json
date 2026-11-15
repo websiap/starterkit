@@ -42,7 +42,6 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.1.4",
-    "vite-plugin-pages": "^0.33.3",
     "vite-ssr-components": "^0.8.0",
     "vitest": "^5",
     "wrangler": "^4.110.0"

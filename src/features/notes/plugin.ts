@@ -4,6 +4,7 @@ import * as notes from './server'
 
 const plugin = definePlugin({
   name: 'notes',
+  after: ['auth'],
   migrations: [
     // Named before plugins existed; databases have recorded it, so it keeps this name. New ones: `notes_0001_*`.
     {

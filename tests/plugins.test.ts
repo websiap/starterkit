@@ -3,6 +3,9 @@ import { definePlugin, installRpc, read, write, type Plugin } from '@/server/plu
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
+import { serverRoutes } from '@/server/routes'
+import { navItems, pageRoutes, type NavEntry } from '@/ui/pages'
+import { Home, Users } from 'lucide-react'
 
 /** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
 const modules = (...list: Plugin[]) => Object.fromEntries(list.map(plugin => [`/src/features/${plugin.name}/plugin.ts`, { default: plugin }]))
@@ -25,6 +28,10 @@ describe('resolvePlugins', () => {
     expect(names(resolved.active)).toEqual(['menu'])
   })
 
+  it('refuses to disable a required plugin', () => {
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'auth', required: true })), { disabled: ['auth'] })).toThrow(/required/)
+  })
+
   it('refuses a cycle, an unknown "after", and an unknown disabled plugin', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
@@ -44,12 +51,66 @@ describe('resolvePlugins', () => {
 })
 
 describe('this build', () => {
-  it('finds the starter plugins', () => {
-    expect(names(plugins.all)).toContain('notes')
+  it('finds the starter plugins, auth first', () => {
+    expect(names(plugins.all)).toEqual(['auth', 'backup', 'home', 'notes', 'settings', 'site'])
+    expect(plugins.all.filter(plugin => plugin.required).map(plugin => plugin.name)).toEqual(['auth', 'backup', 'settings', 'site'])
   })
 
-  it('runs the core migrations first, then each plugin’s', () => {
-    expect(migrations.map(m => m.name)).toEqual(['0001_auth', '0003_users_created_at', '0004_settings', '0002_notes'])
+  it('applies migrations in plugin order', () => {
+    expect(migrations.map(m => m.name)).toEqual(['0001_auth', '0003_users_created_at', '0002_notes', '0004_settings'])
+  })
+})
+
+describe('serverRoutes', () => {
+  const handler = () => new Response()
+  const all = new Set(['notes', 'home'])
+
+  it('maps files to paths, static before parameter paths, and skips disabled plugins', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/notes/[id].ts': { GET: handler, PUT: handler },
+      '/src/features/notes/routes/api/notes/index.ts': { GET: handler },
+      '/src/features/notes/routes/public/notes/[id].tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, new Set(['notes']))
+    expect(routes.map(r => `${r.method} ${r.path}`)).toEqual(['GET /api/notes', 'GET /api/notes/:id', 'PUT /api/notes/:id', 'GET /notes/:id'])
+  })
+
+  it('refuses two files for one method and path, and routes outside a plugin', () => {
+    expect(() => serverRoutes({
+      '/src/features/notes/routes/public/index.tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, all)).toThrow(/GET \/ is answered by both/)
+    expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
+  })
+})
+
+describe('pageRoutes and navItems', () => {
+  const Page = () => null
+  it('maps page files to paths, skips disabled plugins, and ends with a 404 page', () => {
+    const routes = pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/notes/routes/app/notes/[id]/edit.tsx': { default: Page },
+      '/src/features/menu/routes/app/menu/index.tsx': { default: Page },
+    }, { disabled: ['menu'] })
+    expect(routes.map(r => r.path)).toEqual(['/app', '/app/notes/:id/edit', '/app/*'])
+    expect(() => pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/menu/routes/app/index.tsx': { default: Page },
+    }, {})).toThrow(/\/app is served by both/)
+  })
+
+  it('orders, renames, and hides sidebar entries as the project says', () => {
+    const nav = (entries: NavEntry[]) => ({ default: entries })
+    const navModules = {
+      '/src/features/home/nav.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
+      '/src/features/auth/nav.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
+      '/src/features/notes/nav.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
+      '/src/features/menu/nav.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
+    }
+    expect(navItems('admin', navModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/menu', '/admin/users'])
+    const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
+    expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
+    expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
   })
 })
 

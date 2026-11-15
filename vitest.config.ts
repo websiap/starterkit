@@ -1,6 +1,14 @@
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
+import { runnerImport } from 'vite'
 import { defineConfig } from 'vitest/config'
 import ssrPlugin from 'vite-ssr-components/plugin'
+import { existsSync } from 'node:fs'
+import type { ProjectConfig } from './src/server/plugin'
+
+// A disabled plugin's tests are skipped along with the plugin (src/project/config.ts, only in a project).
+const project: ProjectConfig = existsSync('./src/project/config.ts')
+  ? (await runnerImport<{ default: ProjectConfig }>('./src/project/config.ts')).module.default
+  : {}
 
 export default defineConfig({
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
@@ -12,7 +20,9 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ['tests/**/*.test.ts'],
+    // Shared tests (backup, lock, core) in tests/; each plugin's next to its code.
+    include: ['tests/**/*.test.ts', 'src/features/*/**/*.test.ts'],
+    exclude: (project.disabled ?? []).map(name => `src/features/${name}/**`),
     setupFiles: ['./tests/setup.ts'],
     // When a stream returned over RPC errors (the backup time limit in tests/backup-server.test.ts), workerd also
     // rejects a promise of its own on the receiving side. The test catches the error from read(); this second

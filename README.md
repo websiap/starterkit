@@ -52,30 +52,38 @@ src/
   renderer.tsx               HTML shell; picks the stylesheet per area
   app.config.ts              APP_NAME, read from src/project/config.ts (fixed at build time; also the default site title)
   project/                   Only in a project, never on main:
-    config.ts                  app name, disabled plugins (ProjectConfig in server/plugin.ts)
+    config.ts                  app name, disabled plugins, sidebar changes (ProjectConfig in server/plugin.ts)
     settings.overrides.ts      change defaults and labels of settings declared elsewhere
+    testing.ts                 replaces addAccount/accountSession/MULTIPLE_ADMINS of tests/helpers.ts
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
-    db.ts                    Durable Object `Db`: runs migrations, exposes typed RPC methods
-    migrations.ts            Core migrations + runner; appends each plugin's migrations
+    db.ts                    Durable Object `Db`: runs migrations, installs the plugins' RPC methods
+    migrations.ts            Runner; the migrations themselves live in each plugin.ts
     plugin.ts                The plugin contract: definePlugin, read/write RPC wrappers, ProjectConfig
     plugins.ts               Finds features/*/plugin.ts, validates and orders them
+    routes.ts                Server routes from the plugins' routes/api and routes/public folders
     lock.ts                  WriteLock: writes wait while a backup runs (see Backup)
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
-  features/list/contract.ts  ListPage type and the URL parameters shared by every list (q, sort, page, size, facets)
-  features/settings/         The settings engine: define.ts (types), contract.ts (validation), registry.ts, read.ts, server.ts, crypto.ts, admin/ (the form)
-  features/<name>/settings.ts  A feature's own settings (optional; found automatically)
-  features/backup/           Database download: dump.ts (SQL generator), server.ts (info, ticket, stream), tickets.ts, admin/ (the page)
+  features/                  Every feature is a plugin (see Plugins):
+    auth/  settings/  backup/  site/   Required: a project cannot disable them
+    home/                    The public home, /app home, and /admin dashboard; a project may disable it
+    notes/                   The example feature; a project may disable it
+    list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
+    plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
+    nav.ts                   Sidebar entries (browser code)
     contract.ts              Types and input validation. Safe on client and server.
     server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
+    settings.ts              Settings an admin may change (optional; found automatically)
+    routes/                  Thin route files only (see Routing)
+      api/  public/  app/  admin/
     app/  admin/             React pages for /app or /admin
     public/                  Hono JSX views for public pages
-  routes/                    Thin route files only (see Routing)
-    api/  public/  app/  admin/
+    *.test.ts                The plugin's tests
   ui/                        Shared React code for both SPAs
     Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
+    pages.ts                 SPA pages and sidebar entries collected from the plugins
     auth.tsx                 /login, /setup, /signup, /password
     components/              shadcn/ui components
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
@@ -83,10 +91,9 @@ src/
     shared.ts                queryClient, request(), useUnsaved(), Workspace type
     site.ts                  Public settings embedded in the page (site title), updated live after an admin saves
     style.css                Tailwind theme for SPAs and account screens
-  app.tsx  app/              /app entry and app-level pages
-  admin.tsx  admin/          /admin entry and admin-level pages
-  public/  style.css         Public layout, 404 view, plain CSS (no Tailwind)
-tests/                       Vitest in workerd
+  app.tsx  admin.tsx         /app and /admin entries
+  public/  style.css         Public layout, 404 view and handler, plain CSS (no Tailwind)
+tests/                       Shared tests (backup, lock, core) and helpers; Vitest in workerd
 scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, lib/dev-vars-template.ts
 docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
 docs/settings/               SPEC.md and PLAN.md of the settings system
@@ -98,13 +105,13 @@ Imports use the `@/` alias for `src/`.
 
 ## Routing
 
-All three kinds of routes are file-based.
+All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-**API** (`src/routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
-**Public pages** (`src/routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `[...all].tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
+**Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-**SPA pages** (`src/routes/app/**`, `src/routes/admin/**`): `vite-plugin-pages`, one instance per SPA (`~app-pages`, `~admin-pages`). Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`.
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `nav.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`.
 
 ### Access rules
 
@@ -126,9 +133,9 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 ## Layering rules
 
-- `routes/*` read the request, validate parameters with the feature's `contract.ts`, call `database(c.env).<method>()`, and map the result to JSON or a view. No SQL in routes.
+- `features/*/routes/*` read the request, validate parameters with the feature's `contract.ts`, call `database(c.env).<method>()`, and map the result to JSON or a view. No SQL in routes.
 - `features/*/server.ts` gets `SqlStorage` (or storage) and plain values. It must not `await` between a check and the write that depends on it. Durable Object SQL is synchronous, which is what makes those sequences atomic.
-- `server/db.ts` has one line per operation that delegates to a feature. No logic there. A method that writes wraps its call in `this.#lock.write(...)`; see [Backup](#backup).
+- A plugin's `rpc` has one entry per operation that delegates to its `server.ts`. No logic there. An entry that writes is wrapped in `write(...)`, which takes the backup lock; see [Backup](#backup). Only the backup's methods are written on the `Db` class itself.
 - Client code never imports `features/*/server.ts` or public views.
 - No controller, service, or repository layers, single-implementation interfaces, or barrel files until a real need appears.
 
@@ -140,11 +147,11 @@ Use `notes` as the template:
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
 4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`.
-5. **API**: `routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
-6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `routes/app/<name>/`, and a nav entry in `src/app.tsx` (or `src/admin.tsx`).
-7. **Public page** (optional): `routes/public/<name>/[id].tsx` + `features/<name>/public/`.
+5. **API**: `features/<name>/routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
+6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/nav.ts`.
+7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
 8. **Settings** (optional): options an admin should be able to change go in `features/<name>/settings.ts`, see [Settings](#settings).
-9. **Tests**: `tests/<name>.test.ts`.
+9. **Tests**: `features/<name>/<name>.test.ts`. Test only this plugin: what another plugin does with your rows belongs in that plugin's tests, so disabling one never breaks the other's.
 
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
@@ -244,7 +251,7 @@ The `declare module` block is what gives `getSetting` the type of each key. Leav
 | `secret` | string | `env`, `maxLength` (4,096). See [Secrets](#secrets) |
 
 - **The file must be pure**: no React, Hono, database, or `cloudflare:*` imports. Both the admin bundle and the Durable Object import it.
-- A mistake in a declaration throws when the app starts: a duplicate key or section, an unknown section, a malformed key, a default that fails its own rules. `tests/settings-registry.test.ts` imports the real registry, so CI catches it.
+- A mistake in a declaration throws when the app starts: a duplicate key or section, an unknown section, a malformed key, a default that fails its own rules. `src/features/settings/settings-registry.test.ts` imports the real registry, so CI catches it.
 
 ### Read a setting
 
@@ -304,7 +311,7 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 - The form saves one section at a time, all or nothing: one invalid field saves none of them. The last save wins when two admins edit at once. "Reset ke default" deletes the saved row.
 - A key removed from the code leaves its row in the database, ignored. A renamed key is a new key; the old value is not carried over.
 - Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
-- To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `tests/settings.test.ts`).
+- To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `src/features/settings/settings.test.ts`).
 
 ## Backup
 
@@ -369,7 +376,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
    ```
    This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree. Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
 4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
-5. Keep `notes` as a reference, or delete it: `src/features/notes`, `src/routes/{api,app,public}/notes`, `src/features/notes/plugin.ts` (it holds migration `0002_notes`: only before any database applies it), the nav entry in `src/app.tsx`, and `tests/notes.test.ts`.
+5. Keep `notes` as a reference, or turn it off with `disabled: ['notes']` in `src/project/config.ts` (its table stays; its pages, API, sidebar entry, and tests go). Do the same with `home` once the project serves its own `/`, `/app`, and `/admin` pages. Do not delete the folders: merges from the starter would conflict.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
 
 ## Keep a project up to date

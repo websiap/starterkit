@@ -36,6 +36,7 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
   }
   for (const name of config.disabled ?? []) {
     if (!byName.has(name)) throw new Error(`src/project/config.ts: "disabled" names unknown plugin "${name}".`)
+    if (byName.get(name)!.required) throw new Error(`src/project/config.ts: plugin "${name}" is required and cannot be disabled.`)
   }
 
   // Topological order; among plugins that are ready, the first by name, so the order never depends on file order.

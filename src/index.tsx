@@ -3,12 +3,14 @@ import type { JSX } from 'hono/jsx/jsx-runtime'
 import { bodyLimit } from 'hono/body-limit'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
-import { GET as publicNotFound } from '@/routes/public/[...all]'
+import { GET as publicNotFound } from '@/public/not-found'
 import type { Env, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
+import { plugins } from '@/server/plugins'
+import { serverRoutes } from '@/server/routes'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -27,8 +29,8 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
-// Access by folder: routes/api/auth/* is public (each action checks its own session),
-// routes/api/admin/** needs role admin, and every other API route needs a logged-in user.
+// Access by path: /api/auth/* is public (each action checks its own session), /api/admin/** needs role admin,
+// and every other API route needs a logged-in user. A plugin's routes/api/<path> answers at /api/<path>.
 // Ownership of a record is checked in features/<name>/server.ts, not here.
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
 app.use('/api/*', async (c, next) => {
@@ -49,15 +51,10 @@ app.use(async (c, next) => {
 
 app.use(renderer)
 
-// ponytail: server paths support index and [param]; the public catch-all handles 404s.
-const routes = import.meta.glob<ServerRoute>(['./routes/api/**/*.ts', './routes/public/**/*.tsx', '!./routes/public/[[]...all].tsx'], { eager: true })
-for (const [file, handlers] of Object.entries(routes).sort(([a], [b]) => Number(a.includes('[')) - Number(b.includes('[')) || a.localeCompare(b))) {
-  const path = file.replace(/^\.\/routes(?:\/public)?/, '').replace(/\.tsx?$/, '').replace(/\/index$/, '').replace(/\[([\w]+)\]/g, ':$1') || '/'
-  for (const method of ['GET', 'POST', 'PUT', 'DELETE'] as const) {
-    const handler = handlers[method]
-    if (handler) app.on(method, path, handler)
-  }
-}
+// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts); src/public/not-found.tsx handles 404s.
+const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
+const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
+for (const { method, path, handler } of serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))) app.on(method, path, handler)
 
 
 // Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).

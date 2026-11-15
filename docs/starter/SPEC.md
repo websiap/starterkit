@@ -91,7 +91,7 @@ Enforced in one middleware in `src/index.tsx`:
 
 - Two separate Vite client entries and bundles. Shared React code lives in `src/ui/` (shadcn components, `cn`, fetch helper, auth context). One Tailwind theme in `src/ui/style.css`.
 - Login, first-admin setup, and password change screens live in `src/ui/` and are used by both SPAs.
-- Route files: `src/routes/app/**` and `src/routes/admin/**` via `vite-plugin-pages` (one `dirs` entry each). Public SSR routes stay in `src/routes/public/**`.
+- Route files live in each plugin: `src/features/<name>/routes/app/**` and `routes/admin/**` are collected by `src/ui/pages.ts` (`import.meta.glob`, one bundle per area); public SSR routes in `routes/public/**` and API routes in `routes/api/**` by `src/server/routes.ts`. (Before plugins: `src/routes/**` and `vite-plugin-pages`.)
 - Tailwind `@source` uses globs (`../features/*/app`, `../features/*/admin`) so adding a feature needs no CSS edit.
 
 ## Example feature: `notes`
