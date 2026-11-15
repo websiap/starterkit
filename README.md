@@ -37,8 +37,16 @@ Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
 
 Use-case branches are built on this starter:
 
-- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
+- `usecase/absensi`: employee attendance (check in and out inside a work location).
 - `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
+- `usecase/catatbareng`: Catat Bareng, a shared household expense book.
+- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
+- `usecase/infaqlink`: InfaqLink, donation links with online payment.
+- `usecase/qris-bridge`: a QRIS payment bridge for GoBiz outlets.
+- `usecase/resto`: a restaurant point of sale for companies with several outlets.
+- `usecase/ulaslink`: review links for businesses, activated by QR code.
+
+A project adds its features as plugins and never edits the starter's files, so merging `main` stays conflict-free ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)). The branches made before plugins are being migrated; `usecase/resto` is the first (`migrate/resto`).
 
 ## Quick start
 
@@ -172,10 +180,12 @@ The middleware also rejects cross-origin writes (`Origin` must match), requires 
 
 Use `notes` as the template:
 
+The plugin contract in full (hooks, filters, disabling, enforcement, migrating old branches): [docs/plugins/SPEC.md](docs/plugins/SPEC.md).
+
 1. **Plugin**: `features/<name>/plugin.ts` with `definePlugin({ name, migrations, rpc })` (see `features/notes/plugin.ts`). Migrations are named `<name>_0001_<what>`; add `after: ['other']` when they need another plugin's tables first.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`.
+4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`. In a project plugin, prefix method names with the plugin name (`restoCreateBill`): names are global to `Db`. For WebSockets, the plugin's `init` hook sets up the runtime (auto-response to pings) and its `fetch` hook accepts the upgrade its route forwards with `database(env).fetch(request)`.
 5. **API**: `features/<name>/routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/client.ts` (`defineClient({ nav })`).
 7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -196,7 +206,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 - `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
 - The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
 - **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
-- Core migrations live in `src/server/migrations.ts`; a feature's live in its `plugin.ts` and start with the plugin name (`notes_0001_tags`), so merges from this starter never collide. Older names (`0002_notes`, `cms_0001_posts`) keep their names. Core migrations run first, then each plugin's, ordered by `after` and then by name. A plugin disabled in `src/project/config.ts` still runs its migrations.
+- Every migration lives in its feature's `plugin.ts` and starts with the plugin name (`notes_0001_tags`), so merges from this starter never collide; `src/server/migrations.ts` only orders and applies them. Names from before plugins (`0002_notes`) keep their names. Migrations run plugin by plugin, ordered by `after` and then by name. A plugin disabled in `src/project/config.ts` still runs its migrations.
 - The class is called `Db` in the source. **A real project exports it under the project's name** (`AbsensiDb`, `RuangCmsDb`) so the Cloudflare dashboard, logs, and the data folder say which app it belongs to: `bun run init-project` (step 3 of "Start a new project") writes `export { Db as AbsensiDb }` in `src/durable-objects.ts` and sets `class_name` and the v1 migration in `wrangler.jsonc`. Everything else keeps saying `Db`, so merges from the starter do not conflict. `tests/project-identity.test.ts` fails if the export and `wrangler.jsonc` disagree.
 - Name it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
 - Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
@@ -371,7 +381,7 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 
 ## Testing
 
-`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`.
+`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`. The tests in `tests/` also run on every project branch, so they check only the starter's plugins and migrations, never exact lists; a plugin's own tests sit in its folder.
 
 The test pool runs the same local runtime as `wrangler dev`, so it cannot catch production-only limits like the PBKDF2 cap. Test those with a short-lived deployed Worker.
 
@@ -418,7 +428,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ## Change the starter from a project
 
-A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` are shared). Everything else goes through these:
+A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` are shared). Everything else goes through these (details and the reasons in [docs/plugins/SPEC.md](docs/plugins/SPEC.md)):
 
 | To change | Use |
 |---|---|

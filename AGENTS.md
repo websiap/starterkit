@@ -25,15 +25,19 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 
 ## Plugins and the Durable Object `Db`
 
+The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-instead-of-core-edits.md`.
+
 - A feature declares itself in `src/features/<name>/plugin.ts` (`definePlugin`, found automatically): its migrations, its `Db` RPC methods, and its short-lived tables (`rowlessTables`, left out of backups). A project adds features this way; it does not edit `src/server/db.ts`, `src/server/migrations.ts`, or `src/features/backup/dump.ts`.
 - **Every RPC method that writes** is wrapped in `write(...)` (it runs inside the backup write lock), including writes to short-lived tables (sessions, attempts); one that only reads in `read(...)`. Without the lock a backup can capture half a change. `tests/backup-lock.test.ts` cannot catch a method wrapped in `read` that writes: classify carefully.
 - A plugin's file ends with `declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }`, so `database(env).<method>()` is typed.
-- Methods written on the `Db` class itself (the starter's, and handlers such as `alarm` or `fetch`) use `this.#lock.write(() => ...)` and are listed by hand in `METHOD_KINDS` at the bottom of `src/server/db.ts`.
+- `Db` method names are global: a project plugin prefixes its methods with its name (`restoCreateBill`). The build refuses a name that is taken.
+- Durable Object handlers go through plugin hooks: `init` (runs at each start, after migrations; no writes) and `fetch` (answers `Db.fetch`, for WebSocket upgrades; return `null` for a request that is not the plugin's; no writes). There is no hook for `alarm` or the WebSocket message handlers yet: add one on `main` when a project needs it.
+- Methods written on the `Db` class itself (the backup's, and `fetch`) use `this.#lock.write(() => ...)` when they write and are listed by hand in `METHOD_KINDS` at the bottom of `src/server/db.ts`. Only `main` adds them.
 
 ## Migrations
 
 - Append only. Never edit, rename, or reorder a migration a database may have applied; the Worker refuses to start on an unknown name.
-- A plugin's new migrations start with its name (`notes_0001_tags`); the build refuses others. Names from before plugins (`0002_notes`, `cms_0001_posts`) stay as they are. Core migrations run first, then each plugin's, ordered by `after` and then by name.
+- A plugin's new migrations start with its name (`notes_0001_tags`); the build refuses others. Names from before plugins (`0002_notes`) stay as they are. Migrations run plugin by plugin, ordered by `after` and then by name (`src/server/migrations.ts` only orders and applies them).
 - A disabled plugin's migrations still run: databases keep their history.
 
 ## Routes, pages, and tests of a plugin
@@ -66,6 +70,7 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 ## Tests
 
 - Tests call the real Worker (`call()` in `tests/helpers.ts`) and Durable Object RPC. Each test starts with an empty database.
+- Tests in `tests/` run on every project: check only the starter's plugins, migrations, and routes, never an exact list (`STARTER_PLUGINS` in `tests/plugins.test.ts`).
 - Tests shared with the starter (the backup tests) create accounts through `addAccount` and `accountSession` in `tests/helpers.ts`. A project whose accounts work differently changes those helpers (and `MULTIPLE_ADMINS`), not the shared tests.
 - The test runtime is local workerd: it does not enforce production limits such as the PBKDF2 cap of 100,000 iterations.
 
@@ -74,6 +79,7 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 - Run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
+- A branch made before plugins (it edits `src/server/db.ts`, `src/app.tsx`, ...) is migrated once, on a new branch, following "Migrating an existing project branch" in `docs/plugins/SPEC.md`: merge with `-Xno-renames`, never let git move project files into starter plugins, and test the upgrade of old data before replacing the branch.
 
 ## Project notes
 
