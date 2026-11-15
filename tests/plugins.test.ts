@@ -52,14 +52,19 @@ describe('resolvePlugins', () => {
   })
 })
 
+// A project adds its own plugins and migrations: these check only the starter's, in their order.
+const STARTER_PLUGINS = ['auth', 'backup', 'home', 'notes', 'settings', 'site']
+const STARTER_MIGRATIONS = ['0001_auth', '0003_users_created_at', '0002_notes', '0004_settings']
+
 describe('this build', () => {
   it('finds the starter plugins, auth first', () => {
-    expect(names(plugins.all)).toEqual(['auth', 'backup', 'home', 'notes', 'settings', 'site'])
-    expect(plugins.all.filter(plugin => plugin.required).map(plugin => plugin.name)).toEqual(['auth', 'backup', 'settings', 'site'])
+    expect(names(plugins.all)[0]).toBe('auth')
+    expect(names(plugins.all).filter(name => STARTER_PLUGINS.includes(name))).toEqual(STARTER_PLUGINS)
+    expect(plugins.all.filter(plugin => plugin.required && STARTER_PLUGINS.includes(plugin.name)).map(plugin => plugin.name)).toEqual(['auth', 'backup', 'settings', 'site'])
   })
 
   it('applies migrations in plugin order', () => {
-    expect(migrations.map(m => m.name)).toEqual(['0001_auth', '0003_users_created_at', '0002_notes', '0004_settings'])
+    expect(migrations.map(m => m.name).filter(name => STARTER_MIGRATIONS.includes(name))).toEqual(STARTER_MIGRATIONS)
   })
 })
 
