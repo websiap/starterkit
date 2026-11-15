@@ -8,11 +8,29 @@ import Missing from '@/ui/Missing'
 
 export type AreaName = 'app' | 'admin'
 
-/** One sidebar entry, from a plugin's `nav.ts`: `export default [{ area, path, label, icon, order }] satisfies NavEntry[]`. */
+/** One sidebar entry of a plugin. */
 export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number }
 export type NavItem = { path: string; label: string; icon: LucideIcon }
 
+/**
+ * A plugin's browser side, in `src/features/<name>/client.ts(x)` (the project's in `src/project/client.tsx`):
+ * its sidebar entries, and components for the right end of an area's top bar (filled in order: plugins by name,
+ * then the project). Never import `plugin.ts` or `server.ts` from it.
+ */
+export type ClientPlugin = { nav?: NavEntry[]; header?: Partial<Record<AreaName, ComponentType>> }
+export const defineClient = (client: ClientPlugin) => client
+type ClientModules = Record<string, { default: ClientPlugin }>
+
 const pluginOf = (file: string) => /^\/src\/features\/([^/]+)\//.exec(file)?.[1] ?? ''
+/** Enabled plugins' client modules, by plugin name, then the project's (`src/project/...`). */
+const enabledClients = (modules: ClientModules, project: ProjectConfig) => {
+  const disabled = new Set(project.disabled ?? [])
+  const isProject = (file: string) => file.startsWith('/src/project/')
+  return Object.entries(modules)
+    .filter(([file]) => !disabled.has(pluginOf(file)))
+    .sort(([a], [b]) => Number(isProject(a)) - Number(isProject(b)) || a.localeCompare(b))
+    .map(([, module]) => module.default)
+}
 
 /**
  * Pages of one area from files `src/features/<name>/routes/<area>/**\/*.tsx` (default export: the page).
@@ -40,14 +58,17 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
  * Sidebar entries of one area: enabled plugins' entries, without `nav.hide`, labels from `nav.rename`, ordered by
  * `nav.order` (paths listed there come first, in that order), then by each entry's `order`. Pure, for tests.
  */
-export function navItems(area: AreaName, modules: Record<string, { default: NavEntry[] }>, project: ProjectConfig): NavItem[] {
-  const disabled = new Set(project.disabled ?? [])
+export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig): NavItem[] {
   const { hide = [], rename = {}, order = [] } = project.nav ?? {}
   const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
-  return Object.entries(modules)
-    .filter(([file]) => !disabled.has(pluginOf(file)))
-    .flatMap(([, module]) => module.default)
+  return enabledClients(modules, project)
+    .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
     .map(({ path, label, icon }) => ({ path, label: rename[path] ?? label, icon }))
+}
+
+/** The components for the right end of an area's top bar. Pure, for tests. */
+export function headerSlots(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType[] {
+  return enabledClients(modules, project).flatMap(client => client.header?.[area] ?? [])
 }

@@ -19,7 +19,7 @@ import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { PROJECT } from '@/app.config'
-import { navItems, type NavEntry, type NavItem } from '@/ui/pages'
+import { headerSlots, navItems, type ClientPlugin, type NavItem } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -31,9 +31,10 @@ type Area = {
   routes: RouteObject[]
 }
 
-const navModules = import.meta.glob<{ default: NavEntry[] }>('/src/features/*/nav.ts', { eager: true })
-/** Each area's sidebar, from the enabled plugins' nav.ts and the project's `nav` choices. */
-const navOf = (area: Area): NavItem[] => navItems(area.base === '/admin' ? 'admin' : 'app', navModules, PROJECT)
+const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
+const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
+/** Each area's sidebar, from the enabled plugins' client.ts and the project's `nav` choices. */
+const navOf = (area: Area): NavItem[] => navItems(areaName(area), clientModules, PROJECT)
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
@@ -121,6 +122,8 @@ function Layout({ area }: { area: Area }) {
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>
+        {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
+        {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className={index === 0 ? 'ml-auto min-w-0' : 'min-w-0'}><Slot /></div>)}
       </header>
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></div>
     </SidebarInset>

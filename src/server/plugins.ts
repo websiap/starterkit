@@ -2,6 +2,7 @@
 // A bad manifest throws here, so the Worker does not start (and `bun run test` fails) instead of misbehaving.
 import { PROJECT } from '@/app.config'
 import type { Plugin, ProjectConfig } from './plugin'
+import { setFilters, type FilterFns } from './filters'
 
 export type ResolvedPlugins = {
   /** Every plugin, in migration order: a plugin comes after those in its `after`, ties by name. */
@@ -61,3 +62,7 @@ const modules = import.meta.glob<{ default: Plugin }>('/src/features/*/plugin.ts
 
 /** The plugins of this build. */
 export const plugins = resolvePlugins(modules, PROJECT)
+
+// Filters run in plugin order; the project's (src/project/filters.ts, only in a project) last.
+const projectFilters = Object.values(import.meta.glob<{ default: FilterFns }>('/src/project/filters.ts', { eager: true }))[0]?.default
+setFilters([...plugins.active.map(plugin => plugin.filters ?? {}), ...(projectFilters ? [projectFilters] : [])])

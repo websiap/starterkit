@@ -1,5 +1,4 @@
 import { Hono, type Context } from 'hono'
-import type { JSX } from 'hono/jsx/jsx-runtime'
 import { bodyLimit } from 'hono/body-limit'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
@@ -11,6 +10,8 @@ import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { plugins } from '@/server/plugins'
 import { serverRoutes } from '@/server/routes'
+import { spaPage } from '@/server/spa'
+import { applyFilter } from '@/server/filters'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -57,35 +58,7 @@ const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plu
 for (const { method, path, handler } of serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))) app.on(method, path, handler)
 
 
-// Loading indicator for the SPA shell, also used by the router's HydrateFallback (src/ui/Shell.tsx).
-// Inline so it is styled before the external stylesheet arrives; literal colors for the same reason.
-// It fades in only after 400ms, so fast loads never show it.
-const loadingCss = `body{margin:0;background:#fafbf9}
-.spa-loading{position:fixed;inset:0;display:grid;place-items:center;font:14px/1.4 system-ui,sans-serif;color:#667361;opacity:0;animation:spa-loading-in .2s ease-out .4s forwards}
-.spa-loading>span{display:inline-flex;align-items:center;gap:10px}
-.spa-loading>span::before{content:'';width:16px;height:16px;border-radius:50%;border:2px solid #e0e6dc;border-top-color:#296c4e;animation:spa-loading-spin .7s linear infinite}
-html.dark body{background:#121513}
-html.dark .spa-loading{color:#96a392}
-html.dark .spa-loading>span::before{border-color:#2c352f;border-top-color:#5fb988}
-@keyframes spa-loading-in{to{opacity:1}}
-@keyframes spa-loading-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spa-loading{animation-duration:1ms}.spa-loading>span::before{animation:none}}`
-
-// The SPAs read the public settings from this tag instead of fetching them. `<` is escaped so a value can never close the tag.
-const embeddedSettings = (c: Context<Env>) => JSON.stringify(c.get('publicSettings') ?? {}).replace(/</g, '\\u003c')
-
-// Write each <Script src="..."> literally: vite-ssr-components finds client entries by scanning for them.
-const spa = (c: Context<Env>, script: JSX.Element) => {
-  c.header('Cache-Control', 'no-store')
-  return c.render(<>
-    <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
-    <div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div>
-    <script id="public-settings" type="application/json" dangerouslySetInnerHTML={{ __html: embeddedSettings(c) }} />
-    <noscript>Aktifkan JavaScript untuk melanjutkan.</noscript>
-    {script}
-  </>)
-}
-const authScreen = (c: Context<Env>) => spa(c, <Script src="/src/ui/auth.tsx" />)
+const authScreen = (c: Context<Env>) => spaPage(c, <Script src="/src/ui/auth.tsx" />)
 
 // Account screens. Setup is the only screen until the first admin exists.
 app.get('/:screen{login|setup|signup|password}', async (c) => {
@@ -94,7 +67,7 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
   if (screen === 'setup' || (screen === 'signup' && !c.get('publicSettings')?.['auth.publicSignup'])) return c.redirect('/login')
   if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
-  if (user) return c.redirect(user.must_change_password ? '/password' : '/app')
+  if (user) return c.redirect(user.must_change_password ? '/password' : applyFilter('auth.homeAfterLogin', '/app', user))
   return authScreen(c)
 })
 
@@ -106,7 +79,7 @@ for (const area of ['app', 'admin'] as const) {
     if (!user) return c.redirect(`/login?next=${encodeURIComponent(c.req.path)}`)
     if (user.must_change_password) return c.redirect('/password')
     if (area === 'admin' && user.role !== 'admin') return c.redirect('/app')
-    return spa(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
+    return spaPage(c, area === 'app' ? <Script src="/src/app.tsx" /> : <Script src="/src/admin.tsx" />)
   })
 }
 

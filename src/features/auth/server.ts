@@ -1,5 +1,6 @@
 import { getSetting } from '@/features/settings/read'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { applyFilter } from '@/server/filters'
 import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -28,6 +29,11 @@ function usernameValue(value: unknown): string | null {
 
 function validPassword(value: unknown): value is string {
   return typeof value === 'string' && value.length >= 12 && value.length <= 128
+}
+
+/** A password typed to sign in (or as the current one). Projects may accept other lengths (filter `auth.loginPasswordValid`). */
+function plausiblePassword(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 128 && applyFilter('auth.loginPasswordValid', validPassword(value), value)
 }
 
 function validClientKey(value: unknown): value is string {
@@ -77,6 +83,9 @@ export async function hashPassword(password: string, pepper: string): Promise<st
 
 /** Checks a password against a stored hash. `rehash` is true when the stored parameters are outdated. */
 export async function verifyPassword(password: string, stored: string, pepper: string): Promise<{ ok: boolean; rehash: boolean }> {
+  // Another format a project accepts (filter `auth.passwordVerifiers`): replaced by the starter's hash after login.
+  const other = applyFilter('auth.passwordVerifiers', []).find(verifier => verifier.matches(stored))
+  if (other) return { ok: await other.verify(password, stored).catch(() => false), rehash: true }
   const parsed = STORED_HASH.exec(stored)
   const valid = parsed !== null && Number(parsed[1]) >= 1 && Number(parsed[1]) <= PASSWORD_ITERATIONS
   const [, iterations, salt, expected] = valid ? parsed : STORED_HASH.exec(DUMMY_HASH)!
@@ -176,7 +185,7 @@ export async function register(storage: Storage, pepper: string, usernameInput: 
 
 export async function login(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
   const username = usernameValue(usernameInput)
-  if (!username || !validPassword(password) || !validClientKey(clientKey)) return { error: 'Nama pengguna atau kata sandi salah.', status: 400 }
+  if (!username || !plausiblePassword(password) || !validClientKey(clientKey)) return { error: 'Nama pengguna atau kata sandi salah.', status: 400 }
   const attempt = storage.transactionSync(() => {
     const error = reserveAttempt(storage.sql, username, clientKey)
     if (error) return error
@@ -206,7 +215,8 @@ export async function logout(storage: Storage, token: string | null): Promise<Au
 }
 
 export async function changePassword(storage: Storage, pepper: string, token: string | null, currentPassword: unknown, newPassword: unknown): Promise<AuthMutationResult> {
-  if (!validPassword(currentPassword) || !validPassword(newPassword)) return { error: 'Kata sandi harus 12–128 karakter.', status: 400 }
+  if (!plausiblePassword(currentPassword)) return { error: 'Kata sandi saat ini salah.', status: 400 }
+  if (!validPassword(newPassword)) return { error: 'Kata sandi baru harus 12–128 karakter.', status: 400 }
   if (currentPassword === newPassword) return { error: 'Kata sandi baru harus berbeda dari kata sandi saat ini.', status: 400 }
   const tokenHash = await sessionHash(token)
   const user = sessionUser(storage.sql, tokenHash)
@@ -325,7 +335,10 @@ export async function updateUser(storage: Storage, pepper: string, token: string
   })
 }
 
-/** Deleting an account also removes its sessions and notes (ON DELETE CASCADE). Admins cannot delete themselves. */
+/**
+ * Deleting an account also removes what features tie to it with ON DELETE CASCADE (sessions, notes). A row that points
+ * at the account without it (history a feature must keep) refuses the delete: 409, nothing deleted. Admins cannot delete themselves.
+ */
 export async function deleteUser(storage: Storage, token: string | null, id: unknown): Promise<AuthMutationResult> {
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return { error: 'ID pengguna tidak valid.', status: 400 }
   const tokenHash = await sessionHash(token)
@@ -333,7 +346,12 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
     const actor = administrator(storage.sql, tokenHash)
     if ('error' in actor) return actor
     if (actor.id === id) return { error: 'Akun sendiri tidak dapat dihapus.', status: 409 }
-    if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+    try {
+      if (storage.sql.exec('DELETE FROM users WHERE id = ? RETURNING id', id).toArray().length === 0) return { error: 'Pengguna tidak ditemukan.', status: 404 }
+    } catch (error) {
+      if (error instanceof Error && /FOREIGN KEY constraint/i.test(error.message)) return { error: 'Akun masih dipakai data lain dan tidak dapat dihapus. Nonaktifkan saja.', status: 409 }
+      throw error
+    }
     return { success: true }
   })
 }

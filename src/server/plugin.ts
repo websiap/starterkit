@@ -3,6 +3,7 @@
 // instead of editing src/server/db.ts, src/server/migrations.ts, or src/features/backup/dump.ts.
 import type { WriteLock } from './lock'
 import type { Migration } from './migrations'
+import type { FilterFns } from './filters'
 
 /** What an RPC handler may touch inside the Durable Object. */
 export type RpcContext = { sql: SqlStorage; storage: DurableObjectStorage; env: Cloudflare.Env }
@@ -29,6 +30,8 @@ export type Plugin = {
   rpc?: Record<string, RpcMethod>
   /** Short-lived tables (sessions, attempts) whose rows a backup leaves out. */
   rowlessTables?: string[]
+  /** Changes to values the starter computes (src/server/filters.ts). A disabled plugin's filters do not run. */
+  filters?: FilterFns
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 

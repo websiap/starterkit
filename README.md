@@ -55,6 +55,9 @@ src/
     config.ts                  app name, disabled plugins, sidebar changes (ProjectConfig in server/plugin.ts)
     settings.overrides.ts      change defaults and labels of settings declared elsewhere
     testing.ts                 replaces addAccount/accountSession/MULTIPLE_ADMINS of tests/helpers.ts
+    filters.ts                 the project's filters (FilterFns), run after the plugins'
+    client.tsx                 the project's sidebar entries and top-bar components (defineClient)
+    head.tsx                   additions to <head>: stylesheets (theme.css), favicon, loading-screen colors
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
   server/
     db.ts                    Durable Object `Db`: runs migrations, installs the plugins' RPC methods
@@ -62,6 +65,8 @@ src/
     plugin.ts                The plugin contract: definePlugin, read/write RPC wrappers, ProjectConfig
     plugins.ts               Finds features/*/plugin.ts, validates and orders them
     routes.ts                Server routes from the plugins' routes/api and routes/public folders
+    filters.ts               The filters a plugin or project may set, with their types; applyFilter()
+    spa.tsx                  spaPage(): a page whose content is a client bundle (the SPAs, account screens)
     lock.ts                  WriteLock: writes wait while a backup runs (see Backup)
     list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
     types.ts                 Hono Env type, ServerRoute type
@@ -72,7 +77,7 @@ src/
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
-    nav.ts                   Sidebar entries (browser code)
+    client.ts                Browser side: sidebar entries, top-bar components (defineClient)
     contract.ts              Types and input validation. Safe on client and server.
     server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
     settings.ts              Settings an admin may change (optional; found automatically)
@@ -111,7 +116,9 @@ All three kinds of routes are file-based, inside a plugin: `src/features/<name>/
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `nav.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`.
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`.
+
+**A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
 
 ### Access rules
 
@@ -148,7 +155,7 @@ Use `notes` as the template:
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
 4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`.
 5. **API**: `features/<name>/routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
-6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/nav.ts`.
+6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/client.ts` (`defineClient({ nav })`).
 7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
 8. **Settings** (optional): options an admin should be able to change go in `features/<name>/settings.ts`, see [Settings](#settings).
 9. **Tests**: `features/<name>/<name>.test.ts`. Test only this plugin: what another plugin does with your rows belongs in that plugin's tests, so disabling one never breaks the other's.
@@ -378,6 +385,53 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production.
 5. Keep `notes` as a reference, or turn it off with `disabled: ['notes']` in `src/project/config.ts` (its table stays; its pages, API, sidebar entry, and tests go). Do the same with `home` once the project serves its own `/`, `/app`, and `/admin` pages. Do not delete the folders: merges from the starter would conflict.
 6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+
+## Change the starter from a project
+
+A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, and `src/durable-objects.ts` are shared). Everything else goes through these:
+
+| To change | Use |
+|---|---|
+| Name, disabled plugins, sidebar order and labels | `src/project/config.ts` (`ProjectConfig`) |
+| A setting's default or label | `src/project/settings.overrides.ts` |
+| A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
+| Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
+| Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
+| The account helpers the shared tests use | `src/project/testing.ts` |
+
+**Filters** (`src/server/filters.ts`) run in plugin order, then the project's; each receives what the previous returned:
+
+| Filter | Value, context | Default |
+|---|---|---|
+| `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none |
+| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | 12–128 characters |
+| `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` |
+
+```ts
+// src/project/filters.ts
+import type { FilterFns } from '@/server/filters'
+
+export default {
+  'auth.homeAfterLogin': (path, user) => (user.role === 'admin' ? '/admin' : path),
+} satisfies FilterFns
+```
+
+```tsx
+// src/project/head.tsx: rendered after the starter's stylesheet, so its rules win
+import { Link } from 'vite-ssr-components/hono'
+
+export default function Head({ spa }: { spa: boolean }) {
+  return <>
+    <style dangerouslySetInnerHTML={{ __html: ':root{--spa-loading-accent:#2563eb;--spa-loading-accent-dark:#60a5fa}' }} />
+    <Link href="/src/project/theme.css" rel="stylesheet" />
+  </>
+}
+```
+
+The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each with a `-dark` variant.
+
+If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
 
 ## Keep a project up to date
 

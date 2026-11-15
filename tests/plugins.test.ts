@@ -4,7 +4,7 @@ import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { serverRoutes } from '@/server/routes'
-import { navItems, pageRoutes, type NavEntry } from '@/ui/pages'
+import { headerSlots, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
 import { Home, Users } from 'lucide-react'
 
 /** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
@@ -100,17 +100,28 @@ describe('pageRoutes and navItems', () => {
   })
 
   it('orders, renames, and hides sidebar entries as the project says', () => {
-    const nav = (entries: NavEntry[]) => ({ default: entries })
+    const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
     const navModules = {
-      '/src/features/home/nav.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
-      '/src/features/auth/nav.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
-      '/src/features/notes/nav.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
-      '/src/features/menu/nav.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
+      '/src/features/home/client.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
+      '/src/features/auth/client.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
+      '/src/features/notes/client.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
+      '/src/features/menu/client.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
     }
     expect(navItems('admin', navModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/menu', '/admin/users'])
     const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
     expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
     expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
+  })
+
+  it('fills the top bar from enabled plugins by name, then the project', () => {
+    const [A, B, P] = [() => null, () => null, () => null]
+    const slots = headerSlots('app', {
+      '/src/project/client.tsx': { default: { header: { app: P } } },
+      '/src/features/zeta/client.tsx': { default: { header: { app: B, admin: B } } },
+      '/src/features/alpha/client.tsx': { default: { header: { app: A } } },
+      '/src/features/off/client.tsx': { default: { header: { app: A } } },
+    }, { disabled: ['off'] })
+    expect(slots).toEqual([A, B, P])
   })
 })
 

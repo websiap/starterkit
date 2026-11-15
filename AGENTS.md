@@ -37,8 +37,8 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 
 ## Routes, pages, and tests of a plugin
 
-- Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `nav.ts`. Never under `src/routes` (it no longer exists).
-- `nav.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`.
+- Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `client.ts`. Never under `src/routes` (it no longer exists).
+- `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`.
 - Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
 - A plugin's tests sit next to it (`src/features/<name>/*.test.ts`) and test only that plugin; a disabled plugin's tests are skipped.
 
@@ -48,6 +48,11 @@ UI text and API error messages are in Indonesian. Code, comments, commit message
 - `bun run init-project <worker-name>` sets those names on a new project branch (it refuses to run on `main`). `bun run init-project --check` verifies they agree.
 - After the first deploy, never change the class name or the Durable Object name `main` without a `renamed_classes` migration in `wrangler.jsonc`; otherwise the Worker opens an empty database.
 - Another Durable Object class (a per-user chat, say) is exported from `src/durable-objects.ts` too. It cannot read `Db`'s tables: give `Db` an RPC method instead.
+
+## Changing the starter from a project
+
+- On a project branch, never edit a file that comes from `main` except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, and `src/durable-objects.ts`. Use `src/project/` (config, settings overrides, filters, client, head, testing) and plugin `filters` (README, "Change the starter from a project").
+- When none of those fits, the change is a new filter or slot made on `main` first, with the old behaviour as its default; then `bun run sync-main`. Add one only for a real need, never speculatively.
 
 ## Settings and secrets
 
