@@ -22,7 +22,7 @@ export type Plugin = {
   name: string
   /** A plugin the others rely on (auth, settings, backup, site). A project cannot disable it. */
   required?: boolean
-  /** Plugins whose migrations must run first. The starter's core migrations always run before every plugin's. */
+  /** Plugins whose migrations must run first (`auth` when a table references `users`). Ties are ordered by name. */
   after?: string[]
   /** Append only, like src/server/migrations.ts. Never edit, rename, or reorder one a database may have applied. */
   migrations?: Migration[]
