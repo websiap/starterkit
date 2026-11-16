@@ -86,7 +86,7 @@ export function Chat() {
         break;
       case "tool_end":
         setLiveTools((t) => ({ ...t, [event.toolCallId]: { status: event.isError ? "error" : "done" } }));
-        if (event.details) changed(event.details.changed);
+        changed(event.details?.changed ?? []);
         break;
       case "error":
         setStreamError(event.message);
@@ -401,7 +401,8 @@ function ToolCall({
 }) {
   const { openRef } = useWorkspace();
   const status = result ? (result.isError ? "error" : "done") : (live?.status ?? "pending");
-  const details = result?.details as ToolDetails | undefined;
+  // A failed tool call (an unknown tool, a thrown error) is saved with empty details: no refs, no changes.
+  const refs = (result?.details as Partial<ToolDetails> | undefined)?.refs ?? [];
   const summary = summarizeArgs(args);
   const resultText = result?.content.map((b) => (b.type === "text" ? b.text : `[${b.type}]`)).join("\n");
   return (
@@ -423,9 +424,9 @@ function ToolCall({
           )}
         </div>
       </details>
-      {details && details.refs.length > 0 && (
+      {refs.length > 0 && (
         <div className="refs">
-          {details.refs.map((ref) => (
+          {refs.map((ref) => (
             <button key={`${ref.kind}:${ref.id}`} className={`ref ${ref.kind}`} onClick={() => openRef(ref)}>
               {ref.label}
             </button>
