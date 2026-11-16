@@ -127,12 +127,14 @@ There is no hook for `alarm`, `webSocketMessage`, `webSocketClose`, or `webSocke
 | `routes/api/notes/[id].ts` | `/api/notes/:id` |
 | `routes/public/notes/[id].tsx` | `/notes/:id`, server-rendered |
 | `routes/public/index.tsx` | `/` |
+| `routes/public/[...path].tsx` | a fallback: any GET page no route answers, before the 404 page |
 | `routes/app/notes/index.tsx` | `/app/notes` in the React SPA |
 | `routes/admin/users.tsx` | `/admin/users` |
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
+- A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
 
 ### The browser manifest (`client.ts`)
@@ -176,6 +178,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
+| `public.tsx` | `Layout` (the header and footer around every server-rendered page) and `NotFound` (the content of the 404 page), both optional; the starter's tests of its own layout and 404 page are then skipped |
 | `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors |
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |

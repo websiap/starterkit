@@ -3,13 +3,13 @@ import { bodyLimit } from 'hono/body-limit'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from '@/renderer'
 import { GET as publicNotFound } from '@/public/not-found'
-import type { Env, ServerRoute } from '@/server/types'
+import type { Env, FallbackRoute, ServerRoute } from '@/server/types'
 import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { plugins } from '@/server/plugins'
-import { serverRoutes } from '@/server/routes'
+import { fallbackRoutes, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 export * from '@/durable-objects'
@@ -52,7 +52,7 @@ app.use(async (c, next) => {
 
 app.use(renderer)
 
-// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts); src/public/not-found.tsx handles 404s.
+// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts); 404s at the end of this file.
 const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
 const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
 for (const { method, path, handler } of serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))) app.on(method, path, handler)
@@ -84,7 +84,17 @@ for (const area of ['app', 'admin'] as const) {
 }
 
 
-app.notFound(publicNotFound)
+// A GET page no route answers: each enabled plugin's fallback (routes/public/[...path].tsx), then the 404 page.
+const fallbacks = fallbackRoutes(routeModules as unknown as Record<string, Partial<FallbackRoute>>, plugins.active.map(plugin => plugin.name))
+app.notFound(async (c) => {
+  if (c.req.method === 'GET' && !under(c.req.path, '/api')) {
+    for (const fallback of fallbacks) {
+      const response = await fallback(c)
+      if (response) return response
+    }
+  }
+  return publicNotFound(c)
+})
 app.onError((error, c) => {
   // A write that waited too long for a database backup (src/server/lock.ts).
   if (isBusy(error)) return c.json({ error: BUSY_MESSAGE }, 503)

@@ -65,6 +65,7 @@ src/
     testing.ts                 replaces addAccount/accountSession/MULTIPLE_ADMINS of tests/helpers.ts
     filters.ts                 the project's filters (FilterFns), run after the plugins'
     client.tsx                 the project's sidebar entries and top-bar components (defineClient)
+    public.tsx                 Layout and NotFound of the public pages, replacing the starter's
     head.tsx                   additions to <head>: stylesheets (theme.css), favicon, loading-screen colors
     env.d.ts                   the project's bindings and secrets (Cloudflare.Env)
   cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
@@ -415,6 +416,8 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
+| The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
+| Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | The account helpers the shared tests use | `src/project/testing.ts` |
