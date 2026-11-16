@@ -5,7 +5,7 @@ import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderer } from '@/renderer'
 import { spaPage } from '@/server/spa'
 import type { Env } from '@/server/types'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { accountSession, bootstrapAdmin, call } from './helpers'
 
 /** The project's head.tsx (only in a project), whose `starterStylesheet` may leave the starter's stylesheet out. */
 const projectHead = Object.values(import.meta.glob<{ starterStylesheet?: (path: string) => boolean }>('/src/project/head.tsx', { eager: true }))[0]
@@ -13,12 +13,7 @@ const projectHead = Object.values(import.meta.glob<{ starterStylesheet?: (path: 
 const location = async (path: string, cookie = '') => (await call(path, { cookie })).headers.get('location')
 
 /** Admin creates a member who has already replaced the temporary password. */
-async function memberCookie(admin: string) {
-  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'member', password: PASSWORD, role: 'member' } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'member', password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'member', password: 'Permanent-member-123!' } }))
-}
+const memberCookie = (admin: string) => accountSession(admin, 'member')
 
 describe('account screens', () => {
   it('shows only setup before the first admin exists', async () => {
