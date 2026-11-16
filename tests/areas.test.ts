@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { Hono } from 'hono'
+import { jsx } from 'hono/jsx'
+import type { JSX } from 'hono/jsx/jsx-runtime'
+import { renderer } from '@/renderer'
+import { spaPage } from '@/server/spa'
+import type { Env } from '@/server/types'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
 /** The project's head.tsx (only in a project), whose `starterStylesheet` may leave the starter's stylesheet out. */
@@ -63,5 +69,15 @@ describe('SPA areas', () => {
     const page = await (await call('/tidak-ada')).text()
     expect(page).toContain('/src/style.css')
     expect(page).not.toContain('<script type="module" src="/src/')
+  })
+})
+
+describe('spaPage', () => {
+  it('gives a page outside the areas the SPA theme and stylesheet (a plugin\'s /activate, say)', async () => {
+    const app = new Hono<Env>().use(renderer).get('/activate', c => spaPage(c, jsx('script', { src: '/x.js' }) as unknown as JSX.Element))
+    const text = await (await app.request('/activate')).text()
+    expect(text).toContain('/src/ui/style.css')
+    expect(text).not.toContain('/src/style.css')
+    expect(text).toContain("localStorage.getItem('theme')")
   })
 })
