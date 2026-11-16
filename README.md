@@ -222,7 +222,7 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recove
 ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover --remote
 ```
 
-This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+A project that signs in by email sets `ADMIN_EMAIL` instead of `ADMIN_USERNAME`. This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
 
 ## Settings
 
@@ -428,6 +428,8 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
+| One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
+| Sign in by email, a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 
@@ -436,7 +438,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Filter | Value, context | Default |
 |---|---|---|
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none |
-| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | 12–128 characters |
+| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | `passwordMinLength` (12)–128 characters |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` |
 
 ```ts

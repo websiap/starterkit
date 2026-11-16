@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD_ITERATIONS, hashPassword, verifyPassword } from '@/features/auth/server'
+import { PASSWORD_ITERATIONS, emailValue, hashPassword, verifyPassword } from '@/features/auth/server'
 import { PASSWORD, bootstrapAdmin, call } from '../../../tests/helpers'
 
 const PEPPER = env.AUTH_PEPPER
@@ -79,5 +79,12 @@ describe('password hashing', () => {
     const response = await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: 'Recovered-password-123!' } })
     expect(response.status).toBe(200)
     expect((await response.json<{ user: { must_change_password: boolean } }>()).user.must_change_password).toBe(true)
+  })
+})
+
+describe('emailValue', () => {
+  it('trims and lowercases a valid email; refuses anything else', () => {
+    expect(emailValue('  Owner@Example.TEST ')).toBe('owner@example.test')
+    for (const value of ['owner', 'owner@example', 'a b@example.test', `${'a'.repeat(250)}@x.id`, 42, null]) expect(emailValue(value)).toBeNull()
   })
 })

@@ -178,7 +178,7 @@ Declared and typed in one place, `src/server/filters.ts`:
 | Filter | Value, context | Default | Asked for by |
 |---|---|---|---|
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none | absensi (bcrypt imports) |
-| `auth.loginPasswordValid` | whether a typed password is plausible enough to check; `password` | 12–128 characters | absensi (short old passwords) |
+| `auth.loginPasswordValid` | whether a typed password is plausible enough to check; `password` | `passwordMinLength` (12)–128 characters | absensi (short old passwords) |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` | ulaslink (admins to `/admin`) |
 
 Filters run in plugin order, then the project's (`src/project/filters.ts`). Each receives the value the previous one returned. A disabled plugin's filters do not run.
@@ -191,7 +191,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
@@ -201,6 +201,10 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
 
 `areas: 'combined'` is for an app whose users should not see an admin side. `/app` and `/admin` keep their URLs, bundles, and access rules (the server lets only admins into `/admin` and `/api/admin`), but every page shows one sidebar: the `/app` entries under "Menu", then the `/admin` entries under "Pengelolaan", for admins only. The account menu has no link to the other area, the logo and the first admin's setup lead to `/app`, and the top bar of an admin page shows the `/app` components before its own. Moving between an `/app` page and an `/admin` page loads the other bundle (a full page load). Plugins need no change.
+
+`login: 'email'` signs accounts in by email: the login, setup, signup, and users screens ask for one, and `AuthUser.username` carries it (the account menu, the backup header, and the settings' "changed by" show it). Each account still has a username, random, that nobody types. The project's plugin adds the `email` column (`TEXT COLLATE NOCASE`, unique) in a migration that runs `after: ['auth']`; the starter's tables stay the same on every project.
+
+`replace` turns off one page or route of a plugin, or swaps it for the project's: `{ '/admin/users': 'myplugin' }` serves `/admin/users` only from `myplugin`, which may not serve it at all (the path is then off). It works by exact path, for API routes, public pages, and SPA pages; a sidebar entry stays, so `nav.hide` it when the page is gone.
 
 `config.ts` stays pure (no React, Hono, database, or `cloudflare:*` imports): the browser bundles read it too. A stylesheet is linked from `head.tsx` with a literal `<Link href="/src/project/theme.css">`, because `vite-ssr-components` finds assets by scanning for literal tags.
 
@@ -393,5 +397,4 @@ Absensi (`usecase/absensi` → `migrate/absensi`):
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
-- Turning off parts of a plugin (one route or page, not the whole plugin) is not supported. To be designed when a project needs it.
 - The SPA after the restructure has not been checked in a browser.

@@ -61,11 +61,12 @@ const enabledClients = (modules: ClientModules, project: ProjectConfig) => {
 
 /**
  * Pages of one area from files `src/features/<name>/routes/<area>/**\/*.tsx` (default export: the page).
- * `index` is the folder's own path, `[id]` a parameter. Every area ends with a 404 page. Throws on two files
- * for one path. Pure, for tests.
+ * `index` is the folder's own path, `[id]` a parameter. A path in ProjectConfig `replace` comes only from the plugin it
+ * names. Every area ends with a 404 page. Throws on two files for one path. Pure, for tests.
  */
 export function pageRoutes(area: AreaName, modules: Record<string, { default: ComponentType }>, project: ProjectConfig): RouteObject[] {
   const disabled = new Set(project.disabled ?? [])
+  const replace = project.replace ?? {}
   const files = new Map<string, string>()
   const routes: RouteObject[] = []
   for (const [file, module] of Object.entries(modules)) {
@@ -73,6 +74,7 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
     const rest = new RegExp(`/routes/${area}/(.+)\\.tsx$`).exec(file)?.[1]
     if (!rest) throw new Error(`${file}: not a page of /${area}.`)
     const path = `/${area}/${rest}`.replace(/\/index$/, '').replace(/\[(\w+)\]/g, ':$1')
+    if (replace[path] !== undefined && replace[path] !== pluginOf(file)) continue
     const other = files.get(path)
     if (other) throw new Error(`${path} is served by both ${other} and ${file}. Disable one of the plugins.`)
     files.set(path, file)

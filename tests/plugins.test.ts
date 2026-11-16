@@ -135,6 +135,18 @@ describe('serverRoutes', () => {
     expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
   })
 
+  it('serves a path in ProjectConfig replace only from the plugin it names; a path it does not serve is off', () => {
+    const files = {
+      '/src/features/home/routes/api/admin/users/index.ts': { GET: handler, POST: handler },
+      '/src/features/home/routes/api/admin/users/[id].ts': { PATCH: handler },
+      '/src/features/notes/routes/api/admin/users/index.ts': { GET: handler },
+    }
+    const replace = { '/api/admin/users': 'notes', '/api/admin/users/:id': 'notes' }
+    const routes = serverRoutes(files, all, all, replace)
+    expect(routes.map(r => `${r.method} ${r.path} ${r.file.split('/')[3]}`)).toEqual(['GET /api/admin/users notes'])
+    expect(() => serverRoutes(files, all, all, { '/api/admin/users': 'shop' })).toThrow(/shop, which is not a plugin/)
+  })
+
   it('leaves fallbacks to fallbackRoutes, which asks the enabled plugins in plugin order', () => {
     const [cms, shop] = [() => null, () => null]
     const files = {
@@ -164,6 +176,16 @@ describe('pageRoutes and navItems', () => {
       '/src/features/home/routes/app/index.tsx': { default: Page },
       '/src/features/menu/routes/app/index.tsx': { default: Page },
     }, {})).toThrow(/\/app is served by both/)
+  })
+
+  it('serves a page in ProjectConfig replace only from the plugin it names', () => {
+    const Other = () => null
+    const routes = pageRoutes('admin', {
+      '/src/features/auth/routes/admin/users.tsx': { default: Page },
+      '/src/features/shop/routes/admin/users.tsx': { default: Other },
+      '/src/features/auth/routes/admin/roles.tsx': { default: Page },
+    }, { replace: { '/admin/users': 'shop', '/admin/roles': 'shop' } })
+    expect(routes.map(r => [r.path, r.Component])).toEqual([['/admin/users', Other], ['/admin/*', expect.anything()]])
   })
 
   it('orders, renames, and hides sidebar entries as the project says', () => {
