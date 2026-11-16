@@ -1,13 +1,14 @@
 // Server routes come from the plugins: `src/features/<name>/routes/api/**/*.ts` answers under /api, and
 // `src/features/<name>/routes/public/**/*.tsx` is a server-rendered page at the same path without `/public`.
 // `index` is the folder's own path and `[param]` a path parameter. A disabled plugin's routes are not registered.
-// `routes/public/[...path].tsx` is a fallback, asked before the 404 page (fallbackRoutes).
+// `routes/public/[...path].tsx` is a fallback, asked before the 404 page (fallbackRoutes). An API route file that
+// exports `access = 'public'` needs no session (not under /api/admin).
 import type { Handler } from 'hono'
 import type { Env, FallbackRoute, ServerRoute } from './types'
 
-export type RouteEntry = { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; handler: Handler<Env>; file: string }
+export type RouteEntry = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; handler: Handler<Env>; file: string; public: boolean }
 
-const METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const FILE = /^\/src\/features\/([^/]+)\/routes\/(api|public)\/(.+)\.tsx?$/
 const FALLBACK = /^\/src\/features\/([^/]+)\/routes\/public\/\[\.\.\.\w+\]\.tsx$/
 const isCatchAll = (file: string) => /\[\.\.\.\w+\]/.test(file)
@@ -37,6 +38,10 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
     }
     if (!activeNames.has(plugin)) continue
     const path = routePath(area, rest)
+    if (handlers.access !== undefined) {
+      if (handlers.access !== 'public' || area !== 'api') throw new Error(`${file}: \`access\` is only 'public', on an API route.`)
+      if (path === '/api/admin' || path.startsWith('/api/admin/')) throw new Error(`${file}: an /api/admin route cannot be public.`)
+    }
     for (const method of METHODS) {
       const handler = handlers[method]
       if (!handler) continue
@@ -44,10 +49,22 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
       const other = seen.get(key)
       if (other) throw new Error(`${key} is answered by both ${other} and ${file}. Disable one of the plugins.`)
       seen.set(key, file)
-      entries.push({ method, path, handler, file })
+      entries.push({ method, path, handler, file, public: handlers.access === 'public' })
     }
   }
   return entries.sort((a, b) => Number(a.path.includes(':')) - Number(b.path.includes(':')) || a.path.localeCompare(b.path))
+}
+
+const pattern = (path: string) => new RegExp('^' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+') + '$')
+
+/**
+ * Whether the route that answers `method` and `path` is public (`access = 'public'`). `entries` is serverRoutes'
+ * order (static paths first), the order Hono tries them in, so a public `/api/links/:id` never opens a private
+ * `/api/links/new`. Pure, for tests.
+ */
+export function publicRoute(entries: readonly RouteEntry[]): (method: string, path: string) => boolean {
+  const compiled = entries.map(entry => ({ ...entry, regex: pattern(entry.path) }))
+  return (method, path) => compiled.find(entry => entry.method === method && entry.regex.test(path))?.public ?? false
 }
 
 /**

@@ -12,14 +12,15 @@ const embedded = async (response: Response) => {
 }
 
 describe('site.title in the page title', () => {
+  // On a page the starter renders (the 404 page): the home page may belong to a project plugin with its own title.
   it('is APP_NAME until a value is saved', async () => {
-    expect(await (await html('/')).text()).toContain(`<title>${APP_NAME}</title>`)
+    expect(await (await html('/tidak-ada')).text()).toContain(`<title>${APP_NAME}</title>`)
   })
 
   it('shows a saved value, escaped', async () => {
     const { cookie } = await bootstrapAdmin()
     await save(cookie, 'site', { 'site.title': 'Ruang & <Co>' })
-    const text = await (await html('/')).text()
+    const text = await (await html('/tidak-ada')).text()
     expect(text).toContain('<title>Ruang &amp; &lt;Co&gt;</title>')
     expect(text).not.toContain('<Co>')
   })
