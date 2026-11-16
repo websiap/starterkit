@@ -1,17 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as settings from '@/features/settings/server'
-import * as ulaslink from '@/features/ulaslink/server'
-import type { CreateBusinessInput, UpdateBusinessInput } from '@/features/ulaslink/contract'
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -31,33 +30,38 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(email: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, email, password, clientKey)) }
-  login(email: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, email, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(() => auth.logout(this.ctx.storage, token)) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(() => auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword)) }
-  activateAccount(tokenInput: unknown, password: unknown) { return this.#lock.write(() => auth.activateAccount(this.ctx.storage, this.env.AUTH_PEPPER, tokenInput, password)) }
-  listOwners(token: string | null) { return auth.listOwners(this.ctx.storage, token) }
-  handleOwnerAction(token: string | null, origin: string, body: unknown) { return this.#lock.write(() => auth.handleOwnerAction(this.ctx.storage, this.env.AUTH_PEPPER, token, origin, body)) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  recoverAdmin(email: unknown, password: unknown) { return this.#lock.write(() => auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, email, password)) }
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
+  }
 
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
-  publicSettings() { return settings.publicSettings(this.sql) }
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
 
-  listBusinesses(token: string | null) { return ulaslink.listAuthorizedBusinesses(this.ctx.storage, token) }
-  getBusiness(token: string | null, id: string) { return ulaslink.getAuthorizedBusiness(this.ctx.storage, token, id) }
-  createBusiness(token: string | null, input: CreateBusinessInput) { return this.#lock.write(() => ulaslink.createBusiness(this.ctx.storage, token, input)) }
-  updateBusiness(token: string | null, id: string, input: UpdateBusinessInput) { return this.#lock.write(() => ulaslink.updateAuthorizedBusiness(this.ctx.storage, token, id, input)) }
-  deleteBusiness(token: string | null, id: string) { return this.#lock.write(() => ulaslink.deleteAuthorizedBusiness(this.ctx.storage, token, id)) }
-  lookupQrCode(token: string | null, code: string) { return ulaslink.lookupQrCode(this.ctx.storage, this.env.QR_SECRET, token, code) }
-  getBusinessByQrCode(qrCode: string) { return ulaslink.getBusinessByQrCode(this.ctx.storage, qrCode) }
-  getBusinessBySlug(slug: string) { return ulaslink.getBusinessBySlug(this.ctx.storage, slug) }
-  /** A public page view (the QR or NFC tag was opened). */
-  recordScan(businessId: string) { return this.#lock.write(() => ulaslink.recordScan(this.ctx.storage, businessId)) }
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
+  override async alarm() {
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
+  }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
@@ -65,20 +69,37 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
+
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listOwners', 'userStats', 'adminSettings', 'publicSettings',
-    'listBusinesses', 'getBusiness', 'lookupQrCode', 'getBusinessByQrCode', 'getBusinessBySlug', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
     'startBackup'],
-  write: ['register', 'login', 'logout', 'changePassword', 'activateAccount', 'handleOwnerAction', 'recoverAdmin', 'saveSettings',
-    'createBusiness', 'updateBusiness', 'deleteBusiness', 'recordScan',
+  write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
     'createBackupTicket'],
-} as const
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')

@@ -1,12 +1,14 @@
 // The names that make a project out of the starter: the Worker name, the Durable Object class behind the `DB`
-// binding, the package name, and APP_NAME. Pure text in, text out, so tests can run it on the real files.
+// binding, the package name, and the app name (`appName` in src/project/config.ts, a file `main` does not have).
+// Pure text in, text out, so tests can run it on the real files.
 // Used by scripts/init-project.mjs and tests/project-identity.test.ts.
 
 export type IdentityFiles = {
   wrangler: string
   durableObjects: string
   packageJson: string
-  appConfig: string
+  /** src/project/config.ts, or '' when the project has none yet. */
+  projectConfig: string
 }
 
 export type Identity = {
@@ -22,6 +24,14 @@ const stripComments = (jsonc: string) => jsonc.replace(/^\s*\/\/.*$/gm, '')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const EXPORT_LINE = /export \{ Db(?: as (\w+))? \} from '@\/server\/db'/
+const APP_NAME_LINE = /^\s*appName: '((?:[^'\\]|\\.)*)',?$/m
+const PROJECT_CONFIG = (appName: string) => `// This project's choices. \`main\` does not have this file, so merging the starter never conflicts with it.
+import type { ProjectConfig } from '@/server/plugin'
+
+export default {
+  appName: '${appName}',
+} satisfies ProjectConfig
+`
 
 export function readIdentity(files: IdentityFiles): Identity {
   const config = JSON.parse(stripComments(files.wrangler)) as {
@@ -36,7 +46,7 @@ export function readIdentity(files: IdentityFiles): Identity {
     exportedAs: exported ? exported[1] ?? 'Db' : undefined,
     v1Classes: config.migrations?.find((migration) => migration.tag === 'v1')?.new_sqlite_classes ?? [],
     packageName: files.packageJson.match(/"name"\s*:\s*"([^"]*)"/)?.[1],
-    appName: files.appConfig.match(/export const APP_NAME = '((?:[^'\\]|\\.)*)'/)?.[1]?.replace(/\\(.)/g, '$1'),
+    appName: files.projectConfig.match(APP_NAME_LINE)?.[1]?.replace(/\\(.)/g, '$1'),
   }
 }
 
@@ -78,10 +88,15 @@ export function applyIdentity(files: IdentityFiles, rename: Rename): IdentityFil
 
   const durableObjects = replaceOnce(files.durableObjects, EXPORT_LINE, `export { Db${rename.dbClass === 'Db' ? '' : ` as ${rename.dbClass}`} } from '@/server/db'`, 'the `export { Db ... }` line in src/durable-objects.ts')
   const packageJson = replaceOnce(files.packageJson, /("name"\s*:\s*)"[^"]*"/, `$1"${rename.worker}"`, 'the name in package.json')
-  const appConfig = rename.appName === undefined ? files.appConfig
-    : replaceOnce(files.appConfig, /export const APP_NAME = '(?:[^'\\]|\\.)*'/, `export const APP_NAME = '${rename.appName.replace(/[\\']/g, '\\$&')}'`, 'APP_NAME in src/app.config.ts')
+  let projectConfig = files.projectConfig
+  if (rename.appName !== undefined) {
+    const quoted = rename.appName.replace(/[\\']/g, '\\$&')
+    if (!projectConfig.trim()) projectConfig = PROJECT_CONFIG(quoted)
+    else if (APP_NAME_LINE.test(projectConfig)) projectConfig = projectConfig.replace(APP_NAME_LINE, (line) => line.replace(/'(?:[^'\\]|\\.)*'/, () => `'${quoted}'`))
+    else projectConfig = replaceOnce(projectConfig, /export default \{\n/, `export default {\n  appName: '${quoted}',\n`, '`export default {` in src/project/config.ts')
+  }
 
-  const result = { wrangler, durableObjects, packageJson, appConfig }
+  const result = { wrangler, durableObjects, packageJson, projectConfig }
   const problems = identityProblems(result)
   if (problems.length) throw new Error(`The rename left the files inconsistent:\n- ${problems.join('\n- ')}`)
   return result

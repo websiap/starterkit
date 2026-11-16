@@ -1,16 +1,12 @@
 /** @jsxImportSource react */
-import { Home, Plus, QrCode } from 'lucide-react'
-import routes from '~app-pages'
+import { PROJECT } from '@/app.config'
 import { mountArea } from '@/ui/Shell'
+import { pageRoutes } from '@/ui/pages'
 
+// Pages come from each enabled plugin's routes/app folder; the sidebar from each plugin's nav.ts (src/ui/pages.ts).
 mountArea({
   base: '/app',
   label: 'Aplikasi',
-  nav: [
-    { path: '/app', label: 'Bisnis', icon: Home },
-    { path: '/app/businesses/new', label: 'Tambah Bisnis', icon: Plus },
-    { path: '/app/scan', label: 'Scan QR', icon: QrCode },
-  ],
   crossLink: (user) => user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null,
-  routes,
+  routes: pageRoutes('app', import.meta.glob('/src/features/*/routes/app/**/*.tsx', { eager: true }), PROJECT),
 })

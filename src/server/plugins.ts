@@ -1,0 +1,72 @@
+// The plugins of this build: every src/features/<name>/plugin.ts, validated and ordered once at import.
+// A bad manifest throws here, so the Worker does not start (and `bun run test` fails) instead of misbehaving.
+import { PROJECT } from '@/app.config'
+import type { Plugin, ProjectConfig } from './plugin'
+import { setFilters, type FilterFns } from './filters'
+
+export type ResolvedPlugins = {
+  /** Every plugin, in migration order: a plugin comes after those in its `after`, ties by name. */
+  all: Plugin[]
+  /** `all` without the ones the project disabled. Only these install RPC methods. */
+  active: Plugin[]
+}
+
+const NAME = /^[a-z][a-z0-9-]*$/
+// The starter's numbered names from before plugins existed (`0002_notes`). Kept as they are: databases recorded them.
+const LEGACY_MIGRATION = /^\d{4}_[a-z0-9_]+$/
+
+/** Validates and orders plugin modules, keyed by path as `import.meta.glob` returns them. Pure, for tests. */
+export function resolvePlugins(modules: Record<string, { default: Plugin }>, config: ProjectConfig = {}): ResolvedPlugins {
+  const byName = new Map<string, Plugin>()
+  for (const [path, { default: plugin }] of Object.entries(modules)) {
+    const folder = /\/features\/([^/]+)\/plugin\.ts$/.exec(path)?.[1]
+    if (!plugin || typeof plugin.name !== 'string') throw new Error(`${path}: the default export must be definePlugin({ name, ... }).`)
+    if (!NAME.test(plugin.name)) throw new Error(`${path}: plugin name "${plugin.name}" must be lowercase letters, digits, and hyphens.`)
+    if (folder !== plugin.name) throw new Error(`${path}: plugin name "${plugin.name}" must match its folder "${folder}".`)
+    for (const migration of plugin.migrations ?? []) {
+      if (!migration.name.startsWith(`${plugin.name}_`) && !LEGACY_MIGRATION.test(migration.name)) {
+        throw new Error(`Plugin ${plugin.name}: migration "${migration.name}" must start with "${plugin.name}_".`)
+      }
+    }
+    const api = plugin.serverApi?.prefix
+    if (api !== undefined && (!/^\/api\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(api) || /^\/api\/(auth|admin)(\/|$)/.test(api))) {
+      throw new Error(`Plugin ${plugin.name}: serverApi prefix "${api}" must be a path inside /api, outside /api/auth and /api/admin.`)
+    }
+    byName.set(plugin.name, plugin)
+  }
+  for (const plugin of byName.values()) {
+    for (const dependency of plugin.after ?? []) {
+      if (!byName.has(dependency)) throw new Error(`Plugin ${plugin.name}: "after" names unknown plugin "${dependency}".`)
+    }
+  }
+  for (const name of config.disabled ?? []) {
+    if (!byName.has(name)) throw new Error(`src/project/config.ts: "disabled" names unknown plugin "${name}".`)
+    if (byName.get(name)!.required) throw new Error(`src/project/config.ts: plugin "${name}" is required and cannot be disabled.`)
+  }
+
+  // Topological order; among plugins that are ready, the first by name, so the order never depends on file order.
+  const all: Plugin[] = []
+  const placed = new Set<string>()
+  while (all.length < byName.size) {
+    const ready = [...byName.values()]
+      .filter(plugin => !placed.has(plugin.name) && (plugin.after ?? []).every(dependency => placed.has(dependency)))
+      .sort((a, b) => (a.name < b.name ? -1 : 1))[0]
+    if (!ready) {
+      const stuck = [...byName.keys()].filter(name => !placed.has(name)).sort()
+      throw new Error(`Plugins depend on each other in a cycle ("after"): ${stuck.join(', ')}.`)
+    }
+    all.push(ready)
+    placed.add(ready.name)
+  }
+  const disabled = new Set(config.disabled ?? [])
+  return { all, active: all.filter(plugin => !disabled.has(plugin.name)) }
+}
+
+const modules = import.meta.glob<{ default: Plugin }>('/src/features/*/plugin.ts', { eager: true })
+
+/** The plugins of this build. */
+export const plugins = resolvePlugins(modules, PROJECT)
+
+// Filters run in plugin order; the project's (src/project/filters.ts, only in a project) last.
+const projectFilters = Object.values(import.meta.glob<{ default: FilterFns }>('/src/project/filters.ts', { eager: true }))[0]?.default
+setFilters([...plugins.active.map(plugin => plugin.filters ?? {}), ...(projectFilters ? [projectFilters] : [])])

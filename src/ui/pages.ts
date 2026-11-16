@@ -1,0 +1,161 @@
+// The SPA pages and sidebar entries of each area, collected from the plugins. Browser code: it never imports a
+// plugin.ts (those pull in server code); it knows which plugins are off from src/project/config.ts.
+import type { ComponentType, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import type { RouteObject } from 'react-router-dom'
+import type { ProjectConfig } from '@/server/plugin'
+import type { AuthUser } from '@/features/auth/contract'
+import Missing from '@/ui/Missing'
+
+export type AreaName = 'app' | 'admin'
+
+/** One sidebar entry of a plugin. */
+export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number }
+export type NavItem = { path: string; label: string; icon: LucideIcon }
+/** A page outside the SPA (a public guide, say), listed under "Bantuan" in an area's sidebar and opened in a new tab. */
+export type NavLink = { area: AreaName; href: string; label: string; icon: LucideIcon }
+
+/**
+ * A plugin's browser side, in `src/features/<name>/client.ts(x)` (the project's in `src/project/client.tsx`):
+ * its sidebar entries, components for the right end of an area's top bar, and hooks into the SPA's start, session
+ * check, and logout. Everything runs in order: plugins by name, then the project. Never import `plugin.ts` or
+ * `server.ts` from it.
+ */
+export type ClientPlugin = {
+  nav?: NavEntry[]
+  header?: Partial<Record<AreaName, ComponentType>>
+  links?: NavLink[]
+  /**
+   * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
+   * The session check and its redirects still run first; the layout renders `outlet` where the area's pages go.
+   */
+  layout?: Partial<Record<AreaName, ComponentType<AreaLayoutProps>>>
+  /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
+  start?: (area: AreaName) => void
+  /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
+  session?: (user: AuthUser | null, area: AreaName) => void | Promise<void>
+  /**
+   * When `/api/auth/me` cannot be reached (a network error, not an error response): a user to go on with offline,
+   * or null to show the load error. The first user returned wins.
+   */
+  offlineUser?: (area: AreaName) => AuthUser | null | Promise<AuthUser | null>
+  /**
+   * Wraps logout: return `next()` to go on (true once signed out; it throws when the server refuses), or false to
+   * stay signed in (the user cancelled). Work after `next()` resolves true runs before the page leaves for /login.
+   */
+  logout?: (user: AuthUser, next: () => Promise<boolean>) => Promise<boolean>
+}
+export const defineClient = (client: ClientPlugin) => client
+type ClientModules = Record<string, { default: ClientPlugin }>
+
+const pluginOf = (file: string) => /^\/src\/features\/([^/]+)\//.exec(file)?.[1] ?? ''
+/** Enabled plugins' client modules, by plugin name, then the project's (`src/project/...`). */
+const enabledClients = (modules: ClientModules, project: ProjectConfig) => {
+  const disabled = new Set(project.disabled ?? [])
+  const isProject = (file: string) => file.startsWith('/src/project/')
+  return Object.entries(modules)
+    .filter(([file]) => !disabled.has(pluginOf(file)))
+    .sort(([a], [b]) => Number(isProject(a)) - Number(isProject(b)) || a.localeCompare(b))
+    .map(([, module]) => module.default)
+}
+
+/**
+ * Pages of one area from files `src/features/<name>/routes/<area>/**\/*.tsx` (default export: the page).
+ * `index` is the folder's own path, `[id]` a parameter. A path in ProjectConfig `replace` comes only from the plugin it
+ * names. Every area ends with a 404 page. Throws on two files for one path. Pure, for tests.
+ */
+export function pageRoutes(area: AreaName, modules: Record<string, { default: ComponentType }>, project: ProjectConfig): RouteObject[] {
+  const disabled = new Set(project.disabled ?? [])
+  const replace = project.replace ?? {}
+  const files = new Map<string, string>()
+  const routes: RouteObject[] = []
+  for (const [file, module] of Object.entries(modules)) {
+    if (disabled.has(pluginOf(file))) continue
+    const rest = new RegExp(`/routes/${area}/(.+)\\.tsx$`).exec(file)?.[1]
+    if (!rest) throw new Error(`${file}: not a page of /${area}.`)
+    const path = `/${area}/${rest}`.replace(/\/index$/, '').replace(/\[(\w+)\]/g, ':$1')
+    if (replace[path] !== undefined && replace[path] !== pluginOf(file)) continue
+    const other = files.get(path)
+    if (other) throw new Error(`${path} is served by both ${other} and ${file}. Disable one of the plugins.`)
+    files.set(path, file)
+    routes.push({ path, Component: module.default })
+  }
+  return [...routes, { path: `/${area}/*`, Component: Missing }]
+}
+
+/**
+ * Sidebar entries of one area: enabled plugins' entries, without `nav.hide`, labels from `nav.rename`, ordered by
+ * `nav.order` (paths listed there come first, in that order), then by each entry's `order`. Pure, for tests.
+ */
+export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig): NavItem[] {
+  const { hide = [], rename = {}, order = [] } = project.nav ?? {}
+  const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
+  return enabledClients(modules, project)
+    .flatMap(client => client.nav ?? [])
+    .filter(entry => entry.area === area && !hide.includes(entry.path))
+    .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
+    .map(({ path, label, icon }) => ({ path, label: rename[path] ?? label, icon }))
+}
+
+export type NavGroup = { label: string; items: NavItem[] }
+
+/** What an area's own layout (`layout` in a client) receives. */
+export type AreaLayoutProps = {
+  user: AuthUser
+  /** The sidebar groups the default layout would show (navGroups), and its "Bantuan" links. */
+  groups: NavGroup[]
+  links: NavLink[]
+  /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in; throws when the server refuses. */
+  logout: () => Promise<boolean>
+  /** The current page of the area. */
+  outlet: ReactNode
+}
+
+/** The layout that replaces an area's sidebar layout, or null for the default. Throws when two enabled clients set one. Pure, for tests. */
+export function areaLayout(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType<AreaLayoutProps> | null {
+  const layouts = enabledClients(modules, project).flatMap(client => client.layout?.[area] ?? [])
+  if (layouts.length > 1) throw new Error(`Two clients replace the layout of /${area}. Disable one of the plugins.`)
+  return layouts[0] ?? null
+}
+
+/**
+ * The sidebar of an area for a user with `role`. Separate areas: the area's entries under "Menu". Combined areas
+ * (`project.areas`), on every page: the /app entries under "Menu", then for admins the /admin entries under
+ * "Pengelolaan". An empty group is left out. Pure, for tests.
+ */
+export function navGroups(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavGroup[] {
+  const groups = project.areas === 'combined'
+    ? [{ label: 'Menu', items: navItems('app', modules, project) }, ...(role === 'admin' ? [{ label: 'Pengelolaan', items: navItems('admin', modules, project) }] : [])]
+    : [{ label: 'Menu', items: navItems(area, modules, project) }]
+  return groups.filter(group => group.items.length > 0)
+}
+
+/** The components for the right end of an area's top bar. Pure, for tests. */
+export function headerSlots(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType[] {
+  // Combined areas: the /app components on every page, then the /admin ones on admin pages (each once).
+  const areas: AreaName[] = project.areas === 'combined' && area === 'admin' ? ['app', 'admin'] : [area]
+  return [...new Set(areas.flatMap(name => enabledClients(modules, project).flatMap(client => client.header?.[name] ?? [])))]
+}
+
+/**
+ * The "Bantuan" links of an area's sidebar, in client order. With combined areas every page shows the /app links,
+ * and admins also the /admin ones (each href once). Pure, for tests.
+ */
+export function navLinks(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavLink[] {
+  const areas: AreaName[] = project.areas === 'combined' ? (role === 'admin' ? ['app', 'admin'] : ['app']) : [area]
+  const links = enabledClients(modules, project).flatMap(client => client.links ?? []).filter(link => areas.includes(link.area))
+  return links.filter((link, index) => links.findIndex(other => other.href === link.href) === index)
+}
+
+/** The enabled clients, in hook order (plugins by name, then the project). */
+export const clientHooks = (modules: ClientModules, project: ProjectConfig): ClientPlugin[] => enabledClients(modules, project)
+
+/**
+ * Logs `user` out through every client's `logout` wrapper, the first outermost, around `signOut`. True once signed
+ * out, false when a wrapper kept the user signed in. Pure, for tests.
+ */
+export function logoutThrough(clients: readonly ClientPlugin[], user: AuthUser, signOut: () => Promise<void>): Promise<boolean> {
+  const wrappers = clients.flatMap(client => client.logout ? [client.logout] : [])
+  const from = (index: number): Promise<boolean> => index === wrappers.length ? signOut().then(() => true) : wrappers[index]!(user, () => from(index + 1))
+  return from(0)
+}

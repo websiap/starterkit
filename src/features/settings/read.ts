@@ -1,14 +1,15 @@
 // Reading plain (non-secret) settings. Kept apart from server.ts, which needs the auth module for its
 // admin checks, so that auth can read a setting without an import cycle.
+import { LOGIN } from '@/app.config'
 import { validateSetting, type SettingState } from './contract'
 import type { SettingDefinition, SettingValues } from './define'
 import { registry as defaultRegistry, type Registry } from './registry'
 
 export type Row = { key: string; value: string; updated_at: string; updated_by: string | null }
 
-/** Saved rows by key, with the email of the last editor. Rows of unregistered keys are included; callers look up by registered key. */
+/** Saved rows by key, with the name the last editor signs in with (username or email). Rows of unregistered keys are included; callers look up by registered key. */
 export function savedRows(sql: SqlStorage): Map<string, Row> {
-  const rows = sql.exec<Row>(`SELECT settings.key, settings.value, settings.updated_at, users.email AS updated_by
+  const rows = sql.exec<Row>(`SELECT settings.key, settings.value, settings.updated_at, users.${LOGIN === 'email' ? 'email' : 'username'} AS updated_by
     FROM settings LEFT JOIN users ON users.id = settings.updated_by`).toArray()
   return new Map(rows.map(row => [row.key, row]))
 }

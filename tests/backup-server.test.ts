@@ -28,9 +28,9 @@ async function member(adminCookie: string, name = 'alice', role: 'member' | 'adm
   return { token: tokenOf(cookie), cookie }
 }
 
-/** The name the backup header and log show for an account: its email on this branch (usernames are random), else the username. */
+/** The name the backup header and log show for an account (a project may not let you choose it, e.g. sign-up by email). */
 const usernameOf = (id: number) =>
-  runInDurableObject(main(), (_instance, state) => state.storage.sql.exec<{ name: string }>('SELECT COALESCE(email, username) AS name FROM users WHERE id = ?', id).one().name)
+  runInDurableObject(main(), (_instance, state) => state.storage.sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', id).one().username)
 
 /** Lowers the backup limits of the `main` object (inside it, so its timers belong to it). */
 const setLimits = (limits: { backupMs?: number; bufferBytes?: number }) =>

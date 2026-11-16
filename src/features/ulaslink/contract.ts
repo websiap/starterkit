@@ -46,3 +46,20 @@ export type QrLookupResult =
   | { activated: false }
   | { activated: true; id: string; name: string }
   | { activated: true; authorized: false }
+
+/** An account as the owners page lists it. Owners sign in with their email. */
+export type Owner = {
+  id: number
+  email: string
+  role: 'admin' | 'member'
+  must_change_password: boolean
+  active: boolean
+  created_at: string
+}
+
+export type OwnersResult = { owners: Owner[] } | { error: string; status: number }
+export type OwnerActionResult =
+  | { owner: Owner; link: string }
+  | { link: string }
+  | { success: true }
+  | { error: string; status: number }
