@@ -1,6 +1,6 @@
 # Plugins Spec
 
-Status: implemented 2026-11-16 on branch `spike/plugin-rpc`, not yet merged into `main`. Pilot: `usecase/resto` migrated on branch `migrate/resto` (no file from `main` edited; 458 tests; an old database opens unchanged). The other `usecase/*` branches are not migrated. Why this design: [ADR 0001](../decisions/0001-plugins-instead-of-core-edits.md).
+Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto first, ulaslink last); results at the end of "Migrating an existing project branch". Why this design: [ADR 0001](../decisions/0001-plugins-instead-of-core-edits.md).
 
 `main` is the starter. Each `usecase/*` branch is a project that merges `main` regularly. A project changes the starter through **plugins** (its own features), **filters** (values the starter computes), **slots** (places in the page it may fill), and the **`src/project/` folder** (its choices). A project never edits a file that comes from `main`, so merging `main` cannot conflict except in a handful of shared files, and the build checks that.
 
@@ -264,7 +264,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color. Ai-agent-meal-helper needed `upload` routes (multipart), the `userDeleted` hook, the `layout` slot per area, and `starterStylesheet` in `src/project/head.tsx`. Absensi needed R2 bucket creation in `bun run deploy`, `extra` URL parameters in data tables, a `ResetPasswordDialog` that takes only `id` and `username`, and auth filter tests that start without the project's filters.
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color. Ai-agent-meal-helper needed `upload` routes (multipart), the `userDeleted` hook, the `layout` slot per area, and `starterStylesheet` in `src/project/head.tsx`. Absensi needed R2 bucket creation in `bun run deploy`, `extra` URL parameters in data tables, a `ResetPasswordDialog` that takes only `id` and `username`, and auth filter tests that start without the project's filters. Ulaslink needed sign-in by email (`login`), `passwordMinLength`, `roleLabels`, and `replace` in `ProjectConfig`, `?next=` to any path on the site, the SPA look for any `spaPage()` page, and shared tests that follow the project's login (`loginName`, `STARTER_ACCOUNTS`), its public settings, home after login, and public stylesheet.
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -391,10 +391,24 @@ Absensi (`usecase/absensi` → `migrate/absensi`):
     - deleting an account;
     - the bottom-tab account menu and sign-out.
 
+Ulaslink (`usecase/ulaslink` → `migrate/ulaslink`):
+
+- **Changes:**
+  - Before: 55 starter files changed or deleted (`db.ts`, `migrations.ts`, `index.tsx`, `renderer.tsx`, `app.tsx`, `admin.tsx`, `Shell.tsx`, the account screens, the auth server, contract, settings, users page and API, the backup server, `settings/read.ts`, the public layout, 404, home, and stylesheet, the notes feature and its routes, `vite.config.ts`, `vitest.config.ts`, `recover-admin.mjs`, the env type, thirteen shared tests).
+  - After: none.
+  - One plugin, `ulaslink`; its 14 RPC methods gained the `ulaslink` prefix. It adds `users.email` and `auth_tokens` (`ulaslink_0001_accounts`, unchanged), serves the owners page and `/api/admin/users` instead of the starter's (`replace`, which also turns off `/api/admin/users/:id`), `/activate` and `/api/auth/activate`, the printable card, the sheet of blank QR codes, `robots.txt`, and the sitemap. `home` and `notes` are disabled.
+  - Accounts sign in by email through the starter's login (`login: 'email'`, `passwordMinLength: 8`, `roleLabels`); admins land on `/admin` (`auth.homeAfterLogin`). Signup is hidden through a settings override, as before (it was closed after the first admin).
+  - The public pages render their own frame and meta tags; `src/project/public.tsx` keeps the starter's frame out and serves the 404 content; their stylesheet is `src/project/public.css` (the old `src/style.css`), with the starter's left out (`starterStylesheet`).
+  - Fixed on the way: the old creation of an owner wrote the account and its activation token in two transactions; now one.
+- **Tests:** the 3 tests of the plugin before and after, plus 5 for what rests on the new options; 282 in total (22 shared tests skip: those of the starter's users API, of a second admin, and of public signup). The project rules that lived in the shared tests now run there through `loginName`, `accountSession`, and the filters.
+- **Upgrade:**
+  - The dump was identical after the new version opened it.
+  - Every API answered as before, except: the user object in `/api/auth/me` and login answers carries the email as `username` (was `email`), login and setup take `username` (the email), and `/api/auth/settings` answers again (the branch had removed it).
+  - The public pages, `/r/:slug`, and `/q/:code` answered byte for byte as before, apart from the stylesheet's path and the favicon's place in `<head>`.
+  - In the new version, all of these worked: a new business, a new owner activated through its link and signed in, the starter's `/api/admin/users/:id` answering 404, and a backup whose header names the admin by email. Every SPA page module compiles in the dev server.
+  - Found by the new tests, not by the old branch's: public route files must end in `.tsx`. The old branch registered `print`, `qr/batch`, `robots.txt`, and the sitemap by hand in `src/index.tsx`.
+
 ## Open items
 
-- Migrating the last branch, ulaslink (resto, cms, catatbareng, qris-bridge, infaqlink, ai-agent-meal-helper, and absensi are done).
-  - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
-  - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
-  - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
+- `check-branches` on `main` once this lands: every `usecase/*` branch should merge without conflicts.
 - The SPA after the restructure has not been checked in a browser.
