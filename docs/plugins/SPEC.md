@@ -130,7 +130,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 | File | Served at |
 |---|---|
-| `routes/api/notes/index.ts` | `/api/notes` (exports `GET`, `POST`, `PUT`, `DELETE`) |
+| `routes/api/notes/index.ts` | `/api/notes` (exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`) |
 | `routes/api/notes/[id].ts` | `/api/notes/:id` |
 | `routes/public/notes/[id].tsx` | `/notes/:id`, server-rendered |
 | `routes/public/index.tsx` | `/` |
@@ -140,6 +140,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
+- An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
@@ -233,6 +234,7 @@ The message lists the files and where each kind of change belongs. The shared fi
 | `src/durable-objects.ts` | the class alias, other Durable Object classes |
 | `.dev.vars.example` | the project's secrets (also read by tests, deploy, and dev) |
 | `public/favicon.ico` | browsers ask for `/favicon.ico` whatever the page links |
+| `.gitignore` | a project's own private folders (deploy credentials, imports), added at the end |
 
 When a project needs a change no plugin, filter, slot, or project file allows, the change is made on `main` first, with the old behaviour as its default. Then the project syncs.
 
@@ -255,7 +257,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`).
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color.
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -320,10 +322,29 @@ Qris-bridge (`usecase/qris-bridge` → `migrate/qris-bridge`):
     - live notices over the socket;
     - backups, without the rows of the short-lived tables.
 
+Infaqlink (`usecase/infaqlink` → `migrate/infaqlink`):
+
+- **Changes:**
+  - Before: 22 starter files changed (`db.ts`, `migrations.ts`, `index.tsx`, `renderer.tsx`, `types.ts`, `Shell.tsx`, `admin.tsx`, the admin index and home page, the SPA stylesheet, the env type, `tsconfig.json`, `ci.yml`, `.gitignore`, and three shared tests).
+  - After: none.
+  - It is one plugin, `infaqlink`, named after its migrations; its 32 RPC methods gained the `infaqlink` prefix. The public donation site moved into the plugin (`site/`).
+  - The donation pages render their own document instead of changing the starter's renderer.
+  - The areas are combined at the owner's request. Beranda at `/app` is the donation summary; `home` and `notes` are disabled.
+- **Tests:** 58 tests of the plugin before and after, plus 4 for the combined areas and the public routes; 320 in total. The Bun checks (21) pass through `ci:project`.
+- **Upgrade:**
+  - The dump was identical after the new version opened it. Every admin and public API answered as before.
+  - The donation pages differ only by the paths of their script and stylesheet, and look pixel-identical.
+  - In the new version, all of these worked:
+    - voucher payments, with an inactive voucher refused;
+    - the Duitku webhook without an Origin;
+    - cross-origin writes refused;
+    - the payment-status socket, with its ping answered;
+    - backups.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other four branches (resto, cms, catatbareng, and qris-bridge are done).
+- Migrating the other three branches (resto, cms, catatbareng, qris-bridge, and infaqlink are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).

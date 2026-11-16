@@ -9,7 +9,7 @@ import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { plugins } from '@/server/plugins'
-import { fallbackRoutes, serverRoutes } from '@/server/routes'
+import { fallbackRoutes, publicRoute, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 export * from '@/durable-objects'
@@ -36,11 +36,18 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
-// Access by path: /api/auth/* is public (each action checks its own session), a plugin's serverApi checks its own
-// credentials, /api/admin/** needs role admin, and every other API route needs a logged-in user. A plugin's
-// routes/api/<path> answers at /api/<path>. Ownership of a record is checked in features/<name>/server.ts, not here.
+// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
+const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
+const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
+const routes = serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))
+const isPublic = publicRoute(routes)
+
+// Access by path: /api/auth/* is public (each action checks its own session), so is a route file that exports
+// `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin, and every
+// other API route needs a logged-in user. A plugin's routes/api/<path> answers at /api/<path>. Ownership of a record
+// is checked in features/<name>/server.ts, not here.
 app.use('/api/*', async (c, next) => {
-  if (under(c.req.path, '/api/auth') || serverApiOf(c.req.path)) return next()
+  if (under(c.req.path, '/api/auth') || serverApiOf(c.req.path) || isPublic(c.req.method, c.req.path)) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti kata sandi terlebih dahulu.' }, 403)
@@ -57,10 +64,7 @@ app.use(async (c, next) => {
 
 app.use(renderer)
 
-// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts); 404s at the end of this file.
-const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
-const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
-for (const { method, path, handler } of serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))) app.on(method, path, handler)
+for (const { method, path, handler } of routes) app.on(method, path, handler)
 
 
 const authScreen = (c: Context<Env>) => spaPage(c, <Script src="/src/ui/auth.tsx" />)

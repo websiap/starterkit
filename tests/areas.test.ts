@@ -54,8 +54,9 @@ describe('SPA areas', () => {
     expect(app).toContain('/src/app.tsx')
     expect(app).not.toContain('/src/admin.tsx')
     expect(app).toContain('/src/ui/style.css')
-    const home = await (await call('/')).text()
-    expect(home).toContain('/src/style.css')
-    expect(home).not.toContain('<script type="module" src="/src/')
+    // A public page the starter renders: the home page may belong to a project plugin with its own document.
+    const page = await (await call('/tidak-ada')).text()
+    expect(page).toContain('/src/style.css')
+    expect(page).not.toContain('<script type="module" src="/src/')
   })
 })
