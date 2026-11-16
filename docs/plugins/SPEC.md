@@ -255,7 +255,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode.
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`).
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -300,12 +300,32 @@ Catatbareng (`usecase/catatbareng` → `migrate/catatbareng`):
     - logout with a pending entry asked first, Batal kept the user signed in, and a confirmed logout cleared the cache.
   - Backups worked.
 
+Qris-bridge (`usecase/qris-bridge` → `migrate/qris-bridge`):
+
+- **Changes:**
+  - Before: 21 starter files changed (`db.ts`, `migrations.ts`, `index.tsx`, `Shell.tsx`, `app.tsx`, `admin.tsx`, the dashboard and home, the public layout and stylesheet, `list.ts`, the data table, `dump.ts`, the auth server and dialogs, the env type, four shared tests, and `vitest.config.ts`).
+  - After: none.
+  - It is one plugin, `gb`, named after its `gb_` migrations; its 31 RPC methods gained the `gb` prefix.
+  - The areas are combined at the owner's request. Beranda at `/app` shows the bridge to admins and a no-access note to other accounts; `/admin` shows the same page. The redirect of admins from `/app` to `/admin` is gone. `home` and `notes` are disabled.
+  - Links from Beranda to `/admin` pages are plain links, because `/app` is another bundle.
+- **Tests:** 78 tests of the plugin before and after, plus 3 for the combined areas; 335 in total.
+- **Upgrade:**
+  - The dump was identical after the new version opened it. The only differences were made by the new version's own requests: rate-limit counters, and a GoBiz poll recorded by the alarm.
+  - Every API answered as before, the external API included. The pay pages differ only by the link to `theme.css`.
+  - In the new version, all of these worked:
+    - signed invoices, with unsigned requests refused (401 in the API's own format);
+    - manual invoices;
+    - the test ping, delivered to a local receiver;
+    - the alarm;
+    - live notices over the socket;
+    - backups, without the rows of the short-lived tables.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other five branches (resto, cms, and catatbareng are done).
+- Migrating the other four branches (resto, cms, catatbareng, and qris-bridge are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
-  - qris-bridge and ulaslink need their own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them.
+  - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
 - Turning off parts of a plugin (one route or page, not the whole plugin) is not supported. To be designed when a project needs it.
 - The SPA after the restructure has not been checked in a browser.
