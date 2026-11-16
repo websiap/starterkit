@@ -12,6 +12,7 @@ export const SHARED_FILES = new Set([
   'src/durable-objects.ts', // the class alias, and a project's other Durable Object classes
   '.dev.vars.example', // a project's own secrets (read by scripts/setup-dev-vars.mjs)
   'public/favicon.ico', // browsers ask for /favicon.ico whatever the page links
+  '.gitignore', // a project's own private folders (deploy credentials, imports), added at the end
 ])
 
 export type CoreEdit = { file: string; change: 'modified' | 'deleted' | 'added inside a starter plugin' }

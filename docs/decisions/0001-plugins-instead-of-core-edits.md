@@ -18,7 +18,7 @@ The owner knows WordPress, where a site never edits core. It adds plugins, uses 
 
 ## Decision
 
-A project branch never edits a file that comes from `main`, except a short list of shared files (`wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`). Instead:
+A project branch never edits a file that comes from `main`, except a short list of shared files (`wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, `.gitignore`). Instead:
 
 1. **Every feature is a plugin**, the starter's own included: `src/features/<name>/plugin.ts` declares its migrations, its `Db` RPC methods (`read`/`write`, installed on the prototype, typed by declaration merging), its short-lived tables, its filters, and its Durable Object hooks (`init`, `fetch`). `client.ts` declares sidebar entries and top-bar components. Routes and pages live in the plugin's `routes/` folder. Nothing lists the plugins: the build finds them.
 2. **Filters and slots** let a plugin or the project change what the starter computes or shows. There are three filters and two slots (the top bar and `<head>`). Each was added because a branch needed it, with the old behaviour as its default. More are added the same way, never in advance.

@@ -5,7 +5,7 @@ import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/ser
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
-import { fallbackRoutes, serverRoutes } from '@/server/routes'
+import { fallbackRoutes, publicRoute, serverRoutes } from '@/server/routes'
 import { headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
@@ -87,6 +87,27 @@ describe('serverRoutes', () => {
       '/src/features/home/routes/public/index.tsx': { GET: handler },
     }, all, new Set(['notes']))
     expect(routes.map(r => `${r.method} ${r.path}`)).toEqual(['GET /api/notes', 'GET /api/notes/:id', 'PUT /api/notes/:id', 'GET /notes/:id'])
+  })
+
+  it('registers PATCH, and marks the files that export access = public; the route Hono picks decides', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/links/[id].ts': { GET: handler, access: 'public' },
+      '/src/features/notes/routes/api/links/new.ts': { GET: handler },
+      '/src/features/notes/routes/api/links/index.ts': { GET: handler, PATCH: handler },
+    }, all, all)
+    expect(routes.map(r => `${r.method} ${r.path} ${r.public}`)).toEqual(['GET /api/links false', 'PATCH /api/links false', 'GET /api/links/new false', 'GET /api/links/:id true'])
+    const isPublic = publicRoute(routes)
+    expect(isPublic('GET', '/api/links/abc')).toBe(true)
+    expect(isPublic('GET', '/api/links/new')).toBe(false)
+    expect(isPublic('POST', '/api/links/abc')).toBe(false)
+    expect(isPublic('GET', '/api/links/abc/more')).toBe(false)
+  })
+
+  it('refuses access on a page or an /api/admin route, and any value but public', () => {
+    const one = (file: string, module: Record<string, unknown>) => () => serverRoutes({ [file]: { GET: handler, ...module } }, all, all)
+    expect(one('/src/features/notes/routes/api/admin/x.ts', { access: 'public' })).toThrow(/cannot be public/)
+    expect(one('/src/features/notes/routes/public/x.tsx', { access: 'public' })).toThrow(/only 'public', on an API route/)
+    expect(one('/src/features/notes/routes/api/x.ts', { access: 'open' })).toThrow(/only 'public'/)
   })
 
   it('refuses two files for one method and path, and routes outside a plugin', () => {

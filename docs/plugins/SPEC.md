@@ -130,7 +130,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 | File | Served at |
 |---|---|
-| `routes/api/notes/index.ts` | `/api/notes` (exports `GET`, `POST`, `PUT`, `DELETE`) |
+| `routes/api/notes/index.ts` | `/api/notes` (exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`) |
 | `routes/api/notes/[id].ts` | `/api/notes/:id` |
 | `routes/public/notes/[id].tsx` | `/notes/:id`, server-rendered |
 | `routes/public/index.tsx` | `/` |
@@ -140,6 +140,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
+- An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
@@ -233,6 +234,7 @@ The message lists the files and where each kind of change belongs. The shared fi
 | `src/durable-objects.ts` | the class alias, other Durable Object classes |
 | `.dev.vars.example` | the project's secrets (also read by tests, deploy, and dev) |
 | `public/favicon.ico` | browsers ask for `/favicon.ico` whatever the page links |
+| `.gitignore` | a project's own private folders (deploy credentials, imports), added at the end |
 
 When a project needs a change no plugin, filter, slot, or project file allows, the change is made on `main` first, with the old behaviour as its default. Then the project syncs.
 
