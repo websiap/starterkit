@@ -407,8 +407,8 @@ Ulaslink (`usecase/ulaslink` → `migrate/ulaslink`):
   - The public pages, `/r/:slug`, and `/q/:code` answered byte for byte as before, apart from the stylesheet's path and the favicon's place in `<head>`.
   - In the new version, all of these worked: a new business, a new owner activated through its link and signed in, the starter's `/api/admin/users/:id` answering 404, and a backup whose header names the admin by email. Every SPA page module compiles in the dev server.
   - Found by the new tests, not by the old branch's: public route files must end in `.tsx`. The old branch registered `print`, `qr/batch`, `robots.txt`, and the sitemap by hand in `src/index.tsx`.
+- **Afterwards:** `check-branches` on `main` (f07fbb9, 2026-11-16): all eight `usecase/*` branches merge, install, typecheck, and pass their tests.
 
 ## Open items
 
-- `check-branches` on `main` once this lands: every `usecase/*` branch should merge without conflicts.
 - The SPA after the restructure has not been checked in a browser.

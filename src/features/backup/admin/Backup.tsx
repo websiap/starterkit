@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useOutletContext } from 'react-router-dom'
-import { Download, Info, ShieldAlert } from 'lucide-react'
+import { ChevronRight, Download, Info, ShieldAlert } from 'lucide-react'
 import type { BackupInfo, BackupMode } from '@/features/backup/contract'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -83,31 +83,32 @@ export default function Backup() {
 
     <Card>
       <CardHeader>
-        <CardTitle>Isi database</CardTitle>
-        <CardDescription>{data ? `Ukuran saat ini ${size(data.sizeBytes)}.` : 'Memuat ukuran database…'}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {loadError && <Alert variant="destructive" role="alert"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
-        {!data && !loadError && <Skeleton className="h-40 w-full" />}
-        {data && <Table>
-          <TableHeader><TableRow><TableHead>Tabel</TableHead><TableHead className="text-right">Baris</TableHead><TableHead>Di file backup</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {data.tables.map((table) => <TableRow key={table.name}>
-              <TableCell className="font-mono text-sm">{table.name}</TableCell>
-              <TableCell className="text-right tabular-nums">{number.format(table.rows)}</TableCell>
-              <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">Struktur + isi</Badge> : <Badge variant="secondary">Struktur saja</Badge>}</TableCell>
-            </TableRow>)}
-          </TableBody>
-        </Table>}
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader>
         <CardTitle>Unduh backup</CardTitle>
         <CardDescription>Masukkan kata sandi Anda untuk memulai. Selama backup dibuat, penyimpanan data lain ditahan sebentar.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-6">
+        {loadError && <Alert variant="destructive" role="alert"><AlertDescription>{loadError.message}</AlertDescription></Alert>}
+        {!data && !loadError && <Skeleton className="h-5 w-56" />}
+        {/* The per-table list is for whoever needs to check it; collapsed so it does not push the form down as tables grow. */}
+        {data && <details className="group rounded-md border">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
+            <span>Isi database: {number.format(data.tables.length)} tabel, {number.format(data.tables.reduce((sum, table) => sum + table.rows, 0))} baris, {size(data.sizeBytes)}</span>
+            <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Lihat rincian</span>
+          </summary>
+          <div className="border-t px-3 pb-1">
+            <Table>
+              <TableHeader><TableRow><TableHead>Tabel</TableHead><TableHead className="text-right">Baris</TableHead><TableHead>Di file backup</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {data.tables.map((table) => <TableRow key={table.name}>
+                  <TableCell className="font-mono text-sm">{table.name}</TableCell>
+                  <TableCell className="text-right tabular-nums">{number.format(table.rows)}</TableCell>
+                  <TableCell>{rowsIncluded(table.name) ? <Badge variant="outline">Struktur + isi</Badge> : <Badge variant="secondary">Struktur saja</Badge>}</TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>
+          </div>
+        </details>}
         <form onSubmit={submit}><fieldset disabled={busy} className="space-y-4">
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Isi file</legend>
