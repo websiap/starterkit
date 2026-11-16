@@ -13,6 +13,8 @@ export type ListSpec = {
   defaultSort: string
   /** URL facet id → column and the URL values it accepts (with the SQL value each stands for). */
   facets: Record<string, { column: string; values: Record<string, string | number> }>
+  /** Unique column that breaks sort ties so pages never overlap. Default `id`. */
+  tieBreaker?: string
 }
 
 export const parseListQuery = (params: URLSearchParams, spec: ListSpec): ListState => readListState(params, Object.keys(spec.facets))
@@ -22,7 +24,7 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&')
 /**
  * Runs the count and the page query for `table`. `columns` is the SELECT list; `base` is an extra
  * condition that always applies (for example the owner of the rows). Unknown sort keys and facet
- * values are ignored. Ties are broken by `id` so pages never overlap.
+ * values are ignored. Ties are broken by `spec.tieBreaker` (default `id`) so pages never overlap.
  */
 export function listPage<T extends Record<string, SqlStorageValue>>(
   sql: SqlStorage, table: string, columns: string, spec: ListSpec, state: ListState, base?: { where: string; params: SqlStorageValue[] },
@@ -40,7 +42,7 @@ export function listPage<T extends Record<string, SqlStorageValue>>(
   const direction = descending ? 'DESC' : 'ASC'
   const filter = where.length ? ` WHERE ${where.join(' AND ')}` : ''
   const total = sql.exec<{ total: number }>(`SELECT count(*) AS total FROM ${table}${filter}`, ...params).one().total
-  const items = sql.exec<T>(`SELECT ${columns} FROM ${table}${filter} ORDER BY ${spec.sort[sortKey]} ${direction}, id ${direction} LIMIT ? OFFSET ?`,
+  const items = sql.exec<T>(`SELECT ${columns} FROM ${table}${filter} ORDER BY ${spec.sort[sortKey]} ${direction}, ${spec.tieBreaker ?? 'id'} ${direction} LIMIT ? OFFSET ?`,
     ...params, state.size, (state.page - 1) * state.size).toArray()
   return { items, total }
 }
