@@ -3,13 +3,15 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setFilters, type FilterFns } from '@/server/filters'
 import { hashPassword } from '@/features/auth/server'
-import { bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { LOGIN } from '@/app.config'
+import { STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf, loginName } from '../../../tests/helpers'
 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 /** An account as an import from another system would leave it: no forced password change. */
-const importAccount = (username: string, passwordHash: string) =>
-  inMain(sql => sql.exec("INSERT INTO users (username, password_hash, role, must_change_password, created_at) VALUES (?, ?, 'member', 0, '2026-01-01T00:00:00.000Z')", username, passwordHash))
-const login = (username: string, password: string) => call('/api/auth/login', { method: 'POST', body: { username, password } })
+const importAccount = (username: string, passwordHash: string) => inMain(sql => LOGIN === 'email'
+  ? sql.exec("INSERT INTO users (username, email, password_hash, role, must_change_password, created_at) VALUES (?, ?, ?, 'member', 0, '2026-01-01T00:00:00.000Z')", username, loginName(username), passwordHash)
+  : sql.exec("INSERT INTO users (username, password_hash, role, must_change_password, created_at) VALUES (?, ?, 'member', 0, '2026-01-01T00:00:00.000Z')", username, passwordHash))
+const login = (username: string, password: string) => call('/api/auth/login', { method: 'POST', body: { username: loginName(username), password } })
 
 // Each test starts from the starter's behaviour, without the filters of the build's plugins and project (a project may
 // change these very values), and gets the build's filters back afterwards.
@@ -48,7 +50,7 @@ describe('auth filters', () => {
   })
 })
 
-describe('deleting an account that other data still points at', () => {
+describe.skipIf(!STARTER_ACCOUNTS)('deleting an account that other data still points at', () => {
   it('answers 409 and deletes nothing', async () => {
     const { cookie: admin } = await bootstrapAdmin()
     const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'kasir', password: 'Initial-password-123!', role: 'member' } })

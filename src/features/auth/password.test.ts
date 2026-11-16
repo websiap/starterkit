@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { PASSWORD_ITERATIONS, emailValue, hashPassword, verifyPassword } from '@/features/auth/server'
-import { PASSWORD, bootstrapAdmin, call } from '../../../tests/helpers'
+import { PASSWORD, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
 const PEPPER = env.AUTH_PEPPER
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('')
@@ -58,7 +58,7 @@ describe('password hashing', () => {
     await bootstrapAdmin()
     const outdated = await legacyHash(PASSWORD, 1_000)
     await runInDurableObject(main(), (_, state) => { state.storage.sql.exec('UPDATE users SET password_hash = ?', outdated) })
-    const response = await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: PASSWORD } })
+    const response = await call('/api/auth/login', { method: 'POST', body: { username: loginName('owner'), password: PASSWORD } })
     expect(response.status).toBe(200)
     const upgraded = await storedHash()
     expect(upgraded).not.toBe(outdated)
@@ -69,14 +69,14 @@ describe('password hashing', () => {
     await bootstrapAdmin()
     const outdated = await legacyHash(PASSWORD, 1_000)
     await runInDurableObject(main(), (_, state) => { state.storage.sql.exec('UPDATE users SET password_hash = ?', outdated) })
-    expect((await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: 'Wrong-password-123!' } })).status).toBe(401)
+    expect((await call('/api/auth/login', { method: 'POST', body: { username: loginName('owner'), password: 'Wrong-password-123!' } })).status).toBe(401)
     expect(await storedHash()).toBe(outdated)
   })
 
   it('recovers an admin with a temporary password through the Db RPC', async () => {
     await bootstrapAdmin()
-    expect(await main().recoverAdmin('owner', 'Recovered-password-123!')).toEqual({ success: true })
-    const response = await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: 'Recovered-password-123!' } })
+    expect(await main().recoverAdmin(loginName('owner'), 'Recovered-password-123!')).toEqual({ success: true })
+    const response = await call('/api/auth/login', { method: 'POST', body: { username: loginName('owner'), password: 'Recovered-password-123!' } })
     expect(response.status).toBe(200)
     expect((await response.json<{ user: { must_change_password: boolean } }>()).user.must_change_password).toBe(true)
   })

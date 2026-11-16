@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingsMap } from '@/features/settings/contract'
 import { APP_NAME } from '@/app.config'
-import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
 type Listing = { settings: SettingsMap }
 
-async function member(admin: string) {
-  await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: 'alice', password: PASSWORD, role: 'member' } })
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Permanent-member-123!' } }))
-}
+const member = (admin: string) => accountSession(admin, 'alice')
 
 const put = (cookie: string, section: string, body: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body })
 
@@ -38,7 +33,7 @@ describe('PUT /api/admin/settings/:section', () => {
     const { cookie } = await bootstrapAdmin()
     const response = await put(cookie, 'site', { changes: { 'site.title': '  Ruang  ' } })
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ settings: { 'site.title': { value: 'Ruang', isDefault: false, updated_by: 'owner' } } })
+    expect(await response.json()).toMatchObject({ settings: { 'site.title': { value: 'Ruang', isDefault: false, updated_by: loginName('owner') } } })
     const listing = await (await call('/api/admin/settings', { cookie })).json<Listing>()
     expect(listing.settings['site.title']).toMatchObject({ value: 'Ruang' })
   })

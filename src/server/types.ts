@@ -4,9 +4,10 @@ import type { PublicSettings } from '@/features/settings/contract'
 
 /**
  * `user` is set by the API middleware for every route outside /api/auth.
- * `publicSettings` is set for every page request (not for /api/*).
+ * `publicSettings` is set for every page request (not for /api/*). `spa` is set by spaPage(): the renderer gives the
+ * page the SPA's theme and stylesheet.
  */
-export type Env = { Bindings: Cloudflare.Env; Variables: { user: AuthUser; publicSettings?: PublicSettings } }
+export type Env = { Bindings: Cloudflare.Env; Variables: { user: AuthUser; publicSettings?: PublicSettings; spa?: boolean } }
 /**
  * A route file's exports: its handlers, and for an API route `access = 'public'` when anyone may call it without a
  * session (a donation form, say). The browser checks (same Origin, JSON body) still apply to its writes.

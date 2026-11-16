@@ -1,5 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { registry } from '@/features/settings/registry'
+import { LOGIN, PROJECT } from '@/app.config'
 
 export const ORIGIN = 'http://example.com'
 
@@ -25,9 +26,18 @@ export const cookieOf = (response: Response) => response.headers.get('set-cookie
 
 export const PASSWORD = 'Initial-password-123!'
 
-/** Registers the first admin and returns its session cookie and user. */
-export async function bootstrapAdmin(username = 'owner') {
-  const response = await call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
+/** The name a test account signs in with: `name`, or `name@example.test` in a project that signs in by email. */
+export const loginName = (name: string) => (LOGIN === 'email' ? `${name}@example.test` : name)
+
+/**
+ * Whether accounts are the starter's: usernames, managed through its /api/admin/users. Tests of that API skip in a
+ * project that signs in by email or serves its own users page (ProjectConfig `login`, `replace`).
+ */
+export const STARTER_ACCOUNTS = LOGIN === 'username' && !PROJECT.replace?.['/api/admin/users']
+
+/** Registers the first admin (signing in as `loginName(name)`) and returns its session cookie and user. */
+export async function bootstrapAdmin(name = 'owner') {
+  const response = await call('/api/auth/register', { method: 'POST', body: { username: loginName(name), password: PASSWORD } })
   if (response.status !== 200) throw new Error(`register failed: ${response.status} ${await response.text()}`)
   const { user } = await response.json<{ user: { id: number; role: string } }>()
   return { cookie: cookieOf(response), user }
