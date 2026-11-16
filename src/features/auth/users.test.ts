@@ -3,6 +3,8 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { AuthUser, UserStats } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
+import { definePlugin } from '@/server/plugin'
+import { plugins } from '@/server/plugins'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 type Page = ListPage<AuthUser>
@@ -94,6 +96,21 @@ describe('DELETE /api/admin/users/:id', () => {
     expect(await sessions()).toBe(0)
     expect(await (await call('/api/auth/me', { cookie: aliceCookie })).json()).toMatchObject({ user: null })
     expect(usernames(await list(admin))).toEqual(['owner'])
+  })
+
+  it('then calls each enabled plugin\'s userDeleted, not when the delete is refused', async () => {
+    const deleted: number[] = []
+    const probe = definePlugin({ name: 'probe', userDeleted: async (_, id) => { deleted.push(id) } })
+    plugins.active.push(probe)
+    try {
+      const { cookie: admin, user: owner } = await bootstrapAdmin('owner')
+      const alice = await addUser(admin, 'alice')
+      expect((await call(`/api/admin/users/${owner.id}`, { method: 'DELETE', cookie: admin })).status).toBe(409)
+      expect((await call(`/api/admin/users/${alice.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+      expect(deleted).toEqual([alice.id])
+    } finally {
+      plugins.active.splice(plugins.active.indexOf(probe), 1)
+    }
   })
 
   it('refuses to delete the signed-in admin', async () => {

@@ -122,7 +122,7 @@ Imports use the `@/` alias for `src/`.
 
 All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `access = 'public'` for a route anyone may call without a session (see Access rules). `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `access = 'public'` for a route anyone may call without a session (see Access rules), and `upload = { maxSize }` for a route whose writes take `multipart/form-data` (file uploads) up to `maxSize` bytes instead of JSON up to 512 KB; the route checks each file's type and size. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
@@ -423,6 +423,8 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |

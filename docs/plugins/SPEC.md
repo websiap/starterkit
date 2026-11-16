@@ -94,6 +94,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `webSocketMessage`, `webSocketClose`, `webSocketError` | The Durable Object's WebSocket handlers, for the sockets the plugin accepted with its name as a tag. They must not write. |
 | `alarm` | The Durable Object's alarm, for background work (polling, retries). It runs outside the lock and takes it per step with `ctx.write(...)`. One enabled plugin at most; it schedules the alarm itself. |
 | `serverApi` | `{ prefix, error? }`: API paths other servers call (signed requests), inside `/api` but not `/api/auth` or `/api/admin`. The browser checks (same Origin, JSON body) and the session check skip them; the plugin's routes check their own credentials. `error(c)` answers an uncaught error there. |
+| `userDeleted` | Runs in the Worker after an admin deleted an account (its rows are gone through `ON DELETE CASCADE`), in plugin order: remove what the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). One that throws answers with a 500, after the account was deleted. |
 | `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
 
 `plugin.ts` holds no logic: each entry delegates to the plugin's server files.
@@ -140,6 +141,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
+- An API route file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON, up to `maxSize` bytes instead of 512 KB (file uploads). The same Origin is still required; the route checks each file's type and size.
 - An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
@@ -160,6 +162,7 @@ export default defineClient({
 
 - `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
 - Hooks into the SPA (`src/ui/Shell.tsx`), run in the same order:
   - `start(area)`: once when an area's SPA starts (register a service worker, say).
@@ -193,7 +196,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
 | `public.tsx` | `Layout` (the header and footer around every server-rendered page) and `NotFound` (the content of the 404 page), both optional; the starter's tests of its own layout and 404 page are then skipped |
-| `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors |
+| `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors; `starterStylesheet(path)` returns false where the starter's stylesheet is left out (an area with its own `layout`) |
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
 
@@ -343,7 +346,7 @@ Infaqlink (`usecase/infaqlink` → `migrate/infaqlink`):
 
 ## Open items
 
-- **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
+- **absensi** replaces the whole `/app` layout with a bottom navigation. The `layout` slot (added for ai-agent-meal-helper) covers it.
 - Migrating the other three branches (resto, cms, catatbareng, qris-bridge, and infaqlink are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.

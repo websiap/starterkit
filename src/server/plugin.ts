@@ -80,6 +80,12 @@ export type Plugin = {
    */
   alarm?: (ctx: RpcContext) => Promise<void>
   /**
+   * Runs in the Worker after an admin deleted an account, whose rows are already gone (ON DELETE CASCADE): remove what
+   * the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). Plugins run
+   * in order; one that throws answers the request with a 500, after the account was deleted.
+   */
+  userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
+  /**
    * API paths that other servers call, not browsers (signed requests from a merchant's server, say). Under `prefix`
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
    * check are skipped: the plugin's routes check their own credentials. `error` answers an uncaught error there.
