@@ -6,7 +6,7 @@ import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { serverRoutes } from '@/server/routes'
-import { headerSlots, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
+import { headerSlots, navGroups, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
 import { Home, Users } from 'lucide-react'
 
 /** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
@@ -129,6 +129,24 @@ describe('pageRoutes and navItems', () => {
       '/src/features/off/client.tsx': { default: { header: { app: A } } },
     }, { disabled: ['off'] })
     expect(slots).toEqual([A, B, P])
+  })
+
+  it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only', () => {
+    const entry = (area: 'app' | 'admin', path: string): NavEntry => ({ area, path, label: path, icon: Home, order: 0 })
+    const navModules = { '/src/features/a/client.ts': { default: { nav: [entry('app', '/app'), entry('admin', '/admin'), entry('admin', '/admin/users')] } } }
+    const shape = (groups: ReturnType<typeof navGroups>) => groups.map(group => `${group.label}: ${group.items.map(i => i.path).join(' ')}`)
+    expect(shape(navGroups('admin', 'admin', navModules, {}))).toEqual(['Menu: /admin /admin/users'])
+    const combined = { areas: 'combined' as const }
+    expect(shape(navGroups('admin', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'member', navModules, combined))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('app', 'admin', navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
+
+    const [A, B] = [() => null, () => null]
+    const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
+    expect(headerSlots('admin', slotModules, {})).toEqual([B])
+    expect(headerSlots('admin', slotModules, combined)).toEqual([A, B])
+    expect(headerSlots('app', slotModules, combined)).toEqual([A, B])
   })
 })
 

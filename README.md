@@ -25,7 +25,7 @@ A starter for small full-stack apps on Cloudflare Workers that run on the **Free
 
 - **Public site**: server-rendered with Hono JSX. No client JavaScript.
 - **`/app`**: React SPA for every logged-in account.
-- **`/admin`**: React SPA for admins (users and settings).
+- **`/admin`**: React SPA for admins (users and settings). A project can show both as one app (`areas: 'combined'`).
 - **Data**: native SQLite in one Durable Object, with named migrations.
 - **Auth**: username and password, roles `admin` and `member`, cookie sessions.
 - **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
@@ -81,7 +81,7 @@ src/
   renderer.tsx               HTML shell; picks the stylesheet per area
   app.config.ts              APP_NAME, read from src/project/config.ts (fixed at build time; also the default site title)
   project/                   Only in a project, never on main:
-    config.ts                  app name, disabled plugins, sidebar changes (ProjectConfig in server/plugin.ts)
+    config.ts                  app name, disabled plugins, sidebar changes, areas (ProjectConfig in server/plugin.ts)
     settings.overrides.ts      change defaults and labels of settings declared elsewhere
     testing.ts                 replaces addAccount/accountSession/MULTIPLE_ADMINS of tests/helpers.ts
     filters.ts                 the project's filters (FilterFns), run after the plugins'
@@ -146,7 +146,7 @@ All three kinds of routes are file-based, inside a plugin: `src/features/<name>/
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`.
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
 
 **A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
 
@@ -432,7 +432,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
-| Name, disabled plugins, sidebar order and labels | `src/project/config.ts` (`ProjectConfig`) |
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |

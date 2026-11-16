@@ -172,13 +172,15 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
 | `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors |
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
+
+`areas: 'combined'` is for an app whose users should not see an admin side. `/app` and `/admin` keep their URLs, bundles, and access rules (the server lets only admins into `/admin` and `/api/admin`), but every page shows one sidebar: the `/app` entries under "Menu", then the `/admin` entries under "Pengelolaan", for admins only. The account menu has no link to the other area, the logo and the first admin's setup lead to `/app`, and the top bar of an admin page shows the `/app` components before its own. Moving between an `/app` page and an `/admin` page loads the other bundle (a full page load). Plugins need no change.
 
 `config.ts` stays pure (no React, Hono, database, or `cloudflare:*` imports): the browser bundles read it too. A stylesheet is linked from `head.tsx` with a literal `<Link href="/src/project/theme.css">`, because `vite-ssr-components` finds assets by scanning for literal tags.
 
