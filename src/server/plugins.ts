@@ -28,6 +28,10 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
         throw new Error(`Plugin ${plugin.name}: migration "${migration.name}" must start with "${plugin.name}_".`)
       }
     }
+    const api = plugin.serverApi?.prefix
+    if (api !== undefined && (!/^\/api\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(api) || /^\/api\/(auth|admin)(\/|$)/.test(api))) {
+      throw new Error(`Plugin ${plugin.name}: serverApi prefix "${api}" must be a path inside /api, outside /api/auth and /api/admin.`)
+    }
     byName.set(plugin.name, plugin)
   }
   for (const plugin of byName.values()) {

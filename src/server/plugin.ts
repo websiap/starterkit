@@ -4,18 +4,34 @@
 import type { WriteLock } from './lock'
 import type { Migration } from './migrations'
 import type { FilterFns } from './filters'
+import type { Context } from 'hono'
+import type { Env } from './types'
 
-/** What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`). */
-export type RpcContext = { sql: SqlStorage; storage: DurableObjectStorage; state: DurableObjectState; env: Cloudflare.Env }
+/**
+ * What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`).
+ * `write(step)` runs one step under the backup write lock: for a `steps(...)` method or the `alarm` hook, which call
+ * the network between steps. Never call it inside a `write(...)` method or another step: behind a waiting backup it
+ * would wait for itself.
+ */
+export type RpcContext = {
+  sql: SqlStorage; storage: DurableObjectStorage; state: DurableObjectState; env: Cloudflare.Env
+  write: <T>(step: () => T | Promise<T>) => Promise<T>
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler = (ctx: RpcContext, ...args: any[]) => unknown
-export type RpcMethod<F extends Handler = Handler> = { kind: 'read' | 'write'; run: F }
+export type RpcMethod<F extends Handler = Handler> = { kind: 'read' | 'write' | 'steps'; run: F }
 
 /** A method that only reads. It never waits for a backup. */
 export const read = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'read', run })
 /** A method that writes. It runs inside the write lock, so a backup sees a consistent snapshot. */
 export const write = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'write', run })
+/**
+ * A method that calls the network between database writes (send a webhook, then record the answer). It is not
+ * wrapped in the lock: it takes it for each write with `ctx.write(...)`, and must take it at least once, so it counts
+ * as a write (it waits for a backup). `afterWrite` does not run for it.
+ */
+export const steps = <F extends Handler>(run: F): RpcMethod<F> => ({ kind: 'steps', run })
 
 export type Plugin = {
   /** The folder name under src/features/. Also the prefix of the plugin's new migration names (`notes_0001_tags`). */
@@ -57,6 +73,18 @@ export type Plugin = {
    * Not called when the method threw. Keep it short and synchronous; it may read and write.
    */
   afterWrite?: (ctx: RpcContext, method: string, result: unknown) => void
+  /**
+   * The Durable Object's alarm (`storage.setAlarm`): background work such as polling or retries. It runs outside the
+   * lock and takes it per step with `ctx.write(...)`. The object has one alarm, so only one enabled plugin may have
+   * this hook; the plugin schedules it.
+   */
+  alarm?: (ctx: RpcContext) => Promise<void>
+  /**
+   * API paths that other servers call, not browsers (signed requests from a merchant's server, say). Under `prefix`
+   * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
+   * check are skipped: the plugin's routes check their own credentials. `error` answers an uncaught error there.
+   */
+  serverApi?: { prefix: string; error?: (c: Context<Env>) => Response }
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
@@ -90,8 +118,9 @@ export type RpcOf<P extends Plugin> = {
 
 type DbLike = { ctx: DurableObjectState; env: Cloudflare.Env }
 
-/** The context a plugin's code receives from a `Db` instance. */
-export const contextOf = (state: DurableObjectState, env: Cloudflare.Env): RpcContext => ({ sql: state.storage.sql, storage: state.storage, state, env })
+/** The context a plugin's code receives from a `Db` instance and its write lock. */
+export const contextOf = (state: DurableObjectState, env: Cloudflare.Env, lock: WriteLock): RpcContext =>
+  ({ sql: state.storage.sql, storage: state.storage, state, env, write: step => lock.write(step) })
 
 /**
  * Defines each RPC method of `plugin` on `prototype`. `lockOf` reads the instance's private write lock
@@ -107,16 +136,17 @@ export function installRpc(prototype: object, plugin: Plugin, lockOf: (db: never
     Object.defineProperty(prototype, name, {
       configurable: false, enumerable: false, writable: false,
       value: function (this: DbLike, ...args: unknown[]) {
-        const ctx = contextOf(this.ctx, this.env)
-        if (kind === 'read') return run(ctx, ...args)
-        return lockOf(this as never).write(async () => {
+        const lock = lockOf(this as never)
+        const ctx = contextOf(this.ctx, this.env, lock)
+        if (kind === 'read' || kind === 'steps') return run(ctx, ...args)
+        return lock.write(async () => {
           const result = await run(ctx, ...args)
           afterWrite(ctx, name, result)
           return result
         })
       },
     })
-    kinds[kind].push(name)
+    kinds[kind === 'read' ? 'read' : 'write'].push(name)
   }
   return kinds
 }

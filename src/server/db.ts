@@ -30,12 +30,12 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
-    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env))
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
   /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
   override async fetch(request: Request) {
-    const ctx = contextOf(this.ctx, this.env)
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
     for (const plugin of plugins.active) {
       const response = await plugin.fetch?.(ctx, request)
       if (response) return response
@@ -49,13 +49,18 @@ export class Db extends DurableObject<Cloudflare.Env> {
     return plugins.active.find(plugin => tags.includes(plugin.name))
   }
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
-    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env), socket, message)
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
   }
   override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
-    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env), socket, code, reason, wasClean)
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
   }
   override async webSocketError(socket: WebSocket, error: unknown) {
-    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env), socket, error)
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
+
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
+  override async alarm() {
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
   }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
@@ -63,6 +68,10 @@ export class Db extends DurableObject<Cloudflare.Env> {
   /** Takes the write lock as the backup; not wrapped in `write`. */
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
+
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
 
 /** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
 const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
@@ -81,9 +90,13 @@ export const METHOD_KINDS = {
   read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
     // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
     'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
     'startBackup'],
   write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
     'createBackupTicket'],
 }
