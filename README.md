@@ -134,7 +134,7 @@ Imports use the `@/` alias for `src/`.
 
 All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `DELETE`. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `access = 'public'` for a route anyone may call without a session (see Access rules). `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
@@ -149,6 +149,7 @@ Enforced in one middleware in `src/index.tsx`:
 | Path | Access |
 |---|---|
 | `/api/auth/*` | Public. Each action checks its own session where needed. |
+| A route file exporting `access = 'public'` | Public (not under `/api/admin`). Writes still need the same Origin and a JSON body. |
 | A plugin's `serverApi` prefix (`/api/v1/external`, say) | Called by other servers: no Origin, JSON, or session check. Each route checks its own credentials (a signature). |
 | `/api/admin/**` | Logged in, password changed, role `admin`. |
 | Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
@@ -378,6 +379,8 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 
 The test pool runs the same local runtime as `wrangler dev`, so it cannot catch production-only limits like the PBKDF2 cap. Test those with a short-lived deployed Worker.
 
+CI (`.github/workflows/ci.yml`) runs the typecheck, the tests, and the build. A project with checks of its own (tools run by Bun, say) defines a `ci:project` script in its `package.json`; CI runs it after the tests.
+
 ## Deploy
 
 ```sh
@@ -421,7 +424,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ## Change the starter from a project
 
-A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` are shared). Everything else goes through these (details and the reasons in [docs/plugins/SPEC.md](docs/plugins/SPEC.md)):
+A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` are shared). Everything else goes through these (details and the reasons in [docs/plugins/SPEC.md](docs/plugins/SPEC.md)):
 
 | To change | Use |
 |---|---|
@@ -471,7 +474,7 @@ The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each 
 
 If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
 
-The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
+The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
 
 ## Keep a project up to date
 

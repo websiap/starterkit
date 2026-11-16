@@ -7,7 +7,11 @@ import type { PublicSettings } from '@/features/settings/contract'
  * `publicSettings` is set for every page request (not for /api/*).
  */
 export type Env = { Bindings: Cloudflare.Env; Variables: { user: AuthUser; publicSettings?: PublicSettings } }
-export type ServerRoute = Partial<Record<'GET' | 'POST' | 'PUT' | 'DELETE', Handler<Env>>>
+/**
+ * A route file's exports: its handlers, and for an API route `access = 'public'` when anyone may call it without a
+ * session (a donation form, say). The browser checks (same Origin, JSON body) still apply to its writes.
+ */
+export type ServerRoute = Partial<Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', Handler<Env>>> & { access?: 'public' }
 /**
  * `routes/public/[...path].tsx`: asked, in plugin order, for a GET page no route answers (pages stored in the
  * database, say), before the 404 page. Returns `null` when the path is not its own.
