@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
+import { SIGNUP_EDITABLE, bootstrapAdmin, call } from '../../../tests/helpers'
 
 // Layout and home page markup is tested in site-layout.test.ts; this file holds what every project shares.
 const save = async (cookie: string, section: string, changes: Record<string, unknown>) =>
@@ -58,11 +58,15 @@ describe('public settings embedded in the SPA shells', () => {
 })
 
 describe('/signup screen', () => {
-  it('redirects to /login while auth.publicSignup is off and opens when it is on', async () => {
-    const { cookie } = await bootstrapAdmin()
+  it('redirects to /login while auth.publicSignup is off', async () => {
+    await bootstrapAdmin()
     const closed = await html('/signup')
     expect(closed.status).toBe(302)
     expect(closed.headers.get('location')).toBe('/login')
+  })
+
+  it.skipIf(!SIGNUP_EDITABLE)('opens when auth.publicSignup is on', async () => {
+    const { cookie } = await bootstrapAdmin()
     await save(cookie, 'auth', { 'auth.publicSignup': true })
     expect((await html('/signup')).status).toBe(200)
   })

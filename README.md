@@ -165,7 +165,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 1. **Plugin**: `features/<name>/plugin.ts` with `definePlugin({ name, migrations, rpc })` (see `features/notes/plugin.ts`). Migrations are named `<name>_0001_<what>`; add `after: ['other']` when they need another plugin's tables first.
 2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
 3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
-4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`. In a project plugin, prefix method names with the plugin name (`restoCreateBill`): names are global to `Db`. For WebSockets, the plugin's `init` hook sets up the runtime (auto-response to pings) and its `fetch` hook accepts the upgrade its route forwards with `database(env).fetch(request)`.
+4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`. In a project plugin, prefix method names with the plugin name (`restoCreateBill`): names are global to `Db`. For WebSockets, the plugin's `init` hook sets up the runtime (auto-response to pings) and its `fetch` hook accepts the upgrade its route forwards with `database(env).fetch(request)`. Accept sockets with the plugin's name as a tag to receive their messages and closes in its `webSocketMessage`, `webSocketClose`, and `webSocketError` hooks; `afterWrite` runs after every write method, inside the lock, to tell sockets that data changed.
 5. **API**: `features/<name>/routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/client.ts` (`defineClient({ nav })`).
 7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
@@ -419,6 +419,8 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
+| Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |

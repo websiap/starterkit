@@ -19,7 +19,7 @@ import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { COMBINED_AREAS, PROJECT } from '@/app.config'
-import { headerSlots, navGroups, type ClientPlugin } from '@/ui/pages'
+import { clientHooks, headerSlots, logoutThrough, navGroups, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -33,6 +33,8 @@ type Area = {
 
 const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
+/** The enabled clients' hooks (start, session, offlineUser, logout), in order. */
+const clients = clientHooks(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
 const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
@@ -56,7 +58,10 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
   async function logout() {
     if (busy) return
     setBusy(true)
-    try { await request('/api/auth/logout', 'POST'); window.location.assign('/login') }
+    try {
+      if (await logoutThrough(clients, user, async () => { await request('/api/auth/logout', 'POST') })) window.location.assign('/login')
+      else setBusy(false)
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
   }
   return <SidebarMenu><SidebarMenuItem>
@@ -152,15 +157,35 @@ function LoadError() {
 }
 
 /**
+ * Who is signed in, from `/api/auth/me`. The clients' `session` hooks see the answer. On a network error a client's
+ * `offlineUser` may supply the user instead; the redirects below still apply to it.
+ */
+async function session(area: Area): Promise<{ setup: boolean; user: AuthUser | null }> {
+  let me: { setup: boolean; user: AuthUser | null }
+  try { me = await request('/api/auth/me') }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error // fetch throws TypeError only when the network fails
+    for (const client of clients) {
+      const user = await client.offlineUser?.(areaName(area))
+      if (user) return { setup: false, user }
+    }
+    throw error
+  }
+  for (const client of clients) await client.session?.(me.user, areaName(area))
+  return me
+}
+
+/**
  * Mounts one SPA area. The server already redirects unauthenticated, password-change, and
  * non-admin requests; the loader repeats those checks for client-side navigation after a session ends.
  */
 export function mountArea(area: Area) {
+  for (const client of clients) client.start?.(areaName(area))
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
     path: '/', element: <Layout area={area} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
-      const me = await request<{ setup: boolean; user: AuthUser | null }>('/api/auth/me')
+      const me = await session(area)
       const redirect = me.setup ? '/setup'
         : !me.user ? `/login?next=${encodeURIComponent(window.location.pathname)}`
         : me.user.must_change_password ? '/password'
