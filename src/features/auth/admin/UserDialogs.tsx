@@ -69,7 +69,7 @@ export function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onD
   </FormDialog>
 }
 
-export function ResetPasswordDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
+export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<AuthUser, 'id' | 'username'>; onClose: () => void; onDone: Done }) {
   return <FormDialog title={`Reset kata sandi ${user.username}`} description="Kata sandi sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir."
     submit="Reset kata sandi" busyLabel="Menyimpan…" onClose={onClose}
     onSubmit={async (data) => {

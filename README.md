@@ -47,7 +47,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
 | `bun run build` | Production build into `dist/`. |
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
-| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
+| `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
@@ -177,7 +177,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
 - Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Ties are broken by `id`, or by the spec's `tieBreaker` column for a table without one. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
-- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses. `extra: ['from', 'to']` keeps other URL parameters (a date range, an employee) in the page URL and the API request; `setExtra({ from })` changes them, and `query` is the full query string (for an export link).
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
 
@@ -376,7 +376,7 @@ bunx wrangler login   # once per machine
 bun run deploy
 ```
 
-`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
+`bun run deploy` (`scripts/deploy.mjs`) first creates every R2 bucket listed in `r2_buckets` that does not exist yet (`scripts/lib/r2.ts`; R2 must be enabled on the account). Then it reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
 
 - **A value in the environment**: `AUTH_PEPPER=… bun run deploy`. It must be at least as long as the template's `# @min` (32 for `AUTH_PEPPER`, 64 for `SETTINGS_KEY`).
 - **`bun run deploy --generate-missing`**: generates the missing secrets marked `# @generate hex32 ci` (`SETTINGS_KEY`) without asking and without a terminal, and **never prints the value**. Use it in CI. A secret without `ci` (`AUTH_PEPPER`) is not generated this way: losing it invalidates every password, so someone has to see and store it.
