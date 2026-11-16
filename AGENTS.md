@@ -43,6 +43,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 ## Routes, pages, and tests of a plugin
 
 - Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `client.ts`. Never under `src/routes` (it no longer exists).
+- API routes need a session unless the file exports `access = 'public'` (anonymous callers, still same-Origin JSON for writes) or sits under a plugin's `serverApi` prefix (signed server-to-server calls).
 - `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`. Besides `nav`, `header`, and `links` (pages outside the SPA, under "Bantuan"), `client.ts` may hook into the SPA: `start`, `session`, `offlineUser`, and `logout` (docs/plugins/SPEC.md).
 - A plugin's `routes/public/[...path].tsx` is a fallback: asked (in plugin order) for a GET page no route answers, before the 404 page; it returns `null` for a path that is not its own.
 - Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
@@ -57,7 +58,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Changing the starter from a project
 
-- On a project branch, never edit, delete, or add to a file or plugin folder that comes from `main`, except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico`. Use `src/project/` (config, settings overrides, filters, client, head, public, testing, env.d.ts), the project's own plugins, and plugin `filters` (README, "Change the starter from a project"). `init-project --check` and `sync-main` fail otherwise (the list is `SHARED_FILES` in `scripts/lib/core-edits.ts`).
+- On a project branch, never edit, delete, or add to a file or plugin folder that comes from `main`, except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore`. Use `src/project/` (config, settings overrides, filters, client, head, public, testing, env.d.ts), the project's own plugins, and plugin `filters` (README, "Change the starter from a project"). `init-project --check` and `sync-main` fail otherwise (the list is `SHARED_FILES` in `scripts/lib/core-edits.ts`).
 - When none of those fits, the change is a new filter or slot made on `main` first, with the old behaviour as its default; then `bun run sync-main`. Add one only for a real need, never speculatively.
 
 ## Settings and secrets
