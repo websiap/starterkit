@@ -54,9 +54,9 @@ self.addEventListener('message', event => {
     if (!client) { event.ports[0]?.postMessage({ ok: false }); return }
     const expectedGeneration = generation
     const response = await fetch(SHELL_PATH, { cache: 'no-store', redirect: 'follow', credentials: 'same-origin' })
-    // Explicit server marker guarantees this exception to no-store contains no identity or private data.
-    if (!response.ok || response.redirected || response.headers.get('X-Catatbareng-Shell') !== 'app' ||
-      !response.headers.get('Content-Type')?.includes('text/html') || expectedGeneration !== generation) {
+    // The shell's explicit marker (src/project/head.tsx) guarantees this exception to no-store contains no identity or private data.
+    if (!response.ok || response.redirected || !response.headers.get('Content-Type')?.includes('text/html') ||
+      !(await response.clone().text()).includes('<meta name="catatbareng-shell" content="app"') || expectedGeneration !== generation) {
       event.ports[0]?.postMessage({ ok: false })
       return
     }

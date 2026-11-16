@@ -2,7 +2,7 @@
 
 ## Design
 
-Reuse the starter's single SQLite Durable Object as the coordination boundary for the shared household. Keep contracts/validation in `features/expenses/contract.ts`, synchronous SQL business operations in `features/expenses/server.ts`, thin protected API routes, and delegated Db RPC methods.
+Reuse the starter's single SQLite Durable Object as the coordination boundary for the shared household. Keep contracts/validation in `features/catatbareng/contract.ts`, synchronous SQL business operations in `features/catatbareng/server.ts`, thin protected API routes, and delegated Db RPC methods.
 
 Store expenses with integer amounts, calendar dates, creator identity snapshots, category allocations and monotonic versions. Store categories with archive/version fields. Keep permanent operation receipts separate from expenses, so replay after deletion cannot resurrect an acknowledged entry. Transactions encompass allocations, receipts and expense changes. All domain operations revalidate the current session inside the Db operation.
 

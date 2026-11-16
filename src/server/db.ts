@@ -1,18 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as settings from '@/features/settings/server'
-import * as realtime from '@/features/expenses/realtime'
-import * as expenses from '@/features/expenses/server'
-import { authorized, prepareReceiptDigest } from '@/features/expenses/access'
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -32,36 +30,33 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env))
   }
 
-  async fetch(request: Request) { return realtime.connect(this.ctx, this.sql, await auth.sessionHash(request.headers.get('X-Session-Token'))) }
-  webSocketMessage(socket: WebSocket, _message: string | ArrayBuffer) { realtime.receive(this.sql, socket) }
-  webSocketClose(socket: WebSocket, code: number) { socket.close(code === 1005 || code === 1006 ? 1000 : code) }
-  webSocketError(socket: WebSocket) { socket.close(1011, 'Koneksi berakhir') }
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
+  }
 
-  listExpenses(token: string | null, query: { start?: unknown; end?: unknown; accountId?: unknown }) { return authorized(this.ctx, this.ctx.storage, token, false, (id) => expenses.listExpenses(this.ctx.storage, id, query)) }
-  getExpense(token: string | null, id: unknown, accountId?: unknown) { return authorized(this.ctx, this.ctx.storage, token, false, (userId) => expenses.getExpense(this.ctx.storage, userId, id, accountId)) }
-  createExpense(token: string | null, input: unknown) { return this.#lock.write(async () => { const digest = await prepareReceiptDigest(input); return authorized(this.ctx, this.ctx.storage, token, true, (id) => expenses.createExpense(this.ctx.storage, id, input, digest)) }) }
-  updateExpense(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => authorized(this.ctx, this.ctx.storage, token, true, (userId) => expenses.updateExpense(this.ctx.storage, userId, id, input))) }
-  deleteExpense(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => authorized(this.ctx, this.ctx.storage, token, true, (userId) => expenses.deleteExpense(this.ctx.storage, userId, id, input))) }
-  createCategory(token: string | null, input: unknown) { return this.#lock.write(() => authorized(this.ctx, this.ctx.storage, token, true, (id) => expenses.createCategory(this.ctx.storage, id, input))) }
-  updateCategory(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => authorized(this.ctx, this.ctx.storage, token, true, (userId) => expenses.updateCategory(this.ctx.storage, userId, id, input))) }
-
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(async () => { const result = await auth.logout(this.ctx.storage, token); realtime.notify(this.ctx, this.sql); return result }) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(async () => { const result = await auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword); realtime.notify(this.ctx, this.sql); return result }) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return this.#lock.write(() => auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return this.#lock.write(async () => { const result = await auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input); realtime.notify(this.ctx, this.sql); return result }) }
-  deleteUser(token: string | null, id: unknown) { return this.#lock.write(async () => { const result = await auth.deleteUser(this.ctx.storage, token, id); realtime.notify(this.ctx, this.sql); return result }) }
-  recoverAdmin(username: unknown, password: unknown) { return this.#lock.write(async () => { const result = await auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password); realtime.notify(this.ctx, this.sql); return result }) }
-
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(async () => { const result = await settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes); realtime.notify(this.ctx, this.sql); return result }) }
-  publicSettings() { return settings.publicSettings(this.sql) }
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env), socket, error)
+  }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
@@ -69,22 +64,29 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
     // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup',
-    // Catat Bareng; the WebSocket handlers only read the session (features/expenses/realtime.ts)
-    'listExpenses', 'getExpense', 'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings',
+    'startBackup'],
+  write: [...pluginKinds.flatMap(k => k.write),
     // Updates auth_attempts.
-    'createBackupTicket',
-    // Catat Bareng
-    'createExpense', 'updateExpense', 'deleteExpense', 'createCategory', 'updateCategory'],
-} as const
+    'createBackupTicket'],
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')

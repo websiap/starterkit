@@ -1,16 +1,12 @@
 /** @jsxImportSource react */
-import { ChartNoAxesCombined, ReceiptText, Tags } from 'lucide-react'
-import routes from '~app-pages'
+import { PROJECT } from '@/app.config'
 import { mountArea } from '@/ui/Shell'
+import { pageRoutes } from '@/ui/pages'
 
+// Pages come from each enabled plugin's routes/app folder; the sidebar from each plugin's nav.ts (src/ui/pages.ts).
 mountArea({
   base: '/app',
-  label: 'Catat Bareng',
-  nav: [
-    { path: '/app', label: 'Pengeluaran', icon: ReceiptText },
-    { path: '/app/summary', label: 'Ringkasan', icon: ChartNoAxesCombined },
-    { path: '/app/categories', label: 'Kategori', icon: Tags },
-  ],
+  label: 'Aplikasi',
   crossLink: (user) => user.role === 'admin' ? { href: '/admin', label: 'Buka admin' } : null,
-  routes,
+  routes: pageRoutes('app', import.meta.glob('/src/features/*/routes/app/**/*.tsx', { eager: true }), PROJECT),
 })

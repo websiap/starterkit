@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from './helpers'
 
 /** Admin creates a member; the member finishes the forced password change and logs in again. */
 async function member(admin: string, username = 'member') {
@@ -36,31 +36,32 @@ describe('API access by folder', () => {
 
 describe('registration', () => {
   const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
+  const setPublicSignup = async (cookie: string, value: boolean) =>
+    expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
 
-  it('closes registration permanently after the first admin', async () => {
+  it('closes registration after the first admin while auth.publicSignup is off', async () => {
     await bootstrapAdmin()
     const response = await register('second')
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
   })
 
-  it('rejects attempts to enable public registration and keeps account creation admin-only', async () => {
+  it.skipIf(!SIGNUP_EDITABLE)('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
     const { cookie } = await bootstrapAdmin()
-    const response = await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': true } } })
-    expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({ errors: { 'auth.publicSignup': expect.any(String) } })
+    await setPublicSignup(cookie, true)
+    const second = await register('second')
+    expect(second.status).toBe(200)
+    expect(await second.json()).toMatchObject({ user: { username: 'second', role: 'member', must_change_password: false } })
     expect((await register('second')).status).toBe(409)
-    expect((await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'second', password: PASSWORD, role: 'member' } })).status).toBe(201)
+    await setPublicSignup(cookie, false)
+    expect((await register('third')).status).toBe(409)
   })
 
-  it('creates only the first admin even when a stale public-signup setting is true', async () => {
+  it('makes the first account an admin whatever the setting says', async () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => {
       state.storage.sql.exec("INSERT INTO settings (key, value, updated_at) VALUES ('auth.publicSignup', 'true', 'now')")
     })
     expect(await (await register('first')).json()).toMatchObject({ user: { role: 'admin' } })
-    const second = await register('second')
-    expect(second.status).toBe(409)
-    expect(await second.json()).toEqual({ error: 'Pendaftaran ditutup.' })
-    expect(await (await call('/api/auth/login', { method: 'POST', body: { username: 'second', password: PASSWORD } })).json()).toHaveProperty('error')
+    expect(await (await register('second')).json()).toMatchObject({ user: { role: 'member' } })
   })
 })
