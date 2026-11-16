@@ -1,0 +1,65 @@
+/* Absensi's look for /app, /admin, and the account screens: blue instead of the starter's green, and Inter.
+   Linked after the starter's stylesheet (src/project/head.tsx), so these values win. */
+:root {
+  --radius: 0.625rem;
+  --background: #f9fafb;
+  --foreground: #1f2937;
+  --card: #ffffff;
+  --card-foreground: #1f2937;
+  --popover: #ffffff;
+  --popover-foreground: #1f2937;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #eff6ff;
+  --secondary-foreground: #1e40af;
+  --muted: #f3f4f6;
+  --muted-foreground: #6b7280;
+  --accent: #dbeafe;
+  --accent-foreground: #1d4ed8;
+  --destructive: #dc2626;
+  --border: #e5e7eb;
+  --input: #d1d5db;
+  --ring: #3b82f6;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1f2937;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eff6ff;
+  --sidebar-accent-foreground: #1d4ed8;
+  --sidebar-border: #e5e7eb;
+  --sidebar-ring: #3b82f6;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0b1220;
+  --foreground: #e5e7eb;
+  --card: #111a2e;
+  --card-foreground: #e5e7eb;
+  --popover: #111a2e;
+  --popover-foreground: #e5e7eb;
+  --primary: #60a5fa;
+  --primary-foreground: #0b1220;
+  --secondary: #172554;
+  --secondary-foreground: #bfdbfe;
+  --muted: #162036;
+  --muted-foreground: #94a3b8;
+  --accent: #1e3a8a;
+  --accent-foreground: #dbeafe;
+  --destructive: #f87171;
+  --border: #1f2a44;
+  --input: #2a3858;
+  --ring: #60a5fa;
+  --sidebar: #0e1628;
+  --sidebar-foreground: #e5e7eb;
+  --sidebar-primary: #60a5fa;
+  --sidebar-primary-foreground: #0b1220;
+  --sidebar-accent: #172554;
+  --sidebar-accent-foreground: #dbeafe;
+  --sidebar-border: #1f2a44;
+  --sidebar-ring: #60a5fa;
+}
+
+body, .font-sans { font-family: 'Inter', sans-serif; }
+::selection { background: #bfdbfe; }
+.dark ::selection { background: #1e3a8a; }

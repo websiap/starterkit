@@ -40,7 +40,7 @@ try {
   await writeFile(join(dir, 'worker.ts'), `${remote ? '' : `export { Db as ${dbClass} } from '../src/server/db'`}
 export default { async fetch(request, env) {
  if (request.headers.get('Authorization') !== ${JSON.stringify(secret)}) return new Response(null, {status:403});
- return Response.json(await env.DB.get(env.DB.idFromName('main')).importLegacy(await request.json()));
+ return Response.json(await env.DB.get(env.DB.idFromName('main')).absensiImportLegacy(await request.json()));
 }}`)
   if (!remote) await copyFile(join(root, '.dev.vars'), join(dir, '.dev.vars'))
   await writeFile(join(dir, 'wrangler.json'), JSON.stringify({ name: remote ? `${worker}-import` : worker, main: 'worker.ts', compatibility_date: '2025-08-03', durable_objects: { bindings: [{ name: 'DB', class_name: dbClass, ...(remote ? { script_name: worker } : {}) }] }, ...(remote ? {} : { migrations: [{ tag: 'v1', new_sqlite_classes: [dbClass] }] }) }))

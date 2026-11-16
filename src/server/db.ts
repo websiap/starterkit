@@ -1,33 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
-import * as shifts from '@/features/shifts/server'
-import type { ShiftInput } from '@/features/shifts/contract'
-import * as holidays from '@/features/holidays/server'
-import type { Holiday } from '@/features/holidays/contract'
-import * as legacy from '@/features/legacy/server'
-import * as locations from '@/features/locations/server'
-import type { LocationInput } from '@/features/locations/contract'
-import * as employees from '@/features/employees/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as settings from '@/features/settings/server'
-import * as attendance from '@/features/attendance/server'
-import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
-import * as face from '@/features/face/server'
-import * as leave from '@/features/leave/server'
-import * as overtime from '@/features/overtime/server'
-import type { OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
-import * as reports from '@/features/reports/server'
-import * as corrections from '@/features/reports/corrections'
-import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
-import type { LeaveInput } from '@/features/leave/contract'
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -47,64 +30,38 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(() => auth.logout(this.ctx.storage, token)) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(() => auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword)) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return this.#lock.write(() => auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input)) }
-  deleteUser(token: string | null, id: unknown) { return this.#lock.write(() => auth.deleteUser(this.ctx.storage, token, id)) }
-  recoverAdmin(username: unknown, password: unknown) { return this.#lock.write(() => auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password)) }
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
+  }
 
-  listShifts(search: string) { return shifts.listShifts(this.sql, search) }
-  saveShift(input: ShiftInput, id?: number) { return this.#lock.write(() => shifts.saveShift(this.sql, input, id)) }
-  deleteShift(id: number) { return this.#lock.write(() => shifts.deleteShift(this.sql, id)) }
-  /** One-time import from the old app; reachable only through this RPC stub (scripts/import-zaduna.ts), never through a route. */
-  importLegacy(batch: unknown) { return this.#lock.write(() => legacy.importBatch(this.ctx.storage, batch)) }
-  listHolidays(search: string) { return holidays.listHolidays(this.sql, search) }
-  createHoliday(input: Holiday) { return this.#lock.write(() => holidays.createHoliday(this.sql, input)) }
-  renameHoliday(date: string, name: string) { return this.#lock.write(() => holidays.renameHoliday(this.sql, date, name)) }
-  deleteHoliday(date: string) { return this.#lock.write(() => holidays.deleteHoliday(this.sql, date)) }
-  listLocations(search: string) { return locations.listLocations(this.sql, search) }
-  saveLocation(input: LocationInput, id?: number) { return this.#lock.write(() => locations.saveLocation(this.sql, input, id)) }
-  deleteLocation(id: number) { return this.#lock.write(() => locations.deleteLocation(this.sql, id)) }
-  listEmployees(search: string) { return employees.listEmployees(this.sql, search) }
-  createEmployee(token: string | null, input: unknown) { return this.#lock.write(() => employees.createEmployee(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateEmployee(id: number, input: unknown) { return this.#lock.write(() => employees.updateEmployee(this.ctx.storage, id, input)) }
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
-  publicSettings() { return settings.publicSettings(this.sql) }
-  todayStatus(userId: number) { return attendance.getToday(this.sql, userId, new Date()) }
-  checkIn(userId: number, position: Position, photoKey: string, face?: unknown) { return this.#lock.write(() => attendance.checkIn(this.sql, userId, position, photoKey, new Date(), face)) }
-  checkOut(userId: number, position: Position, photoKey: string, face?: unknown) { return this.#lock.write(() => attendance.checkOut(this.sql, userId, position, photoKey, new Date(), face)) }
-  enrollFace(userId: number, descriptor: number[]) { return this.#lock.write(() => face.enrollFace(this.sql, userId, descriptor)) }
-  resetFace(userId: number) { return this.#lock.write(() => face.resetFace(this.sql, userId)) }
-  attendancePhotoKey(viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) { return attendance.photoKey(this.sql, viewer, attendanceId, kind) }
-  saveReport(userId: number, kind: ReportKind, note: string, photoKey: string) { return this.#lock.write(() => attendance.saveReport(this.sql, userId, kind, note, photoKey, new Date())) }
-  listMyLeave(userId: number, search: string) { return leave.listMyLeave(this.sql, userId, search) }
-  listAllLeave(search: string) { return leave.listAllLeave(this.sql, search) }
-  createLeave(userId: number, input: LeaveInput, attachmentKey: string | null) { return this.#lock.write(() => leave.createLeave(this.sql, userId, input, attachmentKey)) }
-  decideLeave(adminId: number, id: number, status: 'approved' | 'rejected') { return this.#lock.write(() => leave.decideLeave(this.sql, adminId, id, status)) }
-  dashboard() { return reports.getDashboard(this.sql, new Date()) }
-  listReports(search: string) { return reports.listReports(this.sql, search) }
-  getReport(id: number) { return reports.getReport(this.sql, id) }
-  exportReport(search: string) { return reports.exportCsv(this.sql, search) }
-  createCorrection(adminId: number, input: NewCorrection) { return this.#lock.write(() => corrections.createCorrection(this.ctx.storage, adminId, input, new Date())) }
-  updateCorrection(adminId: number, id: number, fields: CorrectionFields) { return this.#lock.write(() => corrections.updateCorrection(this.ctx.storage, adminId, id, fields, new Date())) }
-  leaveAttachmentKey(viewer: { id: number; admin: boolean }, id: number) { return leave.attachmentKey(this.sql, viewer, id) }
-  todayOvertime(userId: number) { return overtime.getTodayOvertime(this.sql, userId, new Date()) }
-  startOvertime(userId: number, position: Position, photoKey: string, input: OvertimeStart, face?: unknown) { return this.#lock.write(() => overtime.startOvertime(this.sql, userId, position, photoKey, input, new Date(), face)) }
-  finishOvertime(userId: number, position: Position, photoKey: string, face?: unknown) { return this.#lock.write(() => overtime.finishOvertime(this.sql, userId, position, photoKey, new Date(), face)) }
-  listMyOvertime(userId: number, search: string) { return overtime.listMyOvertime(this.sql, userId, search) }
-  listAllOvertime(search: string) { return overtime.listAllOvertime(this.sql, search) }
-  overtimePhotoKey(viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) { return overtime.overtimePhotoKey(this.sql, viewer, id, kind) }
-  listMyAttendance(userId: number, search: string) { return attendance.listMyAttendance(this.sql, userId, search) }
-  attendanceMonth(userId: number, month: string) { return attendance.monthContext(this.sql, userId, month, new Date()) }
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
+
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
+  override async alarm() {
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
+  }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
@@ -112,32 +69,42 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
+
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup',
-    // Absensi
-    'listShifts', 'listHolidays', 'listLocations', 'listEmployees', 'todayStatus', 'attendancePhotoKey', 'listMyLeave',
-    'listAllLeave', 'dashboard', 'listReports', 'getReport', 'exportReport', 'leaveAttachmentKey', 'todayOvertime',
-    'listMyOvertime', 'listAllOvertime', 'overtimePhotoKey', 'listMyAttendance', 'attendanceMonth'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings',
+    'startBackup'],
+  write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
-    'createBackupTicket',
-    // Absensi
-    'saveShift', 'deleteShift', 'importLegacy', 'createHoliday', 'renameHoliday', 'deleteHoliday', 'saveLocation',
-    'deleteLocation', 'createEmployee', 'updateEmployee', 'checkIn', 'checkOut', 'enrollFace', 'resetFace',
-    'saveReport', 'createLeave', 'decideLeave', 'createCorrection', 'updateCorrection', 'startOvertime',
-    'finishOvertime'],
-} as const
+    'createBackupTicket'],
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')
 
-/** The write lock of an `Db` instance (from `runInDurableObject`). For tests, which never name the class. */
+/** The write lock of a `Db` instance (from `runInDurableObject`). For tests, which never name the class. */
 export const lockOf = (instance: unknown) => Db.lockOf(instance as Db)
 
 /**

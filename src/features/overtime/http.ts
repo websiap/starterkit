@@ -21,7 +21,7 @@ export async function overtimePunch(c: Context<Env>, kind: 'start' | 'finish') {
   const key = await storeJpeg(c.env.FILES, 'overtime', photo)
   const db = database(c.env)
   const userId = c.get('user').id
-  const result = started ? await db.startOvertime(userId, position, key, started, input?.face) : await db.finishOvertime(userId, position, key, input?.face)
+  const result = started ? await db.absensiStartOvertime(userId, position, key, started, input?.face) : await db.absensiFinishOvertime(userId, position, key, input?.face)
   if (isFailure(result)) await c.env.FILES.delete(key)
   return respond(c, result, kind === 'start' ? 201 : 200)
 }

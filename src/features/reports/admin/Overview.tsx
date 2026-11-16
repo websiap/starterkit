@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, CalendarOff, Clock, UserCheck, UserX } from 'lucide-react'
 import { dayOf, longDate } from '@/features/attendance/app/format'
 import type { DashboardSummary } from '@/features/reports/contract'
+import type { UserStats } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -21,10 +22,19 @@ function Tile({ to, label, value, hint, icon: Icon }: { to: string; label: strin
   </Link>
 }
 
+/** The accounts at a glance (the starter's dashboard tiles), linked to /admin/users. */
+const USER_TILES: { key: keyof UserStats; label: string }[] = [
+  { key: 'total', label: 'Total pengguna' },
+  { key: 'admins', label: 'Admin' },
+  { key: 'inactive', label: 'Nonaktif' },
+  { key: 'mustChange', label: 'Wajib ganti sandi' },
+]
+
 /** Today's attendance at a glance. Refreshes by itself every minute. */
 export default function Overview() {
   const { user } = useOutletContext<Workspace>()
   const { data, error } = useQuery<DashboardSummary>({ queryKey: ['/api/admin/dashboard'], refetchInterval: 60_000 })
+  const { data: stats } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
   const day = (query = '') => `/admin/reports?from=${data?.date ?? ''}&to=${data?.date ?? ''}${query}`
 
   return <div className="space-y-6">
@@ -66,5 +76,14 @@ export default function Overview() {
         </CardContent>
       </Card>
     </div>
+
+    <section className="space-y-3" aria-label="Pengguna">
+      <h2 className="text-sm font-medium text-muted-foreground">Pengguna</h2>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {USER_TILES.map(({ key, label }) => <Link key={key} to="/admin/users" className="group block rounded-xl outline-offset-4">
+          <Card className="h-full transition-colors group-hover:bg-accent/40"><CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{stats ? stats[key] : <Skeleton className="h-9 w-16" />}</CardTitle></CardHeader></Card>
+        </Link>)}
+      </div>
+    </section>
   </div>
 }

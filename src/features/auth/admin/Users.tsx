@@ -1,16 +1,13 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { KeyRound, MoreHorizontal, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
 import { toast } from 'sonner'
-import type { AuthRole, AuthUser, UserStats } from '@/features/auth/contract'
+import type { AuthRole, AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
-import { Skeleton } from '@/ui/components/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
@@ -23,20 +20,12 @@ const FACETS: Facet[] = [
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
 
-const TILES: { key: keyof UserStats; label: string }[] = [
-  { key: 'total', label: 'Total pengguna' },
-  { key: 'admins', label: 'Admin' },
-  { key: 'inactive', label: 'Nonaktif' },
-  { key: 'mustChange', label: 'Wajib ganti sandi' },
-]
-
 type Dialog = { kind: 'create' } | { kind: 'password' | 'deactivate' | 'delete'; user: AuthUser }
 
 export default function Users() {
   const { user: me } = useOutletContext<Workspace>()
   const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const { data: stats } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
 
   if (me.role !== 'admin') return <Alert variant="destructive" role="alert"><AlertDescription>Hanya admin yang dapat mengelola pengguna.</AlertDescription></Alert>
 
@@ -65,11 +54,6 @@ export default function Users() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1><p className="text-sm text-muted-foreground">Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus.</p></div>
       <Button onClick={() => setDialog({ kind: 'create' })}><Plus />Tambah pengguna</Button>
-    </div>
-
- 
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {TILES.map(({ key, label }) => <Card key={key}><CardHeader><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{stats ? stats[key] : <Skeleton className="h-9 w-16" />}</CardTitle></CardHeader></Card>)}
     </div>
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder="Cari username…" empty="Belum ada pengguna."
@@ -106,7 +90,7 @@ export default function Users() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Nonaktifkan {dialog?.kind === 'deactivate' && dialog.user.username}?</AlertDialogTitle>
-          <AlertDialogDescription>Pengguna ini langsung keluar dari semua sesi dan tidak bisa masuk lagi sampai diaktifkan kembali. Riwayat absensinya tetap tersimpan.</AlertDialogDescription>
+          <AlertDialogDescription>Pengguna ini langsung keluar dari semua sesi dan tidak bisa masuk lagi sampai diaktifkan kembali. Datanya tetap tersimpan.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>

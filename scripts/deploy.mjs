@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { commentLines, parseTemplate } from './lib/dev-vars-template.ts'
-import { bucketNames, ensureBuckets } from './r2.ts'
+import { bucketNames, ensureBuckets } from './lib/r2.ts'
 
 const fail = (message) => { console.error(`\n${message}`); process.exit(1) }
 

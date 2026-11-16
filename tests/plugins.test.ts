@@ -1,0 +1,346 @@
+import { describe, expect, it } from 'vitest'
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/server/plugin'
+import { plugins, resolvePlugins } from '@/server/plugins'
+import { migrations } from '@/server/migrations'
+import { WriteLock } from '@/server/lock'
+import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import type { AuthUser } from '@/features/auth/contract'
+import { Home, Users } from 'lucide-react'
+
+/** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
+const modules = (...list: Plugin[]) => Object.fromEntries(list.map(plugin => [`/src/features/${plugin.name}/plugin.ts`, { default: plugin }]))
+const names = (list: Plugin[]) => list.map(plugin => plugin.name)
+
+describe('resolvePlugins', () => {
+  it('orders by "after", then by name, whatever the file order', () => {
+    const { all } = resolvePlugins(modules(
+      definePlugin({ name: 'orders', after: ['menu'] }),
+      definePlugin({ name: 'menu' }),
+      definePlugin({ name: 'audit' }),
+      definePlugin({ name: 'billing', after: ['orders'] }),
+    ))
+    expect(names(all)).toEqual(['audit', 'menu', 'orders', 'billing'])
+  })
+
+  it('keeps disabled plugins in `all` (their migrations) and leaves them out of `active`', () => {
+    const resolved = resolvePlugins(modules(definePlugin({ name: 'notes' }), definePlugin({ name: 'menu' })), { disabled: ['notes'] })
+    expect(names(resolved.all)).toEqual(['menu', 'notes'])
+    expect(names(resolved.active)).toEqual(['menu'])
+  })
+
+  it('refuses to disable a required plugin', () => {
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'auth', required: true })), { disabled: ['auth'] })).toThrow(/required/)
+  })
+
+  it('refuses a cycle, an unknown "after", and an unknown disabled plugin', () => {
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
+  })
+
+  it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
+    const api = (prefix: string) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix } })))
+    expect(api('/api/v1/external')).not.toThrow()
+    for (const bad of ['/v1/external', '/api', '/api/admin/hooks', '/api/auth', '/api/v1/']) expect(api(bad)).toThrow(/serverApi prefix/)
+  })
+
+  it('refuses a name that does not match its folder, or is not lowercase', () => {
+    expect(() => resolvePlugins({ '/src/features/menu/plugin.ts': { default: definePlugin({ name: 'menus' }) } })).toThrow(/must match its folder "menu"/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'Menu' })))).toThrow(/lowercase/)
+  })
+
+  it('requires new migration names to start with the plugin name, and keeps legacy numbered names', () => {
+    const sql = 'SELECT 1'
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'menu', migrations: [{ name: 'menu_0001_items', sql }, { name: '0002_notes', sql }] })))).not.toThrow()
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'menu', migrations: [{ name: 'items_0001', sql }] })))).toThrow(/must start with "menu_"/)
+  })
+})
+
+// A project adds its own plugins and migrations: these check only the starter's, in their order.
+const STARTER_PLUGINS = ['auth', 'backup', 'home', 'notes', 'settings', 'site']
+const STARTER_MIGRATIONS = ['0001_auth', '0003_users_created_at', '0002_notes', '0004_settings']
+
+describe('this build', () => {
+  it('finds the starter plugins, auth first', () => {
+    expect(names(plugins.all)[0]).toBe('auth')
+    expect(names(plugins.all).filter(name => STARTER_PLUGINS.includes(name))).toEqual(STARTER_PLUGINS)
+    expect(plugins.all.filter(plugin => plugin.required && STARTER_PLUGINS.includes(plugin.name)).map(plugin => plugin.name)).toEqual(['auth', 'backup', 'settings', 'site'])
+  })
+
+  it('applies migrations in plugin order', () => {
+    expect(migrations.map(m => m.name).filter(name => STARTER_MIGRATIONS.includes(name))).toEqual(STARTER_MIGRATIONS)
+  })
+})
+
+describe('serverRoutes', () => {
+  const handler = () => new Response()
+  const all = new Set(['notes', 'home'])
+
+  it('maps files to paths, static before parameter paths, and skips disabled plugins', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/notes/[id].ts': { GET: handler, PUT: handler },
+      '/src/features/notes/routes/api/notes/index.ts': { GET: handler },
+      '/src/features/notes/routes/public/notes/[id].tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, new Set(['notes']))
+    expect(routes.map(r => `${r.method} ${r.path}`)).toEqual(['GET /api/notes', 'GET /api/notes/:id', 'PUT /api/notes/:id', 'GET /notes/:id'])
+  })
+
+  it('registers PATCH, and marks the files that export access = public; the route Hono picks decides', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/links/[id].ts': { GET: handler, access: 'public' },
+      '/src/features/notes/routes/api/links/new.ts': { GET: handler },
+      '/src/features/notes/routes/api/links/index.ts': { GET: handler, PATCH: handler },
+    }, all, all)
+    expect(routes.map(r => `${r.method} ${r.path} ${r.public}`)).toEqual(['GET /api/links false', 'PATCH /api/links false', 'GET /api/links/new false', 'GET /api/links/:id true'])
+    const isPublic = publicRoute(routes)
+    expect(isPublic('GET', '/api/links/abc')).toBe(true)
+    expect(isPublic('GET', '/api/links/new')).toBe(false)
+    expect(isPublic('POST', '/api/links/abc')).toBe(false)
+    expect(isPublic('GET', '/api/links/abc/more')).toBe(false)
+  })
+
+  it('refuses access on a page or an /api/admin route, and any value but public', () => {
+    const one = (file: string, module: Record<string, unknown>) => () => serverRoutes({ [file]: { GET: handler, ...module } }, all, all)
+    expect(one('/src/features/notes/routes/api/admin/x.ts', { access: 'public' })).toThrow(/cannot be public/)
+    expect(one('/src/features/notes/routes/public/x.tsx', { access: 'public' })).toThrow(/only 'public', on an API route/)
+    expect(one('/src/features/notes/routes/api/x.ts', { access: 'open' })).toThrow(/only 'public'/)
+  })
+
+  it('marks the files that export upload, and refuses a bad size or a page', () => {
+    const upload = { maxSize: 10 * 1024 * 1024 }
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/files/index.ts': { GET: handler, POST: handler, upload },
+      '/src/features/notes/routes/api/files/[id].ts': { DELETE: handler },
+    }, all, all)
+    const at = routeAt(routes)
+    expect(at('POST', '/api/files')?.upload).toEqual(upload)
+    expect(at('GET', '/api/files')?.upload).toEqual(upload)
+    expect(at('DELETE', '/api/files/abc')?.upload).toBeNull()
+    expect(at('PUT', '/api/files')).toBeUndefined()
+    const one = (file: string, module: Record<string, unknown>) => () => serverRoutes({ [file]: { POST: handler, ...module } }, all, all)
+    expect(one('/src/features/notes/routes/public/x.tsx', { upload })).toThrow(/upload/)
+    expect(one('/src/features/notes/routes/api/x.ts', { upload: { maxSize: 0 } })).toThrow(/upload/)
+    expect(one('/src/features/notes/routes/api/x.ts', { upload: true })).toThrow(/upload/)
+  })
+
+  it('refuses two files for one method and path, and routes outside a plugin', () => {
+    expect(() => serverRoutes({
+      '/src/features/notes/routes/public/index.tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, all)).toThrow(/GET \/ is answered by both/)
+    expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
+  })
+
+  it('leaves fallbacks to fallbackRoutes, which asks the enabled plugins in plugin order', () => {
+    const [cms, shop] = [() => null, () => null]
+    const files = {
+      '/src/features/shop/routes/public/[...path].tsx': { GET: shop },
+      '/src/features/cms/routes/public/[...path].tsx': { GET: cms },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }
+    const names = new Set(['cms', 'shop', 'home'])
+    expect(serverRoutes(files, names, names).map(r => r.path)).toEqual(['/'])
+    expect(fallbackRoutes(files, ['shop', 'cms', 'home'])).toEqual([shop, cms])
+    expect(fallbackRoutes(files, ['cms', 'home'])).toEqual([cms])
+    expect(() => serverRoutes({ '/src/features/cms/routes/public/docs/[...path].tsx': { GET: handler } }, names, names)).toThrow(/only routes\/public\/\[\.\.\.path\]\.tsx/)
+    expect(() => fallbackRoutes({ '/src/features/cms/routes/public/[...path].tsx': {} }, ['cms'])).toThrow(/exports GET/)
+  })
+})
+
+describe('pageRoutes and navItems', () => {
+  const Page = () => null
+  it('maps page files to paths, skips disabled plugins, and ends with a 404 page', () => {
+    const routes = pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/notes/routes/app/notes/[id]/edit.tsx': { default: Page },
+      '/src/features/menu/routes/app/menu/index.tsx': { default: Page },
+    }, { disabled: ['menu'] })
+    expect(routes.map(r => r.path)).toEqual(['/app', '/app/notes/:id/edit', '/app/*'])
+    expect(() => pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/menu/routes/app/index.tsx': { default: Page },
+    }, {})).toThrow(/\/app is served by both/)
+  })
+
+  it('orders, renames, and hides sidebar entries as the project says', () => {
+    const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
+    const navModules = {
+      '/src/features/home/client.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
+      '/src/features/auth/client.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
+      '/src/features/notes/client.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
+      '/src/features/menu/client.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
+    }
+    expect(navItems('admin', navModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/menu', '/admin/users'])
+    const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
+    expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
+    expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
+  })
+
+  it('fills the top bar from enabled plugins by name, then the project', () => {
+    const [A, B, P] = [() => null, () => null, () => null]
+    const slots = headerSlots('app', {
+      '/src/project/client.tsx': { default: { header: { app: P } } },
+      '/src/features/zeta/client.tsx': { default: { header: { app: B, admin: B } } },
+      '/src/features/alpha/client.tsx': { default: { header: { app: A } } },
+      '/src/features/off/client.tsx': { default: { header: { app: A } } },
+    }, { disabled: ['off'] })
+    expect(slots).toEqual([A, B, P])
+  })
+
+  it('takes an area\'s own layout from one enabled client, and refuses two', () => {
+    const [A, B] = [() => null, () => null]
+    const layouts = {
+      '/src/features/a/client.tsx': { default: { layout: { app: A } } },
+      '/src/features/off/client.tsx': { default: { layout: { app: B, admin: B } } },
+    }
+    expect(areaLayout('app', layouts, { disabled: ['off'] })).toBe(A)
+    expect(areaLayout('admin', layouts, { disabled: ['off'] })).toBeNull()
+    expect(areaLayout('admin', layouts, {})).toBe(B)
+    expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
+  })
+
+  it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only', () => {
+    const entry = (area: 'app' | 'admin', path: string): NavEntry => ({ area, path, label: path, icon: Home, order: 0 })
+    const navModules = { '/src/features/a/client.ts': { default: { nav: [entry('app', '/app'), entry('admin', '/admin'), entry('admin', '/admin/users')] } } }
+    const shape = (groups: ReturnType<typeof navGroups>) => groups.map(group => `${group.label}: ${group.items.map(i => i.path).join(' ')}`)
+    expect(shape(navGroups('admin', 'admin', navModules, {}))).toEqual(['Menu: /admin /admin/users'])
+    const combined = { areas: 'combined' as const }
+    expect(shape(navGroups('admin', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'member', navModules, combined))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('app', 'admin', navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
+
+    const [A, B] = [() => null, () => null]
+    const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
+    expect(headerSlots('admin', slotModules, {})).toEqual([B])
+    expect(headerSlots('admin', slotModules, combined)).toEqual([A, B])
+    expect(headerSlots('app', slotModules, combined)).toEqual([A, B])
+  })
+})
+
+describe('installRpc', () => {
+  class Fake { readonly lock = new WriteLock(); ctx = { storage: { sql: 'sql-handle' } }; env = {} }
+  const lockOf = (instance: Fake) => instance.lock
+
+  it('runs a write inside the lock and a read outside it, and reports each kind', async () => {
+    const proto = class extends Fake {}.prototype
+    const kinds = installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: { peek: read(({ sql }, n: number) => [sql, n]), poke: write(({ sql }, n: number) => [sql, n]) },
+    }), lockOf as never)
+    expect(kinds).toEqual({ read: ['peek'], write: ['poke'] })
+    const instance = Object.create(proto) as Fake & Record<string, (n: number) => unknown>
+    Object.assign(instance, new Fake())
+    expect(instance.peek!(1)).toEqual(['sql-handle', 1])
+    const held = await instance.lock.acquire()
+    if ('error' in held) throw new Error(held.error)
+    let done = false
+    const poke = Promise.resolve(instance.poke!(2)).then(value => { done = true; return value })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(done).toBe(false)
+    held.release()
+    expect(await poke).toEqual(['sql-handle', 2])
+  })
+
+  it('runs afterWrite after each write, inside the lock, with the method name and result; not after reads or a throw', async () => {
+    const proto = class extends Fake {}.prototype
+    const seen: unknown[] = []
+    let instance: Fake & Record<string, (n: number) => unknown>
+    installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: {
+        peek: read(() => 'read'),
+        poke: write((_, n: number) => ({ n })),
+        fail: write(() => { throw new Error('boom') }),
+      },
+    }), lockOf as never, (_, method, result) => seen.push([method, result, instance.lock.writers]))
+    instance = Object.assign(Object.create(proto), new Fake())
+    instance.peek!(1)
+    expect(await instance.poke!(2)).toEqual({ n: 2 })
+    await expect(instance.fail!(3)).rejects.toThrow('boom')
+    expect(seen).toEqual([['poke', { n: 2 }, 1]])
+  })
+
+  it('leaves a steps method outside the lock, gives it ctx.write for each step, and reports it as a write', async () => {
+    const proto = class extends Fake {}.prototype
+    const seen: number[] = []
+    const kinds = installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: { ping: steps(async ({ write: step }, n: number) => { const lock = (instance as Fake).lock; seen.push(lock.writers); await step(() => seen.push(lock.writers)); return n }) },
+    }), lockOf as never)
+    expect(kinds).toEqual({ read: [], write: ['ping'] })
+    const instance = Object.assign(Object.create(proto), new Fake()) as Fake & Record<string, (n: number) => Promise<number>>
+    expect(await instance.ping!(7)).toBe(7)
+    expect(seen).toEqual([0, 1])
+  })
+
+  it('refuses a method name that is already taken', () => {
+    const proto = class extends Fake { existing() {} }.prototype
+    expect(() => installRpc(proto, definePlugin({ name: 'demo', rpc: { existing: read(() => 1) } }), lockOf as never)).toThrow(/"existing" already exists/)
+  })
+})
+
+describe('Db.fetch', () => {
+  it('answers 404 when no enabled plugin takes the request', async () => {
+    const response = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), instance => (instance as unknown as { fetch: (request: Request) => Promise<Response> }).fetch(new Request('https://example.com/anything')))
+    expect(response.status).toBe(404)
+  })
+})
+
+describe('Db WebSocket handlers', () => {
+  it('give a socket no enabled plugin tagged to no plugin, without failing', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async (instance, state) => {
+      const [, server] = Object.values(new WebSocketPair())
+      state.acceptWebSocket(server!, ['nobody'])
+      const db = instance as unknown as Record<'webSocketMessage' | 'webSocketClose' | 'webSocketError', (...args: unknown[]) => Promise<void>>
+      await expect(db.webSocketMessage(server, 'hi')).resolves.toBeUndefined()
+      await expect(db.webSocketError(server, new Error('x'))).resolves.toBeUndefined()
+      await expect(db.webSocketClose(server, 1000, '', true)).resolves.toBeUndefined()
+    })
+  })
+})
+
+describe('logoutThrough', () => {
+  const user = { id: 1, username: 'a' } as AuthUser
+  it('wraps the sign-out in each client in order, the first outermost; a wrapper can cancel', async () => {
+    const calls: string[] = []
+    const wrap = (name: string, cancel = false): ClientPlugin => ({
+      logout: async (_, next) => { calls.push(`${name}>`); if (cancel) return false; const out = await next(); calls.push(`<${name}`); return out },
+    })
+    const signOut = async () => { calls.push('signOut') }
+    expect(await logoutThrough([wrap('a'), {}, wrap('b')], user, signOut)).toBe(true)
+    expect(calls).toEqual(['a>', 'b>', 'signOut', '<b', '<a'])
+    calls.length = 0
+    expect(await logoutThrough([wrap('a'), wrap('b', true)], user, signOut)).toBe(false)
+    expect(calls).toEqual(['a>', 'b>', '<a'])
+    expect(await logoutThrough([], user, signOut)).toBe(true)
+  })
+})
+
+describe('navLinks', () => {
+  it('lists an area\'s links in client order; combined areas show the /app links, and admins the /admin ones too', () => {
+    const link = (area: 'app' | 'admin', href: string) => ({ area, href, label: href, icon: Home })
+    const linkModules = {
+      '/src/features/a/client.ts': { default: { links: [link('app', '/panduan'), link('admin', '/status')] } },
+      '/src/project/client.tsx': { default: { links: [link('admin', '/panduan')] } },
+    }
+    const hrefs = (list: ReturnType<typeof navLinks>) => list.map(l => `${l.area}:${l.href}`)
+    expect(hrefs(navLinks('app', 'admin', linkModules, {}))).toEqual(['app:/panduan'])
+    expect(hrefs(navLinks('admin', 'admin', linkModules, {}))).toEqual(['admin:/status', 'admin:/panduan'])
+    const combined = { areas: 'combined' as const }
+    expect(hrefs(navLinks('admin', 'admin', linkModules, combined))).toEqual(['app:/panduan', 'admin:/status'])
+    expect(hrefs(navLinks('app', 'member', linkModules, combined))).toEqual(['app:/panduan'])
+  })
+})
+
+describe('Db.alarm', () => {
+  it('does nothing when no enabled plugin has an alarm hook', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async instance => {
+      await expect((instance as unknown as { alarm: () => Promise<void> }).alarm()).resolves.toBeUndefined()
+    })
+  })
+})

@@ -4,10 +4,14 @@
  * write lock in `Db`): rows are read through cursors that stay open across chunks.
  */
 
+import { plugins } from '@/server/plugins'
 import type { BackupMode } from './contract'
 
-/** Tables whose schema is dumped but whose rows are not (short-lived data). Projects may add theirs. */
-export const ROWLESS_TABLES: readonly string[] = ['auth_sessions', 'auth_attempts']
+/**
+ * Tables whose schema is dumped but whose rows are not (short-lived data): each plugin's `rowlessTables`
+ * (auth's `auth_sessions` and `auth_attempts` first; disabled plugins too, since their tables still exist).
+ */
+export const ROWLESS_TABLES: readonly string[] = plugins.all.flatMap(plugin => plugin.rowlessTables ?? [])
 
 export type DumpOptions = {
   appName: string

@@ -12,17 +12,21 @@ import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
+import { ADMIN_HOME } from '@/app.config'
 
-/** Only follow `?next=` into the SPAs, never to another origin. */
+/**
+ * Only follow `?next=` into the SPAs, never to another origin. Without it, `/login`: the server sends a signed-in
+ * user to their home (`/app`, or what the filter `auth.homeAfterLogin` returns).
+ */
 function nextPath(fallback: string) {
   const next = new URLSearchParams(window.location.search).get('next')
   return next && /^\/(app|admin)(\/|$)/.test(next) ? next : fallback
 }
 
 const screens = {
-  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan nama pengguna dan kata sandi akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/app') },
-  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => '/admin' },
-  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/app' },
+  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan nama pengguna dan kata sandi akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
+  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
+  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/login' },
 } as const
 
 function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof screens] }) {
@@ -66,7 +70,7 @@ function PasswordPage() {
   return <main className="px-5 py-16"><Password forced={forced} />
     <p className="mt-6 text-center text-sm">{forced
       ? <button type="button" className="underline disabled:opacity-50" disabled={leaving} onClick={() => void logout()}>{leaving ? 'Keluar…' : 'Keluar'}</button>
-      : <a className="underline" href="/app">Batal</a>}</p>
+      : <a className="underline" href="/login">Batal</a>}</p>
   </main>
 }
 

@@ -1,0 +1,281 @@
+// Absensi: employees, shifts, locations, holidays, attendance with location and selfie, face matching, leave,
+// overtime, reports and corrections, and the one-time import from the old app. The code of each part lives in its own
+// folder (src/features/attendance, reports, ...); this plugin declares its tables, Db methods, routes, pages, and tests.
+import { definePlugin, read, write, type RpcOf } from '@/server/plugin'
+import * as shifts from '@/features/shifts/server'
+import type { ShiftInput } from '@/features/shifts/contract'
+import * as holidays from '@/features/holidays/server'
+import type { Holiday } from '@/features/holidays/contract'
+import * as legacy from '@/features/legacy/server'
+import * as locations from '@/features/locations/server'
+import type { LocationInput } from '@/features/locations/contract'
+import * as employees from '@/features/employees/server'
+import * as attendance from '@/features/attendance/server'
+import type { PhotoKind, Position, ReportKind } from '@/features/attendance/contract'
+import * as face from '@/features/face/server'
+import * as leave from '@/features/leave/server'
+import * as overtime from '@/features/overtime/server'
+import type { OvertimePhotoKind, OvertimeStart } from '@/features/overtime/contract'
+import * as reports from '@/features/reports/server'
+import * as corrections from '@/features/reports/corrections'
+import type { CorrectionFields, NewCorrection } from '@/features/reports/contract'
+import type { LeaveInput } from '@/features/leave/contract'
+
+const plugin = definePlugin({
+  name: 'absensi',
+  // absensi_0007_drop_notes drops the table 0002_notes (the notes plugin) creates.
+  after: ['auth', 'notes'],
+  migrations: [
+    {
+      // Attendance use case: master data. Shift times are HH:MM in the app timezone (the setting attendance.timezone).
+      // Baseline reset 2026-11-09: this migration used to create and seed its own `settings (key, value)` table. Settings now live in
+      // the starter's 0004_settings (docs/settings), with defaults in features/attendance/settings.ts. A database that applied the
+      // old version must be deleted: `rm -rf .wrangler/state/v3/do/absensi-AbsensiDb`. Nothing had been deployed.
+      name: 'absensi_0001_master_data',
+      sql: `CREATE TABLE shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    start_time TEXT NOT NULL CHECK(start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    end_time TEXT NOT NULL CHECK(end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE locations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 255),
+    latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+    longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+    radius_m INTEGER NOT NULL CHECK(radius_m BETWEEN 10 AND 5000),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE employees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 255),
+    position TEXT NOT NULL DEFAULT '' CHECK(length(position) <= 100),
+    phone TEXT NOT NULL DEFAULT '' CHECK(length(phone) <= 20),
+    address TEXT NOT NULL DEFAULT '' CHECK(length(address) <= 1000),
+    joined_on TEXT CHECK(joined_on IS NULL OR joined_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    shift_id INTEGER REFERENCES shifts(id) ON DELETE RESTRICT,
+    base_salary INTEGER CHECK(base_salary IS NULL OR base_salary >= 0),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX employees_shift ON employees(shift_id);
+  CREATE TABLE employee_locations (
+    employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    PRIMARY KEY (employee_id, location_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX employee_locations_location ON employee_locations(location_id);`,
+    },
+    {
+      // One row per employee per local date. Times are UTC ISO strings; `date` is the local date in the setting attendance.timezone.
+      name: 'absensi_0002_attendance',
+      sql: `CREATE TABLE attendance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+    check_in_at TEXT NOT NULL,
+    check_in_lat REAL NOT NULL CHECK(check_in_lat BETWEEN -90 AND 90),
+    check_in_lng REAL NOT NULL CHECK(check_in_lng BETWEEN -180 AND 180),
+    late INTEGER NOT NULL CHECK(late IN (0, 1)),
+    check_out_at TEXT,
+    check_out_lat REAL CHECK(check_out_lat IS NULL OR check_out_lat BETWEEN -90 AND 90),
+    check_out_lng REAL CHECK(check_out_lng IS NULL OR check_out_lng BETWEEN -180 AND 180),
+    UNIQUE (user_id, date)
+  );
+  CREATE INDEX attendance_date ON attendance(date);
+  CREATE INDEX attendance_open ON attendance(user_id, check_in_at) WHERE check_out_at IS NULL;`,
+    },
+    {
+      // R2 object keys of the selfies. Null for rows without a photo (admin corrections, later).
+      name: 'absensi_0003_attendance_photos',
+      sql: `ALTER TABLE attendance ADD COLUMN check_in_photo TEXT;
+  ALTER TABLE attendance ADD COLUMN check_out_photo TEXT;`,
+    },
+    {
+      // Leave requests (decided once by an admin) and optional work reports (one photo + note per kind per attendance row).
+      name: 'absensi_0004_leave_and_reports',
+      sql: `CREATE TABLE leave_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK(type IN ('annual', 'sick', 'special')),
+    start_date TEXT NOT NULL CHECK(start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    end_date TEXT NOT NULL CHECK(end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    reason TEXT NOT NULL CHECK(length(reason) BETWEEN 1 AND 1000),
+    attachment TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK(end_date >= start_date)
+  );
+  CREATE INDEX leave_requests_user ON leave_requests(user_id, start_date);
+  CREATE INDEX leave_requests_status ON leave_requests(status, created_at);
+  CREATE TABLE work_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('start', 'end')),
+    photo TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (attendance_id, kind)
+  );`,
+    },
+    {
+      // Admin corrections. A corrected row has no GPS fix or selfie, so the coordinates must become nullable, and SQLite cannot
+      // relax a NOT NULL in place: `attendance` is rebuilt. `work_reports` points at it with ON DELETE CASCADE, so it is copied
+      // aside and rebuilt too; dropping the parent first would silently delete every report.
+      name: 'absensi_0005_corrections',
+      sql: `CREATE TABLE work_reports_old AS SELECT * FROM work_reports;
+  DROP TABLE work_reports;
+  CREATE TABLE attendance_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+    check_in_at TEXT NOT NULL,
+    check_in_lat REAL CHECK(check_in_lat IS NULL OR check_in_lat BETWEEN -90 AND 90),
+    check_in_lng REAL CHECK(check_in_lng IS NULL OR check_in_lng BETWEEN -180 AND 180),
+    check_in_photo TEXT,
+    late INTEGER NOT NULL CHECK(late IN (0, 1)),
+    check_out_at TEXT,
+    check_out_lat REAL CHECK(check_out_lat IS NULL OR check_out_lat BETWEEN -90 AND 90),
+    check_out_lng REAL CHECK(check_out_lng IS NULL OR check_out_lng BETWEEN -180 AND 180),
+    check_out_photo TEXT,
+    corrected_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    corrected_at TEXT,
+    UNIQUE (user_id, date)
+  );
+  INSERT INTO attendance_new (id, user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late, check_out_at, check_out_lat, check_out_lng, check_out_photo)
+    SELECT id, user_id, date, location_id, check_in_at, check_in_lat, check_in_lng, check_in_photo, late, check_out_at, check_out_lat, check_out_lng, check_out_photo FROM attendance;
+  DROP TABLE attendance;
+  ALTER TABLE attendance_new RENAME TO attendance;
+  CREATE INDEX attendance_date ON attendance(date);
+  CREATE INDEX attendance_open ON attendance(user_id, check_in_at) WHERE check_out_at IS NULL;
+  CREATE TABLE work_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('start', 'end')),
+    photo TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (attendance_id, kind)
+  );
+  INSERT INTO work_reports (id, attendance_id, kind, photo, note, created_at) SELECT id, attendance_id, kind, photo, note, created_at FROM work_reports_old;
+  DROP TABLE work_reports_old;
+  CREATE TABLE attendance_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+    admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note TEXT NOT NULL CHECK(length(note) BETWEEN 1 AND 500),
+    before_in TEXT,
+    before_out TEXT,
+    after_in TEXT NOT NULL,
+    after_out TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX attendance_audit_row ON attendance_audit(attendance_id);`,
+    },
+    {
+      // Face verification. The descriptor is the 128 numbers the browser computes from a face (not an image). It lives in its own
+      // table so no list or detail query can pick it up by accident, and it is deleted with the account.
+      // `check_*_face` is the distance of each punch to the enrolled face (null when no verification was asked for).
+      name: 'absensi_0006_face',
+      sql: `CREATE TABLE face_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    descriptor TEXT NOT NULL CHECK(json_valid(descriptor) AND json_array_length(descriptor) = 128),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  ALTER TABLE attendance ADD COLUMN check_in_face REAL;
+  ALTER TABLE attendance ADD COLUMN check_out_face REAL;`,
+    },
+    {
+      // The starter's example feature (notes) is not part of this app. 0002_notes stays in the list because databases have applied it
+      // (the list is append-only); this drops what it created. Any notes in an existing database are lost.
+      name: 'absensi_0007_drop_notes',
+      sql: `DROP TABLE notes;`,
+    },
+    {
+      // Holidays, per-row work-time minutes, and incidental overtime.
+      // `late_min`, `early_min`, and `overtime_min` are stored when a row is written (check-out, correction, import), so a later
+      // change of the employee's shift or of the holiday list does not rewrite history. Rows from before this migration have zeros.
+      // `incidental_work` is the old app's "lembur insidental": one session per employee per local date, with its own selfies and fixes.
+      name: 'absensi_0008_holidays_overtime',
+      sql: `CREATE TABLE holidays (
+    date TEXT PRIMARY KEY CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100)
+  ) WITHOUT ROWID;
+  ALTER TABLE attendance ADD COLUMN late_min INTEGER NOT NULL DEFAULT 0 CHECK(late_min >= 0);
+  ALTER TABLE attendance ADD COLUMN early_min INTEGER NOT NULL DEFAULT 0 CHECK(early_min >= 0);
+  ALTER TABLE attendance ADD COLUMN overtime_min INTEGER NOT NULL DEFAULT 0 CHECK(overtime_min >= 0);
+  CREATE TABLE incidental_work (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL CHECK(date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    instruction TEXT NOT NULL DEFAULT '' CHECK(length(instruction) <= 500),
+    detail TEXT NOT NULL DEFAULT '' CHECK(length(detail) <= 500),
+    start_at TEXT,
+    start_lat REAL CHECK(start_lat IS NULL OR start_lat BETWEEN -90 AND 90),
+    start_lng REAL CHECK(start_lng IS NULL OR start_lng BETWEEN -180 AND 180),
+    start_photo TEXT,
+    start_face REAL,
+    end_at TEXT,
+    end_lat REAL CHECK(end_lat IS NULL OR end_lat BETWEEN -90 AND 90),
+    end_lng REAL CHECK(end_lng IS NULL OR end_lng BETWEEN -180 AND 180),
+    end_photo TEXT,
+    end_face REAL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (user_id, date)
+  );
+  CREATE INDEX incidental_work_date ON incidental_work(date);`,
+    },
+  ],
+  rpc: {
+    absensiListShifts: read(({ sql }, search: string) => shifts.listShifts(sql, search)),
+    absensiSaveShift: write(({ sql }, input: ShiftInput, id?: number) => shifts.saveShift(sql, input, id)),
+    absensiDeleteShift: write(({ sql }, id: number) => shifts.deleteShift(sql, id)),
+    /** One-time import from the old app; reachable only through this RPC stub (scripts/import-zaduna.ts), never through a route. */
+    absensiImportLegacy: write(({ storage }, batch: unknown) => legacy.importBatch(storage, batch)),
+    absensiListHolidays: read(({ sql }, search: string) => holidays.listHolidays(sql, search)),
+    absensiCreateHoliday: write(({ sql }, input: Holiday) => holidays.createHoliday(sql, input)),
+    absensiRenameHoliday: write(({ sql }, date: string, name: string) => holidays.renameHoliday(sql, date, name)),
+    absensiDeleteHoliday: write(({ sql }, date: string) => holidays.deleteHoliday(sql, date)),
+    absensiListLocations: read(({ sql }, search: string) => locations.listLocations(sql, search)),
+    absensiSaveLocation: write(({ sql }, input: LocationInput, id?: number) => locations.saveLocation(sql, input, id)),
+    absensiDeleteLocation: write(({ sql }, id: number) => locations.deleteLocation(sql, id)),
+    absensiListEmployees: read(({ sql }, search: string) => employees.listEmployees(sql, search)),
+    absensiCreateEmployee: write(({ env, storage }, token: string | null, input: unknown) => employees.createEmployee(storage, env.AUTH_PEPPER, token, input)),
+    absensiUpdateEmployee: write(({ storage }, id: number, input: unknown) => employees.updateEmployee(storage, id, input)),
+    absensiTodayStatus: read(({ sql }, userId: number) => attendance.getToday(sql, userId, new Date())),
+    absensiCheckIn: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkIn(sql, userId, position, photoKey, new Date(), face)),
+    absensiCheckOut: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => attendance.checkOut(sql, userId, position, photoKey, new Date(), face)),
+    absensiEnrollFace: write(({ sql }, userId: number, descriptor: number[]) => face.enrollFace(sql, userId, descriptor)),
+    absensiResetFace: write(({ sql }, userId: number) => face.resetFace(sql, userId)),
+    absensiAttendancePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, attendanceId: number, kind: PhotoKind) => attendance.photoKey(sql, viewer, attendanceId, kind)),
+    absensiSaveReport: write(({ sql }, userId: number, kind: ReportKind, note: string, photoKey: string) => attendance.saveReport(sql, userId, kind, note, photoKey, new Date())),
+    absensiListMyLeave: read(({ sql }, userId: number, search: string) => leave.listMyLeave(sql, userId, search)),
+    absensiListAllLeave: read(({ sql }, search: string) => leave.listAllLeave(sql, search)),
+    absensiCreateLeave: write(({ sql }, userId: number, input: LeaveInput, attachmentKey: string | null) => leave.createLeave(sql, userId, input, attachmentKey)),
+    absensiDecideLeave: write(({ sql }, adminId: number, id: number, status: 'approved' | 'rejected') => leave.decideLeave(sql, adminId, id, status)),
+    absensiDashboard: read(({ sql }) => reports.getDashboard(sql, new Date())),
+    absensiListReports: read(({ sql }, search: string) => reports.listReports(sql, search)),
+    absensiGetReport: read(({ sql }, id: number) => reports.getReport(sql, id)),
+    absensiExportReport: read(({ sql }, search: string) => reports.exportCsv(sql, search)),
+    absensiCreateCorrection: write(({ storage }, adminId: number, input: NewCorrection) => corrections.createCorrection(storage, adminId, input, new Date())),
+    absensiUpdateCorrection: write(({ storage }, adminId: number, id: number, fields: CorrectionFields) => corrections.updateCorrection(storage, adminId, id, fields, new Date())),
+    absensiLeaveAttachmentKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number) => leave.attachmentKey(sql, viewer, id)),
+    absensiTodayOvertime: read(({ sql }, userId: number) => overtime.getTodayOvertime(sql, userId, new Date())),
+    absensiStartOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, input: OvertimeStart, face?: unknown) => overtime.startOvertime(sql, userId, position, photoKey, input, new Date(), face)),
+    absensiFinishOvertime: write(({ sql }, userId: number, position: Position, photoKey: string, face?: unknown) => overtime.finishOvertime(sql, userId, position, photoKey, new Date(), face)),
+    absensiListMyOvertime: read(({ sql }, userId: number, search: string) => overtime.listMyOvertime(sql, userId, search)),
+    absensiListAllOvertime: read(({ sql }, search: string) => overtime.listAllOvertime(sql, search)),
+    absensiOvertimePhotoKey: read(({ sql }, viewer: { id: number; admin: boolean }, id: number, kind: OvertimePhotoKind) => overtime.overtimePhotoKey(sql, viewer, id, kind)),
+    absensiListMyAttendance: read(({ sql }, userId: number, search: string) => attendance.listMyAttendance(sql, userId, search)),
+    absensiAttendanceMonth: read(({ sql }, userId: number, month: string) => attendance.monthContext(sql, userId, month, new Date())),
+  },
+})
+export default plugin
+
+declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
