@@ -6,7 +6,7 @@ import { exports, env } from 'cloudflare:workers'
 describe('UlasLink Complete Behavior', () => {
   it('handles admin setup, owner invite, single-use activation, expiry, and revocation', async () => {
     // 1. Setup admin
-    const admin = await bootstrapAdmin('admin@example.test')
+    const admin = await bootstrapAdmin('admin')
     expect(admin.user.role).toBe('admin')
     const me = await (await call('/api/auth/me', { cookie: admin.cookie })).json<{ user: { username: string } }>()
     expect(me.user.username).toBe('admin@example.test')
@@ -166,7 +166,7 @@ describe('UlasLink Complete Behavior', () => {
   })
 
   it('verifies public QR and Review routing, gating, signatures, and scan tracking', async () => {
-    const admin = await bootstrapAdmin('admin2@example.test')
+    const admin = await bootstrapAdmin('admin2')
     const secret = env.QR_SECRET
 
     // Generate signed QR
