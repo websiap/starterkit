@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingsMap } from '@/features/settings/contract'
 import { APP_NAME } from '@/app.config'
-import { SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
+import { PROJECT_PUBLIC_SETTINGS, SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
 type Listing = { settings: SettingsMap }
 
@@ -82,14 +82,14 @@ describe('GET /api/auth/settings', () => {
   it('is public and returns only public setting values, not an /api/auth/:action 404', async () => {
     const response = await call('/api/auth/settings')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ 'site.title': APP_NAME, 'auth.publicSignup': false })
+    expect(await response.json()).toEqual({ ...PROJECT_PUBLIC_SETTINGS, 'site.title': APP_NAME, 'auth.publicSignup': false })
   })
 
   it('reflects a saved value', async () => {
     const { cookie } = await bootstrapAdmin()
     await put(cookie, 'site', { changes: { 'site.title': 'Ruang' } })
     if (SIGNUP_EDITABLE) await put(cookie, 'auth', { changes: { 'auth.publicSignup': true } })
-    expect(await (await call('/api/auth/settings')).json()).toEqual({ 'site.title': 'Ruang', 'auth.publicSignup': SIGNUP_EDITABLE })
+    expect(await (await call('/api/auth/settings')).json()).toEqual({ ...PROJECT_PUBLIC_SETTINGS, 'site.title': 'Ruang', 'auth.publicSignup': SIGNUP_EDITABLE })
   })
 
   it('does not send cache headers that allow storing', async () => {

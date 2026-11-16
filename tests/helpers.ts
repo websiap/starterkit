@@ -52,6 +52,14 @@ const project: ProjectTesting = Object.values(import.meta.glob<ProjectTesting>('
 /** Whether the project allows more than one admin. A project with a single admin sets false; tests that need two skip. */
 export const MULTIPLE_ADMINS = project.MULTIPLE_ADMINS ?? true
 
+/**
+ * The public settings a project's own plugins add, at their defaults: tests of the starter's public settings expect
+ * these besides the starter's.
+ */
+export const PROJECT_PUBLIC_SETTINGS: Record<string, unknown> = Object.fromEntries(Object.entries(registry.settings)
+  .filter(([key, definition]) => 'public' in definition && definition.public && !['site.title', 'auth.publicSignup'].includes(key))
+  .map(([key, definition]) => [key, definition.default]))
+
 /** Whether an admin may turn `auth.publicSignup` on. A project that hides it (signup always closed) skips the tests that do. */
 export const SIGNUP_EDITABLE = !registry.settings['auth.publicSignup']?.hidden
 
