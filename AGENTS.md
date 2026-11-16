@@ -46,7 +46,8 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - API routes need a session unless the file exports `access = 'public'` (anonymous callers, still same-Origin JSON for writes) or sits under a plugin's `serverApi` prefix (signed server-to-server calls). A file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON.
 - `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`. Besides `nav`, `header`, and `links` (pages outside the SPA, under "Bantuan"), `client.ts` may hook into the SPA: `start`, `session`, `offlineUser`, and `logout`, and replace an area's whole layout with `layout` (docs/plugins/SPEC.md).
 - A plugin's `routes/public/[...path].tsx` is a fallback: asked (in plugin order) for a GET page no route answers, before the 404 page; it returns `null` for a path that is not its own.
-- Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
+- Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin. To replace or turn off one page or route of another starter plugin (the users page), name it in `replace` there.
+- Public pages and other `routes/public/` files end in `.tsx`, even `robots.txt.tsx`: a `.ts` file there is never served.
 - A plugin's tests sit next to it (`src/features/<name>/*.test.ts`) and test only that plugin; a disabled plugin's tests are skipped.
 
 ## Project names
