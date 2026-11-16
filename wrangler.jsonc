@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "absensi",
   "compatibility_date": "2025-08-03",
+  // bcryptjs (checks password hashes imported from the old PHP app, src/project/filters.ts) imports Node's `crypto`.
+  "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   // Photos (selfies, later leave attachments). `bun run deploy` creates the bucket if it does not exist yet (R2 must be enabled on the account).
