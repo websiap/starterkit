@@ -260,7 +260,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color. Ai-agent-meal-helper needed `upload` routes (multipart), the `userDeleted` hook, the `layout` slot per area, and `starterStylesheet` in `src/project/head.tsx`.
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color. Ai-agent-meal-helper needed `upload` routes (multipart), the `userDeleted` hook, the `layout` slot per area, and `starterStylesheet` in `src/project/head.tsx`. Absensi needed R2 bucket creation in `bun run deploy`, `extra` URL parameters in data tables, a `ResetPasswordDialog` that takes only `id` and `username`, and auth filter tests that start without the project's filters.
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -364,10 +364,32 @@ Ai-agent-meal-helper (`usecase/ai-agent-meal-helper` → `migrate/ai-agent-meal-
     - sign-out from the meal layout;
     - backups.
 
+Absensi (`usecase/absensi` → `migrate/absensi`):
+
+- **Before the migration:** the branch had a dump of the old app's MySQL database (`2026-11-08-backup.sql`, personal data) committed by mistake. It was removed from the branch's whole history and the branch force-pushed; `.gitignore` now ignores `*.sql`.
+- **Changes:**
+  - Before: 37 starter files changed or deleted (`db.ts`, `migrations.ts`, `index.tsx`, `app.tsx`, `admin.tsx`, `Shell.tsx`, both stylesheets, `use-data-table.ts`, `vite.config.ts`, `deploy.mjs`, the env type, the auth server, users page and dialogs, the home pages, the notes feature and its routes, five shared tests).
+  - After: none.
+  - One plugin, `absensi`, named after its migrations; its 40 RPC methods gained the `absensi` prefix. Its code stays in one folder per part (`attendance`, `reports`, ...), which have no `plugin.ts`: the Tailwind sources scan `features/*/app` and `features/*/admin`, which a nested folder would miss.
+  - `/app` is the plugin's `layout` (a bottom tab bar). `home` and `notes` are disabled; the plugin serves `/`, `/app`, and `/admin`. The starter dashboard's user tiles moved to the absensi dashboard at the owner's request (they were on `/admin/users` before).
+  - Its blue theme is `src/project/theme.css` and `public.css`, with the loading colors in `head.tsx`. Login accepts the old app's bcrypt hashes and short passwords through the `auth.passwordVerifiers` and `auth.loginPasswordValid` filters. `bcryptjs` needs `nodejs_compat` instead of the Vite plugin that stubbed Node's `crypto`.
+  - `absensi_0007_drop_notes` drops the notes table, so the plugin runs `after: ['auth', 'notes']`.
+- **Tests:** 154 tests of the plugin before and after; 424 in total. Vitest loaded `bcryptjs` without `nodejs_compat`, but the dev server and the deployed Worker do not: the flag was found by the dev smoke test, not by the tests.
+- **Upgrade:**
+  - The dump was identical after the new version opened it.
+  - Every API answered byte for byte as before: attendance, photos, leave attachments, overtime, reports, the CSV export, and settings.
+  - Every page looks pixel-identical (2% tolerance) apart from the running clock and the moved user tiles.
+  - In the new version, all of these worked:
+    - an imported bcrypt account with a short password, which was rehashed on login;
+    - check-out, refused outside the location;
+    - leave with an attachment, overtime, corrections, new master data, and a face reset;
+    - the CSV export and backups;
+    - deleting an account;
+    - the bottom-tab account menu and sign-out.
+
 ## Open items
 
-- **absensi** replaces the whole `/app` layout with a bottom navigation. The `layout` slot (added for ai-agent-meal-helper) covers it.
-- Migrating the other two branches, absensi and ulaslink (resto, cms, catatbareng, qris-bridge, infaqlink, and ai-agent-meal-helper are done).
+- Migrating the last branch, ulaslink (resto, cms, catatbareng, qris-bridge, infaqlink, ai-agent-meal-helper, and absensi are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
