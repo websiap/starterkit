@@ -41,5 +41,5 @@ A project branch never edits a file that comes from `main`, except a short list 
 - Shared tests must pass on every project: they check only the starter's parts (`STARTER_PLUGINS`), never exact lists.
 - `Db` method names are global, so a project plugin prefixes its methods with its name.
 - A disabled plugin's migrations still run and its tables stay in backups, because databases keep their history.
-- Existing branches must be migrated once. The recipe and the upgrade test are in the spec; resto, cms, catatbareng, qris-bridge, infaqlink, and ai-agent-meal-helper are done, two remain.
+- Existing branches must be migrated once. The recipe and the upgrade test are in the spec; resto, cms, catatbareng, qris-bridge, infaqlink, ai-agent-meal-helper, and absensi are done, one remains.
 - Plugins share one database and are not isolated from each other. That is accepted for small apps on one Durable Object.
