@@ -3,6 +3,8 @@ import { Hono } from 'hono'
 import { jsx } from 'hono/jsx'
 import type { JSX } from 'hono/jsx/jsx-runtime'
 import { renderer } from '@/renderer'
+import { applyFilter } from '@/server/filters'
+import type { AuthUser } from '@/features/auth/contract'
 import { spaPage } from '@/server/spa'
 import type { Env } from '@/server/types'
 import { accountSession, bootstrapAdmin, call } from './helpers'
@@ -29,9 +31,10 @@ describe('account screens', () => {
     expect(await location('/password')).toBe('/login')
   })
 
-  it('sends logged-in users from login to the app', async () => {
+  it('sends logged-in users from login to their home (/app, or what auth.homeAfterLogin says)', async () => {
     const { cookie } = await bootstrapAdmin()
-    expect(await location('/login', cookie)).toBe('/app')
+    const { user } = await (await call('/api/auth/me', { cookie })).json<{ user: AuthUser }>()
+    expect(await location('/login', cookie)).toBe(applyFilter('auth.homeAfterLogin', '/app', user))
     expect((await call('/password', { cookie })).status).toBe(200)
   })
 })
@@ -62,7 +65,8 @@ describe('SPA areas', () => {
     else expect(app).not.toContain('/src/ui/style.css')
     // A public page the starter renders: the home page may belong to a project plugin with its own document.
     const page = await (await call('/tidak-ada')).text()
-    expect(page).toContain('/src/style.css')
+    if (projectHead?.starterStylesheet?.('/tidak-ada') ?? true) expect(page).toContain('/src/style.css')
+    else expect(page).not.toContain('/src/style.css')
     expect(page).not.toContain('<script type="module" src="/src/')
   })
 })
