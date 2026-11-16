@@ -278,10 +278,28 @@ Cms (`usecase/cms` → `migrate/cms`):
 - **Tests:** 13 cms tests before and after; 266 in total.
 - **Upgrade:** the dump was identical after the new version opened it. Every admin API answered as before; public pages, the 404 page, and nested pages looked pixel-identical; new posts and pages, and backups worked.
 
+Catatbareng (`usecase/catatbareng` → `migrate/catatbareng`):
+
+- **Changes:**
+  - Before: 13 starter files changed (`db.ts`, `migrations.ts`, `Shell.tsx`, `app.tsx`, `index.tsx`, `auth.tsx`, the auth server and settings, five shared tests).
+  - After: none.
+  - It is one plugin, `catatbareng`; its 7 RPC methods gained the `catatbareng` prefix. `home` and `notes` are disabled.
+  - Signup is hidden through a settings override. A new migration, `catatbareng_0002_close_signup`, removes a value saved before.
+  - The service worker checks a `<meta>` marker from `src/project/head.tsx` instead of a response header.
+- **Tests:** the 9 tests of the plugin and the 4 project rules that lived in shared tests are now 14 tests in the plugin; 264 in total, plus 2 shared signup tests that skip because signup is hidden.
+- **Upgrade:**
+  - The dump was identical after the new version opened it, apart from the new migration's row.
+  - Every user API answered as before, and old sessions stayed valid. The only exception, as intended, is that `/api/admin/settings` no longer lists the hidden `auth.publicSignup`.
+  - In a production build:
+    - live updates worked;
+    - the shell was cached, reopened offline with the stored account, and queued an expense that was sent on reconnect;
+    - logout with a pending entry asked first, Batal kept the user signed in, and a confirmed logout cleared the cache.
+  - Backups worked.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other six branches (resto and cms are done).
+- Migrating the other five branches (resto, cms, and catatbareng are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - qris-bridge and ulaslink need their own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them.
