@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -11,13 +11,15 @@ import { request } from '@/ui/shared'
 
 type Done = (message: string) => void
 
-/** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. */
-function FormDialog({ title, description, submit, busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
+/** A modal form. Errors stay inside the dialog so they sit next to the fields that caused them. Plugins may use it. */
+export function FormDialog({ title, description, submit, busyLabel, destructive, canSubmit = true, onClose, onSubmit, children }: {
   title: string; description: ReactNode; submit: string; busyLabel: string; destructive?: boolean; canSubmit?: boolean
   onClose: () => void; onSubmit: (data: FormData) => Promise<void>; children: ReactNode
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The dialog has no Radix trigger (callers open it by state), so remember what had focus and give it back on close.
+  const opener = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null)
   async function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -26,7 +28,7 @@ function FormDialog({ title, description, submit, busyLabel, destructive, canSub
     catch (error) { setError(error instanceof Error ? error.message : 'Gagal menyimpan.'); setBusy(false) }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); if (opener.current?.isConnected) opener.current.focus() }}>
       <form onSubmit={handle} className="grid gap-4">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
         <fieldset disabled={busy} className="grid gap-4">{children}</fieldset>
@@ -85,7 +87,7 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: AuthUser;
 /** Deleting is permanent and removes the user's data too, so the username must be typed. */
 export function DeleteUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
   const [typed, setTyped] = useState('')
-  return <FormDialog title={`Hapus ${user.username} secara permanen?`} description="Semua resep, rencana makan, daftar belanja, pantry, berkas, riwayat chat, dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan."
+  return <FormDialog title={`Hapus ${user.username} secara permanen?`} description="Semua data dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan."
     submit="Hapus pengguna" busyLabel="Menghapus…" destructive canSubmit={typed === user.username} onClose={onClose}
     onSubmit={async () => {
       await request(`/api/admin/users/${user.id}`, 'DELETE')

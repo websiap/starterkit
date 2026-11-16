@@ -21,7 +21,7 @@ import {
   type Recipe,
   type RecipeLinks,
   type RecipeSummary,
-} from "@/shared/types";
+} from "@/features/meals/types";
 
 export function RecipesView() {
   const { target, navigate } = useWorkspace();

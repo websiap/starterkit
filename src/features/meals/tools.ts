@@ -4,7 +4,7 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Type, type Static, type TSchema } from "@earendil-works/pi-ai";
 import type { Db } from "@/server/db";
-import { MEALS, TOOL_LABELS, type Collection, type ObjectRef, type ToolDetails } from "@/shared/types";
+import { MEALS, TOOL_LABELS, type Collection, type ObjectRef, type ToolDetails } from "@/features/meals/types";
 
 function result(payload: unknown, changed: Collection[], refs: ObjectRef[] = []): AgentToolResult<ToolDetails> {
   return { content: [{ type: "text", text: JSON.stringify(payload) }], details: { changed, refs } };
@@ -77,7 +77,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "List saved recipes, newest first. Optionally filter by text matching title, description, tags, or ingredients.",
       Type.Object({ query: Type.Optional(Type.String()) }),
       async ({ query }) => {
-        const recipes = await db.listRecipes(userId, query);
+        const recipes = await db.mealsListRecipes(userId, query);
         return result(recipes, [], recipes.slice(0, 8).map(recipeRef));
       },
     ),
@@ -86,8 +86,8 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Get a recipe's full ingredients and steps, plus the planned meals, grocery lists, and files linked to it.",
       Type.Object({ recipe_id: Id("Recipe") }),
       async ({ recipe_id }) => {
-        const recipe = await db.getRecipe(userId, recipe_id);
-        const links = await db.getRecipeLinks(userId, recipe_id);
+        const recipe = await db.mealsGetRecipe(userId, recipe_id);
+        const links = await db.mealsGetRecipeLinks(userId, recipe_id);
         return result({ ...recipe, links }, [], [recipeRef(recipe)]);
       },
     ),
@@ -96,8 +96,8 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Save a new recipe. Pass file_id when the recipe was transcribed from an uploaded file, to link them.",
       Type.Object({ title: Type.String(), ...RecipeFields, file_id: Type.Optional(Id("Uploaded file")) }),
       async (p) => {
-        const recipe = await db.createRecipe(userId, { title: p.title, ...recipeInput(p) });
-        if (p.file_id) await db.linkFile(userId, p.file_id, recipe.id);
+        const recipe = await db.mealsCreateRecipe(userId, { title: p.title, ...recipeInput(p) });
+        if (p.file_id) await db.mealsLinkFile(userId, p.file_id, recipe.id);
         return result(recipe, p.file_id ? ["recipes", "files"] : ["recipes"], [recipeRef(recipe)]);
       },
     ),
@@ -106,7 +106,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Change fields of a recipe. Only the fields you pass change; ingredients and steps are replaced as a whole.",
       Type.Object({ recipe_id: Id("Recipe"), title: Type.Optional(Type.String()), ...RecipeFields }),
       async (p) => {
-        const recipe = await db.updateRecipe(userId, p.recipe_id, { title: p.title, ...recipeInput(p) });
+        const recipe = await db.mealsUpdateRecipe(userId, p.recipe_id, { title: p.title, ...recipeInput(p) });
         return result(recipe, ["recipes", "mealPlan", "groceries"], [recipeRef(recipe)]);
       },
     ),
@@ -115,7 +115,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Delete a recipe. Planned meals and grocery items that used it stay but lose the link.",
       Type.Object({ recipe_id: Id("Recipe") }),
       async ({ recipe_id }) => {
-        await db.deleteRecipe(userId, recipe_id);
+        await db.mealsDeleteRecipe(userId, recipe_id);
         return result({ deleted: recipe_id }, ["recipes", "mealPlan", "groceries", "files"]);
       },
     ),
@@ -124,7 +124,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Read a file the user uploaded: images are shown to you, text files return their contents.",
       Type.Object({ file_id: Id("Uploaded file") }),
       async ({ file_id }) => {
-        const file = await db.getFile(userId, file_id);
+        const file = await db.mealsGetFile(userId, file_id);
         const object = await files.get(file.storageKey);
         if (!object) throw new Error(`File ${file_id} not found`);
         const bytes = Buffer.from(await object.arrayBuffer());
@@ -149,7 +149,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "List planned meals between two dates, inclusive.",
       Type.Object({ from: DateString, to: DateString }),
       async ({ from, to }) => {
-        const entries = await db.listMealPlan(userId, from, to);
+        const entries = await db.mealsListMealPlan(userId, from, to);
         return result(entries, [], entries.map(mealRef));
       },
     ),
@@ -169,7 +169,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
         ),
       }),
       async ({ entries }) => {
-        const created = await db.createMealPlanEntries(
+        const created = await db.mealsCreateMealPlanEntries(
           userId,
           entries.map((e) => ({ ...e, recipeId: e.recipe_id })),
         );
@@ -189,7 +189,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
         notes: Type.Optional(Type.String()),
       }),
       async ({ entry_id, recipe_id, ...patch }) => {
-        const entry = await db.updateMealPlanEntry(userId, entry_id, { ...patch, recipeId: recipe_id });
+        const entry = await db.mealsUpdateMealPlanEntry(userId, entry_id, { ...patch, recipeId: recipe_id });
         return result(entry, ["mealPlan", "recipes"], [mealRef(entry)]);
       },
     ),
@@ -197,7 +197,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "remove_planned_meals",
       "Remove meals from the plan.",
       Type.Object({ entry_ids: Type.Array(Id("Meal plan entry")) }),
-      async ({ entry_ids }) => result({ removed: await db.deleteMealPlanEntries(userId, entry_ids) }, ["mealPlan", "recipes"]),
+      async ({ entry_ids }) => result({ removed: await db.mealsDeleteMealPlanEntries(userId, entry_ids) }, ["mealPlan", "recipes"]),
     ),
 
     // ---------------------------------------------------------- groceries
@@ -206,7 +206,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "List grocery lists with item counts, most recently updated first.",
       Type.Object({}),
       async () => {
-        const lists = await db.listGroceryLists(userId);
+        const lists = await db.mealsListGroceryLists(userId);
         return result(lists, [], lists.map(listRef));
       },
     ),
@@ -215,7 +215,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Get a grocery list with all its items.",
       Type.Object({ list_id: Id("Grocery list") }),
       async ({ list_id }) => {
-        const list = await db.getGroceryList(userId, list_id);
+        const list = await db.mealsGetGroceryList(userId, list_id);
         return result(list, [], [listRef(list)]);
       },
     ),
@@ -224,7 +224,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Create an empty grocery list.",
       Type.Object({ name: Type.String() }),
       async ({ name }) => {
-        const list = await db.createGroceryList(userId, name);
+        const list = await db.mealsCreateGroceryList(userId, name);
         return result(list, ["groceries"], [listRef(list)]);
       },
     ),
@@ -233,7 +233,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Rename a grocery list.",
       Type.Object({ list_id: Id("Grocery list"), name: Type.String() }),
       async ({ list_id, name }) => {
-        const list = await db.renameGroceryList(userId, list_id, name);
+        const list = await db.mealsRenameGroceryList(userId, list_id, name);
         return result(list, ["groceries"], [listRef(list)]);
       },
     ),
@@ -242,7 +242,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Delete a grocery list and all its items.",
       Type.Object({ list_id: Id("Grocery list") }),
       async ({ list_id }) => {
-        await db.deleteGroceryList(userId, list_id);
+        await db.mealsDeleteGroceryList(userId, list_id);
         return result({ deleted: list_id }, ["groceries", "recipes"]);
       },
     ),
@@ -262,12 +262,12 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
         ),
       }),
       async ({ list_id, items }) => {
-        const added = await db.addGroceryItems(
+        const added = await db.mealsAddGroceryItems(
           userId,
           list_id,
           items.map((i) => ({ ...i, recipeId: i.recipe_id })),
         );
-        const list = await db.getGroceryList(userId, list_id);
+        const list = await db.mealsGetGroceryList(userId, list_id);
         return result(added, ["groceries", "recipes"], [listRef(list)]);
       },
     ),
@@ -280,10 +280,10 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
         servings: Type.Optional(Type.Integer()),
       }),
       async ({ list_id, recipe_id, servings }) => {
-        const added = await db.addRecipeToGroceryList(userId, list_id, recipe_id, servings);
+        const added = await db.mealsAddRecipeToGroceryList(userId, list_id, recipe_id, servings);
         const [list, recipe] = await Promise.all([
-          db.getGroceryList(userId, list_id),
-          db.getRecipe(userId, recipe_id),
+          db.mealsGetGroceryList(userId, list_id),
+          db.mealsGetRecipe(userId, recipe_id),
         ]);
         return result(added, ["groceries", "recipes"], [listRef(list), recipeRef(recipe)]);
       },
@@ -305,7 +305,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       }),
       async ({ updates }) => {
         const items = [];
-        for (const { item_id, ...patch } of updates) items.push(await db.updateGroceryItem(userId, item_id, patch));
+        for (const { item_id, ...patch } of updates) items.push(await db.mealsUpdateGroceryItem(userId, item_id, patch));
         return result(items, ["groceries"]);
       },
     ),
@@ -314,7 +314,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "Remove items from grocery lists.",
       Type.Object({ item_ids: Type.Array(Id("Grocery item")) }),
       async ({ item_ids }) =>
-        result({ removed: await db.deleteGroceryItems(userId, item_ids) }, ["groceries", "recipes"]),
+        result({ removed: await db.mealsDeleteGroceryItems(userId, item_ids) }, ["groceries", "recipes"]),
     ),
 
     // ------------------------------------------------------------- pantry
@@ -322,7 +322,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "get_pantry",
       "List everything in the pantry.",
       Type.Object({}),
-      async () => result(await db.listPantry(userId), []),
+      async () => result(await db.mealsListPantry(userId), []),
     ),
     tool(
       "set_pantry_items",
@@ -340,7 +340,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
         ),
       }),
       async ({ items }) => {
-        const saved = await db.upsertPantryItems(
+        const saved = await db.mealsUpsertPantryItems(
           userId,
           items.map(({ expires_on, ...i }) => ({ ...i, expiresOn: expires_on })),
         );
@@ -355,7 +355,7 @@ export function createTools(userId: number, { db, files }: ToolContext): AgentTo
       "remove_pantry_items",
       "Remove items from the pantry, e.g. when used up.",
       Type.Object({ item_ids: Type.Array(Id("Pantry item")) }),
-      async ({ item_ids }) => result({ removed: await db.deletePantryItems(userId, item_ids) }, ["pantry"]),
+      async ({ item_ids }) => result({ removed: await db.mealsDeletePantryItems(userId, item_ids) }, ["pantry"]),
     ),
   ];
 }

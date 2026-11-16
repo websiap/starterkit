@@ -1,7 +1,7 @@
 // Input shapes and validation for the meal features. Safe on client and server: no SQL, no Hono.
 // Every `parse*` returns null for invalid input; the route turns that into a 400.
 
-import { MEALS, type Ingredient, type Meal } from '@/shared/types'
+import { MEALS, type Ingredient, type Meal } from '@/features/meals/types'
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 export const isSupportedUpload = (contentType: string) => contentType.startsWith('image/') || contentType.startsWith('text/')

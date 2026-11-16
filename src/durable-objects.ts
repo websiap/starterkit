@@ -3,4 +3,4 @@
 // The class stays `Db` in src/server/db.ts and everywhere else, so merges from the starter do not conflict.
 export { Db as MealHelperDb } from '@/server/db'
 // Per-user chat agent, with its own storage (wrangler.jsonc binding CHAT).
-export { Chat } from '@/server/chat'
+export { Chat } from '@/features/meals/chat'

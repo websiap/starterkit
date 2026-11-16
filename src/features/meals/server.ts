@@ -5,7 +5,7 @@
 
 import type {
   FileRecord, GroceryItem, GroceryList, GroceryListSummary, Ingredient, MealPlanEntry, PantryItem, Recipe, RecipeLinks, RecipeSummary,
-} from '@/shared/types'
+} from '@/features/meals/types'
 import type { GroceryItemInput, GroceryItemPatch, MealPlanInput, PantryInput, RecipeInput } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -287,11 +287,6 @@ export function deletePantryItems(storage: Storage, userId: number, ids: string[
 const toFile = (r: Row): FileRecord => ({
   id: r.id, recipeId: r.recipe_id, name: r.name, contentType: r.content_type, sizeBytes: r.size_bytes, createdAt: r.created_at,
 })
-
-/** Storage keys of every file a user uploaded, read before the account is deleted so the objects can be removed too. */
-export function fileKeysOf(storage: Storage, userId: number): string[] {
-  return storage.sql.exec<{ storage_key: string }>('SELECT storage_key FROM files WHERE user_id = ?', userId).toArray().map((r) => r.storage_key)
-}
 
 export function listFiles(storage: Storage, userId: number): FileRecord[] {
   return storage.sql.exec<Row>('SELECT * FROM files WHERE user_id = ? ORDER BY created_at DESC', userId).toArray().map(toFile)

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useResource, useWorkspace } from "../workspace";
 import { Empty, formatQuantity, isoDate, Loading, parseIsoDate, parseOptionalNumber, useAction } from "./common";
-import type { PantryItem } from "@/shared/types";
+import type { PantryItem } from "@/features/meals/types";
 
 export function PantryView() {
   const { versions } = useWorkspace();

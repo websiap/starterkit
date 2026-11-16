@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
+import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from './helpers'
 
 /** Admin creates a member; the member finishes the forced password change and logs in again. */
 async function member(admin: string, username = 'member') {
@@ -46,7 +46,7 @@ describe('registration', () => {
     expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
   })
 
-  it('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
+  it.skipIf(!SIGNUP_EDITABLE)('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {
     const { cookie } = await bootstrapAdmin()
     await setPublicSignup(cookie, true)
     const second = await register('second')

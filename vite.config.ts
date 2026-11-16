@@ -1,7 +1,6 @@
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig } from 'vite'
 import ssrPlugin from 'vite-ssr-components/plugin'
-import Pages from 'vite-plugin-pages'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
@@ -18,7 +17,5 @@ export default defineConfig({
     cloudflare(),
     ssrPlugin(),
     tailwindcss(),
-    // One route module per SPA so each bundle contains only its own pages.
-    Pages({ moduleId: '~admin-pages', dirs: [{ dir: 'src/routes/admin', baseRoute: 'admin' }], resolver: 'react', importMode: 'sync' }),
   ]
 })

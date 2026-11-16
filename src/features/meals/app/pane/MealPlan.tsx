@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useResource, useWorkspace } from "../workspace";
 import { isoDate, Loading, parseIsoDate, parseOptionalNumber, useAction } from "./common";
-import { MEALS, type GroceryList, type Meal, type MealPlanEntry, type RecipeSummary } from "@/shared/types";
+import { MEALS, type GroceryList, type Meal, type MealPlanEntry, type RecipeSummary } from "@/features/meals/types";
 
 function mondayOf(date: Date) {
   const d = new Date(date);

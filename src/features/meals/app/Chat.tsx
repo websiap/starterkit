@@ -14,7 +14,7 @@ import {
   type ContentBlock,
   type FileRecord,
   type ToolDetails,
-} from "@/shared/types";
+} from "@/features/meals/types";
 
 type ToolResultMessage = Extract<ChatMessage, { role: "toolResult" }>;
 type DraftBlock = { type: "text"; text: string } | { type: "thinking"; thinking: string };

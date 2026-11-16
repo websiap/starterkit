@@ -1,5 +1,5 @@
 import { api } from "./api";
-import type { FileRecord } from "@/shared/types";
+import type { FileRecord } from "@/features/meals/types";
 
 const MAX_SIDE = 2000;
 /** Images this small and this light are uploaded untouched. */

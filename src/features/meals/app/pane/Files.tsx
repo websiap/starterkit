@@ -4,7 +4,7 @@ import { api } from "../api";
 import { uploadFile } from "../upload";
 import { useResource, useWorkspace } from "../workspace";
 import { Empty, Loading, useAction } from "./common";
-import type { FileRecord, RecipeSummary } from "@/shared/types";
+import type { FileRecord, RecipeSummary } from "@/features/meals/types";
 
 export function FilesView() {
   const { versions, changed } = useWorkspace();

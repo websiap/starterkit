@@ -1,18 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
-import * as meals from '@/features/meals/server'
-import type { GroceryItemInput, GroceryItemPatch, MealPlanInput, PantryInput, RecipeInput } from '@/features/meals/contract'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as settings from '@/features/settings/server'
-import * as ai from '@/features/ai/server'
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -32,87 +30,76 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(() => auth.logout(this.ctx.storage, token)) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(() => auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword)) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return this.#lock.write(() => auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input)) }
-  deleteUser(token: string | null, id: unknown) { return this.#lock.write(() => auth.deleteUser(this.ctx.storage, token, id)) }
-  recoverAdmin(username: unknown, password: unknown) { return this.#lock.write(() => auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password)) }
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
+  }
 
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
-  publicSettings() { return settings.publicSettings(this.sql) }
-  /** The AI connection settings, with the API key decrypted. Called by the Chat object only; no route returns it. */
-  aiConfig() { return ai.aiConfig(this.ctx.storage, this.env) }
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
+
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
+  override async alarm() {
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
+  }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
-
-  // Meals. Every method takes the signed-in user's id; the feature code scopes each query to it.
-  listRecipes(userId: number, query?: string) { return meals.listRecipes(this.ctx.storage, userId, query) }
-  getRecipe(userId: number, id: string) { return meals.getRecipe(this.ctx.storage, userId, id) }
-  getRecipeLinks(userId: number, id: string) { return meals.getRecipeLinks(this.ctx.storage, userId, id) }
-  createRecipe(userId: number, input: RecipeInput) { return this.#lock.write(() => meals.createRecipe(this.ctx.storage, userId, input)) }
-  updateRecipe(userId: number, id: string, patch: Partial<RecipeInput>) { return this.#lock.write(() => meals.updateRecipe(this.ctx.storage, userId, id, patch)) }
-  deleteRecipe(userId: number, id: string) { return this.#lock.write(() => meals.deleteRecipe(this.ctx.storage, userId, id)) }
-
-  listMealPlan(userId: number, from: string, to: string) { return meals.listMealPlan(this.ctx.storage, userId, from, to) }
-  createMealPlanEntries(userId: number, entries: MealPlanInput[]) { return this.#lock.write(() => meals.createMealPlanEntries(this.ctx.storage, userId, entries)) }
-  updateMealPlanEntry(userId: number, id: string, patch: Partial<MealPlanInput>) { return this.#lock.write(() => meals.updateMealPlanEntry(this.ctx.storage, userId, id, patch)) }
-  deleteMealPlanEntries(userId: number, ids: string[]) { return this.#lock.write(() => meals.deleteMealPlanEntries(this.ctx.storage, userId, ids)) }
-
-  listGroceryLists(userId: number) { return meals.listGroceryLists(this.ctx.storage, userId) }
-  getGroceryList(userId: number, id: string) { return meals.getGroceryList(this.ctx.storage, userId, id) }
-  createGroceryList(userId: number, name: string) { return this.#lock.write(() => meals.createGroceryList(this.ctx.storage, userId, name)) }
-  renameGroceryList(userId: number, id: string, name: string) { return this.#lock.write(() => meals.renameGroceryList(this.ctx.storage, userId, id, name)) }
-  deleteGroceryList(userId: number, id: string) { return this.#lock.write(() => meals.deleteGroceryList(this.ctx.storage, userId, id)) }
-  addGroceryItems(userId: number, listId: string, items: GroceryItemInput[]) { return this.#lock.write(() => meals.addGroceryItems(this.ctx.storage, userId, listId, items)) }
-  addRecipeToGroceryList(userId: number, listId: string, recipeId: string, servings?: number | null) { return this.#lock.write(() => meals.addRecipeToGroceryList(this.ctx.storage, userId, listId, recipeId, servings)) }
-  updateGroceryItem(userId: number, id: string, patch: GroceryItemPatch) { return this.#lock.write(() => meals.updateGroceryItem(this.ctx.storage, userId, id, patch)) }
-  deleteGroceryItems(userId: number, ids: string[]) { return this.#lock.write(() => meals.deleteGroceryItems(this.ctx.storage, userId, ids)) }
-
-  listPantry(userId: number) { return meals.listPantry(this.ctx.storage, userId) }
-  upsertPantryItems(userId: number, items: PantryInput[]) { return this.#lock.write(() => meals.upsertPantryItems(this.ctx.storage, userId, items)) }
-  updatePantryItem(userId: number, id: string, patch: Partial<PantryInput>) { return this.#lock.write(() => meals.updatePantryItem(this.ctx.storage, userId, id, patch)) }
-  deletePantryItems(userId: number, ids: string[]) { return this.#lock.write(() => meals.deletePantryItems(this.ctx.storage, userId, ids)) }
-
-  fileKeysOf(userId: number) { return meals.fileKeysOf(this.ctx.storage, userId) }
-  listFiles(userId: number) { return meals.listFiles(this.ctx.storage, userId) }
-  getFile(userId: number, id: string) { return meals.getFile(this.ctx.storage, userId, id) }
-  createFile(userId: number, file: Parameters<typeof meals.createFile>[2]) { return this.#lock.write(() => meals.createFile(this.ctx.storage, userId, file)) }
-  linkFile(userId: number, id: string, recipeId: string | null) { return this.#lock.write(() => meals.linkFile(this.ctx.storage, userId, id, recipeId)) }
-  deleteFileRow(userId: number, id: string) { return this.#lock.write(() => meals.deleteFileRow(this.ctx.storage, userId, id)) }
 }
 
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
+
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup',
-    // Meal Helper (aiConfig is called by the Chat object at the start of every turn)
-    'aiConfig', 'listRecipes', 'getRecipe', 'getRecipeLinks', 'listMealPlan', 'listGroceryLists', 'getGroceryList',
-    'listPantry', 'fileKeysOf', 'listFiles', 'getFile'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings',
+    'startBackup'],
+  write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
-    'createBackupTicket',
-    // Meal Helper (renameGroceryList and addRecipeToGroceryList write through touchGroceryList / addGroceryItems)
-    'createRecipe', 'updateRecipe', 'deleteRecipe', 'createMealPlanEntries', 'updateMealPlanEntry',
-    'deleteMealPlanEntries', 'createGroceryList', 'renameGroceryList', 'deleteGroceryList', 'addGroceryItems',
-    'addRecipeToGroceryList', 'updateGroceryItem', 'deleteGroceryItems', 'upsertPantryItems', 'updatePantryItem',
-    'deletePantryItems', 'createFile', 'linkFile', 'deleteFileRow'],
-} as const
+    'createBackupTicket'],
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')

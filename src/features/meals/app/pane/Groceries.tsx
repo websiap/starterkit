@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { useResource, useWorkspace } from "../workspace";
 import { BackButton, Empty, formatQuantity, Loading, parseOptionalNumber, useAction } from "./common";
-import type { GroceryItem, GroceryList, GroceryListSummary, RecipeSummary } from "@/shared/types";
+import type { GroceryItem, GroceryList, GroceryListSummary, RecipeSummary } from "@/features/meals/types";
 
 export function GroceriesView() {
   const { target } = useWorkspace();

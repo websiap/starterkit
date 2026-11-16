@@ -2,109 +2,528 @@
 
 A meal-planning AI agent that runs on Cloudflare. You chat with the agent and it manages your recipes, meal plan, grocery lists and pantry. It can also read recipe photos and text files you upload. A side pane shows every item the agent creates or changes.
 
-Built on [fullstack-hono-react-cf](https://github.com/fadlee/fullstack-hono-react-cf) (accounts, admin, Durable Object SQLite) with the Pi agent harness. This is the `cloudflare` branch; `main` holds the earlier Neon version.
+Built on this starter (accounts, admin, Durable Object SQLite) with the Pi agent harness.
 
-## Stack
+- **`/app`**: the meal helper, a full-screen chat with its side pane. It replaces the starter's sidebar layout (`layout` in `src/features/meals/client.ts`) and its look (`starterStylesheet` in `src/project/head.tsx`). `/admin` is the starter's.
+- **`MealHelperDb`** (the starter's `Db`): accounts, sessions, settings, and all meal data.
+- **`Chat`** Durable Object (`src/features/meals/chat.ts`): one per user (`user-<id>`). Holds that user's chat history and runs the Pi agent, whose tools (`tools.ts`) call `MealHelperDb` over RPC. A turn keeps running and is saved even if the browser disconnects.
+- **R2** (`FILES`): uploaded recipe photos and text files, keys `<userId>/<fileId>/<name>`. `POST /api/files` exports `upload` (multipart, 11 MB).
+- **Model**: any OpenAI-compatible endpoint with tool calling. An admin sets the base URL, API key, model, and limits in **Pengaturan > AI** (`/admin/settings`), no deploy needed.
 
-- **Worker**: Hono API, server-rendered public site, two React SPAs (`/app` the meal helper, `/admin` user management).
-- **`MealHelperDb` Durable Object**: one SQLite database with accounts, sessions and all meal data (`src/server/migrations.ts`).
-- **`Chat` Durable Object**: one per user. Holds that user's chat history and runs the Pi agent, whose tools call `MealHelperDb` over RPC. A turn keeps running and is saved even if the browser disconnects.
-- **R2** (`FILES`): uploaded recipe photos and text files.
-- **Model**: any OpenAI-compatible endpoint with tool calling. An admin sets the base URL, API key, model, and limits in **Pengaturan > AI** (`/admin/settings`), no deploy needed. See [AI settings](#ai-settings).
-- **Auth**: username and password with cookie sessions, from the starter. The first account becomes admin; admins create the others in `/admin/users`.
-- **Settings**: the starter's settings system (`docs/settings/SPEC.md`): options declared in code, values in the database, write-only encrypted secrets.
+Two plugins: `meals` (migrations `meals_*`, RPC methods `meals*`, routes, the `/app` UI, the `Chat` class, tests) and `ai` (the AI settings and `aiConfig()`, which the `Chat` object calls at the start of every turn). The starter's `notes` is disabled (`src/project/config.ts`). Bindings and the optional `AI_API_KEY` are typed in `src/project/env.d.ts`. To take the starter's updates: `bun run sync-main`.
+
+**Setup.** `bun install`, `bun run dev`, open `/setup`. The assistant answers only after an admin has entered an API key in **Pengaturan > AI**; until then the chat says the AI is not configured. **Deploy:** `bunx wrangler r2 bucket create meal-helper-files` once, then `bun run deploy`. To keep the key out of the database, set the Worker secret `AI_API_KEY` (`bunx wrangler secret put AI_API_KEY`); it wins over the saved key and the form shows it as locked.
+
+| Setting | Default | |
+|---|---|---|
+| `ai.baseUrl` | `https://ai9.zaduna.my.id/v1` | OpenAI-compatible endpoint without `/chat/completions`. `https://`, or `http://` for a local server. |
+| `ai.apiKey` | none | Secret: encrypted with `SETTINGS_KEY`, never sent to the browser. `AI_API_KEY` wins when set. |
+| `ai.model` | `cx/gpt-6-luna` | Must support tool calling. |
+| `ai.maxTokens` | 16,000 | Longest answer. |
+| `ai.contextWindow` | 272,000 | The model's context size. |
+| `ai.maxRetries` | 3 | Retries before the stream starts (network errors, 408/409/429, 5xx). |
+
+Notes:
+
+- **Chat session.** The agent sees messages since the last gap longer than 6 hours. The reset button (`DELETE /api/chat`) deletes the conversation, not the meal data; it is refused while a turn runs.
+- **Deleting a user** in `/admin/users` also removes their R2 files and chat history (`userDeleted` in `src/features/meals/plugin.ts`).
+- **Backups** of `MealHelperDb` do not contain the chat history (the `Chat` objects' own storage) or the files in R2 (the `files` table holds their keys only). The agent's tools are `Db` writes, so a tool call made during a backup waits like any other write.
+- **Uploads** are images or text up to 10 MB, served back through the Worker with `nosniff` and a locked-down CSP.
+
+---
+
+# Starter
+
+A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
+
+- **Public site**: server-rendered with Hono JSX. No client JavaScript.
+- **`/app`**: React SPA for every logged-in account.
+- **`/admin`**: React SPA for admins (users and settings). A project can show both as one app (`areas: 'combined'`).
+- **Data**: native SQLite in one Durable Object, with named migrations.
+- **Auth**: username and password, roles `admin` and `member`, cookie sessions.
+- **Settings**: options admins can change in `/admin/settings`, declared in code and stored in the database, with write-only secrets (API keys). See [Settings](#settings).
+- **Example feature**: `notes`. Members write notes in `/app/notes`; published notes render publicly at `/notes/:id`. Copy its shape for new features, or delete it.
+
+UI text and API error messages are in Indonesian. Code and docs are in English.
 
 Coding agents: read [AGENTS.md](AGENTS.md) (`CLAUDE.md` points to it).
 
-## Setup
+Use-case branches are built on this starter:
+
+- `usecase/absensi`: employee attendance (check in and out inside a work location).
+- `usecase/ai-agent-meal-helper`: Meal Helper, an AI agent (chat, meals).
+- `usecase/catatbareng`: Catat Bareng, a shared household expense book.
+- `usecase/cms`: Ruang CMS (posts, categories, hierarchical pages).
+- `usecase/infaqlink`: InfaqLink, donation links with online payment.
+- `usecase/qris-bridge`: a QRIS payment bridge for GoBiz outlets.
+- `usecase/resto`: a restaurant point of sale for companies with several outlets.
+- `usecase/ulaslink`: review links for businesses, activated by QR code.
+
+A project adds its features as plugins and never edits the starter's files, so merging `main` stays conflict-free ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)). The branches made before plugins are being migrated; `usecase/resto` is the first (`migrate/resto`).
+
+## Quick start
 
 ```sh
 bun install
-bun run dev   # builds .dev.vars from .dev.vars.example on first run: random AUTH_PEPPER and SETTINGS_KEY
+bun run dev   # builds .dev.vars from .dev.vars.example on first run
 ```
 
-Open the printed URL. Until the first account exists every page except the public site redirects to `/setup`. Data and uploads persist in `.wrangler/state`.
+Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
-The assistant answers only after an admin has entered an API key: sign in, open **Pengaturan > AI**, and fill in the key (the base URL and model start with the defaults in `src/features/ai/settings.ts`). Until then the chat says the AI is not configured. The model needs tool calling; image input is used to read recipe photos.
+Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `bun run dev` | Vite dev server with the Worker in workerd |
-| `bun run check` | Type-check |
-| `bun run test` | Vitest inside workerd (isolated Durable Object storage and R2 per test) |
-| `bun run build` | Production build into `dist/` |
-| `bun run deploy` | Checks the secrets in `secrets.required` (`--generate-missing` for CI), builds, runs `wrangler deploy` |
-| `bun run auth:recover` | Reset an existing admin's password |
-| `bun run sync-main` | Merge `origin/main` (the starter), then check names, types, and tests (see the starter README) |
+| `bun run dev` | Vite dev server with the Worker in workerd. Data persists in `.wrangler/state`. |
+| `bun run check` | Type-check (`tsc --noEmit`). |
+| `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
+| `bun run build` | Production build into `dist/`. |
+| `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
+| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
+| `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 
-CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on pushes to `main` and `usecase/*` and on pull requests.
-
-## Deploy
-
-```sh
-bunx wrangler login                              # once per machine
-bunx wrangler r2 bucket create meal-helper-files # once
-bun run deploy
-```
-
-`bun run deploy` asks for each missing secret in `secrets.required` (`AUTH_PEPPER`, `SETTINGS_KEY`). For `AUTH_PEPPER` accept the generated value and back it up (losing it invalidates every password). `SETTINGS_KEY` encrypts the saved API key: accept the generated value too; if it is ever lost, only the saved key becomes unreadable and an admin enters it again. `bun run deploy --generate-missing` creates `SETTINGS_KEY` without a terminal and without showing it (for CI). Open `/setup` right after the first deploy to create the admin, then enter the AI key in **Pengaturan > AI**.
-
-To keep the key out of the database, set the Worker secret `AI_API_KEY` instead (`bunx wrangler secret put AI_API_KEY`, or in `.dev.vars` locally). When it is set it wins over the saved key, and the form shows it as locked.
+CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
 ## Structure
 
 ```text
-src/server/chat.ts            Chat Durable Object: history, agent run, SSE stream
-src/durable-objects.ts        The exported classes: `Db` as `MealHelperDb`, and `Chat`
-src/server/db.ts              Db Durable Object (deployed as MealHelperDb): one RPC method per operation
-src/features/ai/
-  settings.ts                 The AI settings (base URL, API key, model, limits) shown in /admin/settings
-  server.ts                   aiConfig(): reads them inside MealHelperDb and decrypts the key
-  contract.ts                 AiConfig type
-src/features/settings/        The starter's settings engine (see docs/settings/SPEC.md)
-src/features/meals/
-  contract.ts                 Input types and validation (client and server safe)
-  server.ts                   SQL for recipes, plan, groceries, pantry, files (runs inside MealHelperDb)
-  tools.ts                    The agent's 22 tools; they call MealHelperDb over RPC
-  http.ts                     Small route helpers
-  app/                        The /app React UI: Chat.tsx and pane/*
-src/routes/api/               Thin REST routes (chat, recipes, meal-plan, grocery-lists, grocery-items, pantry, files)
-src/shared/types.ts           Types shared by server and client, including chat events
-src/features/auth/            Accounts and sessions (from the starter)
-src/features/backup/          Admin database download (from the starter, see docs/backup/SPEC.md)
-src/server/lock.ts            Write lock: MealHelperDb writes wait while a backup runs
-tests/                        Vitest in workerd
+src/
+  index.tsx                  Hono entry: middleware, account screens, SPA areas, route registration
+  renderer.tsx               HTML shell; picks the stylesheet per area
+  app.config.ts              APP_NAME, read from src/project/config.ts (fixed at build time; also the default site title)
+  project/                   Only in a project, never on main:
+    config.ts                  app name, disabled plugins, sidebar changes, areas (ProjectConfig in server/plugin.ts)
+    settings.overrides.ts      change defaults and labels of settings declared elsewhere
+    testing.ts                 replaces addAccount/accountSession/MULTIPLE_ADMINS of tests/helpers.ts
+    filters.ts                 the project's filters (FilterFns), run after the plugins'
+    client.tsx                 the project's sidebar entries and top-bar components (defineClient)
+    public.tsx                 Layout and NotFound of the public pages, replacing the starter's
+    head.tsx                   additions to <head>: stylesheets (theme.css), favicon, loading-screen colors
+    env.d.ts                   the project's bindings and secrets (Cloudflare.Env)
+  cloudflare-env.d.ts        Worker bindings type (Cloudflare.Env)
+  server/
+    db.ts                    Durable Object `Db`: runs migrations, installs the plugins' RPC methods
+    migrations.ts            Runner; the migrations themselves live in each plugin.ts
+    plugin.ts                The plugin contract: definePlugin, read/write RPC wrappers, ProjectConfig
+    plugins.ts               Finds features/*/plugin.ts, validates and orders them
+    routes.ts                Server routes from the plugins' routes/api and routes/public folders
+    filters.ts               The filters a plugin or project may set, with their types; applyFilter()
+    spa.tsx                  spaPage(): a page whose content is a client bundle (the SPAs, account screens)
+    lock.ts                  WriteLock: writes wait while a backup runs (see Backup)
+    list.ts                  listPage(): server-side search, sort, filter, and paging from a ListSpec
+    types.ts                 Hono Env type, ServerRoute type
+  features/                  Every feature is a plugin (see Plugins):
+    auth/  settings/  backup/  site/   Required: a project cannot disable them
+    home/                    The public home, /app home, and /admin dashboard; a project may disable it
+    notes/                   The example feature; a project may disable it
+    list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
+  features/<name>/
+    plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
+    client.ts                Browser side: sidebar entries, top-bar components (defineClient)
+    contract.ts              Types and input validation. Safe on client and server.
+    server.ts                SQL and rules. Runs only inside Db. No Hono, no Response.
+    settings.ts              Settings an admin may change (optional; found automatically)
+    routes/                  Thin route files only (see Routing)
+      api/  public/  app/  admin/
+    app/  admin/             React pages for /app or /admin
+    public/                  Hono JSX views for public pages
+    *.test.ts                The plugin's tests
+  ui/                        Shared React code for both SPAs
+    Shell.tsx                Layout and session guard used by app.tsx and admin.tsx
+    pages.ts                 SPA pages and sidebar entries collected from the plugins
+    auth.tsx                 /login, /setup, /signup, /password
+    components/              shadcn/ui components
+    data-table/              DataTable + useDataTable(): list UI driven by the page URL
+    theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
+    shared.ts                queryClient, request(), useUnsaved(), Workspace type
+    site.ts                  Public settings embedded in the page (site title), updated live after an admin saves
+    style.css                Tailwind theme for SPAs and account screens
+  app.tsx  admin.tsx         /app and /admin entries
+  public/  style.css         Public layout, 404 view and handler, plain CSS (no Tailwind)
+tests/                       Shared tests (backup, lock, core) and helpers; Vitest in workerd
+scripts/                     deploy.mjs, setup-dev-vars.mjs, recover-admin.mjs, lib/dev-vars-template.ts
+docs/starter/                SPEC.md (design decisions), PLAN.md (build log)
+docs/settings/               SPEC.md and PLAN.md of the settings system
+docs/backup/                 SPEC.md and PLAN.md of the database backup
+AGENTS.md                    Rules for coding agents (CLAUDE.md imports it). A project adds its own in AGENTS.project.md
 ```
 
-The starter's conventions still apply: routes stay thin, SQL lives in `features/*/server.ts`, ownership is checked there (another user's row behaves like a missing one), and migrations are append-only. See `docs/` in the starter repo for its layering rules.
+Imports use the `@/` alias for `src/`.
 
-## AI settings
+## Routing
 
-The connection to the model is not in code or in `wrangler.jsonc`. It is six settings in `src/features/ai/settings.ts`, edited in **Pengaturan > AI**:
+All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-| Setting | Default | |
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `access = 'public'` for a route anyone may call without a session (see Access rules), and `upload = { maxSize }` for a route whose writes take `multipart/form-data` (file uploads) up to `maxSize` bytes instead of JSON up to 512 KB; the route checks each file's type and size. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+
+**Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
+
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
+
+**A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
+
+### Access rules
+
+Enforced in one middleware in `src/index.tsx`:
+
+| Path | Access |
+|---|---|
+| `/api/auth/*` | Public. Each action checks its own session where needed. |
+| A route file exporting `access = 'public'` | Public (not under `/api/admin`). Writes still need the same Origin and a JSON body. |
+| A plugin's `serverApi` prefix (`/api/v1/external`, say) | Called by other servers: no Origin, JSON, or session check. Each route checks its own credentials (a signature). |
+| `/api/admin/**` | Logged in, password changed, role `admin`. |
+| Any other `/api/**` | Logged in, password changed. New routes are protected by default. |
+| `/app/*` | Logged in. Anonymous → `/login?next=…`. Forced password change → `/password`. |
+| `/admin/*` | Same, and role `admin`. Members → `/app`. |
+
+`GET /api/auth/settings` is public on purpose: it returns only settings declared `public: true`.
+
+The middleware stores the session user in the context: `c.get('user')`. **Ownership** of a record (for example "this note is mine") is checked in `features/<name>/server.ts`, never in middleware. Return 404 for records the user does not own, so their existence does not leak.
+
+The middleware also rejects cross-origin writes (`Origin` must match), requires JSON for writes, limits bodies to 512 KiB, and sets `Cache-Control: no-store` on API responses.
+
+## Layering rules
+
+- `features/*/routes/*` read the request, validate parameters with the feature's `contract.ts`, call `database(c.env).<method>()`, and map the result to JSON or a view. No SQL in routes.
+- `features/*/server.ts` gets `SqlStorage` (or storage) and plain values. It must not `await` between a check and the write that depends on it. Durable Object SQL is synchronous, which is what makes those sequences atomic.
+- A plugin's `rpc` has one entry per operation that delegates to its `server.ts`. No logic there. An entry that writes is wrapped in `write(...)`, which takes the backup lock; see [Backup](#backup). Only the backup's methods are written on the `Db` class itself.
+- Client code never imports `features/*/server.ts` or public views.
+- No controller, service, or repository layers, single-implementation interfaces, or barrel files until a real need appears.
+
+## Add a feature
+
+Use `notes` as the template:
+
+The plugin contract in full (hooks, filters, disabling, enforcement, migrating old branches): [docs/plugins/SPEC.md](docs/plugins/SPEC.md).
+
+1. **Plugin**: `features/<name>/plugin.ts` with `definePlugin({ name, migrations, rpc })` (see `features/notes/plugin.ts`). Migrations are named `<name>_0001_<what>`; add `after: ['other']` when they need another plugin's tables first.
+2. **Contract**: `features/<name>/contract.ts` (types, limits, `parse<Name>()` that returns `null` for invalid input).
+3. **Server**: `features/<name>/server.ts` (queries that take `userId` when data is per user).
+4. **RPC**: one entry per operation in the plugin's `rpc`, wrapped in `write(...)` when it writes (it then runs inside the backup lock) or `read(...)` when it only reads. End the file with the `declare module '@/server/db'` block so `database(env).<method>()` is typed. Short-lived tables (sessions, attempts) go in the plugin's `rowlessTables`. In a project plugin, prefix method names with the plugin name (`restoCreateBill`): names are global to `Db`. For WebSockets, the plugin's `init` hook sets up the runtime (auto-response to pings) and its `fetch` hook accepts the upgrade its route forwards with `database(env).fetch(request)`. Accept sockets with the plugin's name as a tag to receive their messages and closes in its `webSocketMessage`, `webSocketClose`, and `webSocketError` hooks; `afterWrite` runs after every write method, inside the lock, to tell sockets that data changed.
+5. **API**: `features/<name>/routes/api/<name>/index.ts` and `[id].ts`. Put admin-only endpoints under `routes/api/admin/`.
+6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/client.ts` (`defineClient({ nav })`).
+7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
+8. **Settings** (optional): options an admin should be able to change go in `features/<name>/settings.ts`, see [Settings](#settings).
+9. **Tests**: `features/<name>/<name>.test.ts`. Test only this plugin: what another plugin does with your rows belongs in that plugin's tests, so disabling one never breaks the other's.
+
+**Lists.** For a table with many rows, describe it once on the server and once in the page:
+
+- Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Ties are broken by `id`, or by the spec's `tieBreaker` column for a table without one. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses.
+
+No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
+
+To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
+
+## Data and migrations
+
+- `database(env)` in `src/server/db.ts` always returns the Durable Object named `main`. This is the only place that chooses the object. If a project ever needs sharding (per tenant or site), change it there.
+- The `Db` constructor applies every migration whose name is not in the `_migrations` table, in list order, inside one transaction. If one fails, the whole batch rolls back.
+- **Append only.** Never edit or rename a migration that any database has applied. The Worker refuses to start on a database that records a migration name it does not know.
+- Every migration lives in its feature's `plugin.ts` and starts with the plugin name (`notes_0001_tags`), so merges from this starter never collide; `src/server/migrations.ts` only orders and applies them. Names from before plugins (`0002_notes`) keep their names. Migrations run plugin by plugin, ordered by `after` and then by name. A plugin disabled in `src/project/config.ts` still runs its migrations.
+- The class is called `Db` in the source. **A real project exports it under the project's name** (`AbsensiDb`, `RuangCmsDb`) so the Cloudflare dashboard, logs, and the data folder say which app it belongs to: `bun run init-project` (step 3 of "Start a new project") writes `export { Db as AbsensiDb }` in `src/durable-objects.ts` and sets `class_name` and the v1 migration in `wrangler.jsonc`. Everything else keeps saying `Db`, so merges from the starter do not conflict. `tests/project-identity.test.ts` fails if the export and `wrangler.jsonc` disagree.
+- Name it **before the first deploy**: renaming a deployed class needs a `renamed_classes` entry in the Wrangler migrations, otherwise the Worker points at an empty database. Keep the object name `main` and the migration tag `v1`.
+- Local and remote data are separate. Local data lives in `.wrangler/state/v3/do/<worker>-<class>/` (`starter-Db` in the starter). Delete that folder to start over.
+
+## Authentication
+
+- **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
+- **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
+- **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
+- **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
+- **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
+- **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+
+### Password hashing and the Free plan
+
+Hashes use PBKDF2-HMAC-SHA256 with **100,000 iterations**, a 16-byte salt, and a pepper. **Cloudflare Workers in production reject PBKDF2 above 100,000 iterations.** Local `wrangler dev` and tests do not enforce this limit, so a higher value passes every local check and then breaks login after deploy. A test pins the value at or below 100,000.
+
+To make up for the iteration cap, the password is first passed through HMAC-SHA256 with the secret `AUTH_PEPPER`. A database leak without the secret cannot be cracked offline.
+
+- The stored format is `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. When the iteration setting changes, users are rehashed at their next login.
+- `AUTH_PEPPER` must have at least 32 characters. Without it, registration, login, and password changes fail with 500. The public site keeps working.
+- **Back up the production pepper.** If you lose it, every stored password is invalid.
+
+### Admin recovery
+
+There is no public reset endpoint. Stop `dev` and `preview` first, then:
+
+```sh
+ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover
+# Deployed data (needs Cloudflare credentials and a deployed Worker):
+ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover --remote
+```
+
+This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+
+## Settings
+
+Options that apply to the whole app and that an admin may change without a deploy. A feature **declares** its settings in code. The database stores only the values that were saved. `/admin/settings` builds its form from the declarations. A setting nobody has saved uses its `default`, so adding one needs no migration and no seed. Design and reasons: [docs/settings/SPEC.md](docs/settings/SPEC.md).
+
+### Declare a setting
+
+Create `src/features/<name>/settings.ts`. It is found automatically; there is no list to edit.
+
+```ts
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
+
+const declaration = defineSettings({
+  sections: [{ id: 'attendance', title: 'Absensi', order: 300 }],
+  settings: {
+    'attendance.startTime': { section: 'attendance', type: 'time', label: 'Jam masuk', default: '08:00', max: '12:00' },
+    'attendance.grace': {
+      section: 'attendance', type: 'number', label: 'Toleransi (menit)', description: 'Terlambat dihitung setelah toleransi.',
+      default: 10, min: 0, max: 60, integer: true,
+      validate: (value) => (value % 5 ? 'Gunakan kelipatan 5.' : null),
+    },
+  },
+})
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}
+```
+
+The `declare module` block is what gives `getSetting` the type of each key. Leave it out and the key is a type error.
+
+- **Key**: `<feature>.<name>`, camelCase (`auth.publicSignup`).
+- **Section**: `{ id, title, description?, order }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file.
+- **Every setting**: `section`, `type`, `label` (Indonesian), optional `description`, `default`, `public`, `hidden`, and `validate` (an extra rule that returns an Indonesian message, or `null`).
+- **Types**:
+
+| `type` | Value | Options |
 |---|---|---|
-| `ai.baseUrl` | `https://ai9.zaduna.my.id/v1` | OpenAI-compatible endpoint without `/chat/completions`. `https://`, or `http://` for a local server. |
-| `ai.apiKey` | none | Secret: encrypted in the database with `SETTINGS_KEY`, never sent to the browser. The Worker secret `AI_API_KEY` wins when set. |
-| `ai.model` | `cx/gpt-6-luna` | Must support tool calling. |
-| `ai.maxTokens` | 16,000 | Longest answer. |
-| `ai.contextWindow` | 272,000 | The model's context size, from the provider's documentation. |
-| `ai.maxRetries` | 3 | Retries before the stream starts (network errors, 408/409/429, 5xx). |
+| `text` | string | `required`, `maxLength` (200), `pattern` |
+| `textarea` | string | `required`, `maxLength` (10,000) |
+| `number` | number | `min`, `max`, `step`, `integer` |
+| `boolean` | boolean | none (a switch) |
+| `select` | string | `options: { value, label }[]` |
+| `multiselect` | string[] | `options`, `min`, `max` |
+| `time` | `HH:MM` | `min`, `max` |
+| `secret` | string | `env`, `maxLength` (4,096). See [Secrets](#secrets) |
 
-The `Chat` object has its own SQLite, so it cannot read the settings table. At the start of every turn it calls `MealHelperDb.aiConfig()` over RPC, which reads the settings and decrypts the key inside `MealHelperDb`. A change therefore applies from the next message, with no deploy. Without a key the chat answers "AI belum dikonfigurasi" and never calls the provider. Add another parameter by adding a setting to that file and using it in `Chat.model()` or `Chat.run()`.
+- **The file must be pure**: no React, Hono, database, or `cloudflare:*` imports. Both the admin bundle and the Durable Object import it.
+- A mistake in a declaration throws when the app starts: a duplicate key or section, an unknown section, a malformed key, a default that fails its own rules. `src/features/settings/settings-registry.test.ts` imports the real registry, so CI catches it.
+
+### Read a setting
+
+Inside a feature's `server.ts`, which runs in the Durable Object:
+
+```ts
+import { getSetting } from '@/features/settings/read'
+
+const grace = getSetting(storage.sql, 'attendance.grace') // number
+```
+
+It reads SQLite directly (no cache) and falls back to the default when nothing valid is saved, for example after an option was removed from the code. Import from `settings/read`, not `settings/server`: the latter imports the auth module for its admin checks, and `features/auth` itself reads settings.
+
+**Another Durable Object class cannot read the table.** Settings live in the SQLite of `Db`. If your project has a second class with its own storage (a per-user chat object, say), give `Db` an RPC method that reads what that object needs and have it call the method when it needs the values (see `aiConfig()` on the `usecase/ai-agent-meal-helper` branch, which also decrypts a secret inside `Db` before handing it over).
+
+### Public settings
+
+`public: true` makes a value readable without logging in: `GET /api/auth/settings` returns it, every page request has it in `c.get('publicSettings')`, and the SPAs get it embedded in the page (`getPublicSettings()` in `src/ui/site.ts`). The starter uses it for `site.title` (header, footer, page title) and `auth.publicSignup`. Only mark a value public if it is fine for anyone to see.
+
+### Secrets
+
+For API keys and similar values:
+
+```ts
+'ai.openaiKey': { section: 'ai', type: 'secret', label: 'OpenAI API key', env: 'OPENAI_API_KEY' },
+```
+
+```ts
+import { getSecret } from '@/features/settings/server'
+
+const key = await getSecret(storage, env, 'ai.openaiKey') // string | null, server code only
+```
+
+Pass `this.env` from the `Db` method into your feature function, as `register` gets its pepper.
+
+- **Write-only.** No route, listing, or form ever receives the value, only whether it is set. A secret cannot be `public` (a type error).
+- **Encrypted** in the database with AES-256-GCM. The key is the Worker secret `SETTINGS_KEY` (64 hex characters; `bun run dev` and `bun run deploy` create it). If it is lost, the saved secrets become unreadable: enter them again in `/admin/settings`. If it is missing or malformed, saving a secret is refused and `getSecret` throws; other settings keep working.
+- **`env`**: when that environment variable is set, it wins and the form shows the secret as "Diatur lewat environment" and locked.
+
+### Project overrides
+
+A project that builds on the starter changes starter defaults in `src/project/settings.overrides.ts`, a file the starter does not have, so merging the starter never conflicts with it:
+
+```ts
+import type { SettingOverrides } from '@/features/settings/registry'
+
+export default {
+  'site.title': { default: 'Ruang' },
+  'auth.publicSignup': { hidden: true },
+} satisfies SettingOverrides
+```
+
+Only `default`, `label`, `description`, and `hidden` can be overridden. A new default must pass the setting's own rules.
+
+### Behaviour to know
+
+- The form saves one section at a time, all or nothing: one invalid field saves none of them. The last save wins when two admins edit at once. "Reset ke default" deletes the saved row.
+- A key removed from the code leaves its row in the database, ignored. A renamed key is a new key; the old value is not carried over.
+- Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
+- To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `src/features/settings/settings.test.ts`).
 
 ## Backup
 
-Admins download `MealHelperDb`'s database as one `.sql` file from `/admin/backup` (from the starter; design in `docs/backup/SPEC.md`). What it does **not** contain: the chat history (the `Chat` objects have their own storage) and the uploaded files in R2 (the `files` table holds their keys only).
+Admins download the database as one `.sql` file from `/admin/backup` (password asked again): either **full** (schema and rows) or **schema only** (every table, index, trigger and view, with only the `_migrations` rows so a loaded copy does not rerun migrations; file name `backup-<app>-schema-<time>.sql`). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
 
-Every `MealHelperDb` method that writes runs inside `this.#lock.write(...)` and is listed in `METHOD_KINDS` at the bottom of `src/server/db.ts`; `tests/backup-lock.test.ts` fails for a method that is not listed. During a backup a write waits (at most 10 s, then `503`). That includes the agent's tools, which call `MealHelperDb` over RPC: a tool call made during a backup waits, and in the rare case it waits too long the tool call ends as an error (`isError` in the chat events), like any other failing tool. `aiConfig()` is a read and never waits.
+### What is in the file
 
-## Notes
+- Schema and rows of every table, found in `sqlite_master` at backup time, so a project's own tables are included with no change. Tables of SQLite, Cloudflare (`_cf_*`), and local miniflare (`__miniflare_*`) are skipped.
+- Only the schema of short-lived tables: `ROWLESS_TABLES` in `src/features/backup/dump.ts` (`auth_sessions`, `auth_attempts`, then each plugin's `rowlessTables`). A project declares its own in its plugin.
+- `_migrations` and `sqlite_sequence` rows, so a loaded copy does not rerun migrations and keeps its `AUTOINCREMENT` counters.
+- Password hashes and encrypted secret settings as stored. They only work with the same `AUTH_PEPPER` and `SETTINGS_KEY`. With other secrets, use `bun run auth:recover` for a login and re-enter the secret settings.
 
-- **Chat session.** The agent sees the current session: messages since the last gap longer than 6 hours.
-- **Reset chat.** The button above the message box (`DELETE /api/chat`) deletes the user's conversation. Recipes, plan, lists, pantry and files are untouched. It is refused while a turn is running.
-- **Deleting a user** in `/admin/users` also removes their R2 files and chat history, not just their database rows.
-- **Uploads** are images or text up to 10 MB. They are served back through the Worker with `nosniff` and a locked-down CSP.
-- **Worker size.** The bundle is about 1.5 MB (310 KB gzipped), within the Free plan limit.
+```sh
+sqlite3 copy.db < backup-starter-20261113-081502.sql   # load it
+```
+
+The file ends with `COMMIT;`. A download that was cut off has none, so `sqlite3` rolls it back instead of loading half. Loading the file into the local dev Durable Object (`.wrangler/state`) is not automated. To restore production after a mistake, use Durable Object point-in-time recovery (30 days), not this file.
+
+### The write lock
+
+The dump is read in chunks, so `Db` holds back writes while it runs. That gives a consistent snapshot:
+
+- Every `Db` method that writes runs inside `this.#lock.write(...)`, including writes only to short-lived tables. Reads never wait.
+- During a backup a write waits for it, at most 10 s, and then fails with `503` ("Sedang membuat backup database…"; `app.onError` maps the `DbBusy` error). A backup waits for running writes before it starts. One backup at a time (`409`).
+- The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
+- `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
+- Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
+
+## Testing
+
+`bun run test` runs Vitest with `@cloudflare/vitest-plugin`. The tests call the real Worker through `exports.default.fetch` and Durable Object RPC. After each test, `tests/setup.ts` wipes the `main` object and restarts all objects. (`reset()` from `cloudflare:test` does not clear Durable Object SQLite.) Helpers for same-origin requests and creating the first admin are in `tests/helpers.ts`. The tests in `tests/` also run on every project branch, so they check only the starter's plugins and migrations, never exact lists; a plugin's own tests sit in its folder.
+
+The test pool runs the same local runtime as `wrangler dev`, so it cannot catch production-only limits like the PBKDF2 cap. Test those with a short-lived deployed Worker.
+
+CI (`.github/workflows/ci.yml`) runs the typecheck, the tests, and the build. A project with checks of its own (tools run by Bun, say) defines a `ci:project` script in its `package.json`; CI runs it after the tests.
+
+## Deploy
+
+```sh
+bunx wrangler login   # once per machine
+bun run deploy
+```
+
+`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
+
+- **A value in the environment**: `AUTH_PEPPER=… bun run deploy`. It must be at least as long as the template's `# @min` (32 for `AUTH_PEPPER`, 64 for `SETTINGS_KEY`).
+- **`bun run deploy --generate-missing`**: generates the missing secrets marked `# @generate hex32 ci` (`SETTINGS_KEY`) without asking and without a terminal, and **never prints the value**. Use it in CI. A secret without `ci` (`AUTH_PEPPER`) is not generated this way: losing it invalidates every password, so someone has to see and store it.
+- **No terminal and no value**: it stops before building.
+- **In a terminal**: it offers to generate a random value and shows it once, with the note from the template, so you can back it up (Cloudflare cannot show it again). Answer `n` to type your own value.
+
+It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPER` makes every stored password invalid, so back it up. Losing `SETTINGS_KEY` only makes saved secret settings unreadable; enter them again in `/admin/settings`.
+
+Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `Cloudflare.Env` in `src/project/env.d.ts` (on `main`: `src/cloudflare-env.d.ts`), and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
+
+`wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
+
+## Start a new project
+
+1. Start a branch from `main` (`git switch -c usecase/my-app main`), so you can merge later starter changes (see [Keep a project up to date](#keep-a-project-up-to-date)). A copy (`bunx degit <owner>/<repo> my-app`) works too, but loses that.
+2. For another starting site title or other defaults, add `src/project/settings.overrides.ts` (see [Settings](#settings)).
+3. Name the project, **before the first deploy**:
+   ```bash
+   bun run init-project my-app --app-name "My App"
+   ```
+   This sets `name` in `wrangler.jsonc` and `package.json`, names the Durable Object class `MyAppDb` (`--class` to choose another name) in `wrangler.jsonc` (`class_name`, v1 migration) and in `src/durable-objects.ts`, and sets `appName` in `src/project/config.ts`, creating the file if needed (it also names the session cookie). The class stays `Db` in the source. It refuses to run on `main`, and to rename a class that is no longer `Db` without `--force` (see [Data and migrations](#data-and-migrations)). `bun run init-project --check` only checks that the names agree and, on a project branch, that no file from `main` is edited (see [Change the starter from a project](#change-the-starter-from-a-project)). Local data then lives in `.wrangler/state/v3/do/my-app-MyAppDb/`.
+4. Add new secrets to `.dev.vars.example`, with a comment block above each key that says what it is and what losing it costs. Directives go in that block: `# @generate hex32` fills a random value, `# @prompt` asks for it in the terminal, `# @min <n>` sets the shortest value `deploy` accepts, and `# @generate hex32 ci` also lets `deploy --generate-missing` create it without a terminal. `bun run dev` creates `.dev.vars` from the file (values already there are never changed), and `bun run deploy` reads the same rules for production. Tests give every key a fixed value, so a new secret needs no test setup. Declare its type in `src/project/env.d.ts`:
+
+   ```ts
+   declare namespace Cloudflare {
+     interface Env {
+       DATA_KEY: string
+     }
+   }
+   ```
+5. Keep `notes` as a reference, or turn it off with `disabled: ['notes']` in `src/project/config.ts` (its table stays; its pages, API, sidebar entry, and tests go). Do the same with `home` once the project serves its own `/`, `/app`, and `/admin` pages. Do not delete the folders: merges from the starter would conflict.
+6. Run `bun run deploy`. It asks for any missing secret (see Deploy).
+
+## Change the starter from a project
+
+A project never edits a file that comes from `main` (only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` are shared). Everything else goes through these (details and the reasons in [docs/plugins/SPEC.md](docs/plugins/SPEC.md)):
+
+| To change | Use |
+|---|---|
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
+| A setting's default or label | `src/project/settings.overrides.ts` |
+| A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
+| Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
+| The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
+| Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
+| Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
+| What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
+| Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
+| A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
+| The account helpers the shared tests use | `src/project/testing.ts` |
+| A secret or binding's type | `src/project/env.d.ts` |
+
+**Filters** (`src/server/filters.ts`) run in plugin order, then the project's; each receives what the previous returned:
+
+| Filter | Value, context | Default |
+|---|---|---|
+| `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none |
+| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | 12–128 characters |
+| `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` |
+
+```ts
+// src/project/filters.ts
+import type { FilterFns } from '@/server/filters'
+
+export default {
+  'auth.homeAfterLogin': (path, user) => (user.role === 'admin' ? '/admin' : path),
+} satisfies FilterFns
+```
+
+```tsx
+// src/project/head.tsx: rendered after the starter's stylesheet, so its rules win
+import { Link } from 'vite-ssr-components/hono'
+
+export default function Head({ spa }: { spa: boolean }) {
+  return <>
+    <style dangerouslySetInnerHTML={{ __html: ':root{--spa-loading-accent:#2563eb;--spa-loading-accent-dark:#60a5fa}' }} />
+    <Link href="/src/project/theme.css" rel="stylesheet" />
+  </>
+}
+```
+
+The loading screen reads `--spa-loading-bg`, `-text`, `-track`, `-accent`, each with a `-dark` variant.
+
+If none of these covers what the project needs, add a filter or slot on `main` first (default: the old behaviour), then `bun run sync-main` on the project branch.
+
+The rule is checked. On a project branch (Worker name other than `starter`), `bun run init-project --check` and `sync-main` fail when a file from `main` was modified or deleted, or a file was added inside a starter plugin's folder, compared with the merge-base with `origin/main`, uncommitted changes included. Only `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, `public/favicon.ico`, and `.gitignore` may differ (`SHARED_FILES` in `scripts/lib/core-edits.ts`).
+
+## Keep a project up to date
+
+On the project branch, with no uncommitted changes:
+
+```bash
+bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
+```
+
+It merges, installs dependencies, then checks the project names and core edits (`init-project --check`), typechecks, and runs the tests. It also turns on `git rerere` for the repo, so a conflict resolved once is resolved the same way on the next branch that hits it. If the merge stops on conflicts, keep the project names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`), commit, then run `bun run sync-main --verify`.
+
+Before pushing a change to `main`, see what it does to every project:
+
+```bash
+bun run check-branches                 # every local usecase/* branch
+bun run check-branches usecase/resto   # some of them
+```
+
+For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
+
+## Gotchas
+
+- **Write `<Script src="/src/...">` literally in JSX.** `vite-ssr-components` finds client entries by scanning for literal tags. With a computed `src`, the build produces no client bundle.
+- **`vite build` copies `.dev.vars` into `dist/<worker>/` for `preview`.** Rebuild after you create or change `.dev.vars`.
+- **Tailwind `@source` needs file globs** (`../features/*/app/**/*.tsx`). A directory glob (`../features/*/app`) silently matches nothing.
+- **`dev` and `preview` share local state.** Do not run them at the same time.
+- **A `Db` method that writes must take the write lock**: `write(...)` in a plugin's `rpc`, `this.#lock.write(...)` on the class. Without it, a backup taken while that method runs can contain half of its change. `tests/backup-lock.test.ts` catches a method missing from `METHOD_KINDS` and a listed write that does not wait, not a method marked `read` that writes.
+- **Settings files stay pure and end with the `declare module` block.** An import of React, Hono, or the database in `features/*/settings.ts` breaks the admin bundle or the Durable Object, and a missing block makes `getSetting` reject the key.

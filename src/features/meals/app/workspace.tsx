@@ -3,7 +3,7 @@
 // and a version per collection that bumps whenever the agent or the user changes it.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { Collection, ObjectRef } from "@/shared/types";
+import type { Collection, ObjectRef } from "@/features/meals/types";
 
 export type Tab = "recipes" | "plan" | "groceries" | "pantry" | "files";
 
