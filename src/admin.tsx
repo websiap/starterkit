@@ -1,24 +1,13 @@
 /** @jsxImportSource react */
-import { BookOpen, DatabaseBackup, LayoutDashboard, Plug, Receipt, Settings, Store, Users } from 'lucide-react'
-import routes from '~admin-pages'
+import { COMBINED_AREAS, PROJECT } from '@/app.config'
 import { mountArea } from '@/ui/Shell'
-import { startLive } from '@/features/live/app/live'
+import { pageRoutes } from '@/ui/pages'
 
-startLive()
-
+// Pages come from each enabled plugin's routes/admin folder; the sidebar from each plugin's nav.ts (src/ui/pages.ts).
 mountArea({
   base: '/admin',
-  label: 'Admin',
+  label: COMBINED_AREAS ? 'Pengelolaan' : 'Admin',
   adminOnly: true,
-  nav: [
-    { path: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/admin/merchants', label: 'Merchant', icon: Store },
-    { path: '/admin/invoices', label: 'Tagihan', icon: Receipt },
-    { path: '/admin/connection', label: 'Koneksi GoBiz', icon: Plug },
-    { path: '/admin/users', label: 'Pengguna', icon: Users },
-    { path: '/admin/settings', label: 'Pengaturan', icon: Settings },
-    { path: '/admin/backup', label: 'Backup', icon: DatabaseBackup },
-  ],
-  links: [{ href: '/panduan', label: 'Panduan API', icon: BookOpen }],
-  routes,
+  crossLink: () => ({ href: '/app', label: 'Buka aplikasi' }),
+  routes: pageRoutes('admin', import.meta.glob('/src/features/*/routes/admin/**/*.tsx', { eager: true }), PROJECT),
 })

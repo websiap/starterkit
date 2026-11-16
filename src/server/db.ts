@@ -1,25 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
-import * as merchants from '@/features/merchants/server'
-import * as invoices from '@/features/invoices/server'
-import * as callbacks from '@/features/callbacks/server'
-import * as gobiz from '@/features/gobiz/server'
-import * as overview from '@/features/overview/server'
-import type { GobizOutlet } from '@/features/gobiz/contract'
-import * as bridge from './bridge'
-import * as live from './live'
-import type { MerchantInput } from '@/features/merchants/contract'
-import type { InvoiceInput } from '@/features/invoices/contract'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as settings from '@/features/settings/server'
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -31,8 +22,6 @@ export class Db extends DurableObject<Cloudflare.Env> {
   protected sql: SqlStorage
   readonly #lock = new WriteLock()
   readonly #tickets = new BackupTickets()
-  /** One database step under the write lock, for the alarm and the test ping (bridge.Write). */
-  readonly #write: bridge.Write = step => this.#lock.write(step)
 
   /** The instance's write lock, for the backup and for tests. Static, so it is not an RPC method. */
   static lockOf(db: Db) { return db.#lock }
@@ -41,82 +30,38 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
-    live.enableAutoPong(ctx)
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
-  /**
-   * After a write: point the alarm at the next due work and push recorded changes to open WebSockets.
-   * A `#` method, not `private`: TypeScript's `private` stays on the prototype, so RPC could call it. It
-   * takes no lock itself; callers run it inside their `this.#lock.write` (a nested write would wait for
-   * a backup that waits for the outer write).
-   */
-  async #done<T>(result: T) {
-    await bridge.scheduleAlarm(this.ctx.storage)
-    live.flush(this.ctx)
-    return result
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
   }
 
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(() => auth.logout(this.ctx.storage, token)) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(() => auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword)) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return this.#lock.write(() => auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input)) }
-  deleteUser(token: string | null, id: unknown) { return this.#lock.write(() => auth.deleteUser(this.ctx.storage, token, id)) }
-  recoverAdmin(username: unknown, password: unknown) { return this.#lock.write(() => auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password)) }
-
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
-  publicSettings() { return settings.publicSettings(this.sql) }
-  /** The GoBiz portal values (host, app version) from the settings. The login routes run outside this object and ask here. */
-  gobizConfig() { return gobiz.gobizConfig(this.sql) }
-
-  listMerchants() { return merchants.listMerchants(this.sql) }
-  getMerchant(id: string) { return merchants.getMerchant(this.sql, id) }
-  createMerchant(id: string, input: MerchantInput, now: number) { return this.#lock.write(() => merchants.createMerchant(this.sql, id, input, now)) }
-  updateMerchant(id: string, input: MerchantInput, now: number) { return this.#lock.write(() => merchants.updateMerchant(this.sql, id, input, now)) }
-  deleteMerchant(id: string) { return this.#lock.write(() => merchants.deleteMerchant(this.sql, id)) }
-  setApiKey(id: string, keyHash: string, keyPrefix: string, secretSealed: string, now: number) { return this.#lock.write(() => merchants.setApiKey(this.sql, id, keyHash, keyPrefix, secretSealed, now)) }
-  setCallbackSecret(id: string, secretSealed: string, now: number) { return this.#lock.write(() => merchants.setCallbackSecret(this.sql, id, secretSealed, now)) }
-  merchantForApiKey(keyHash: string) { return merchants.merchantForApiKey(this.sql, keyHash) }
-
-  hitRateLimit(key: string, now: number, limit?: number, windowMs?: number) { return this.#lock.write(() => invoices.hitRateLimit(this.sql, key, now, limit, windowMs)) }
-  createInvoice(merchantId: string, id: string, input: InvoiceInput, now: number) { return this.#lock.write(() => this.#done(invoices.createInvoice(this.sql, merchantId, id, input, now, Math.random))) }
-  getInvoice(merchantId: string, id: string) { return invoices.getInvoice(this.sql, merchantId, id) }
-  invoiceStatuses(merchantId: string, ids: string[]) { return invoices.invoiceStatuses(this.sql, merchantId, ids) }
-  cancelInvoice(merchantId: string, id: string) { return this.#lock.write(() => this.#done(invoices.cancelInvoice(this.sql, merchantId, id))) }
-  listInvoices(merchantId: string, search: string) { return invoices.listInvoices(this.sql, merchantId, search) }
-  listAllInvoices(search: string) { return invoices.listAllInvoices(this.sql, search) }
-  createManualInvoice(merchantId: string, id: string, input: InvoiceInput) { return this.#lock.write(() => this.#done(invoices.createManualInvoice(this.sql, merchantId, id, input, Date.now(), Math.random))) }
-  getInvoiceDetail(merchantId: string, id: string) { return invoices.getInvoiceDetail(this.sql, merchantId, id) }
-  cancelOwnInvoice(merchantId: string, id: string) { return this.#lock.write(() => this.#done(invoices.cancelOwnInvoice(this.sql, merchantId, id))) }
-  findPublicInvoice(id: string) { return invoices.findPublicInvoice(this.sql, id) }
-
-  listCallbacks(merchantId: string, search: string) { return callbacks.listCallbacks(this.sql, merchantId, search) }
-  retryCallback(merchantId: string, deliveryId: string) { return this.#lock.write(() => this.#done(callbacks.retryCallback(this.sql, merchantId, deliveryId, Date.now()))) }
-  /** The request to the merchant runs outside the lock; only its database steps take it. */
-  async sendTestPing(merchantId: string) {
-    const result = await bridge.sendTestPing(this.ctx.storage, this.env, merchantId, this.#write)
-    return this.#lock.write(() => this.#done(result))
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
   }
-  gobizSetup() { return gobiz.getSetup(this.sql) }
-  saveGobizQris(payload: string | null) { return this.#lock.write(() => this.#done(gobiz.saveQris(this.sql, payload, Date.now()))) }
-  saveGobizSession(account: string, accessSealed: string, refreshSealed: string | null, outlets: GobizOutlet[]) { return this.#lock.write(() => this.#done(gobiz.saveSession(this.sql, account, accessSealed, refreshSealed, outlets, Date.now()))) }
-  saveGobizOtp(phone: string, tokenSealed: string, deviceId: string, expiresAt: number) { return this.#lock.write(() => gobiz.saveOtpChallenge(this.sql, phone, tokenSealed, deviceId, expiresAt, Date.now())) }
-  takeGobizOtp() { return this.#lock.write(() => gobiz.takeOtpChallenge(this.sql, Date.now())) }
-  chooseGobizOutlet(outletId: string) { return this.#lock.write(() => this.#done(gobiz.chooseOutlet(this.sql, outletId, Date.now()))) }
-  disconnectGobiz() { return this.#lock.write(() => this.#done(gobiz.disconnect(this.sql, Date.now()))) }
-  bridgeOverview() { return overview.bridgeOverview(this.sql, Date.now()) }
-  /** GoBiz polling and merchant callbacks run outside the lock; each database step takes it (see bridge.ts). */
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
+
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
   override async alarm() {
-    await bridge.runAlarm(this.ctx.storage, this.env, this.#write)
-    await this.#lock.write(() => live.flush(this.ctx))
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
   }
-  /** WebSocket upgrades only (live updates); everything else is RPC. Tags come from the Worker route that checked access. */
-  override fetch(request: Request) { return live.accept(this.ctx, request) }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
@@ -124,25 +69,37 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
+
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup',
-    // QRIS bridge (fetch only accepts a WebSocket upgrade)
-    'gobizConfig', 'listMerchants', 'getMerchant', 'merchantForApiKey', 'getInvoice', 'invoiceStatuses', 'listInvoices', 'listAllInvoices',
-    'getInvoiceDetail', 'findPublicInvoice', 'listCallbacks', 'gobizSetup', 'bridgeOverview', 'fetch'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings',
+    'startBackup'],
+  write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
-    'createBackupTicket',
-    // QRIS bridge (alarm and sendTestPing lock each database step, not their network calls)
-    'createMerchant', 'updateMerchant', 'deleteMerchant', 'setApiKey', 'setCallbackSecret', 'hitRateLimit', 'createInvoice', 'cancelInvoice',
-    'createManualInvoice', 'cancelOwnInvoice', 'retryCallback', 'sendTestPing', 'saveGobizQris', 'saveGobizSession', 'saveGobizOtp',
-    'takeGobizOtp', 'chooseGobizOutlet', 'disconnectGobiz', 'alarm'],
-} as const
+    'createBackupTicket'],
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')

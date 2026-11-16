@@ -1,6 +1,15 @@
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
+import { runnerImport } from 'vite'
 import { defineConfig } from 'vitest/config'
 import ssrPlugin from 'vite-ssr-components/plugin'
+import { existsSync, readFileSync } from 'node:fs'
+import type { ProjectConfig } from './src/server/plugin'
+import { parseTemplate, testBindings } from './scripts/lib/dev-vars-template'
+
+// A disabled plugin's tests are skipped along with the plugin (src/project/config.ts, only in a project).
+const project: ProjectConfig = existsSync('./src/project/config.ts')
+  ? (await runnerImport<{ default: ProjectConfig }>('./src/project/config.ts')).module.default
+  : {}
 
 export default defineConfig({
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
@@ -8,11 +17,14 @@ export default defineConfig({
     ssrPlugin(),
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { AUTH_PEPPER: 'test-pepper-0123456789abcdef0123456789', DATA_KEY: 'test-data-key-0123456789abcdef0123456789', SETTINGS_KEY: '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' } },
+      // Every secret in .dev.vars.example, the project's own included, with a fixed test value.
+      miniflare: { bindings: testBindings(parseTemplate(readFileSync('./.dev.vars.example', 'utf8'))) },
     }),
   ],
   test: {
-    include: ['tests/**/*.test.ts'],
+    // Shared tests (backup, lock, core) in tests/; each plugin's next to its code.
+    include: ['tests/**/*.test.ts', 'src/features/*/**/*.test.ts'],
+    exclude: (project.disabled ?? []).map(name => `src/features/${name}/**`),
     setupFiles: ['./tests/setup.ts'],
     // When a stream returned over RPC errors (the backup time limit in tests/backup-server.test.ts), workerd also
     // rejects a promise of its own on the receiving side. The test catches the error from read(); this second

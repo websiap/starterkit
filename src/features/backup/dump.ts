@@ -4,13 +4,14 @@
  * write lock in `Db`): rows are read through cursors that stay open across chunks.
  */
 
+import { plugins } from '@/server/plugins'
 import type { BackupMode } from './contract'
 
-/** Tables whose schema is dumped but whose rows are not (short-lived data). Projects may add theirs. */
-export const ROWLESS_TABLES: readonly string[] = ['auth_sessions', 'auth_attempts',
-  // QRIS bridge: the WebSocket push queue (filled by triggers, emptied by live.flush), API rate-limit
-  // counters, and the short-lived GoBiz OTP challenge (a sealed token, useless once it expires).
-  'gb_live_events', 'gb_rate_limits', 'gb_gobiz_otp']
+/**
+ * Tables whose schema is dumped but whose rows are not (short-lived data): each plugin's `rowlessTables`
+ * (auth's `auth_sessions` and `auth_attempts` first; disabled plugins too, since their tables still exist).
+ */
+export const ROWLESS_TABLES: readonly string[] = plugins.all.flatMap(plugin => plugin.rowlessTables ?? [])
 
 export type DumpOptions = {
   appName: string

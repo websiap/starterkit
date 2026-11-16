@@ -45,8 +45,8 @@ There are two runtime pieces:
 
 | Piece | Code | Job |
 |---|---|---|
-| **Worker** | `src/index.tsx`, `src/routes/**` | HTTP entry. Checks access (session, Origin, signature), validates input, makes outbound calls that need no database lock (GoBiz login, sealing), then calls the Durable Object. |
-| **Durable Object `QrisBridgeDb`** | `src/server/db.ts` | The only owner of data. One instance (`idFromName('main')`) holds one SQLite database. Each operation is a typed RPC method that delegates to `src/features/<name>/server.ts`. It also runs the alarm (background work) and holds the WebSockets. |
+| **Worker** | `src/index.tsx`, `src/features/gb/routes/**` | HTTP entry. Checks access (session, Origin, signature), validates input, makes outbound calls that need no database lock (GoBiz login, sealing), then calls the Durable Object. |
+| **Durable Object `QrisBridgeDb`** | `src/server/db.ts`, methods in `src/features/gb/plugin.ts` | The only owner of data. One instance (`idFromName('main')`) holds one SQLite database. Each operation is a typed RPC method that delegates to `src/features/<name>/server.ts`. It also runs the alarm (background work) and holds the WebSockets. |
 
 There is no D1, KV, Queue, or cron trigger. The database is the Durable Object's built-in SQLite, and the
 object's single alarm replaces a cron.
@@ -83,13 +83,13 @@ flowchart TD
   handler --> rpc
 ```
 
-Routes are files: `src/routes/api/**/*.ts` and `src/routes/public/**/*.tsx` export `GET`/`POST`/`PUT`/`DELETE`
+Routes are files: `src/features/gb/routes/api/**/*.ts` and `src/features/gb/routes/public/**/*.tsx` export `GET`/`POST`/`PUT`/`DELETE`
 handlers, and `src/index.tsx` mounts them by path (`[id]` becomes `:id`).
 
 ## 3. Data model
 
 All times are epoch milliseconds. Columns ending in `_sealed` are AES-GCM ciphertext (section 9).
-Schema: `src/server/migrations.ts`.
+Schema: `src/features/gb/plugin.ts` (migrations).
 
 ```mermaid
 erDiagram
@@ -203,8 +203,8 @@ sequenceDiagram
   W->>DB: chooseGobizOutlet (must be in the stored list)
 ```
 
-Code: `src/routes/api/admin/gobiz*`, `src/features/gobiz/admin/Connection.tsx` (UI), `src/features/gobiz/client.ts` (HTTP calls),
-`src/features/gobiz/server.ts` (storage). Two portal values move without notice and are
+Code: `src/features/gb/routes/api/admin/gobiz*`, `src/features/gb/gobiz/admin/Connection.tsx` (UI), `src/features/gb/gobiz/client.ts` (HTTP calls),
+`src/features/gb/gobiz/server.ts` (storage). Two portal values move without notice and are
 settings, edited in Admin > Settings (section "GoBiz") with no deploy: `gobiz.appVersion` (X-AppVersion) and `gobiz.authBase`
 (the /goid/* host, https only). The login routes run in the Worker and ask the bridge object for them (`gobizConfig()` RPC); the
 poller reads them inside the object, so a change applies to the next login or poll.
@@ -250,7 +250,7 @@ sequenceDiagram
 
 Incoming payments carry no reference, only an amount. So each invoice adds a random **unique code** from 10
 to 99 to the base amount, chosen so the **total** differs from every other pending invoice on the same
-outlet (`pickUniqueCode` in `src/features/invoices/server.ts`). If all 90 codes are taken for that base
+outlet (`pickUniqueCode` in `src/features/gb/invoices/server.ts`). If all 90 codes are taken for that base
 amount, creation fails with `duplicate_pending`.
 
 `amount` in API responses is always the total the payer sees; `base_amount` and `unique_code` are its parts.
@@ -258,7 +258,7 @@ amount, creation fails with `duplicate_pending`.
 ### 5.2 Dynamic QRIS
 
 The merchant uploads the outlet's **static** QRIS once. For each invoice, `buildDynamicQris`
-(`src/features/qris/emv.ts`) rewrites it:
+(`src/features/gb/qris/emv.ts`) rewrites it:
 
 ```mermaid
 flowchart LR
@@ -274,7 +274,7 @@ already issued.
 
 ### 5.3 Matching rules
 
-`matchPayments` (`src/features/gobiz/match.ts`) pairs pending invoices of one outlet with transactions:
+`matchPayments` (`src/features/gb/gobiz/match.ts`) pairs pending invoices of one outlet with transactions:
 
 | Rule | Why |
 |---|---|
@@ -314,7 +314,7 @@ a total that was already handed to a new invoice.
 
 ## 6. The alarm: background work
 
-The Durable Object has one alarm. `runAlarm` (`src/server/bridge.ts`) does the work in a fixed order, then
+The Durable Object has one alarm. `runAlarm` (`src/features/gb/bridge.ts`) does the work in a fixed order, then
 points the alarm at the next due time. When nothing is due, the alarm is deleted: no pending invoices means
 no requests to GoBiz at all.
 
@@ -404,7 +404,7 @@ stateDiagram-v2
   lease runs out and the alarm retries.
 - **No redirects.** `redirect: 'manual'` and a 3xx counts as failure, so a signed body never goes to an
   address the merchant did not configure.
-- Code: `src/features/callbacks/server.ts` (queue), `src/features/callbacks/deliver.ts` (HTTP send).
+- Code: `src/features/gb/callbacks/server.ts` (queue), `src/features/gb/callbacks/deliver.ts` (HTTP send).
 
 ## 8. Live updates
 
@@ -446,7 +446,7 @@ server to the screen.
 
 ### 9.1 Authenticating the merchant's server
 
-Every external API request is signed (`src/features/external/http.ts`):
+Every external API request is signed (`src/features/gb/external/http.ts`):
 
 ```mermaid
 flowchart LR
@@ -492,7 +492,7 @@ flowchart LR
   aes --> sealed["v1.base64(iv + ciphertext)<br/>api_secret_sealed<br/>callback_secret_sealed<br/>access/refresh_token_sealed<br/>otp_token_sealed"]
 ```
 
-`seal`/`unseal` live in `src/server/crypto.ts`. Each value gets a fresh random 12-byte IV, and GCM rejects any
+`seal`/`unseal` live in `src/features/gb/crypto.ts`. Each value gets a fresh random 12-byte IV, and GCM rejects any
 tampered ciphertext.
 
 **Back up `AUTH_PEPPER` and `DATA_KEY`.** There is no key rotation. Losing `DATA_KEY` makes every sealed value unreadable:

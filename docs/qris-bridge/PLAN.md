@@ -75,7 +75,7 @@ reference; examples in bash, Node.js, and PHP.
 - [x] Migration `gb_0004_invoice_source` (`created_via`: api | dashboard). Callbacks only for API invoices.
 - [x] Tagihan tab: "Tagihan manual" dialog, source filter, invoice sheet (live status, QR, pay link, download, cancel, API call for it).
 - [x] Public pay page `/bayar/:id` (dashboard invoices only, noindex): amount, countdown, QR, steps, save QR; polls every 5 s and
-  reloads when the status changes; no QR once not payable. QR PNG rendered on the server (`src/server/qr-png.ts`, uqr + own PNG
+  reloads when the status changes; no QR once not payable. QR PNG rendered on the server (`src/features/gb/qr-png.ts`, uqr + own PNG
   encoder) because canvas output is unreliable in privacy-hardened browsers.
 - [x] Contextual docs from one source (`features/guide/snippets.ts`), also used by /panduan: new-key dialog "Coba sekarang" with the
   real key and secret, API key "Cara memakai API", Tagihan "Buat & pantau lewat API" and per-invoice calls, Callback payload and
@@ -89,7 +89,7 @@ reference; examples in bash, Node.js, and PHP.
 
 ### 8. Live updates (WebSocket)
 - [x] Migration `gb_0005_live_events`: triggers on invoices (insert, status), callbacks (insert, attempts/delivered), and GoBiz
-  sessions (status, error, delete) record changes; `src/server/live.ts` sends them to hibernatable WebSockets after every write
+  sessions (status, error, delete) record changes; `src/features/gb/live/server.ts` sends them to hibernatable WebSockets after every write
   (`QrisBridgeDb.done`) and every alarm run, then deletes them. Pings are answered by the runtime (auto-response).
 - [x] `GET /api/live` (admin session + same Origin): tag `admin`. `GET /bayar/:id/live`: one manual invoice.
 - [x] Client (`features/live/app/live.ts`): one socket per tab, refetches the changed merchant's queries, catches up on connect,
