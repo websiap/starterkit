@@ -63,7 +63,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 - Options an admin may change go in `src/features/<name>/settings.ts` (found automatically). The file stays pure (no React, Hono, database, or `cloudflare:*` imports) and ends with the `declare module` block.
 - Change a starter default in `src/project/settings.overrides.ts`, not in the starter's declaration.
-- A project's own choices (app name, disabled plugins) go in `src/project/config.ts`. `main` has no `src/project/`, so merges never conflict there.
+- A project's own choices (app name, disabled plugins, `areas: 'combined'` to show `/app` and `/admin` as one app) go in `src/project/config.ts`. `main` has no `src/project/`, so merges never conflict there.
 - A new Worker secret goes in `.dev.vars.example` (with a comment block and directives), `secrets.required` in `wrangler.jsonc`, and the `Cloudflare.Env` type: `src/cloudflare-env.d.ts` on `main`, `src/project/env.d.ts` in a project. Tests get a fixed value for every key in `.dev.vars.example`; do not add one to `vitest.config.ts`.
 - Never print, log, or commit a secret value. `.dev.vars` is not committed.
 

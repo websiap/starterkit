@@ -57,6 +57,12 @@ export type ProjectConfig = {
   disabled?: string[]
   /** Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `hide` removes entries. */
   nav?: { order?: string[]; rename?: Record<string, string>; hide?: string[] }
+  /**
+   * `separate` (default): /app and /admin look like two apps, linked from the account menu. `combined`: one app to
+   * the user: every page has the same sidebar, the admin entries in a group "Pengelolaan" shown to admins only, and
+   * everyone lands on /app. The URLs and the access rules (/admin and /api/admin for admins) stay the same.
+   */
+  areas?: 'separate' | 'combined'
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

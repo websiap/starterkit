@@ -68,7 +68,23 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
     .map(({ path, label, icon }) => ({ path, label: rename[path] ?? label, icon }))
 }
 
+export type NavGroup = { label: string; items: NavItem[] }
+
+/**
+ * The sidebar of an area for a user with `role`. Separate areas: the area's entries under "Menu". Combined areas
+ * (`project.areas`), on every page: the /app entries under "Menu", then for admins the /admin entries under
+ * "Pengelolaan". An empty group is left out. Pure, for tests.
+ */
+export function navGroups(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavGroup[] {
+  const groups = project.areas === 'combined'
+    ? [{ label: 'Menu', items: navItems('app', modules, project) }, ...(role === 'admin' ? [{ label: 'Pengelolaan', items: navItems('admin', modules, project) }] : [])]
+    : [{ label: 'Menu', items: navItems(area, modules, project) }]
+  return groups.filter(group => group.items.length > 0)
+}
+
 /** The components for the right end of an area's top bar. Pure, for tests. */
 export function headerSlots(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType[] {
-  return enabledClients(modules, project).flatMap(client => client.header?.[area] ?? [])
+  // Combined areas: the /app components on every page, then the /admin ones on admin pages (each once).
+  const areas: AreaName[] = project.areas === 'combined' && area === 'admin' ? ['app', 'admin'] : [area]
+  return [...new Set(areas.flatMap(name => enabledClients(modules, project).flatMap(client => client.header?.[name] ?? [])))]
 }

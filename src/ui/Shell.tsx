@@ -18,8 +18,8 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
-import { PROJECT } from '@/app.config'
-import { headerSlots, navItems, type ClientPlugin, type NavItem } from '@/ui/pages'
+import { COMBINED_AREAS, PROJECT } from '@/app.config'
+import { headerSlots, navGroups, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -33,15 +33,19 @@ type Area = {
 
 const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/features/*/client.{ts,tsx}', '/src/project/client.{ts,tsx}'], { eager: true })
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
-/** Each area's sidebar, from the enabled plugins' client.ts and the project's `nav` choices. */
-const navOf = (area: Area): NavItem[] => navItems(areaName(area), clientModules, PROJECT)
+/** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
+const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
+/** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
+const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
+
+const inArea = (area: Area, path: string) => path === area.base || path.startsWith(area.base + '/')
 
 const initials = (username: string) => username.slice(0, 2).toUpperCase()
 
 /** The nav item whose path is the longest prefix of the current URL, so `/app/notes/new` still reads "Catatan". */
-function useCurrentItem(area: Area) {
+function useCurrentItem(area: Area, user: AuthUser | undefined) {
   const { pathname } = useLocation()
-  return navOf(area)
+  return (user ? groupsOf(area, user) : []).flatMap(group => group.items)
     .filter((item) => pathname === item.path || pathname.startsWith(item.path + '/'))
     .sort((a, b) => b.path.length - a.path.length)[0]
 }
@@ -83,33 +87,36 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
 function Layout({ area }: { area: Area }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
-  const current = useCurrentItem(area)
+  const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
   if (!data) return null
-  const cross = area.crossLink?.(data.user)
+  const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu><SidebarMenuItem>
           <SidebarMenuButton size="lg" asChild>
-            <Link to={area.base}>
+            <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
               <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{title.slice(0, 1)}</div>
-              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span><span className="truncate text-xs text-muted-foreground">{area.label}</span></div>
+              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem></SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Menu</SidebarGroupLabel>
-          <SidebarMenu aria-label={`Navigasi ${area.label}`}>
-            {navOf(area).map((item) => <SidebarMenuItem key={item.path}>
+        {groupsOf(area, data.user).map((group) => <SidebarGroup key={group.label}>
+          <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+          <SidebarMenu aria-label={`Navigasi ${group.label === 'Menu' ? area.label : group.label}`}>
+            {group.items.map((item) => <SidebarMenuItem key={item.path}>
               <SidebarMenuButton asChild tooltip={item.label} isActive={current?.path === item.path}>
-                <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
+                {/* A page of the other area is in the other bundle: a full page load. */}
+                {inArea(area, item.path)
+                  ? <NavLink to={item.path} end={item.path === area.base}><item.icon />{item.label}</NavLink>
+                  : <a href={item.path}><item.icon />{item.label}</a>}
               </SidebarMenuButton>
             </SidebarMenuItem>)}
           </SidebarMenu>
-        </SidebarGroup>
+        </SidebarGroup>)}
       </SidebarContent>
       <SidebarFooter><NavUser user={data.user} cross={cross} /></SidebarFooter>
       <SidebarRail />

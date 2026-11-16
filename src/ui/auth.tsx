@@ -12,6 +12,7 @@ import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
+import { ADMIN_HOME } from '@/app.config'
 
 /**
  * Only follow `?next=` into the SPAs, never to another origin. Without it, `/login`: the server sends a signed-in
@@ -24,7 +25,7 @@ function nextPath(fallback: string) {
 
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: 'Gunakan nama pengguna dan kata sandi akun Anda.', action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
-  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => '/admin' },
+  '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
   '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/login' },
 } as const
 
