@@ -21,7 +21,9 @@
     "import:push": "bun scripts/push-import.ts",
     "test:tools": "bun test scripts/deploy/deploy.test.ts scripts/import-convert.test.ts",
     "init-project": "bun scripts/init-project.mjs",
-    "sync-main": "bash scripts/sync-main.sh"
+    "sync-main": "bash scripts/sync-main.sh",
+    "check-branches": "bash scripts/check-branches.sh",
+    "ci:project": "bun run test:tools && bun src/features/infaqlink/site/lib/public-client.check.ts && bun src/features/infaqlink/admin/lib/admin-lib.check.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
@@ -45,13 +47,13 @@
     "@cloudflare/workers-types": "^5.20261023.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/bun": "^1.4.4",
+    "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.1.4",
-    "vite-plugin-pages": "^0.33.3",
     "vite-ssr-components": "^0.8.0",
     "vitest": "^5",
     "wrangler": "^4.110.0"

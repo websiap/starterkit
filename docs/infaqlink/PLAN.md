@@ -9,7 +9,7 @@ Design: [SPEC.md](SPEC.md). Source reference: `rewrite/waku@d8d36ab`.
 5. Adapt importer and site deploy tooling to `dist/infaqlink/wrangler.json`, `InfaqlinkDb`, hex settings key and auth pepper. Updated identifiers/documentation without copying source secrets or local data. Done.
 6. Integrate and verify local behavior, fixing observed failures. Done; external limits below.
 
-Implementation layout: domain modules `src/features/infaq/*.ts`, RPC `src/server/db.ts`, public React `src/components/`/`src/hooks/`/`src/lib/` and `src/infaq.tsx`, admin `src/features/infaq/admin/` plus thin routes. Shared pure filter/CSV/period/format helpers have one implementation. No Waku runtime or mirrored service class.
+Implementation layout: one plugin, `src/features/infaqlink/`: domain modules `*.ts`, RPC methods in `plugin.ts`, public React in `site/` (`components/`, `hooks/`, `lib/`, `infaq.tsx`, and its own document `page.tsx`), admin in `admin/`, plus thin routes in `routes/`. Shared pure filter/CSV/period/format helpers have one implementation. No Waku runtime or mirrored service class.
 
 ## Observed verification
 

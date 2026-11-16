@@ -2,7 +2,7 @@ import readline from 'node:readline/promises';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type BrandSeed, checkBrandSeed } from '../../src/features/infaq/brand';
+import { type BrandSeed, checkBrandSeed } from '../../src/features/infaqlink/brand';
 import { listAccounts, listZones, tokenCreateUrl, validateDomainOwnership } from './cloudflare';
 import { getDeployDir, getSitesDir, listSavedAccounts, writeSiteConfig, writeToken } from './config';
 import type { SiteConfig } from './types';

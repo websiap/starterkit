@@ -48,4 +48,15 @@ describe('SPA areas', () => {
     expect(await location('/admin', member)).toBe('/app')
   })
 
+  it('loads the matching bundle and stylesheet', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const app = await (await call('/app', { cookie })).text()
+    expect(app).toContain('/src/app.tsx')
+    expect(app).not.toContain('/src/admin.tsx')
+    expect(app).toContain('/src/ui/style.css')
+    // A public page the starter renders: the home page may belong to a project plugin with its own document.
+    const page = await (await call('/tidak-ada')).text()
+    expect(page).toContain('/src/style.css')
+    expect(page).not.toContain('<script type="module" src="/src/')
+  })
 })

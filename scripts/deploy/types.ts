@@ -1,4 +1,4 @@
-import type { BrandSeed } from '../../src/features/infaq/brand';
+import type { BrandSeed } from '../../src/features/infaqlink/brand';
 
 export type SiteConfig = {
   worker: string;

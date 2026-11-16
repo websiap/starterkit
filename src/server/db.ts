@@ -1,20 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
 import { applyMigrations } from './migrations'
-import * as infaq from '@/features/infaq/server'
 import { WriteLock } from './lock'
-import * as auth from '@/features/auth/server'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import * as notes from '@/features/notes/server'
-import * as settings from '@/features/settings/server'
-import type { NoteInput } from '@/features/notes/contract'
-
-type InfaqArgs<T extends (...args: never[]) => unknown> = Parameters<T> extends [DurableObjectState, Cloudflare.Env, ...infer Rest] ? Rest : never
+import { contextOf, installRpc, type RpcContext } from './plugin'
+import { plugins } from './plugins'
 
 /**
  * Owns the app's SQLite database. Each feature operation is one typed RPC method that delegates to
- * `features/<name>/server.ts`. Keep logic out of this class.
+ * `features/<name>/server.ts`. Keep logic out of this class. A feature declares its methods in its
+ * `features/<name>/plugin.ts` (src/server/plugin.ts), installed below; the methods written here are the backup's, which need the instance's lock and tickets.
  *
  * Every method that writes (INSERT, UPDATE, DELETE, DDL; also only to short-lived tables) wraps its
  * body in `this.#lock.write(...)`, so a database backup sees a consistent snapshot. Methods that only
@@ -34,67 +30,38 @@ export class Db extends DurableObject<Cloudflare.Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     applyMigrations(ctx.storage)
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+    for (const plugin of plugins.active) plugin.init?.(contextOf(ctx, env, this.#lock))
   }
 
-  getLink(...args: InfaqArgs<typeof infaq.getLink>) { return infaq.getLink(this.ctx, this.env, ...args) }
-  listPublicLinks(...args: InfaqArgs<typeof infaq.listPublicLinks>) { return infaq.listPublicLinks(this.ctx, this.env, ...args) }
-  gateSettings(...args: InfaqArgs<typeof infaq.gateSettings>) { return infaq.gateSettings(this.ctx, this.env, ...args) }
-  brand(...args: InfaqArgs<typeof infaq.brand>) { return infaq.brand(this.ctx, this.env, ...args) }
-  brandLogo(...args: InfaqArgs<typeof infaq.brandLogo>) { return infaq.brandLogo(this.ctx, this.env, ...args) }
-  gateView(...args: InfaqArgs<typeof infaq.gateView>) { return this.#lock.write(() => infaq.gateView(this.ctx, this.env, ...args)) }
-  paymentStatus(...args: InfaqArgs<typeof infaq.paymentStatus>) { return infaq.paymentStatus(this.ctx, this.env, ...args) }
-  createPayment(...args: InfaqArgs<typeof infaq.createPayment>) { return this.#lock.write(() => infaq.createPayment(this.ctx, this.env, ...args)) }
-  handleCallback(...args: InfaqArgs<typeof infaq.handleCallback>) { return this.#lock.write(() => infaq.handleCallback(this.ctx, this.env, ...args)) }
-  dashboard(...args: InfaqArgs<typeof infaq.dashboard>) { return infaq.dashboard(this.ctx, this.env, ...args) }
-  linkReport(...args: InfaqArgs<typeof infaq.linkReport>) { return infaq.linkReport(this.ctx, this.env, ...args) }
-  listTransactions(...args: InfaqArgs<typeof infaq.listTransactions>) { return infaq.listTransactions(this.ctx, this.env, ...args) }
-  transaction(...args: InfaqArgs<typeof infaq.transaction>) { return infaq.transaction(this.ctx, this.env, ...args) }
-  exportTransactions(...args: InfaqArgs<typeof infaq.exportTransactions>) { return infaq.exportTransactions(this.ctx, this.env, ...args) }
-  archivableExpired(...args: InfaqArgs<typeof infaq.archivableExpired>) { return infaq.archivableExpired(this.ctx, this.env, ...args) }
-  archiveExpired(...args: InfaqArgs<typeof infaq.archiveExpired>) { return this.#lock.write(() => infaq.archiveExpired(this.ctx, this.env, ...args)) }
-  cancelTransaction(...args: InfaqArgs<typeof infaq.cancelTransaction>) { return this.#lock.write(() => infaq.cancelTransaction(this.ctx, this.env, ...args)) }
-  recheckTransaction(...args: InfaqArgs<typeof infaq.recheckTransaction>) { return this.#lock.write(() => infaq.recheckTransaction(this.ctx, this.env, ...args)) }
-  adminListLinks(...args: InfaqArgs<typeof infaq.adminListLinks>) { return infaq.adminListLinks(this.ctx, this.env, ...args) }
-  createLink(...args: InfaqArgs<typeof infaq.createLink>) { return this.#lock.write(() => infaq.createLink(this.ctx, this.env, ...args)) }
-  updateLink(...args: InfaqArgs<typeof infaq.updateLink>) { return this.#lock.write(() => infaq.updateLink(this.ctx, this.env, ...args)) }
-  listVouchers(...args: InfaqArgs<typeof infaq.listVouchers>) { return infaq.listVouchers(this.ctx, this.env, ...args) }
-  createVoucher(...args: InfaqArgs<typeof infaq.createVoucher>) { return this.#lock.write(() => infaq.createVoucher(this.ctx, this.env, ...args)) }
-  setVoucherActive(...args: InfaqArgs<typeof infaq.setVoucherActive>) { return this.#lock.write(() => infaq.setVoucherActive(this.ctx, this.env, ...args)) }
-  listAudit(...args: InfaqArgs<typeof infaq.listAudit>) { return infaq.listAudit(this.ctx, this.env, ...args) }
-  infaqSettings(...args: InfaqArgs<typeof infaq.infaqSettings>) { return infaq.infaqSettings(this.ctx, this.env, ...args) }
-  saveGateSettings(...args: InfaqArgs<typeof infaq.saveGateSettings>) { return this.#lock.write(() => infaq.saveGateSettings(this.ctx, this.env, ...args)) }
-  saveBrandSettings(...args: InfaqArgs<typeof infaq.saveBrandSettings>) { return this.#lock.write(() => infaq.saveBrandSettings(this.ctx, this.env, ...args)) }
-  saveBrandLogo(...args: InfaqArgs<typeof infaq.saveBrandLogo>) { return this.#lock.write(() => infaq.saveBrandLogo(this.ctx, this.env, ...args)) }
-  saveDuitku(...args: InfaqArgs<typeof infaq.saveDuitku>) { return this.#lock.write(() => infaq.saveDuitku(this.ctx, this.env, ...args)) }
-  testDuitku(...args: InfaqArgs<typeof infaq.testDuitku>) { return infaq.testDuitku(this.ctx, this.env, ...args) }
-  importBatch(...args: InfaqArgs<typeof infaq.importBatch>) { return this.#lock.write(() => infaq.importBatch(this.ctx, this.env, ...args)) }
-  override fetch(req: Request) { return infaq.fetch(this.ctx, this.env, req) }
-  override alarm() { return this.#lock.write(() => infaq.alarm(this.ctx, this.env)) }
-  override webSocketMessage() { return infaq.webSocketMessage(this.ctx, this.env) }
-  override webSocketClose(ws: WebSocket, code: number) { return infaq.webSocketClose(this.ctx, this.env, ws, code) }
+  /** Requests to the object itself (WebSocket upgrades), answered by the first plugin whose `fetch` takes them. Reads only. */
+  override async fetch(request: Request) {
+    const ctx = contextOf(this.ctx, this.env, this.#lock)
+    for (const plugin of plugins.active) {
+      const response = await plugin.fetch?.(ctx, request)
+      if (response) return response
+    }
+    return new Response('Not found', { status: 404 })
+  }
 
-  authStatus(token: string | null) { return auth.authStatus(this.ctx.storage, token) }
-  register(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.register(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  login(username: unknown, password: unknown, clientKey: unknown) { return this.#lock.write(() => auth.login(this.ctx.storage, this.env.AUTH_PEPPER, username, password, clientKey)) }
-  logout(token: string | null) { return this.#lock.write(() => auth.logout(this.ctx.storage, token)) }
-  changePassword(token: string | null, currentPassword: unknown, newPassword: unknown) { return this.#lock.write(() => auth.changePassword(this.ctx.storage, this.env.AUTH_PEPPER, token, currentPassword, newPassword)) }
-  listUsers(token: string | null, search: string) { return auth.listUsers(this.ctx.storage, token, search) }
-  userStats(token: string | null) { return auth.userStats(this.ctx.storage, token) }
-  createUser(token: string | null, input: unknown) { return this.#lock.write(() => auth.createUser(this.ctx.storage, this.env.AUTH_PEPPER, token, input)) }
-  updateUser(token: string | null, id: unknown, input: unknown) { return this.#lock.write(() => auth.updateUser(this.ctx.storage, this.env.AUTH_PEPPER, token, id, input)) }
-  deleteUser(token: string | null, id: unknown) { return this.#lock.write(() => auth.deleteUser(this.ctx.storage, token, id)) }
-  recoverAdmin(username: unknown, password: unknown) { return this.#lock.write(() => auth.recoverAdmin(this.ctx.storage, this.env.AUTH_PEPPER, username, password)) }
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env, this.#lock), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env, this.#lock), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env, this.#lock), socket, error)
+  }
 
-  adminSettings(token: string | null) { return settings.adminSettings(this.ctx.storage, this.env, token) }
-  saveSettings(token: string | null, sectionId: string, changes: unknown) { return this.#lock.write(() => settings.saveSettings(this.ctx.storage, this.env, token, sectionId, changes)) }
-  publicSettings() { return settings.publicSettings(this.sql) }
-
-  listNotes(userId: number, search: string) { return notes.listNotes(this.sql, userId, search) }
-  getNote(userId: number, id: number) { return notes.getNote(this.sql, userId, id) }
-  saveNote(userId: number, input: NoteInput, id?: number) { return this.#lock.write(() => notes.saveNote(this.sql, userId, input, id)) }
-  deleteNote(userId: number, id: number) { return this.#lock.write(() => notes.deleteNote(this.sql, userId, id)) }
-  findPublishedNote(id: number) { return notes.findPublishedNote(this.sql, id) }
+  /** The alarm, handed to the one enabled plugin with an `alarm` hook, which takes the lock per step. */
+  override async alarm() {
+    await alarmPlugin?.alarm?.(contextOf(this.ctx, this.env, this.#lock))
+  }
 
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
@@ -102,27 +69,37 @@ export class Db extends DurableObject<Cloudflare.Env> {
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+const withAlarm = plugins.active.filter(plugin => plugin.alarm)
+if (withAlarm.length > 1) throw new Error(`Only one plugin may have an alarm hook: ${withAlarm.map(plugin => plugin.name).join(', ')}.`)
+const alarmPlugin = withAlarm[0]
+
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
+// Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
+
 /**
- * Every RPC method of the class above, by kind. A project adds its own methods here; the backup tests
- * read this list, so they never need editing.
+ * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
+ * by hand; a plugin's come from its `read`/`write` wrappers. The backup tests read this list, so they never need editing.
  */
+
 export const METHOD_KINDS = {
-  read: ['authStatus', 'listUsers', 'userStats', 'adminSettings', 'publicSettings', 'listNotes', 'getNote', 'findPublishedNote', 'backupInfo',
+  read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
+    // Does nothing unless a plugin has an alarm hook.
+    ...(alarmPlugin ? [] : ['alarm']),
     // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup',
-    // Infaqlink (testDuitku only calls the gateway; the WebSocket handlers only send status)
-    'getLink', 'listPublicLinks', 'gateSettings', 'brand', 'brandLogo', 'paymentStatus', 'dashboard', 'linkReport',
-    'listTransactions', 'transaction', 'exportTransactions', 'archivableExpired', 'adminListLinks', 'listVouchers',
-    'listAudit', 'infaqSettings', 'testDuitku', 'fetch', 'webSocketMessage', 'webSocketClose'],
-  write: ['register', 'login', 'logout', 'changePassword', 'createUser', 'updateUser', 'deleteUser', 'recoverAdmin', 'saveSettings', 'saveNote', 'deleteNote',
+    'startBackup'],
+  write: [...pluginKinds.flatMap(k => k.write),
+    // A plugin's alarm takes the lock for each step.
+    ...(alarmPlugin ? ['alarm'] : []),
     // Updates auth_attempts.
-    'createBackupTicket',
-    // Infaqlink (gateView counts page views; alarm expires due payments; createPayment, handleCallback and
-    // recheckTransaction may call Duitku while holding a write slot, so a backup waits for those calls)
-    'gateView', 'createPayment', 'handleCallback', 'archiveExpired', 'cancelTransaction', 'recheckTransaction',
-    'createLink', 'updateLink', 'createVoucher', 'setVoucherActive', 'saveGateSettings', 'saveBrandSettings',
-    'saveBrandLogo', 'saveDuitku', 'importBatch', 'alarm'],
-} as const
+    'createBackupTicket'],
+}
 
 /** The RPC method names of the class above. For the backup tests, which never name the class (projects rename it). */
 export const rpcMethods = () => Object.getOwnPropertyNames(Db.prototype).filter(name => name !== 'constructor')

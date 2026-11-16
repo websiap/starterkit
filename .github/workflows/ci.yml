@@ -16,7 +16,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test
-      - run: bun run test:tools
-      - run: bun src/lib/public-client.check.ts
-      - run: bun src/features/infaq/admin/lib/admin-lib.test.ts
+      # A project's own checks (deploy tools, scripts run by Bun): a `ci:project` script in its package.json.
+      - run: if grep -q '"ci:project"' package.json; then bun run ci:project; fi
       - run: bun run build

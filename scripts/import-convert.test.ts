@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 import { describe, expect, test } from 'bun:test';
 import { chunk, convert, LEGACY_VOUCHER_CODE, type LegacyLink, type LegacyTransaction } from './import-convert';
 

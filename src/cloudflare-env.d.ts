@@ -4,10 +4,5 @@ declare namespace Cloudflare {
     DB: DurableObjectNamespace<import('./server/db').Db>
     AUTH_PEPPER: string
     SETTINGS_KEY: string
-    BRAND?: string
-    DUITKU_MERCHANT_CODE?: string
-    DUITKU_API_KEY?: string
-    DUITKU_MODE?: string
-    DUITKU_PAYMENT_METHOD?: string
   }
 }

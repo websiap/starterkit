@@ -1,3 +1,4 @@
+/// <reference types="bun" />
 /**
  * Converts legacy Turso (libSQL) data into the import payload for InfaqlinkDb.
  *

@@ -1,4 +1,4 @@
-import { parseWib } from '../src/features/infaq/sql';
+import { parseWib } from '../src/features/infaqlink/sql';
 
 export interface LegacyLink {
   id: string;
