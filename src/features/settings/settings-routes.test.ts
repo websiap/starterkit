@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingsMap } from '@/features/settings/contract'
 import { APP_NAME } from '@/app.config'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 type Listing = { settings: SettingsMap }
 
@@ -15,12 +15,12 @@ async function member(admin: string) {
 const put = (cookie: string, section: string, body: unknown) => call(`/api/admin/settings/${section}`, { method: 'PUT', cookie, body })
 
 describe('first real settings', () => {
-  it('lists auth.publicSignup and site.title with their defaults for an admin', async () => {
+  it('lists auth.publicSignup (unless the project hides it) and site.title with their defaults for an admin', async () => {
     const { cookie } = await bootstrapAdmin()
     const response = await call('/api/admin/settings', { cookie })
     expect(response.status).toBe(200)
     const { settings } = await response.json<Listing>()
-    expect(settings['auth.publicSignup']).toEqual({ value: false, isDefault: true, updated_at: null, updated_by: null })
+    expect(settings['auth.publicSignup']).toEqual(SIGNUP_EDITABLE ? { value: false, isDefault: true, updated_at: null, updated_by: null } : undefined)
     expect(settings['site.title']).toMatchObject({ value: APP_NAME, isDefault: true })
   })
 })
@@ -93,8 +93,8 @@ describe('GET /api/auth/settings', () => {
   it('reflects a saved value', async () => {
     const { cookie } = await bootstrapAdmin()
     await put(cookie, 'site', { changes: { 'site.title': 'Ruang' } })
-    await put(cookie, 'auth', { changes: { 'auth.publicSignup': true } })
-    expect(await (await call('/api/auth/settings')).json()).toEqual({ 'site.title': 'Ruang', 'auth.publicSignup': true })
+    if (SIGNUP_EDITABLE) await put(cookie, 'auth', { changes: { 'auth.publicSignup': true } })
+    expect(await (await call('/api/auth/settings')).json()).toEqual({ 'site.title': 'Ruang', 'auth.publicSignup': SIGNUP_EDITABLE })
   })
 
   it('does not send cache headers that allow storing', async () => {

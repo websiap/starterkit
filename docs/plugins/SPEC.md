@@ -27,7 +27,7 @@ Status: implemented 2026-11-16 on branch `spike/plugin-rpc`, not yet merged into
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | the `init` and `fetch` hooks of a plugin; slots (`header`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`) and browser hooks (`start`, `session`, `offlineUser`, `logout`); slots (`header`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
@@ -91,6 +91,8 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `filters` | Functions for filters declared in `src/server/filters.ts`. |
 | `init` | Runs each time the Durable Object starts, after migrations. Runtime setup only (`state.setWebSocketAutoResponse`); it must not write. |
 | `fetch` | Answers a request sent to `Db.fetch` (a WebSocket upgrade built by the plugin's route), or returns `null` when the request is not its own. It must not write. |
+| `webSocketMessage`, `webSocketClose`, `webSocketError` | The Durable Object's WebSocket handlers, for the sockets the plugin accepted with its name as a tag. They must not write. |
+| `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
 
 `plugin.ts` holds no logic: each entry delegates to the plugin's server files.
 
@@ -109,8 +111,10 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 - The constructor runs the migrations, then each enabled plugin's `init`.
 - `Db.fetch(request)` asks each enabled plugin's `fetch` in plugin order and returns the first response, or 404. It is listed as a read in `METHOD_KINDS`.
+- `Db.webSocketMessage`, `webSocketClose`, and `webSocketError` hand the event to the enabled plugin whose name is one of the socket's tags (`state.acceptWebSocket(socket, ['catatbareng'])`). A socket without such a tag reaches no plugin (resto's sockets only need the runtime's auto-response to pings). They are listed as reads.
+- After a plugin's `write(...)` method returns, still inside the lock, each enabled plugin's `afterWrite(ctx, method, result)` runs in plugin order. A method that throws calls none. The backup's own methods on the class call none either.
 
-There is no hook for `alarm`, `webSocketMessage`, `webSocketClose`, or `webSocketError` yet. Resto needed neither (pings are answered by the runtime). The first project that needs one adds the hook on `main`, in the same style.
+There is no hook for `alarm` yet. The first project that needs one adds it on `main`, in the same style.
 
 ### Migrations
 
@@ -152,6 +156,11 @@ export default defineClient({
 
 - `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- Hooks into the SPA (`src/ui/Shell.tsx`), run in the same order:
+  - `start(area)`: once when an area's SPA starts (register a service worker, say).
+  - `session(user, area)`: after `/api/auth/me` answered, before the redirects; `user` is null when signed out.
+  - `offlineUser(area)`: when `/api/auth/me` fails with a network error, a user to go on with offline, or null. The first user returned wins; the redirects (password change, admin only) still apply to it. Without one, the page shows its load error as before.
+  - `logout(user, next)`: wraps logout. Return `next()` to go on (true once signed out), or false to stay signed in. The first client wraps the others.
 - `client.ts` and pages are browser code. They never import `plugin.ts` or server files.
 
 ## Filters
@@ -242,7 +251,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database).
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode.
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -269,13 +278,31 @@ Cms (`usecase/cms` → `migrate/cms`):
 - **Tests:** 13 cms tests before and after; 266 in total.
 - **Upgrade:** the dump was identical after the new version opened it. Every admin API answered as before; public pages, the 404 page, and nested pages looked pixel-identical; new posts and pages, and backups worked.
 
+Catatbareng (`usecase/catatbareng` → `migrate/catatbareng`):
+
+- **Changes:**
+  - Before: 13 starter files changed (`db.ts`, `migrations.ts`, `Shell.tsx`, `app.tsx`, `index.tsx`, `auth.tsx`, the auth server and settings, five shared tests).
+  - After: none.
+  - It is one plugin, `catatbareng`; its 7 RPC methods gained the `catatbareng` prefix. `home` and `notes` are disabled.
+  - Signup is hidden through a settings override. A new migration, `catatbareng_0002_close_signup`, removes a value saved before.
+  - The service worker checks a `<meta>` marker from `src/project/head.tsx` instead of a response header.
+- **Tests:** the 9 tests of the plugin and the 4 project rules that lived in shared tests are now 14 tests in the plugin; 264 in total, plus 2 shared signup tests that skip because signup is hidden.
+- **Upgrade:**
+  - The dump was identical after the new version opened it, apart from the new migration's row.
+  - Every user API answered as before, and old sessions stayed valid. The only exception, as intended, is that `/api/admin/settings` no longer lists the hidden `auth.publicSignup`.
+  - In a production build:
+    - live updates worked;
+    - the shell was cached, reopened offline with the stored account, and queued an expense that was sent on reconnect;
+    - logout with a pending entry asked first, Batal kept the user signed in, and a confirmed logout cleared the cache.
+  - Backups worked.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other six branches (resto and cms are done).
+- Migrating the other five branches (resto, cms, and catatbareng are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - qris-bridge and ulaslink need their own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them.
 - Turning off parts of a plugin (one route or page, not the whole plugin) is not supported. To be designed when a project needs it.
-- No hooks yet for `alarm` and the WebSocket message handlers.
+- No hook yet for `alarm`.
 - The SPA after the restructure has not been checked in a browser.

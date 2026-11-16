@@ -1,4 +1,5 @@
 import { exports } from 'cloudflare:workers'
+import { registry } from '@/features/settings/registry'
 
 export const ORIGIN = 'http://example.com'
 
@@ -40,6 +41,9 @@ const project: ProjectTesting = Object.values(import.meta.glob<ProjectTesting>('
 
 /** Whether the project allows more than one admin. A project with a single admin sets false; tests that need two skip. */
 export const MULTIPLE_ADMINS = project.MULTIPLE_ADMINS ?? true
+
+/** Whether an admin may turn `auth.publicSignup` on. A project that hides it (signup always closed) skips the tests that do. */
+export const SIGNUP_EDITABLE = !registry.settings['auth.publicSignup']?.hidden
 
 /** A write every project has: an admin creates an account. Resolves to the HTTP response, `ok` on success. */
 export const addAccount = (...args: Parameters<typeof starterAddAccount>) => (project.addAccount ?? starterAddAccount)(...args)

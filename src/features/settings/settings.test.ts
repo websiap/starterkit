@@ -6,7 +6,7 @@ import { defineSettings } from '@/features/settings/define'
 import { buildRegistry } from '@/features/settings/registry'
 import { adminSettings, publicSettings, readSetting, saveSettings } from '@/features/settings/server'
 import { database } from '@/server/db'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 const fake = buildRegistry({
   '/f/site.ts': { default: defineSettings({
@@ -201,8 +201,8 @@ describe('Db RPC', () => {
     const { token } = await admin()
     const db = database(env)
     const listing = await db.adminSettings(token)
-    // A project adds its own settings, so check for the starter's, not for an exact list.
-    expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(['auth.publicSignup', 'site.title']))
+    // A project adds its own settings and may hide one of the starter's, so check for the starter's it shows, not for an exact list.
+    expect(Object.keys((listing as unknown as { settings: object }).settings)).toEqual(expect.arrayContaining(SIGNUP_EDITABLE ? ['auth.publicSignup', 'site.title'] : ['site.title']))
     expect(await db.saveSettings(token, 'nowhere', {})).toMatchObject({ status: 404 })
     expect(await db.publicSettings()).toMatchObject({ 'site.title': APP_NAME, 'auth.publicSignup': false })
     expect(await db.adminSettings(null)).toMatchObject({ status: 401 })
