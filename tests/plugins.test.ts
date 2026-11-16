@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { definePlugin, installRpc, read, write, type Plugin } from '@/server/plugin'
+import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/server/plugin'
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { fallbackRoutes, serverRoutes } from '@/server/routes'
-import { headerSlots, logoutThrough, navGroups, navItems, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -39,6 +39,12 @@ describe('resolvePlugins', () => {
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
     expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
+  })
+
+  it('accepts a serverApi prefix inside /api only, outside /api/auth and /api/admin', () => {
+    const api = (prefix: string) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix } })))
+    expect(api('/api/v1/external')).not.toThrow()
+    for (const bad of ['/v1/external', '/api', '/api/admin/hooks', '/api/auth', '/api/v1/']) expect(api(bad)).toThrow(/serverApi prefix/)
   })
 
   it('refuses a name that does not match its folder, or is not lowercase', () => {
@@ -209,6 +215,19 @@ describe('installRpc', () => {
     expect(seen).toEqual([['poke', { n: 2 }, 1]])
   })
 
+  it('leaves a steps method outside the lock, gives it ctx.write for each step, and reports it as a write', async () => {
+    const proto = class extends Fake {}.prototype
+    const seen: number[] = []
+    const kinds = installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: { ping: steps(async ({ write: step }, n: number) => { const lock = (instance as Fake).lock; seen.push(lock.writers); await step(() => seen.push(lock.writers)); return n }) },
+    }), lockOf as never)
+    expect(kinds).toEqual({ read: [], write: ['ping'] })
+    const instance = Object.assign(Object.create(proto), new Fake()) as Fake & Record<string, (n: number) => Promise<number>>
+    expect(await instance.ping!(7)).toBe(7)
+    expect(seen).toEqual([0, 1])
+  })
+
   it('refuses a method name that is already taken', () => {
     const proto = class extends Fake { existing() {} }.prototype
     expect(() => installRpc(proto, definePlugin({ name: 'demo', rpc: { existing: read(() => 1) } }), lockOf as never)).toThrow(/"existing" already exists/)
@@ -249,5 +268,29 @@ describe('logoutThrough', () => {
     expect(await logoutThrough([wrap('a'), wrap('b', true)], user, signOut)).toBe(false)
     expect(calls).toEqual(['a>', 'b>', '<a'])
     expect(await logoutThrough([], user, signOut)).toBe(true)
+  })
+})
+
+describe('navLinks', () => {
+  it('lists an area\'s links in client order; combined areas show the /app links, and admins the /admin ones too', () => {
+    const link = (area: 'app' | 'admin', href: string) => ({ area, href, label: href, icon: Home })
+    const linkModules = {
+      '/src/features/a/client.ts': { default: { links: [link('app', '/panduan'), link('admin', '/status')] } },
+      '/src/project/client.tsx': { default: { links: [link('admin', '/panduan')] } },
+    }
+    const hrefs = (list: ReturnType<typeof navLinks>) => list.map(l => `${l.area}:${l.href}`)
+    expect(hrefs(navLinks('app', 'admin', linkModules, {}))).toEqual(['app:/panduan'])
+    expect(hrefs(navLinks('admin', 'admin', linkModules, {}))).toEqual(['admin:/status', 'admin:/panduan'])
+    const combined = { areas: 'combined' as const }
+    expect(hrefs(navLinks('admin', 'admin', linkModules, combined))).toEqual(['app:/panduan', 'admin:/status'])
+    expect(hrefs(navLinks('app', 'member', linkModules, combined))).toEqual(['app:/panduan'])
+  })
+})
+
+describe('Db.alarm', () => {
+  it('does nothing when no enabled plugin has an alarm hook', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async instance => {
+      await expect((instance as unknown as { alarm: () => Promise<void> }).alarm()).resolves.toBeUndefined()
+    })
   })
 })

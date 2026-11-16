@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, KeyRound, LogOut, SunMoon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
@@ -19,7 +19,7 @@ import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { COMBINED_AREAS, PROJECT } from '@/app.config'
-import { clientHooks, headerSlots, logoutThrough, navGroups, type ClientPlugin } from '@/ui/pages'
+import { clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -37,6 +37,8 @@ const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
 const clients = clientHooks(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
 const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
+/** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
+const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
 const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
 
@@ -96,6 +98,7 @@ function Layout({ area }: { area: Area }) {
   const title = useSiteTitle()
   if (!data) return null
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
+  const links = linksOf(area, data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -122,6 +125,16 @@ function Layout({ area }: { area: Area }) {
             </SidebarMenuItem>)}
           </SidebarMenu>
         </SidebarGroup>)}
+        {links.length > 0 && <SidebarGroup>
+          <SidebarGroupLabel>Bantuan</SidebarGroupLabel>
+          <SidebarMenu aria-label="Bantuan">
+            {links.map((link) => <SidebarMenuItem key={link.href}>
+              <SidebarMenuButton asChild tooltip={link.label}>
+                <a href={link.href} target="_blank" rel="noreferrer"><link.icon />{link.label}<ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>)}
+          </SidebarMenu>
+        </SidebarGroup>}
       </SidebarContent>
       <SidebarFooter><NavUser user={data.user} cross={cross} /></SidebarFooter>
       <SidebarRail />

@@ -92,6 +92,8 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `init` | Runs each time the Durable Object starts, after migrations. Runtime setup only (`state.setWebSocketAutoResponse`); it must not write. |
 | `fetch` | Answers a request sent to `Db.fetch` (a WebSocket upgrade built by the plugin's route), or returns `null` when the request is not its own. It must not write. |
 | `webSocketMessage`, `webSocketClose`, `webSocketError` | The Durable Object's WebSocket handlers, for the sockets the plugin accepted with its name as a tag. They must not write. |
+| `alarm` | The Durable Object's alarm, for background work (polling, retries). It runs outside the lock and takes it per step with `ctx.write(...)`. One enabled plugin at most; it schedules the alarm itself. |
+| `serverApi` | `{ prefix, error? }`: API paths other servers call (signed requests), inside `/api` but not `/api/auth` or `/api/admin`. The browser checks (same Origin, JSON body) and the session check skip them; the plugin's routes check their own credentials. `error(c)` answers an uncaught error there. |
 | `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
 
 `plugin.ts` holds no logic: each entry delegates to the plugin's server files.
@@ -99,8 +101,9 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 ### RPC methods
 
 - Each entry becomes a method on `Db.prototype` when the Worker loads (`installRpc` in `src/server/plugin.ts`). A route calls it as `database(c.env).<method>(...)`. The `declare module` block types it.
-- The handler receives a context first: `{ sql, storage, state, env }` (`state` is the `DurableObjectState`, for sockets), then the arguments the route passed.
+- The handler receives a context first: `{ sql, storage, state, env, write }` (`state` is the `DurableObjectState`, for sockets; `write(step)` runs one step under the lock), then the arguments the route passed.
 - `write(...)` runs the handler inside the backup write lock, so a backup never captures half a change. This includes writes to short-lived tables. `read(...)` never waits for a backup. A `read` that writes cannot be detected by the tests: classify carefully.
+- `steps(...)` is for a method that calls the network between writes (send a webhook, then record the answer). It is not wrapped: it takes the lock for each write with `ctx.write(...)`, at least once, so it is listed as a write. Never call `ctx.write` inside a `write(...)` method or another step: behind a waiting backup it would wait for itself. `afterWrite` does not run for it.
 - `METHOD_KINDS` in `src/server/db.ts` is built from the wrappers, so `tests/backup-lock.test.ts` checks every plugin method without being edited.
 - Method names are global to `Db`. The build refuses a name that already exists. A project plugin should prefix its methods with its name (`restoCreateBill`).
 - A disabled plugin installs no methods.
@@ -114,7 +117,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 - `Db.webSocketMessage`, `webSocketClose`, and `webSocketError` hand the event to the enabled plugin whose name is one of the socket's tags (`state.acceptWebSocket(socket, ['catatbareng'])`). A socket without such a tag reaches no plugin (resto's sockets only need the runtime's auto-response to pings). They are listed as reads.
 - After a plugin's `write(...)` method returns, still inside the lock, each enabled plugin's `afterWrite(ctx, method, result)` runs in plugin order. A method that throws calls none. The backup's own methods on the class call none either.
 
-There is no hook for `alarm` yet. The first project that needs one adds it on `main`, in the same style.
+- `Db.alarm()` hands the alarm to the one enabled plugin with an `alarm` hook (the build refuses two). It is listed as a write then, and as a read (it does nothing) otherwise.
 
 ### Migrations
 
@@ -136,7 +139,7 @@ There is no hook for `alarm` yet. The first project that needs one adds it on `m
 | `routes/admin/users.tsx` | `/admin/users` |
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
-- The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
+- The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
@@ -156,6 +159,7 @@ export default defineClient({
 
 - `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
 - Hooks into the SPA (`src/ui/Shell.tsx`), run in the same order:
   - `start(area)`: once when an area's SPA starts (register a service worker, say).
   - `session(user, area)`: after `/api/auth/me` answered, before the redirects; `user` is null when signed out.
@@ -251,7 +255,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode.
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`).
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -296,13 +300,32 @@ Catatbareng (`usecase/catatbareng` → `migrate/catatbareng`):
     - logout with a pending entry asked first, Batal kept the user signed in, and a confirmed logout cleared the cache.
   - Backups worked.
 
+Qris-bridge (`usecase/qris-bridge` → `migrate/qris-bridge`):
+
+- **Changes:**
+  - Before: 21 starter files changed (`db.ts`, `migrations.ts`, `index.tsx`, `Shell.tsx`, `app.tsx`, `admin.tsx`, the dashboard and home, the public layout and stylesheet, `list.ts`, the data table, `dump.ts`, the auth server and dialogs, the env type, four shared tests, and `vitest.config.ts`).
+  - After: none.
+  - It is one plugin, `gb`, named after its `gb_` migrations; its 31 RPC methods gained the `gb` prefix.
+  - The areas are combined at the owner's request. Beranda at `/app` shows the bridge to admins and a no-access note to other accounts; `/admin` shows the same page. The redirect of admins from `/app` to `/admin` is gone. `home` and `notes` are disabled.
+  - Links from Beranda to `/admin` pages are plain links, because `/app` is another bundle.
+- **Tests:** 78 tests of the plugin before and after, plus 3 for the combined areas; 335 in total.
+- **Upgrade:**
+  - The dump was identical after the new version opened it. The only differences were made by the new version's own requests: rate-limit counters, and a GoBiz poll recorded by the alarm.
+  - Every API answered as before, the external API included. The pay pages differ only by the link to `theme.css`.
+  - In the new version, all of these worked:
+    - signed invoices, with unsigned requests refused (401 in the API's own format);
+    - manual invoices;
+    - the test ping, delivered to a local receiver;
+    - the alarm;
+    - live notices over the socket;
+    - backups, without the rows of the short-lived tables.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other five branches (resto, cms, and catatbareng are done).
+- Migrating the other four branches (resto, cms, catatbareng, and qris-bridge are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
-  - qris-bridge and ulaslink need their own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them.
+  - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
 - Turning off parts of a plugin (one route or page, not the whole plugin) is not supported. To be designed when a project needs it.
-- No hook yet for `alarm`.
 - The SPA after the restructure has not been checked in a browser.

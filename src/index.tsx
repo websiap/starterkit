@@ -16,9 +16,15 @@ export * from '@/durable-objects'
 
 const app = new Hono<Env>()
 
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
+// Paths other servers call (a plugin's `serverApi`): they sign their requests, so the browser and session checks
+// below skip them and each route checks its own credentials.
+const serverApis = plugins.active.flatMap(plugin => plugin.serverApi ? [plugin.serverApi] : [])
+const serverApiOf = (path: string) => serverApis.find(api => under(path, api.prefix))
+
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
-  if (c.req.method !== 'GET') {
+  if (c.req.method !== 'GET' && !serverApiOf(c.req.path)) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
       return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
     }
@@ -30,12 +36,11 @@ app.use('/api/*', async (c, next) => {
 })
 app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
 
-// Access by path: /api/auth/* is public (each action checks its own session), /api/admin/** needs role admin,
-// and every other API route needs a logged-in user. A plugin's routes/api/<path> answers at /api/<path>.
-// Ownership of a record is checked in features/<name>/server.ts, not here.
-const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/')
+// Access by path: /api/auth/* is public (each action checks its own session), a plugin's serverApi checks its own
+// credentials, /api/admin/** needs role admin, and every other API route needs a logged-in user. A plugin's
+// routes/api/<path> answers at /api/<path>. Ownership of a record is checked in features/<name>/server.ts, not here.
 app.use('/api/*', async (c, next) => {
-  if (under(c.req.path, '/api/auth')) return next()
+  if (under(c.req.path, '/api/auth') || serverApiOf(c.req.path)) return next()
   const { user } = await database(c.env).authStatus(sessionToken(c))
   if (!user) return c.json({ error: 'Silakan login.' }, 401)
   if (user.must_change_password) return c.json({ error: 'Ganti kata sandi terlebih dahulu.' }, 403)
@@ -99,6 +104,8 @@ app.onError((error, c) => {
   // A write that waited too long for a database backup (src/server/lock.ts).
   if (isBusy(error)) return c.json({ error: BUSY_MESSAGE }, 503)
   console.error(error)
+  const api = serverApiOf(c.req.path)
+  if (api?.error) return api.error(c)
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })
 
