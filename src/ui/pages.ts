@@ -12,6 +12,8 @@ export type AreaName = 'app' | 'admin'
 /** One sidebar entry of a plugin. */
 export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number }
 export type NavItem = { path: string; label: string; icon: LucideIcon }
+/** A page outside the SPA (a public guide, say), listed under "Bantuan" in an area's sidebar and opened in a new tab. */
+export type NavLink = { area: AreaName; href: string; label: string; icon: LucideIcon }
 
 /**
  * A plugin's browser side, in `src/features/<name>/client.ts(x)` (the project's in `src/project/client.tsx`):
@@ -22,6 +24,7 @@ export type NavItem = { path: string; label: string; icon: LucideIcon }
 export type ClientPlugin = {
   nav?: NavEntry[]
   header?: Partial<Record<AreaName, ComponentType>>
+  links?: NavLink[]
   /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
   start?: (area: AreaName) => void
   /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
@@ -106,6 +109,16 @@ export function headerSlots(area: AreaName, modules: ClientModules, project: Pro
   // Combined areas: the /app components on every page, then the /admin ones on admin pages (each once).
   const areas: AreaName[] = project.areas === 'combined' && area === 'admin' ? ['app', 'admin'] : [area]
   return [...new Set(areas.flatMap(name => enabledClients(modules, project).flatMap(client => client.header?.[name] ?? [])))]
+}
+
+/**
+ * The "Bantuan" links of an area's sidebar, in client order. With combined areas every page shows the /app links,
+ * and admins also the /admin ones (each href once). Pure, for tests.
+ */
+export function navLinks(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavLink[] {
+  const areas: AreaName[] = project.areas === 'combined' ? (role === 'admin' ? ['app', 'admin'] : ['app']) : [area]
+  const links = enabledClients(modules, project).flatMap(client => client.links ?? []).filter(link => areas.includes(link.area))
+  return links.filter((link, index) => links.findIndex(other => other.href === link.href) === index)
 }
 
 /** The enabled clients, in hook order (plugins by name, then the project). */
