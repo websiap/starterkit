@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from './helpers'
 
+/** The project's head.tsx (only in a project), whose `starterStylesheet` may leave the starter's stylesheet out. */
+const projectHead = Object.values(import.meta.glob<{ starterStylesheet?: (path: string) => boolean }>('/src/project/head.tsx', { eager: true }))[0]
+
 const location = async (path: string, cookie = '') => (await call(path, { cookie })).headers.get('location')
 
 /** Admin creates a member who has already replaced the temporary password. */
@@ -53,7 +56,9 @@ describe('SPA areas', () => {
     const app = await (await call('/app', { cookie })).text()
     expect(app).toContain('/src/app.tsx')
     expect(app).not.toContain('/src/admin.tsx')
-    expect(app).toContain('/src/ui/style.css')
+    // A project's head.tsx may leave the starter's stylesheet out of /app (an area with its own layout and look).
+    if (projectHead?.starterStylesheet?.('/app') ?? true) expect(app).toContain('/src/ui/style.css')
+    else expect(app).not.toContain('/src/ui/style.css')
     // A public page the starter renders: the home page may belong to a project plugin with its own document.
     const page = await (await call('/tidak-ada')).text()
     expect(page).toContain('/src/style.css')
