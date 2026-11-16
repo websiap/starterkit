@@ -188,6 +188,15 @@ describe('files', () => {
     expect((await upload(alice, new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }))).status).toBe(415)
     expect((await call('/api/files', { method: 'POST', cookie: alice, body: {} })).status).toBe(415)
   })
+
+  it('takes bodies up to 11 MB here (upload), files up to 10 MB, and 512 KB of JSON elsewhere', async () => {
+    const { alice } = await twoUsers()
+    const text = (bytes: number) => new File([new Uint8Array(bytes)], 'big.txt', { type: 'text/plain' })
+    expect((await upload(alice, text(10.5 * 1024 * 1024))).status).toBe(413) // the route's own limit
+    expect((await upload(alice, text(12 * 1024 * 1024))).status).toBe(413) // the body limit
+    expect((await env.FILES.list()).objects).toHaveLength(0)
+    expect((await call('/api/recipes', { method: 'POST', cookie: alice, body: { title: 'x'.repeat(600 * 1024) } })).status).toBe(413)
+  })
 })
 
 describe('chat', () => {

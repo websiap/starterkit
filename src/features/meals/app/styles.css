@@ -50,8 +50,10 @@ body,
   height: 100%;
 }
 
-/* `html body` outranks the loading screen's inline `body` rule that the server shell (src/index.tsx) emits. */
-html body {
+/* Outranks the loading screen's inline `body` and `html.dark body` rules (src/server/spa.tsx); the starter's theme
+   script sets `dark` on <html>, but this app follows prefers-color-scheme. */
+html body,
+:root.dark body {
   margin: 0;
   background: var(--paper) var(--grain);
   color: var(--ink);
