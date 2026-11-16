@@ -43,6 +43,20 @@ export type Plugin = {
    * never write in it.
    */
   fetch?: (ctx: RpcContext, request: Request) => Response | null | Promise<Response | null>
+  /**
+   * The Durable Object's WebSocket handlers, for the sockets this plugin accepted with its name as a tag
+   * (`state.acceptWebSocket(socket, ['<name>'])`): only that plugin's handler runs. A socket without a plugin's tag
+   * reaches none. They run outside the write lock: never write in them.
+   */
+  webSocketMessage?: (ctx: RpcContext, socket: WebSocket, message: string | ArrayBuffer) => void | Promise<void>
+  webSocketClose?: (ctx: RpcContext, socket: WebSocket, code: number, reason: string, wasClean: boolean) => void | Promise<void>
+  webSocketError?: (ctx: RpcContext, socket: WebSocket, error: unknown) => void | Promise<void>
+  /**
+   * Runs after every write RPC method of any enabled plugin (`method` is its name, `result` what it returned, an
+   * error result included), inside the write lock, in plugin order: tell open WebSockets that data changed, say.
+   * Not called when the method threw. Keep it short and synchronous; it may read and write.
+   */
+  afterWrite?: (ctx: RpcContext, method: string, result: unknown) => void
 }
 export const definePlugin = <P extends Plugin>(plugin: P) => plugin
 
@@ -81,9 +95,11 @@ export const contextOf = (state: DurableObjectState, env: Cloudflare.Env): RpcCo
 
 /**
  * Defines each RPC method of `plugin` on `prototype`. `lockOf` reads the instance's private write lock
- * (a function outside the class body cannot read `#lock` itself). Throws on a name already taken.
+ * (a function outside the class body cannot read `#lock` itself). `afterWrite` runs after each write method, inside
+ * the lock (the plugins' `afterWrite` hooks). Throws on a name already taken.
  */
-export function installRpc(prototype: object, plugin: Plugin, lockOf: (db: never) => WriteLock): Record<'read' | 'write', string[]> {
+export function installRpc(prototype: object, plugin: Plugin, lockOf: (db: never) => WriteLock,
+  afterWrite: (ctx: RpcContext, method: string, result: unknown) => void = () => {}): Record<'read' | 'write', string[]> {
   const kinds: Record<'read' | 'write', string[]> = { read: [], write: [] }
   for (const [name, method] of Object.entries(plugin.rpc ?? {})) {
     if (name in prototype) throw new Error(`Plugin ${plugin.name}: RPC method "${name}" already exists on Db.`)
@@ -92,7 +108,12 @@ export function installRpc(prototype: object, plugin: Plugin, lockOf: (db: never
       configurable: false, enumerable: false, writable: false,
       value: function (this: DbLike, ...args: unknown[]) {
         const ctx = contextOf(this.ctx, this.env)
-        return kind === 'write' ? lockOf(this as never).write(() => run(ctx, ...args)) : run(ctx, ...args)
+        if (kind === 'read') return run(ctx, ...args)
+        return lockOf(this as never).write(async () => {
+          const result = await run(ctx, ...args)
+          afterWrite(ctx, name, result)
+          return result
+        })
       },
     })
     kinds[kind].push(name)

@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { RouteObject } from 'react-router-dom'
 import type { ProjectConfig } from '@/server/plugin'
+import type { AuthUser } from '@/features/auth/contract'
 import Missing from '@/ui/Missing'
 
 export type AreaName = 'app' | 'admin'
@@ -14,10 +15,28 @@ export type NavItem = { path: string; label: string; icon: LucideIcon }
 
 /**
  * A plugin's browser side, in `src/features/<name>/client.ts(x)` (the project's in `src/project/client.tsx`):
- * its sidebar entries, and components for the right end of an area's top bar (filled in order: plugins by name,
- * then the project). Never import `plugin.ts` or `server.ts` from it.
+ * its sidebar entries, components for the right end of an area's top bar, and hooks into the SPA's start, session
+ * check, and logout. Everything runs in order: plugins by name, then the project. Never import `plugin.ts` or
+ * `server.ts` from it.
  */
-export type ClientPlugin = { nav?: NavEntry[]; header?: Partial<Record<AreaName, ComponentType>> }
+export type ClientPlugin = {
+  nav?: NavEntry[]
+  header?: Partial<Record<AreaName, ComponentType>>
+  /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
+  start?: (area: AreaName) => void
+  /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
+  session?: (user: AuthUser | null, area: AreaName) => void | Promise<void>
+  /**
+   * When `/api/auth/me` cannot be reached (a network error, not an error response): a user to go on with offline,
+   * or null to show the load error. The first user returned wins.
+   */
+  offlineUser?: (area: AreaName) => AuthUser | null | Promise<AuthUser | null>
+  /**
+   * Wraps logout: return `next()` to go on (true once signed out; it throws when the server refuses), or false to
+   * stay signed in (the user cancelled). Work after `next()` resolves true runs before the page leaves for /login.
+   */
+  logout?: (user: AuthUser, next: () => Promise<boolean>) => Promise<boolean>
+}
 export const defineClient = (client: ClientPlugin) => client
 type ClientModules = Record<string, { default: ClientPlugin }>
 
@@ -87,4 +106,17 @@ export function headerSlots(area: AreaName, modules: ClientModules, project: Pro
   // Combined areas: the /app components on every page, then the /admin ones on admin pages (each once).
   const areas: AreaName[] = project.areas === 'combined' && area === 'admin' ? ['app', 'admin'] : [area]
   return [...new Set(areas.flatMap(name => enabledClients(modules, project).flatMap(client => client.header?.[name] ?? [])))]
+}
+
+/** The enabled clients, in hook order (plugins by name, then the project). */
+export const clientHooks = (modules: ClientModules, project: ProjectConfig): ClientPlugin[] => enabledClients(modules, project)
+
+/**
+ * Logs `user` out through every client's `logout` wrapper, the first outermost, around `signOut`. True once signed
+ * out, false when a wrapper kept the user signed in. Pure, for tests.
+ */
+export function logoutThrough(clients: readonly ClientPlugin[], user: AuthUser, signOut: () => Promise<void>): Promise<boolean> {
+  const wrappers = clients.flatMap(client => client.logout ? [client.logout] : [])
+  const from = (index: number): Promise<boolean> => index === wrappers.length ? signOut().then(() => true) : wrappers[index]!(user, () => from(index + 1))
+  return from(0)
 }

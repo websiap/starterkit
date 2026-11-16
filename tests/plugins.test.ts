@@ -6,7 +6,8 @@ import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { fallbackRoutes, serverRoutes } from '@/server/routes'
-import { headerSlots, navGroups, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
+import { headerSlots, logoutThrough, navGroups, navItems, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
 /** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
@@ -189,6 +190,25 @@ describe('installRpc', () => {
     expect(await poke).toEqual(['sql-handle', 2])
   })
 
+  it('runs afterWrite after each write, inside the lock, with the method name and result; not after reads or a throw', async () => {
+    const proto = class extends Fake {}.prototype
+    const seen: unknown[] = []
+    let instance: Fake & Record<string, (n: number) => unknown>
+    installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: {
+        peek: read(() => 'read'),
+        poke: write((_, n: number) => ({ n })),
+        fail: write(() => { throw new Error('boom') }),
+      },
+    }), lockOf as never, (_, method, result) => seen.push([method, result, instance.lock.writers]))
+    instance = Object.assign(Object.create(proto), new Fake())
+    instance.peek!(1)
+    expect(await instance.poke!(2)).toEqual({ n: 2 })
+    await expect(instance.fail!(3)).rejects.toThrow('boom')
+    expect(seen).toEqual([['poke', { n: 2 }, 1]])
+  })
+
   it('refuses a method name that is already taken', () => {
     const proto = class extends Fake { existing() {} }.prototype
     expect(() => installRpc(proto, definePlugin({ name: 'demo', rpc: { existing: read(() => 1) } }), lockOf as never)).toThrow(/"existing" already exists/)
@@ -199,5 +219,35 @@ describe('Db.fetch', () => {
   it('answers 404 when no enabled plugin takes the request', async () => {
     const response = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), instance => (instance as unknown as { fetch: (request: Request) => Promise<Response> }).fetch(new Request('https://example.com/anything')))
     expect(response.status).toBe(404)
+  })
+})
+
+describe('Db WebSocket handlers', () => {
+  it('give a socket no enabled plugin tagged to no plugin, without failing', async () => {
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async (instance, state) => {
+      const [, server] = Object.values(new WebSocketPair())
+      state.acceptWebSocket(server!, ['nobody'])
+      const db = instance as unknown as Record<'webSocketMessage' | 'webSocketClose' | 'webSocketError', (...args: unknown[]) => Promise<void>>
+      await expect(db.webSocketMessage(server, 'hi')).resolves.toBeUndefined()
+      await expect(db.webSocketError(server, new Error('x'))).resolves.toBeUndefined()
+      await expect(db.webSocketClose(server, 1000, '', true)).resolves.toBeUndefined()
+    })
+  })
+})
+
+describe('logoutThrough', () => {
+  const user = { id: 1, username: 'a' } as AuthUser
+  it('wraps the sign-out in each client in order, the first outermost; a wrapper can cancel', async () => {
+    const calls: string[] = []
+    const wrap = (name: string, cancel = false): ClientPlugin => ({
+      logout: async (_, next) => { calls.push(`${name}>`); if (cancel) return false; const out = await next(); calls.push(`<${name}`); return out },
+    })
+    const signOut = async () => { calls.push('signOut') }
+    expect(await logoutThrough([wrap('a'), {}, wrap('b')], user, signOut)).toBe(true)
+    expect(calls).toEqual(['a>', 'b>', 'signOut', '<b', '<a'])
+    calls.length = 0
+    expect(await logoutThrough([wrap('a'), wrap('b', true)], user, signOut)).toBe(false)
+    expect(calls).toEqual(['a>', 'b>', '<a'])
+    expect(await logoutThrough([], user, signOut)).toBe(true)
   })
 })

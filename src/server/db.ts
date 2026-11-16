@@ -4,7 +4,7 @@ import { WriteLock } from './lock'
 import * as backup from '@/features/backup/server'
 import { BackupTickets } from '@/features/backup/tickets'
 import type { BackupMode } from '@/features/backup/contract'
-import { contextOf, installRpc } from './plugin'
+import { contextOf, installRpc, type RpcContext } from './plugin'
 import { plugins } from './plugins'
 
 /**
@@ -43,14 +43,34 @@ export class Db extends DurableObject<Cloudflare.Env> {
     return new Response('Not found', { status: 404 })
   }
 
+  // WebSocket handlers: each goes to the plugin whose name the socket was accepted with as a tag (src/server/plugin.ts). Reads only.
+  #socketOwner(socket: WebSocket) {
+    const tags = this.ctx.getTags(socket)
+    return plugins.active.find(plugin => tags.includes(plugin.name))
+  }
+  override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    await this.#socketOwner(socket)?.webSocketMessage?.(contextOf(this.ctx, this.env), socket, message)
+  }
+  override async webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
+    await this.#socketOwner(socket)?.webSocketClose?.(contextOf(this.ctx, this.env), socket, code, reason, wasClean)
+  }
+  override async webSocketError(socket: WebSocket, error: unknown) {
+    await this.#socketOwner(socket)?.webSocketError?.(contextOf(this.ctx, this.env), socket, error)
+  }
+
   backupInfo(token: string | null) { return backup.backupInfo(this.ctx.storage, token) }
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
 }
 
+/** After each plugin write method, inside the lock: every enabled plugin's `afterWrite`, in plugin order. */
+const afterWrite = (ctx: RpcContext, method: string, result: unknown) => {
+  for (const plugin of plugins.active) plugin.afterWrite?.(ctx, method, result)
+}
+
 // Each enabled plugin's RPC methods go on Db.prototype now, before any instance exists (src/server/plugin.ts).
-const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db)))
+const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin, (db: Db) => Db.lockOf(db), afterWrite))
 
 /**
  * Every RPC method of the class above and of the plugins, by kind. A method written on the class is listed here
@@ -59,8 +79,8 @@ const pluginKinds = plugins.active.map(plugin => installRpc(Db.prototype, plugin
 
 export const METHOD_KINDS = {
   read: ['backupInfo', ...pluginKinds.flatMap(k => k.read),
-    // Hands a request to the plugins' `fetch` (src/server/plugin.ts), which must not write.
-    'fetch',
+    // Hand a request or a socket event to the plugins' hooks (src/server/plugin.ts), which must not write.
+    'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
     // Takes the lock itself as the backup; it does not wait for it like a write.
     'startBackup'],
   write: [...pluginKinds.flatMap(k => k.write),
