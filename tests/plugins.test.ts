@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest'
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { definePlugin, installRpc, read, write, type Plugin } from '@/server/plugin'
+import { plugins, resolvePlugins } from '@/server/plugins'
+import { migrations } from '@/server/migrations'
+import { WriteLock } from '@/server/lock'
+import { fallbackRoutes, serverRoutes } from '@/server/routes'
+import { headerSlots, navGroups, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
+import { Home, Users } from 'lucide-react'
+
+/** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
+const modules = (...list: Plugin[]) => Object.fromEntries(list.map(plugin => [`/src/features/${plugin.name}/plugin.ts`, { default: plugin }]))
+const names = (list: Plugin[]) => list.map(plugin => plugin.name)
+
+describe('resolvePlugins', () => {
+  it('orders by "after", then by name, whatever the file order', () => {
+    const { all } = resolvePlugins(modules(
+      definePlugin({ name: 'orders', after: ['menu'] }),
+      definePlugin({ name: 'menu' }),
+      definePlugin({ name: 'audit' }),
+      definePlugin({ name: 'billing', after: ['orders'] }),
+    ))
+    expect(names(all)).toEqual(['audit', 'menu', 'orders', 'billing'])
+  })
+
+  it('keeps disabled plugins in `all` (their migrations) and leaves them out of `active`', () => {
+    const resolved = resolvePlugins(modules(definePlugin({ name: 'notes' }), definePlugin({ name: 'menu' })), { disabled: ['notes'] })
+    expect(names(resolved.all)).toEqual(['menu', 'notes'])
+    expect(names(resolved.active)).toEqual(['menu'])
+  })
+
+  it('refuses to disable a required plugin', () => {
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'auth', required: true })), { disabled: ['auth'] })).toThrow(/required/)
+  })
+
+  it('refuses a cycle, an unknown "after", and an unknown disabled plugin', () => {
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['b'] }), definePlugin({ name: 'b', after: ['a'] })))).toThrow(/cycle.*a, b/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a', after: ['nope'] })))).toThrow(/unknown plugin "nope"/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'a' })), { disabled: ['nope'] })).toThrow(/disabled.*"nope"/)
+  })
+
+  it('refuses a name that does not match its folder, or is not lowercase', () => {
+    expect(() => resolvePlugins({ '/src/features/menu/plugin.ts': { default: definePlugin({ name: 'menus' }) } })).toThrow(/must match its folder "menu"/)
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'Menu' })))).toThrow(/lowercase/)
+  })
+
+  it('requires new migration names to start with the plugin name, and keeps legacy numbered names', () => {
+    const sql = 'SELECT 1'
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'menu', migrations: [{ name: 'menu_0001_items', sql }, { name: '0002_notes', sql }] })))).not.toThrow()
+    expect(() => resolvePlugins(modules(definePlugin({ name: 'menu', migrations: [{ name: 'items_0001', sql }] })))).toThrow(/must start with "menu_"/)
+  })
+})
+
+// A project adds its own plugins and migrations: these check only the starter's, in their order.
+const STARTER_PLUGINS = ['auth', 'backup', 'home', 'notes', 'settings', 'site']
+const STARTER_MIGRATIONS = ['0001_auth', '0003_users_created_at', '0002_notes', '0004_settings']
+
+describe('this build', () => {
+  it('finds the starter plugins, auth first', () => {
+    expect(names(plugins.all)[0]).toBe('auth')
+    expect(names(plugins.all).filter(name => STARTER_PLUGINS.includes(name))).toEqual(STARTER_PLUGINS)
+    expect(plugins.all.filter(plugin => plugin.required && STARTER_PLUGINS.includes(plugin.name)).map(plugin => plugin.name)).toEqual(['auth', 'backup', 'settings', 'site'])
+  })
+
+  it('applies migrations in plugin order', () => {
+    expect(migrations.map(m => m.name).filter(name => STARTER_MIGRATIONS.includes(name))).toEqual(STARTER_MIGRATIONS)
+  })
+})
+
+describe('serverRoutes', () => {
+  const handler = () => new Response()
+  const all = new Set(['notes', 'home'])
+
+  it('maps files to paths, static before parameter paths, and skips disabled plugins', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/notes/[id].ts': { GET: handler, PUT: handler },
+      '/src/features/notes/routes/api/notes/index.ts': { GET: handler },
+      '/src/features/notes/routes/public/notes/[id].tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, new Set(['notes']))
+    expect(routes.map(r => `${r.method} ${r.path}`)).toEqual(['GET /api/notes', 'GET /api/notes/:id', 'PUT /api/notes/:id', 'GET /notes/:id'])
+  })
+
+  it('refuses two files for one method and path, and routes outside a plugin', () => {
+    expect(() => serverRoutes({
+      '/src/features/notes/routes/public/index.tsx': { GET: handler },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }, all, all)).toThrow(/GET \/ is answered by both/)
+    expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
+  })
+
+  it('leaves fallbacks to fallbackRoutes, which asks the enabled plugins in plugin order', () => {
+    const [cms, shop] = [() => null, () => null]
+    const files = {
+      '/src/features/shop/routes/public/[...path].tsx': { GET: shop },
+      '/src/features/cms/routes/public/[...path].tsx': { GET: cms },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }
+    const names = new Set(['cms', 'shop', 'home'])
+    expect(serverRoutes(files, names, names).map(r => r.path)).toEqual(['/'])
+    expect(fallbackRoutes(files, ['shop', 'cms', 'home'])).toEqual([shop, cms])
+    expect(fallbackRoutes(files, ['cms', 'home'])).toEqual([cms])
+    expect(() => serverRoutes({ '/src/features/cms/routes/public/docs/[...path].tsx': { GET: handler } }, names, names)).toThrow(/only routes\/public\/\[\.\.\.path\]\.tsx/)
+    expect(() => fallbackRoutes({ '/src/features/cms/routes/public/[...path].tsx': {} }, ['cms'])).toThrow(/exports GET/)
+  })
+})
+
+describe('pageRoutes and navItems', () => {
+  const Page = () => null
+  it('maps page files to paths, skips disabled plugins, and ends with a 404 page', () => {
+    const routes = pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/notes/routes/app/notes/[id]/edit.tsx': { default: Page },
+      '/src/features/menu/routes/app/menu/index.tsx': { default: Page },
+    }, { disabled: ['menu'] })
+    expect(routes.map(r => r.path)).toEqual(['/app', '/app/notes/:id/edit', '/app/*'])
+    expect(() => pageRoutes('app', {
+      '/src/features/home/routes/app/index.tsx': { default: Page },
+      '/src/features/menu/routes/app/index.tsx': { default: Page },
+    }, {})).toThrow(/\/app is served by both/)
+  })
+
+  it('orders, renames, and hides sidebar entries as the project says', () => {
+    const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
+    const navModules = {
+      '/src/features/home/client.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
+      '/src/features/auth/client.ts': nav([{ area: 'admin', path: '/admin/users', label: 'Pengguna', icon: Users, order: 10 }]),
+      '/src/features/notes/client.ts': nav([{ area: 'app', path: '/app/notes', label: 'Catatan', icon: Home, order: 20 }]),
+      '/src/features/menu/client.ts': nav([{ area: 'admin', path: '/admin/menu', label: 'Menu', icon: Home, order: 5 }]),
+    }
+    expect(navItems('admin', navModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/menu', '/admin/users'])
+    const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
+    expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
+    expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
+  })
+
+  it('fills the top bar from enabled plugins by name, then the project', () => {
+    const [A, B, P] = [() => null, () => null, () => null]
+    const slots = headerSlots('app', {
+      '/src/project/client.tsx': { default: { header: { app: P } } },
+      '/src/features/zeta/client.tsx': { default: { header: { app: B, admin: B } } },
+      '/src/features/alpha/client.tsx': { default: { header: { app: A } } },
+      '/src/features/off/client.tsx': { default: { header: { app: A } } },
+    }, { disabled: ['off'] })
+    expect(slots).toEqual([A, B, P])
+  })
+
+  it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only', () => {
+    const entry = (area: 'app' | 'admin', path: string): NavEntry => ({ area, path, label: path, icon: Home, order: 0 })
+    const navModules = { '/src/features/a/client.ts': { default: { nav: [entry('app', '/app'), entry('admin', '/admin'), entry('admin', '/admin/users')] } } }
+    const shape = (groups: ReturnType<typeof navGroups>) => groups.map(group => `${group.label}: ${group.items.map(i => i.path).join(' ')}`)
+    expect(shape(navGroups('admin', 'admin', navModules, {}))).toEqual(['Menu: /admin /admin/users'])
+    const combined = { areas: 'combined' as const }
+    expect(shape(navGroups('admin', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', 'member', navModules, combined))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('app', 'admin', navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
+
+    const [A, B] = [() => null, () => null]
+    const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
+    expect(headerSlots('admin', slotModules, {})).toEqual([B])
+    expect(headerSlots('admin', slotModules, combined)).toEqual([A, B])
+    expect(headerSlots('app', slotModules, combined)).toEqual([A, B])
+  })
+})
+
+describe('installRpc', () => {
+  class Fake { readonly lock = new WriteLock(); ctx = { storage: { sql: 'sql-handle' } }; env = {} }
+  const lockOf = (instance: Fake) => instance.lock
+
+  it('runs a write inside the lock and a read outside it, and reports each kind', async () => {
+    const proto = class extends Fake {}.prototype
+    const kinds = installRpc(proto, definePlugin({
+      name: 'demo',
+      rpc: { peek: read(({ sql }, n: number) => [sql, n]), poke: write(({ sql }, n: number) => [sql, n]) },
+    }), lockOf as never)
+    expect(kinds).toEqual({ read: ['peek'], write: ['poke'] })
+    const instance = Object.create(proto) as Fake & Record<string, (n: number) => unknown>
+    Object.assign(instance, new Fake())
+    expect(instance.peek!(1)).toEqual(['sql-handle', 1])
+    const held = await instance.lock.acquire()
+    if ('error' in held) throw new Error(held.error)
+    let done = false
+    const poke = Promise.resolve(instance.poke!(2)).then(value => { done = true; return value })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(done).toBe(false)
+    held.release()
+    expect(await poke).toEqual(['sql-handle', 2])
+  })
+
+  it('refuses a method name that is already taken', () => {
+    const proto = class extends Fake { existing() {} }.prototype
+    expect(() => installRpc(proto, definePlugin({ name: 'demo', rpc: { existing: read(() => 1) } }), lockOf as never)).toThrow(/"existing" already exists/)
+  })
+})
+
+describe('Db.fetch', () => {
+  it('answers 404 when no enabled plugin takes the request', async () => {
+    const response = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), instance => (instance as unknown as { fetch: (request: Request) => Promise<Response> }).fetch(new Request('https://example.com/anything')))
+    expect(response.status).toBe(404)
+  })
+})

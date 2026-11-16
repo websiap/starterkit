@@ -2,13 +2,16 @@ import { useRequestContext } from 'hono/jsx-renderer'
 import type { Child } from 'hono/jsx'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
+import { ADMIN_HOME } from '@/app.config'
+import { PROJECT_PUBLIC } from '@/public/project'
 
-// The brand is the site title (setting `site.title`, default APP_NAME) in lowercase, followed by the accent dot.
-const Brand = () => <a class="brand" href="/">{siteTitle(useRequestContext<Env>().get('publicSettings')).toLowerCase()}<span>.</span></a>
+const useTitle = () => siteTitle(useRequestContext<Env>().get('publicSettings'))
 
-const Header = () => <header class="site-header"><Brand /><nav aria-label="Navigasi utama"><a href="/">Catatan</a><a class="admin-link" href="/admin">Kelola konten <span aria-hidden="true">↗</span></a></nav></header>
-const Footer = () => <footer class="site-footer"><Brand /><span>Sebuah ruang untuk berbagi cerita.</span></footer>
+const Header = () => <header class="site-header"><a class="brand" href="/">{useTitle()}</a><nav aria-label="Navigasi utama"><a class="admin-link" href={ADMIN_HOME}>Masuk</a></nav></header>
+const Footer = () => <footer class="site-footer"><span>© {useTitle()}</span></footer>
 
+/** The frame of every server-rendered page: the project's `Layout` (src/project/public.tsx) or the starter's. */
 export function PublicLayout({ children }: { children: Child }) {
-  return <div class="public-shell"><Header />{children}<Footer /></div>
+  const { Layout } = PROJECT_PUBLIC
+  return Layout ? <Layout>{children}</Layout> : <div class="public-shell"><Header />{children}<Footer /></div>
 }
