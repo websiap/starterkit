@@ -5,7 +5,7 @@ import { definePlugin, installRpc, read, write, type Plugin } from '@/server/plu
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
-import { serverRoutes } from '@/server/routes'
+import { fallbackRoutes, serverRoutes } from '@/server/routes'
 import { headerSlots, navGroups, navItems, pageRoutes, type NavEntry } from '@/ui/pages'
 import { Home, Users } from 'lucide-react'
 
@@ -88,6 +88,21 @@ describe('serverRoutes', () => {
       '/src/features/home/routes/public/index.tsx': { GET: handler },
     }, all, all)).toThrow(/GET \/ is answered by both/)
     expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
+  })
+
+  it('leaves fallbacks to fallbackRoutes, which asks the enabled plugins in plugin order', () => {
+    const [cms, shop] = [() => null, () => null]
+    const files = {
+      '/src/features/shop/routes/public/[...path].tsx': { GET: shop },
+      '/src/features/cms/routes/public/[...path].tsx': { GET: cms },
+      '/src/features/home/routes/public/index.tsx': { GET: handler },
+    }
+    const names = new Set(['cms', 'shop', 'home'])
+    expect(serverRoutes(files, names, names).map(r => r.path)).toEqual(['/'])
+    expect(fallbackRoutes(files, ['shop', 'cms', 'home'])).toEqual([shop, cms])
+    expect(fallbackRoutes(files, ['cms', 'home'])).toEqual([cms])
+    expect(() => serverRoutes({ '/src/features/cms/routes/public/docs/[...path].tsx': { GET: handler } }, names, names)).toThrow(/only routes\/public\/\[\.\.\.path\]\.tsx/)
+    expect(() => fallbackRoutes({ '/src/features/cms/routes/public/[...path].tsx': {} }, ['cms'])).toThrow(/exports GET/)
   })
 })
 

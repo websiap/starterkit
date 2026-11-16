@@ -127,12 +127,14 @@ There is no hook for `alarm`, `webSocketMessage`, `webSocketClose`, or `webSocke
 | `routes/api/notes/[id].ts` | `/api/notes/:id` |
 | `routes/public/notes/[id].tsx` | `/notes/:id`, server-rendered |
 | `routes/public/index.tsx` | `/` |
+| `routes/public/[...path].tsx` | a fallback: any GET page no route answers, before the 404 page |
 | `routes/app/notes/index.tsx` | `/app/notes` in the React SPA |
 | `routes/admin/users.tsx` | `/admin/users` |
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
+- A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
 
 ### The browser manifest (`client.ts`)
@@ -176,6 +178,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
+| `public.tsx` | `Layout` (the header and footer around every server-rendered page) and `NotFound` (the content of the 404 page), both optional; the starter's tests of its own layout and 404 page are then skipped |
 | `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors |
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
@@ -239,9 +242,9 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`).
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database).
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
-4. **Take main's version of every conflicting starter file** (`git checkout --theirs`), then move the project's parts:
+4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
    - Constructor code goes to `init`; a `fetch` override goes to `fetch`.
    - Sidebar and header changes go to `client.ts`, `APP_NAME` to `src/project/config.ts` (`bun run init-project <worker> --class <Class> --app-name <Name>`).
@@ -260,10 +263,16 @@ Pilot results (resto):
 - **Tests:** 203 resto tests before and after; 458 in total.
 - **Upgrade:** the dump of an old database was identical after the new version opened it. Logins, reads, new bills, WebSocket notices, auto-pong, and backups worked.
 
+Cms (`usecase/cms` → `migrate/cms`):
+
+- **Changes:** 12 starter files changed before (`db.ts`, `migrations.ts`, `admin.tsx`, the public layout, 404, home, and stylesheet, a shared test), none after. One plugin, `cms`; its 14 RPC methods gained the `cms` prefix; `home` is disabled; the look moved to `src/project/theme.css`, with resets for the starter rules it did not override.
+- **Tests:** 13 cms tests before and after; 266 in total.
+- **Upgrade:** the dump was identical after the new version opened it. Every admin API answered as before; public pages, the 404 page, and nested pages looked pixel-identical; new posts and pages, and backups worked.
+
 ## Open items
 
 - **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other seven branches.
+- Migrating the other six branches (resto and cms are done).
   - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
   - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
   - qris-bridge and ulaslink need their own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them.

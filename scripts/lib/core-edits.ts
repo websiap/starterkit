@@ -43,7 +43,7 @@ export function pluginNames(lsTree: string): Set<string> {
 
 export const CORE_EDITS_HELP = `A project branch changes the starter without editing its files:
 - src/project/: config.ts (app name, disabled plugins, sidebar), settings.overrides.ts, filters.ts, client.tsx,
-  head.tsx (theme, favicon), testing.ts, env.d.ts (the project's bindings and secrets).
+  head.tsx (theme, favicon), public.tsx (public header, footer, 404), testing.ts, env.d.ts (the project's bindings and secrets).
 - Its own plugin in src/features/<name>/ for routes, pages, tables, and RPC. To replace a starter page, disable
   the starter plugin that serves it (home for /, /app, /admin) and serve the page from the project's plugin.
 - When none of these fits, add a filter or slot on main (old behaviour as its default), then bun run sync-main.

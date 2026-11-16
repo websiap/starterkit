@@ -44,6 +44,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 - Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `client.ts`. Never under `src/routes` (it no longer exists).
 - `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`.
+- A plugin's `routes/public/[...path].tsx` is a fallback: asked (in plugin order) for a GET page no route answers, before the 404 page; it returns `null` for a path that is not its own.
 - Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
 - A plugin's tests sit next to it (`src/features/<name>/*.test.ts`) and test only that plugin; a disabled plugin's tests are skipped.
 
@@ -56,7 +57,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Changing the starter from a project
 
-- On a project branch, never edit, delete, or add to a file or plugin folder that comes from `main`, except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico`. Use `src/project/` (config, settings overrides, filters, client, head, testing, env.d.ts), the project's own plugins, and plugin `filters` (README, "Change the starter from a project"). `init-project --check` and `sync-main` fail otherwise (the list is `SHARED_FILES` in `scripts/lib/core-edits.ts`).
+- On a project branch, never edit, delete, or add to a file or plugin folder that comes from `main`, except `wrangler.jsonc`, `package.json`, `bun.lock`, `README.md`, `src/durable-objects.ts`, `.dev.vars.example`, and `public/favicon.ico`. Use `src/project/` (config, settings overrides, filters, client, head, public, testing, env.d.ts), the project's own plugins, and plugin `filters` (README, "Change the starter from a project"). `init-project --check` and `sync-main` fail otherwise (the list is `SHARED_FILES` in `scripts/lib/core-edits.ts`).
 - When none of those fits, the change is a new filter or slot made on `main` first, with the old behaviour as its default; then `bun run sync-main`. Add one only for a real need, never speculatively.
 
 ## Settings and secrets
