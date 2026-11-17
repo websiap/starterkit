@@ -20,7 +20,8 @@ export interface FilterMap {
   'auth.passwordVerifiers': { value: PasswordVerifier[]; args: [] }
   /**
    * Whether a password typed at login, or as the current password when changing it, is plausible enough to check.
-   * Default: 12–128 characters. It is always a string of at most 128 characters. New passwords still need 12–128.
+   * Default: what a new password needs (ProjectConfig `passwordMinLength`, 12 by default, to 128 characters). It is
+   * always a string of at most 128 characters. New passwords still need that.
    */
   'auth.loginPasswordValid': { value: boolean; args: [password: string] }
   /** Where a signed-in user lands after login or when opening /login. Default: `/app`. */

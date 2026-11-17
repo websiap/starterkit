@@ -1,6 +1,6 @@
 // The SPA pages and sidebar entries of each area, collected from the plugins. Browser code: it never imports a
 // plugin.ts (those pull in server code); it knows which plugins are off from src/project/config.ts.
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { RouteObject } from 'react-router-dom'
 import type { ProjectConfig } from '@/server/plugin'
@@ -25,6 +25,11 @@ export type ClientPlugin = {
   nav?: NavEntry[]
   header?: Partial<Record<AreaName, ComponentType>>
   links?: NavLink[]
+  /**
+   * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
+   * The session check and its redirects still run first; the layout renders `outlet` where the area's pages go.
+   */
+  layout?: Partial<Record<AreaName, ComponentType<AreaLayoutProps>>>
   /** Runs once when an area's SPA starts, before its first page loads (register a service worker, say). */
   start?: (area: AreaName) => void
   /** After `/api/auth/me` answered, before the redirects: the signed-in user, or null. Not called offline. */
@@ -56,11 +61,12 @@ const enabledClients = (modules: ClientModules, project: ProjectConfig) => {
 
 /**
  * Pages of one area from files `src/features/<name>/routes/<area>/**\/*.tsx` (default export: the page).
- * `index` is the folder's own path, `[id]` a parameter. Every area ends with a 404 page. Throws on two files
- * for one path. Pure, for tests.
+ * `index` is the folder's own path, `[id]` a parameter. A path in ProjectConfig `replace` comes only from the plugin it
+ * names. Every area ends with a 404 page. Throws on two files for one path. Pure, for tests.
  */
 export function pageRoutes(area: AreaName, modules: Record<string, { default: ComponentType }>, project: ProjectConfig): RouteObject[] {
   const disabled = new Set(project.disabled ?? [])
+  const replace = project.replace ?? {}
   const files = new Map<string, string>()
   const routes: RouteObject[] = []
   for (const [file, module] of Object.entries(modules)) {
@@ -68,6 +74,7 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
     const rest = new RegExp(`/routes/${area}/(.+)\\.tsx$`).exec(file)?.[1]
     if (!rest) throw new Error(`${file}: not a page of /${area}.`)
     const path = `/${area}/${rest}`.replace(/\/index$/, '').replace(/\[(\w+)\]/g, ':$1')
+    if (replace[path] !== undefined && replace[path] !== pluginOf(file)) continue
     const other = files.get(path)
     if (other) throw new Error(`${path} is served by both ${other} and ${file}. Disable one of the plugins.`)
     files.set(path, file)
@@ -91,6 +98,25 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
 }
 
 export type NavGroup = { label: string; items: NavItem[] }
+
+/** What an area's own layout (`layout` in a client) receives. */
+export type AreaLayoutProps = {
+  user: AuthUser
+  /** The sidebar groups the default layout would show (navGroups), and its "Bantuan" links. */
+  groups: NavGroup[]
+  links: NavLink[]
+  /** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in; throws when the server refuses. */
+  logout: () => Promise<boolean>
+  /** The current page of the area. */
+  outlet: ReactNode
+}
+
+/** The layout that replaces an area's sidebar layout, or null for the default. Throws when two enabled clients set one. Pure, for tests. */
+export function areaLayout(area: AreaName, modules: ClientModules, project: ProjectConfig): ComponentType<AreaLayoutProps> | null {
+  const layouts = enabledClients(modules, project).flatMap(client => client.layout?.[area] ?? [])
+  if (layouts.length > 1) throw new Error(`Two clients replace the layout of /${area}. Disable one of the plugins.`)
+  return layouts[0] ?? null
+}
 
 /**
  * The sidebar of an area for a user with `role`. Separate areas: the area's entries under "Menu". Combined areas

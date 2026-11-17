@@ -1,6 +1,6 @@
 # Plugins Spec
 
-Status: implemented 2026-11-16 on branch `spike/plugin-rpc`, not yet merged into `main`. Pilot: `usecase/resto` migrated on branch `migrate/resto` (no file from `main` edited; 458 tests; an old database opens unchanged). The other `usecase/*` branches are not migrated. Why this design: [ADR 0001](../decisions/0001-plugins-instead-of-core-edits.md).
+Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto first, ulaslink last); results at the end of "Migrating an existing project branch". Why this design: [ADR 0001](../decisions/0001-plugins-instead-of-core-edits.md).
 
 `main` is the starter. Each `usecase/*` branch is a project that merges `main` regularly. A project changes the starter through **plugins** (its own features), **filters** (values the starter computes), **slots** (places in the page it may fill), and the **`src/project/` folder** (its choices). A project never edits a file that comes from `main`, so merging `main` cannot conflict except in a handful of shared files, and the build checks that.
 
@@ -94,6 +94,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `webSocketMessage`, `webSocketClose`, `webSocketError` | The Durable Object's WebSocket handlers, for the sockets the plugin accepted with its name as a tag. They must not write. |
 | `alarm` | The Durable Object's alarm, for background work (polling, retries). It runs outside the lock and takes it per step with `ctx.write(...)`. One enabled plugin at most; it schedules the alarm itself. |
 | `serverApi` | `{ prefix, error? }`: API paths other servers call (signed requests), inside `/api` but not `/api/auth` or `/api/admin`. The browser checks (same Origin, JSON body) and the session check skip them; the plugin's routes check their own credentials. `error(c)` answers an uncaught error there. |
+| `userDeleted` | Runs in the Worker after an admin deleted an account (its rows are gone through `ON DELETE CASCADE`), in plugin order: remove what the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). One that throws answers with a 500, after the account was deleted. |
 | `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
 
 `plugin.ts` holds no logic: each entry delegates to the plugin's server files.
@@ -140,6 +141,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 
 - `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
+- An API route file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON, up to `maxSize` bytes instead of 512 KB (file uploads). The same Origin is still required; the route checks each file's type and size.
 - An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
 - Two plugins cannot serve the same method and path: the build fails and names both files. To replace a starter page, disable the plugin that serves it.
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
@@ -160,6 +162,7 @@ export default defineClient({
 
 - `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
 - Hooks into the SPA (`src/ui/Shell.tsx`), run in the same order:
   - `start(area)`: once when an area's SPA starts (register a service worker, say).
@@ -175,7 +178,7 @@ Declared and typed in one place, `src/server/filters.ts`:
 | Filter | Value, context | Default | Asked for by |
 |---|---|---|---|
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none | absensi (bcrypt imports) |
-| `auth.loginPasswordValid` | whether a typed password is plausible enough to check; `password` | 12–128 characters | absensi (short old passwords) |
+| `auth.loginPasswordValid` | whether a typed password is plausible enough to check; `password` | `passwordMinLength` (12)–128 characters | absensi (short old passwords) |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` | ulaslink (admins to `/admin`) |
 
 Filters run in plugin order, then the project's (`src/project/filters.ts`). Each receives the value the previous one returned. A disabled plugin's filters do not run.
@@ -188,16 +191,20 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
 | `public.tsx` | `Layout` (the header and footer around every server-rendered page) and `NotFound` (the content of the 404 page), both optional; the starter's tests of its own layout and 404 page are then skipped |
-| `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors |
+| `head.tsx` | additions to `<head>` after the starter's stylesheet: a `theme.css`, a favicon, `--spa-loading-*` colors; `starterStylesheet(path)` returns false where the starter's stylesheet is left out (an area with its own `layout`) |
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
 
 `areas: 'combined'` is for an app whose users should not see an admin side. `/app` and `/admin` keep their URLs, bundles, and access rules (the server lets only admins into `/admin` and `/api/admin`), but every page shows one sidebar: the `/app` entries under "Menu", then the `/admin` entries under "Pengelolaan", for admins only. The account menu has no link to the other area, the logo and the first admin's setup lead to `/app`, and the top bar of an admin page shows the `/app` components before its own. Moving between an `/app` page and an `/admin` page loads the other bundle (a full page load). Plugins need no change.
+
+`login: 'email'` signs accounts in by email: the login, setup, signup, and users screens ask for one, and `AuthUser.username` carries it (the account menu, the backup header, and the settings' "changed by" show it). Each account still has a username, random, that nobody types. The project's plugin adds the `email` column (`TEXT COLLATE NOCASE`, unique) in a migration that runs `after: ['auth']`; the starter's tables stay the same on every project.
+
+`replace` turns off one page or route of a plugin, or swaps it for the project's: `{ '/admin/users': 'myplugin' }` serves `/admin/users` only from `myplugin`, which may not serve it at all (the path is then off). It works by exact path, for API routes, public pages, and SPA pages; a sidebar entry stays, so `nav.hide` it when the page is gone.
 
 `config.ts` stays pure (no React, Hono, database, or `cloudflare:*` imports): the browser bundles read it too. A stylesheet is linked from `head.tsx` with a literal `<Link href="/src/project/theme.css">`, because `vite-ssr-components` finds assets by scanning for literal tags.
 
@@ -257,7 +264,7 @@ On `main` or a branch that changes the starter, before pushing: `bun run check-b
 The branches made before plugins edited starter files. Each is migrated once, on a new branch, and checked before it replaces the old one. The pilot (`usecase/resto` → `migrate/resto`) followed these steps:
 
 1. **List what the branch changed in starter files**: `git diff --name-status <merge-base> <branch>`, without the shared files. Sort each change into: a project plugin, a filter or slot already on `main`, or something `main` must offer first.
-2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color.
+2. **Make the missing pieces on `main` first**, with tests and the old behaviour as default. Resto needed the `init` and `fetch` hooks, `state` in the context, and exports from `auth` (`usernameValue`, `validPassword`, `insertAccount`, `FormDialog`). Cms needed `src/project/public.tsx` (its header, footer, and 404) and plugin fallbacks (pages stored in the database). Catatbareng needed the WebSocket handler hooks, `afterWrite`, and the browser hooks (`start`, `session`, `offlineUser`, `logout`) for its offline mode. Qris-bridge needed the `alarm` hook, `steps(...)` methods with `ctx.write`, `serverApi` (its signed API), sidebar `links`, and two list options (`tieBreaker`, `refresh`). Infaqlink needed public API routes (`access = 'public'`), `PATCH`, the `ci:project` script, `.gitignore` as a shared file, and the `success` color. Ai-agent-meal-helper needed `upload` routes (multipart), the `userDeleted` hook, the `layout` slot per area, and `starterStylesheet` in `src/project/head.tsx`. Absensi needed R2 bucket creation in `bun run deploy`, `extra` URL parameters in data tables, a `ResetPasswordDialog` that takes only `id` and `username`, and auth filter tests that start without the project's filters. Ulaslink needed sign-in by email (`login`), `passwordMinLength`, `roleLabels`, and `replace` in `ProjectConfig`, `?next=` to any path on the site, the SPA look for any `spaPage()` page, and shared tests that follow the project's login (`loginName`, `STARTER_ACCOUNTS`), its public settings, home after login, and public stylesheet.
 3. **Merge without rename detection**: `git checkout -b migrate/<name> usecase/<name>`, then `git merge --no-commit -Xno-renames main`. With renames on, git moves the project's route files into starter plugin folders.
 4. **Take main's version of every starter file** (`git checkout main -- <file>` for each file `main` has, except the shared files), then move the project's parts. Git may still move a project file into a starter plugin or merge it there (directory renames); copy the project's own versions from the old branch (`git archive usecase/<name>`) rather than trusting the merge:
    - `Db` methods and migrations go to `src/features/<name>/plugin.ts`. Generate it from the old lines of `db.ts` and `migrations.ts` and compare the SQL byte for byte. Methods wrapped in `this.#lock.write` become `write(...)`, the rest `read(...)`. `this.ctx.storage`, `this.sql`, and `this.env` become the context's `storage`, `sql`, and `env`.
@@ -341,12 +348,67 @@ Infaqlink (`usecase/infaqlink` → `migrate/infaqlink`):
     - the payment-status socket, with its ping answered;
     - backups.
 
+Ai-agent-meal-helper (`usecase/ai-agent-meal-helper` → `migrate/ai-agent-meal-helper`):
+
+- **Changes:**
+  - Before: 32 starter files changed or deleted (`db.ts`, `migrations.ts`, `index.tsx`, `renderer.tsx`, `app.tsx`, `Shell.tsx`, `vite.config.ts`, the env type, the admin users route, the auth server and dialogs, the notes feature and its routes, four shared tests).
+  - After: none.
+  - Two plugins. `meals`, named after its migration, holds the data, routes, `/app` UI, the per-user `Chat` Durable Object, and tests; its 28 RPC methods gained the `meals` prefix (`fileKeysOf` is gone: R2 keys start with the user's id, so `userDeleted` lists them by prefix). `ai` holds the AI settings and `aiConfig`.
+  - `/app` is the meals plugin's `layout`; `src/project/head.tsx` links its fonts and stylesheet there and leaves out the starter's. `notes` is disabled.
+  - A missing or foreign record answers 404 through a wrapper in the plugin's routes, not the starter's error handler.
+- **Tests:** 26 tests of the plugins before and after; the 2 project rules that lived in the shared users test are 1 plugin test, plus 1 for the body limits; 290 in total.
+- **Upgrade:**
+  - The dump was identical after the new version opened it, apart from the disabled `notes` plugin's migration (an empty table and its row in `_migrations`).
+  - Every API answered byte for byte as before, file contents and their headers included, and the chat history read back unchanged.
+  - `/app` looks pixel-identical in a screenshot (2% tolerance). The starter's theme script now runs there, so the plugin's stylesheet had to outrank the loading screen's `html.dark body` rule.
+  - In the new version, all of these worked, with a local OpenAI-compatible mock as the model:
+    - a chat turn whose tool writes through the `Chat` object;
+    - uploads, with JSON, cross-origin, wrong types, and oversized bodies refused;
+    - deleting an account, which removed its rows, R2 objects, and chat history;
+    - sign-out from the meal layout;
+    - backups.
+
+Absensi (`usecase/absensi` → `migrate/absensi`):
+
+- **Before the migration:** the branch had a dump of the old app's MySQL database (`2026-11-08-backup.sql`, personal data) committed by mistake. It was removed from the branch's whole history and the branch force-pushed; `.gitignore` now ignores `*.sql`.
+- **Changes:**
+  - Before: 37 starter files changed or deleted (`db.ts`, `migrations.ts`, `index.tsx`, `app.tsx`, `admin.tsx`, `Shell.tsx`, both stylesheets, `use-data-table.ts`, `vite.config.ts`, `deploy.mjs`, the env type, the auth server, users page and dialogs, the home pages, the notes feature and its routes, five shared tests).
+  - After: none.
+  - One plugin, `absensi`, named after its migrations; its 40 RPC methods gained the `absensi` prefix. Its code stays in one folder per part (`attendance`, `reports`, ...), which have no `plugin.ts`: the Tailwind sources scan `features/*/app` and `features/*/admin`, which a nested folder would miss.
+  - `/app` is the plugin's `layout` (a bottom tab bar). `home` and `notes` are disabled; the plugin serves `/`, `/app`, and `/admin`. The starter dashboard's user tiles moved to the absensi dashboard at the owner's request (they were on `/admin/users` before).
+  - Its blue theme is `src/project/theme.css` and `public.css`, with the loading colors in `head.tsx`. Login accepts the old app's bcrypt hashes and short passwords through the `auth.passwordVerifiers` and `auth.loginPasswordValid` filters. `bcryptjs` needs `nodejs_compat` instead of the Vite plugin that stubbed Node's `crypto`.
+  - `absensi_0007_drop_notes` drops the notes table, so the plugin runs `after: ['auth', 'notes']`.
+- **Tests:** 154 tests of the plugin before and after; 424 in total. Vitest loaded `bcryptjs` without `nodejs_compat`, but the dev server and the deployed Worker do not: the flag was found by the dev smoke test, not by the tests.
+- **Upgrade:**
+  - The dump was identical after the new version opened it.
+  - Every API answered byte for byte as before: attendance, photos, leave attachments, overtime, reports, the CSV export, and settings.
+  - Every page looks pixel-identical (2% tolerance) apart from the running clock and the moved user tiles.
+  - In the new version, all of these worked:
+    - an imported bcrypt account with a short password, which was rehashed on login;
+    - check-out, refused outside the location;
+    - leave with an attachment, overtime, corrections, new master data, and a face reset;
+    - the CSV export and backups;
+    - deleting an account;
+    - the bottom-tab account menu and sign-out.
+
+Ulaslink (`usecase/ulaslink` → `migrate/ulaslink`):
+
+- **Changes:**
+  - Before: 55 starter files changed or deleted (`db.ts`, `migrations.ts`, `index.tsx`, `renderer.tsx`, `app.tsx`, `admin.tsx`, `Shell.tsx`, the account screens, the auth server, contract, settings, users page and API, the backup server, `settings/read.ts`, the public layout, 404, home, and stylesheet, the notes feature and its routes, `vite.config.ts`, `vitest.config.ts`, `recover-admin.mjs`, the env type, thirteen shared tests).
+  - After: none.
+  - One plugin, `ulaslink`; its 14 RPC methods gained the `ulaslink` prefix. It adds `users.email` and `auth_tokens` (`ulaslink_0001_accounts`, unchanged), serves the owners page and `/api/admin/users` instead of the starter's (`replace`, which also turns off `/api/admin/users/:id`), `/activate` and `/api/auth/activate`, the printable card, the sheet of blank QR codes, `robots.txt`, and the sitemap. `home` and `notes` are disabled.
+  - Accounts sign in by email through the starter's login (`login: 'email'`, `passwordMinLength: 8`, `roleLabels`); admins land on `/admin` (`auth.homeAfterLogin`). Signup is hidden through a settings override, as before (it was closed after the first admin).
+  - The public pages render their own frame and meta tags; `src/project/public.tsx` keeps the starter's frame out and serves the 404 content; their stylesheet is `src/project/public.css` (the old `src/style.css`), with the starter's left out (`starterStylesheet`).
+  - Fixed on the way: the old creation of an owner wrote the account and its activation token in two transactions; now one.
+- **Tests:** the 3 tests of the plugin before and after, plus 5 for what rests on the new options; 282 in total (22 shared tests skip: those of the starter's users API, of a second admin, and of public signup). The project rules that lived in the shared tests now run there through `loginName`, `accountSession`, and the filters.
+- **Upgrade:**
+  - The dump was identical after the new version opened it.
+  - Every API answered as before, except: the user object in `/api/auth/me` and login answers carries the email as `username` (was `email`), login and setup take `username` (the email), and `/api/auth/settings` answers again (the branch had removed it).
+  - The public pages, `/r/:slug`, and `/q/:code` answered byte for byte as before, apart from the stylesheet's path and the favicon's place in `<head>`.
+  - In the new version, all of these worked: a new business, a new owner activated through its link and signed in, the starter's `/api/admin/users/:id` answering 404, and a backup whose header names the admin by email. Every SPA page module compiles in the dev server.
+  - Found by the new tests, not by the old branch's: public route files must end in `.tsx`. The old branch registered `print`, `qr/batch`, `robots.txt`, and the sitemap by hand in `src/index.tsx`.
+- **Afterwards:** `check-branches` on `main` (f07fbb9, 2026-11-16): all eight `usecase/*` branches merge, install, typecheck, and pass their tests.
+
 ## Open items
 
-- **absensi** replaces the whole `/app` layout with a bottom navigation. That needs a layout slot per area, to be added when absensi is migrated.
-- Migrating the other three branches (resto, cms, catatbareng, qris-bridge, and infaqlink are done).
-  - `check-branches` on 2026-11-16: every one conflicts in 6 to 43 files, as expected before migration.
-  - ulaslink needs an activation page outside the SPAs. `spaPage()` covers it.
-  - ulaslink needs its own secrets. `src/project/env.d.ts` and `.dev.vars.example` cover them (as for qris-bridge's `DATA_KEY`).
-- Turning off parts of a plugin (one route or page, not the whole plugin) is not supported. To be designed when a project needs it.
 - The SPA after the restructure has not been checked in a browser.

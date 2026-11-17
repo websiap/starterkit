@@ -90,7 +90,7 @@ export default function Users() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Nonaktifkan {dialog?.kind === 'deactivate' && dialog.user.username}?</AlertDialogTitle>
-          <AlertDialogDescription>Pengguna ini langsung keluar dari semua sesi dan tidak bisa masuk lagi sampai diaktifkan kembali. Catatan terbitnya tidak lagi tampil di situs publik.</AlertDialogDescription>
+          <AlertDialogDescription>Pengguna ini langsung keluar dari semua sesi dan tidak bisa masuk lagi sampai diaktifkan kembali. Datanya tetap tersimpan.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
