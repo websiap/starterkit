@@ -22,8 +22,8 @@ const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=
 export const renderer = jsxRenderer(({ children }) => {
   const c = useRequestContext<Env>()
   const path = c.req.path
-  // SPA areas and account screens use the Tailwind theme; public SSR pages use the plain stylesheet.
-  const spa = /^\/(app|admin)(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
+  // SPA areas, account screens, and other spaPage() pages use the Tailwind theme; public SSR pages use the plain stylesheet.
+  const spa = c.get('spa') === true || /^\/(app|admin)(\/|$)/.test(path) || /^\/(login|setup|signup|password)$/.test(path)
   return (
     <html lang="id">
       <head>

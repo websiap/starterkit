@@ -6,6 +6,7 @@ import type { Migration } from './migrations'
 import type { FilterFns } from './filters'
 import type { Context } from 'hono'
 import type { Env } from './types'
+import type { AuthRole } from '@/features/auth/contract'
 
 /**
  * What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`).
@@ -111,6 +112,23 @@ export type ProjectConfig = {
    * everyone lands on /app. The URLs and the access rules (/admin and /api/admin for admins) stay the same.
    */
   areas?: 'separate' | 'combined'
+  /**
+   * What accounts sign in with. `username` (default). `email`: login, setup, signup, and the users page ask for an
+   * email; accounts get a random username, and `AuthUser.username` carries the email. The project's plugin adds the
+   * column in a migration that runs `after: ['auth']`:
+   * `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE; CREATE UNIQUE INDEX ... ON users(email);`.
+   */
+  login?: 'username' | 'email'
+  /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
+  passwordMinLength?: number
+  /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
+  roleLabels?: Partial<Record<AuthRole, string>>
+  /**
+   * Paths whose page or route the named plugin serves instead of the plugin that serves them in the starter:
+   * `{ '/admin/users': 'myplugin', '/api/admin/users/:id': 'myplugin' }`. Applies to API routes, public pages, and
+   * SPA pages, by exact path (parameters as `:name`). A path the named plugin does not serve is turned off.
+   */
+  replace?: Record<string, string>
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

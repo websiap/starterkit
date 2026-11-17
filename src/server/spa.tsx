@@ -21,12 +21,13 @@ html.dark .spa-loading>span::before{border-color:var(--spa-loading-track-dark,#2
 const embeddedSettings = (c: Context<Env>) => JSON.stringify(c.get('publicSettings') ?? {}).replace(/</g, '\\u003c')
 
 /**
- * Renders a page whose content is a client bundle: the loading indicator, the public settings, and `script`.
- * Write the script literally where you call this (`spaPage(c, <Script src="/src/features/x/entry.tsx" />)`):
+ * Renders a page whose content is a client bundle: the loading indicator, the public settings, and `script`, with the
+ * SPA's theme and stylesheet wherever its path is (a plugin's `/activate`, say). Write the script literally where you call this (`spaPage(c, <Script src="/src/features/x/entry.tsx" />)`):
  * vite-ssr-components finds client entries by scanning source files for `<Script src="...">`.
  */
 export function spaPage(c: Context<Env>, script: JSX.Element) {
   c.header('Cache-Control', 'no-store')
+  c.set('spa', true)
   return c.render(<>
     <style dangerouslySetInnerHTML={{ __html: loadingCss }} />
     <div id="spa-root"><div class="spa-loading" role="status"><span>Memuat…</span></div></div>
