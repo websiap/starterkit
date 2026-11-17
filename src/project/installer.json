@@ -1,0 +1,4 @@
+{
+  "title": "QRIS Bridge",
+  "description": "Terima pembayaran QRIS dari GoBiz dan teruskan notifikasinya ke aplikasi Anda lewat API dan callback."
+}
