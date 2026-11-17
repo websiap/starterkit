@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "installer",
   "compatibility_date": "2025-08-03",
+  // GET /api/probe reads another app's /api/version on workers.dev. Without this flag a Worker's fetch() to a Worker of
+  // the same account (an installer that installs into its own account) is refused with error 1042.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   // Public: the client ID of the self-managed Cloudflare OAuth client (docs/decisions/0002-web-installer.md).

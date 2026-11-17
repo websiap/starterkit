@@ -100,8 +100,12 @@ export async function inspectInstalled(cf: Cf, accountId: string, workerName: st
   if (!script) return null
   const subdomain = await accountSubdomain(cf, accountId)
   const host = subdomain ? `${workerName}.${subdomain}.workers.dev` : null
-  const running = host ? (await probe(host).catch(() => null))?.version : null
-  if (!host || !running) throw new Error(`Worker "${workerName}" sudah ada, tetapi versinya tidak bisa dibaca dari alamatnya. Pilih nama lain, atau coba lagi bila aplikasinya baru saja dipasang.`)
+  const probed = host ? await probe(host).catch(() => null) : null
+  const running = probed?.version
+  if (!host || !running) {
+    const answer = !host ? 'akun ini belum punya alamat workers.dev' : probed?.status ? `${host} menjawab HTTP ${probed.status} tanpa versi` : `${host} tidak menjawab`
+    throw new Error(`Worker "${workerName}" sudah ada, tetapi versinya tidak bisa dibaca (${answer}). Pastikan workers.dev aktif untuk Worker itu; aplikasi yang dipasang sebelum ada /api/version perlu diperbarui sekali dengan \`bun run deploy\`. Atau pilih nama lain.`)
+  }
   if (running.usecase !== release.usecase) throw new Error(`Worker "${workerName}" sudah ada dan bukan aplikasi ${release.title ?? release.usecase}. Pilih nama lain.`)
   const order = compareVersions(release.version, running.version)
   if (order === 0) throw new Error(`"${workerName}" sudah memakai versi ${running.version}.`)
