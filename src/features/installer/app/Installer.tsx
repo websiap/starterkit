@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, Circle, CircleAlert, Download, ExternalLink, KeyRound, Loader2 } from 'lucide-react'
+import { CheckCircle2, Circle, CircleAlert, Download, ExternalLink, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -8,29 +8,25 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Catalog, InstallationInput, InstallerConfig, Probe, Release } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { ok, relayClient, type Cf } from '../deploy/cloudflare'
 import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
-import { apiTokenLink, finishOAuth, forgetConnection, rememberConnection, restoreConnection, startOAuth, type Connection } from '../deploy/oauth'
+import { finishOAuth, forgetConnection, rememberConnection, restoreConnection, type Connection } from '../deploy/oauth'
+import { Connect, download, getJson, isWanted, type Wanted } from './Connect'
 import { unsupportedBindings } from '../deploy/script'
-import { makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets } from '../deploy/secrets'
+import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
+import { kitNamespaceTitle, saveKit } from '../deploy/kit'
 
 type Account = { id: string; name: string }
 type StepState = { state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string }
 type Stage = 'connect' | 'choose' | 'configure' | 'install'
-/** The app (and Worker name, for an upgrade) to open with: from `?app=&worker=`, kept across the OAuth round trip. */
-type Wanted = { app: string; worker: string }
-
 const NOTHING_WANTED: Wanted = { app: '', worker: '' }
 function wantedFromUrl(): Wanted {
   const params = new URLSearchParams(location.search)
   return { app: params.get('app') ?? '', worker: params.get('worker') ?? '' }
 }
-const isWanted = (value: unknown): value is Wanted =>
-  !!value && typeof (value as Wanted).app === 'string' && typeof (value as Wanted).worker === 'string'
-
 /** Adds the finished install to "Aplikasi saya": '' when recorded, otherwise why not. */
 async function recordInstallation(token: string, input: InstallationInput): Promise<string> {
   const response = await fetch('/api/installations', {
@@ -41,21 +37,7 @@ async function recordInstallation(token: string, input: InstallationInput): Prom
   return body?.error ?? 'Gagal menghubungi installer.'
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path)
-  const body = await response.json().catch(() => ({})) as T & { error?: string }
-  if (!response.ok) throw new Error(body.error ?? 'Permintaan gagal. Coba lagi.')
-  return body
-}
-
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-  const link = Object.assign(document.createElement('a'), { href: url, download: name })
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 function Section({ number, title, description, children, active }: { number: number; title: string; description?: string; children: React.ReactNode; active: boolean }) {
   return <Card className={active ? '' : 'opacity-60'} aria-current={active ? 'step' : undefined}>
@@ -65,30 +47,6 @@ function Section({ number, title, description, children, active }: { number: num
     </CardHeader>
     {children}
   </Card>
-}
-
-function Connect({ config, onConnected, busy, setBusy, resume }: { config: InstallerConfig; onConnected: (connection: Connection) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted }) {
-  const [token, setToken] = useState('')
-  const [manual, setManual] = useState(!config.oauthClientId)
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    onConnected({ token: token.trim(), expiresAt: Date.now() + 365 * 86400_000, via: 'token' })
-  }
-  return <CardContent className="space-y-4">
-    {config.oauthClientId && <div className="space-y-2">
-      <Button disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Hubungkan Cloudflare</Button>
-      <p className="text-sm text-muted-foreground">Cloudflare akan meminta izin <strong>Workers Admin</strong> dan <strong>R2</strong>: izin terkecil yang bisa mengunggah Worker. Akses berlaku satu jam dan tidak disimpan installer. Cabut kapan saja di dasbor Cloudflare, menu <em>My Profile → Access Management → Connected Applications</em>.</p>
-    </div>}
-    {config.oauthClientId && !manual && <button type="button" className="text-sm underline" onClick={() => setManual(true)}>Pakai API token sendiri</button>}
-    {manual && <form className="space-y-2" onSubmit={submit}>
-      <Label htmlFor="api-token">API token Cloudflare</Label>
-      <p className="text-sm text-muted-foreground"><a className="underline" href={apiTokenLink()} target="_blank" rel="noreferrer">Buat token</a> dengan izin yang sudah diisi (Workers Scripts edit, Workers R2 Storage edit, Account Settings read), untuk satu akun, sebaiknya dengan tanggal kedaluwarsa. Token hanya dipakai di tab ini.</p>
-      <div className="flex gap-2">
-        <Input id="api-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required minLength={20} />
-        <Button type="submit" variant="outline">Pakai token</Button>
-      </div>
-    </form>}
-  </CardContent>
 }
 
 export default function Installer() {
@@ -105,6 +63,10 @@ export default function Installer() {
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [secrets, setSecrets] = useState<Record<string, string> | null>(null)
   const [kitSaved, setKitSaved] = useState(false)
+  // The kit kept in the account's KV (deploy/kit.ts), or why it could not be (the user downloads it instead).
+  const [kitStored, setKitStored] = useState<KitData | null>(null)
+  const [kitProblem, setKitProblem] = useState('')
+  const navigate = useNavigate()
   const [steps, setSteps] = useState<Record<StepId, StepState>>(() => Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>)
   const [result, setResult] = useState<InstallResult | null>(null)
   const [error, setError] = useState('')
@@ -125,7 +87,7 @@ export default function Installer() {
   // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
   // new version adds database migrations.
   const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
-  const ready = !!secrets && (kitSaved || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
+  const ready = !!secrets && (kitSaved || !!kitStored || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
   const stage: Stage = !connection || !accountId ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
 
   useEffect(() => {
@@ -134,7 +96,13 @@ export default function Installer() {
       const finished = loaded.oauthClientId ? await finishOAuth(loaded.oauthClientId).catch((reason: Error) => { setError(reason.message); return null }) : null
       if (finished) {
         setConnection(finished.connection)
-        if (isWanted(finished.resume)) setWanted(finished.resume)
+        if (isWanted(finished.resume)) {
+          if (finished.resume.returnTo) {
+            rememberConnection(finished.connection, '') // the other page reads it on mount
+            navigate(finished.resume.returnTo, { replace: true })
+          }
+          else setWanted(finished.resume)
+        }
       }
     }, (reason: Error) => setError(reason.message))
     getJson<Catalog>('/api/releases').then(catalog => setReleases(catalog.releases), () => setReleases([]))
@@ -197,9 +165,7 @@ export default function Installer() {
     setBusy(true)
     setPicked(release)
     setBundle(null)
-    setSecrets(null)
-    setKitSaved(false)
-    setBackedUp(false)
+    resetSecrets()
     try {
       const response = await fetch(`/api/releases/${release.usecase}/${release.version}/zip`)
       if (!response.ok) throw new Error('Gagal mengunduh rilis. Coba lagi.')
@@ -218,6 +184,14 @@ export default function Installer() {
     }
   }
 
+  function resetSecrets() {
+    setSecrets(null)
+    setKitSaved(false)
+    setKitStored(null)
+    setKitProblem('')
+    setBackedUp(false)
+  }
+
   async function prepare(event: FormEvent) {
     event.preventDefault()
     if (!cf || !bundle) return
@@ -226,7 +200,13 @@ export default function Installer() {
     try {
       if (!WORKER_NAME.test(workerName)) throw new Error('Nama Worker hanya boleh huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
       if (nameProblem) throw new Error(nameProblem)
-      setSecrets(makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames))
+      const made = makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames)
+      setSecrets(made)
+      // Keep the kit in the account before anything is installed; a download is asked for only when that fails.
+      if (!installed || Object.keys(made).length) {
+        await saveKit(cf, accountId, kitData({ release: bundle.release, workerName, accountId, now: new Date() }, made), !!installed)
+          .then(setKitStored, (reason: Error) => setKitProblem(reason.message))
+      }
     } catch (reason) {
       setError((reason as Error).message)
     } finally {
@@ -236,7 +216,7 @@ export default function Installer() {
 
   function downloadKit() {
     if (!bundle || !secrets) return
-    download(`${workerName}-kit-pemulihan.txt`, recoveryKit({ release: bundle.release, workerName, accountId, url: null, createdAt: new Date() }, secrets))
+    download(`${workerName}-kit-pemulihan.txt`, recoveryKit(kitStored ?? kitData({ release: bundle.release, workerName, accountId, now: new Date() }, secrets)))
   }
 
   async function run() {
@@ -305,7 +285,7 @@ export default function Installer() {
       </CardContent>
     </Section>
 
-    <Section number={3} title="Atur dan simpan kit pemulihan" active={stage === 'configure'}>
+    <Section number={3} title="Atur aplikasi" active={stage === 'configure'}>
       {bundle && stage !== 'install' && <CardContent className="space-y-5">
         <form className="space-y-4" onSubmit={prepare}>
           <fieldset disabled={busy || !!secrets} className="space-y-4">
@@ -336,6 +316,7 @@ export default function Installer() {
               </AlertDescription>
             </Alert>}
             {!secrets && <Button type="submit" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
+            {!secrets && busy && <p className="text-xs text-muted-foreground">Menyimpan kit pemulihan ke akun Cloudflare Anda…</p>}
           </fieldset>
         </form>
         {secrets && <div className="space-y-3 rounded-lg border p-4">
@@ -346,8 +327,12 @@ export default function Installer() {
               <Label htmlFor="backed-up">Saya sudah membuat dan menyimpan backup</Label>
             </div>
           </div>}
-          {kitNeeded && <>
-            <p className="text-sm">{upgrading ? 'Versi ini menambah rahasia baru. Kit pemulihan berisi rahasia baru itu; rahasia lama tidak berubah dan tetap ada di kit yang Anda simpan saat memasang.' : 'Kit pemulihan berisi semua rahasia aplikasi dan kode setup admin pertama.'} Installer tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
+          {kitNeeded && kitStored && <div className="space-y-2">
+            <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /><span>Kit pemulihan{upgrading ? ', ditambah rahasia baru versi ini,' : ''} tersimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(workerName)}</code>). Installer tidak menyimpan salinannya. Anda bisa mengunduhnya kapan saja dari Aplikasi saya.</span></p>
+            <Button variant="outline" size="sm" onClick={downloadKit}><Download />Unduh salinan</Button>
+          </div>}
+          {kitNeeded && !kitStored && <>
+            <p className="text-sm">Kit pemulihan tidak bisa disimpan di akun Cloudflare Anda{kitProblem ? ` (${kitProblem})` : ''}, jadi unduh dan simpan sendiri. {upgrading ? 'Kit ini berisi rahasia baru versi ini; rahasia lama tidak berubah.' : 'Kit berisi semua rahasia aplikasi dan kode setup admin pertama.'} Installer tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
             <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
             <div className="flex items-center gap-2">
               <Checkbox id="kit-saved" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
@@ -356,7 +341,7 @@ export default function Installer() {
           </>}
           <div className="flex gap-2">
             <Button disabled={!ready || busy} onClick={() => void run()}>{upgrading ? 'Perbarui' : 'Pasang'} {bundle.release.title}</Button>
-            <Button variant="ghost" onClick={() => { setSecrets(null); setKitSaved(false); setBackedUp(false) }}>Ubah</Button>
+            <Button variant="ghost" onClick={resetSecrets}>Ubah</Button>
           </div>
         </div>}
       </CardContent>}

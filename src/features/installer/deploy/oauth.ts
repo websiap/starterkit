@@ -88,12 +88,13 @@ export async function finishOAuth(clientId: string): Promise<{ connection: Conne
 
 /**
  * The dashboard's "create token" page with the permissions filled in (the narrow alternative to OAuth): Workers
- * Scripts edit and R2 edit on one account, plus account settings read to list it.
+ * Scripts edit, R2 edit, and KV edit (the recovery kit) on one account, plus account settings read to list it.
  */
 export function apiTokenLink() {
   const permissions = [
     { key: 'workers_scripts', type: 'edit' },
     { key: 'workers_r2', type: 'edit' },
+    { key: 'workers_kv_storage', type: 'edit' }, // the recovery kit (deploy/kit.ts)
     { key: 'account_settings', type: 'read' },
   ]
   const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: 'Pasang Aplikasi', accountId: '*', zoneId: 'all' })

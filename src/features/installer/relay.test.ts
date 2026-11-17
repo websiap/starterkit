@@ -35,6 +35,14 @@ describe('relay allowlist', () => {
     expect(allowed('multipart', 'PUT', `/accounts/${ACCOUNT}/workers/scripts/resto`)).toBe(true)
     expect(allowed('multipart', 'POST', `/accounts/${ACCOUNT}/workers/assets/upload?base64=true`)).toBe(true)
 
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=100&page=1`)).toBe(true)
+    expect(allowed('json', 'POST', `/accounts/${ACCOUNT}/storage/kv/namespaces`)).toBe(true)
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/kit`)).toBe(true)
+    expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/kit`)).toBe(true)
+
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/session`)).toBe(false) // only the kit's key
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/keys`)).toBe(false)
+    expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}`)).toBe(false)
     expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/workers/scripts/resto`)).toBe(false) // a script upload is multipart
     expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/workers/scripts/resto`)).toBe(false)
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/workers/scripts/resto/content`)).toBe(false)

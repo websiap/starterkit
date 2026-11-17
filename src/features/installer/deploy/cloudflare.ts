@@ -10,6 +10,8 @@ export type CfCall = {
   form?: FormData
   /** Another bearer token than the user's (an assets upload JWT). */
   token?: string
+  /** The answer is a stored value, not Cloudflare's envelope (a KV read): `result` is the parsed body. */
+  raw?: boolean
 }
 export type CfMessage = { code: number; message: string }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +52,7 @@ export function relayClient(token: string, fetcher: typeof fetch = (...args) => 
     const body = await response.json().catch(() => ({})) as Partial<CfResult> & { error?: unknown }
     // The site's own refusals (no session, password change first) answer `{ error }`, not Cloudflare's envelope.
     const errors = Array.isArray(body.errors) ? body.errors : typeof body.error === 'string' ? [{ code: response.status, message: body.error }] : []
+    if (call.raw && response.ok) return { status: response.status, success: true, result: body, errors: [] }
     return { status: response.status, success: body.success === true, result: body.result ?? null, errors }
   }
 }

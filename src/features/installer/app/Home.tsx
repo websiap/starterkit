@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Loader2, PackagePlus, Trash2 } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, KeyRound, Loader2, PackagePlus, Trash2 } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -43,6 +43,9 @@ function AppCard({ installation, release, onForget }: { installation: Installati
       {upgrade && <Button asChild size="sm" variant="outline">
         <Link to={`/app/pasang?app=${encodeURIComponent(installation.usecase)}&worker=${encodeURIComponent(installation.worker_name)}`}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link>
       </Button>}
+      <Button asChild size="sm" variant="ghost">
+        <Link to={`/app/kit?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`}><KeyRound />Kit pemulihan</Link>
+      </Button>
       <Button size="sm" variant="ghost" onClick={onForget}><Trash2 />Hapus dari daftar</Button>
     </CardFooter>
   </Card>

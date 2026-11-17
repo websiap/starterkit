@@ -15,11 +15,12 @@ type Rule = { method: 'GET' | 'POST' | 'PUT'; path: RegExp; kind: RelayKind }
 const ACCOUNT = '[0-9a-f]{32}'
 const SCRIPT = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 const BUCKET = '[a-z0-9][a-z0-9-]{1,61}[a-z0-9]'
+const NAMESPACE = '[0-9a-f]{32}'
 const QUERY = '(?:\\?[A-Za-z0-9_=&:,.%-]*)?'
 const rule = (method: Rule['method'], path: string, kind: RelayKind = 'json'): Rule =>
-  ({ method, path: new RegExp(`^${path.replace(/:account/g, ACCOUNT).replace(/:script/g, SCRIPT).replace(/:bucket/g, BUCKET)}$`), kind })
+  ({ method, path: new RegExp(`^${path.replace(/:account/g, ACCOUNT).replace(/:script/g, SCRIPT).replace(/:bucket/g, BUCKET).replace(/:namespace/g, NAMESPACE)}$`), kind })
 
-/** Every Cloudflare API call the installer makes. Nothing deletes. */
+/** Every Cloudflare API call the installer makes. Nothing deletes, and nothing reaches outside Workers, R2, and the kit. */
 export const RULES: readonly Rule[] = [
   rule('GET', `/accounts${QUERY}`),
   rule('GET', '/accounts/:account/workers/subdomain'),
@@ -35,6 +36,11 @@ export const RULES: readonly Rule[] = [
   rule('GET', `/accounts/:account/r2/buckets${QUERY}`),
   rule('GET', '/accounts/:account/r2/buckets/:bucket'),
   rule('POST', '/accounts/:account/r2/buckets'),
+  // The recovery kit (deploy/kit.ts): a namespace, and only its one key.
+  rule('GET', `/accounts/:account/storage/kv/namespaces${QUERY}`),
+  rule('POST', '/accounts/:account/storage/kv/namespaces'),
+  rule('GET', '/accounts/:account/storage/kv/namespaces/:namespace/values/kit'),
+  rule('PUT', '/accounts/:account/storage/kv/namespaces/:namespace/values/kit'),
 ]
 
 /** Whether the relay makes this call. `path` is below /client/v4, with its query. Pure, for tests. */

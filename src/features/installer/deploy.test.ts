@@ -7,7 +7,8 @@ import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
 import { inspectInstalled, install, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
 import { parseStored } from './deploy/oauth'
-import { makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
+import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
+import { readKit, saveKit } from './deploy/kit'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 
@@ -57,6 +58,8 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
     scripts: new Map<string, { migrationTag: string | null; metadata?: Record<string, any>; modules?: string[]; workersDev?: boolean; secrets?: Map<string, string> }>(
       Object.entries(options.scripts ?? {}).map(([name, tag]) => [name, { migrationTag: tag }])),
     buckets: new Set<string>(),
+    namespaces: new Map<string, { title: string; values: Map<string, string> }>(),
+    kvDenied: false,
     hashes: new Set(options.knownHashes ?? []),
     pending: new Set<string>(),
     calls: [] as string[],
@@ -71,7 +74,27 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
     const path = call.path
     if (call.method === 'GET' && path.startsWith('/accounts?')) return reply([{ id: ACCOUNT, name: 'Toko' }])
     if (call.method === 'GET' && path === `${base}/workers/scripts`) return reply([...state.scripts].map(([id, script]) => ({ id, migration_tag: script.migrationTag })))
-    let match = /\/r2\/buckets\/([^/]+)$/.exec(path)
+    if (path.startsWith(`${base}/storage/kv/`) && state.kvDenied) return reply(null, 403)
+    if (call.method === 'GET' && path.startsWith(`${base}/storage/kv/namespaces?`)) {
+      const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? '1')
+      const all = [...state.namespaces].map(([id, namespace]) => ({ id, title: namespace.title }))
+      return reply(all.slice((page - 1) * 100, page * 100))
+    }
+    if (call.method === 'POST' && path === `${base}/storage/kv/namespaces`) {
+      const id = (state.namespaces.size + 1).toString(16).padStart(32, '0')
+      state.namespaces.set(id, { title: (call.json as { title: string }).title, values: new Map() })
+      return reply({ id, title: (call.json as { title: string }).title })
+    }
+    let match = /\/storage\/kv\/namespaces\/([0-9a-f]{32})\/values\/([^/]+)$/.exec(path)
+    if (match) {
+      const namespace = state.namespaces.get(match[1]!)
+      if (!namespace) return reply(null, 404)
+      if (call.method === 'PUT') { namespace.values.set(match[2]!, JSON.stringify(call.json)); return reply(null) }
+      // A KV read answers the stored value itself, not an envelope.
+      const value = namespace.values.get(match[2]!)
+      return value === undefined ? reply(null, 404) : { status: 200, success: !!call.raw, result: call.raw ? JSON.parse(value) : null, errors: [] }
+    }
+    match = /\/r2\/buckets\/([^/]+)$/.exec(path)
     if (call.method === 'GET' && match) return state.buckets.has(match[1]!) ? reply({ name: match[1] }) : reply(null, 404)
     if (call.method === 'POST' && path === `${base}/r2/buckets`) { state.buckets.add((call.json as { name: string }).name); return reply({}) }
     if (call.method === 'POST' && path.endsWith('/assets-upload-session')) {
@@ -227,9 +250,47 @@ describe('secrets', () => {
 
   it('writes every value into the recovery kit, in .dev.vars format', () => {
     const values = secrets()
-    const kit = recoveryKit({ release: RELEASE, workerName: 'resto', accountId: ACCOUNT, url: null, createdAt: new Date(0) }, values)
+    const kit = recoveryKit(kitData({ release: RELEASE, workerName: 'resto', accountId: ACCOUNT, now: new Date(0) }, values))
     for (const [name, value] of Object.entries(values)) expect(kit).toContain(`\n${name}=${value}\n`)
     expect(kit).toContain('# Kunci dari GoBiz.')
+  })
+})
+
+describe('recovery kit in the account\'s KV', () => {
+  const info = { release: RELEASE, workerName: 'resto', accountId: ACCOUNT, now: new Date(0) }
+
+  it('keeps the kit in its own namespace and reads it back', async () => {
+    const { cf, state } = fakeAccount()
+    const values = secrets()
+    expect(await readKit(cf, ACCOUNT, 'resto')).toBeNull()
+    await saveKit(cf, ACCOUNT, kitData(info, values), false)
+    expect([...state.namespaces.values()].map(namespace => namespace.title)).toEqual(['resto-kit'])
+    const kept = await readKit(cf, ACCOUNT, 'resto')
+    expect(Object.fromEntries(kept!.secrets.map(secret => [secret.name, secret.value]))).toEqual(values)
+    await saveKit(cf, ACCOUNT, kitData(info, values), false) // a retry: same namespace, same kit
+    expect(state.namespaces.size).toBe(1)
+    const other = secrets()
+    await saveKit(cf, ACCOUNT, kitData(info, other), false) // a new install after one that never finished: replaced
+    expect((await readKit(cf, ACCOUNT, 'resto'))!.secrets.find(secret => secret.name === 'AUTH_PEPPER')!.value).toBe(other.AUTH_PEPPER)
+    expect(await readKit(cf, ACCOUNT, 'kasir')).toBeNull()
+  })
+
+  it('adds an upgrade\'s new secrets to the kit and keeps the old values', async () => {
+    const { cf } = fakeAccount()
+    const values = secrets()
+    await saveKit(cf, ACCOUNT, kitData(info, values), false)
+    const upgrade = { ...RELEASE, version: '1.1.0', secrets: [...RELEASE.secrets, { name: 'DATA_KEY', generate: 'hex32', prompt: false, min: 32, help: 'Data.' }] }
+    await saveKit(cf, ACCOUNT, kitData({ ...info, release: upgrade }, { DATA_KEY: 'd'.repeat(64), AUTH_PEPPER: 'changed' }), true)
+    const kept = await readKit(cf, ACCOUNT, 'resto')
+    expect(kept!.version).toBe('1.1.0')
+    expect(kept!.secrets.find(secret => secret.name === 'AUTH_PEPPER')!.value).toBe(values.AUTH_PEPPER)
+    expect(kept!.secrets.map(secret => secret.name)).toContain('DATA_KEY')
+  })
+
+  it('throws when the token may not use KV, so the page asks for a download instead', async () => {
+    const { cf, state } = fakeAccount()
+    state.kvDenied = true
+    await expect(saveKit(cf, ACCOUNT, kitData(info, secrets()), false)).rejects.toThrow(/namespace KV gagal/)
   })
 })
 

@@ -1,5 +1,6 @@
 // The app's secrets (decision 9): generated in the browser from the release's .dev.vars.example directives, or typed
-// by the user, sent once as `secret_text` bindings, and never stored by the installer. The recovery kit holds them all.
+// by the user, sent once as `secret_text` bindings, and never stored by the installer. The recovery kit holds them all;
+// it is kept in the user's own Workers KV (deploy/kit.ts), or downloaded when that is not possible.
 import { generators } from '../../../../scripts/lib/dev-vars-template'
 import type { Release, ReleaseSecret } from '../contract'
 
@@ -48,25 +49,53 @@ export function makeSecrets(release: Release, required: string[], typed: Record<
   return values
 }
 
-export type KitInfo = { release: Release; workerName: string; accountId: string; url: string | null; createdAt: Date }
+/** One secret in the recovery kit. */
+export type KitSecret = { name: string; value: string; help: string }
 
-/** The recovery kit: a .dev.vars file with comments, to download before installing. */
-export function recoveryKit(info: KitInfo, secrets: Record<string, string>) {
+/**
+ * The recovery kit as kept in the user's own Workers KV (deploy/kit.ts): every secret the installer made or was given
+ * for one Worker. The downloadable text is made from it (`recoveryKit`).
+ */
+export type KitData = { format: 1; title: string; version: string; workerName: string; accountId: string; updatedAt: string; secrets: KitSecret[] }
+
+export type KitInfo = { release: Release; workerName: string; accountId: string; now: Date }
+
+/** The kit of the secrets just made for `info.release`. */
+export function kitData(info: KitInfo, secrets: Record<string, string>): KitData {
   const help = new Map(info.release.secrets.map(secret => [secret.name, secret.help]))
   help.set(SETUP_CODE, 'Kode untuk membuat admin pertama. Tidak dibutuhkan lagi setelah admin pertama dibuat.')
+  return {
+    format: 1, title: info.release.title ?? info.release.usecase, version: info.release.version, workerName: info.workerName, accountId: info.accountId,
+    updatedAt: info.now.toISOString(), secrets: Object.entries(secrets).map(([name, value]) => ({ name, value, help: help.get(name) ?? '' })),
+  }
+}
+
+/** `next` on top of the kit kept before (an upgrade adds secrets): the old values stay, new names are added. */
+export function mergeKit(old: KitData | null, next: KitData): KitData {
+  if (!old) return next
+  const names = new Set(old.secrets.map(secret => secret.name))
+  return { ...next, secrets: [...old.secrets, ...next.secrets.filter(secret => !names.has(secret.name))] }
+}
+
+/** Whether a value read back from KV is a kit this installer wrote. */
+export const isKitData = (value: unknown): value is KitData =>
+  !!value && (value as KitData).format === 1 && Array.isArray((value as KitData).secrets)
+    && (value as KitData).secrets.every(secret => typeof secret?.name === 'string' && typeof secret.value === 'string')
+
+/** The recovery kit as a .dev.vars file with comments, to download. */
+export function recoveryKit(kit: KitData) {
   const comment = (text: string) => text.split('\n').map(line => `# ${line}`.trimEnd()).join('\n')
   return [
     comment([
-      `Kit pemulihan ${info.release.title ?? info.release.usecase} ${info.release.version}`,
-      `Worker: ${info.workerName} (akun Cloudflare ${info.accountId})`,
-      ...(info.url ? [`Alamat: ${info.url}`] : []),
-      `Dibuat: ${info.createdAt.toISOString()}`,
+      `Kit pemulihan ${kit.title} ${kit.version}`,
+      `Worker: ${kit.workerName} (akun Cloudflare ${kit.accountId})`,
+      `Diperbarui: ${kit.updatedAt}`,
       '',
       'Simpan berkas ini di tempat aman dan jangan bagikan. Installer tidak menyimpan nilai-nilai ini.',
       'Tanpa berkas ini, kata sandi dan pengaturan terenkripsi tidak bisa dipulihkan bila aplikasi dipindah ke akun lain.',
       'Format berkas ini sama dengan .dev.vars, untuk `wrangler secret bulk` atau `bun run deploy`.',
     ].join('\n')),
-    ...Object.entries(secrets).map(([name, value]) => `\n${help.get(name) ? comment(help.get(name)!) + '\n' : ''}${name}=${value}`),
+    ...kit.secrets.map(secret => `\n${secret.help ? comment(secret.help) + '\n' : ''}${secret.name}=${secret.value}`),
     '',
   ].join('\n')
 }
