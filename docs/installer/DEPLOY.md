@@ -78,3 +78,15 @@ follow it). Making a client public cannot be undone. Test everything with a priv
 
 `bun run sync-main` for starter updates, then `bun run deploy`. The installer keeps no data, so a deploy never needs a
 backup first.
+
+## Upgrading an installed app
+
+Cut a new release of the usecase (`git tag <usecase>/v<next> origin/usecase/<usecase> && git push origin <usecase>/v<next>`),
+then open the installer, connect, pick the usecase, and type the name of the installed Worker. The page shows
+"akan diperbarui dari versi X ke Y"; secrets, accounts, and data stay. When the new version adds database migrations the
+owner backs up first (Admin > Backup of that app) and ticks the box.
+
+An app has to answer `GET /api/version` to be upgraded this way. One installed before that endpoint existed (a release
+before `main` had it) is updated once with `bun run deploy` from its branch; the installer can upgrade it from then on.
+An installer in the same account as the app needs `global_fetch_strictly_public` (set in `wrangler.jsonc`), or its
+probe is refused with error 1042.
