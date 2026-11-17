@@ -39,8 +39,8 @@ Facts that shaped the design:
 
 **Releases**
 
-11. A tag `<usecase>/v<semver>` on a `usecase/*` branch runs `.github/workflows/release.yml` (lives on `main`, reaches branches through `sync-main`). It verifies the tag is on `usecase/<usecase>`, runs `bun run check` and `bun run test`, builds, compares its upload metadata with `wrangler deploy --dry-run --outdir`, fails when the compressed bundle exceeds the free-plan script size, and uploads `zip`, `sha256` and `release.json` to the installer's R2 bucket (no GitHub token in the installer).
-12. The zip holds the `vite build` output (with its generated `wrangler.json`), `.dev.vars.example`, and `release.json`: usecase, version, commit, migration names, required secrets, logical R2 bucket names, bundle size, and an Indonesian title and description. A usecase appears in the catalog only when its release has `release.json` (opt-in).
+11. A tag `<usecase>/v<semver>` on a `usecase/*` branch runs `.github/workflows/release.yml` (lives on `main`, reaches branches through `sync-main`). It verifies the tag is on `usecase/<usecase>`, runs `bun run check` and `bun run test`, builds, smoke-tests `GET /api/version` on `vite preview`, compares its upload metadata with `wrangler deploy --dry-run --outdir` (added with the installer's deploy module, step 3), fails when the compressed bundle exceeds the free-plan script size, and uploads `zip`, `sha256` and `release.json` to the installer's R2 bucket (no GitHub token in the installer).
+12. The zip holds the `vite build` output (with its generated `wrangler.json`), `.dev.vars.example`, and `release.json`: usecase, version, commit, migration names, required secrets, logical R2 bucket names, bundle size, and an Indonesian title and description. A usecase appears in the catalog only when `release.json` has a title, taken from the project's `src/project/installer.json` (opt-in).
 13. The user's account holds the bundled JavaScript, so the user can read it. Accepted.
 
 **Install and upgrade**
@@ -53,8 +53,8 @@ Facts that shaped the design:
     4. upload the script in one multipart call: code, bindings, Durable Object migrations, secrets;
     5. enable `workers.dev`, creating the account subdomain if it has none;
     6. poll `GET /api/version` until the new version is live.
-16. `main` gets `GET /api/version`: public, `Cache-Control: no-store`, returning `usecase`, `version`, `commit` (injected at build; `0.0.0-dev` in dev) and the names of applied migrations.
-17. Upgrade refuses a build that does not contain every applied migration (a downgrade or another branch; the Worker would refuse to start). When the build adds migrations, the installer lists them, links to Admin > Backup, and requires a "backed up" checkbox.
+16. `main` gets `GET /api/version`: public, `Cache-Control: no-store`, returning `usecase`, `version`, `commit` (injected at build; `0.0.0-dev` in dev) and the build's migration names (the database has applied them, or applies them at its next start).
+17. Upgrade refuses a build that does not contain every migration of the live build (a downgrade or another branch; the Worker would refuse to start). When the build adds migrations, the installer lists them, links to Admin > Backup, and requires a "backed up" checkbox.
 
 ## Order of work
 
