@@ -1,17 +1,22 @@
 # Pasang Aplikasi (web installer)
 
-Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md), built on the starter below (branch `main`). Anyone connects their Cloudflare account (OAuth, or an API token they made), picks a usecase from the catalog, and installs it into their own account from the browser, or upgrades an app they installed earlier (the same Worker name). The installer stores no users, tokens, or installations.
+Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md), built on the starter below (branch `main`), with accounts and managed releases ([docs/installer/accounts-and-releases.md](docs/installer/accounts-and-releases.md)). A member signs up, connects their Cloudflare account (OAuth, or an API token they made), picks an app an admin published, and installs it into their own account from the browser, or upgrades one they installed. The installer keeps accounts and metadata about installations; never a Cloudflare token or an app secret.
 
 Everything is one plugin, `src/features/installer/`:
 
-- `/` and `/oauth/callback`: the installer page (`app/Installer.tsx`). The deploy itself runs in the browser (`deploy/`): unpack the release zip, upload static assets, upload the script with its bindings, Durable Object migrations, and generated secrets, enable workers.dev, and wait for `GET /api/version`.
-  - **Upgrade:** a Worker that has the chosen name is upgraded when its `/api/version` answers the same usecase with a lower version than the release and the release holds every migration it has applied; any other is refused, with the reason, before anything is uploaded. The upload keeps the secrets the Worker has (`keep_bindings`) and sends only new ones. A version that adds migrations asks for a backup first (Admin > Backup of the app). The address stays as the owner has it. See decision 0002, "Order of work", step 4.
+- `/`: the landing page (`landing/`), server-rendered, with the published apps.
+- `/app`: Aplikasi saya, the member's installations with their status, upgrades to the offered version (with release notes), and Hapus dari daftar.
+- `/app/pasang` (and `/oauth/callback`, which forwards there): the installer (`app/Installer.tsx`). The deploy itself runs in the browser (`deploy/`): unpack the release zip, keep the recovery kit in the account's Workers KV, upload static assets, upload the script with its bindings, Durable Object migrations, and generated secrets, enable workers.dev, wait for `GET /api/version`, and record the installation.
+  - **Upgrade:** a Worker that has the chosen name is upgraded when its `/api/version` answers the same usecase with a lower version than the release and the release holds every migration it has applied; any other is refused, with the reason, before anything is uploaded. The upload keeps the secrets the Worker has (`keep_bindings`) and sends only new ones. A version that adds migrations asks for a backup first (Admin > Backup of the app). The address stays as the owner has it.
   - **Connection:** the access token and the chosen account are kept for the tab in `sessionStorage`: a refresh does not ask again, closing the tab forgets them, and an expired one is not resumed (`deploy/oauth.ts`).
-- `POST /api/relay` (JSON) and `POST /api/relay/upload` (multipart): one Cloudflare API call per request, checked against an allowlist (`relay.ts`), rate-limited per IP.
-- `GET /api/releases` and `GET /api/releases/:usecase/:version/zip`: the catalog, from the `RELEASES` R2 bucket that `.github/workflows/release.yml` fills.
+- `/app/kit`: downloads an app's recovery kit from the member's own KV, with their token.
+- `/admin/rilis`: which usecases members see, the offered version, title, description, order, featured, icon, screenshot, and release notes. `/admin/pemasangan`: every member's installations and counts per version.
+- `POST /api/relay` (JSON) and `POST /api/relay/upload` (multipart): one Cloudflare API call per request, checked against an allowlist (`relay.ts`), signed-in members only, rate-limited per user.
+- `GET /api/releases`: the published apps (public). `GET /api/releases/:usecase`: the offered release of one usecase, hidden or not. `GET /api/releases/:usecase/:version/zip`: the offered version only. Releases come from the `RELEASES` R2 bucket that `.github/workflows/release.yml` fills; screenshots sit there under `_media/`.
+- `GET|POST /api/installations`, `DELETE /api/installations/:id`: a member's installations; a new one is checked against Cloudflare with the member's token (`verify.ts`).
 - `GET /api/probe?host=`: an installed app's `/api/version` (it sends no CORS headers). The Worker sets `global_fetch_strictly_public`: without it, reading an app of the installer's own account fails with error 1042.
 
-Accounts only serve the operator (`areas: 'combined'`; `home` and `notes` are disabled). Deploying, the release bucket, and the OAuth client: [docs/installer/DEPLOY.md](docs/installer/DEPLOY.md). To take starter updates: `bun run sync-main`.
+`home` and `notes` are disabled. Deploying, signup, the release bucket, and the OAuth client: [docs/installer/DEPLOY.md](docs/installer/DEPLOY.md). To take starter updates: `bun run sync-main`.
 
 ---
 

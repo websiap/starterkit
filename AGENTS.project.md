@@ -1,10 +1,16 @@
 # Installer project notes
 
-Read with `AGENTS.md`. Design: `docs/decisions/0002-web-installer.md` (on `main`).
+Read with `AGENTS.md`. Design: `docs/decisions/0002-web-installer.md` (on `main`), and what this branch changed since:
+`docs/installer/accounts-and-releases.md`.
 
-- The installer is stateless: no tables, no stored tokens or secrets. A Cloudflare token lives only in the page's memory; app secrets go to Cloudflare once and into the recovery kit the user downloads.
-- Every Cloudflare API call goes through the relay. A new call means a new entry in `RULES` (`src/features/installer/relay.ts`) and a test in `relay.test.ts`. The relay never gets a rule that deletes or that reaches outside the account's Workers, R2, and workers.dev settings.
+- Installing needs an account. Members sign up and install from `/app` (Aplikasi saya at `/app`, the installer at `/app/pasang`, the kit at `/app/kit`); admins manage releases and see installations in `/admin`. `/` is the landing page (`landing/`, its own stylesheet through `src/project/head.tsx`).
+- The installer stores metadata only: accounts, installations (account, Worker, usecase, version, address), and the admin's release choices. Never a Cloudflare token, never an app secret. A token lives only in the page's tab; app secrets go to Cloudflare once and into the recovery kit, which is kept in the user's own Workers KV (`deploy/kit.ts`) or downloaded when that fails.
+- An installation is recorded only after the Worker checked it against Cloudflare with the member's token (`verify.ts`): the account has the Worker, the release exists. The address and account name come from Cloudflare, not from the page.
+- What members see of a usecase is decided by an admin (`installer_apps`): new usecases are hidden; only the offered version is listed, served as a zip, and offered as an upgrade, and only when it is newer than what runs (no downgrades). A hidden usecase still upgrades for members who run it.
+- Every Cloudflare API call from the page goes through the relay (session required, rate-limited per user). A new call means a new entry in `RULES` (`src/features/installer/relay.ts`) and a test in `relay.test.ts`. The relay never gets a rule that deletes or that reaches outside the account's Workers, R2, workers.dev settings, and the kit's one KV key.
 - `src/features/installer/deploy/` is browser code (no Worker or Hono imports) and is tested in `deploy.test.ts` against an in-memory account (`fakeAccount`). Keep steps safe to repeat: a retry after a failure runs the whole install again with the same secrets.
-- Install refuses a Worker name the account already uses, except one the same page uploaded (a retry). Upgrading an existing installation is step 4 of the decision (migration guard and backup warning), not done yet.
+- Install refuses a Worker name the account already uses, except one the same page uploaded (a retry) and an older version of the same usecase (an upgrade).
 - A release the installer cannot set up (KV, D1, queues, AI, service bindings, ...) is refused by `unsupportedBindings` in `deploy/script.ts`; support one by mapping it there and creating the resource in `install.ts`.
-- Not yet checked against a real account: the static assets upload session, `migration_tag` in the scripts list (used for a retry), creating a workers.dev subdomain for an account without one, the prefilled API token link, and the Workers rate limit binding on the free plan.
+- App icons are a fixed set of Lucide icons (`icons.ts`), drawn from their SVG nodes so the SPA and the landing page share them. Screenshots live in the `RELEASES` bucket under `_media/`.
+- Public signup is the starter's setting, off by default (the shared tests expect that): an admin turns it on after the first deploy.
+- Not yet checked against a real account: the static assets upload session, `migration_tag` in the scripts list (used for a retry), creating a workers.dev subdomain for an account without one, the prefilled API token link (and its `workers_kv_storage` permission key), the Workers rate limit binding on the free plan, and the KV calls of the kit (namespace list and create, a value written with a JSON body). The OAuth scope for KV is unknown, so OAuth asks for none: with an OAuth token the kit falls back to a download.
