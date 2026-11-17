@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest'
+import { strToU8, zipSync } from 'fflate'
+import type { Release } from './contract'
+import { assetHash, base64, manifestOf, uploadAssets } from './deploy/assets'
+import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
+import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
+import { install, type InstallHooks, type StepId } from './deploy/install'
+import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
+import { makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
+
+const ACCOUNT = '0123456789abcdef0123456789abcdef'
+
+const RELEASE: Release = {
+  format: 1, usecase: 'resto', version: '1.0.0', commit: 'abc', title: 'Resto', description: 'Kasir restoran.', workerName: 'resto',
+  migrations: ['0001_auth'],
+  secrets: [
+    { name: 'AUTH_PEPPER', generate: 'hex32', prompt: false, min: 32, help: 'Pepper.' },
+    { name: 'SETTINGS_KEY', generate: 'hex32', prompt: false, min: 64, help: 'Kunci pengaturan.' },
+    { name: 'GOBIZ_KEY', generate: null, prompt: true, min: 8, help: 'Kunci dari GoBiz.' },
+  ],
+  r2Buckets: [{ binding: 'FILES', bucketName: 'resto-files' }],
+  durableObjects: [{ name: 'DB', class_name: 'RestoDb' }],
+  worker: { gzipBytes: 1000, freePlan: true },
+}
+
+const WRANGLER: WranglerJson = {
+  name: 'resto', main: 'index.js', compatibility_date: '2025-08-03', compatibility_flags: [],
+  vars: { MODE: 'production' }, secrets: { required: ['AUTH_PEPPER', 'SETTINGS_KEY', 'GOBIZ_KEY'] },
+  durable_objects: { bindings: [{ name: 'DB', class_name: 'RestoDb' }] },
+  migrations: [{ tag: 'v1', new_sqlite_classes: ['RestoDb'] }, { tag: 'v2', new_sqlite_classes: ['Chat'] }],
+  r2_buckets: [{ binding: 'FILES', bucket_name: 'resto-files' }],
+  assets: { directory: '../client' }, triggers: {}, kv_namespaces: [], queues: { producers: [], consumers: [] }, cloudchamber: {},
+}
+
+function releaseZip(wrangler: WranglerJson = WRANGLER) {
+  return zipSync({
+    'release.json': strToU8(JSON.stringify(RELEASE)),
+    worker: {
+      'wrangler.json': strToU8(JSON.stringify(wrangler)),
+      'index.js': strToU8('export default { fetch() { return new Response("ok") } }'),
+      'index.js.map': strToU8('{}'),
+    },
+    client: {
+      '.assetsignore': strToU8('wrangler.json\n.dev.vars\n'),
+      'favicon.ico': new Uint8Array([0, 1, 2]),
+      assets: { 'app-1.js': strToU8('console.log(1)'), 'style-1.css': strToU8('body{}'), 'logo.svg': strToU8('<svg/>') },
+    },
+    '.dev.vars.example': strToU8('AUTH_PEPPER=\n'),
+  })
+}
+
+/** An in-memory Cloudflare account behind the Cf interface. */
+function fakeAccount(options: { subdomain?: string | null; scripts?: Record<string, string | null>; knownHashes?: string[] } = {}) {
+  const state = {
+    subdomain: options.subdomain === undefined ? 'toko' : options.subdomain,
+    scripts: new Map<string, { migrationTag: string | null; metadata?: Record<string, any>; modules?: string[]; workersDev?: boolean }>(
+      Object.entries(options.scripts ?? {}).map(([name, tag]) => [name, { migrationTag: tag }])),
+    buckets: new Set<string>(),
+    hashes: new Set(options.knownHashes ?? []),
+    pending: new Set<string>(),
+    calls: [] as string[],
+    failOnce: null as string | null,
+  }
+  const reply = (result: unknown, status = 200): CfResult => ({ status, success: status < 400, result, errors: status < 400 ? [] : [{ code: status, message: 'gagal' }] })
+  const cf: Cf = async (call: CfCall) => {
+    const key = `${call.method} ${call.path.replace(ACCOUNT, ':account')}`
+    state.calls.push(key)
+    if (state.failOnce && key.startsWith(state.failOnce)) { state.failOnce = null; return reply(null, 500) }
+    const base = `/accounts/${ACCOUNT}`
+    const path = call.path
+    if (call.method === 'GET' && path.startsWith('/accounts?')) return reply([{ id: ACCOUNT, name: 'Toko' }])
+    if (call.method === 'GET' && path === `${base}/workers/scripts`) return reply([...state.scripts].map(([id, script]) => ({ id, migration_tag: script.migrationTag })))
+    let match = /\/r2\/buckets\/([^/]+)$/.exec(path)
+    if (call.method === 'GET' && match) return state.buckets.has(match[1]!) ? reply({ name: match[1] }) : reply(null, 404)
+    if (call.method === 'POST' && path === `${base}/r2/buckets`) { state.buckets.add((call.json as { name: string }).name); return reply({}) }
+    if (call.method === 'POST' && path.endsWith('/assets-upload-session')) {
+      const manifest = (call.json as { manifest: Record<string, { hash: string }> }).manifest
+      const missing = Object.values(manifest).map(entry => entry.hash).filter(hash => !state.hashes.has(hash))
+      state.pending = new Set(missing)
+      const buckets = []
+      for (let i = 0; i < missing.length; i += 2) buckets.push(missing.slice(i, i + 2))
+      return reply({ jwt: missing.length ? 'upload-jwt' : 'completion-jwt', buckets })
+    }
+    if (call.method === 'POST' && path.endsWith('/workers/assets/upload?base64=true')) {
+      if (call.token !== 'upload-jwt') return reply(null, 401)
+      for (const [hash, file] of call.form!.entries()) {
+        expect(await (file as File).text()).toMatch(/^[A-Za-z0-9+/=]*$/)
+        state.hashes.add(hash)
+        state.pending.delete(hash)
+      }
+      return state.pending.size ? reply(null) : reply({ jwt: 'completion-jwt' }, 201)
+    }
+    match = /\/workers\/scripts\/([^/]+)$/.exec(path)
+    if (call.method === 'PUT' && match) {
+      const metadata = JSON.parse(await (call.form!.get('metadata') as File).text())
+      const current = state.scripts.get(match[1]!)?.migrationTag ?? null
+      if (metadata.migrations && (metadata.migrations.old_tag ?? null) !== current) return reply(null, 412)
+      if (metadata.assets && metadata.assets.jwt !== 'completion-jwt') return reply(null, 400)
+      const modules = [...call.form!.keys()].filter(name => name !== 'metadata')
+      state.scripts.set(match[1]!, { migrationTag: metadata.migrations?.new_tag ?? current, metadata, modules })
+      return reply({ id: match[1] })
+    }
+    if (path === `${base}/workers/subdomain`) {
+      if (call.method === 'GET') return state.subdomain ? reply({ subdomain: state.subdomain }) : reply(null, 404)
+      state.subdomain = (call.json as { subdomain: string }).subdomain
+      return reply({ subdomain: state.subdomain })
+    }
+    match = /\/workers\/scripts\/([^/]+)\/subdomain$/.exec(path)
+    if (call.method === 'POST' && match) { state.scripts.get(match[1]!)!.workersDev = true; return reply({ enabled: true }) }
+    throw new Error(`unexpected call ${key}`)
+  }
+  return { cf, state }
+}
+
+function hooks(live = true): InstallHooks & { log: string[] } {
+  const log: string[] = []
+  return {
+    log,
+    step: (id: StepId, state) => log.push(`${id}:${state}`),
+    probe: async () => ({ status: 200, version: live ? { usecase: 'resto', version: '1.0.0', commit: 'abc', migrations: [] } : null }),
+    sleep: async () => {},
+    liveAttempts: 3,
+  }
+}
+
+const secrets = () => makeSecrets(RELEASE, WRANGLER.secrets!.required!, { GOBIZ_KEY: 'gobiz-secret-1' })
+
+describe('release bundle', () => {
+  it('unpacks the Worker without wrangler.json and maps, and the assets without what .assetsignore lists', () => {
+    const bundle = readBundle(releaseZip())
+    expect(bundle.release.usecase).toBe('resto')
+    expect([...bundle.worker.keys()]).toEqual(['index.js'])
+    expect([...bundle.client.keys()].sort()).toEqual(['assets/app-1.js', 'assets/logo.svg', 'assets/style-1.css', 'favicon.ico'])
+  })
+
+  it('refuses something that is not a release zip', () => {
+    expect(() => readBundle(new Uint8Array([1, 2, 3]))).toThrow(/rusak/)
+    expect(() => readBundle(zipSync({ 'release.json': strToU8('{}') }))).toThrow(/tidak lengkap/)
+  })
+
+  it('reads .assetsignore patterns like Wrangler', () => {
+    const ignored = assetsIgnore('wrangler.json\n# comment\n*.map\n/private/\n')
+    expect(['wrangler.json', 'a/wrangler.json', 'x.js.map', 'deep/x.map', 'private/a.txt', '.assetsignore'].every(ignored)).toBe(true)
+    expect(['app.js', 'a/private/b.txt', 'wrangler.jsonc'].some(ignored)).toBe(false)
+  })
+})
+
+describe('assets', () => {
+  it('hashes base64 content plus extension into 32 hex characters, per path', async () => {
+    const bytes = strToU8('body{}')
+    const hash = await assetHash(bytes, 'a.css')
+    expect(hash).toMatch(/^[0-9a-f]{32}$/)
+    expect(await assetHash(bytes, 'b.css')).toBe(hash)
+    expect(await assetHash(bytes, 'b.txt')).not.toBe(hash)
+    expect(base64(strToU8('hi'))).toBe('aGk=')
+    expect(await manifestOf(new Map([['a.css', bytes]]))).toEqual({ '/a.css': { hash, size: 6 } })
+  })
+
+  it('uploads only the missing files, then nothing on a second run', async () => {
+    const { client } = readBundle(releaseZip())
+    const { cf, state } = fakeAccount()
+    expect(await uploadAssets(cf, ACCOUNT, 'resto', client)).toBe('completion-jwt')
+    expect(state.calls.filter(call => call.includes('assets/upload'))).toHaveLength(2) // 4 files, 2 per bucket
+    state.calls = []
+    expect(await uploadAssets(cf, ACCOUNT, 'resto', client)).toBe('completion-jwt')
+    expect(state.calls).toEqual(['POST /accounts/:account/workers/scripts/resto/assets-upload-session'])
+  })
+})
+
+describe('script metadata', () => {
+  it('maps the generated wrangler.json to bindings, migrations, assets, and tags', () => {
+    const bundle = readBundle(releaseZip())
+    const metadata = scriptMetadata(bundle, { workerName: 'warung', secrets: { AUTH_PEPPER: 'p' }, assetsJwt: 'jwt' })
+    expect(metadata).toEqual({
+      main_module: 'index.js',
+      compatibility_date: '2025-08-03',
+      bindings: [
+        { type: 'durable_object_namespace', name: 'DB', class_name: 'RestoDb' },
+        { type: 'r2_bucket', name: 'FILES', bucket_name: 'warung-files' },
+        { type: 'plain_text', name: 'MODE', text: 'production' },
+        { type: 'secret_text', name: 'AUTH_PEPPER', text: 'p' },
+      ],
+      migrations: { new_tag: 'v2', steps: [{ new_sqlite_classes: ['RestoDb'] }, { new_sqlite_classes: ['Chat'] }] },
+      assets: { jwt: 'jwt' },
+      tags: ['installer', 'usecase:resto', 'version:1.0.0'],
+    })
+  })
+
+  it('sends only the migrations after the current tag, none at the last, and refuses an unknown tag', () => {
+    expect(migrationsAfter(WRANGLER.migrations, 'v1')).toEqual({ old_tag: 'v1', new_tag: 'v2', steps: [{ new_sqlite_classes: ['Chat'] }] })
+    expect(migrationsAfter(WRANGLER.migrations, 'v2')).toBeUndefined()
+    expect(() => migrationsAfter(WRANGLER.migrations, 'v9')).toThrow(/tidak dikenal/)
+  })
+
+  it('names the bindings the installer cannot create', () => {
+    expect(unsupportedBindings(WRANGLER)).toEqual([])
+    expect(unsupportedBindings({ ...WRANGLER, kv_namespaces: [{ binding: 'KV', id: 'x' }], ai: { binding: 'AI' }, queues: { producers: [{}] } }))
+      .toEqual(['kv_namespaces', 'ai', 'queues'])
+  })
+})
+
+describe('secrets', () => {
+  it('generates what the release generates, takes typed ones, and adds SETUP_CODE', () => {
+    const values = secrets()
+    expect(values.AUTH_PEPPER).toMatch(/^[0-9a-f]{64}$/)
+    expect(values.SETTINGS_KEY).toMatch(/^[0-9a-f]{64}$/)
+    expect(values.SETTINGS_KEY).not.toBe(values.AUTH_PEPPER)
+    expect(values.GOBIZ_KEY).toBe('gobiz-secret-1')
+    expect(values[SETUP_CODE]).toMatch(/^[0-9a-f]{32}$/)
+  })
+
+  it('refuses a missing or short typed secret and an undescribed required one', () => {
+    expect(() => makeSecrets(RELEASE, [], {})).toThrow(/GOBIZ_KEY: Wajib diisi/)
+    expect(() => makeSecrets(RELEASE, [], { GOBIZ_KEY: 'short' })).toThrow(/Minimal 8/)
+    expect(() => makeSecrets(RELEASE, ['DATA_KEY'], { GOBIZ_KEY: 'gobiz-secret-1' })).toThrow(/DATA_KEY/)
+  })
+
+  it('writes every value into the recovery kit, in .dev.vars format', () => {
+    const values = secrets()
+    const kit = recoveryKit({ release: RELEASE, workerName: 'resto', accountId: ACCOUNT, url: null, createdAt: new Date(0) }, values)
+    for (const [name, value] of Object.entries(values)) expect(kit).toContain(`\n${name}=${value}\n`)
+    expect(kit).toContain('# Kunci dari GoBiz.')
+  })
+})
+
+describe('install', () => {
+  it('creates the bucket, uploads assets and the script, enables workers.dev, and waits for the version', async () => {
+    const { cf, state } = fakeAccount()
+    const run = hooks()
+    const values = secrets()
+    const result = await install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: values, ownScripts: new Set() }, run)
+    expect(result).toEqual({ host: 'resto.toko.workers.dev', url: 'https://resto.toko.workers.dev', live: true })
+    expect(state.buckets).toEqual(new Set(['resto-files']))
+    const script = state.scripts.get('resto')!
+    expect(script.workersDev).toBe(true)
+    expect(script.migrationTag).toBe('v2')
+    expect(script.modules).toEqual(['index.js'])
+    expect(script.metadata!.bindings.filter((binding: { type: string }) => binding.type === 'secret_text').map((binding: { name: string; text: string }) => [binding.name, binding.text]))
+      .toEqual(Object.entries(values))
+    expect(run.log.filter(entry => entry.endsWith(':done'))).toEqual(['verify:done', 'buckets:done', 'assets:done', 'script:done', 'subdomain:done', 'live:done'])
+    expect(state.calls.some(call => call.startsWith('DELETE'))).toBe(false)
+  })
+
+  it('refuses a name that an existing Worker of the account has', async () => {
+    const { cf, state } = fakeAccount({ scripts: { resto: 'v2' } })
+    await expect(install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks()))
+      .rejects.toThrow(/sudah ada/)
+    expect(state.calls.some(call => call.startsWith('PUT'))).toBe(false)
+  })
+
+  it('can be repeated after a failure: the script it uploaded is updated, not refused', async () => {
+    const { cf, state } = fakeAccount()
+    const plan = { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set<string>() }
+    state.failOnce = 'POST /accounts/:account/workers/scripts/resto/subdomain'
+    await expect(install(cf, plan, hooks())).rejects.toThrow(/Mengaktifkan workers.dev gagal/)
+    expect(plan.ownScripts.has('resto')).toBe(true)
+    state.calls = []
+    expect((await install(cf, plan, hooks())).live).toBe(true)
+    expect(state.calls.filter(call => call.includes('assets/upload'))).toHaveLength(0)
+    expect(state.scripts.get('resto')!.metadata!.migrations).toBeUndefined() // already at v2
+  })
+
+  it('creates a workers.dev subdomain for an account without one', async () => {
+    const { cf, state } = fakeAccount({ subdomain: null })
+    const result = await install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks())
+    expect(state.subdomain).toMatch(/^resto-[0-9a-f]{4}$/)
+    expect(result.host).toBe(`resto.${state.subdomain}.workers.dev`)
+  })
+
+  it('finishes without "live" when the app does not answer in time', async () => {
+    const { cf } = fakeAccount()
+    const result = await install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks(false))
+    expect(result.live).toBe(false)
+  })
+
+  it('refuses an invalid Worker name before calling Cloudflare', async () => {
+    const { cf, state } = fakeAccount()
+    await expect(install(cf, { accountId: ACCOUNT, workerName: 'Resto_App', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks()))
+      .rejects.toThrow(/huruf kecil/)
+    expect(state.calls).toEqual([])
+  })
+})

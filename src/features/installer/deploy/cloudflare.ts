@@ -1,0 +1,53 @@
+// Cloudflare API calls from the installer page, through the relay (src/features/installer/relay.ts). The deploy steps
+// take a `Cf` function, so tests replace the network with a fake account.
+
+export type CfCall = {
+  method: 'GET' | 'POST' | 'PUT'
+  /** Below /client/v4, with its query. */
+  path: string
+  json?: unknown
+  /** A multipart body: goes through POST /api/relay/upload. */
+  form?: FormData
+  /** Another bearer token than the user's (an assets upload JWT). */
+  token?: string
+}
+export type CfMessage = { code: number; message: string }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type CfResult<T = any> = { status: number; success: boolean; result: T; errors: CfMessage[] }
+export type Cf = (call: CfCall) => Promise<CfResult>
+
+/** A failed Cloudflare API call, with an Indonesian message for the page. */
+export class CfError extends Error {
+  constructor(message: string, readonly result?: CfResult) { super(message) }
+}
+
+/** Throws a CfError (`what` failed) unless the call succeeded. */
+export function ok<T>(response: CfResult<T>, what: string): T {
+  if (response.status < 400 && response.success) return response.result
+  throw new CfError(`${what} gagal: ${describe(response)}`, response)
+}
+
+/** Cloudflare's own error text, or what the status means. */
+export function describe(response: CfResult) {
+  const messages = response.errors.map(error => `${error.message} (${error.code})`).join('; ')
+  if (messages) return messages
+  if (response.status === 401) return 'token tidak valid atau kedaluwarsa'
+  if (response.status === 403) return 'token tidak punya izin yang dibutuhkan'
+  return `HTTP ${response.status}`
+}
+
+/** Calls through this site's relay with `token` (OAuth access token or API token). */
+export function relayClient(token: string, fetcher: typeof fetch = (...args) => fetch(...args)): Cf {
+  return async call => {
+    const authorization = `Bearer ${call.token ?? token}`
+    const response = call.form
+      ? await fetcher('/api/relay/upload', { method: 'POST', headers: { Authorization: authorization, 'X-Relay-Method': call.method, 'X-Relay-Path': call.path }, body: call.form })
+      : await fetcher('/api/relay', {
+        method: 'POST',
+        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: call.method, path: call.path, ...(call.json === undefined ? {} : { body: call.json }) }),
+      })
+    const body = await response.json().catch(() => ({})) as Partial<CfResult>
+    return { status: response.status, success: body.success === true, result: body.result ?? null, errors: Array.isArray(body.errors) ? body.errors : [] }
+  }
+}

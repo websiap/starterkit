@@ -1,3 +1,18 @@
+# Pasang Aplikasi (web installer)
+
+Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md), built on the starter below (branch `main`). Anyone connects their Cloudflare account (OAuth, or an API token they made), picks a usecase from the catalog, and installs it into their own account from the browser. The installer stores no users, tokens, or installations.
+
+Everything is one plugin, `src/features/installer/`:
+
+- `/` and `/oauth/callback`: the installer page (`app/Installer.tsx`). The deploy itself runs in the browser (`deploy/`): unpack the release zip, upload static assets, upload the script with its bindings, Durable Object migrations, and generated secrets, enable workers.dev, and wait for `GET /api/version`.
+- `POST /api/relay` (JSON) and `POST /api/relay/upload` (multipart): one Cloudflare API call per request, checked against an allowlist (`relay.ts`), rate-limited per IP.
+- `GET /api/releases` and `GET /api/releases/:usecase/:version/zip`: the catalog, from the `RELEASES` R2 bucket that `.github/workflows/release.yml` fills.
+- `GET /api/probe?host=`: an installed app's `/api/version` (it sends no CORS headers).
+
+Accounts only serve the operator (`areas: 'combined'`; `home` and `notes` are disabled). Deploying, the release bucket, and the OAuth client: [docs/installer/DEPLOY.md](docs/installer/DEPLOY.md). To take starter updates: `bun run sync-main`.
+
+---
+
 # Starter
 
 A starter for small full-stack apps on Cloudflare Workers that run on the **Free plan**:
