@@ -5,7 +5,7 @@ import type { AuthUser, UserStats } from '@/features/auth/contract'
 import type { ListPage } from '@/features/list/contract'
 import { definePlugin } from '@/server/plugin'
 import { plugins } from '@/server/plugins'
-import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+import { PASSWORD, STARTER_ACCOUNTS, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 type Page = ListPage<AuthUser>
 const NEW_PASSWORD = 'Permanent-member-123!'
@@ -27,7 +27,7 @@ const list = async (cookie: string, query = '') => (await call(`/api/admin/users
 const usernames = (page: Page) => page.items.map((user) => user.username)
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
-describe('GET /api/admin/users', () => {
+describe.skipIf(!STARTER_ACCOUNTS)('GET /api/admin/users', () => {
   it('lists newest accounts first with created_at, and reports the total', async () => {
     const { cookie } = await bootstrapAdmin('owner')
     await addUser(cookie, 'alice')
@@ -66,7 +66,7 @@ describe('GET /api/admin/users', () => {
   })
 })
 
-describe('GET /api/admin/users/stats', () => {
+describe.skipIf(!STARTER_ACCOUNTS)('GET /api/admin/users/stats', () => {
   it('counts accounts by kind', async () => {
     const { cookie } = await bootstrapAdmin('owner')
     const alice = await addUser(cookie, 'alice')
@@ -83,7 +83,7 @@ describe('GET /api/admin/users/stats', () => {
   })
 })
 
-describe('DELETE /api/admin/users/:id', () => {
+describe.skipIf(!STARTER_ACCOUNTS)('DELETE /api/admin/users/:id', () => {
   // Other features' rows that point at the account (notes) are checked in their own tests.
   it('removes the account together with its sessions', async () => {
     const { cookie: admin } = await bootstrapAdmin('owner')

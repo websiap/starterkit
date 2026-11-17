@@ -12,6 +12,7 @@ import { plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
+import { PROJECT } from '@/app.config'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -25,7 +26,7 @@ const serverApiOf = (path: string) => serverApis.find(api => under(path, api.pre
 // Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
 const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
 const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
-const routes = serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))
+const routes = serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active), PROJECT.replace)
 const isPublic = publicRoute(routes)
 const routeOf = routeAt(routes)
 // A route file that exports `upload` takes multipart/form-data writes up to its maxSize; every other write is JSON.

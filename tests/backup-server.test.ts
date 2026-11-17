@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { APP_NAME } from '@/app.config'
+import { APP_NAME, LOGIN } from '@/app.config'
 import { ROWLESS_TABLES, backupFileName } from '@/features/backup/dump'
 import { migrations } from '@/server/migrations'
 import { BackupTickets } from '@/features/backup/tickets'
@@ -30,7 +30,7 @@ async function member(adminCookie: string, name = 'alice', role: 'member' | 'adm
 
 /** The name the backup header and log show for an account (a project may not let you choose it, e.g. sign-up by email). */
 const usernameOf = (id: number) =>
-  runInDurableObject(main(), (_instance, state) => state.storage.sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', id).one().username)
+  runInDurableObject(main(), (_instance, state) => state.storage.sql.exec<{ name: string }>(`SELECT ${LOGIN === 'email' ? 'email' : 'username'} AS name FROM users WHERE id = ?`, id).one().name)
 
 /** Lowers the backup limits of the `main` object (inside it, so its timers belong to it). */
 const setLimits = (limits: { backupMs?: number; bufferBytes?: number }) =>

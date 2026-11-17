@@ -26,10 +26,15 @@ export function routePath(area: 'api' | 'public', rest: string) {
 
 /**
  * The routes of the given plugins, keyed by file as `import.meta.glob` returns them. Static paths come before
- * parameter paths so `/api/notes/new` is never taken by `/api/notes/:id`. Throws when a route sits in a folder
- * that is not a plugin, or when two files answer the same method and path. Pure, for tests.
+ * parameter paths so `/api/notes/new` is never taken by `/api/notes/:id`. `replace` is ProjectConfig `replace`: a path
+ * listed there comes only from the plugin it names. Throws when a route sits in a folder that is not a plugin, or when
+ * two files answer the same method and path. Pure, for tests.
  */
-export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: Set<string>, activeNames: Set<string>): RouteEntry[] {
+export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: Set<string>, activeNames: Set<string>,
+  replace: Record<string, string> = {}): RouteEntry[] {
+  for (const [path, plugin] of Object.entries(replace)) {
+    if (!pluginNames.has(plugin)) throw new Error(`ProjectConfig replace: ${path} names ${plugin}, which is not a plugin.`)
+  }
   const entries: RouteEntry[] = []
   const seen = new Map<string, string>()
   for (const [file, handlers] of Object.entries(modules)) {
@@ -43,6 +48,7 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
     }
     if (!activeNames.has(plugin)) continue
     const path = routePath(area, rest)
+    if (replace[path] !== undefined && replace[path] !== plugin) continue
     if (handlers.access !== undefined) {
       if (handlers.access !== 'public' || area !== 'api') throw new Error(`${file}: \`access\` is only 'public', on an API route.`)
       if (path === '/api/admin' || path.startsWith('/api/admin/')) throw new Error(`${file}: an /api/admin route cannot be public.`)
