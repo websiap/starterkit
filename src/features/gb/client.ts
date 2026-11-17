@@ -2,16 +2,20 @@ import { BookOpen, Home, Plug, Receipt, Store } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { startLive } from './live/app/live'
 
-// `home` is disabled and the areas are combined (src/project/config.ts): Beranda is /app for everyone, and the bridge's
-// admin pages sit under "Pengelolaan" before the starter's Pengguna (10). /admin shows Beranda too, so it has no entry.
+// `home` is disabled (src/project/config.ts): Beranda is /admin and the bridge's pages sit before the starter's Pengguna (10).
+// /app is only a note for accounts that are not admins, so it has no entry; admins who open it are sent on to /admin.
 export default defineClient({
   nav: [
-    { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
+    { area: 'admin', path: '/admin', label: 'Beranda', icon: Home, order: 0 },
     { area: 'admin', path: '/admin/merchants', label: 'Merchant', icon: Store, order: 1 },
     { area: 'admin', path: '/admin/invoices', label: 'Tagihan', icon: Receipt, order: 2 },
     { area: 'admin', path: '/admin/connection', label: 'Koneksi GoBiz', icon: Plug, order: 3 },
   ],
-  links: [{ area: 'app', href: '/panduan', label: 'Panduan API', icon: BookOpen }],
-  // Change notices for admins (the bridge's owners), in both bundles.
-  session: (user) => { if (user?.role === 'admin') startLive() },
+  links: [{ area: 'admin', href: '/panduan', label: 'Panduan API', icon: BookOpen }],
+  // Admins (the bridge's owners) get change notices and live in /admin: an admin who opens /app (an old bookmark) goes there.
+  session: (user, area) => {
+    if (user?.role !== 'admin') return
+    if (area === 'app') window.location.replace('/admin')
+    else startLive()
+  },
 })

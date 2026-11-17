@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// Shown on Beranda, in the /app bundle too: links to /admin pages are plain links (a full page load into the admin bundle).
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import type { AttentionReason, BridgeOverview as Overview } from '@/features/gb/overview/contract'
 import { dateTime, rupiah } from '@/features/gb/merchants/app/format'
@@ -47,7 +47,7 @@ export function BridgeOverview() {
             {data.attention.map((item) => <li key={`${item.merchant_id ?? 'gobiz'}:${item.reason}`} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{item.merchant_name ?? 'Koneksi GoBiz'} <span className="font-normal text-muted-foreground">· {item.merchant_id ? <span className="font-mono text-xs">{item.merchant_id}</span> : <a className="underline" href="/admin/connection">buka koneksi</a>}</span></p>
+                <p className="font-medium">{item.merchant_name ?? 'Koneksi GoBiz'} <span className="font-normal text-muted-foreground">· {item.merchant_id ? <span className="font-mono text-xs">{item.merchant_id}</span> : <Link className="underline" to="/admin/connection">buka koneksi</Link>}</span></p>
                 <p className="text-muted-foreground">{item.reason === 'callbacks_failed' ? `${item.detail} pengiriman berhenti setelah semua percobaan ulang.` : item.detail || 'Tanpa pesan.'}</p>
               </div>
               <div className="flex items-center gap-2">

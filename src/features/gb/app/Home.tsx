@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
@@ -7,9 +7,8 @@ import type { Workspace } from '@/ui/shared'
 import { BridgeOverview } from '@/features/gb/overview/admin/BridgeOverview'
 
 /**
- * Beranda, at /app and /admin (the areas are combined). Admins run the bridge: its state and a way to the merchants.
- * Other accounts have nothing to do here: the bridge is managed by admins. Links to /admin pages are plain links,
- * because /app is another bundle.
+ * Beranda, at /admin for admins, who run the bridge: its state and a way to the merchants. Also the page of /app, where
+ * only an account that is not an admin stays (the bridge is managed by admins).
  */
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
@@ -28,7 +27,7 @@ export default function Home() {
     <Card className="max-w-xl">
       <CardHeader><CardTitle>Merchant</CardTitle><CardDescription>Buat merchant, sambungkan outlet GoBiz, kelola kunci API, tagihan, dan callback.</CardDescription></CardHeader>
       <CardFooter className="gap-2">
-        <Button asChild><a href="/admin/merchants">Kelola merchant<ArrowRight /></a></Button>
+        <Button asChild><Link to="/admin/merchants">Kelola merchant<ArrowRight /></Link></Button>
         <Button asChild variant="outline"><a href="/panduan" target="_blank" rel="noreferrer">Panduan API</a></Button>
       </CardFooter>
     </Card>

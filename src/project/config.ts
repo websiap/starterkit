@@ -3,8 +3,7 @@ import type { ProjectConfig } from '@/server/plugin'
 
 export default {
   appName: 'QRIS Bridge',
-  // One app: Beranda at /app for everyone, the bridge's pages under "Pengelolaan" for admins (its single owner).
-  areas: 'combined',
+  // The bridge is run from /admin (Beranda included), by its owner. /app only tells other accounts they have no access.
   // The gb plugin serves /, /app, and /admin; there are no notes.
   disabled: ['home', 'notes'],
 } satisfies ProjectConfig

@@ -316,6 +316,7 @@ Qris-bridge (`usecase/qris-bridge` → `migrate/qris-bridge`):
   - After: none.
   - It is one plugin, `gb`, named after its `gb_` migrations; its 31 RPC methods gained the `gb` prefix.
   - The areas are combined at the owner's request. Beranda at `/app` shows the bridge to admins and a no-access note to other accounts; `/admin` shows the same page. The redirect of admins from `/app` to `/admin` is gone. `home` and `notes` are disabled.
+  - Later, the areas were separated again: Beranda moved to `/admin` (one bundle for the owner), `auth.homeAfterLogin` sends admins there, and an admin who opens `/app` is sent on by the plugin's `session` hook. `/app` stays only as the no-access note for other accounts.
   - Links from Beranda to `/admin` pages are plain links, because `/app` is another bundle.
 - **Tests:** 78 tests of the plugin before and after, plus 3 for the combined areas; 335 in total.
 - **Upgrade:**
