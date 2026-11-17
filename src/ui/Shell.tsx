@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,8 +18,8 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
-import { COMBINED_AREAS, PROJECT } from '@/app.config'
-import { clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type ClientPlugin } from '@/ui/pages'
+import { COMBINED_AREAS, PROJECT, roleLabel } from '@/app.config'
+import { areaLayout, clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -54,6 +54,13 @@ function useCurrentItem(area: Area, user: AuthUser | undefined) {
     .sort((a, b) => b.path.length - a.path.length)[0]
 }
 
+/** Logs out through the clients' `logout` hooks, then leaves for /login. False when a hook kept the user signed in. */
+async function signOut(user: AuthUser) {
+  const done = await logoutThrough(clients, user, async () => { await request('/api/auth/logout', 'POST') })
+  if (done) window.location.assign('/login')
+  return done
+}
+
 function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
   const { isMobile } = useSidebar()
   const [busy, setBusy] = useState(false)
@@ -61,8 +68,7 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
     if (busy) return
     setBusy(true)
     try {
-      if (await logoutThrough(clients, user, async () => { await request('/api/auth/logout', 'POST') })) window.location.assign('/login')
-      else setBusy(false)
+      if (!await signOut(user)) setBusy(false)
     }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
   }
@@ -71,12 +77,12 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
           <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{user.role}</span></div>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{user.role}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
         <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
@@ -91,12 +97,15 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
   </SidebarMenuItem></SidebarMenu>
 }
 
-function Layout({ area }: { area: Area }) {
+function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
   if (!data) return null
+  const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
+  // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
+  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} /><Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   const links = linksOf(area, data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
@@ -150,7 +159,7 @@ function Layout({ area }: { area: Area }) {
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
         {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className={index === 0 ? 'ml-auto min-w-0' : 'min-w-0'}><Slot /></div>)}
       </header>
-      <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8"><Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} /></div>
+      <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8">{outlet}</div>
     </SidebarInset>
     <Toaster />
   </SidebarProvider>
@@ -194,9 +203,10 @@ async function session(area: Area): Promise<{ setup: boolean; user: AuthUser | n
  */
 export function mountArea(area: Area) {
   for (const client of clients) client.start?.(areaName(area))
+  const own = areaLayout(areaName(area), clientModules, PROJECT)
   const router = createBrowserRouter([{
     // Generated route paths already include the area prefix (baseRoute), so the layout sits at the root.
-    path: '/', element: <Layout area={area} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
+    path: '/', element: <Layout area={area} own={own} />, errorElement: <LoadError />, hydrateFallbackElement: <Loading />,
     loader: async () => {
       const me = await session(area)
       const redirect = me.setup ? '/setup'

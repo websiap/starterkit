@@ -31,7 +31,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - **Every RPC method that writes** is wrapped in `write(...)` (it runs inside the backup write lock), including writes to short-lived tables (sessions, attempts); one that only reads in `read(...)`. Without the lock a backup can capture half a change. `tests/backup-lock.test.ts` cannot catch a method wrapped in `read` that writes: classify carefully.
 - A plugin's file ends with `declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }`, so `database(env).<method>()` is typed.
 - `Db` method names are global: a project plugin prefixes its methods with its name (`restoCreateBill`). The build refuses a name that is taken.
-- Durable Object handlers go through plugin hooks: `init` (runs at each start, after migrations; no writes), `fetch` (answers `Db.fetch`, for WebSocket upgrades; return `null` for a request that is not the plugin's; no writes), and `webSocketMessage`/`webSocketClose`/`webSocketError` (only for sockets accepted with the plugin's name as a tag; no writes). `afterWrite` runs after every plugin write method, inside the lock (to notify open sockets). `alarm` (one plugin at most) and `steps(...)` methods call the network between writes and take the lock per step with `ctx.write(...)`; never call `ctx.write` inside a `write(...)` method.
+- Durable Object handlers go through plugin hooks: `init` (runs at each start, after migrations; no writes), `fetch` (answers `Db.fetch`, for WebSocket upgrades; return `null` for a request that is not the plugin's; no writes), and `webSocketMessage`/`webSocketClose`/`webSocketError` (only for sockets accepted with the plugin's name as a tag; no writes). `afterWrite` runs after every plugin write method, inside the lock (to notify open sockets). `userDeleted` runs in the Worker after an admin deleted an account, to remove what a plugin keeps outside the database. `alarm` (one plugin at most) and `steps(...)` methods call the network between writes and take the lock per step with `ctx.write(...)`; never call `ctx.write` inside a `write(...)` method.
 - Methods written on the `Db` class itself (the backup's, and `fetch`) use `this.#lock.write(() => ...)` when they write and are listed by hand in `METHOD_KINDS` at the bottom of `src/server/db.ts`. Only `main` adds them.
 
 ## Migrations
@@ -43,10 +43,11 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 ## Routes, pages, and tests of a plugin
 
 - Routes, SPA pages, and sidebar entries live in the plugin: `routes/{api,public,app,admin}/`, `client.ts`. Never under `src/routes` (it no longer exists).
-- API routes need a session unless the file exports `access = 'public'` (anonymous callers, still same-Origin JSON for writes) or sits under a plugin's `serverApi` prefix (signed server-to-server calls).
-- `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`. Besides `nav`, `header`, and `links` (pages outside the SPA, under "Bantuan"), `client.ts` may hook into the SPA: `start`, `session`, `offlineUser`, and `logout` (docs/plugins/SPEC.md).
+- API routes need a session unless the file exports `access = 'public'` (anonymous callers, still same-Origin JSON for writes) or sits under a plugin's `serverApi` prefix (signed server-to-server calls). A file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON.
+- `client.ts` and pages are browser code: they never import `plugin.ts` or `server.ts`. Besides `nav`, `header`, and `links` (pages outside the SPA, under "Bantuan"), `client.ts` may hook into the SPA: `start`, `session`, `offlineUser`, and `logout`, and replace an area's whole layout with `layout` (docs/plugins/SPEC.md).
 - A plugin's `routes/public/[...path].tsx` is a fallback: asked (in plugin order) for a GET page no route answers, before the 404 page; it returns `null` for a path that is not its own.
-- Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin.
+- Two plugins cannot serve the same path. To replace a starter page (`/`, `/app`, `/admin`), disable `home` in `src/project/config.ts` and serve it from the project's plugin. To replace or turn off one page or route of another starter plugin (the users page), name it in `replace` there.
+- Public pages and other `routes/public/` files end in `.tsx`, even `robots.txt.tsx`: a `.ts` file there is never served.
 - A plugin's tests sit next to it (`src/features/<name>/*.test.ts`) and test only that plugin; a disabled plugin's tests are skipped.
 
 ## Project names

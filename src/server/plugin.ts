@@ -6,6 +6,7 @@ import type { Migration } from './migrations'
 import type { FilterFns } from './filters'
 import type { Context } from 'hono'
 import type { Env } from './types'
+import type { AuthRole } from '@/features/auth/contract'
 
 /**
  * What a plugin's code may touch inside the Durable Object. `state` is for WebSockets (`getWebSockets`, `acceptWebSocket`).
@@ -80,6 +81,12 @@ export type Plugin = {
    */
   alarm?: (ctx: RpcContext) => Promise<void>
   /**
+   * Runs in the Worker after an admin deleted an account, whose rows are already gone (ON DELETE CASCADE): remove what
+   * the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). Plugins run
+   * in order; one that throws answers the request with a 500, after the account was deleted.
+   */
+  userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
+  /**
    * API paths that other servers call, not browsers (signed requests from a merchant's server, say). Under `prefix`
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
    * check are skipped: the plugin's routes check their own credentials. `error` answers an uncaught error there.
@@ -105,6 +112,23 @@ export type ProjectConfig = {
    * everyone lands on /app. The URLs and the access rules (/admin and /api/admin for admins) stay the same.
    */
   areas?: 'separate' | 'combined'
+  /**
+   * What accounts sign in with. `username` (default). `email`: login, setup, signup, and the users page ask for an
+   * email; accounts get a random username, and `AuthUser.username` carries the email. The project's plugin adds the
+   * column in a migration that runs `after: ['auth']`:
+   * `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE; CREATE UNIQUE INDEX ... ON users(email);`.
+   */
+  login?: 'username' | 'email'
+  /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
+  passwordMinLength?: number
+  /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
+  roleLabels?: Partial<Record<AuthRole, string>>
+  /**
+   * Paths whose page or route the named plugin serves instead of the plugin that serves them in the starter:
+   * `{ '/admin/users': 'myplugin', '/api/admin/users/:id': 'myplugin' }`. Applies to API routes, public pages, and
+   * SPA pages, by exact path (parameters as `:name`). A path the named plugin does not serve is turned off.
+   */
+  replace?: Record<string, string>
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

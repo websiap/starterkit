@@ -157,8 +157,9 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
 - Page `src/features/backup/admin/Backup.tsx`, top to bottom:
   - Heading "Backup database" and a short text: what the file is for (open with sqlite3 / DB Browser, move data to another environment).
   - Note: the file contains password hashes and encrypted settings; store it safely; it only works with the same `AUTH_PEPPER` and `SETTINGS_KEY`.
-  - Card "Isi database": current size (`sizeBytes`, formatted) and a table of row counts per table, each marked "Struktur + isi" or "Struktur saja".
-  - Card "Unduh backup": a radio group "Isi file" (**Lengkap (struktur + data)**, the default, or **Struktur saja**, each with a one-line hint; the table above follows the choice), a password input (required) and the **Unduh backup** button, disabled while empty and while the ticket request runs. Errors (`400`, `429`, `503`) under the input. On success the password field clears and a status line says "Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi."
+  - Card "Unduh backup":
+    - A collapsed `<details>` whose summary reads "Isi database: N tabel, N baris, <size>" (`sizeBytes`, formatted). Opened, it shows the row count per table, each marked "Struktur + isi" or "Struktur saja". Collapsed by default so the form stays near the top however many tables a project has.
+    - A radio group "Isi file" (**Lengkap (struktur + data)**, the default, or **Struktur saja**, each with a one-line hint; the per-table marks follow the choice), a password input (required) and the **Unduh backup** button, disabled while empty and while the ticket request runs. Errors (`400`, `429`, `503`) under the input. On success the password field clears and a status line says "Unduhan dimulai. Jika tidak mulai dalam beberapa detik, ulangi."
   - Note: restoring production after a mistake uses Cloudflare's point-in-time recovery, not this file.
 - Indonesian text, same components as the other admin pages. The two static notes (sensitive data, point-in-time recovery) use `role="note"`, not the `Alert` default `role="alert"`, so screen readers do not announce them on load; the password error is the only live alert.
 
