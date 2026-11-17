@@ -4,8 +4,8 @@ import type { Probe } from '../../contract'
 import { rateLimited } from '../../relay'
 
 // GET /api/probe?host=<worker>.<subdomain>.workers.dev: what that app's GET /api/version answers. The page cannot read
-// it itself (the app sends no CORS headers). Only that path, only on workers.dev, never following redirects.
-export const access = 'public'
+// it itself (the app sends no CORS headers). Only that path, only on workers.dev, never following redirects. Needs a
+// session.
 
 const HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/
 

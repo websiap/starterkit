@@ -4,8 +4,7 @@ import { USECASE, VERSION } from '../../../../../contract'
 import { zipKey } from '../../../../../releases'
 
 // GET /api/releases/:usecase/:version/zip: the release zip, same origin for the page, with its SHA-256 in
-// X-Release-Sha256 (from the .zip.sha256 file next to it) so the page can check what it unpacks.
-export const access = 'public'
+// X-Release-Sha256 (from the .zip.sha256 file next to it) so the page can check what it unpacks. Needs a session.
 
 export const GET: Handler<Env> = async c => {
   const { usecase, version } = c.req.param() as { usecase: string; version: string }

@@ -46,9 +46,9 @@ const BEARER = /^Bearer [A-Za-z0-9._~+/=-]{20,4096}$/
 
 const error = (c: Context<Env>, status: 400 | 401 | 403 | 429, message: string) => c.json({ success: false, errors: [{ code: status, message }], relay: true }, status)
 
-/** Per client IP. Undefined when within the limit; otherwise the response to send. */
+/** Per signed-in user (the routes need a session). Undefined when within the limit; otherwise the response to send. */
 export async function rateLimited(c: Context<Env>) {
-  const key = c.req.header('CF-Connecting-IP') ?? 'local'
+  const key = `user:${c.get('user').id}`
   const { success } = await c.env.RELAY_LIMIT.limit({ key })
   return success ? undefined : error(c, 429, 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.')
 }

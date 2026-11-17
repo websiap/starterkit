@@ -1,12 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { call, ORIGIN } from '../../../tests/helpers'
+import { bootstrapAdmin, call as rawCall, ORIGIN } from '../../../tests/helpers'
 import { allowed, CLOUDFLARE_API } from './relay'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 const TOKEN = 'Bearer test-token-abcdefghijklmnop'
 
 afterEach(() => vi.restoreAllMocks())
+
+// The relay and the probe need a session: every call below is signed in unless it says otherwise.
+let session = ''
+beforeEach(async () => { session = (await bootstrapAdmin()).cookie })
+const call = (path: string, options: Parameters<typeof rawCall>[1] = {}) => rawCall(path, { cookie: session, ...options })
 
 /** Replaces outbound fetch; records each call and answers `body`. */
 function upstream(body: unknown = { success: true, result: [] }, status = 200) {
@@ -75,6 +80,22 @@ describe('POST /api/relay', () => {
   })
 })
 
+describe('without a session', () => {
+  it('refuses the relay, the upload, the probe, and a release zip, without calling out', async () => {
+    const calls = upstream()
+    const anonymous = { cookie: '' }
+    expect((await call('/api/relay', { ...anonymous, method: 'POST', body: { method: 'GET', path: '/accounts' }, headers: { Authorization: TOKEN } })).status).toBe(401)
+    const upload = new Request(`${ORIGIN}/api/relay/upload`, {
+      method: 'POST', body: new FormData(),
+      headers: { Origin: ORIGIN, Authorization: TOKEN, 'X-Relay-Method': 'PUT', 'X-Relay-Path': `/accounts/${ACCOUNT}/workers/scripts/resto` },
+    })
+    expect((await (await import('cloudflare:workers')).exports.default.fetch(upload)).status).toBe(401)
+    expect((await call('/api/probe?host=resto.toko.workers.dev', anonymous)).status).toBe(401)
+    expect((await call('/api/releases/resto/1.0.0/zip', anonymous)).status).toBe(401)
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('POST /api/relay/upload', () => {
   it('streams a multipart body through with its content type', async () => {
     const calls = upstream({ success: true, result: { id: 'resto' } })
@@ -82,7 +103,7 @@ describe('POST /api/relay/upload', () => {
     form.append('metadata', new Blob(['{"main_module":"index.js"}'], { type: 'application/json' }))
     const request = new Request(`${ORIGIN}/api/relay/upload`, {
       method: 'POST', body: form,
-      headers: { Origin: ORIGIN, Authorization: TOKEN, 'X-Relay-Method': 'PUT', 'X-Relay-Path': `/accounts/${ACCOUNT}/workers/scripts/resto` },
+      headers: { Origin: ORIGIN, Cookie: session, Authorization: TOKEN, 'X-Relay-Method': 'PUT', 'X-Relay-Path': `/accounts/${ACCOUNT}/workers/scripts/resto` },
     })
     const response = await (await import('cloudflare:workers')).exports.default.fetch(request)
     expect(response.status).toBe(200)
@@ -95,7 +116,7 @@ describe('POST /api/relay/upload', () => {
     const calls = upstream()
     const request = new Request(`${ORIGIN}/api/relay/upload`, {
       method: 'POST', body: new FormData(),
-      headers: { Origin: ORIGIN, Authorization: TOKEN, 'X-Relay-Method': 'POST', 'X-Relay-Path': `/accounts/${ACCOUNT}/r2/buckets` },
+      headers: { Origin: ORIGIN, Cookie: session, Authorization: TOKEN, 'X-Relay-Method': 'POST', 'X-Relay-Path': `/accounts/${ACCOUNT}/r2/buckets` },
     })
     expect((await (await import('cloudflare:workers')).exports.default.fetch(request)).status).toBe(403)
     expect(calls).toHaveLength(0)

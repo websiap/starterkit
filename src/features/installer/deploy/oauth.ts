@@ -7,7 +7,10 @@ export const AUTHORIZE_URL = 'https://dash.cloudflare.com/oauth2/auth'
 export const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token'
 /** "Workers Admin" is the narrowest scope that can upload a script (spike findings). */
 export const SCOPES = ['user-details.read', 'account-settings.read', 'workers-scripts.admin', 'workers-r2.write']
+/** The redirect URI registered with the OAuth client. It sends the browser on to RETURN_PATH with the same query. */
 export const CALLBACK_PATH = '/oauth/callback'
+/** The installer page in /app, where the code is exchanged. */
+export const RETURN_PATH = '/app/pasang'
 
 const PENDING = 'installer:oauth'
 
@@ -62,15 +65,15 @@ export async function startOAuth(clientId: string, resume: unknown = null) {
 }
 
 /**
- * On the callback page: exchanges the code for a token and puts `/` back in the address bar. Null elsewhere.
- * Throws an Indonesian message when the user refused or the exchange failed.
+ * Back from Cloudflare (RETURN_PATH with `state` or `error`): exchanges the code for a token and clears the query from
+ * the address bar. Null otherwise. Throws an Indonesian message when the user refused or the exchange failed.
  */
 export async function finishOAuth(clientId: string): Promise<{ connection: Connection; resume: unknown } | null> {
-  if (location.pathname !== CALLBACK_PATH) return null
   const params = new URLSearchParams(location.search)
+  if (location.pathname !== RETURN_PATH || (!params.has('state') && !params.has('error'))) return null
   const pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as { verifier: string; state: string; resume: unknown } | null
   sessionStorage.removeItem(PENDING)
-  history.replaceState(null, '', '/')
+  history.replaceState(null, '', RETURN_PATH)
   if (params.get('error')) throw new Error(params.get('error') === 'access_denied' ? 'Izin ke akun Cloudflare ditolak.' : `Cloudflare menolak: ${params.get('error_description') ?? params.get('error')}`)
   if (!pending || params.get('state') !== pending.state || !params.get('code')) throw new Error('Sesi login kedaluwarsa. Hubungkan lagi.')
   const response = await fetch(TOKEN_URL, {

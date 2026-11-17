@@ -47,7 +47,9 @@ export function relayClient(token: string, fetcher: typeof fetch = (...args) => 
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
         body: JSON.stringify({ method: call.method, path: call.path, ...(call.json === undefined ? {} : { body: call.json }) }),
       })
-    const body = await response.json().catch(() => ({})) as Partial<CfResult>
-    return { status: response.status, success: body.success === true, result: body.result ?? null, errors: Array.isArray(body.errors) ? body.errors : [] }
+    const body = await response.json().catch(() => ({})) as Partial<CfResult> & { error?: unknown }
+    // The site's own refusals (no session, password change first) answer `{ error }`, not Cloudflare's envelope.
+    const errors = Array.isArray(body.errors) ? body.errors : typeof body.error === 'string' ? [{ code: response.status, message: body.error }] : []
+    return { status: response.status, success: body.success === true, result: body.result ?? null, errors }
   }
 }

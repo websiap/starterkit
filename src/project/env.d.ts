@@ -5,7 +5,7 @@ declare namespace Cloudflare {
     CF_OAUTH_CLIENT_ID: string
     /** Release zips, written by .github/workflows/release.yml. */
     RELEASES: R2Bucket
-    /** Requests per client IP to the relay and the probe. */
+    /** Requests per signed-in user to the relay and the probe. */
     RELAY_LIMIT: RateLimit
   }
 }

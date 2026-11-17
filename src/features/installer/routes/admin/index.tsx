@@ -1,1 +1,1 @@
-export { default } from '@/features/installer/app/Home'
+export { default } from '@/features/installer/admin/Dashboard'

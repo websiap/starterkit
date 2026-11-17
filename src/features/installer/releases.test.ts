@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { call } from '../../../tests/helpers'
+import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Release } from './contract'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
@@ -42,7 +42,8 @@ describe('GET /api/releases', () => {
 describe('GET /api/releases/:usecase/:version/zip', () => {
   it('streams the zip with its SHA-256', async () => {
     await publish(release('resto', '1.0.0', 'Resto'))
-    const response = await call('/api/releases/resto/1.0.0/zip')
+    const { cookie } = await bootstrapAdmin()
+    const response = await call('/api/releases/resto/1.0.0/zip', { cookie })
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/zip')
     expect(response.headers.get('x-release-sha256')).toBe('ab'.repeat(32))
@@ -51,8 +52,9 @@ describe('GET /api/releases/:usecase/:version/zip', () => {
 
   it('answers 404 for a missing release or a malformed name', async () => {
     await publish(release('resto', '1.0.0', 'Resto'))
+    const { cookie } = await bootstrapAdmin()
     for (const path of ['resto/1.0.1', 'cms/1.0.0', 'resto/1.0', 'Resto/1.0.0']) {
-      expect((await call(`/api/releases/${path}/zip`)).status).toBe(404)
+      expect((await call(`/api/releases/${path}/zip`, { cookie })).status).toBe(404)
     }
   })
 })

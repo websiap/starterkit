@@ -3,8 +3,7 @@ import type { Env } from '@/server/types'
 import { relay } from '../../../relay'
 
 // POST /api/relay {"method":"GET","path":"/accounts"} with the user's token in Authorization: one JSON call to the
-// Cloudflare API (src/features/installer/relay.ts). `body`, when present, is sent as JSON.
-export const access = 'public'
+// Cloudflare API (src/features/installer/relay.ts). `body`, when present, is sent as JSON. Needs a session.
 
 export const POST: Handler<Env> = async c => {
   const envelope = await c.req.json<{ method?: unknown; path?: unknown; body?: unknown }>().catch(() => null)
