@@ -1,0 +1,62 @@
+# A release for the web installer (docs/decisions/0002-web-installer.md): push a tag `<usecase>/v<semver>` that points
+# at a commit of `usecase/<usecase>`, e.g. `git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0`.
+#
+# The zip, its .sha256 and release.json are kept as a workflow artifact. When the repository variable
+# INSTALLER_RELEASES_BUCKET is set, they are also uploaded to that R2 bucket under <usecase>/<version>/, with the
+# secrets CLOUDFLARE_API_TOKEN (R2 edit on that bucket's account) and CLOUDFLARE_ACCOUNT_ID.
+name: Release
+
+on:
+  push:
+    tags: ['*/v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read the tag
+        id: tag
+        run: |
+          tag="$GITHUB_REF_NAME"
+          usecase="${tag%%/v*}"
+          version="${tag#*/v}"
+          if ! [[ "$usecase" =~ ^[a-z0-9][a-z0-9-]*$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag $tag is not <usecase>/v<MAJOR.MINOR.PATCH>."; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/usecase/$usecase"; then
+            echo "::error::$tag does not point at a commit of usecase/$usecase."; exit 1
+          fi
+          echo "usecase=$usecase" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run test
+      - run: bun scripts/release.ts
+        env:
+          RELEASE_USECASE: ${{ steps.tag.outputs.usecase }}
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.tag.outputs.usecase }}-${{ steps.tag.outputs.version }}
+          path: release/
+          if-no-files-found: error
+      - name: Upload to the installer's R2 bucket
+        if: ${{ vars.INSTALLER_RELEASES_BUCKET != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ vars.INSTALLER_RELEASES_BUCKET }}
+          PREFIX: ${{ steps.tag.outputs.usecase }}/${{ steps.tag.outputs.version }}
+        run: |
+          for file in release/*; do
+            bunx --no-install wrangler r2 object put "$BUCKET/$PREFIX/$(basename "$file")" --file "$file" --remote
+          done

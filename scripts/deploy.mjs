@@ -1,5 +1,5 @@
-// `bun run deploy [--generate-missing]`: make sure every secret the Worker needs exists, build, then `wrangler deploy`.
-// The secret names come from `secrets.required` in wrangler.jsonc. How each one is produced (generator, minimum
+// `bun run deploy [--generate-missing]`: make sure every R2 bucket and every secret the Worker needs exists, build, then `wrangler deploy`.
+// The buckets come from `r2_buckets` and the secret names from `secrets.required` in wrangler.jsonc. How each one is produced (generator, minimum
 // length, explanation) comes from .dev.vars.example, the same file `bun run dev` uses (scripts/lib/dev-vars-template.ts).
 //   --generate-missing   without asking and without a terminal, generate the missing secrets the template marks
 //                        `@generate ... ci`, and do not print their values. Other secrets still need a value.
@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { commentLines, parseTemplate } from './lib/dev-vars-template.ts'
+import { bucketNames, ensureBuckets } from './lib/r2.ts'
 
 const fail = (message) => { console.error(`\n${message}`); process.exit(1) }
 
@@ -25,6 +26,13 @@ const template = existsSync(templateFile) ? parseTemplate(await readFile(templat
 
 function wrangler(args, options = {}) {
   return Bun.spawn(['bunx', '--no-install', 'wrangler', ...args], { cwd: root, ...options })
+}
+
+/** Runs wrangler and collects its output instead of printing it. */
+async function capture(args) {
+  const child = wrangler(args, { stdout: 'pipe', stderr: 'pipe' })
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  return { out, err, code }
 }
 
 async function existingSecrets() {
@@ -81,6 +89,7 @@ async function run(command) {
   if (await Bun.spawn(command, { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exited !== 0) process.exit(1)
 }
 
+await ensureBuckets(bucketNames(config), capture).catch((error) => fail(error.message))
 await ensureSecrets()
 await run(['bun', 'run', 'build'])
 await run(['bunx', '--no-install', 'wrangler', 'deploy'])

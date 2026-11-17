@@ -5,8 +5,8 @@ import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/ser
 import { plugins, resolvePlugins } from '@/server/plugins'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
-import { fallbackRoutes, publicRoute, serverRoutes } from '@/server/routes'
-import { headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
+import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
+import { areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
 
@@ -110,12 +110,41 @@ describe('serverRoutes', () => {
     expect(one('/src/features/notes/routes/api/x.ts', { access: 'open' })).toThrow(/only 'public'/)
   })
 
+  it('marks the files that export upload, and refuses a bad size or a page', () => {
+    const upload = { maxSize: 10 * 1024 * 1024 }
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/files/index.ts': { GET: handler, POST: handler, upload },
+      '/src/features/notes/routes/api/files/[id].ts': { DELETE: handler },
+    }, all, all)
+    const at = routeAt(routes)
+    expect(at('POST', '/api/files')?.upload).toEqual(upload)
+    expect(at('GET', '/api/files')?.upload).toEqual(upload)
+    expect(at('DELETE', '/api/files/abc')?.upload).toBeNull()
+    expect(at('PUT', '/api/files')).toBeUndefined()
+    const one = (file: string, module: Record<string, unknown>) => () => serverRoutes({ [file]: { POST: handler, ...module } }, all, all)
+    expect(one('/src/features/notes/routes/public/x.tsx', { upload })).toThrow(/upload/)
+    expect(one('/src/features/notes/routes/api/x.ts', { upload: { maxSize: 0 } })).toThrow(/upload/)
+    expect(one('/src/features/notes/routes/api/x.ts', { upload: true })).toThrow(/upload/)
+  })
+
   it('refuses two files for one method and path, and routes outside a plugin', () => {
     expect(() => serverRoutes({
       '/src/features/notes/routes/public/index.tsx': { GET: handler },
       '/src/features/home/routes/public/index.tsx': { GET: handler },
     }, all, all)).toThrow(/GET \/ is answered by both/)
     expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
+  })
+
+  it('serves a path in ProjectConfig replace only from the plugin it names; a path it does not serve is off', () => {
+    const files = {
+      '/src/features/home/routes/api/admin/users/index.ts': { GET: handler, POST: handler },
+      '/src/features/home/routes/api/admin/users/[id].ts': { PATCH: handler },
+      '/src/features/notes/routes/api/admin/users/index.ts': { GET: handler },
+    }
+    const replace = { '/api/admin/users': 'notes', '/api/admin/users/:id': 'notes' }
+    const routes = serverRoutes(files, all, all, replace)
+    expect(routes.map(r => `${r.method} ${r.path} ${r.file.split('/')[3]}`)).toEqual(['GET /api/admin/users notes'])
+    expect(() => serverRoutes(files, all, all, { '/api/admin/users': 'shop' })).toThrow(/shop, which is not a plugin/)
   })
 
   it('leaves fallbacks to fallbackRoutes, which asks the enabled plugins in plugin order', () => {
@@ -149,6 +178,16 @@ describe('pageRoutes and navItems', () => {
     }, {})).toThrow(/\/app is served by both/)
   })
 
+  it('serves a page in ProjectConfig replace only from the plugin it names', () => {
+    const Other = () => null
+    const routes = pageRoutes('admin', {
+      '/src/features/auth/routes/admin/users.tsx': { default: Page },
+      '/src/features/shop/routes/admin/users.tsx': { default: Other },
+      '/src/features/auth/routes/admin/roles.tsx': { default: Page },
+    }, { replace: { '/admin/users': 'shop', '/admin/roles': 'shop' } })
+    expect(routes.map(r => [r.path, r.Component])).toEqual([['/admin/users', Other], ['/admin/*', expect.anything()]])
+  })
+
   it('orders, renames, and hides sidebar entries as the project says', () => {
     const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
     const navModules = {
@@ -172,6 +211,18 @@ describe('pageRoutes and navItems', () => {
       '/src/features/off/client.tsx': { default: { header: { app: A } } },
     }, { disabled: ['off'] })
     expect(slots).toEqual([A, B, P])
+  })
+
+  it('takes an area\'s own layout from one enabled client, and refuses two', () => {
+    const [A, B] = [() => null, () => null]
+    const layouts = {
+      '/src/features/a/client.tsx': { default: { layout: { app: A } } },
+      '/src/features/off/client.tsx': { default: { layout: { app: B, admin: B } } },
+    }
+    expect(areaLayout('app', layouts, { disabled: ['off'] })).toBe(A)
+    expect(areaLayout('admin', layouts, { disabled: ['off'] })).toBeNull()
+    expect(areaLayout('admin', layouts, {})).toBe(B)
+    expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
   })
 
   it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only', () => {

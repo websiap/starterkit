@@ -1,7 +1,7 @@
 import { APP_NAME } from '@/app.config'
 import type { AuthError } from '@/features/auth/contract'
 import type { BackupInfo, BackupMode } from './contract'
-import { administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
+import { accountName, administrator, clearAttemptKeys, reserveAttemptKeys, sessionHash, verifyPassword } from '@/features/auth/server'
 import type { Held, WriteLock } from '@/server/lock'
 import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes } from './dump'
 import type { BackupTickets } from './tickets'
@@ -62,7 +62,7 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
   const held = await lock.acquire()
   if ('error' in held) return held
   return {
-    stream: backupStream(storage.sql, held, { userId: user.id, username: user.username, now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
+    stream: backupStream(storage.sql, held, { userId: user.id, username: accountName(user), now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
     fileName: backupFileName(APP_NAME, now, mode),
   }
 }

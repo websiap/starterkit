@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { defineSettings } from '@/features/settings/define'
 import { buildRegistry } from '@/features/settings/registry'
 import { adminSettings, getSecret, publicSettings, saveSettings } from '@/features/settings/server'
-import { bootstrapAdmin } from '../../../tests/helpers'
+import { bootstrapAdmin, loginName } from '../../../tests/helpers'
 
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'
 const OTHER_KEY = 'ff'.repeat(32)
@@ -39,7 +39,7 @@ describe('saving and reading a secret', () => {
   it('stores it encrypted and getSecret returns the plaintext', async () => {
     const token = await admin()
     const result = await save(envOf(), token, { 'ai.anthropicKey': PLAIN })
-    expect(result).toMatchObject({ settings: { 'ai.anthropicKey': { secret: true, configured: true, source: 'db', updated_by: 'owner' } } })
+    expect(result).toMatchObject({ settings: { 'ai.anthropicKey': { secret: true, configured: true, source: 'db', updated_by: loginName('owner') } } })
     expect(JSON.stringify(result)).not.toContain('PLAINTEXT')
     expect(await secret(envOf(), 'ai.anthropicKey')).toBe(PLAIN)
     const [row] = await rows()
