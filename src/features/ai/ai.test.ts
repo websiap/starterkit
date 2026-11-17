@@ -19,10 +19,16 @@ async function member(admin: string) {
 }
 
 describe('AI settings', () => {
-  it('start with the endpoint the app used to take from wrangler.jsonc, and no key', async () => {
+  it('start without an endpoint or a key: the admin names the provider', async () => {
     expect(await config()).toEqual({
-      baseUrl: 'https://ai9.zaduna.my.id/v1', model: 'cx/gpt-6-luna', apiKey: null, maxTokens: 16_000, contextWindow: 272_000, maxRetries: 3,
+      baseUrl: '', model: 'cx/gpt-6-luna', apiKey: null, maxTokens: 16_000, contextWindow: 272_000, maxRetries: 3,
     })
+  })
+
+  it('leave the endpoint empty when only a key was saved, which the chat treats as not configured', async () => {
+    const { cookie } = await bootstrapAdmin()
+    expect((await save(cookie, { 'ai.apiKey': KEY })).status).toBe(200)
+    expect(await config()).toMatchObject({ baseUrl: '', apiKey: KEY })
   })
 
   it('are saved from /admin/settings and read back by aiConfig, with the key decrypted and a trailing slash removed', async () => {
@@ -48,7 +54,7 @@ describe('AI settings', () => {
   it('reject a bad URL, a bad number, and an empty model, and save nothing from that request', async () => {
     const { cookie } = await bootstrapAdmin()
     for (const changes of [
-      { 'ai.baseUrl': 'not a url' }, { 'ai.baseUrl': 'ftp://files.example.com' }, { 'ai.baseUrl': '' },
+      { 'ai.baseUrl': 'not a url' }, { 'ai.baseUrl': 'ftp://files.example.com' },
       { 'ai.maxRetries': 6 }, { 'ai.maxRetries': 1.5 }, { 'ai.maxTokens': 10 }, { 'ai.contextWindow': 'big' }, { 'ai.model': '  ' },
     ]) expect((await save(cookie, { 'ai.apiKey': KEY, ...changes })).status, JSON.stringify(changes)).toBe(422)
     expect((await config()).apiKey).toBeNull()

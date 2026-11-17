@@ -12,11 +12,11 @@ Built on this starter (accounts, admin, Durable Object SQLite) with the Pi agent
 
 Two plugins: `meals` (migrations `meals_*`, RPC methods `meals*`, routes, the `/app` UI, the `Chat` class, tests) and `ai` (the AI settings and `aiConfig()`, which the `Chat` object calls at the start of every turn). The starter's `notes` is disabled (`src/project/config.ts`). Bindings and the optional `AI_API_KEY` are typed in `src/project/env.d.ts`. To take the starter's updates: `bun run sync-main`.
 
-**Setup.** `bun install`, `bun run dev`, open `/setup`. The assistant answers only after an admin has entered an API key in **Pengaturan > AI**; until then the chat says the AI is not configured. **Deploy:** `bunx wrangler r2 bucket create meal-helper-files` once, then `bun run deploy`. To keep the key out of the database, set the Worker secret `AI_API_KEY` (`bunx wrangler secret put AI_API_KEY`); it wins over the saved key and the form shows it as locked.
+**Setup.** `bun install`, `bun run dev`, open `/setup`. The assistant answers only after an admin has entered a base URL and an API key in **Pengaturan > AI**; until then the chat says the AI is not configured. **Deploy:** `bunx wrangler r2 bucket create meal-helper-files` once, then `bun run deploy`. To keep the key out of the database, set the Worker secret `AI_API_KEY` (`bunx wrangler secret put AI_API_KEY`); it wins over the saved key and the form shows it as locked.
 
 | Setting | Default | |
 |---|---|---|
-| `ai.baseUrl` | `https://ai9.zaduna.my.id/v1` | OpenAI-compatible endpoint without `/chat/completions`. `https://`, or `http://` for a local server. |
+| `ai.baseUrl` | none | OpenAI-compatible endpoint without `/chat/completions`, such as `https://api.example.com/v1`. `https://`, or `http://` for a local server. The admin sets it; no provider is assumed. |
 | `ai.apiKey` | none | Secret: encrypted with `SETTINGS_KEY`, never sent to the browser. `AI_API_KEY` wins when set. |
 | `ai.model` | `cx/gpt-6-luna` | Must support tool calling. |
 | `ai.maxTokens` | 16,000 | Longest answer. |

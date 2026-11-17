@@ -2,7 +2,9 @@
 // through `aiConfig` (ai/server.ts) at the start of every turn, so a change applies to the next message without a deploy.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
+// Empty is allowed: it is the default, and means the admin has not named a provider yet (the chat then says the AI is not configured).
 const httpUrl = (value: string) => {
+  if (!value) return null
   try {
     const { protocol } = new URL(value)
     return protocol === 'https:' || protocol === 'http:' ? null : 'Gunakan alamat yang diawali https:// (atau http:// untuk server lokal).'
@@ -23,9 +25,8 @@ const declaration = defineSettings({
       section: 'ai',
       type: 'text',
       label: 'Base URL API',
-      description: 'Alamat endpoint yang kompatibel dengan OpenAI, tanpa /chat/completions. Contoh: https://api.example.com/v1',
-      default: 'https://ai9.zaduna.my.id/v1',
-      required: true,
+      description: 'Alamat endpoint yang kompatibel dengan OpenAI, tanpa /chat/completions. Contoh: https://api.example.com/v1. Asisten baru bisa menjawab setelah ini dan API key diisi.',
+      default: '', // the admin's own provider: nothing is assumed
       maxLength: 300,
       validate: httpUrl,
     },

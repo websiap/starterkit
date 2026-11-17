@@ -150,7 +150,7 @@ export class Chat extends DurableObject<Cloudflare.Env> {
     const db = database(this.env)
     // The connection settings live in Db, so they are read at the start of every turn: a change in /admin/settings applies to the next message.
     const config = await db.aiConfig()
-    if (!config.apiKey) throw new Error(AI_NOT_CONFIGURED)
+    if (!config.apiKey || !config.baseUrl) throw new Error(AI_NOT_CONFIGURED)
     const apiKey = config.apiKey
     const attached = await Promise.all(input.fileIds.map((id) => db.mealsGetFile(userId, id)))
     const text = attached.length

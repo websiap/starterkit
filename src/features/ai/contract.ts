@@ -15,4 +15,4 @@ export type AiConfig = {
   maxRetries: number
 }
 
-export const AI_NOT_CONFIGURED = 'AI belum dikonfigurasi. Minta admin mengisi API key di Pengaturan > AI.'
+export const AI_NOT_CONFIGURED = 'AI belum dikonfigurasi. Minta admin mengisi Base URL dan API key di Pengaturan > AI.'
