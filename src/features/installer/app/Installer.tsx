@@ -8,7 +8,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import type { Catalog, InstallerConfig, Probe, Release } from '../contract'
+import { Link } from 'react-router-dom'
+import type { Catalog, InstallationInput, InstallerConfig, Probe, Release } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { ok, relayClient, type Cf } from '../deploy/cloudflare'
 import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
@@ -19,6 +20,26 @@ import { makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets } fro
 type Account = { id: string; name: string }
 type StepState = { state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string }
 type Stage = 'connect' | 'choose' | 'configure' | 'install'
+/** The app (and Worker name, for an upgrade) to open with: from `?app=&worker=`, kept across the OAuth round trip. */
+type Wanted = { app: string; worker: string }
+
+const NOTHING_WANTED: Wanted = { app: '', worker: '' }
+function wantedFromUrl(): Wanted {
+  const params = new URLSearchParams(location.search)
+  return { app: params.get('app') ?? '', worker: params.get('worker') ?? '' }
+}
+const isWanted = (value: unknown): value is Wanted =>
+  !!value && typeof (value as Wanted).app === 'string' && typeof (value as Wanted).worker === 'string'
+
+/** Adds the finished install to "Aplikasi saya": '' when recorded, otherwise why not. */
+async function recordInstallation(token: string, input: InstallationInput): Promise<string> {
+  const response = await fetch('/api/installations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(input),
+  }).catch(() => null)
+  if (response?.ok) return ''
+  const body = await response?.json<{ error?: string }>().catch(() => null)
+  return body?.error ?? 'Gagal menghubungi installer.'
+}
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path)
@@ -46,7 +67,7 @@ function Section({ number, title, description, children, active }: { number: num
   </Card>
 }
 
-function Connect({ config, onConnected, busy, setBusy }: { config: InstallerConfig; onConnected: (connection: Connection) => void; busy: boolean; setBusy: (busy: boolean) => void }) {
+function Connect({ config, onConnected, busy, setBusy, resume }: { config: InstallerConfig; onConnected: (connection: Connection) => void; busy: boolean; setBusy: (busy: boolean) => void; resume: Wanted }) {
   const [token, setToken] = useState('')
   const [manual, setManual] = useState(!config.oauthClientId)
   function submit(event: FormEvent) {
@@ -55,7 +76,7 @@ function Connect({ config, onConnected, busy, setBusy }: { config: InstallerConf
   }
   return <CardContent className="space-y-4">
     {config.oauthClientId && <div className="space-y-2">
-      <Button disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!) }}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Hubungkan Cloudflare</Button>
+      <Button disabled={busy} onClick={() => { setBusy(true); void startOAuth(config.oauthClientId!, resume) }}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Hubungkan Cloudflare</Button>
       <p className="text-sm text-muted-foreground">Cloudflare akan meminta izin <strong>Workers Admin</strong> dan <strong>R2</strong>: izin terkecil yang bisa mengunggah Worker. Akses berlaku satu jam dan tidak disimpan installer. Cabut kapan saja di dasbor Cloudflare, menu <em>My Profile → Access Management → Connected Applications</em>.</p>
     </div>}
     {config.oauthClientId && !manual && <button type="button" className="text-sm underline" onClick={() => setManual(true)}>Pakai API token sendiri</button>}
@@ -96,6 +117,9 @@ export default function Installer() {
   const [backedUp, setBackedUp] = useState(false)
   // The account's workers.dev subdomain, to show the address; undefined while unknown, null when the account has none yet.
   const [subdomain, setSubdomain] = useState<string | null | undefined>(undefined)
+  const [wanted, setWanted] = useState<Wanted>(wantedFromUrl)
+  // Why the finished install could not be added to "Aplikasi saya" (the app itself is fine).
+  const [recordProblem, setRecordProblem] = useState('')
 
   const cf: Cf | null = useMemo(() => connection ? relayClient(connection.token) : null, [connection])
   // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
@@ -108,7 +132,10 @@ export default function Installer() {
     getJson<InstallerConfig>('/api/installer/config').then(async loaded => {
       setConfig(loaded)
       const finished = loaded.oauthClientId ? await finishOAuth(loaded.oauthClientId).catch((reason: Error) => { setError(reason.message); return null }) : null
-      if (finished) setConnection(finished.connection)
+      if (finished) {
+        setConnection(finished.connection)
+        if (isWanted(finished.resume)) setWanted(finished.resume)
+      }
     }, (reason: Error) => setError(reason.message))
     getJson<Catalog>('/api/releases').then(catalog => setReleases(catalog.releases), () => setReleases([]))
   }, [])
@@ -156,7 +183,16 @@ export default function Installer() {
     return () => { current = false; clearTimeout(timer) }
   }, [cf, accountId, bundle, workerName, secrets])
 
-  async function choose(release: Release) {
+  // Open with the app asked for (an upgrade from "Aplikasi saya", a pick on the landing page) once an account is chosen.
+  useEffect(() => {
+    if (!wanted.app || !releases || picked || busy || !connection || !accountId) return
+    const release = releases.find(entry => entry.usecase === wanted.app)
+    setWanted(NOTHING_WANTED)
+    if (release) void choose(release, wanted.worker)
+    else setError('Aplikasi yang diminta tidak tersedia untuk dipasang.')
+  }, [wanted, releases, picked, busy, connection, accountId])
+
+  async function choose(release: Release, name = '') {
     setError('')
     setBusy(true)
     setPicked(release)
@@ -173,7 +209,7 @@ export default function Installer() {
       const unsupported = unsupportedBindings(loaded.wrangler)
       if (unsupported.length) throw new Error(`Aplikasi ini memakai binding yang belum didukung installer: ${unsupported.join(', ')}.`)
       setBundle(loaded)
-      setWorkerName(release.usecase)
+      setWorkerName(WORKER_NAME.test(name) ? name : release.usecase)
     } catch (reason) {
       setPicked(null)
       setError((reason as Error).message)
@@ -208,6 +244,7 @@ export default function Installer() {
     setError('')
     setBusy(true)
     setResult(null)
+    setRecordProblem('')
     setSteps(Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>)
     let current: StepId = 'verify'
     try {
@@ -217,6 +254,7 @@ export default function Installer() {
       })
       if (!done.live) setSteps(old => ({ ...old, live: { state: 'done', detail: 'belum menjawab; alamat workers.dev baru bisa butuh beberapa menit' } }))
       setResult(done)
+      setRecordProblem(await recordInstallation(connection!.token, { accountId, workerName, usecase: bundle.release.usecase, version: bundle.release.version }))
     } catch (reason) {
       setSteps(old => ({ ...old, [current]: { state: 'failed', detail: (reason as Error).message } }))
       setError((reason as Error).message)
@@ -242,7 +280,7 @@ export default function Installer() {
     <Section number={1} title="Hubungkan Cloudflare" active={stage === 'connect'}
       description={connection && account ? `Terhubung ke akun ${account.name}${connection.via === 'oauth' ? ' (berlaku sampai ' + new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.` : undefined}>
       {!config ? <CardContent><Loader2 className="animate-spin" /></CardContent>
-        : !connection ? <Connect config={config} onConnected={setConnection} busy={busy} setBusy={setBusy} />
+        : !connection ? <Connect config={config} onConnected={setConnection} busy={busy} setBusy={setBusy} resume={wanted} />
         : !accountId && accounts.length > 1 ? <CardContent className="space-y-2">
           <p className="text-sm">Pilih akun tempat aplikasi dipasang:</p>
           <div className="flex flex-wrap gap-2">{accounts.map(item => <Button key={item.id} variant="outline" onClick={() => setAccountId(item.id)}>{item.name}</Button>)}</div>
@@ -334,6 +372,8 @@ export default function Installer() {
           </li>
         })}</ol>
         {!busy && !result && <Button onClick={() => void run()}>Coba lagi</Button>}
+        {result && recordProblem && <Alert><CircleAlert /><AlertTitle>Belum tercatat di Aplikasi saya</AlertTitle><AlertDescription>{recordProblem} Aplikasinya sendiri sudah berjalan; memperbaruinya nanti akan mencatatnya.</AlertDescription></Alert>}
+        {result && !recordProblem && <p className="text-sm text-muted-foreground">Tercatat di <Link className="underline" to="/app">Aplikasi saya</Link>.</p>}
         {result && secrets && installed && <Alert>
           <CheckCircle2 />
           <AlertTitle>{bundle?.release.title} diperbarui ke versi {bundle?.release.version} di {result.host}</AlertTitle>

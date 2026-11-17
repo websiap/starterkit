@@ -1,6 +1,6 @@
 // Installing a release into the user's account (decision 15), step by step through the relay. Each step is safe to
 // repeat; after a failure the user retries from the start with the same secrets.
-import { compareVersions, type Probe, type Release } from '../contract'
+import { compareVersions, WORKER_NAME, type Probe, type Release } from '../contract'
 import { uploadAssets } from './assets'
 import type { Bundle } from './bundle'
 import { ok, type Cf } from './cloudflare'
@@ -58,7 +58,7 @@ export type Installed = {
   host: string
 }
 
-export const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+export { WORKER_NAME }
 
 type ScriptEntry = { id: string; migration_tag?: string | null; tags?: string[] | null }
 

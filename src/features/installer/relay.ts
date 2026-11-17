@@ -42,7 +42,7 @@ export const allowed = (kind: RelayKind, method: string, path: string) =>
   path.length <= 512 && RULES.some(entry => entry.kind === kind && entry.method === method && entry.path.test(path))
 
 /** An OAuth access token, an API token, or an assets upload JWT: `Bearer` and URL-safe characters only. */
-const BEARER = /^Bearer [A-Za-z0-9._~+/=-]{20,4096}$/
+export const BEARER = /^Bearer [A-Za-z0-9._~+/=-]{20,4096}$/
 
 const error = (c: Context<Env>, status: 400 | 401 | 403 | 429, message: string) => c.json({ success: false, errors: [{ code: status, message }], relay: true }, status)
 

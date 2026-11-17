@@ -5,6 +5,7 @@ import { compareVersions, type Release } from './contract'
 const RELEASE_JSON = /^([a-z0-9][a-z0-9-]*)\/(\d+\.\d+\.\d+)\/\1-\2\.json$/
 
 export const zipKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.zip`
+export const releaseKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.json`
 
 /** The latest version of each usecase whose release.json has a title (scripts/release.ts), by title. */
 export async function latestReleases(bucket: R2Bucket): Promise<Release[]> {

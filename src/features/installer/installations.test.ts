@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { runInDurableObject } from 'cloudflare:test'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import type { Installation } from './contract'
+import { CLOUDFLARE_API } from './relay'
+
+const ACCOUNT = '0123456789abcdef0123456789abcdef'
+const OTHER_ACCOUNT = 'fedcba9876543210fedcba9876543210'
+const TOKEN = 'Bearer test-token-abcdefghijklmnop'
+const input = { accountId: ACCOUNT, workerName: 'resto', usecase: 'resto', version: '1.0.0' }
+
+/** A Cloudflare account reachable with TOKEN: ACCOUNT ("Toko") with the Worker `resto` and the subdomain `toko`. */
+function cloudflare({ workers = ['resto'] } = {}) {
+  const calls: string[] = []
+  const real = globalThis.fetch
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const request = new Request(input as RequestInfo, init)
+    if (!request.url.startsWith(CLOUDFLARE_API)) return real(input as RequestInfo, init)
+    const path = request.url.slice(CLOUDFLARE_API.length)
+    calls.push(`${request.method} ${path}`)
+    const answer = (status: number, result: unknown) => Response.json({ success: status < 400, result, errors: [] }, { status })
+    if (request.headers.get('authorization') !== TOKEN) return answer(401, null)
+    if (path === '/accounts?per_page=50') return answer(200, [{ id: ACCOUNT, name: 'Toko' }])
+    if (path === `/accounts/${ACCOUNT}/workers/subdomain`) return answer(200, { subdomain: 'toko' })
+    const script = new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/([a-z0-9-]+)/settings$`).exec(path)
+    if (script) return workers.includes(script[1]!) ? answer(200, { bindings: [] }) : answer(404, null)
+    return answer(404, null)
+  })
+  return calls
+}
+
+const record = (cookie: string, body: unknown = input, token = TOKEN) =>
+  call('/api/installations', { method: 'POST', cookie, body, headers: { Authorization: token } })
+const list = async (cookie: string) => (await (await call('/api/installations', { cookie })).json<{ installations: Installation[] }>()).installations
+
+let admin = ''
+beforeEach(async () => {
+  admin = (await bootstrapAdmin()).cookie
+  for (const version of ['1.0.0', '1.1.0']) await env.RELEASES.put(`resto/${version}/resto-${version}.json`, '{}')
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  const listed = await env.RELEASES.list()
+  if (listed.objects.length) await env.RELEASES.delete(listed.objects.map(object => object.key))
+})
+
+describe('installations', () => {
+  it('records an app once Cloudflare confirms it, with the address and account name from Cloudflare', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const response = await record(alice)
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ account_id: ACCOUNT, account_name: 'Toko', worker_name: 'resto', usecase: 'resto', version: '1.0.0', host: 'resto.toko.workers.dev' })
+    expect((await list(alice)).map(entry => entry.worker_name)).toEqual(['resto'])
+    expect(await list(admin)).toEqual([])
+  })
+
+  it('refuses an account the token cannot reach, a missing Worker, an unknown release, a bad token, and bad input', async () => {
+    const calls = cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const refusals: [unknown, string, number][] = [
+      [{ ...input, accountId: OTHER_ACCOUNT }, TOKEN, 400],
+      [{ ...input, workerName: 'kasir' }, TOKEN, 400],
+      [{ ...input, version: '9.9.9' }, TOKEN, 400],
+      [input, 'Bearer another-token-abcdefghijk', 400],
+      [input, '', 401],
+      [{ ...input, workerName: 'Bad_Name' }, TOKEN, 400],
+    ]
+    for (const [body, token, status] of refusals) expect((await record(alice, body, token)).status).toBe(status)
+    expect(await list(alice)).toEqual([])
+    expect(calls.some(entry => entry.startsWith('DELETE'))).toBe(false)
+  })
+
+  it('updates the record on an upgrade and moves it to whoever upgraded', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const first = await (await record(alice)).json<Installation>()
+    const upgraded = await (await record(bob, { ...input, version: '1.1.0' })).json<Installation>()
+    expect(upgraded).toMatchObject({ id: first.id, version: '1.1.0', created_at: first.created_at })
+    expect(await list(alice)).toEqual([])
+    expect((await list(bob)).map(entry => entry.version)).toEqual(['1.1.0'])
+  })
+
+  it('forgets only the member\'s own record', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const { id } = await (await record(alice)).json<Installation>()
+    expect((await call(`/api/installations/${id}`, { method: 'DELETE', cookie: bob })).status).toBe(404)
+    expect((await call(`/api/installations/${id}`, { method: 'DELETE', cookie: alice })).status).toBe(200)
+    expect(await list(alice)).toEqual([])
+  })
+
+  it('removes an account\'s records when an admin deletes the account', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    await record(alice)
+    const { user } = await (await call('/api/auth/me', { cookie: alice })).json<{ user: { id: number } }>()
+    expect((await call(`/api/admin/users/${user.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    const rows = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) =>
+      state.storage.sql.exec('SELECT COUNT(*) AS n FROM installer_installations').one().n)
+    expect(rows).toBe(0)
+  })
+
+  it('needs a session', async () => {
+    expect((await call('/api/installations')).status).toBe(401)
+  })
+})
