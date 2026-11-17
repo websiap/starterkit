@@ -15,3 +15,12 @@ export const COMBINED_AREAS = PROJECT.areas === 'combined'
 
 /** Where "Masuk" and the first admin's setup lead: /admin, or /app when the areas are combined. */
 export const ADMIN_HOME = COMBINED_AREAS ? '/app' : '/admin'
+
+/** What accounts sign in with: `username`, or `email` (see ProjectConfig `login`). */
+export const LOGIN = PROJECT.login ?? 'username'
+
+/** The shortest new password (ProjectConfig `passwordMinLength`). */
+export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
+
+/** The account menu's name for a role (ProjectConfig `roleLabels`). */
+export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? role

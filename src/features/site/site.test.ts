@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APP_NAME } from '@/app.config'
-import { SIGNUP_EDITABLE, bootstrapAdmin, call } from '../../../tests/helpers'
+import { PROJECT_PUBLIC_SETTINGS, SIGNUP_EDITABLE, bootstrapAdmin, call } from '../../../tests/helpers'
 
 // Layout and home page markup is tested in site-layout.test.ts; this file holds what every project shares.
 const save = async (cookie: string, section: string, changes: Record<string, unknown>) =>
@@ -37,7 +37,7 @@ describe('site.title in the page title', () => {
 describe('public settings embedded in the SPA shells', () => {
   it('embeds the public settings as JSON on the login screen', async () => {
     await bootstrapAdmin()
-    expect(await embedded(await html('/login'))).toEqual({ 'site.title': APP_NAME, 'auth.publicSignup': false })
+    expect(await embedded(await html('/login'))).toEqual({ ...PROJECT_PUBLIC_SETTINGS, 'site.title': APP_NAME, 'auth.publicSignup': false })
   })
 
   it('cannot be broken out of with a title that contains a closing script tag', async () => {
@@ -47,7 +47,7 @@ describe('public settings embedded in the SPA shells', () => {
     const response = await html('/login')
     const text = await response.clone().text()
     expect(text).not.toContain('</script><img')
-    expect(await embedded(response)).toEqual({ 'site.title': title, 'auth.publicSignup': false })
+    expect(await embedded(response)).toEqual({ ...PROJECT_PUBLIC_SETTINGS, 'site.title': title, 'auth.publicSignup': false })
   })
 
   it('is on /admin and /app too, and not on API responses', async () => {

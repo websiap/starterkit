@@ -5,6 +5,7 @@ import ssrPlugin from 'vite-ssr-components/plugin'
 import { existsSync, readFileSync } from 'node:fs'
 import type { ProjectConfig } from './src/server/plugin'
 import { parseTemplate, testBindings } from './scripts/lib/dev-vars-template'
+import { buildDefine } from './scripts/lib/build-info'
 
 // A disabled plugin's tests are skipped along with the plugin (src/project/config.ts, only in a project).
 const project: ProjectConfig = existsSync('./src/project/config.ts')
@@ -13,6 +14,7 @@ const project: ProjectConfig = existsSync('./src/project/config.ts')
 
 export default defineConfig({
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
+  define: buildDefine(),
   plugins: [
     ssrPlugin(),
     cloudflareTest({
