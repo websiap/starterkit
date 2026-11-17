@@ -1,6 +1,7 @@
 # prod
 dist/
 dist-server/
+release/
 
 # dev
 .yarn/
@@ -32,6 +33,3 @@ lerna-debug.log*
 
 # misc
 .DS_Store
-
-# web installer releases (scripts/release.ts)
-release/
