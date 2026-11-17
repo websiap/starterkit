@@ -197,6 +197,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
+- **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
@@ -388,6 +389,20 @@ It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPE
 Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `Cloudflare.Env` in `src/project/env.d.ts` (on `main`: `src/cloudflare-env.d.ts`), and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
 
 `wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
+
+### Releases for the web installer
+
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+
+```sh
+git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
+```
+
+`.github/workflows/release.yml` checks that the tag is on `usecase/<usecase>`, runs `check` and `test`, then `scripts/release.ts`: a clean build stamped with the usecase, version and commit; a smoke test of `GET /api/version` on `vite preview`; a check that the compressed Worker fits the free plan (3 MB); and `release/<usecase>-<version>.zip` (`worker/`, `client/`, `.dev.vars.example`, `release.json`) with its `.sha256`. `.dev.vars` is never packaged. The files are kept as a workflow artifact, and uploaded to the R2 bucket named by the repository variable `INSTALLER_RELEASES_BUCKET` when it is set. Locally: `RELEASE_USECASE=resto RELEASE_VERSION=1.0.0 bun scripts/release.ts`.
+
+A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`.
+
+`GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
 
 ## Start a new project
 

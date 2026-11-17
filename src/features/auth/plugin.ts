@@ -40,8 +40,8 @@ const plugin = definePlugin({
     },
   ],
   rpc: {
-    authStatus: read(({ storage }: RpcContext, token: string | null) => auth.authStatus(storage, token)),
-    register: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown) => auth.register(storage, env.AUTH_PEPPER, username, password, clientKey)),
+    authStatus: read(({ storage, env }: RpcContext, token: string | null) => auth.authStatus(storage, token, !!env.SETUP_CODE)),
+    register: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown, setupCode?: unknown) => auth.register(storage, env.AUTH_PEPPER, username, password, clientKey, { expected: env.SETUP_CODE, given: setupCode })),
     login: write(({ storage, env }: RpcContext, username: unknown, password: unknown, clientKey: unknown) => auth.login(storage, env.AUTH_PEPPER, username, password, clientKey)),
     logout: write(({ storage }: RpcContext, token: string | null) => auth.logout(storage, token)),
     changePassword: write(({ storage, env }: RpcContext, token: string | null, currentPassword: unknown, newPassword: unknown) => auth.changePassword(storage, env.AUTH_PEPPER, token, currentPassword, newPassword)),

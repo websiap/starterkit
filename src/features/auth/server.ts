@@ -21,6 +21,7 @@ const PASSWORD_RULE = `${PASSWORD_MIN}–128 karakter`
 const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
 const invalidCredentials: AuthError = { error: `${NAME_LABEL} atau kata sandi salah.`, status: 401 }
 const registrationClosed: AuthError = { error: 'Pendaftaran ditutup.', status: 409 }
+const wrongSetupCode: AuthError = { error: 'Kode setup salah.', status: 403 }
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 const usernameTaken: AuthError = { error: `${NAME_LABEL} sudah dipakai.`, status: 409 }
 
@@ -176,25 +177,41 @@ function addSession(sql: SqlStorage, userId: number, hash: string) {
   sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + SESSION_LIFETIME)
 }
 
-export async function authStatus(storage: Storage, token: string | null): Promise<AuthStatus> {
+/** `setupCode`: the Worker has a `SETUP_CODE` secret, so creating the first admin asks for it (only reported during setup). */
+export async function authStatus(storage: Storage, token: string | null, setupCode = false): Promise<AuthStatus> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const user = sessionUser(storage.sql, hash)
-    return { setup: !hasUsers(storage.sql), user: user ? publicUser(user) : null }
+    const setup = !hasUsers(storage.sql)
+    return { setup, user: user ? publicUser(user) : null, ...(setup && setupCode ? { setupCode: true } : {}) }
   })
 }
 
 /**
- * The first account becomes `admin`. Later accounts are `member` and only allowed while the setting `auth.publicSignup` is on.
+ * Whether `given` matches the Worker's `SETUP_CODE`. Without one (the default) any value matches. Compares digests, so
+ * the time taken does not depend on how much of the code is right.
  */
-export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown): Promise<AuthSessionResult> {
+async function setupCodeMatches(expected: string | undefined, given: unknown): Promise<boolean> {
+  if (!expected) return true
+  if (typeof given !== 'string' || !given || given.length > 256) return false
+  const [a, b] = await Promise.all([digest(expected), digest(given)])
+  return a === b
+}
+
+/**
+ * The first account becomes `admin`. Later accounts are `member` and only allowed while the setting `auth.publicSignup` is on.
+ * When the Worker has a `SETUP_CODE` secret (`setupCode.expected`), the first account also needs that code; a wrong code
+ * counts as a failed attempt.
+ */
+export async function register(storage: Storage, pepper: string, usernameInput: unknown, password: unknown, clientKey: unknown, setupCode: { expected?: string; given?: unknown } = {}): Promise<AuthSessionResult> {
   const username = loginValue(usernameInput)
   if (!username || !validPassword(password) || !validClientKey(clientKey)) {
     return { error: `Gunakan ${BY_EMAIL ? 'email yang valid' : 'nama pengguna 3–40 karakter'} dan kata sandi ${PASSWORD_RULE}.`, status: 400 }
   }
+  const codeMatches = await setupCodeMatches(setupCode.expected, setupCode.given)
   const attempt = storage.transactionSync(() => {
     if (!getSetting(storage.sql, 'auth.publicSignup') && hasUsers(storage.sql)) return registrationClosed
-    return reserveAttempt(storage.sql, username, clientKey)
+    return reserveAttempt(storage.sql, username, clientKey) ?? (hasUsers(storage.sql) || codeMatches ? null : wrongSetupCode)
   })
   if (attempt) return attempt
   const token = randomHex(32)

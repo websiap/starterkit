@@ -33,16 +33,36 @@ const screens = {
   '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/login' },
 } as const
 
+/**
+ * The web installer opens `/setup#setup=<code>` when the Worker has a `SETUP_CODE` secret. The code is taken out of
+ * the address bar at once; the field shows only when the server asks for a code (`setupCode` in /api/auth/me).
+ */
+const codeFromInstaller = (() => {
+  const code = new URLSearchParams(window.location.hash.slice(1)).get('setup') ?? ''
+  if (code) history.replaceState(null, '', window.location.pathname + window.location.search)
+  return code
+})()
+
+function useSetupCodeRequired(active: boolean) {
+  const [required, setRequired] = useState(false)
+  useEffect(() => {
+    if (!active) return
+    request<{ setupCode?: true }>('/api/auth/me').then((me) => setRequired(me.setupCode === true), () => {})
+  }, [active])
+  return required
+}
+
 function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof screens] }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const creating = screen.action === 'register'
+  const askCode = useSetupCodeRequired(screen === screens['/setup'])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setBusy(true); setError('')
     try {
-      await request(`/api/auth/${screen.action}`, 'POST', { username: data.get('username'), password: data.get('password') })
+      await request(`/api/auth/${screen.action}`, 'POST', { username: data.get('username'), password: data.get('password'), ...(askCode ? { setupCode: data.get('setupCode') } : {}) })
       window.location.assign(screen.target())
     } catch (error) { setError(error instanceof Error ? error.message : 'Tidak dapat terhubung.'); setBusy(false) }
   }
@@ -51,6 +71,7 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
       ? <Input id="username" name="username" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
       : <Input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={40} pattern="[A-Za-z0-9_\-]+" />}</div>
     <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label><PasswordInput id="password" name="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? PASSWORD_MIN : 1} maxLength={128} aria-describedby={creating ? 'password-help' : undefined} />{creating && <p id="password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>}</div>
+    {askCode && <div className="space-y-2"><Label htmlFor="setupCode">Kode setup</Label><Input id="setupCode" name="setupCode" defaultValue={codeFromInstaller} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} aria-describedby="setup-code-help" /><p id="setup-code-help" className="text-xs text-muted-foreground">Ada di kit pemulihan dari installer.</p></div>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <Button type="submit">{busy ? 'Memproses…' : screen.submit}</Button>
     {screen.action === 'login' && <p className="text-sm text-muted-foreground">Lupa kata sandi? Hubungi admin untuk mengatur ulang kata sandi Anda.</p>}

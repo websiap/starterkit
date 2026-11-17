@@ -23,7 +23,7 @@ export const POST: Handler<Env> = async c => {
   const result = action === 'password'
     ? await db.changePassword(token, input.currentPassword, input.newPassword)
     : action === 'register'
-      ? await db.register(input.username, input.password, clientKey(c))
+      ? await db.register(input.username, input.password, clientKey(c), input.setupCode)
       : await db.login(input.username, input.password, clientKey(c))
   if ('error' in result) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
   if ('token' in result) sessionCookie(c, result.token)
