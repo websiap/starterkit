@@ -1,6 +1,7 @@
 // "Hubungkan Cloudflare": OAuth Authorization Code with PKCE, entirely in the browser (the token endpoint allows CORS
 // for the client's origins). Cloudflare issues no refresh token to a self-managed client and the access token lasts an
-// hour, so it lives only in the page's memory (decision 6, spike findings).
+// hour, so it is kept only for this tab: in sessionStorage, which survives a refresh, is gone when the tab closes, and
+// is not used past its expiry (decision 6, spike findings).
 
 export const AUTHORIZE_URL = 'https://dash.cloudflare.com/oauth2/auth'
 export const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token'
@@ -11,6 +12,37 @@ export const CALLBACK_PATH = '/oauth/callback'
 const PENDING = 'installer:oauth'
 
 export type Connection = { token: string; expiresAt: number; via: 'oauth' | 'token' }
+
+const CONNECTION = 'installer:connection'
+/** A token this close to its end is not worth resuming: the install would stop halfway. */
+const EXPIRY_MARGIN_MS = 60_000
+
+/** What `rememberConnection` stored, when it is still valid at `now`. Pure, for tests. */
+export function parseStored(raw: string | null, now: number): { connection: Connection; accountId: string } | null {
+  try {
+    const stored = JSON.parse(raw ?? 'null') as { connection?: Connection; accountId?: string } | null
+    const connection = stored?.connection
+    if (!connection || typeof connection.token !== 'string' || !connection.token || typeof connection.expiresAt !== 'number') return null
+    if (connection.via !== 'oauth' && connection.via !== 'token') return null
+    if (connection.expiresAt - EXPIRY_MARGIN_MS <= now) return null
+    return { connection, accountId: typeof stored?.accountId === 'string' ? stored.accountId : '' }
+  } catch {
+    return null
+  }
+}
+
+/** Keeps the connection (and the chosen account) for this tab, so a refresh does not ask again. */
+export const rememberConnection = (connection: Connection, accountId: string) =>
+  sessionStorage.setItem(CONNECTION, JSON.stringify({ connection, accountId }))
+
+/** The connection of this tab, or null when none was kept or it has expired (then it is removed). */
+export function restoreConnection() {
+  const found = parseStored(sessionStorage.getItem(CONNECTION), Date.now())
+  if (!found) sessionStorage.removeItem(CONNECTION)
+  return found
+}
+
+export const forgetConnection = () => sessionStorage.removeItem(CONNECTION)
 
 const base64url = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

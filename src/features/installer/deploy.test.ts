@@ -6,6 +6,7 @@ import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
 import { inspectInstalled, install, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
+import { parseStored } from './deploy/oauth'
 import { makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
@@ -399,5 +400,27 @@ describe('install', () => {
     await expect(install(cf, { accountId: ACCOUNT, workerName: 'Resto_App', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks()))
       .rejects.toThrow(/huruf kecil/)
     expect(state.calls).toEqual([])
+  })
+})
+
+describe('a connection kept for the tab', () => {
+  const now = 1_000_000
+  const stored = (changes: object = {}) => JSON.stringify({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'oauth' }, accountId: ACCOUNT, ...changes })
+
+  it('is resumed, with the chosen account, until shortly before it expires', () => {
+    expect(parseStored(stored(), now)).toEqual({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'oauth' }, accountId: ACCOUNT })
+    expect(parseStored(stored({ connection: { token: 'tok', expiresAt: now + 30_000, via: 'oauth' } }), now)).toBeNull()
+    expect(parseStored(stored({ connection: { token: 'tok', expiresAt: now - 1, via: 'token' } }), now)).toBeNull()
+  })
+
+  it('is ignored when nothing, garbage, or something of another shape was kept', () => {
+    for (const raw of [null, '', 'not json', '{}', JSON.stringify({ connection: { token: '', expiresAt: now + 3_600_000, via: 'oauth' } }),
+      JSON.stringify({ connection: { token: 'tok', expiresAt: 'soon', via: 'oauth' } }), JSON.stringify({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'other' } })]) {
+      expect(parseStored(raw, now)).toBeNull()
+    }
+  })
+
+  it('has no account when none was chosen yet', () => {
+    expect(parseStored(stored({ accountId: undefined }), now)?.accountId).toBe('')
   })
 })

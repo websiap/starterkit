@@ -11,8 +11,8 @@ import { Label } from '@/ui/components/label'
 import type { Catalog, InstallerConfig, Probe, Release } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { ok, relayClient, type Cf } from '../deploy/cloudflare'
-import { inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
-import { apiTokenLink, finishOAuth, startOAuth, type Connection } from '../deploy/oauth'
+import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
+import { apiTokenLink, finishOAuth, forgetConnection, rememberConnection, restoreConnection, startOAuth, type Connection } from '../deploy/oauth'
 import { unsupportedBindings } from '../deploy/script'
 import { makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets } from '../deploy/secrets'
 
@@ -72,9 +72,11 @@ function Connect({ config, onConnected, busy, setBusy }: { config: InstallerConf
 
 export default function Installer() {
   const [config, setConfig] = useState<InstallerConfig | null>(null)
-  const [connection, setConnection] = useState<Connection | null>(null)
+  // A refresh keeps the connection (and the chosen account) of this tab until it expires; read before anything can clear it.
+  const [resumed] = useState(restoreConnection)
+  const [connection, setConnection] = useState<Connection | null>(resumed?.connection ?? null)
   const [accounts, setAccounts] = useState<Account[]>([])
-  const [accountId, setAccountId] = useState('')
+  const [accountId, setAccountId] = useState(resumed?.accountId ?? '')
   const [releases, setReleases] = useState<Release[] | null>(null)
   const [picked, setPicked] = useState<Release | null>(null)
   const [bundle, setBundle] = useState<Bundle | null>(null)
@@ -92,6 +94,8 @@ export default function Installer() {
   const [nameProblem, setNameProblem] = useState('')
   const [checking, setChecking] = useState(false)
   const [backedUp, setBackedUp] = useState(false)
+  // The account's workers.dev subdomain, to show the address; undefined while unknown, null when the account has none yet.
+  const [subdomain, setSubdomain] = useState<string | null | undefined>(undefined)
 
   const cf: Cf | null = useMemo(() => connection ? relayClient(connection.token) : null, [connection])
   // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
@@ -103,13 +107,16 @@ export default function Installer() {
   useEffect(() => {
     getJson<InstallerConfig>('/api/installer/config').then(async loaded => {
       setConfig(loaded)
-      if (loaded.oauthClientId) {
-        const finished = await finishOAuth(loaded.oauthClientId).catch((reason: Error) => { setError(reason.message); return null })
-        if (finished) setConnection(finished.connection)
-      }
+      const finished = loaded.oauthClientId ? await finishOAuth(loaded.oauthClientId).catch((reason: Error) => { setError(reason.message); return null }) : null
+      if (finished) setConnection(finished.connection)
     }, (reason: Error) => setError(reason.message))
     getJson<Catalog>('/api/releases').then(catalog => setReleases(catalog.releases), () => setReleases([]))
   }, [])
+
+  useEffect(() => {
+    if (connection) rememberConnection(connection, accountId)
+    else forgetConnection()
+  }, [connection, accountId])
 
   useEffect(() => {
     if (!cf) return
@@ -119,9 +126,18 @@ export default function Installer() {
       if (!list.length) throw new Error('Token ini tidak punya akses ke akun mana pun.')
       setAccounts(list)
       if (list.length === 1) setAccountId(list[0]!.id)
+      else if (!list.some(item => item.id === accountId)) setAccountId('') // a kept choice the token cannot reach
       setError('')
     }).catch((reason: Error) => { setError(reason.message); setConnection(null) }).finally(() => setBusy(false))
   }, [cf])
+
+  useEffect(() => {
+    setSubdomain(undefined)
+    if (!cf || !accountId) return
+    let current = true
+    accountSubdomain(cf, accountId).then(found => { if (current) setSubdomain(found) }, () => {}) // only decoration: the install reads it again
+    return () => { current = false }
+  }, [cf, accountId])
 
   // Look at the name as it is typed: a Worker that is an older version of this app is upgraded, any other is refused.
   useEffect(() => {
@@ -260,7 +276,7 @@ export default function Installer() {
               <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} aria-describedby="worker-name-help" />
               {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa nama…</p>}
               {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
-              <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.&lt;subdomain&gt;.workers.dev</code>. Tidak bisa diganti setelah dipasang.{bundle.wrangler.r2_buckets?.length ? ` Bucket R2: ${workerName}-files.` : ''}</p>
+              <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.{subdomain ?? '<subdomain>'}.workers.dev</code>.{subdomain === null ? ' Akun ini belum punya subdomain workers.dev; dibuat otomatis saat dipasang.' : ''} Tidak bisa diganti setelah dipasang.{bundle.wrangler.r2_buckets?.length ? ` Bucket R2: ${workerName}-files.` : ''}</p>
             </div>
             {typedList.map(secret => {
               const value = typed[secret.name] ?? ''

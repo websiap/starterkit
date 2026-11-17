@@ -17,5 +17,6 @@
   "durable_objects": {
     "bindings": [{ "name": "DB", "class_name": "InstallerDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["InstallerDb"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["InstallerDb"] }],
+  "vars": { "CF_OAUTH_CLIENT_ID": "00a1238acd55edd1ab7651fb850c99f9" }
 }
