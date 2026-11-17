@@ -1,6 +1,6 @@
 // Installing a release into the user's account (decision 15), step by step through the relay. Each step is safe to
 // repeat; after a failure the user retries from the start with the same secrets.
-import type { Probe } from '../contract'
+import { compareVersions, type Probe, type Release } from '../contract'
 import { uploadAssets } from './assets'
 import type { Bundle } from './bundle'
 import { ok, type Cf } from './cloudflare'
@@ -26,6 +26,13 @@ export type InstallPlan = {
    * existing app keeps its data and secrets, and is upgraded instead.
    */
   ownScripts: Set<string>
+  /**
+   * An upgrade, as `inspectInstalled` found it (the page keeps it for a retry). `install` looks again itself before it
+   * touches a Worker this page did not upload, and then uses what it found, not this.
+   */
+  upgrade?: Installed | null
+  /** The user said they backed up the database; required when the upgrade adds migrations. */
+  backedUp?: boolean
 }
 
 export type InstallHooks = {
@@ -38,6 +45,18 @@ export type InstallHooks = {
 }
 
 export type InstallResult = { host: string; url: string; live: boolean }
+
+/** An app of the user's account that a release would replace (decision 17). */
+export type Installed = {
+  /** What its /api/version answers. */
+  version: string
+  migrations: string[]
+  /** The release's migrations the running app has not applied yet; a backup comes first. */
+  newMigrations: string[]
+  /** The names of its secrets: they stay, and are not sent again. */
+  secretNames: string[]
+  host: string
+}
 
 export const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -71,6 +90,34 @@ async function ensureSubdomain(cf: Cf, accountId: string, workerName: string) {
   throw new Error('Gagal membuat subdomain workers.dev.')
 }
 
+/**
+ * Whether `workerName` is an app the release can upgrade: null when no Worker has that name, the app when it can be
+ * upgraded, and an error saying why not otherwise (another usecase, not an installer's app, a version that is not
+ * newer, a build that lacks a migration of the running one: the Worker would refuse to start).
+ */
+export async function inspectInstalled(cf: Cf, accountId: string, workerName: string, release: Release, probe: InstallHooks['probe']): Promise<Installed | null> {
+  const script = (await listScripts(cf, accountId)).find(entry => entry.id === workerName)
+  if (!script) return null
+  const subdomain = await accountSubdomain(cf, accountId)
+  const host = subdomain ? `${workerName}.${subdomain}.workers.dev` : null
+  const running = host ? (await probe(host).catch(() => null))?.version : null
+  if (!host || !running) throw new Error(`Worker "${workerName}" sudah ada, tetapi versinya tidak bisa dibaca dari alamatnya. Pilih nama lain, atau coba lagi bila aplikasinya baru saja dipasang.`)
+  if (running.usecase !== release.usecase) throw new Error(`Worker "${workerName}" sudah ada dan bukan aplikasi ${release.title ?? release.usecase}. Pilih nama lain.`)
+  const order = compareVersions(release.version, running.version)
+  if (order === 0) throw new Error(`"${workerName}" sudah memakai versi ${running.version}.`)
+  if (order < 0) throw new Error(`"${workerName}" memakai versi ${running.version}, lebih baru dari ${release.version}. Menurunkan versi tidak didukung.`)
+  const lacking = running.migrations.filter(name => !release.migrations.includes(name))
+  if (lacking.length) throw new Error(`Rilis ini tidak memuat migrasi yang sudah berjalan di "${workerName}" (${lacking.join(', ')}). Aplikasi tidak akan bisa mulai; pakai rilis dari cabang yang sama.`)
+  const settings = ok<{ bindings?: { name: string; type: string }[] } | null>(await cf({ method: 'GET', path: `/accounts/${accountId}/workers/scripts/${workerName}/settings` }), 'Membaca pengaturan Worker')
+  return {
+    version: running.version,
+    migrations: running.migrations,
+    newMigrations: release.migrations.filter(name => !running.migrations.includes(name)),
+    secretNames: (settings?.bindings ?? []).filter(binding => binding.type === 'secret_text').map(binding => binding.name),
+    host,
+  }
+}
+
 export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): Promise<InstallResult> {
   const { accountId, workerName, bundle } = plan
   const sleep = hooks.sleep ?? ((ms: number) => new Promise<void>(done => setTimeout(done, ms)))
@@ -80,8 +127,16 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
   const accounts = ok<{ id: string }[]>(await cf({ method: 'GET', path: '/accounts?per_page=50' }), 'Memeriksa token') ?? []
   if (!accounts.some(account => account.id === accountId)) throw new Error('Token ini tidak punya akses ke akun yang dipilih.')
   const existing = (await listScripts(cf, accountId)).find(script => script.id === workerName)
-  if (existing && !plan.ownScripts.has(workerName)) throw new Error(`Worker "${workerName}" sudah ada di akun ini. Pilih nama lain.`)
-  hooks.step('verify', 'done')
+  // A Worker this page uploaded (a retry) is ours; any other that has the name must be an older version of this app.
+  const upgrade = !existing ? null : plan.ownScripts.has(workerName) ? plan.upgrade ?? null : await inspectInstalled(cf, accountId, workerName, bundle.release, hooks.probe)
+  if (upgrade?.newMigrations.length && !plan.backedUp) throw new Error(`Versi ini menambah migrasi database (${upgrade.newMigrations.join(', ')}). Buat backup di Admin > Backup dulu, lalu centang bahwa backup sudah dibuat.`)
+  // An upgrade sends only the secrets the Worker lacks; the ones it has are kept, never overwritten.
+  const secrets = upgrade ? Object.fromEntries(Object.entries(plan.secrets).filter(([name]) => !upgrade.secretNames.includes(name))) : plan.secrets
+  if (upgrade) {
+    const lacking = [...(bundle.wrangler.secrets?.required ?? []), ...bundle.release.secrets.map(secret => secret.name)].filter(name => !(name in secrets) && !upgrade.secretNames.includes(name))
+    if (lacking.length) throw new Error(`Versi ini membutuhkan rahasia baru yang belum diisi: ${[...new Set(lacking)].join(', ')}.`)
+  }
+  hooks.step('verify', 'done', upgrade ? `memperbarui dari versi ${upgrade.version}` : undefined)
 
   hooks.step('buckets', 'running')
   const buckets = r2Buckets(bundle, workerName)
@@ -99,7 +154,7 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
   hooks.step('assets', 'done', `${bundle.client.size} berkas`)
 
   hooks.step('script', 'running')
-  const form = scriptForm(bundle, { workerName, secrets: plan.secrets, assetsJwt, migrationTag: existing?.migration_tag ?? null })
+  const form = scriptForm(bundle, { workerName, secrets, assetsJwt, migrationTag: existing?.migration_tag ?? null, keepSecrets: !!upgrade })
   ok(await cf({ method: 'PUT', path: `/accounts/${accountId}/workers/scripts/${workerName}`, form }), 'Mengunggah Worker')
   plan.ownScripts.add(workerName)
   const crons = bundle.wrangler.triggers?.crons ?? []
@@ -109,10 +164,16 @@ export async function install(cf: Cf, plan: InstallPlan, hooks: InstallHooks): P
   hooks.step('script', 'done')
 
   hooks.step('subdomain', 'running')
-  const subdomain = await ensureSubdomain(cf, accountId, workerName)
-  ok(await cf({ method: 'POST', path: `/accounts/${accountId}/workers/scripts/${workerName}/subdomain`, json: { enabled: true, previews_enabled: false } }), 'Mengaktifkan workers.dev')
-  const host = `${workerName}.${subdomain}.workers.dev`
-  hooks.step('subdomain', 'done', host)
+  let host: string
+  if (upgrade) {
+    // An upgrade leaves the address as it is (the owner may have turned workers.dev off).
+    host = upgrade.host
+  } else {
+    const subdomain = await ensureSubdomain(cf, accountId, workerName)
+    ok(await cf({ method: 'POST', path: `/accounts/${accountId}/workers/scripts/${workerName}/subdomain`, json: { enabled: true, previews_enabled: false } }), 'Mengaktifkan workers.dev')
+    host = `${workerName}.${subdomain}.workers.dev`
+  }
+  hooks.step('subdomain', 'done', upgrade ? `${host} (tidak diubah)` : host)
 
   hooks.step('live', 'running')
   const { usecase, version } = bundle.release

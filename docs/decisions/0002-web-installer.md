@@ -61,7 +61,11 @@ Facts that shaped the design:
 1. OAuth spike with a private client: scope names (Workers script upload and secrets, R2, workers.dev subdomain), token lifetimes and refresh, CORS on the token endpoint, free-plan limits. The result decides OAuth or manual token as the primary path.
 2. `main`: `/api/version`, `SETUP_CODE`, version injection, `release.yml`; `check-branches`, `sync-main`, a trial release `resto/v1.0.0`.
 3. `usecase/installer`: install.
-4. Upgrade: migration guard and backup warning.
+4. Upgrade: migration guard and backup warning. Built (`inspectInstalled` and `install` in `deploy/install.ts`):
+   - A Worker that has the chosen name is an upgrade when its `/api/version` answers the same usecase with a lower version than the release, and the release holds every migration it has applied. Anything else is refused with the reason (another usecase, the same or a newer version, a missing migration, an app that does not answer). Nothing is uploaded before that.
+   - The upload sends `keep_bindings: ['secret_text']` and only the secrets the Worker lacks (read from its settings), so an existing secret is never replaced: not `DATA_KEY`, not `SETUP_CODE`. `install` drops any other secret the plan carries.
+   - New migrations need the "backed up" box (`plan.backedUp`, checked by `install` and not only by the page). The Durable Object migration steps come from the script's current tag, as for a first install.
+   - The workers.dev address is left as the owner has it, and the recovery kit is offered only for new secrets.
 
 ## Spike findings
 
@@ -74,7 +78,7 @@ Facts that shaped the design:
 - With that set, all succeeded: list accounts, read the workers.dev subdomain, create and delete an R2 bucket, upload a module Worker with a `secret_text` binding, an R2 binding, a SQLite Durable Object migration and `tags`, enable workers.dev, call it (the Durable Object, secret and bucket were live), read the tags back from `/settings`, delete everything. The beta Workers API (`/workers/workers` + `versions?deploy=true`) also works.
 - `GET /user/tokens/verify` rejects OAuth tokens (401); validate with `GET /accounts` instead.
 - `workers-platform.read/write`, the example in Cloudflare's docs, does not exist.
-- Not yet tested: the static assets upload session, creating a workers.dev subdomain on an account without one, `keep_bindings` on an upgrade, free-plan limits on the relay. These are covered while building step 3.
+- Not yet tested: the static assets upload session, creating a workers.dev subdomain on an account without one, `keep_bindings` on an upgrade, free-plan limits on the relay. The upgrade is tested against an in-memory account that behaves as Cloudflare documents (`deploy.test.ts`); that `keep_bindings` keeps secrets on the real API is still to be confirmed with one upgrade of a throwaway app. These are covered while building step 3.
 
 Consequence for decision 5: OAuth requests "Workers Admin", broader than needed on paper. Scripts write alone can already overwrite or delete every Worker in the account, so the extra risk is small; the installer page explains why the permission is needed and how to revoke it. The manual API token (with exactly "Workers Scripts: Edit" and "Workers R2 Storage: Edit") stays as the narrow alternative. Decision 6 simplifies: there is no refresh token, so the access token lives only in the tab's memory and nothing is persisted in the browser either (a manual API token may still be kept in IndexedDB as described).
 

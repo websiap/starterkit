@@ -11,7 +11,7 @@ import { Label } from '@/ui/components/label'
 import type { Catalog, InstallerConfig, Probe, Release } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { ok, relayClient, type Cf } from '../deploy/cloudflare'
-import { install, listScripts, STEPS, WORKER_NAME, type InstallResult, type StepId } from '../deploy/install'
+import { inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
 import { apiTokenLink, finishOAuth, startOAuth, type Connection } from '../deploy/oauth'
 import { unsupportedBindings } from '../deploy/script'
 import { makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets } from '../deploy/secrets'
@@ -87,9 +87,18 @@ export default function Installer() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [ownScripts] = useState(() => new Set<string>())
+  // A Worker with this name that the release would replace (an upgrade), or why it cannot (`nameProblem`).
+  const [installed, setInstalled] = useState<Installed | null>(null)
+  const [nameProblem, setNameProblem] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [backedUp, setBackedUp] = useState(false)
 
   const cf: Cf | null = useMemo(() => connection ? relayClient(connection.token) : null, [connection])
-  const stage: Stage = !connection || !accountId ? 'connect' : !picked || !bundle ? 'choose' : !secrets || !kitSaved || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
+  // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
+  // new version adds database migrations.
+  const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
+  const ready = !!secrets && (kitSaved || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
+  const stage: Stage = !connection || !accountId ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
 
   useEffect(() => {
     getJson<InstallerConfig>('/api/installer/config').then(async loaded => {
@@ -114,6 +123,23 @@ export default function Installer() {
     }).catch((reason: Error) => { setError(reason.message); setConnection(null) }).finally(() => setBusy(false))
   }, [cf])
 
+  // Look at the name as it is typed: a Worker that is an older version of this app is upgraded, any other is refused.
+  useEffect(() => {
+    if (secrets) return // the choice is made; "Ubah" clears the secrets and looks again
+    setInstalled(null)
+    setNameProblem('')
+    setBackedUp(false)
+    if (!cf || !accountId || !bundle || !WORKER_NAME.test(workerName)) { setChecking(false); return }
+    let current = true
+    setChecking(true)
+    const timer = setTimeout(() => {
+      inspectInstalled(cf, accountId, workerName, bundle.release, host => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`))
+        .then(found => { if (current) setInstalled(found) }, (reason: Error) => { if (current) setNameProblem(reason.message) })
+        .finally(() => { if (current) setChecking(false) })
+    }, 400)
+    return () => { current = false; clearTimeout(timer) }
+  }, [cf, accountId, bundle, workerName, secrets])
+
   async function choose(release: Release) {
     setError('')
     setBusy(true)
@@ -121,6 +147,7 @@ export default function Installer() {
     setBundle(null)
     setSecrets(null)
     setKitSaved(false)
+    setBackedUp(false)
     try {
       const response = await fetch(`/api/releases/${release.usecase}/${release.version}/zip`)
       if (!response.ok) throw new Error('Gagal mengunduh rilis. Coba lagi.')
@@ -146,8 +173,8 @@ export default function Installer() {
     setBusy(true)
     try {
       if (!WORKER_NAME.test(workerName)) throw new Error('Nama Worker hanya boleh huruf kecil, angka, dan tanda hubung (maksimal 63 karakter).')
-      if ((await listScripts(cf, accountId)).some(script => script.id === workerName)) throw new Error(`Worker "${workerName}" sudah ada di akun ini. Pilih nama lain.`)
-      setSecrets(makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed))
+      if (nameProblem) throw new Error(nameProblem)
+      setSecrets(makeSecrets(bundle.release, bundle.wrangler.secrets?.required ?? [], typed, installed?.secretNames))
     } catch (reason) {
       setError((reason as Error).message)
     } finally {
@@ -168,7 +195,7 @@ export default function Installer() {
     setSteps(Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>)
     let current: StepId = 'verify'
     try {
-      const done = await install(cf, { accountId, workerName, bundle, secrets, ownScripts }, {
+      const done = await install(cf, { accountId, workerName, bundle, secrets, ownScripts, upgrade: installed, backedUp }, {
         step: (id, state, detail) => { current = id; setSteps(old => ({ ...old, [id]: { state, detail } })) },
         probe: host => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`),
       })
@@ -183,8 +210,10 @@ export default function Installer() {
   }
 
   const account = accounts.find(item => item.id === accountId)
-  const typedList = bundle ? typedSecrets(bundle.release) : []
-  const generated = bundle ? [...bundle.release.secrets.filter(secret => secret.generate).map(secret => secret.name), SETUP_CODE] : []
+  const kept = installed?.secretNames ?? []
+  const typedList = bundle ? typedSecrets(bundle.release).filter(secret => !kept.includes(secret.name)) : []
+  const generated = bundle ? [...bundle.release.secrets.filter(secret => secret.generate && !kept.includes(secret.name)).map(secret => secret.name), ...(installed ? [] : [SETUP_CODE])] : []
+  const upgrading = !!installed
 
   return <main className="mx-auto max-w-3xl space-y-6 px-5 py-12">
     <header className="space-y-2">
@@ -229,6 +258,8 @@ export default function Installer() {
             <div className="space-y-2">
               <Label htmlFor="worker-name">Nama Worker</Label>
               <Input id="worker-name" value={workerName} onChange={event => setWorkerName(event.target.value.toLowerCase())} pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" required maxLength={63} aria-describedby="worker-name-help" />
+              {checking && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa nama…</p>}
+              {nameProblem && <p className="text-xs text-destructive" role="alert">{nameProblem}</p>}
               <p id="worker-name-help" className="text-xs text-muted-foreground">Menjadi alamat <code>{workerName || 'nama'}.&lt;subdomain&gt;.workers.dev</code>. Tidak bisa diganti setelah dipasang.{bundle.wrangler.r2_buckets?.length ? ` Bucket R2: ${workerName}-files.` : ''}</p>
             </div>
             {typedList.map(secret => {
@@ -242,26 +273,42 @@ export default function Installer() {
                 {problem && <p className="text-xs text-destructive">{problem}</p>}
               </div>
             })}
-            <p className="text-sm text-muted-foreground">Dibuat otomatis di browser ini: {generated.join(', ')}.</p>
-            {!secrets && <Button type="submit">{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
+            {generated.length > 0 && <p className="text-sm text-muted-foreground">Dibuat otomatis di browser ini: {generated.join(', ')}.</p>}
+            {installed && <Alert>
+              <CheckCircle2 />
+              <AlertTitle>{installed.host} akan diperbarui dari versi {installed.version} ke {bundle.release.version}</AlertTitle>
+              <AlertDescription className="space-y-1">
+                <p>Akun, data, dan rahasia yang sudah ada dipertahankan. Hanya kode aplikasi yang diganti{generated.length || typedList.length ? ', ditambah rahasia baru yang dibutuhkan versi ini' : ''}.</p>
+              </AlertDescription>
+            </Alert>}
+            {!secrets && <Button type="submit" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}
           </fieldset>
         </form>
         {secrets && <div className="space-y-3 rounded-lg border p-4">
-          <p className="text-sm">Kit pemulihan berisi semua rahasia aplikasi dan kode setup admin pertama. Installer tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
-          <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
-          <div className="flex items-center gap-2">
-            <Checkbox id="kit-saved" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
-            <Label htmlFor="kit-saved">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
-          </div>
+          {installed && !!installed.newMigrations.length && <div className="space-y-2">
+            <p className="text-sm">Versi {bundle.release.version} mengubah struktur database ({installed.newMigrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda.</p>
+            <div className="flex items-center gap-2">
+              <Checkbox id="backed-up" checked={backedUp} onCheckedChange={checked => setBackedUp(checked === true)} />
+              <Label htmlFor="backed-up">Saya sudah membuat dan menyimpan backup</Label>
+            </div>
+          </div>}
+          {kitNeeded && <>
+            <p className="text-sm">{upgrading ? 'Versi ini menambah rahasia baru. Kit pemulihan berisi rahasia baru itu; rahasia lama tidak berubah dan tetap ada di kit yang Anda simpan saat memasang.' : 'Kit pemulihan berisi semua rahasia aplikasi dan kode setup admin pertama.'} Installer tidak menyimpannya: tanpa kit ini, data terenkripsi tidak bisa dipulihkan bila aplikasi dipindah akun.</p>
+            <Button variant="outline" onClick={downloadKit}><Download />Unduh kit pemulihan</Button>
+            <div className="flex items-center gap-2">
+              <Checkbox id="kit-saved" checked={kitSaved} onCheckedChange={checked => setKitSaved(checked === true)} />
+              <Label htmlFor="kit-saved">Saya sudah menyimpan kit pemulihan di tempat aman</Label>
+            </div>
+          </>}
           <div className="flex gap-2">
-            <Button disabled={!kitSaved || busy} onClick={() => void run()}>Pasang {bundle.release.title}</Button>
-            <Button variant="ghost" onClick={() => { setSecrets(null); setKitSaved(false) }}>Ubah</Button>
+            <Button disabled={!ready || busy} onClick={() => void run()}>{upgrading ? 'Perbarui' : 'Pasang'} {bundle.release.title}</Button>
+            <Button variant="ghost" onClick={() => { setSecrets(null); setKitSaved(false); setBackedUp(false) }}>Ubah</Button>
           </div>
         </div>}
       </CardContent>}
     </Section>
 
-    <Section number={4} title="Pasang" active={stage === 'install'}>
+    <Section number={4} title={upgrading ? 'Perbarui' : 'Pasang'} active={stage === 'install'}>
       {stage === 'install' && <CardContent className="space-y-4">
         <ol className="space-y-2">{STEPS.map(step => {
           const state = steps[step.id]
@@ -271,7 +318,15 @@ export default function Installer() {
           </li>
         })}</ol>
         {!busy && !result && <Button onClick={() => void run()}>Coba lagi</Button>}
-        {result && secrets && <Alert>
+        {result && secrets && installed && <Alert>
+          <CheckCircle2 />
+          <AlertTitle>{bundle?.release.title} diperbarui ke versi {bundle?.release.version} di {result.host}</AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>Akun, data, dan rahasia Anda tidak berubah.</p>
+            <Button asChild><a href={result.url} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi</a></Button>
+          </AlertDescription>
+        </Alert>}
+        {result && secrets && !installed && <Alert>
           <CheckCircle2 />
           <AlertTitle>{bundle?.release.title} terpasang di {result.host}</AlertTitle>
           <AlertDescription className="space-y-3">

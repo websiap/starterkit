@@ -54,6 +54,8 @@ export type ScriptOptions = {
   assetsJwt?: string
   /** The script's current Durable Object migration tag, when it exists. */
   migrationTag?: string | null
+  /** An upgrade: the secrets already on the script stay as they are; `secrets` holds only the new ones. */
+  keepSecrets?: boolean
 }
 
 /** The metadata part of the upload. Pure, for tests. */
@@ -77,6 +79,7 @@ export function scriptMetadata(bundle: Bundle, options: ScriptOptions) {
     compatibility_date: wrangler.compatibility_date,
     ...(wrangler.compatibility_flags?.length ? { compatibility_flags: wrangler.compatibility_flags } : {}),
     bindings,
+    ...(options.keepSecrets ? { keep_bindings: ['secret_text'] } : {}),
     ...(migrations ? { migrations } : {}),
     ...(options.assetsJwt ? { assets: { jwt: options.assetsJwt, ...(Object.keys(assetsConfig).length ? { config: assetsConfig } : {}) } } : {}),
     ...(wrangler.observability ? { observability: wrangler.observability } : {}),

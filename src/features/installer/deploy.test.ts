@@ -4,7 +4,7 @@ import type { Release } from './contract'
 import { assetHash, base64, manifestOf, uploadAssets } from './deploy/assets'
 import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
-import { install, type InstallHooks, type StepId } from './deploy/install'
+import { inspectInstalled, install, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
 import { makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 
@@ -32,9 +32,9 @@ const WRANGLER: WranglerJson = {
   assets: { directory: '../client' }, triggers: {}, kv_namespaces: [], queues: { producers: [], consumers: [] }, cloudchamber: {},
 }
 
-function releaseZip(wrangler: WranglerJson = WRANGLER) {
+function releaseZip(wrangler: WranglerJson = WRANGLER, release: Release = RELEASE) {
   return zipSync({
-    'release.json': strToU8(JSON.stringify(RELEASE)),
+    'release.json': strToU8(JSON.stringify(release)),
     worker: {
       'wrangler.json': strToU8(JSON.stringify(wrangler)),
       'index.js': strToU8('export default { fetch() { return new Response("ok") } }'),
@@ -53,7 +53,7 @@ function releaseZip(wrangler: WranglerJson = WRANGLER) {
 function fakeAccount(options: { subdomain?: string | null; scripts?: Record<string, string | null>; knownHashes?: string[] } = {}) {
   const state = {
     subdomain: options.subdomain === undefined ? 'toko' : options.subdomain,
-    scripts: new Map<string, { migrationTag: string | null; metadata?: Record<string, any>; modules?: string[]; workersDev?: boolean }>(
+    scripts: new Map<string, { migrationTag: string | null; metadata?: Record<string, any>; modules?: string[]; workersDev?: boolean; secrets?: Map<string, string> }>(
       Object.entries(options.scripts ?? {}).map(([name, tag]) => [name, { migrationTag: tag }])),
     buckets: new Set<string>(),
     hashes: new Set(options.knownHashes ?? []),
@@ -90,6 +90,12 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
       }
       return state.pending.size ? reply(null) : reply({ jwt: 'completion-jwt' }, 201)
     }
+    match = /\/workers\/scripts\/([^/]+)\/settings$/.exec(path)
+    if (call.method === 'GET' && match) {
+      const script = state.scripts.get(match[1]!)
+      if (!script) return reply(null, 404)
+      return reply({ bindings: [...(script.secrets?.keys() ?? [])].map(name => ({ name, type: 'secret_text' })) })
+    }
     match = /\/workers\/scripts\/([^/]+)$/.exec(path)
     if (call.method === 'PUT' && match) {
       const metadata = JSON.parse(await (call.form!.get('metadata') as File).text())
@@ -97,7 +103,10 @@ function fakeAccount(options: { subdomain?: string | null; scripts?: Record<stri
       if (metadata.migrations && (metadata.migrations.old_tag ?? null) !== current) return reply(null, 412)
       if (metadata.assets && metadata.assets.jwt !== 'completion-jwt') return reply(null, 400)
       const modules = [...call.form!.keys()].filter(name => name !== 'metadata')
-      state.scripts.set(match[1]!, { migrationTag: metadata.migrations?.new_tag ?? current, metadata, modules })
+      // Like Cloudflare: secrets the metadata does not repeat are dropped, unless `keep_bindings` names their type.
+      const secrets = new Map<string, string>(metadata.keep_bindings?.includes('secret_text') ? state.scripts.get(match[1]!)?.secrets : [])
+      for (const binding of metadata.bindings) if (binding.type === 'secret_text') secrets.set(binding.name, binding.text)
+      state.scripts.set(match[1]!, { migrationTag: metadata.migrations?.new_tag ?? current, metadata, modules, secrets })
       return reply({ id: match[1] })
     }
     if (path === `${base}/workers/subdomain`) {
@@ -241,11 +250,123 @@ describe('install', () => {
     expect(state.calls.some(call => call.startsWith('DELETE'))).toBe(false)
   })
 
-  it('refuses a name that an existing Worker of the account has', async () => {
-    const { cf, state } = fakeAccount({ scripts: { resto: 'v2' } })
-    await expect(install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip()), secrets: secrets(), ownScripts: new Set() }, hooks()))
-      .rejects.toThrow(/sudah ada/)
-    expect(state.calls.some(call => call.startsWith('PUT'))).toBe(false)
+  it('refuses a Worker that is not an older version of this app, before it uploads anything', async () => {
+    const next = (changes: Partial<Release>): Release => ({ ...RELEASE, version: '1.1.0', ...changes })
+    const cases: [string, Release, { usecase: string | null; version: string; migrations: string[] } | null, RegExp][] = [
+      ['the same version', RELEASE, { usecase: 'resto', version: '1.0.0', migrations: ['0001_auth'] }, /sudah memakai versi 1\.0\.0/],
+      ['a newer running version', RELEASE, { usecase: 'resto', version: '1.2.0', migrations: ['0001_auth'] }, /lebih baru/],
+      ['another usecase', next({}), { usecase: 'absensi', version: '1.0.0', migrations: ['0001_auth'] }, /bukan aplikasi Resto/],
+      ['a build without a migration of the running app', next({ migrations: ['0001_auth'] }), { usecase: 'resto', version: '1.0.0', migrations: ['0001_auth', '0002_tags'] }, /tidak memuat migrasi.*0002_tags/],
+      ['an app that does not answer', next({}), null, /tidak bisa dibaca/],
+    ]
+    for (const [, release, running, message] of cases) {
+      const { cf, state } = fakeAccount({ scripts: { resto: 'v2' } })
+      state.scripts.get('resto')!.secrets = new Map([['AUTH_PEPPER', 'old']])
+      const run = { ...hooks(), probe: async () => ({ status: running ? 200 : 503, version: running ? { ...running, commit: 'old' } : null }) }
+      await expect(install(cf, { accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip(WRANGLER, release)), secrets: secrets(), ownScripts: new Set(), backedUp: true }, run))
+        .rejects.toThrow(message)
+      expect(state.calls.some(call => call.startsWith('PUT') || call.includes('assets') || call.includes('r2/buckets') && call.startsWith('POST'))).toBe(false)
+      expect(state.scripts.get('resto')!.secrets).toEqual(new Map([['AUTH_PEPPER', 'old']]))
+    }
+  })
+
+  it('says there is nothing to upgrade when no Worker has the name', async () => {
+    const { cf } = fakeAccount()
+    expect(await inspectInstalled(cf, ACCOUNT, 'resto', RELEASE, hooks().probe)).toBeNull()
+  })
+
+  describe('upgrade', () => {
+    const NEXT: Release = { ...RELEASE, version: '1.1.0', migrations: ['0001_auth', '0002_tags'] }
+    const OLD_SECRETS = [['AUTH_PEPPER', 'old-pepper'], ['SETTINGS_KEY', 'old-settings-key'], ['GOBIZ_KEY', 'old-gobiz'], [SETUP_CODE, 'old-code']] as const
+    /** An installed 1.0.0 that answers as the new version once its script has been uploaded again. */
+    function installed() {
+      const account = fakeAccount({ scripts: { resto: 'v1' } })
+      account.state.scripts.get('resto')!.secrets = new Map(OLD_SECRETS)
+      const run: InstallHooks & { log: string[] } = {
+        ...hooks(),
+        probe: async () => ({
+          status: 200,
+          version: account.state.scripts.get('resto')!.metadata
+            ? { usecase: 'resto', version: NEXT.version, commit: 'new', migrations: NEXT.migrations }
+            : { usecase: 'resto', version: '1.0.0', commit: 'old', migrations: ['0001_auth'] },
+        }),
+      }
+      return { ...account, run }
+    }
+    const plan = (values: Record<string, string>, more: object = {}) =>
+      ({ accountId: ACCOUNT, workerName: 'resto', bundle: readBundle(releaseZip(WRANGLER, NEXT)), secrets: values, ownScripts: new Set<string>(), ...more })
+
+    it('reads the running version, the migrations it lacks, and the secrets it has', async () => {
+      const { cf, run } = installed()
+      expect(await inspectInstalled(cf, ACCOUNT, 'resto', NEXT, run.probe)).toEqual({
+        version: '1.0.0', migrations: ['0001_auth'], newMigrations: ['0002_tags'],
+        secretNames: OLD_SECRETS.map(([name]) => name), host: 'resto.toko.workers.dev',
+      })
+    })
+
+    it('replaces the code and keeps every secret as it was, moving only the Durable Object migrations after its tag', async () => {
+      const { cf, state, run } = installed()
+      const values = makeSecrets(NEXT, WRANGLER.secrets!.required!, {}, OLD_SECRETS.map(([name]) => name))
+      expect(values).toEqual({}) // nothing new to make, and no new SETUP_CODE
+      const result = await install(cf, plan(values, { backedUp: true }), run)
+      expect(result).toEqual({ host: 'resto.toko.workers.dev', url: 'https://resto.toko.workers.dev', live: true })
+      const script = state.scripts.get('resto')!
+      expect(script.secrets).toEqual(new Map(OLD_SECRETS))
+      expect(script.metadata!.keep_bindings).toEqual(['secret_text'])
+      expect(script.metadata!.bindings.some((binding: { type: string }) => binding.type === 'secret_text')).toBe(false)
+      expect(script.metadata!.migrations).toMatchObject({ old_tag: 'v1', new_tag: 'v2' })
+      expect(script.metadata!.tags).toContain('version:1.1.0')
+      expect(state.calls.some(call => call.endsWith('/subdomain') && call.startsWith('POST'))).toBe(false) // the address stays as it is
+      expect(run.log.filter(entry => entry.endsWith(':done'))).toEqual(['verify:done', 'buckets:done', 'assets:done', 'script:done', 'subdomain:done', 'live:done'])
+    })
+
+    it('never overwrites a secret the Worker has, even when the plan carries a new value for it, and adds the ones it lacks', async () => {
+      const { cf, state, run } = installed()
+      state.scripts.get('resto')!.secrets!.delete('GOBIZ_KEY') // an older install without it
+      const release: Release = { ...NEXT, secrets: [...NEXT.secrets, { name: 'WEBHOOK_KEY', generate: 'hex32', prompt: false, min: 64, help: '' }] }
+      const wrangler = { ...WRANGLER, secrets: { required: [...WRANGLER.secrets!.required!, 'WEBHOOK_KEY'] } }
+      const names = ['AUTH_PEPPER', 'SETTINGS_KEY', SETUP_CODE]
+      const values = makeSecrets(release, wrangler.secrets.required, { GOBIZ_KEY: 'typed-gobiz-key' }, names)
+      expect(Object.keys(values).sort()).toEqual(['GOBIZ_KEY', 'WEBHOOK_KEY'])
+      // A plan that wrongly carries fresh values for the secrets the Worker has:
+      const carried = { ...values, AUTH_PEPPER: 'NEW-pepper', SETTINGS_KEY: 'NEW-key', [SETUP_CODE]: 'NEW-code' }
+      await install(cf, { ...plan(carried, { backedUp: true }), bundle: readBundle(releaseZip(wrangler, release)) }, run)
+      const after = state.scripts.get('resto')!.secrets!
+      expect(after.get('AUTH_PEPPER')).toBe('old-pepper')
+      expect(after.get('SETTINGS_KEY')).toBe('old-settings-key')
+      expect(after.get(SETUP_CODE)).toBe('old-code')
+      expect(after.get('GOBIZ_KEY')).toBe('typed-gobiz-key')
+      expect(after.get('WEBHOOK_KEY')).toBe(values.WEBHOOK_KEY)
+    })
+
+    it('refuses to upgrade when a secret the new version needs was not supplied', async () => {
+      const { cf, state, run } = installed()
+      state.scripts.get('resto')!.secrets!.delete('GOBIZ_KEY')
+      await expect(install(cf, plan({}, { backedUp: true }), run)).rejects.toThrow(/rahasia baru.*GOBIZ_KEY/)
+      expect(state.calls.some(call => call.startsWith('PUT'))).toBe(false)
+    })
+
+    it('needs the backup checkbox when the version adds migrations, and not when it adds none', async () => {
+      const first = installed()
+      await expect(install(first.cf, plan({}), first.run)).rejects.toThrow(/Admin > Backup/)
+      expect(first.state.calls.some(call => call.startsWith('PUT'))).toBe(false)
+      const second = installed()
+      const same: Release = { ...NEXT, migrations: ['0001_auth'] }
+      await install(second.cf, { ...plan({}), bundle: readBundle(releaseZip(WRANGLER, same)) }, second.run)
+      expect(second.state.scripts.get('resto')!.metadata!.tags).toContain('version:1.1.0')
+    })
+
+    it('goes on after a failure on the same plan without looking at the app again', async () => {
+      const { cf, state, run } = installed()
+      const upgrade = await inspectInstalled(cf, ACCOUNT, 'resto', NEXT, run.probe)
+      const retry = plan({}, { backedUp: true, upgrade })
+      await install(cf, retry, run)
+      expect(retry.ownScripts.has('resto')).toBe(true)
+      // The app already answers as 1.1.0 now, which a first look would refuse as "the same version".
+      state.calls = []
+      await install(cf, retry, run)
+      expect(state.scripts.get('resto')!.secrets).toEqual(new Map(OLD_SECRETS))
+    })
   })
 
   it('can be repeated after a failure: the script it uploaded is updated, not refused', async () => {

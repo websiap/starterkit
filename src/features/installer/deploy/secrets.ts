@@ -22,10 +22,15 @@ const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8
 /**
  * Every secret of the release, generated or from `typed`, plus SETUP_CODE. Throws when a typed one is missing or
  * invalid, a generator is unknown, or the Worker requires a secret the release does not describe.
+ *
+ * `existing` (an upgrade): the secret names the Worker has already. Those are never made again, and SETUP_CODE is not
+ * added (the first admin exists), so the result holds only what a newer release needs on top.
  */
-export function makeSecrets(release: Release, required: string[], typed: Record<string, string>): Record<string, string> {
+export function makeSecrets(release: Release, required: string[], typed: Record<string, string>, existing?: string[]): Record<string, string> {
   const values: Record<string, string> = {}
+  const has = (name: string) => !!existing?.includes(name)
   for (const secret of release.secrets) {
+    if (has(secret.name)) continue
     if (secret.generate) {
       const generator = generators[secret.generate]
       if (!generator) throw new Error(`Generator rahasia "${secret.generate}" (${secret.name}) belum didukung installer ini.`)
@@ -37,9 +42,9 @@ export function makeSecrets(release: Release, required: string[], typed: Record<
       values[secret.name] = value
     }
   }
-  const missing = required.filter(name => !(name in values))
+  const missing = required.filter(name => !(name in values) && !has(name))
   if (missing.length) throw new Error(`Rilis ini membutuhkan rahasia yang tidak dijelaskan: ${missing.join(', ')}.`)
-  values[SETUP_CODE] = randomHex(16)
+  if (!existing) values[SETUP_CODE] = randomHex(16)
   return values
 }
 
