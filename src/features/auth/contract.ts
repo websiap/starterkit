@@ -12,7 +12,8 @@ export type AuthUser = {
 }
 
 export type AuthError = { error: string; status: number }
-export type AuthStatus = { setup: boolean; user: AuthUser | null }
+/** `setupCode` is only present, and true, during setup when the first admin needs the Worker's `SETUP_CODE`. */
+export type AuthStatus = { setup: boolean; user: AuthUser | null; setupCode?: true }
 export type AuthSessionResult = { user: AuthUser; token: string } | AuthError
 export type AuthMutationResult = { success: true } | AuthError
 export type AuthUserResult = { user: AuthUser } | AuthError

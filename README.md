@@ -73,7 +73,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run test` | Vitest inside workerd. Each test starts with an empty database. Use this, not `bun test`. |
 | `bun run build` | Production build into `dist/`. |
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
-| `bun run deploy` | Check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
+| `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
@@ -148,7 +148,7 @@ Imports use the `@/` alias for `src/`.
 
 All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `access = 'public'` for a route anyone may call without a session (see Access rules). `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `access = 'public'` for a route anyone may call without a session (see Access rules), and `upload = { maxSize }` for a route whose writes take `multipart/form-data` (file uploads) up to `maxSize` bytes instead of JSON up to 512 KB; the route checks each file's type and size. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
@@ -203,7 +203,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
 - Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Ties are broken by `id`, or by the spec's `tieBreaker` column for a table without one. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
-- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses.
+- Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses. `extra: ['from', 'to']` keeps other URL parameters (a date range, an employee) in the page URL and the API request; `setExtra({ from })` changes them, and `query` is the full query string (for an export link).
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
 
@@ -223,6 +223,7 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 - **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
+- **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
@@ -248,7 +249,7 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recove
 ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover --remote
 ```
 
-This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
+A project that signs in by email sets `ADMIN_EMAIL` instead of `ADMIN_USERNAME`. This only works for an existing admin. It sets a temporary password, reactivates the account, and revokes all of its sessions. Locally it reads `AUTH_PEPPER` from `.dev.vars`. Do not leave the password in shell history.
 
 ## Settings
 
@@ -402,7 +403,7 @@ bunx wrangler login   # once per machine
 bun run deploy
 ```
 
-`bun run deploy` (`scripts/deploy.mjs`) reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
+`bun run deploy` (`scripts/deploy.mjs`) first creates every R2 bucket listed in `r2_buckets` that does not exist yet (`scripts/lib/r2.ts`; R2 must be enabled on the account). Then it reads `secrets.required` from `wrangler.jsonc` (`AUTH_PEPPER` and `SETTINGS_KEY`) and lists the secrets already on the Worker. How each one is produced comes from `.dev.vars.example`, the file `bun run dev` uses. For each missing secret, the first rule that applies wins:
 
 - **A value in the environment**: `AUTH_PEPPER=… bun run deploy`. It must be at least as long as the template's `# @min` (32 for `AUTH_PEPPER`, 64 for `SETTINGS_KEY`).
 - **`bun run deploy --generate-missing`**: generates the missing secrets marked `# @generate hex32 ci` (`SETTINGS_KEY`) without asking and without a terminal, and **never prints the value**. Use it in CI. A secret without `ci` (`AUTH_PEPPER`) is not generated this way: losing it invalidates every password, so someone has to see and store it.
@@ -414,6 +415,20 @@ It never reuses `.dev.vars`: production needs its own values. Losing `AUTH_PEPPE
 Before the first deploy the Worker does not exist yet, so `wrangler secret put` creates it. If you add a secret to your project, add its name to `secrets.required` and to `Cloudflare.Env` in `src/project/env.d.ts` (on `main`: `src/cloudflare-env.d.ts`), and describe it in `.dev.vars.example` (see step 4 of "Start a new project").
 
 `wrangler.jsonc` declares the Durable Object binding `DB` and its SQLite class. No other resources are needed. Open `/setup` right after the first deploy and create the admin.
+
+### Releases for the web installer
+
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+
+```sh
+git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
+```
+
+`.github/workflows/release.yml` checks that the tag is on `usecase/<usecase>`, runs `check` and `test`, then `scripts/release.ts`: a clean build stamped with the usecase, version and commit; a smoke test of `GET /api/version` on `vite preview`; a check that the compressed Worker fits the free plan (3 MB); and `release/<usecase>-<version>.zip` (`worker/`, `client/`, `.dev.vars.example`, `release.json`) with its `.sha256`. `.dev.vars` is never packaged. The files are kept as a workflow artifact, and uploaded to the R2 bucket named by the repository variable `INSTALLER_RELEASES_BUCKET` when it is set. Locally: `RELEASE_USECASE=resto RELEASE_VERSION=1.0.0 bun scripts/release.ts`.
+
+A project is listed by the installer only when it has `src/project/installer.json` with an Indonesian `title` and `description`.
+
+`GET /api/version` is public and uncached: `{ usecase, version, commit, migrations }`. A dev build reports `0.0.0-dev`. `migrations` are the build's migration names in order; an upgrade must ship every one of them.
 
 ## Start a new project
 
@@ -449,9 +464,13 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | The public header and footer, the 404 page | `src/project/public.tsx` (`Layout`, `NotFound`) |
 | Pages whose paths come from data (CMS pages) | a fallback, `routes/public/[...path].tsx` in a plugin |
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
+| The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
+| Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
+| One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
+| Sign in by email, a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 
@@ -460,7 +479,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Filter | Value, context | Default |
 |---|---|---|
 | `auth.passwordVerifiers` | extra stored-hash formats (`matches`, `verify`); a match is rehashed after login | none |
-| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | 12–128 characters |
+| `auth.loginPasswordValid` | whether a typed password (login, current password) is plausible; `password` | `passwordMinLength` (12)–128 characters |
 | `auth.homeAfterLogin` | where a signed-in user lands; `user` | `/app` |
 
 ```ts

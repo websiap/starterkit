@@ -1,15 +1,10 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { PASSWORD, SIGNUP_EDITABLE, bootstrapAdmin, call, cookieOf } from './helpers'
+import { PASSWORD, SIGNUP_EDITABLE, accountSession, bootstrapAdmin, call, loginName } from './helpers'
 
-/** Admin creates a member; the member finishes the forced password change and logs in again. */
-async function member(admin: string, username = 'member') {
-  expect((await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username, password: PASSWORD, role: 'member' } })).status).toBe(201)
-  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
-  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-member-123!' } })
-  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-member-123!' } }))
-}
+/** Admin creates a member who has finished the first-login password change. */
+const member = (admin: string) => accountSession(admin, 'member')
 
 describe('API access by folder', () => {
   it('keeps /api/auth/* public', async () => {
@@ -29,13 +24,13 @@ describe('API access by folder', () => {
     const { cookie: admin } = await bootstrapAdmin()
     const cookie = await member(admin)
     expect((await call('/api/admin/users', { cookie })).status).toBe(403)
-    expect((await call('/api/admin/users/1', { method: 'PUT', cookie, body: { role: 'member' } })).status).toBe(403)
+    expect((await call('/api/admin/settings', { cookie })).status).toBe(403)
     expect((await call('/api/admin/users', { cookie: admin })).status).toBe(200)
   })
 })
 
 describe('registration', () => {
-  const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username, password: PASSWORD } })
+  const register = (username: string) => call('/api/auth/register', { method: 'POST', body: { username: loginName(username), password: PASSWORD } })
   const setPublicSignup = async (cookie: string, value: boolean) =>
     expect((await call('/api/admin/settings/auth', { method: 'PUT', cookie, body: { changes: { 'auth.publicSignup': value } } })).status).toBe(200)
 
@@ -51,7 +46,7 @@ describe('registration', () => {
     await setPublicSignup(cookie, true)
     const second = await register('second')
     expect(second.status).toBe(200)
-    expect(await second.json()).toMatchObject({ user: { username: 'second', role: 'member', must_change_password: false } })
+    expect(await second.json()).toMatchObject({ user: { username: loginName('second'), role: 'member', must_change_password: false } })
     expect((await register('second')).status).toBe(409)
     await setPublicSignup(cookie, false)
     expect((await register('third')).status).toBe(409)

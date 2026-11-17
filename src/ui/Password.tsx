@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useState, type FormEvent } from 'react'
+import { PASSWORD_MIN } from '@/app.config'
 import { request } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
 import { Label } from '@/ui/components/label'
@@ -44,13 +45,13 @@ export default function Password({ forced = false }: { forced?: boolean }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-password">Kata sandi baru</Label>
-            <PasswordInput id="new-password" name="newPassword" autoComplete="new-password" required minLength={12} maxLength={128} aria-describedby="password-help"
+            <PasswordInput id="new-password" name="newPassword" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128} aria-describedby="password-help"
               value={next} onChange={(event) => setNext(event.target.value)} />
-            <p id="password-help" className="text-xs text-muted-foreground">Gunakan 12–128 karakter.{next.length > 0 && next.length < 12 && ` Kurang ${12 - next.length} karakter lagi.`}</p>
+            <p id="password-help" className="text-xs text-muted-foreground">Gunakan {PASSWORD_MIN}–128 karakter.{next.length > 0 && next.length < PASSWORD_MIN && ` Kurang ${PASSWORD_MIN - next.length} karakter lagi.`}</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmation">Ulangi kata sandi baru</Label>
-            <PasswordInput id="confirmation" name="confirmation" autoComplete="new-password" required minLength={12} maxLength={128}
+            <PasswordInput id="confirmation" name="confirmation" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128}
               value={confirmation} onChange={(event) => setConfirmation(event.target.value)} onBlur={() => setConfirmTouched(true)}
               aria-invalid={mismatch || undefined} aria-describedby={mismatch ? 'confirmation-error' : undefined} />
             {mismatch && <p id="confirmation-error" className="text-sm text-destructive" role="alert">Kata sandi tidak sama dengan kata sandi baru.</p>}

@@ -9,9 +9,10 @@ import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
 import { plugins } from '@/server/plugins'
-import { fallbackRoutes, publicRoute, serverRoutes } from '@/server/routes'
+import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
+import { PROJECT } from '@/app.config'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -22,25 +23,36 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 const serverApis = plugins.active.flatMap(plugin => plugin.serverApi ? [plugin.serverApi] : [])
 const serverApiOf = (path: string) => serverApis.find(api => under(path, api.prefix))
 
+// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
+const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
+const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
+const routes = serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active), PROJECT.replace)
+const isPublic = publicRoute(routes)
+const routeOf = routeAt(routes)
+// A route file that exports `upload` takes multipart/form-data writes up to its maxSize; every other write is JSON.
+const uploadOf = (c: Context<Env>) => c.req.method === 'GET' ? null : routeOf(c.req.method, c.req.path)?.upload ?? null
+
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   if (c.req.method !== 'GET' && !serverApiOf(c.req.path)) {
     if (c.req.header('Origin') !== new URL(c.req.url).origin) {
       return c.json({ error: 'Permintaan harus berasal dari situs ini.' }, 403)
     }
-    if (c.req.method !== 'DELETE' && !c.req.header('Content-Type')?.startsWith('application/json')) {
+    if (uploadOf(c)) {
+      if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) return c.json({ error: 'Gunakan multipart/form-data.' }, 415)
+    } else if (c.req.method !== 'DELETE' && !c.req.header('Content-Type')?.startsWith('application/json')) {
       return c.json({ error: 'Gunakan application/json.' }, 415)
     }
   }
   await next()
 })
-app.use('/api/*', bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'Konten terlalu besar.' }, 413) }))
-
-// Each enabled plugin's routes/api and routes/public files (src/server/routes.ts), registered below; 404s at the end.
-const routeModules = import.meta.glob<ServerRoute>(['/src/features/*/routes/api/**/*.ts', '/src/features/*/routes/public/**/*.tsx'], { eager: true })
-const pluginNames = (list: typeof plugins.all) => new Set(list.map(plugin => plugin.name))
-const routes = serverRoutes(routeModules, pluginNames(plugins.all), pluginNames(plugins.active))
-const isPublic = publicRoute(routes)
+const tooLarge = (c: Context<Env>) => c.json({ error: 'Konten terlalu besar.' }, 413)
+const jsonLimit = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge })
+const uploadLimits = new Map(routes.flatMap(route => route.upload ? [[route.upload.maxSize, bodyLimit({ maxSize: route.upload.maxSize, onError: tooLarge })] as const] : []))
+app.use('/api/*', (c, next) => {
+  const upload = uploadOf(c)
+  return (upload ? uploadLimits.get(upload.maxSize)! : jsonLimit)(c, next)
+})
 
 // Access by path: /api/auth/* is public (each action checks its own session), so is a route file that exports
 // `access = 'public'`; a plugin's serverApi checks its own credentials, /api/admin/** needs role admin, and every

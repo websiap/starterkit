@@ -2,11 +2,16 @@
 // `src/features/<name>/routes/public/**/*.tsx` is a server-rendered page at the same path without `/public`.
 // `index` is the folder's own path and `[param]` a path parameter. A disabled plugin's routes are not registered.
 // `routes/public/[...path].tsx` is a fallback, asked before the 404 page (fallbackRoutes). An API route file that
-// exports `access = 'public'` needs no session (not under /api/admin).
+// exports `access = 'public'` needs no session (not under /api/admin); one that exports `upload = { maxSize }` takes
+// multipart/form-data writes up to that size.
 import type { Handler } from 'hono'
 import type { Env, FallbackRoute, ServerRoute } from './types'
 
-export type RouteEntry = { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; handler: Handler<Env>; file: string; public: boolean }
+export type RouteEntry = {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; handler: Handler<Env>; file: string; public: boolean
+  /** Set when the file exports `upload`: its writes take multipart/form-data up to `maxSize` bytes. */
+  upload: { maxSize: number } | null
+}
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const FILE = /^\/src\/features\/([^/]+)\/routes\/(api|public)\/(.+)\.tsx?$/
@@ -21,10 +26,15 @@ export function routePath(area: 'api' | 'public', rest: string) {
 
 /**
  * The routes of the given plugins, keyed by file as `import.meta.glob` returns them. Static paths come before
- * parameter paths so `/api/notes/new` is never taken by `/api/notes/:id`. Throws when a route sits in a folder
- * that is not a plugin, or when two files answer the same method and path. Pure, for tests.
+ * parameter paths so `/api/notes/new` is never taken by `/api/notes/:id`. `replace` is ProjectConfig `replace`: a path
+ * listed there comes only from the plugin it names. Throws when a route sits in a folder that is not a plugin, or when
+ * two files answer the same method and path. Pure, for tests.
  */
-export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: Set<string>, activeNames: Set<string>): RouteEntry[] {
+export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: Set<string>, activeNames: Set<string>,
+  replace: Record<string, string> = {}): RouteEntry[] {
+  for (const [path, plugin] of Object.entries(replace)) {
+    if (!pluginNames.has(plugin)) throw new Error(`ProjectConfig replace: ${path} names ${plugin}, which is not a plugin.`)
+  }
   const entries: RouteEntry[] = []
   const seen = new Map<string, string>()
   for (const [file, handlers] of Object.entries(modules)) {
@@ -38,9 +48,16 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
     }
     if (!activeNames.has(plugin)) continue
     const path = routePath(area, rest)
+    if (replace[path] !== undefined && replace[path] !== plugin) continue
     if (handlers.access !== undefined) {
       if (handlers.access !== 'public' || area !== 'api') throw new Error(`${file}: \`access\` is only 'public', on an API route.`)
       if (path === '/api/admin' || path.startsWith('/api/admin/')) throw new Error(`${file}: an /api/admin route cannot be public.`)
+    }
+    if (handlers.upload !== undefined) {
+      const size = handlers.upload?.maxSize
+      if (area !== 'api' || typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) {
+        throw new Error(`${file}: \`upload\` is { maxSize: <bytes> }, on an API route.`)
+      }
     }
     for (const method of METHODS) {
       const handler = handlers[method]
@@ -49,7 +66,7 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
       const other = seen.get(key)
       if (other) throw new Error(`${key} is answered by both ${other} and ${file}. Disable one of the plugins.`)
       seen.set(key, file)
-      entries.push({ method, path, handler, file, public: handlers.access === 'public' })
+      entries.push({ method, path, handler, file, public: handlers.access === 'public', upload: handlers.upload ?? null })
     }
   }
   return entries.sort((a, b) => Number(a.path.includes(':')) - Number(b.path.includes(':')) || a.path.localeCompare(b.path))
@@ -58,13 +75,18 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
 const pattern = (path: string) => new RegExp('^' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+') + '$')
 
 /**
- * Whether the route that answers `method` and `path` is public (`access = 'public'`). `entries` is serverRoutes'
- * order (static paths first), the order Hono tries them in, so a public `/api/links/:id` never opens a private
- * `/api/links/new`. Pure, for tests.
+ * The route that answers `method` and `path`, or undefined. `entries` is serverRoutes' order (static paths first),
+ * the order Hono tries them in, so a public `/api/links/:id` never opens a private `/api/links/new`. Pure, for tests.
  */
+export function routeAt(entries: readonly RouteEntry[]): (method: string, path: string) => RouteEntry | undefined {
+  const compiled = entries.map(entry => ({ entry, regex: pattern(entry.path) }))
+  return (method, path) => compiled.find(({ entry, regex }) => entry.method === method && regex.test(path))?.entry
+}
+
+/** Whether the route that answers `method` and `path` is public (`access = 'public'`). Pure, for tests. */
 export function publicRoute(entries: readonly RouteEntry[]): (method: string, path: string) => boolean {
-  const compiled = entries.map(entry => ({ ...entry, regex: pattern(entry.path) }))
-  return (method, path) => compiled.find(entry => entry.method === method && entry.regex.test(path))?.public ?? false
+  const at = routeAt(entries)
+  return (method, path) => at(method, path)?.public ?? false
 }
 
 /**
