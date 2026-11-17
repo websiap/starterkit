@@ -12,6 +12,8 @@ import { addEmployee, near, punch, saveSettings, setupTeam } from './team'
 
 /** A local date `daysAgo` days back, in the app's default timezone (Jakarta). */
 const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+/** Like `day`, moved further back past a Sunday: a Sunday is a day off and never late, so lateness tests need a workday. */
+const workday = (daysAgo: number): string => (new Date(`${day(daysAgo)}T00:00:00Z`).getUTCDay() === 0 ? workday(daysAgo + 1) : day(daysAgo))
 const create = (cookie: string, body: Record<string, unknown>) => call('/api/admin/reports', { method: 'POST', cookie, body })
 const correct = (cookie: string, id: number, body: Record<string, unknown>) => call(`/api/admin/reports/${id}`, { method: 'PUT', cookie, body })
 const detail = async (cookie: string, id: number) => (await call(`/api/admin/reports/${id}`, { cookie })).json<ReportDetail>()
@@ -19,15 +21,16 @@ const detail = async (cookie: string, id: number) => (await call(`/api/admin/rep
 describe('adding a row for a day with no attendance', () => {
   it('creates it from wall-clock times, computes lateness, and records who did it and why', async () => {
     const { admin, aliceId } = await setupTeam()
-    const response = await create(admin, { user_id: aliceId, check_in: `${day(2)}T08:00`, check_out: `${day(2)}T16:30`, note: 'Lupa check-in, dikonfirmasi atasan' })
+    const date = workday(2)
+    const response = await create(admin, { user_id: aliceId, check_in: `${date}T08:00`, check_out: `${date}T16:30`, note: 'Lupa check-in, dikonfirmasi atasan' })
     expect(response.status).toBe(201)
     const row = await response.json<ReportDetail>()
     expect(row).toMatchObject({
-      date: day(2), late: true, // the shift starts at 00:00, so 08:00 is late
-      check_in_at: new Date(`${day(2)}T08:00:00+07:00`).toISOString(), check_out_at: new Date(`${day(2)}T16:30:00+07:00`).toISOString(),
+      date, late: true, // the shift starts at 00:00, so 08:00 is late
+      check_in_at: new Date(`${date}T08:00:00+07:00`).toISOString(), check_out_at: new Date(`${date}T16:30:00+07:00`).toISOString(),
       check_in_lat: null, check_in_lng: null, check_in_photo: false, check_out_photo: false, location: null, check_in_distance_m: null,
       corrected_by: 'owner', corrected_at: expect.any(String),
-      audit: [{ admin: 'owner', note: 'Lupa check-in, dikonfirmasi atasan', before_in: null, before_out: null, after_out: new Date(`${day(2)}T16:30:00+07:00`).toISOString() }],
+      audit: [{ admin: 'owner', note: 'Lupa check-in, dikonfirmasi atasan', before_in: null, before_out: null, after_out: new Date(`${date}T16:30:00+07:00`).toISOString() }],
     })
     const listed = (await (await call(`/api/admin/reports?employee=${aliceId}`, { cookie: admin })).json<ListPage<ReportRow>>()).items
     expect(listed).toHaveLength(1)
@@ -97,16 +100,17 @@ describe('correcting an existing row', () => {
 
   it('changes the times, recomputes lateness, and stacks audit entries newest first', async () => {
     const { admin, record } = await punched()
-    const first = await (await correct(admin, record.id, { check_in: `${day(2)}T08:00`, check_out: `${day(2)}T17:00`, note: 'Salah hari' })).json<ReportDetail>()
-    expect(first).toMatchObject({ date: day(2), late: true, check_out_at: new Date(`${day(2)}T17:00:00+07:00`).toISOString(), corrected_by: 'owner' })
+    const date = workday(2)
+    const first = await (await correct(admin, record.id, { check_in: `${date}T08:00`, check_out: `${date}T17:00`, note: 'Salah hari' })).json<ReportDetail>()
+    expect(first).toMatchObject({ date, late: true, check_out_at: new Date(`${date}T17:00:00+07:00`).toISOString(), corrected_by: 'owner' })
     expect(first.audit).toHaveLength(1)
     expect(first.audit[0]).toMatchObject({ note: 'Salah hari', before_in: record.check_in_at, before_out: record.check_out_at, after_in: first.check_in_at, after_out: first.check_out_at })
     // 00:05 is within the tolerance of a 00:00 shift start: on time again.
-    const second = await (await correct(admin, record.id, { check_in: `${day(2)}T00:05`, check_out: `${day(2)}T17:00`, note: 'Jam masuk sebenarnya' })).json<ReportDetail>()
+    const second = await (await correct(admin, record.id, { check_in: `${date}T00:05`, check_out: `${date}T17:00`, note: 'Jam masuk sebenarnya' })).json<ReportDetail>()
     expect(second.late).toBe(false)
     expect(second.audit.map((a) => a.note)).toEqual(['Jam masuk sebenarnya', 'Salah hari'])
     expect(second.audit[0]).toMatchObject({ before_in: first.check_in_at, after_in: second.check_in_at })
-    expect(utcToLocalInput(second.check_in_at, 'Asia/Jakarta')).toBe(`${day(2)}T00:05`)
+    expect(utcToLocalInput(second.check_in_at, 'Asia/Jakarta')).toBe(`${date}T00:05`)
   })
 
   it('keeps the original punch evidence (photos and fix) when only times change', async () => {
