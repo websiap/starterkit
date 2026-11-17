@@ -1,4 +1,5 @@
 // Shapes shared by the installer's routes and its page.
+import { isAppIcon, type AppIconKey } from './icons'
 
 /** A secret of a release, from its .dev.vars.example (scripts/lib/dev-vars-template.ts). */
 export type ReleaseSecret = { name: string; generate: string | null; prompt: boolean; min: number; help: string }
@@ -19,8 +20,22 @@ export type Release = {
   worker: { gzipBytes: number; freePlan: boolean }
 }
 
-/** GET /api/releases: the latest listed release of each usecase. */
-export type Catalog = { releases: Release[] }
+/**
+ * A release as members see it: the version an admin offers, with the admin's title, description, icon, and
+ * screenshot over the release's own, and the version's release notes.
+ */
+export type Offer = Release & {
+  title: string
+  featured: boolean
+  icon: AppIconKey
+  /** The screenshot's URL, or null. */
+  screenshot: string | null
+  /** The admin's release notes for this version, or null. */
+  notes: string | null
+}
+
+/** GET /api/releases: the published apps (visible, with an offered version), featured first, then by order and title. */
+export type Catalog = { releases: Offer[] }
 
 /** GET /api/installer/config. */
 export type InstallerConfig = { oauthClientId: string | null }
@@ -51,6 +66,59 @@ export type InstallationInput = { accountId: string; workerName: string; usecase
 
 /** What the server records once Cloudflare confirmed the input. */
 export type InstallationRecord = InstallationInput & { accountName: string; host: string }
+
+/** GET /api/installations: the member's apps, and the offered release of each of their usecases (hidden ones too). */
+export type MyInstallations = { installations: Installation[]; offers: Record<string, Offer> }
+
+/** An admin's choices for one usecase (a row of installer_apps). */
+export type AppSettings = {
+  usecase: string
+  /** Listed in the catalog and on the landing page. New usecases are hidden until an admin publishes them. */
+  visible: boolean
+  /** The version members install and upgrade to; null until an admin picks one. */
+  offered_version: string | null
+  /** Over the release's own title and description; null keeps the release's. */
+  title: string | null
+  description: string | null
+  sort: number
+  featured: boolean
+  icon: AppIconKey
+  /** The screenshot's key in the RELEASES bucket, or null. */
+  screenshot_key: string | null
+  updated_at: string
+}
+
+/** The public URL of an app's screenshot; the file name in `?v=` makes a new upload a new URL. */
+export const screenshotUrl = (usecase: string, key: string) => `/api/media/${usecase}/screenshot?v=${encodeURIComponent(key.split('/').pop()!)}`
+
+/** PUT /api/admin/releases/:usecase. */
+export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'title' | 'description' | 'sort' | 'featured' | 'icon'>
+
+export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
+
+/** Validates untrusted input. Null when a field is missing or malformed; a visible app needs an offered version. */
+export function parseAppInput(value: unknown): AppInput | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const { visible, offered_version, title, description, sort, featured, icon } = value as Record<string, unknown>
+  // A string (trimmed, empty → null), null, or undefined when it is neither.
+  const text = (field: unknown) => field === null || field === undefined ? null : typeof field === 'string' ? (field.trim() || null) : undefined
+  const cleanTitle = text(title)
+  const cleanDescription = text(description)
+  if (typeof visible !== 'boolean' || typeof featured !== 'boolean' || !isAppIcon(icon)) return null
+  if (offered_version !== null && (typeof offered_version !== 'string' || !VERSION.test(offered_version))) return null
+  if (cleanTitle === undefined || cleanDescription === undefined) return null
+  if ((cleanTitle?.length ?? 0) > APP_LIMITS.title || (cleanDescription?.length ?? 0) > APP_LIMITS.description) return null
+  if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
+  if (visible && !offered_version) return null
+  return { visible, offered_version, title: cleanTitle, description: cleanDescription, sort, featured, icon }
+}
+
+/** One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). */
+export type AdminApp = { usecase: string; versions: string[]; latest: Release; settings: AppSettings | null; notes: Record<string, string> }
+
+/** GET /api/admin/installations. */
+export type AdminInstallation = Installation & { username: string }
+export type InstallationsSummary = { usecase: string; version: string; count: number }[]
 
 /** Validates untrusted input. Null when a field is missing or malformed. */
 export function parseInstallationInput(value: unknown): InstallationInput | null {

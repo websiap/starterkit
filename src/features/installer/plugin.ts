@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { InstallationRecord } from './contract'
+import type { AppInput, InstallationRecord } from './contract'
 import * as installer from './server'
 
 // The web installer (docs/decisions/0002-web-installer.md): the landing page at `/`, the installer at /app/pasang,
@@ -26,11 +26,41 @@ const plugin = definePlugin({
   );
   CREATE INDEX installer_installations_user ON installer_installations(user_id, updated_at DESC);`,
     },
+    {
+      name: 'installer_0002_releases',
+      sql: `CREATE TABLE installer_apps (
+    usecase TEXT PRIMARY KEY CHECK(length(usecase) BETWEEN 1 AND 63),
+    visible INTEGER NOT NULL DEFAULT 0 CHECK(visible IN (0, 1)),
+    offered_version TEXT CHECK(offered_version IS NULL OR length(offered_version) BETWEEN 5 AND 32),
+    title TEXT CHECK(title IS NULL OR length(title) <= 80),
+    description TEXT CHECK(description IS NULL OR length(description) <= 500),
+    sort INTEGER NOT NULL DEFAULT 0,
+    featured INTEGER NOT NULL DEFAULT 0 CHECK(featured IN (0, 1)),
+    icon TEXT NOT NULL DEFAULT 'app-window' CHECK(length(icon) <= 40),
+    screenshot_key TEXT CHECK(screenshot_key IS NULL OR length(screenshot_key) <= 200),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    CHECK(visible = 0 OR offered_version IS NOT NULL)
+  );
+  CREATE TABLE installer_release_notes (
+    usecase TEXT NOT NULL CHECK(length(usecase) BETWEEN 1 AND 63),
+    version TEXT NOT NULL CHECK(length(version) BETWEEN 5 AND 32),
+    notes TEXT NOT NULL CHECK(length(notes) BETWEEN 1 AND 2000),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (usecase, version)
+  );`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),
     installerListInstallations: read(({ sql }: RpcContext, userId: number) => installer.listInstallations(sql, userId)),
     installerForgetInstallation: write(({ sql }: RpcContext, userId: number, id: number) => installer.forgetInstallation(sql, userId, id)),
+    installerAllInstallations: read(({ sql }: RpcContext, limit: number) => installer.allInstallations(sql, limit)),
+    installerListApps: read(({ sql }: RpcContext) => installer.listApps(sql)),
+    installerGetApp: read(({ sql }: RpcContext, usecase: string) => installer.getApp(sql, usecase)),
+    installerSaveApp: write(({ sql }: RpcContext, usecase: string, input: AppInput) => installer.saveApp(sql, usecase, input)),
+    installerSetScreenshot: write(({ sql }: RpcContext, usecase: string, key: string | null) => installer.setScreenshot(sql, usecase, key)),
+    installerAllNotes: read(({ sql }: RpcContext) => installer.allNotes(sql)),
+    installerSaveNotes: write(({ sql }: RpcContext, usecase: string, version: string, notes: string) => installer.saveNotes(sql, usecase, version, notes)),
   },
 })
 export default plugin

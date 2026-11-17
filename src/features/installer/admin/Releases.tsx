@@ -1,0 +1,192 @@
+/** @jsxImportSource react */
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { CircleAlert, ImageUp, Loader2, Star, Trash2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/ui/components/sheet'
+import { Switch } from '@/ui/components/switch'
+import { Textarea } from '@/ui/components/textarea'
+import { queryClient, request } from '@/ui/shared'
+import { APP_LIMITS, screenshotUrl, type AdminApp, type AppInput } from '../contract'
+import { APP_ICONS, DEFAULT_ICON, type AppIconKey } from '../icons'
+import { AppIcon } from '../app/AppIcon'
+
+// `/admin/rilis`: what members see of each usecase in the RELEASES bucket. New usecases stay hidden until published.
+
+const ENDPOINT = '/api/admin/releases'
+
+function status(app: AdminApp): { label: string; variant: 'default' | 'secondary' | 'outline' } {
+  if (!app.settings) return { label: 'Baru, belum diterbitkan', variant: 'outline' }
+  return app.settings.visible ? { label: 'Tampil', variant: 'default' } : { label: 'Tersembunyi', variant: 'secondary' }
+}
+
+const draftOf = (app: AdminApp): AppInput => app.settings
+  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon }
+  : { visible: false, offered_version: app.versions[0] ?? null, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON }
+
+/** Sends the screenshot form: a file, or `remove`. Multipart, as the route asks. */
+async function sendScreenshot(usecase: string, file: File | null) {
+  const form = new FormData()
+  if (file) form.append('file', file)
+  else form.append('remove', '1')
+  const response = await fetch(`${ENDPOINT}/${usecase}/screenshot`, { method: 'POST', body: form })
+  const body = await response.json().catch(() => ({})) as { error?: string }
+  if (!response.ok) throw new Error(body.error ?? 'Gagal menyimpan gambar.')
+  await queryClient.invalidateQueries()
+}
+
+function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
+  const [draft, setDraft] = useState<AppInput>(() => draftOf(app))
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const version = draft.offered_version
+  // The notes field follows the version chosen.
+  useEffect(() => { setNotes(version ? app.notes[version] ?? '' : '') }, [version, app.notes])
+  const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => ({ ...old, [key]: value }))
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await request(`${ENDPOINT}/${app.usecase}`, 'PUT', draft)
+      if (version && notes.trim() !== (app.notes[version] ?? '')) await request(`${ENDPOINT}/${app.usecase}/notes/${version}`, 'PUT', { notes })
+      toast.success(`${draft.title ?? app.latest.title ?? app.usecase} disimpan.`)
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function screenshot(chosen: File | null) {
+    setBusy(true)
+    try { await sendScreenshot(app.usecase, chosen); toast.success(chosen ? 'Gambar disimpan.' : 'Gambar dihapus.') }
+    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan gambar.') }
+    finally { setBusy(false); if (file.current) file.current.value = '' }
+  }
+
+  return <form className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
+    <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-4">
+      <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+        <div className="space-y-0.5">
+          <Label htmlFor="visible">Tampilkan ke pengguna</Label>
+          <p className="text-xs text-muted-foreground">Muncul di katalog dan halaman depan. Yang tersembunyi tetap bisa diperbarui oleh yang sudah memasangnya.</p>
+        </div>
+        <Switch id="visible" checked={draft.visible} onCheckedChange={checked => set('visible', checked)} />
+      </div>
+
+      <div className="space-y-2">
+        <Label>Versi yang ditawarkan</Label>
+        <Select value={version ?? ''} onValueChange={value => set('offered_version', value || null)}>
+          <SelectTrigger className="w-full"><SelectValue placeholder="Pilih versi" /></SelectTrigger>
+          <SelectContent>{app.versions.map((entry, index) => <SelectItem key={entry} value={entry}>{entry}{index === 0 ? ' (terbaru)' : ''}</SelectItem>)}</SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">Pengguna memasang dan memperbarui ke versi ini. Menawarkan versi yang lebih lama tidak menurunkan aplikasi yang sudah lebih baru.</p>
+      </div>
+
+      {version && <div className="space-y-2">
+        <Label htmlFor="notes">Catatan rilis {version}</Label>
+        <Textarea id="notes" value={notes} maxLength={APP_LIMITS.notes} rows={3} placeholder="Misalnya: tambah ekspor Excel, perbaikan login." onChange={event => setNotes(event.target.value)} />
+        <p className="text-xs text-muted-foreground">Ditampilkan kepada pengguna yang bisa memperbarui ke versi ini.</p>
+      </div>}
+
+      <div className="space-y-2">
+        <Label htmlFor="title">Judul</Label>
+        <Input id="title" value={draft.title ?? ''} maxLength={APP_LIMITS.title} placeholder={app.latest.title ?? app.usecase} onChange={event => set('title', event.target.value || null)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="description">Deskripsi</Label>
+        <Textarea id="description" value={draft.description ?? ''} maxLength={APP_LIMITS.description} rows={3} placeholder={app.latest.description ?? ''} onChange={event => set('description', event.target.value || null)} />
+        <p className="text-xs text-muted-foreground">Kosongkan untuk memakai teks dari rilis.</p>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Ikon</Label>
+        <div className="grid grid-cols-8 gap-1.5" role="radiogroup" aria-label="Ikon">
+          {(Object.keys(APP_ICONS) as AppIconKey[]).map(key => <button key={key} type="button" role="radio" aria-checked={draft.icon === key} title={APP_ICONS[key].label}
+            className={`rounded-xl p-0.5 ring-offset-2 transition ${draft.icon === key ? 'ring-2 ring-primary' : 'opacity-70 hover:opacity-100'}`} onClick={() => set('icon', key)}>
+            <AppIcon icon={key} className="size-9" />
+          </button>)}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Screenshot</Label>
+        {app.settings?.screenshot_key && <img src={screenshotUrl(app.usecase, app.settings.screenshot_key)} alt="" className="aspect-video w-full rounded-lg border object-cover object-top" />}
+        <div className="flex flex-wrap gap-2">
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={event => { const chosen = event.target.files?.[0]; if (chosen) void screenshot(chosen) }} />
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => file.current?.click()}><ImageUp />{app.settings?.screenshot_key ? 'Ganti gambar' : 'Unggah gambar'}</Button>
+          {app.settings?.screenshot_key && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void screenshot(null)}><Trash2 />Hapus</Button>}
+        </div>
+        <p className="text-xs text-muted-foreground">PNG, JPEG, atau WebP, maksimal 2 MB. Sebaiknya 16:9. Tanpa gambar, halaman depan menampilkan ikon.</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="sort">Urutan</Label>
+          <Input id="sort" type="number" step={1} value={draft.sort} onChange={event => set('sort', Math.trunc(Number(event.target.value) || 0))} />
+        </div>
+        <div className="flex items-end justify-between gap-2 pb-2">
+          <Label htmlFor="featured">Unggulan</Label>
+          <Switch id="featured" checked={draft.featured} onCheckedChange={checked => set('featured', checked)} />
+        </div>
+      </div>
+      {draft.visible && !version && <Alert variant="destructive"><CircleAlert /><AlertDescription>Pilih versi sebelum menampilkan aplikasi.</AlertDescription></Alert>}
+    </div>
+    <SheetFooter className="border-t">
+      <Button type="submit" disabled={busy || (draft.visible && !version)}>{busy && <Loader2 className="animate-spin" />}Simpan</Button>
+    </SheetFooter>
+  </form>
+}
+
+export default function Releases() {
+  const { data, error } = useQuery<{ apps: AdminApp[] }>({ queryKey: [ENDPOINT] })
+  const [editing, setEditing] = useState<string | null>(null)
+  const app = data?.apps.find(entry => entry.usecase === editing) ?? null
+
+  return <div className="max-w-5xl space-y-6">
+    <header className="space-y-1">
+      <h1 className="text-3xl font-semibold tracking-tight">Rilis</h1>
+      <p className="text-muted-foreground">Rilis diunggah oleh alur kerja rilis ke bucket R2 installer. Di sini Anda memilih yang tampil ke pengguna, versi yang ditawarkan, dan cara menampilkannya.</p>
+    </header>
+    {error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{error.message}</AlertDescription></Alert>
+      : !data ? <Loader2 className="animate-spin" />
+      : !data.apps.length ? <Card><CardHeader><CardTitle>Belum ada rilis</CardTitle><CardDescription>Jalankan alur kerja rilis untuk sebuah usecase; hasilnya muncul di sini.</CardDescription></CardHeader></Card>
+      : <div className="grid gap-3 sm:grid-cols-2">{data.apps.map(entry => {
+          const badge = status(entry)
+          const offered = entry.settings?.offered_version
+          return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition hover:border-primary">
+            <span className="flex items-start gap-3">
+              <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="flex items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
+                <span className="block text-xs text-muted-foreground">{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}</span>
+                {offered && offered !== entry.versions[0] && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
+              </span>
+              <Badge variant={badge.variant}>{badge.label}</Badge>
+            </span>
+          </button>
+        })}</div>}
+
+    <Sheet open={app !== null} onOpenChange={open => { if (!open) setEditing(null) }}>
+      <SheetContent className="flex w-full flex-col gap-0 sm:max-w-lg">
+        {app && <>
+          <SheetHeader>
+            <SheetTitle>{app.settings?.title ?? app.latest.title ?? app.usecase}</SheetTitle>
+            <SheetDescription>{app.usecase} · {app.versions.length} versi di bucket</SheetDescription>
+          </SheetHeader>
+          <Editor key={app.usecase} app={app} onClose={() => setEditing(null)} />
+        </>}
+      </SheetContent>
+    </Sheet>
+  </div>
+}

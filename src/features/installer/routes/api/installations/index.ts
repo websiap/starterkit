@@ -2,12 +2,21 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { jsonInput } from '@/features/auth/http'
-import { parseInstallationInput } from '../../../contract'
+import { parseInstallationInput, type MyInstallations } from '../../../contract'
+import { offerOf } from '../../../releases'
 import { BEARER, rateLimited } from '../../../relay'
 import { verifyInstallation } from '../../../verify'
 
-// GET /api/installations: the signed-in member's apps.
-export const GET: Handler<Env> = async c => c.json({ installations: await database(c.env).installerListInstallations(c.get('user').id) })
+// GET /api/installations: the signed-in member's apps, and what an admin offers for each of their usecases (an
+// upgrade is offered only when that version is newer: the page compares).
+export const GET: Handler<Env> = async c => {
+  const db = database(c.env)
+  const installations = await db.installerListInstallations(c.get('user').id)
+  const usecases = new Set(installations.map(installation => installation.usecase))
+  const apps = (await db.installerListApps()).filter(app => usecases.has(app.settings.usecase))
+  const offers = await Promise.all(apps.map(async app => [app.settings.usecase, await offerOf(c.env.RELEASES, app.settings, app.notes)] as const))
+  return c.json({ installations, offers: Object.fromEntries(offers.filter(([, offer]) => offer)) } as MyInstallations)
+}
 
 // POST /api/installations {accountId, workerName, usecase, version} with the Cloudflare token in Authorization, after
 // an install or upgrade succeeded: checked against Cloudflare (verify.ts), then recorded for this member.

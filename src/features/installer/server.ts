@@ -1,4 +1,4 @@
-import type { Installation, InstallationRecord } from './contract'
+import type { AdminInstallation, AppInput, AppSettings, Installation, InstallationRecord, InstallationsSummary } from './contract'
 
 // Runs inside the Db Durable Object. A member's installations are filtered by owner, so one that belongs to someone
 // else behaves exactly like a missing one.
@@ -25,4 +25,70 @@ export function listInstallations(sql: SqlStorage, userId: number): Installation
 /** Removes the record only; the app keeps running in the member's account. */
 export function forgetInstallation(sql: SqlStorage, userId: number, id: number): boolean {
   return sql.exec('DELETE FROM installer_installations WHERE id = ? AND user_id = ? RETURNING id', id, userId).toArray().length !== 0
+}
+
+// Releases as an admin manages them: one installer_apps row per usecase an admin has saved, and release notes per
+// version. Usecases and versions themselves come from the RELEASES bucket (releases.ts).
+
+type AppRow = Omit<AppSettings, 'visible' | 'featured'> & { visible: number; featured: number }
+const APP_COLUMNS = 'usecase, visible, offered_version, title, description, sort, featured, icon, screenshot_key, updated_at'
+const toApp = (row: AppRow): AppSettings => ({ ...row, visible: row.visible === 1, featured: row.featured === 1 })
+
+/** Every saved app with the notes of its offered version (null when it has none). */
+export function listApps(sql: SqlStorage): { settings: AppSettings; notes: string | null }[] {
+  return sql.exec<AppRow & { notes: string | null }>(`SELECT ${APP_COLUMNS.split(', ').map(column => `apps.${column}`).join(', ')}, notes.notes
+    FROM installer_apps apps LEFT JOIN installer_release_notes notes ON notes.usecase = apps.usecase AND notes.version = apps.offered_version`).toArray()
+    .map(({ notes, ...row }) => ({ settings: toApp(row), notes }))
+}
+
+export function getApp(sql: SqlStorage, usecase: string): AppSettings | null {
+  const row = sql.exec<AppRow>(`SELECT ${APP_COLUMNS} FROM installer_apps WHERE usecase = ?`, usecase).toArray()[0]
+  return row ? toApp(row) : null
+}
+
+/** Creates or updates the admin's choices for `usecase`. The route checked that the offered version exists. */
+export function saveApp(sql: SqlStorage, usecase: string, input: AppInput): AppSettings {
+  return toApp(sql.exec<AppRow>(`INSERT INTO installer_apps (usecase, visible, offered_version, title, description, sort, featured, icon)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (usecase) DO UPDATE SET visible = excluded.visible, offered_version = excluded.offered_version, title = excluded.title,
+      description = excluded.description, sort = excluded.sort, featured = excluded.featured, icon = excluded.icon,
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    RETURNING ${APP_COLUMNS}`,
+  usecase, Number(input.visible), input.offered_version, input.title, input.description, input.sort, Number(input.featured), input.icon).one())
+}
+
+/**
+ * Points `usecase` at a new screenshot (or none), saving a hidden row first when the app has none. Returns the key it
+ * replaced, for the route to delete from the bucket.
+ */
+export function setScreenshot(sql: SqlStorage, usecase: string, key: string | null): string | null {
+  const old = sql.exec<{ screenshot_key: string | null }>('SELECT screenshot_key FROM installer_apps WHERE usecase = ?', usecase).toArray()[0]?.screenshot_key ?? null
+  sql.exec(`INSERT INTO installer_apps (usecase, screenshot_key) VALUES (?, ?)
+    ON CONFLICT (usecase) DO UPDATE SET screenshot_key = excluded.screenshot_key, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`, usecase, key)
+  return old
+}
+
+/** Release notes by usecase, then version. */
+export function allNotes(sql: SqlStorage): Record<string, Record<string, string>> {
+  const notes: Record<string, Record<string, string>> = {}
+  for (const row of sql.exec<{ usecase: string; version: string; notes: string }>('SELECT usecase, version, notes FROM installer_release_notes').toArray()) {
+    (notes[row.usecase] ??= {})[row.version] = row.notes
+  }
+  return notes
+}
+
+/** Sets the notes of one version; empty notes remove them. */
+export function saveNotes(sql: SqlStorage, usecase: string, version: string, notes: string) {
+  if (!notes) sql.exec('DELETE FROM installer_release_notes WHERE usecase = ? AND version = ?', usecase, version)
+  else sql.exec(`INSERT INTO installer_release_notes (usecase, version, notes) VALUES (?, ?, ?)
+    ON CONFLICT (usecase, version) DO UPDATE SET notes = excluded.notes, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`, usecase, version, notes)
+}
+
+/** Every member's installations for the admin, newest first, with how many run each usecase and version. */
+export function allInstallations(sql: SqlStorage, limit: number): { installations: AdminInstallation[]; summary: InstallationsSummary } {
+  const installations = sql.exec<AdminInstallation>(`SELECT ${COLUMNS.split(', ').map(column => `i.${column}`).join(', ')}, users.username
+    FROM installer_installations i JOIN users ON users.id = i.user_id ORDER BY i.updated_at DESC, i.id DESC LIMIT ?`, limit).toArray()
+  const summary = sql.exec<InstallationsSummary[number]>(`SELECT usecase, version, COUNT(*) AS count FROM installer_installations
+    GROUP BY usecase, version ORDER BY usecase, version`).toArray()
+  return { installations, summary }
 }

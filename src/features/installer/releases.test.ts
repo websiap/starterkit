@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import { bootstrapAdmin, call } from '../../../tests/helpers'
-import type { Release } from './contract'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { env, exports } from 'cloudflare:workers'
+import { accountSession, bootstrapAdmin, call, ORIGIN } from '../../../tests/helpers'
+import type { AdminApp, AdminInstallation, AppInput, Catalog, InstallationsSummary, MyInstallations, Offer, Release } from './contract'
+import { CLOUDFLARE_API } from './relay'
 
 const release = (usecase: string, version: string, title: string | null): Release => ({
   format: 1, usecase, version, commit: 'abc', title, description: title && `${title} untuk usaha Anda.`, workerName: usecase,
@@ -15,46 +16,144 @@ async function publish(entry: Release) {
   await env.RELEASES.put(`${prefix}.zip.sha256`, `${'ab'.repeat(32)}  ${entry.usecase}-${entry.version}.zip\n`)
 }
 
+const settings = (input: Partial<AppInput> = {}): AppInput =>
+  ({ visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', ...input })
+
+let admin = ''
+const save = (usecase: string, input: unknown, cookie = admin) => call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: input })
+const catalog = async () => (await (await call('/api/releases')).json<Catalog>()).releases
+
+beforeEach(async () => {
+  admin = (await bootstrapAdmin()).cookie
+  for (const version of ['1.0.0', '1.2.0', '1.10.0']) await publish(release('resto', version, 'Resto'))
+  await publish(release('cms', '0.1.0', 'CMS'))
+})
 afterEach(async () => {
+  vi.restoreAllMocks()
   const listed = await env.RELEASES.list()
   if (listed.objects.length) await env.RELEASES.delete(listed.objects.map(object => object.key))
 })
 
-describe('GET /api/releases', () => {
-  it('lists the latest version of each usecase with a title, by title', async () => {
-    await publish(release('resto', '1.2.0', 'Resto'))
-    await publish(release('resto', '1.10.0', 'Resto'))
-    await publish(release('resto', '1.9.9', 'Resto'))
-    await publish(release('cms', '0.1.0', 'CMS'))
-    await publish(release('absensi', '1.0.0', null)) // not opted in (no src/project/installer.json)
+describe('releases an admin manages', () => {
+  it('lists every usecase and its versions, newest first, and hides new ones until an admin publishes them', async () => {
     await env.RELEASES.put('resto/2.0.0/notes.json', '{}') // not a release.json name
-    const response = await call('/api/releases')
-    expect(response.status).toBe(200)
-    const { releases } = await response.json<{ releases: Release[] }>()
-    expect(releases.map(entry => `${entry.usecase}@${entry.version}`)).toEqual(['cms@0.1.0', 'resto@1.10.0'])
+    const { apps } = await (await call('/api/admin/releases', { cookie: admin })).json<{ apps: AdminApp[] }>()
+    expect(apps.map(app => [app.usecase, app.versions, app.settings])).toEqual([['cms', ['0.1.0'], null], ['resto', ['1.10.0', '1.2.0', '1.0.0'], null]])
+    expect(apps[1]!.latest.version).toBe('1.10.0')
+    expect(await catalog()).toEqual([])
   })
 
-  it('is an empty list without releases', async () => {
-    expect(await (await call('/api/releases')).json()).toEqual({ releases: [] })
+  it('publishes the offered version with the admin\'s text and icon, featured first, then by order and title', async () => {
+    expect((await save('resto', settings({ offered_version: '1.2.0', sort: 5 }))).status).toBe(200)
+    expect((await save('cms', settings({ offered_version: '0.1.0', title: 'Situs Web', description: 'Profil usaha.', icon: 'newspaper', sort: 9 }))).status).toBe(200)
+    expect((await catalog()).map(entry => [entry.usecase, entry.version, entry.title])).toEqual([['resto', '1.2.0', 'Resto'], ['cms', '0.1.0', 'Situs Web']])
+    await save('cms', settings({ offered_version: '0.1.0', featured: true, icon: 'newspaper', sort: 9 }))
+    const listed = await catalog()
+    expect(listed.map(entry => entry.usecase)).toEqual(['cms', 'resto'])
+    expect(listed[0]).toMatchObject({ title: 'CMS', description: 'CMS untuk usaha Anda.', icon: 'newspaper', featured: true, screenshot: null, notes: null })
+    await save('cms', settings({ visible: false, offered_version: '0.1.0' }))
+    expect((await catalog()).map(entry => entry.usecase)).toEqual(['resto'])
+  })
+
+  it('refuses a visible app without a version, a version the bucket lacks, a bad icon, and a member', async () => {
+    expect((await save('resto', settings({ offered_version: null }))).status).toBe(400)
+    expect((await save('resto', settings({ offered_version: '9.9.9' }))).status).toBe(400)
+    expect((await save('resto', { ...settings(), icon: 'rocket-launcher' })).status).toBe(400)
+    expect((await save('resto', settings({ title: 'x'.repeat(81) }))).status).toBe(400)
+    expect((await save('resto', settings({ visible: false, offered_version: null }))).status).toBe(200)
+    const member = await accountSession(admin, 'alice')
+    expect((await save('resto', settings(), member)).status).toBe(403)
+    expect((await call('/api/admin/releases', { cookie: member })).status).toBe(403)
+    expect(await catalog()).toEqual([])
+  })
+
+  it('serves only the offered version\'s zip, hidden or not, to a signed-in member', async () => {
+    const member = await accountSession(admin, 'alice')
+    expect((await call('/api/releases/resto/1.0.0/zip', { cookie: member })).status).toBe(404) // nothing offered yet
+    await save('resto', settings({ visible: false, offered_version: '1.0.0' }))
+    const zip = await call('/api/releases/resto/1.0.0/zip', { cookie: member })
+    expect(zip.status).toBe(200)
+    expect(zip.headers.get('x-release-sha256')).toBe('ab'.repeat(32))
+    expect(new Uint8Array(await zip.arrayBuffer())).toEqual(new Uint8Array([80, 75, 5, 6]))
+    expect((await call('/api/releases/resto/1.10.0/zip', { cookie: member })).status).toBe(404)
+    for (const path of ['cms/0.1.0', 'resto/1.0', 'Resto/1.0.0']) expect((await call(`/api/releases/${path}/zip`, { cookie: member })).status).toBe(404)
+  })
+
+  it('answers the offered release of one usecase, hidden too, with its notes', async () => {
+    const member = await accountSession(admin, 'alice')
+    expect((await call('/api/releases/resto', { cookie: member })).status).toBe(404)
+    await save('resto', settings({ visible: false, offered_version: '1.2.0' }))
+    await call('/api/admin/releases/resto/notes/1.2.0', { method: 'PUT', cookie: admin, body: { notes: '  Ekspor Excel.  ' } })
+    expect(await (await call('/api/releases/resto', { cookie: member })).json()).toMatchObject({ usecase: 'resto', version: '1.2.0', notes: 'Ekspor Excel.' })
+    const { apps } = await (await call('/api/admin/releases', { cookie: admin })).json<{ apps: AdminApp[] }>()
+    expect(apps.find(app => app.usecase === 'resto')!.notes).toEqual({ '1.2.0': 'Ekspor Excel.' })
+    await call('/api/admin/releases/resto/notes/1.2.0', { method: 'PUT', cookie: admin, body: { notes: '' } })
+    expect(await (await call('/api/releases/resto', { cookie: member })).json()).toMatchObject({ notes: null })
+    expect((await call('/api/admin/releases/resto/notes/9.9.9', { method: 'PUT', cookie: admin, body: { notes: 'x' } })).status).toBe(404)
+    expect((await call('/api/admin/releases/resto/notes/1.2.0', { method: 'PUT', cookie: admin, body: { notes: 'x'.repeat(2001) } })).status).toBe(400)
   })
 })
 
-describe('GET /api/releases/:usecase/:version/zip', () => {
-  it('streams the zip with its SHA-256', async () => {
-    await publish(release('resto', '1.0.0', 'Resto'))
-    const { cookie } = await bootstrapAdmin()
-    const response = await call('/api/releases/resto/1.0.0/zip', { cookie })
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('application/zip')
-    expect(response.headers.get('x-release-sha256')).toBe('ab'.repeat(32))
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([80, 75, 5, 6]))
-  })
+describe('screenshots', () => {
+  const upload = (usecase: string, file: File | null) => {
+    const form = new FormData()
+    if (file) form.append('file', file)
+    else form.append('remove', '1')
+    return exports.default.fetch(new Request(`${ORIGIN}/api/admin/releases/${usecase}/screenshot`, { method: 'POST', body: form, headers: { Origin: ORIGIN, Cookie: admin } }))
+  }
+  const png = (bytes: number[]) => new File([new Uint8Array(bytes)], 'layar.png', { type: 'image/png' })
+  const media = async () => (await env.RELEASES.list({ prefix: '_media/' })).objects.map(object => object.key)
 
-  it('answers 404 for a missing release or a malformed name', async () => {
-    await publish(release('resto', '1.0.0', 'Resto'))
-    const { cookie } = await bootstrapAdmin()
-    for (const path of ['resto/1.0.1', 'cms/1.0.0', 'resto/1.0', 'Resto/1.0.0']) {
-      expect((await call(`/api/releases/${path}/zip`, { cookie })).status).toBe(404)
-    }
+  it('stores an image, serves it publicly, replaces the old one, and removes it', async () => {
+    expect((await upload('resto', new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' }))).status).toBe(400)
+    expect((await upload('resto', png([1, 2, 3]))).status).toBe(201)
+    const [first] = await media()
+    expect(first).toMatch(/^_media\/resto\/[0-9a-f-]+\.png$/)
+    const served = await call('/api/media/resto/screenshot')
+    expect(served.headers.get('content-type')).toBe('image/png')
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
+
+    expect((await upload('resto', png([4, 5]))).status).toBe(201)
+    expect(await media()).toHaveLength(1)
+    expect(await media()).not.toContain(first)
+    await save('resto', settings())
+    expect((await catalog())[0]!.screenshot).toMatch(/^\/api\/media\/resto\/screenshot\?v=/)
+
+    expect((await upload('resto', null)).status).toBe(200)
+    expect(await media()).toEqual([])
+    expect((await call('/api/media/resto/screenshot')).status).toBe(404)
+  })
+})
+
+describe('installations an admin sees', () => {
+  const ACCOUNT = '0123456789abcdef0123456789abcdef'
+  const TOKEN = 'Bearer test-token-abcdefghijklmnop'
+
+  it('lists every member\'s installations with how many run each version, and offers members newer versions', async () => {
+    const real = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init)
+      if (!request.url.startsWith(CLOUDFLARE_API)) return real(input as RequestInfo, init)
+      const path = request.url.slice(CLOUDFLARE_API.length)
+      const answer = (result: unknown) => Response.json({ success: true, result, errors: [] })
+      if (path.startsWith('/accounts?')) return answer([{ id: ACCOUNT, name: 'Toko' }])
+      if (path.endsWith('/workers/subdomain')) return answer({ subdomain: 'toko' })
+      return answer({ bindings: [] })
+    })
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const record = (cookie: string, workerName: string, version: string) =>
+      call('/api/installations', { method: 'POST', cookie, body: { accountId: ACCOUNT, workerName, usecase: 'resto', version }, headers: { Authorization: TOKEN } })
+    expect((await record(alice, 'resto', '1.0.0')).status).toBe(201)
+    expect((await record(bob, 'resto-dua', '1.2.0')).status).toBe(201)
+
+    const { installations, summary } = await (await call('/api/admin/installations', { cookie: admin })).json<{ installations: AdminInstallation[]; summary: InstallationsSummary }>()
+    expect(installations.map(entry => [entry.username, entry.worker_name])).toEqual([['bob', 'resto-dua'], ['alice', 'resto']])
+    expect(summary).toEqual([{ usecase: 'resto', version: '1.0.0', count: 1 }, { usecase: 'resto', version: '1.2.0', count: 1 }])
+    expect((await call('/api/admin/installations', { cookie: alice })).status).toBe(403)
+
+    await save('resto', settings({ visible: false, offered_version: '1.2.0' })) // hidden, still offered to who runs it
+    const mine = await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()
+    expect(mine.offers.resto).toMatchObject<Partial<Offer>>({ version: '1.2.0' })
   })
 })

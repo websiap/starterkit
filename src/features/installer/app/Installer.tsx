@@ -9,7 +9,8 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Catalog, InstallationInput, InstallerConfig, Probe, Release } from '../contract'
+import type { Catalog, InstallationInput, InstallerConfig, Offer, Probe } from '../contract'
+import { AppIcon } from './AppIcon'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { ok, relayClient, type Cf } from '../deploy/cloudflare'
 import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
@@ -56,8 +57,8 @@ export default function Installer() {
   const [connection, setConnection] = useState<Connection | null>(resumed?.connection ?? null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [accountId, setAccountId] = useState(resumed?.accountId ?? '')
-  const [releases, setReleases] = useState<Release[] | null>(null)
-  const [picked, setPicked] = useState<Release | null>(null)
+  const [releases, setReleases] = useState<Offer[] | null>(null)
+  const [picked, setPicked] = useState<Offer | null>(null)
   const [bundle, setBundle] = useState<Bundle | null>(null)
   const [workerName, setWorkerName] = useState('')
   const [typed, setTyped] = useState<Record<string, string>>({})
@@ -154,13 +155,14 @@ export default function Installer() {
   // Open with the app asked for (an upgrade from "Aplikasi saya", a pick on the landing page) once an account is chosen.
   useEffect(() => {
     if (!wanted.app || !releases || picked || busy || !connection || !accountId) return
-    const release = releases.find(entry => entry.usecase === wanted.app)
+    const listed = releases.find(entry => entry.usecase === wanted.app)
     setWanted(NOTHING_WANTED)
-    if (release) void choose(release, wanted.worker)
-    else setError('Aplikasi yang diminta tidak tersedia untuk dipasang.')
+    // A hidden app is not in the catalog, but whoever runs it still upgrades to the version an admin offers.
+    const offer = listed ? Promise.resolve(listed) : getJson<Offer>(`/api/releases/${encodeURIComponent(wanted.app)}`)
+    offer.then(release => choose(release, wanted.worker), () => setError('Aplikasi yang diminta tidak tersedia untuk dipasang.'))
   }, [wanted, releases, picked, busy, connection, accountId])
 
-  async function choose(release: Release, name = '') {
+  async function choose(release: Offer, name = '') {
     setError('')
     setBusy(true)
     setPicked(release)
@@ -276,7 +278,7 @@ export default function Installer() {
             const selected = picked?.usecase === release.usecase
             return <button key={release.usecase} type="button" disabled={stage === 'connect' || stage === 'install' || busy} onClick={() => void choose(release)}
               className={`rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
-              <span className="flex items-center justify-between gap-2"><span className="font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
+              <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="flex-1 font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
               {release.description && <span className="mt-1 block text-sm text-muted-foreground">{release.description}</span>}
               <span className="mt-2 block text-xs text-muted-foreground">Worker {megabytes(release.worker.gzipBytes)} terkompresi{release.r2Buckets.length ? ' · memakai R2' : ''}</span>
               {selected && busy && !bundle && <span className="mt-2 flex items-center gap-2 text-xs"><Loader2 className="size-3 animate-spin" />Mengunduh…</span>}
@@ -313,6 +315,7 @@ export default function Installer() {
               <AlertTitle>{installed.host} akan diperbarui dari versi {installed.version} ke {bundle.release.version}</AlertTitle>
               <AlertDescription className="space-y-1">
                 <p>Akun, data, dan rahasia yang sudah ada dipertahankan. Hanya kode aplikasi yang diganti{generated.length || typedList.length ? ', ditambah rahasia baru yang dibutuhkan versi ini' : ''}.</p>
+                {picked?.notes && <p className="whitespace-pre-line">Yang baru: {picked.notes}</p>}
               </AlertDescription>
             </Alert>}
             {!secrets && <Button type="submit" disabled={checking || !!nameProblem}>{busy ? <Loader2 className="animate-spin" /> : null}Lanjut</Button>}

@@ -10,7 +10,8 @@ import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { date, request, type Workspace } from '@/ui/shared'
-import { compareVersions, type Catalog, type Installation, type Probe, type Release } from '../contract'
+import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { AppIcon } from './AppIcon'
 
 // `/app`: the member's apps ("Aplikasi saya"), as recorded after each install or upgrade.
 
@@ -21,12 +22,14 @@ function Status({ host }: { host: string }) {
   return <span className="flex items-center gap-1 text-xs text-destructive"><CircleAlert className="size-3" />Tidak bisa dihubungi</span>
 }
 
-function AppCard({ installation, release, onForget }: { installation: Installation; release?: Release; onForget: () => void }) {
-  const upgrade = release && compareVersions(release.version, installation.version) > 0 ? release : null
+function AppCard({ installation, offer, onForget }: { installation: Installation; offer?: Offer; onForget: () => void }) {
+  // Only a newer version is an upgrade: an admin offering an older one never downgrades an app.
+  const upgrade = offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
   return <Card>
     <CardHeader>
-      <CardTitle className="flex items-center justify-between gap-2">
-        <span>{release?.title ?? installation.usecase}</span>
+      <CardTitle className="flex items-center gap-3">
+        <AppIcon icon={offer?.icon ?? ''} className="size-9" />
+        <span className="flex-1">{offer?.title ?? installation.usecase}</span>
         <Badge variant="secondary">v{installation.version}</Badge>
       </CardTitle>
       <CardDescription>
@@ -36,7 +39,10 @@ function AppCard({ installation, release, onForget }: { installation: Installati
     </CardHeader>
     <CardContent className="space-y-2">
       <Status host={installation.host} />
-      {upgrade && <Alert><ArrowUpCircle /><AlertDescription>Versi {upgrade.version} tersedia.</AlertDescription></Alert>}
+      {upgrade && <Alert><ArrowUpCircle /><AlertDescription>
+        <p>Versi {upgrade.version} tersedia.</p>
+        {upgrade.notes && <p className="whitespace-pre-line">{upgrade.notes}</p>}
+      </AlertDescription></Alert>}
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
       <Button asChild size="sm"><a href={`https://${installation.host}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
@@ -53,10 +59,8 @@ function AppCard({ installation, release, onForget }: { installation: Installati
 
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
-  const installations = useQuery<{ installations: Installation[] }>({ queryKey: ['/api/installations'] })
-  const catalog = useQuery<Catalog>({ queryKey: ['/api/releases'] })
+  const installations = useQuery<MyInstallations>({ queryKey: ['/api/installations'] })
   const [forgetting, setForgetting] = useState<Installation | null>(null)
-  const releases = new Map((catalog.data?.releases ?? []).map(release => [release.usecase, release]))
   const list = installations.data?.installations
 
   async function forget(installation: Installation) {
@@ -80,7 +84,7 @@ export default function Home() {
           <CardDescription>Aplikasi yang Anda pasang atau perbarui lewat installer akan muncul di sini.</CardDescription>
         </CardHeader></Card>
       : <div className="grid gap-4 sm:grid-cols-2">{list.map(installation =>
-          <AppCard key={installation.id} installation={installation} release={releases.get(installation.usecase)} onForget={() => setForgetting(installation)} />)}
+          <AppCard key={installation.id} installation={installation} offer={installations.data?.offers[installation.usecase]} onForget={() => setForgetting(installation)} />)}
         </div>}
 
     <AlertDialog open={forgetting !== null} onOpenChange={open => { if (!open) setForgetting(null) }}>
