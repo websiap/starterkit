@@ -8,9 +8,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 - Phases 0–6 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
   reports (6). 348 tests pass; `bun run check` is clean; `bun run init-project --check` is OK.
-- Phase 6 needs `src/ui/BarChart.tsx` from `main` (decided with the user: our own SVG chart, shared). Until `main`
-  has it and the branch is synced, the branch carries an untracked copy: commit it on `main`, `bun run check-branches`,
-  push, then delete the copy here and `bun run sync-main`.
+- The sales chart is `src/ui/BarChart.tsx` from `main` (our own SVG chart, decided with the user), merged in.
 - **Next: phase 7** (PLAN.md): questions, promo codes (and the "Kode promo" report), taxes and fees (and the "Pajak"
   report), shared capacity.
 - Phase 6 in short: `reports.ts` (dashboards, reports, CSV), shared SQL in `holds.ts` (`SOLD`, `SOLD_AT`,
