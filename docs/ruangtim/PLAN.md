@@ -4,7 +4,7 @@ Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item wo
 pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
 decided, what is next).
 
-Status: phase 0 done 2026-11-18 (see HANDOFF.md). Next: phase 1.
+Status: phase 0 done 2026-11-18; phase 1 built 2026-11-19 except the full manual case-study pass (see HANDOFF.md).
 
 ## Phase 0: project and accounts
 
@@ -35,26 +35,30 @@ Status: phase 0 done 2026-11-18 (see HANDOFF.md). Next: phase 1.
 
 ## Phase 1: rooms and tasks
 
-- [ ] Rooms: list with tabs, search, sort, favorites; create with templates; settings (features, default tab,
-      rename, archive, restore); members and room roles; Akses panel; feature tabs with unread dots
-- [ ] Owner setup template step ("Tim kamu kerja seperti apa?") and the dismissible setup checklist
-- [ ] Lists: create, rename, kind, reorder, archive, restore
-- [ ] Boards (one per room), labels per board
-- [ ] Cards: quick create; sheet; members; labels; start and due dates; workload; description (TipTap JSON +
+- [x] Rooms: list with tabs, search, sort, favorites; create with templates; settings (features, default tab,
+      rename, archive, restore); members and room roles; Akses panel; feature tabs. Unread dots wait for chat and
+      announcements (phase 2)
+- [x] Owner setup template step ("Tim kamu kerja seperti apa?") and the dismissible setup checklist
+- [x] Lists: create, rename, kind, reorder, archive, restore, archive all cards
+- [x] Boards (one per room), labels per board (created inline from the card)
+- [x] Cards: quick create; sheet; members; labels; start and due dates; workload; description (TipTap JSON +
       validation); checklists and items (members, dates, attachments, reorder, move, copy) with cached counts; cover;
       comments with one level of replies and mentions; cheers on cards, comments, replies, attachments; "Dilihat oleh"
-- [ ] Move within a room and across rooms (what is kept and dropped); copy with options; secret with confirmation;
+- [x] Move within a room and across rooms (what is kept and dropped); copy with options; secret with confirmation;
       archive and restore; archive pages with search
-- [ ] Views: Kanban drag and drop, List, Tabel, Kalender; filter dialog; view in the URL
-- [ ] Files: upload routes, R2 keys, authenticated download, image preview, size setting
-- [ ] Card sheet beside the board (`?kartu=`, ↑/↓), status dropdown, full screen on phones
-- [ ] Undo toasts (archive, move within a room); confirmation for sensitive actions
-- [ ] Quick create dialog (tasks, explicit fields, remembers the last room and list)
-- [ ] Tugas Saya (list and calendar, checklist items as rows)
-- [ ] Beranda "Perlu perhatianmu" (`home.ts`): overdue and due-today sources, "Semua beres" state
-- [ ] Activity rows for every write of this phase
-- [ ] Access tests for every route with owner, manager, contributor, member, and a removed account
-- [ ] Manual pass: the architecture-firm and NGO case studies with three accounts
+- [x] Views: Kanban drag and drop, List, Tabel, Kalender; filter dialog; view in the URL
+- [x] Files: upload routes, R2 keys, authenticated download, image preview, size setting
+- [x] Card sheet beside the board (`?kartu=`, ↑/↓), status dropdown, full screen on phones
+- [x] Undo toasts (archive, move within a room); confirmation for sensitive actions
+- [x] Quick create dialog (tasks, explicit fields, remembers the last room and list)
+- [x] Tugas Saya (list and calendar, checklist items as rows)
+- [x] Beranda "Perlu perhatianmu" (`home.ts`): overdue and due-today sources, "Semua beres" state
+- [x] Activity rows for every write of this phase
+- [x] Access tests for every route with owner, manager, contributor, member, and a removed account
+- [ ] Manual pass: the architecture-firm and NGO case studies with three accounts. Done so far (2026-11-19): owner
+      on desktop (setup rooms, quick add, drag between lists with undo, card sheet, comment with mention, checklist,
+      upload, Semua ruang, Quick create) and a member on a phone (Beranda line, sheet, status menu, list view). Still
+      to do: a Manager's session, and both case studies end to end
 
 ## Phase 2: communication and realtime
 

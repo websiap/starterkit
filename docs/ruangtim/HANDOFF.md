@@ -5,17 +5,53 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Phase 0 is done** (PLAN.md): project names, accounts by email, roles, invitations, Anggota, the `/app` layout
-  shell, and `access.ts` with the whole permission matrix. `bun run check`, `bun run test` (306 passed, 18 skipped:
-  the starter's signup and users-API tests), `bun run init-project --check`, and `bun run build` pass.
+- **Phase 0 is done and committed.** **Phase 1 is built** (PLAN.md): rooms, boards, lists, cards, checklists,
+  comments, cheers, files, the four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines.
+  `bun run check`, `bun run test` (338 passed, 18 skipped: the starter's signup and users-API tests),
+  `bun run init-project --check`, and `bun run build` pass. Phase 1 is **not committed yet**.
+- Left from phase 1: the manual pass of both case studies with three accounts (a Manager's session in the browser
+  has not been done; access is covered by `rooms.test.ts` and `tasks.test.ts`).
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
   R2 on the user's Cloudflare account is still to be checked before the first deploy.
-- The work is **not committed yet** on `usecase/ruangtim` (the user asks for commits and pushes explicitly). The
-  branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
+- The branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
   (`/Users/fadlee/Projects/fullstack-hono-react-cf`) is on `usecase/event` with the user's uncommitted work: never
-  touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees).
-- Port 5173 is often taken by the `event` dev server; run this one with `bun run dev -- --port 5180 --strictPort`.
-- **Next**: phase 1 (rooms and tasks).
+  touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
+  for commits and pushes explicitly.
+- Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
+- **Next**: finish phase 1's manual pass, then phase 2 (communication and realtime).
+
+## Phase 1: what was built and decided
+
+- Server files: `scope.ts` (room and card scope: my effective role, `canEdit`, `canMove`; anything invisible is 404;
+  `asPerson` wraps a transaction), `boards.ts` (positions in SQL, board read, lists, labels, archives), `cards.ts`,
+  `checklists.ts`, `comments.ts`, `cheers.ts`, `files.ts`, `home.ts` (my open work), `activity.ts`. Pure:
+  `positions.ts`, `richtext.ts`, `contract-tasks.ts` (types, templates, parsers), all unit-tested in `pure.test.ts`.
+- Migration `ruangtim_0002_tasks` creates every table phase 1 uses (boards, lists, cards and their members and
+  labels, checklists, items, card moves, files, comments, mentions, cheers, seen, activity) and a board for HQ.
+- **"Own" for a card means its creator or one of its members**: both may edit it, attach files, and move it. Leaders
+  of the room (Kontributor and up) edit every card. A member of a checklist item may tick it.
+- **A returned `Failure` does not roll back `transactionSync`**: every write checks everything before its first
+  statement (see `changeCard`).
+- Secret cards: making one secret needs being a member of it (or Pengelolaan); a member cannot leave a secret card's
+  members and lose sight of it. Copies are never secret.
+- Moving across rooms needs edit rights on the card and create rights in the target room; labels are kept by name,
+  members only if they belong to the target room. Files keep their R2 key (its room part then names the old room).
+- Room roles: nobody gives or takes a role above their own (`canSetRoomRole`); overrides never apply to Super User
+  and Administrator; everyone may leave a room; nobody leaves HQ.
+- Setup's work styles (`WORK_STYLES` in `contract-tasks.ts`) make one room each with its template; the first one gets
+  two example cards labelled "Contoh", due in 2 and 4 days. The setup checklist has three steps (company, work
+  styles, invite); logo and Pertanyaan join with their phases.
+- Files: `uploads.ts` (Worker side) stores under `rooms/<roomId>/<random>/<name>`, checks image types against their
+  bytes, and serves through `GET /api/ruangtim/files/:id` (inline only for PNG, JPEG, GIF, WebP, and PDF, with
+  `Content-Security-Policy: sandbox`; `?unduh=1` downloads). Deleting is soft; the purge comes with the scheduler.
+- Dates are entered and shown in the company's time zone (`app/format.ts`: `toInputValue`, `fromInputValue`,
+  `dayKey`, `dueState`), not the browser's.
+- `GET /api/ruangtim/people` lists active colleagues (names, roles) for pickers; members may read it.
+- UI: `app/RoomWorkspace.tsx` frames every room page (tabs are routes: `/app/ruang/:id/tugas`, `/pengaturan`, and
+  placeholders for the later features); `app/RoomTasks.tsx` with `board/` (views, tools, tile) and `card/` (sheet,
+  parts, move and copy). The sheet is a fixed side panel (not a modal) and is lazy-loaded with TipTap, which keeps
+  the shared Shell chunk small. Phones open the List view by default.
+- Layout fixes: `SidebarInset` needs `min-w-0`, or a wide board stretches the whole page.
 
 ## Phase 0: what was built and decided
 
@@ -48,13 +84,13 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
-## Starting phase 1 (suggested order)
+## Starting phase 2 (suggested order)
 
-1. Rooms: create (templates), settings, members with room roles (`rt_room_members.role`), archive; replace the
-   placeholder tabs in `app/Room.tsx` with `RoomWorkspace` and real routes per feature.
-2. Lists and cards (`ruangtim_0002_tasks`), positions (`positions.ts`, pure, with tests), the card sheet.
-3. Files (R2 `FILES`, `upload` routes, the `ruangtim.maxUploadMb` setting).
-4. Access tests per route for owner, manager, contributor, member, and a removed account.
+1. Realtime first (`realtime.ts`, the `fetch` hook, `afterWrite` events per room): phase 1's writes already return
+   enough to say which room changed; boards then refetch without reloads.
+2. Chat Grup and Pesan pribadi, then "Jadikan tugas" (cards have `source_message_id`).
+3. Pengumuman, Dokumen & File (files reuse `uploads.ts`; add the target types to `FILE_TARGETS`).
+4. Notifications (mentions are already written to `rt_mentions`) and Beranda's other sources.
 
 ## What the product is
 
@@ -136,3 +172,7 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 - React components go under `app/` or `admin/` of the plugin: the starter's Tailwind sources scan only those folders
   (and `routes/app`, `routes/admin`). A bundle entry outside them (`gabung.tsx`) only imports from `app/`.
 - In zsh scripts, never name a variable `path` (it is tied to `PATH`).
+- Tailwind scans only `.tsx` under `app/` and `admin/`: class names in a `.ts` file are not generated (colors live in
+  `app/styles.tsx`).
+- Browser tests: dnd-kit needs pointer events (the CLI's `drag` sends HTML5 drag events); the toast's "Urungkan"
+  lasts 8 seconds, so click it in the same script as the action.

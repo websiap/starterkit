@@ -115,3 +115,21 @@ describe('visibility', () => {
     }
   })
 })
+
+describe('room roles', () => {
+  it('lets a person give room roles up to their own, never to themselves or to Pengelolaan', async () => {
+    const { canSetRoomRole, canRemoveFromRoom } = await import('./access')
+    const contributor = { id: 1, role: 'contributor' as const }
+    expect(canSetRoomRole(contributor, { id: 2, company: 'member', current: 'member' }, 'contributor')).toBe(true)
+    expect(canSetRoomRole(contributor, { id: 2, company: 'member', current: 'member' }, 'manager')).toBe(false)
+    expect(canSetRoomRole(contributor, { id: 2, company: 'manager', current: 'manager' }, 'member')).toBe(false)
+    expect(canSetRoomRole(contributor, { id: 2, company: 'manager', current: 'member' }, null)).toBe(false)
+    expect(canSetRoomRole(contributor, { id: 1, company: 'contributor', current: 'contributor' }, 'member')).toBe(false)
+    expect(canSetRoomRole({ id: 1, role: 'owner' }, { id: 2, company: 'admin', current: 'admin' }, 'member')).toBe(false)
+    expect(canSetRoomRole({ id: 1, role: 'member' }, { id: 2, company: 'member', current: 'member' }, 'member')).toBe(false)
+    expect(canRemoveFromRoom({ id: 1, role: 'member' }, { id: 1, current: 'member' })).toBe(true)
+    expect(canRemoveFromRoom({ id: 1, role: 'member' }, { id: 2, current: 'member' })).toBe(false)
+    expect(canRemoveFromRoom({ id: 1, role: 'manager' }, { id: 2, current: 'admin' })).toBe(false)
+    expect(canRemoveFromRoom({ id: 1, role: 'admin' }, { id: 2, current: 'owner' })).toBe(false)
+  })
+})

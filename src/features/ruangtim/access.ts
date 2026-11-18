@@ -129,3 +129,23 @@ export function canSeeItem(company: CompanyRole, roomVisible: boolean, item: { s
   if (!roomVisible) return false
   return !item.secret || item.member || can(company, 'secret.seeAll')
 }
+
+/** Higher is more: owner 5 … member 1. */
+export const roleRank = (role: CompanyRole) => COMPANY_ROLES.length - COMPANY_ROLES.indexOf(role)
+
+/**
+ * Whether `actor` (their effective role in the room) may set `target`'s room role to `next` (null: back to their
+ * company role). They need `room.members`, never change themselves or a Super User or Administrator (overrides do not
+ * apply to them), and never give or take a role above their own.
+ */
+export function canSetRoomRole(actor: { id: number; role: CompanyRole }, target: { id: number; company: CompanyRole; current: CompanyRole }, next: OverrideRole | null): boolean {
+  if (!can(actor.role, 'room.members') || actor.id === target.id || isCompanyAdmin(target.company)) return false
+  const ceiling = roleRank(actor.role)
+  return roleRank(target.current) <= ceiling && roleRank(next ?? target.company) <= ceiling
+}
+
+/** Whether `actor` may take `target` out of a room: anyone may leave; others need `room.members` and a role not above theirs. */
+export function canRemoveFromRoom(actor: { id: number; role: CompanyRole }, target: { id: number; current: CompanyRole }): boolean {
+  if (actor.id === target.id) return true
+  return can(actor.role, 'room.members') && roleRank(target.current) <= roleRank(actor.role)
+}

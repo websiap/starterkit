@@ -1,5 +1,5 @@
 // Types and input parsing shared by the routes, the server files, and the browser. Pure: no SQL, React, or Hono.
-import { isCompanyRole, type CompanyRole } from './access'
+import { isCompanyRole, type CompanyRole, type OverrideRole } from './access'
 
 export type Failure = { error: string; status: number }
 export type Ok = { success: true }
@@ -54,10 +54,16 @@ export type Prefs = {
   recent: number[]
   tipsSeen: string[]
   setupDismissed: boolean
+  /** Quick create's last room and list. */
+  lastCreate: { roomId: number; listId: number } | null
 }
-export const EMPTY_PREFS: Prefs = { favorites: [], recent: [], tipsSeen: [], setupDismissed: false }
+export const EMPTY_PREFS: Prefs = { favorites: [], recent: [], tipsSeen: [], setupDismissed: false, lastCreate: null }
 
-export type RoomSummary = { id: number; kind: RoomKind; name: string; color: string; member: boolean; archived: boolean }
+export type RoomSummary = {
+  id: number; kind: RoomKind; name: string; color: string; member: boolean; archived: boolean
+  /** The tab a link to the room opens. */
+  defaultTab: 'summary' | 'tasks' | 'chat' | 'posts'
+}
 
 /** Everything the /app layout needs once: who I am, the company, and the rooms I can open. */
 export type Me = {
@@ -75,10 +81,11 @@ export type Me = {
 export type Room = RoomSummary & {
   description: string
   features: Feature[]
-  defaultTab: 'summary' | 'tasks' | 'chat' | 'posts'
   /** My effective role in this room. */
   myRole: CompanyRole
-  members: { id: number; fullName: string; role: CompanyRole }[]
+  /** `role`: effective in this room; `roomRole`: the room's override, if any. */
+  members: { id: number; fullName: string; role: CompanyRole; companyRole: CompanyRole; roomRole: OverrideRole | null }[]
+  createdAt: number
 }
 
 // ---- Invitations ----
@@ -195,6 +202,7 @@ export type PrefsChange =
   | { favorite: { roomId: number; on: boolean } }
   | { opened: number }
   | { setupDismissed: boolean }
+  | { lastCreate: { roomId: number; listId: number } }
 
 export function prefsChange(body: Record<string, unknown>): PrefsChange | Failure {
   if (typeof body.tipSeen === 'string' && /^[a-z0-9-]{1,40}$/.test(body.tipSeen)) return { tipSeen: body.tipSeen }
@@ -208,6 +216,12 @@ export function prefsChange(body: Record<string, unknown>): PrefsChange | Failur
     if (id) return { opened: id }
   }
   if (typeof body.setupDismissed === 'boolean') return { setupDismissed: body.setupDismissed }
+  if (body.lastCreate && typeof body.lastCreate === 'object') {
+    const { roomId, listId } = body.lastCreate as Record<string, unknown>
+    const room = positiveId(roomId)
+    const list = positiveId(listId)
+    if (room && list) return { lastCreate: { roomId: room, listId: list } }
+  }
   return { error: 'Perubahan tidak valid.', status: 400 }
 }
 

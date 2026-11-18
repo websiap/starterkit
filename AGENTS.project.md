@@ -22,3 +22,9 @@ Rules for this project branch (`usecase/ruangtim`). `AGENTS.md` (from `main`) st
   else by joining an invitation. The starter's users page and API are replaced (`replace` in `src/project/config.ts`).
 - Company role labels (UI): Super User (`owner`), Administrator (`admin`), Manager, Kontributor (`contributor`),
   Anggota (`member`). The starter's `roleLabels` (Pengelola, Anggota) only show on Pengelolaan's starter pages.
+- Room and card access goes through `scope.ts` (`roomScope`, `cardScope`, `writableCard`); a card's creator and its
+  members count as owners of it. Check everything before the first write: returning a `Failure` does not roll back.
+- Positions are fractional (`positions.ts`, `positionIn` in `boards.ts`); never renumber by hand.
+- Card `complete_type` follows the list the card enters (and a list's type change updates its cards); reports read
+  the card.
+- React class names belong in `.tsx` files (Tailwind does not scan `.ts`).

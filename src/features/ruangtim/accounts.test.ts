@@ -261,7 +261,7 @@ describe('my settings', () => {
     await prefs({ favorite: { roomId: hq, on: true } })
     await prefs({ opened: hq })
     await prefs({ setupDismissed: true })
-    expect((await me(cookie)).prefs).toEqual({ tipsSeen: ['welcome'], favorites: [hq], recent: [hq], setupDismissed: true })
+    expect((await me(cookie)).prefs).toEqual({ tipsSeen: ['welcome'], favorites: [hq], recent: [hq], setupDismissed: true, lastCreate: null })
     expect((await prefs({ favorite: { roomId: 999, on: true } })).status).toBe(404)
     expect((await prefs({ tipSeen: 'BUKAN TIP' })).status).toBe(400)
   })

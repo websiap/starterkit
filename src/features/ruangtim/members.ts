@@ -104,6 +104,8 @@ export function updatePrefs(storage: Storage, userId: number, change: PrefsChang
       } else {
         prefs.recent = [roomId, ...prefs.recent.filter(id => id !== roomId)].slice(0, LIMITS.recentRooms)
       }
+    } else if ('lastCreate' in change) {
+      prefs.lastCreate = change.lastCreate
     } else {
       prefs.setupDismissed = change.setupDismissed
     }
@@ -248,5 +250,18 @@ export function transferOwner(storage: Storage, userId: number, targetId: number
     storage.sql.exec("UPDATE rt_members SET role = 'owner' WHERE user_id = ?", target.id)
     storage.sql.exec("UPDATE users SET role = 'admin' WHERE id IN (?, ?)", person.id, target.id)
     return { success: true }
+  })
+}
+
+// ---- Colleagues ----
+
+/** Active people of the company (names and roles only), for member pickers. */
+export function people(storage: Storage, userId: number): { id: number; fullName: string; role: CompanyRole }[] | Failure {
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    return storage.sql.exec<{ id: number; full_name: string; role: CompanyRole }>(`SELECT m.user_id AS id, m.full_name, m.role FROM rt_members m
+      JOIN users ON users.id = m.user_id WHERE users.active = 1 ORDER BY m.full_name COLLATE NOCASE`).toArray()
+      .map(row => ({ id: row.id, fullName: row.full_name, role: row.role }))
   })
 }

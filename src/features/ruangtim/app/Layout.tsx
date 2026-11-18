@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import type { AreaLayoutProps } from '@/ui/pages'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/ui/components/sidebar'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
@@ -18,6 +18,9 @@ import { can, ROLE_LABELS } from '../access'
 import type { Me, RoomSummary } from '../contract'
 import { InviteDialog } from './InviteDialog'
 import { useMe } from './me'
+import { QuickCreate } from './QuickCreate'
+import { roomHref } from './RoomWorkspace'
+import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
 
 type Item = { to: string; label: string; icon: ComponentType; end?: boolean }
@@ -54,7 +57,7 @@ function RoomItems({ rooms, starred }: { rooms: RoomSummary[]; starred: boolean 
   const { pathname } = useLocation()
   return <SidebarMenu>{rooms.map(room => <SidebarMenuItem key={room.id}>
     <SidebarMenuButton asChild tooltip={room.name} isActive={pathname.startsWith(`/app/ruang/${room.id}`)}>
-      <Link to={`/app/ruang/${room.id}`}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span></Link>
+      <Link to={roomHref(room)}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span></Link>
     </SidebarMenuButton>
   </SidebarMenuItem>)}</SidebarMenu>
 }
@@ -91,14 +94,17 @@ function AccountMenu({ me, logout, compact = false }: { me: Me; logout: () => Pr
   </DropdownMenu>
 }
 
-/** + Buat: what I can create. Tasks, announcements, events, and documents come with their phases. */
-function CreateMenu({ me, trigger, onInvite }: { me: Me; trigger: ReactNode; onInvite: () => void }) {
+type Creating = 'task' | 'room' | 'invite' | null
+
+/** + Buat: what I can create. Announcements, events, and documents come with their phases. */
+function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onCreate: (what: Exclude<Creating, null>) => void }) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuLabel>Buat</DropdownMenuLabel>
-      {can(me.role, 'company.invite') && <DropdownMenuItem onSelect={onInvite}><UserPlus />Undang orang</DropdownMenuItem>}
-      <DropdownMenuItem disabled><CircleCheckBig />Tugas<span className="ml-auto text-xs">segera</span></DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onCreate('task')}><CircleCheckBig />Tugas<DropdownMenuShortcut>N</DropdownMenuShortcut></DropdownMenuItem>
+      {can(me.role, 'room.create') && <DropdownMenuItem onSelect={() => onCreate('room')}><LayoutGrid />Ruang</DropdownMenuItem>}
+      {can(me.role, 'company.invite') && <DropdownMenuItem onSelect={() => onCreate('invite')}><UserPlus />Undang orang</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>
 }
@@ -137,20 +143,20 @@ function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps[
 }
 
 /** Phones: Beranda, Ruang, +, Pesan, Saya. */
-function BottomNav({ me, onInvite }: { me: Me; onInvite: () => void }) {
+function BottomNav({ me, onCreate }: { me: Me; onCreate: (what: Exclude<Creating, null>) => void }) {
   const tab = 'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5'
   return <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
     <NavLink to="/app" end className={tab}><Home />Beranda</NavLink>
     <NavLink to="/app/ruang" className={tab}><LayoutGrid />Ruang</NavLink>
     <div className="flex flex-1 items-center justify-center">
-      <CreateMenu me={me} onInvite={onInvite} trigger={<Button size="icon" className="size-11 rounded-full shadow" aria-label="Buat"><Plus className="size-5" /></Button>} />
+      <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="icon" className="size-11 rounded-full shadow" aria-label="Buat"><Plus className="size-5" /></Button>} />
     </div>
     <NavLink to="/app/pesan" className={tab}><Mail />Pesan</NavLink>
     <NavLink to="/app/saya" className={tab}><User />Saya</NavLink>
   </nav>
 }
 
-function TopBar({ me, logout, onInvite }: { me: Me; logout: () => Promise<boolean>; onInvite: () => void }) {
+function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolean>; onCreate: (what: Exclude<Creating, null>) => void }) {
   const { isMobile } = useSidebar()
   return <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:px-4">
     {isMobile
@@ -162,7 +168,7 @@ function TopBar({ me, logout, onInvite }: { me: Me; logout: () => Promise<boolea
     </div>
     <div className="flex items-center gap-1 md:ml-auto">
       <Button variant="ghost" size="icon" disabled aria-label="Notifikasi (segera)"><Bell /></Button>
-      {!isMobile && <CreateMenu me={me} onInvite={onInvite} trigger={<Button size="sm"><Plus />Buat</Button>} />}
+      {!isMobile && <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="sm"><Plus />Buat</Button>} />}
       {isMobile && <AccountMenu me={me} logout={logout} compact />}
     </div>
   </header>
@@ -170,28 +176,33 @@ function TopBar({ me, logout, onInvite }: { me: Me; logout: () => Promise<boolea
 
 export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
-  const [inviting, setInviting] = useState(false)
-  // N opens + Buat's most useful entry for now: inviting, for those who may.
+  const [creating, setCreating] = useState<Creating>(null)
+  // N opens Quick create (tasks), from anywhere but a text field.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement
       if (event.key !== 'n' || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (me && can(me.role, 'company.invite')) { event.preventDefault(); setInviting(true) }
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return
+      event.preventDefault()
+      setCreating('task')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [me])
+  }, [])
+  const close = (open: boolean) => { if (!open) setCreating(null) }
 
   if (error) return <main className="mx-auto max-w-xl px-5 py-20"><Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert></main>
   if (!me) return <div className="spa-loading" role="status"><span>Memuat…</span></div>
   const admin = groups.find(group => group.label === 'Pengelolaan')
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <DesktopSidebar me={me} admin={admin} logout={logout} />
-    <SidebarInset>
-      <TopBar me={me} logout={logout} onInvite={() => setInviting(true)} />
+    <SidebarInset className="min-w-0">
+      <TopBar me={me} logout={logout} onCreate={setCreating} />
       <div className={cn('w-full min-w-0 max-w-[1440px] p-4 pb-24 md:p-8 md:pb-12')}>{outlet}</div>
     </SidebarInset>
-    <BottomNav me={me} onInvite={() => setInviting(true)} />
-    <InviteDialog me={me} open={inviting} onOpenChange={setInviting} />
+    <BottomNav me={me} onCreate={setCreating} />
+    <InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} />
+    <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} />
+    <CreateRoomDialog me={me} open={creating === 'room'} onOpenChange={close} />
   </SidebarProvider>
 }
