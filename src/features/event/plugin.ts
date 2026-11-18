@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, CreateEventInput, DateInput, EventPatch, EventStatus, EventTab, LocationInput, TicketInput } from './contract'
+import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, EventPatch, EventStatus, EventTab, LocationInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import * as dates from './dates'
 import * as events from './events'
@@ -30,6 +30,8 @@ const plugin = definePlugin({
     eventAddDate: write(({ sql }: RpcContext, eventId: number, input: DateInput) => dates.addDate(sql, eventId, input)),
     eventUpdateDate: write(({ sql }: RpcContext, eventId: number, dateId: number, input: DateInput) => dates.updateDate(sql, eventId, dateId, input)),
     eventDeleteDate: write(({ sql }: RpcContext, eventId: number, dateId: number) => dates.deleteDate(sql, eventId, dateId)),
+    eventDateTickets: read(({ sql }: RpcContext, eventId: number, dateId: number) => dates.dateTickets(sql, eventId, dateId)),
+    eventSaveDateTickets: write(({ sql }: RpcContext, eventId: number, dateId: number, settings: DateTicketSetting[]) => dates.saveDateTickets(sql, eventId, dateId, settings)),
     eventBulkDates: write(({ sql }: RpcContext, eventId: number, ids: number[], change: BulkDateAction) => dates.bulkUpdateDates(sql, eventId, ids, change)),
 
     eventTickets: read(({ sql }: RpcContext, eventId: number) => tickets.listTickets(sql, eventId)),

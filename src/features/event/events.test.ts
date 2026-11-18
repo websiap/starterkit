@@ -120,3 +120,23 @@ describe('locations', () => {
     expect((await call(`/api/admin/lokasi/${created.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
   })
 })
+
+describe('tickets on one date', () => {
+  it('hides a ticket and overrides a price on one date, but keeps one ticket available', async () => {
+    const event = await create({ title: 'Kelas Renang', kind: 'recurring' })
+    await call(`/api/admin/acara/${event.id}/jadwal`, { method: 'POST', cookie: admin, body: { starts_at: '2030-06-01T08:00', label: null, capacity: null } })
+    const [date] = await (await call(`/api/acara/${event.id}/jadwal`, { cookie: admin })).json<ScheduleDate[]>()
+    const [category] = await (await call(`/api/acara/${event.id}/tiket`, { cookie: admin })).json<{ id: number }[]>()
+    const ticket = (name: string) => call(`/api/admin/acara/${event.id}/tiket`, { method: 'POST', cookie: admin, body: {
+      category_id: category!.id, name, description: '', kind: 'ticket', price_type: 'paid', price: 40_000, quantity: 10, quantity_scope: 'per_date', min_per_order: 1, max_per_order: 4, sale_starts_at: null, sale_ends_at: null, highlight_note: '', tiers: [],
+    } }).then((r) => r.json<{ id: number }>())
+    const adult = await ticket('Dewasa')
+    const child = await ticket('Anak')
+    const save = (settings: unknown[]) => call(`/api/admin/acara/${event.id}/jadwal/${date!.id}/tiket`, { method: 'PUT', cookie: admin, body: { settings } })
+
+    expect((await save([{ ticket_type_id: adult.id, hidden: true, price: null, quantity: null }, { ticket_type_id: child.id, hidden: true, price: null, quantity: null }])).status).toBe(409)
+    const saved = await (await save([{ ticket_type_id: adult.id, hidden: false, price: 35_000, quantity: 5 }, { ticket_type_id: child.id, hidden: true, price: null, quantity: null }])).json<{ name: string; hidden: boolean; price: number | null; quantity: number | null; base_price: number }[]>()
+    expect(saved.map((r) => [r.name, r.hidden, r.price, r.quantity, r.base_price])).toEqual([['Dewasa', false, 35_000, 5, 40_000], ['Anak', true, null, null, 40_000]])
+    expect((await call(`/api/acara/${event.id}/jadwal/${date!.id}/tiket`, { cookie: admin })).status).toBe(200)
+  })
+})

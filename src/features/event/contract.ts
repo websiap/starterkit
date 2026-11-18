@@ -332,3 +332,19 @@ export function parseOrder(value: unknown): number[] | null {
   if (!isRecord(value) || !Array.isArray(value.ids) || value.ids.length === 0 || value.ids.length > 500) return null
   return value.ids.every((id) => Number.isSafeInteger(id) && (id as number) > 0) && new Set(value.ids).size === value.ids.length ? value.ids as number[] : null
 }
+
+/** A ticket on one date of a recurring event: shown or hidden, and its price or quantity for that date only. */
+export type DateTicketSetting = { ticket_type_id: number; hidden: boolean; price: number | null; quantity: number | null }
+export type DateTicketRow = DateTicketSetting & { name: string; price_type: PriceType; base_price: number; base_quantity: number | null; sold: number }
+
+export function parseDateTickets(value: unknown): DateTicketSetting[] | string {
+  if (!isRecord(value) || !Array.isArray(value.settings) || value.settings.length > 200) return 'Data tidak valid.'
+  const settings: DateTicketSetting[] = []
+  for (const s of value.settings) {
+    if (!isRecord(s) || !Number.isSafeInteger(s.ticket_type_id) || typeof s.hidden !== 'boolean') return 'Data tidak valid.'
+    if (s.price !== null && !money(s.price)) return 'Harga khusus tidak valid.'
+    if (s.quantity !== null && !count(s.quantity)) return 'Jumlah khusus tidak valid.'
+    settings.push({ ticket_type_id: s.ticket_type_id as number, hidden: s.hidden, price: s.price as number | null, quantity: s.quantity as number | null })
+  }
+  return settings
+}

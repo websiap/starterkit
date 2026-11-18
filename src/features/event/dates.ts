@@ -1,6 +1,6 @@
 // The dates of an event: the recurring schedule, dates added by hand, edits, and bulk changes. Runs inside the
 // Durable Object, synchronously.
-import { parseLocal, type BulkDateAction, type DateInput, type EventDate } from './contract'
+import { parseLocal, type BulkDateAction, type DateInput, type DateTicketRow, type DateTicketSetting, type EventDate } from './contract'
 import { generateDates, planRegeneration, toUtc, type RecurrenceRule, type Timezone } from './recurrence'
 
 export type DateRow = Omit<EventDate, 'generated' | 'customized'> & { generated: number; customized: number }
@@ -109,4 +109,36 @@ export function bulkUpdateDates(sql: SqlStorage, eventId: number, ids: number[],
     reopen: () => sql.exec(`UPDATE event_dates SET status = 'active', updated_at = ${NOW} ${where} AND status = 'cancelled' RETURNING id`, ...params),
   }[change.action]
   return statement().toArray().length
+}
+
+/** Every ticket of the event with its settings on this date (defaults where none were saved). */
+export function dateTickets(sql: SqlStorage, eventId: number, dateId: number): DateTicketRow[] | null {
+  if (!sql.exec('SELECT 1 FROM event_dates WHERE id = ? AND event_id = ?', dateId, eventId).toArray().length) return null
+  return sql.exec<Omit<DateTicketRow, 'hidden' | 'sold'> & { hidden: number }>(`SELECT t.id AS ticket_type_id, t.name, t.price_type, t.price AS base_price, t.quantity AS base_quantity,
+      COALESCE(s.hidden, 0) AS hidden, s.price, s.quantity
+    FROM event_ticket_types t
+    JOIN event_ticket_categories c ON c.id = t.category_id
+    LEFT JOIN event_date_tickets s ON s.ticket_type_id = t.id AND s.date_id = ?
+    WHERE t.event_id = ? ORDER BY c.sort, c.id, t.sort, t.id`, dateId, eventId).toArray()
+    .map((row) => ({ ...row, hidden: row.hidden === 1, sold: 0 }))
+}
+
+/**
+ * Replaces this date's ticket settings. A setting equal to the defaults is not stored. At least one ticket must stay
+ * available: to close a date entirely, cancel it.
+ */
+export function saveDateTickets(sql: SqlStorage, eventId: number, dateId: number, settings: DateTicketSetting[]): DateTicketRow[] | null | string {
+  const current = dateTickets(sql, eventId, dateId)
+  if (!current) return null
+  const known = new Set(current.map((row) => row.ticket_type_id))
+  if (settings.some((s) => !known.has(s.ticket_type_id))) return 'Ada tiket yang bukan milik acara ini.'
+  const hidden = new Set(settings.filter((s) => s.hidden).map((s) => s.ticket_type_id))
+  if (current.length > 0 && current.every((row) => hidden.has(row.ticket_type_id))) return 'Setidaknya satu tiket harus tersedia di tanggal ini. Untuk menutup tanggal, batalkan dari jadwal.'
+  sql.exec('DELETE FROM event_date_tickets WHERE date_id = ?', dateId)
+  for (const s of settings) {
+    if (!s.hidden && s.price === null && s.quantity === null) continue
+    sql.exec('INSERT INTO event_date_tickets (date_id, ticket_type_id, hidden, price, quantity) VALUES (?, ?, ?, ?, ?)', dateId, s.ticket_type_id, s.hidden ? 1 : 0, s.price, s.quantity)
+  }
+  sql.exec(`UPDATE event_dates SET updated_at = ${NOW} WHERE id = ?`, dateId)
+  return dateTickets(sql, eventId, dateId)
 }
