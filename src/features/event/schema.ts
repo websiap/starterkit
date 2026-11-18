@@ -136,4 +136,88 @@ export const migrations = [
     PRIMARY KEY (ticket_type_id, tax_fee_id)
   );`,
   },
+  {
+    name: 'event_0002_orders',
+    sql: `CREATE TABLE event_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    token TEXT NOT NULL,
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    date_id INTEGER NOT NULL REFERENCES event_dates(id),
+    status TEXT NOT NULL CHECK(status IN ('reserved', 'awaiting_payment', 'awaiting_transfer', 'completed', 'cancelled', 'expired', 'needs_refund')),
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    subtotal INTEGER NOT NULL DEFAULT 0,
+    discount INTEGER NOT NULL DEFAULT 0,
+    tax INTEGER NOT NULL DEFAULT 0,
+    fee INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    refunded INTEGER NOT NULL DEFAULT 0,
+    promo_code_id INTEGER,
+    reserved_until TEXT,
+    payment_method TEXT CHECK(payment_method IS NULL OR payment_method IN ('duitku', 'transfer', 'cash', 'free')),
+    payment_ref TEXT,
+    paid_at TEXT,
+    payment_reported_at TEXT,
+    source TEXT NOT NULL DEFAULT 'online' CHECK(source IN ('online', 'manual')),
+    notes TEXT NOT NULL DEFAULT '',
+    completed_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_orders_event ON event_orders(event_id, created_at);
+  CREATE INDEX event_orders_date ON event_orders(date_id, status);
+  CREATE INDEX event_orders_hold ON event_orders(status, reserved_until);
+
+  CREATE TABLE event_order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    ticket_type_id INTEGER NOT NULL REFERENCES event_ticket_types(id),
+    tier_id INTEGER REFERENCES event_ticket_tiers(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('ticket', 'product')),
+    name TEXT NOT NULL,
+    unit_price INTEGER NOT NULL CHECK(unit_price >= 0),
+    quantity INTEGER NOT NULL CHECK(quantity > 0),
+    discount INTEGER NOT NULL DEFAULT 0,
+    tax INTEGER NOT NULL DEFAULT 0,
+    fee INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX event_order_items_order ON event_order_items(order_id);
+  CREATE INDEX event_order_items_ticket ON event_order_items(ticket_type_id);
+
+  CREATE TABLE event_attendees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    order_item_id INTEGER NOT NULL REFERENCES event_order_items(id) ON DELETE CASCADE,
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    date_id INTEGER NOT NULL REFERENCES event_dates(id),
+    ticket_type_id INTEGER NOT NULL REFERENCES event_ticket_types(id),
+    name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'cancelled')),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_attendees_order ON event_attendees(order_id);
+  CREATE INDEX event_attendees_event ON event_attendees(event_id, date_id);
+
+  CREATE TABLE event_order_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_order_log_order ON event_order_log(order_id, id);
+
+  CREATE TABLE event_rate (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL
+  );`,
+  },
 ]

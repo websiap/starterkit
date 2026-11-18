@@ -1,0 +1,5 @@
+/* The public pages of the event plugin: the starter's Tailwind theme, plus this folder and the plugin's public routes. */
+@import "../../../ui/style.css";
+
+@source "./";
+@source "../routes/public";

@@ -348,3 +348,89 @@ export function parseDateTickets(value: unknown): DateTicketSetting[] | string {
   }
   return settings
 }
+
+// Checkout and orders (SPEC: "Checkout", "Orders, attendees, check-ins").
+
+export type OrderStatus = 'reserved' | 'awaiting_payment' | 'awaiting_transfer' | 'completed' | 'cancelled' | 'expired' | 'needs_refund'
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  reserved: 'Direservasi', awaiting_payment: 'Menunggu pembayaran', awaiting_transfer: 'Menunggu transfer', completed: 'Selesai',
+  cancelled: 'Dibatalkan', expired: 'Kedaluwarsa', needs_refund: 'Perlu refund',
+}
+
+export type ReserveItem = { ticket_type_id: number; tier_id?: number; quantity: number; /** Donation amount per unit. */ amount?: number }
+export type ReserveInput = { date_id: number; items: ReserveItem[] }
+
+export function parseReserve(value: unknown): ReserveInput | string {
+  if (!isRecord(value) || !Number.isSafeInteger(value.date_id)) return 'Pilih tanggal.'
+  if (!Array.isArray(value.items) || value.items.length === 0 || value.items.length > 50) return 'Pilih setidaknya satu tiket.'
+  const items: ReserveItem[] = []
+  for (const item of value.items) {
+    if (!isRecord(item) || !Number.isSafeInteger(item.ticket_type_id) || !count(item.quantity, 1) || (item.quantity as number) > 100) return 'Jumlah tiket tidak valid.'
+    if (item.tier_id !== undefined && !Number.isSafeInteger(item.tier_id)) return 'Tingkat harga tidak valid.'
+    if (item.amount !== undefined && !money(item.amount)) return 'Nominal donasi tidak valid.'
+    items.push({ ticket_type_id: item.ticket_type_id as number, quantity: item.quantity as number, ...(item.tier_id !== undefined ? { tier_id: item.tier_id as number } : {}), ...(item.amount !== undefined ? { amount: item.amount as number } : {}) })
+  }
+  return { date_id: value.date_id as number, items }
+}
+
+export type AttendeeInput = { name: string; email: string; phone: string }
+export type DetailsInput = { name: string; email: string; phone: string; attendees: AttendeeInput[] }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Indonesian WhatsApp numbers: 08…, 628…, or +628…, 9 to 14 digits after the leading 0 or 62. */
+export function normalizePhone(value: string): string | null {
+  const digits = value.replace(/[\s\-().]/g, '')
+  const match = /^(?:\+?62|0)(8\d{7,12})$/.exec(digits)
+  return match ? `62${match[1]}` : null
+}
+
+export function parseDetails(value: unknown, attendeeCount: number): DetailsInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 100)
+  const email = text(value.email, 200)
+  const phone = typeof value.phone === 'string' ? normalizePhone(value.phone) : null
+  if (!name) return 'Isi nama pemesan.'
+  if (!email || !EMAIL.test(email)) return 'Isi email yang valid.'
+  if (!phone) return 'Isi nomor WhatsApp yang valid, mis. 0812xxxxxxx.'
+  if (!Array.isArray(value.attendees) || value.attendees.length !== attendeeCount) return 'Lengkapi data setiap peserta.'
+  const attendees: AttendeeInput[] = []
+  for (const [index, attendee] of value.attendees.entries()) {
+    if (!isRecord(attendee)) return 'Data peserta tidak valid.'
+    const attendeeName = text(attendee.name, 100)
+    const attendeeEmail = text(attendee.email, 200)
+    const rawPhone = typeof attendee.phone === 'string' ? attendee.phone.trim() : ''
+    const attendeePhone = rawPhone ? normalizePhone(rawPhone) : ''
+    if (!attendeeName) return `Isi nama peserta ${index + 1}.`
+    if (attendeeEmail === null || (attendeeEmail && !EMAIL.test(attendeeEmail))) return `Email peserta ${index + 1} tidak valid.`
+    if (attendeePhone === null) return `Nomor WhatsApp peserta ${index + 1} tidak valid.`
+    attendees.push({ name: attendeeName, email: attendeeEmail, phone: attendeePhone })
+  }
+  return { name, email: email.toLowerCase(), phone, attendees }
+}
+
+/** The event as the public pages show it. Never carries the online link: only a completed order does. */
+export type PublicEvent = {
+  id: number; slug: string; title: string; description: string; category: string; kind: EventKind; status: EventStatus
+  timezone: Timezone; location_type: LocationType; venue_name: string; venue_address: string; maps_url: string; cover_key: string | null
+  dates: PublicDate[]
+}
+export type PublicDate = { id: number; starts_at: string; ends_at: string; label: string | null; remaining: number | null }
+
+export type PublicOrderItem = { id: number; name: string; kind: TicketKind; unit_price: number; quantity: number }
+export type PublicAttendee = { code: string; name: string; ticket: string; status: 'active' | 'cancelled' }
+export type PublicOrder = {
+  code: string
+  status: OrderStatus
+  event: Pick<PublicEvent, 'title' | 'slug' | 'timezone' | 'location_type' | 'venue_name' | 'venue_address' | 'maps_url'> & { online_url: string; online_note: string }
+  date: { starts_at: string; ends_at: string; label: string | null }
+  name: string; email: string; phone: string
+  items: PublicOrderItem[]
+  /** One per ticket unit, in order: what step 2 asks for. */
+  slots: { item_id: number; ticket: string }[]
+  attendees: PublicAttendee[]
+  subtotal: number; total: number
+  reserved_until: string | null
+  created_at: string; completed_at: string | null
+}
+
+export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count'> & { from_price: number | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }

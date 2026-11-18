@@ -1,5 +1,7 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
+import { clientKey, sessionToken } from '@/features/auth/http'
+import { database } from '@/server/db'
 
 /** A positive integer path parameter, or null. */
 export function idParam(c: Context<Env>, name = 'id'): number | null {
@@ -11,3 +13,19 @@ export const invalidId = (c: Context<Env>) => c.json({ error: 'ID tidak valid.' 
 export const bad = (c: Context<Env>, error: string) => c.json({ error }, 400)
 export const eventMissing = (c: Context<Env>) => c.json({ error: 'Acara tidak ditemukan.' }, 404)
 export const dateMissing = (c: Context<Env>) => c.json({ error: 'Jadwal tidak ditemukan.' }, 404)
+
+/** Signed-in staff may open a draft event's public page with `?pratinjau`. */
+export async function canPreview(c: Context<Env>): Promise<boolean> {
+  if (c.req.query('pratinjau') === undefined) return false
+  const { user } = await database(c.env).authStatus(sessionToken(c))
+  return !!user && !user.must_change_password
+}
+
+/** Counts this caller's use of a public action; false once over `limit` in `windowMs`. */
+export const allowed = (c: Context<Env>, action: string, limit: number, windowMs: number) =>
+  database(c.env).eventRateAllowed(`${action}:${clientKey(c)}`, limit, windowMs)
+export const tooMany = (c: Context<Env>) => c.json({ error: 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.' }, 429)
+
+/** The order's code from the path and its secret token from `?t=`. */
+export const orderKey = (c: Context<Env>) => ({ code: (c.req.param('code') ?? '').toUpperCase(), token: c.req.query('t') ?? '' })
+export const orderMissing = (c: Context<Env>) => c.json({ error: 'Pesanan tidak ditemukan. Periksa tautannya.' }, 404)

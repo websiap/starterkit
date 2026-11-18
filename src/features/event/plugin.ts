@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, EventPatch, EventStatus, EventTab, LocationInput, TicketInput } from './contract'
+import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, EventPatch, EventStatus, EventTab, LocationInput, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
+import * as checkout from './checkout'
 import * as dates from './dates'
 import * as events from './events'
 import * as tickets from './tickets'
@@ -12,6 +13,12 @@ const plugin = definePlugin({
   name: 'event',
   after: ['auth'],
   migrations,
+  rowlessTables: ['event_rate'],
+  // Expires reserved orders whose time ran out, then waits for the next one.
+  alarm: async ({ sql, storage, write: step }) => {
+    const next = await step(() => checkout.expireDue(sql))
+    if (next) await storage.setAlarm(Math.max(Date.parse(next), Date.now() + 1000))
+  },
   rpc: {
     eventList: read(({ sql }: RpcContext, tab: EventTab, q: string) => events.listEvents(sql, tab, q)),
     eventGet: read(({ sql }: RpcContext, id: number) => events.getEvent(sql, id)),
@@ -42,9 +49,32 @@ const plugin = definePlugin({
     eventSaveCategory: write(({ sql }: RpcContext, eventId: number, input: CategoryInput, categoryId?: number) => tickets.saveCategory(sql, eventId, input, categoryId)),
     eventDeleteCategory: write(({ sql }: RpcContext, eventId: number, categoryId: number) => tickets.deleteCategory(sql, eventId, categoryId)),
     eventSortCategories: write(({ sql }: RpcContext, eventId: number, ids: number[]) => tickets.sortCategories(sql, eventId, ids)),
+
+    eventOrganizerPage: read(({ sql }: RpcContext, title: string) => checkout.organizerPage(sql, title)),
+    eventSitemap: read(({ sql }: RpcContext) => checkout.sitemapEvents(sql)),
+    eventPublic: read(({ sql }: RpcContext, slug: string, preview: boolean) => checkout.publicEvent(sql, slug, preview)),
+    eventPublicTickets: read(({ sql }: RpcContext, slug: string, dateId: number, preview: boolean) => checkout.publicTickets(sql, slug, dateId, preview)),
+    eventReserve: write(async ({ sql, storage }: RpcContext, slug: string, input: ReserveInput) => {
+      const result = checkout.reserve(sql, slug, input)
+      if (result && typeof result === 'object') await scheduleExpiry(storage, result.reserved_until)
+      return result
+    }),
+    eventPublicOrder: read(({ sql }: RpcContext, code: string, token: string) => checkout.publicOrder(sql, code, token)),
+    eventSubmitDetails: write(({ sql }: RpcContext, code: string, token: string, input: DetailsInput) => checkout.submitDetails(sql, code, token, input)),
+    eventCancelReserved: write(({ sql }: RpcContext, code: string, token: string) => checkout.cancelReserved(sql, code, token)),
+    eventLookupOrder: read(({ sql }: RpcContext, code: string, contact: string) => checkout.lookupOrder(sql, code, contact)),
+    /** Counts a public call against its limit (event_rate is short-lived, left out of backups, but still a write). */
+    eventRateAllowed: write(({ sql }: RpcContext, key: string, limit: number, windowMs: number) => checkout.rateAllowed(sql, key, limit, windowMs)),
   },
 })
 export default plugin
+
+/** Sets the alarm for `at` unless one is due sooner. */
+async function scheduleExpiry(storage: DurableObjectStorage, at: string) {
+  const current = await storage.getAlarm()
+  const when = Math.max(Date.parse(at), Date.now() + 1000)
+  if (current === null || when < current) await storage.setAlarm(when)
+}
 
 declare module '@/server/db' {
   interface Db extends RpcOf<typeof plugin> {}

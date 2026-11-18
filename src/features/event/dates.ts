@@ -1,6 +1,7 @@
 // The dates of an event: the recurring schedule, dates added by hand, edits, and bulk changes. Runs inside the
 // Durable Object, synchronously.
 import { parseLocal, type BulkDateAction, type DateInput, type DateTicketRow, type DateTicketSetting, type EventDate } from './contract'
+import { HOLDS } from './holds'
 import { generateDates, planRegeneration, toUtc, type RecurrenceRule, type Timezone } from './recurrence'
 
 export type DateRow = Omit<EventDate, 'generated' | 'customized'> & { generated: number; customized: number }
@@ -19,9 +20,16 @@ function eventOf(sql: SqlStorage, eventId: number) {
   return sql.exec<{ id: number; kind: string; timezone: Timezone; recurrence: string | null }>('SELECT id, kind, timezone, recurrence FROM events WHERE id = ?', eventId).toArray()[0] ?? null
 }
 
-/** Orders per date. Until orders exist (phase 2) nothing is sold, so every date may change freely. */
-function ordersByDate(_sql: SqlStorage, _eventId: number): Map<number, { orders: number; sold: number }> {
-  return new Map()
+/**
+ * Per date: every order ever placed on it (a date with orders cannot be deleted: they point to it) and the units held
+ * right now by orders that keep them (sold).
+ */
+function ordersByDate(sql: SqlStorage, eventId: number): Map<number, { orders: number; sold: number }> {
+  const now = new Date().toISOString()
+  return new Map(sql.exec<{ date_id: number; orders: number; sold: number }>(`SELECT o.date_id, count(DISTINCT o.id) AS orders,
+      COALESCE(SUM(CASE WHEN ${HOLDS} AND i.kind = 'ticket' THEN i.quantity ELSE 0 END), 0) AS sold
+    FROM event_orders o LEFT JOIN event_order_items i ON i.order_id = o.id WHERE o.event_id = ? GROUP BY o.date_id`, now, eventId).toArray()
+    .map((row) => [row.date_id, { orders: row.orders, sold: row.sold }]))
 }
 
 export function listDates(sql: SqlStorage, eventId: number): ScheduleDate[] | null {

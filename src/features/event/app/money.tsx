@@ -4,8 +4,7 @@ import { cn } from '@/ui/utils'
 import { MAX_PRICE } from '../contract'
 
 const rupiahFormat = new Intl.NumberFormat('id-ID')
-/** "Rp50.000" */
-export const rupiah = (value: number) => `Rp${rupiahFormat.format(value)}`
+export { rupiah } from '../format'
 
 /** A whole-rupiah amount with thousands separators as you type. `value` null is empty. */
 export function MoneyInput({ value, onChange, className, ...props }: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & { value: number | null; onChange: (value: number | null) => void }) {

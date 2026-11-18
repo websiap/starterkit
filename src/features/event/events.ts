@@ -147,9 +147,10 @@ export function duplicateEvent(sql: SqlStorage, id: number): EventDetail | null 
   return getEvent(sql, copy)
 }
 
-/** Deletes an event and everything under it. Refused once orders exist (phase 2 adds that check). */
+/** Deletes an event and everything under it. Refused once it has orders: archive it instead. */
 export function deleteEvent(sql: SqlStorage, id: number): boolean | string {
   if (!row(sql, id)) return false
+  if (sql.exec('SELECT 1 FROM event_orders WHERE event_id = ? LIMIT 1', id).toArray().length) return 'Acara ini sudah punya pesanan. Arsipkan saja.'
   // Tickets reference categories without cascade; remove them first.
   sql.exec('DELETE FROM event_ticket_types WHERE event_id = ?', id)
   sql.exec('DELETE FROM events WHERE id = ?', id)

@@ -1,5 +1,6 @@
 // Ticket categories, ticket types, and their price tiers. Runs inside the Durable Object, synchronously.
 import { parseLocal, type CategoryInput, type TicketCategory, type TicketInput, type TicketTier, type TicketType } from './contract'
+import { HOLDS } from './holds'
 import { fromUtc, toUtc, type Timezone } from './recurrence'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
@@ -10,10 +11,16 @@ const timezoneOf = (sql: SqlStorage, eventId: number) =>
   sql.exec<{ timezone: Timezone }>('SELECT timezone FROM events WHERE id = ?', eventId).toArray()[0]?.timezone ?? null
 const utc = (local: string | null, timezone: Timezone) => { if (!local) return null; const { day, time } = parseLocal(local)!; return toUtc(day, time, timezone) }
 
-/** Units sold per ticket type. Orders arrive in phase 2; until then nothing is sold. */
-function soldByTicket(_sql: SqlStorage, _eventId: number): Map<number, number> {
-  return new Map()
+/** Units held right now per ticket type, on every date (sold). */
+function soldByTicket(sql: SqlStorage, eventId: number): Map<number, number> {
+  return new Map(sql.exec<{ ticket_type_id: number; units: number }>(`SELECT i.ticket_type_id, SUM(i.quantity) AS units FROM event_order_items i
+    JOIN event_orders o ON o.id = i.order_id WHERE o.event_id = ? AND ${HOLDS} GROUP BY i.ticket_type_id`, eventId, new Date().toISOString()).toArray()
+    .map((row) => [row.ticket_type_id, row.units]))
 }
+
+/** Whether any order, in any state, includes the ticket: its items point to it, so it can only be hidden. */
+const ordered = (sql: SqlStorage, ticketIds: number[]) => ticketIds.length > 0 &&
+  sql.exec(`SELECT 1 FROM event_order_items WHERE ticket_type_id IN (${ticketIds.map(() => '?').join(', ')}) LIMIT 1`, ...ticketIds).toArray().length > 0
 
 function ticketOf(row: TicketRow, tiers: TicketTier[], sold: number): TicketType {
   const flags = Object.fromEntries(FLAGS.map((key) => [key, row[key] === 1])) as Record<(typeof FLAGS)[number], boolean>
@@ -97,7 +104,7 @@ export function duplicateTicket(sql: SqlStorage, eventId: number, ticketId: numb
 
 /** Deletes a ticket nobody bought; one with sales must be hidden instead. */
 export function deleteTicket(sql: SqlStorage, eventId: number, ticketId: number): boolean | string {
-  if ((soldByTicket(sql, eventId).get(ticketId) ?? 0) > 0) return 'Tiket ini sudah terjual. Sembunyikan saja agar tidak tampil lagi.'
+  if (ordered(sql, [ticketId])) return 'Tiket ini sudah dipesan. Sembunyikan saja agar tidak tampil lagi.'
   return sql.exec('DELETE FROM event_ticket_types WHERE id = ? AND event_id = ? RETURNING id', ticketId, eventId).toArray().length > 0
 }
 
@@ -125,7 +132,7 @@ export function deleteCategory(sql: SqlStorage, eventId: number, categoryId: num
   const category = categories?.find((c) => c.id === categoryId)
   if (!categories || !category) return false
   if (categories.length === 1) return 'Kategori terakhir tidak bisa dihapus.'
-  if (category.tickets.some((ticket) => ticket.sold > 0)) return 'Kategori ini berisi tiket yang sudah terjual.'
+  if (ordered(sql, category.tickets.map((ticket) => ticket.id))) return 'Kategori ini berisi tiket yang sudah dipesan.'
   sql.exec('DELETE FROM event_ticket_types WHERE category_id = ?', categoryId)
   sql.exec('DELETE FROM event_ticket_categories WHERE id = ?', categoryId)
   return true
