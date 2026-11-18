@@ -51,6 +51,10 @@ export const TEMPLATES = {
     label: 'Alur proyek klien', description: 'Dari desain sampai serah terima.',
     lists: [['To Do', 'todo'], ['Desain & konsep', 'todo'], ['Anggaran & approval', 'todo'], ['Pengadaan', 'todo'], ['Pelaksanaan lapangan', 'todo'], ['Verifikasi & serah terima', 'todo'], ['Selesai', 'done']],
   },
+  donor: {
+    label: 'Program donor', description: 'Dari desain program sampai laporan ke donor.',
+    lists: [['To Do', 'todo'], ['Desain program', 'todo'], ['Anggaran & approval donor', 'todo'], ['Pengadaan logistik', 'todo'], ['Implementasi lapangan', 'todo'], ['Laporan & pertanggungjawaban', 'todo'], ['Selesai', 'done']],
+  },
 } as const satisfies Record<string, { label: string; description: string; lists: readonly (readonly [string, ListType])[] }>
 export type TemplateId = keyof typeof TEMPLATES
 export const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[]
@@ -59,7 +63,7 @@ export const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[]
 export const WORK_STYLES = {
   divisions: { label: 'Kerja harian per divisi', room: 'Tim Operasional', kind: 'team', template: 'daily' },
   clients: { label: 'Proyek klien lintas divisi', room: 'Proyek Klien', kind: 'project', template: 'client' },
-  programs: { label: 'Program / donor', room: 'Program Donor', kind: 'project', template: 'daily' },
+  programs: { label: 'Program / donor', room: 'Program Donor', kind: 'project', template: 'donor' },
   approvals: { label: 'Persetujuan (cuti, anggaran, request konten)', room: 'Persetujuan', kind: 'team', template: 'approval' },
 } as const satisfies Record<string, { label: string; room: string; kind: Exclude<RoomKind, 'hq'>; template: TemplateId }>
 export type WorkStyle = keyof typeof WORK_STYLES

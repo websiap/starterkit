@@ -106,5 +106,8 @@ describe('owner setup', () => {
     // Running it again skips rooms that exist.
     expect((await api<{ roomIds: number[] }>(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: ['divisions'] })).body.roomIds).toEqual([])
     expect((await api(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: [] })).status).toBe(400)
+    const donor = (await api<{ roomIds: number[] }>(people.owner, '/api/admin/ruangtim/work-styles', 'POST', { styles: ['programs'] })).body.roomIds[0]
+    expect((await api<Board>(people.owner, `/api/ruangtim/rooms/${donor}/board`)).body.lists.map(list => list.name))
+      .toEqual(['To Do', 'Desain program', 'Anggaran & approval donor', 'Pengadaan logistik', 'Implementasi lapangan', 'Laporan & pertanggungjawaban', 'Selesai'])
   })
 })

@@ -17,11 +17,15 @@ import { COPY_LABELS, COPY_PARTS, type CardDetail, type CopyPart, type MovePrevi
 import { undoToast } from '../feedback'
 import { act, useBoard } from '../tasks'
 
-/** Room and list pickers; the list resets to the first one when the room changes. */
+/** Room and list pickers. When the list is not in the chosen room, it becomes the room's first list of type "Biasa". */
 function Destination({ me, roomId, listId, onRoom, onList }: { me: Me; roomId: number; listId: number | null; onRoom: (id: number) => void; onList: (id: number) => void }) {
   const { data: board } = useBoard(roomId)
   const rooms = me.rooms.filter(room => !room.archived)
-  useEffect(() => { if (board && !board.lists.some(list => list.id === listId) && board.lists[0]) onList(board.lists[0].id) }, [board]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!board || board.lists.some(list => list.id === listId)) return
+    const next = board.lists.find(list => list.completeType === 'todo') ?? board.lists[0]
+    if (next) onList(next.id)
+  }, [board, roomId]) // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="grid gap-3 sm:grid-cols-2">
     <div className="space-y-1.5"><Label>Ruang</Label>
       <Select value={String(roomId)} onValueChange={value => onRoom(Number(value))}>
@@ -92,7 +96,13 @@ export function CopyDialog({ card, me, open, onOpenChange, onCopied }: { card: C
   const [keep, setKeep] = useState<CopyPart[]>([...COPY_PARTS])
   const [position, setPosition] = useState<'top' | 'bottom'>('bottom')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setName(`${card.name} (salinan)`.slice(0, 200)); setRoomId(card.roomId); setListId(card.listId); setKeep([...COPY_PARTS]) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: sourceBoard } = useBoard(card.roomId)
+  // A copy of a finished or cancelled card starts in the first "Biasa" list: it is new work.
+  useEffect(() => {
+    if (!open) return
+    setName(`${card.name} (salinan)`.slice(0, 200)); setRoomId(card.roomId); setKeep([...COPY_PARTS])
+    setListId(card.completeType === 'todo' ? card.listId : sourceBoard?.lists.find(list => list.completeType === 'todo')?.id ?? card.listId)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   async function copy() {
     if (!listId || !name.trim()) return
     setBusy(true)

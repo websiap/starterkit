@@ -102,6 +102,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // A popover, menu, dialog, or the mention list already used this key (Radix and TipTap prevent its default).
+      if (event.defaultPrevented) return
       const target = event.target as HTMLElement
       if (target.closest('input, textarea, select, [contenteditable="true"]')) return
       if (document.querySelector('[role="dialog"][data-state="open"], [data-radix-popper-content-wrapper]')) return
@@ -173,7 +175,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
           <div className="flex items-center gap-2">
             <Avatars ids={card.members} people={peopleById} max={6} />
             {canEdit && <PeoplePicker people={people} value={card.members} onChange={ids => void act(path, 'PATCH', { memberIds: ids })}
-              trigger={<Button variant="ghost" size="sm" className="h-7 px-1.5 text-muted-foreground"><UserPlus className="size-4" />{card.members.length ? '' : 'Tambah'}</Button>} />}
+              trigger={<Button variant="ghost" size="sm" className="h-7 px-1.5 text-muted-foreground" aria-label="Ubah anggota tugas"><UserPlus className="size-4" />{card.members.length ? '' : 'Tambah'}</Button>} />}
             {!canEdit && !card.members.length && <span className="text-muted-foreground">—</span>}
           </div>
         </Field>

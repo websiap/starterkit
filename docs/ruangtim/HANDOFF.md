@@ -5,12 +5,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Phase 0 is done and committed.** **Phase 1 is built** (PLAN.md): rooms, boards, lists, cards, checklists,
-  comments, cheers, files, the four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines.
-  `bun run check`, `bun run test` (338 passed, 18 skipped: the starter's signup and users-API tests),
-  `bun run init-project --check`, and `bun run build` pass. Phase 1 is **not committed yet**.
-- Left from phase 1: the manual pass of both case studies with three accounts (a Manager's session in the browser
-  has not been done; access is covered by `rooms.test.ts` and `tasks.test.ts`).
+- **Phases 0 and 1 are done** (PLAN.md): rooms, boards, lists, cards, checklists, comments, cheers, files, the
+  four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines. Both case studies were run in the
+  browser with three accounts each (PLAN.md lists the steps). `bun run check`, `bun run test` (338 passed,
+  18 skipped: the starter's signup and users-API tests), `bun run init-project --check`, and `bun run build` pass.
+- Fixes from the manual pass (2026-11-19) are not committed yet: the "Program donor" template (it was missing from
+  `TEMPLATES`; "Program / donor" now uses it), Escape in a popover no longer closes the card sheet, Quick create
+  keeps its list when opened again, a copy of a finished card starts in the first "Biasa" list, icon-only picker
+  buttons have names, four templates fit the empty board.
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
   R2 on the user's Cloudflare account is still to be checked before the first deploy.
 - The branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
@@ -18,7 +20,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Next**: finish phase 1's manual pass, then phase 2 (communication and realtime).
+- **Next**: phase 2 (communication and realtime).
 
 ## Phase 1: what was built and decided
 
@@ -174,5 +176,7 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 - In zsh scripts, never name a variable `path` (it is tied to `PATH`).
 - Tailwind scans only `.tsx` under `app/` and `admin/`: class names in a `.ts` file are not generated (colors live in
   `app/styles.tsx`).
+- The card sheet listens to Escape and ↑/↓ on `window`: ignore events whose default a popover, menu, or TipTap
+  already prevented.
 - Browser tests: dnd-kit needs pointer events (the CLI's `drag` sends HTML5 drag events); the toast's "Urungkan"
   lasts 8 seconds, so click it in the same script as the action.

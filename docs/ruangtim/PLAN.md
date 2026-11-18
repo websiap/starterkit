@@ -4,7 +4,7 @@ Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item wo
 pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
 decided, what is next).
 
-Status: phase 0 done 2026-11-18; phase 1 built 2026-11-19 except the full manual case-study pass (see HANDOFF.md).
+Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19 (see HANDOFF.md). Next: phase 2.
 
 ## Phase 0: project and accounts
 
@@ -55,10 +55,17 @@ Status: phase 0 done 2026-11-18; phase 1 built 2026-11-19 except the full manual
 - [x] Beranda "Perlu perhatianmu" (`home.ts`): overdue and due-today sources, "Semua beres" state
 - [x] Activity rows for every write of this phase
 - [x] Access tests for every route with owner, manager, contributor, member, and a removed account
-- [ ] Manual pass: the architecture-firm and NGO case studies with three accounts. Done so far (2026-11-19): owner
-      on desktop (setup rooms, quick add, drag between lists with undo, card sheet, comment with mention, checklist,
-      upload, Semua ruang, Quick create) and a member on a phone (Beranda line, sheet, status menu, list view). Still
-      to do: a Manager's session, and both case studies end to end
+- [x] Manual pass (2026-11-19), both case studies with three accounts each:
+      - Architecture firm: Super User (setup, renames the project room, adds the Manager), Manager on desktop
+        (adds the member, quick add, label made inline, notes, due date, checklist, moves the card stage by stage,
+        cheers, copy for the next client, archive with undo), member on a phone (Tugas Saya, photo upload, ticks
+        his item, comment with a mention, status menu; another person's card is read-only, its PATCH answers 403).
+      - Foundation: Super User (setup with "Program / donor" and "Persetujuan", adds people), Kontributor on
+        desktop (no room creation or invitations, archives all cards of a list, Quick create twice, secret card
+        with confirmation, move to the approval room with the dropped label and member listed, reply to a
+        comment), member on a phone (sees neither the secret card nor the approval room: 404; attaches the receipt
+        to her checklist item), Super User (sees the secret card, Tabel with a label filter, Kalender drag keeps
+        the time of day in WITA)
 
 ## Phase 2: communication and realtime
 

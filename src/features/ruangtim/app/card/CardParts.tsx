@@ -73,7 +73,7 @@ export function LabelPicker({ roomId, labels, value, onChange, disabled }: { roo
   return <div className="flex flex-wrap items-center gap-1">
     {chosen.map(label => <LabelChip key={label.id} label={label} className="text-xs" />)}
     {!disabled && <Popover>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm" className="h-6 px-1.5 text-muted-foreground"><Plus className="size-3.5" />{chosen.length ? '' : 'Label'}</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" className="h-6 px-1.5 text-muted-foreground" aria-label="Ubah label"><Plus className="size-3.5" />{chosen.length ? '' : 'Label'}</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-64 space-y-2 p-2">
         <form onSubmit={create}><Input value={q} onChange={event => setQ(event.target.value)} placeholder="Cari atau buat label…" maxLength={40} className="h-8" aria-label="Label" /></form>
         <ul className="max-h-48 overflow-y-auto">{shown.map(label => <li key={label.id}>

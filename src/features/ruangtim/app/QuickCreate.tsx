@@ -42,7 +42,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom }: {
     if (listId && board.lists.some(list => list.id === listId)) return
     const remembered = last && last.roomId === roomId ? board.lists.find(list => list.id === last.listId) : undefined
     setListId((remembered ?? board.lists.find(list => list.completeType === 'todo') ?? board.lists[0])?.id ?? null)
-  }, [board, roomId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [board, roomId, open, listId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(event: FormEvent) {
     event.preventDefault()

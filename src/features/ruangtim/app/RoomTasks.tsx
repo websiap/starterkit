@@ -46,7 +46,7 @@ function EmptyBoard({ room, canManage }: { room: Room; canManage: boolean }) {
   const choices = (Object.keys(TEMPLATES) as TemplateId[]).filter(id => id !== 'blank')
   return <div className="space-y-4">
     <div className="space-y-1"><h2 className="text-lg font-semibold">Mulai papan tugas</h2><p className="text-sm text-muted-foreground">Pilih alur yang paling mirip. List bisa diubah kapan saja.</p></div>
-    <div className="grid gap-3 sm:grid-cols-3">{choices.map(id => <Card key={id}><CardContent className="flex h-full flex-col gap-3">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{choices.map(id => <Card key={id}><CardContent className="flex h-full flex-col gap-3">
       <div className="flex-1 space-y-1">
         <p className="font-medium">{TEMPLATES[id].label}</p>
         <p className="text-sm text-muted-foreground">{TEMPLATES[id].lists.map(([name]) => name).join(' → ')}</p>
