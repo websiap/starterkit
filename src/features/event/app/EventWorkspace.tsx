@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, Settings, Share2, Ticket } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -16,7 +16,7 @@ import type { EventDetail } from '../contract'
 import { errorMessage, EventStatusBadge, formatRange, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
 
-type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; show?: (event: EventDetail) => boolean }
+type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; show?: (event: EventDetail) => boolean; badge?: (event: EventDetail) => number }
 /** Hi.Events' groups; pages join as their phases land (docs/event/PLAN.md). */
 const GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Ringkasan', items: [{ path: '', label: 'Dasbor', icon: LayoutDashboard }] },
@@ -24,7 +24,11 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     { path: 'jadwal', label: 'Jadwal', icon: CalendarClock, show: (e) => e.kind === 'recurring' },
     { path: 'pengaturan', label: 'Pengaturan acara', icon: Settings },
   ] },
-  { label: 'Tiket & penjualan', items: [{ path: 'tiket', label: 'Tiket & produk', icon: Ticket }] },
+  { label: 'Tiket & penjualan', items: [
+    { path: 'tiket', label: 'Tiket & produk', icon: Ticket },
+    { path: 'pesanan', label: 'Pesanan', icon: ShoppingCart, badge: (e) => e.orders },
+  ] },
+  { label: 'Tamu', items: [{ path: 'peserta', label: 'Peserta', icon: Users, badge: (e) => e.attendees }] },
 ]
 
 const EventContext = createContext<EventDetail | null>(null)
@@ -110,6 +114,7 @@ function EventNav({ event }: { event: EventDetail }) {
         {group.items.map((item) => <NavLink key={item.path} to={item.path ? `${base}/${item.path}` : base} end={!item.path}
           className={({ isActive }) => cn('flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', isActive && 'bg-accent font-medium text-accent-foreground')}>
           <item.icon className="size-4" />{item.label}
+          {!!item.badge?.(event) && <span className="ml-auto rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{item.badge(event)}</span>}
         </NavLink>)}
       </div>)}
     </nav>

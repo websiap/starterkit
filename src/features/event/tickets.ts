@@ -13,7 +13,7 @@ const utc = (local: string | null, timezone: Timezone) => { if (!local) return n
 
 /** Units held right now per ticket type, on every date (sold). */
 function soldByTicket(sql: SqlStorage, eventId: number): Map<number, number> {
-  return new Map(sql.exec<{ ticket_type_id: number; units: number }>(`SELECT i.ticket_type_id, SUM(i.quantity) AS units FROM event_order_items i
+  return new Map(sql.exec<{ ticket_type_id: number; units: number }>(`SELECT i.ticket_type_id, SUM(i.quantity - i.cancelled) AS units FROM event_order_items i
     JOIN event_orders o ON o.id = i.order_id WHERE o.event_id = ? AND ${HOLDS} GROUP BY i.ticket_type_id`, eventId, new Date().toISOString()).toArray()
     .map((row) => [row.ticket_type_id, row.units]))
 }

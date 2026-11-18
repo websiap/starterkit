@@ -46,6 +46,9 @@ export type EventDetail = EventSummary & {
   duitku_ready: boolean
   /** Some ticket may cost money (paid, tiered, or donation), so buyers need a way to pay. */
   has_paid_tickets: boolean
+  /** Orders in the Pesanan list, and attendees holding a ticket: the navigation's badges. */
+  orders: number
+  attendees: number
   published_at: string | null
   created_at: string
   updated_at: string
@@ -440,6 +443,8 @@ export type PublicOrder = {
   created_at: string; completed_at: string | null
   /** Step 2 is done: the buyer and attendee details are saved. */
   details_done: boolean
+  /** The buyer may still rename attendees (a confirmed order whose date has not started). */
+  names_editable: boolean
   payment: PublicPayment
 }
 
@@ -497,4 +502,123 @@ export type PublicPayment = {
   /** For transfer manual: the instructions, and when the buyer said they paid. */
   transfer_instructions: string
   reported_at: string | null
+}
+
+// Orders and attendees for the organizer (SPEC: "Pesanan", "Peserta").
+
+export type RefundState = 'none' | 'partial' | 'full'
+export type OrderSource = 'online' | 'manual'
+export type PaidBy = 'duitku' | 'transfer' | 'cash' | 'free'
+export const PAID_BY_LABELS: Record<PaidBy, string> = { duitku: 'Duitku', transfer: 'Transfer', cash: 'Tunai', free: 'Gratis' }
+
+export type OrderSummary = {
+  id: number
+  code: string
+  name: string
+  email: string
+  phone: string
+  /** As it stands now: a waiting order past its time reads as expired. */
+  status: OrderStatus
+  subtotal: number; discount: number; tax: number; fee: number; total: number; refunded: number
+  refund: RefundState
+  /** Units in the order (tickets and products). */
+  units: number
+  payment_method: PaidBy | null
+  payment_reported_at: string | null
+  reserved_until: string | null
+  source: OrderSource
+  date_id: number
+  date_starts_at: string
+  created_at: string
+}
+
+export type OrderLogEntry = { id: number; action: string; actor: string; detail: string; created_at: string }
+export type OrderDetail = OrderSummary & {
+  token: string
+  date: { id: number; starts_at: string; ends_at: string; label: string | null }
+  payment_ref: string | null
+  paid_at: string | null
+  completed_at: string | null
+  notes: string
+  /** What may still be recorded as refunded: the paid amount minus earlier refunds. */
+  refundable: number
+  items: { id: number; name: string; kind: TicketKind; unit_price: number; quantity: number; cancelled: number }[]
+  attendees: AttendeeSummary[]
+  payments: { merchant_order_id: string; method: 'qris' | 'pop'; amount: number; status: string; reference: string; created_at: string; paid_at: string | null }[]
+  log: OrderLogEntry[]
+}
+
+/** Active (paid or free), unpaid (its order waits for money), or cancelled (by itself or with its order). */
+export type AttendeeStatus = 'active' | 'unpaid' | 'cancelled'
+export const ATTENDEE_STATUS_LABELS: Record<AttendeeStatus, string> = { active: 'Aktif', unpaid: 'Belum lunas', cancelled: 'Dibatalkan' }
+
+export type AttendeeSummary = {
+  id: number
+  code: string
+  name: string
+  email: string
+  phone: string
+  status: AttendeeStatus
+  ticket: string
+  ticket_type_id: number
+  order_id: number
+  order_code: string
+  date_id: number
+  date_starts_at: string
+  created_at: string
+}
+export type AttendeeDetail = AttendeeSummary & { notes: string; order_status: OrderStatus; order_name: string; order_token: string; date_ends_at: string; date_label: string | null }
+
+/** Buyer or attendee contact as the organizer edits it: a name, and an optional email and WhatsApp number. */
+export type ContactInput = { name: string; email: string; phone: string }
+export function parseContact(value: unknown, who = 'pemesan'): ContactInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 100)
+  const email = text(value.email, 200)
+  const rawPhone = typeof value.phone === 'string' ? value.phone.trim() : ''
+  const phone = rawPhone ? normalizePhone(rawPhone) : ''
+  if (!name) return `Isi nama ${who}.`
+  if (email === null || (email && !EMAIL.test(email))) return 'Email tidak valid.'
+  if (phone === null) return 'Nomor WhatsApp tidak valid, mis. 0812xxxxxxx.'
+  return { name, email: email.toLowerCase(), phone }
+}
+
+export const NOTES_MAX = 2000
+export function parseNotes(value: unknown): string | null {
+  if (!isRecord(value)) return null
+  const notes = text(value.notes, NOTES_MAX)
+  return notes
+}
+
+export function parseRefund(value: unknown): number | string {
+  if (!isRecord(value) || !Number.isInteger(value.amount) || (value.amount as number) < 1 || (value.amount as number) > MAX_PRICE * 100) return 'Isi nominal refund.'
+  return value.amount as number
+}
+
+/** How a manual order was paid: cash or transfer (paid now), not yet (tickets issued as unpaid), or free. */
+export type ManualPayment = 'cash' | 'transfer' | 'unpaid' | 'free'
+export const MANUAL_PAYMENT_LABELS: Record<ManualPayment, string> = { cash: 'Sudah bayar tunai', transfer: 'Sudah bayar transfer', unpaid: 'Belum bayar', free: 'Gratis (undangan)' }
+export type ManualOrderInput = ContactInput & { date_id: number; items: ReserveItem[]; payment: ManualPayment; /** Add even when a ticket or the date is full. */ override: boolean }
+
+export function parseManualOrder(value: unknown): ManualOrderInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const reserve = parseReserve(value)
+  if (typeof reserve === 'string') return reserve
+  const contact = parseContact(value)
+  if (typeof contact === 'string') return contact
+  if (!['cash', 'transfer', 'unpaid', 'free'].includes(value.payment as string)) return 'Pilih cara bayar.'
+  return { ...contact, ...reserve, payment: value.payment as ManualPayment, override: value.override === true }
+}
+
+/** The buyer renames attendees from the order page: `{ attendees: [{ code, name }] }`. */
+export function parseAttendeeNames(value: unknown): { code: string; name: string }[] | string {
+  if (!isRecord(value) || !Array.isArray(value.attendees) || value.attendees.length === 0 || value.attendees.length > 100) return 'Data tidak valid.'
+  const names: { code: string; name: string }[] = []
+  for (const [index, attendee] of value.attendees.entries()) {
+    if (!isRecord(attendee) || typeof attendee.code !== 'string' || !/^[A-Z0-9]{6,20}$/.test(attendee.code)) return 'Data tidak valid.'
+    const name = text(attendee.name, 100)
+    if (!name) return `Isi nama peserta ${index + 1}.`
+    names.push({ code: attendee.code, name })
+  }
+  return names
 }

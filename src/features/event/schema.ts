@@ -239,4 +239,9 @@ export const migrations = [
   CREATE INDEX event_payments_order ON event_payments(order_id, id);
   CREATE INDEX event_payments_pending ON event_payments(status, expires_at);`,
   },
+  {
+    // An attendee cancelled on its own gives its unit back: items count `quantity - cancelled` units.
+    name: 'event_0004_cancelled_units',
+    sql: `ALTER TABLE event_order_items ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]

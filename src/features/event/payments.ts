@@ -3,11 +3,10 @@
 // writes (`steps`), never while holding the write lock.
 import type { RpcContext } from '@/server/plugin'
 import { eventSettings, type PaymentMethod, type PublicOrder } from './contract'
-import { dateRemaining, publicTicket } from './availability'
-import { effectiveStatus, expireDue, heldFor, log, orderRow, paymentMethods, publicOrder, type EventRow, type OrderRow } from './checkout'
+import { capacityProblem, type UnitLine } from './capacity'
+import { effectiveStatus, expireDue, log, orderRow, paymentMethods, publicOrder, type EventRow, type OrderRow } from './checkout'
 import { callbackSignatureValid, checkTransaction, createPop, createQris, duitkuConfig, duitkuReady, testCredentials } from './duitku'
 import { getSetting } from '@/features/settings/read'
-import { listTickets } from './tickets'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 /** Minutes a Duitku transaction stays payable; the order's hold is extended to match. */
@@ -101,32 +100,10 @@ export async function startPayment(ctx: RpcContext, code: string, token: string,
   return order
 }
 
-/**
- * Whether an order's units fit right now: for a payment that arrived after its order expired. Visibility and sale
- * windows do not matter here (the buyer chose while they were open); quantities and capacity do.
- */
+/** Whether an expired order's units still fit (a late payment, or a transfer marked paid after its time). */
 function fitsNow(sql: SqlStorage, order: OrderRow, now: string): boolean {
-  const date = sql.exec<{ capacity: number | null; status: string }>('SELECT capacity, status FROM event_dates WHERE id = ?', order.date_id).one()
-  if (date.status !== 'active') return false
-  const held = heldFor(sql, order.event_id, order.date_id, now)
-  const left = dateRemaining(date.capacity, held)
-  const tickets = new Map((listTickets(sql, order.event_id) ?? []).flatMap((c) => c.tickets).map((t) => [t.id, t]))
-  const overrides = new Map(sql.exec<{ ticket_type_id: number; price: number | null; quantity: number | null }>('SELECT ticket_type_id, price, quantity FROM event_date_tickets WHERE date_id = ?', order.date_id).toArray().map((r) => [r.ticket_type_id, r]))
-  const items = sql.exec<{ ticket_type_id: number; tier_id: number | null; kind: string; quantity: number }>('SELECT ticket_type_id, tier_id, kind, quantity FROM event_order_items WHERE order_id = ?', order.id).toArray()
-  let seats = 0
-  const perTicket = new Map<number, number>()
-  for (const item of items) {
-    const ticket = tickets.get(item.ticket_type_id)
-    if (!ticket) return false
-    const open = { ...ticket, hidden: false, requires_promo: false, paused: false, sale_starts_at: null, sale_ends_at: null, hide_when_sold_out: false, release_tiers_in_order: false }
-    const override = overrides.get(ticket.id)
-    const view = publicTicket(open, override && { hidden: false, price: override.price, quantity: override.quantity }, held, left)!
-    if (item.tier_id !== null) { const tier = view.tiers.find((t) => t.id === item.tier_id); if (tier?.remaining != null && item.quantity > tier.remaining) return false }
-    perTicket.set(ticket.id, (perTicket.get(ticket.id) ?? 0) + item.quantity)
-    if (view.remaining !== null && perTicket.get(ticket.id)! > view.remaining) return false
-    if (item.kind === 'ticket') seats += item.quantity
-  }
-  return left === null || seats <= left
+  const lines = sql.exec<UnitLine>('SELECT ticket_type_id, tier_id, kind, quantity - cancelled AS quantity FROM event_order_items WHERE order_id = ?', order.id).toArray()
+  return capacityProblem(sql, order.event_id, order.date_id, lines, now) === null
 }
 
 /** A payment Duitku confirmed. Completes its order, also after it expired if the tickets still fit; otherwise the order needs a refund. Idempotent. */
@@ -137,6 +114,11 @@ function settlePaid(sql: SqlStorage, payment: PaymentRow, actor: string, now: st
   const status = effectiveStatus(order, now)
   if (order.status === 'completed') { log(sql, order.id, 'duplicate_payment', actor, `${payment.merchant_order_id}: dibayar lagi, kembalikan salah satunya`); return order.code }
   if (order.status === 'needs_refund') { log(sql, order.id, 'payment', actor, payment.merchant_order_id); return order.code }
+  if (order.status === 'cancelled') {
+    sql.exec(`UPDATE event_orders SET status = 'needs_refund', payment_method = 'duitku', payment_ref = ?, paid_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`, payment.merchant_order_id, now, order.id)
+    log(sql, order.id, 'needs_refund', actor, `${payment.merchant_order_id}: dibayar setelah pesanan dibatalkan`)
+    return order.code
+  }
   const holding = status === 'reserved' || status === 'awaiting_payment' || status === 'awaiting_transfer'
   if (holding || fitsNow(sql, order, now)) {
     sql.exec(`UPDATE event_orders SET status = 'completed', payment_method = 'duitku', payment_ref = ?, paid_at = ?, completed_at = ?, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`,

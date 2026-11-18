@@ -29,3 +29,11 @@ export const tooMany = (c: Context<Env>) => c.json({ error: 'Terlalu banyak perm
 /** The order's code from the path and its secret token from `?t=`. */
 export const orderKey = (c: Context<Env>) => ({ code: (c.req.param('code') ?? '').toUpperCase(), token: c.req.query('t') ?? '' })
 export const orderMissing = (c: Context<Env>) => c.json({ error: 'Pesanan tidak ditemukan. Periksa tautannya.' }, 404)
+
+export const staffOrderMissing = (c: Context<Env>) => c.json({ error: 'Pesanan tidak ditemukan.' }, 404)
+export const attendeeMissing = (c: Context<Env>) => c.json({ error: 'Peserta tidak ditemukan.' }, 404)
+
+/** A CSV download named `<name>-<YYYY-MM-DD>.csv`. */
+export const csvFile = (text: string, name: string) => new Response(text, { headers: {
+  'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store',
+} })

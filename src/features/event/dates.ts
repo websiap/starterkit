@@ -27,7 +27,7 @@ function eventOf(sql: SqlStorage, eventId: number) {
 function ordersByDate(sql: SqlStorage, eventId: number): Map<number, { orders: number; sold: number }> {
   const now = new Date().toISOString()
   return new Map(sql.exec<{ date_id: number; orders: number; sold: number }>(`SELECT o.date_id, count(DISTINCT o.id) AS orders,
-      COALESCE(SUM(CASE WHEN ${HOLDS} AND i.kind = 'ticket' THEN i.quantity ELSE 0 END), 0) AS sold
+      COALESCE(SUM(CASE WHEN ${HOLDS} AND i.kind = 'ticket' THEN i.quantity - i.cancelled ELSE 0 END), 0) AS sold
     FROM event_orders o LEFT JOIN event_order_items i ON i.order_id = o.id WHERE o.event_id = ? GROUP BY o.date_id`, now, eventId).toArray()
     .map((row) => [row.date_id, { orders: row.orders, sold: row.sold }]))
 }

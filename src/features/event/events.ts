@@ -1,5 +1,6 @@
 // Events and saved locations. Runs inside the Durable Object; every function is synchronous, so a check and the write
 // that depends on it never interleave with another request.
+import { orderCounts } from './orders'
 import { EVENT_CATEGORIES, eventSettings, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
 import { toUtc, type RecurrenceRule, type Timezone } from './recurrence'
 import { dateRow, type DateRow } from './dates'
@@ -54,6 +55,7 @@ export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOStri
     setup_dismissed: event.setup_dismissed === 1, settings: eventSettings(event.settings), duitku_ready: duitkuReady,
     has_paid_tickets: sql.exec(`SELECT 1 FROM event_ticket_types WHERE event_id = ? AND price_type IN ('paid', 'tiered', 'donation') LIMIT 1`, id).toArray().length > 0,
     published_at: event.published_at, created_at: event.created_at, updated_at: event.updated_at,
+    ...orderCounts(sql, id),
   }
 }
 

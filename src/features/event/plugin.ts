@@ -1,11 +1,13 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { BulkDateAction, CategoryInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
+import * as attendees from './attendees'
 import * as checkout from './checkout'
 import * as dates from './dates'
 import { duitkuReady } from './duitku'
 import * as payments from './payments'
 import * as events from './events'
+import * as orders from './orders'
 import * as tickets from './tickets'
 import { migrations } from './schema'
 
@@ -83,6 +85,41 @@ const plugin = definePlugin({
       if (result && typeof result === 'object') payments.notify(state, [result.code])
       return result
     }),
+    eventRenameAttendees: write(({ sql, state }: RpcContext, code: string, token: string, names: { code: string; name: string }[]) => {
+      const result = checkout.renameAttendees(sql, code, token, names)
+      if (result === true) payments.notify(state, [code])
+      return result
+    }),
+
+    eventOrders: read(({ sql }: RpcContext, eventId: number, search: string) => orders.listOrders(sql, eventId, search)),
+    eventOrdersCsv: read(({ sql }: RpcContext, eventId: number, search: string) => orders.ordersCsv(sql, eventId, search)),
+    eventOrder: read(({ sql }: RpcContext, eventId: number, orderId: number) => orders.getOrder(sql, eventId, orderId)),
+    eventCreateManualOrder: write(async ({ sql, storage }: RpcContext, eventId: number, input: ManualOrderInput, actor: string) => {
+      const result = orders.createManualOrder(sql, eventId, input, actor)
+      if (result && typeof result === 'object' && 'id' in result) await payments.scheduleAt(storage, result.reserved_until)
+      return result
+    }),
+    eventCancelOrder: write(({ sql, state }: RpcContext, eventId: number, orderId: number, actor: string, refund: boolean) => {
+      const result = orders.cancelOrder(sql, eventId, orderId, actor, refund)
+      if (result && typeof result === 'object') payments.notify(state, [result.code])
+      return result
+    }),
+    eventRecordRefund: write(({ sql, state }: RpcContext, eventId: number, orderId: number, actor: string, amount: number) => {
+      const result = orders.recordRefund(sql, eventId, orderId, actor, amount)
+      if (result && typeof result === 'object') payments.notify(state, [result.code])
+      return result
+    }),
+    eventUpdateBuyer: write(({ sql }: RpcContext, eventId: number, orderId: number, actor: string, input: ContactInput) => orders.updateBuyer(sql, eventId, orderId, actor, input)),
+    eventSetOrderNotes: write(({ sql }: RpcContext, eventId: number, orderId: number, notes: string) => orders.setOrderNotes(sql, eventId, orderId, notes)),
+
+    eventAttendees: read(({ sql }: RpcContext, eventId: number, search: string) => attendees.listAttendees(sql, eventId, search)),
+    eventAttendeesCsv: read(({ sql }: RpcContext, eventId: number, search: string) => attendees.attendeesCsv(sql, eventId, search)),
+    eventAttendee: read(({ sql }: RpcContext, eventId: number, attendeeId: number) => attendees.getAttendee(sql, eventId, attendeeId)),
+    eventUpdateAttendee: write(({ sql }: RpcContext, eventId: number, attendeeId: number, actor: string, input: ContactInput & { notes: string }) => attendees.updateAttendee(sql, eventId, attendeeId, actor, input)),
+    eventChangeAttendeeTicket: write(({ sql }: RpcContext, eventId: number, attendeeId: number, actor: string, ticketTypeId: number, override: boolean) =>
+      attendees.changeAttendeeTicket(sql, eventId, attendeeId, actor, ticketTypeId, override)),
+    eventCancelAttendee: write(({ sql }: RpcContext, eventId: number, attendeeId: number, actor: string) => attendees.cancelAttendee(sql, eventId, attendeeId, actor)),
+
     eventPendingTransfers: read(({ sql }: RpcContext, eventId: number) => payments.pendingTransfers(sql, eventId)),
     eventTestDuitku: read((ctx: RpcContext) => payments.testDuitku(ctx)),
     eventDuitkuStatus: read(({ sql, env }: RpcContext) => payments.duitkuStatus(sql, env)),

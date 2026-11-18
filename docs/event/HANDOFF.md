@@ -1,17 +1,15 @@
 # Handoff: event management (`usecase/event`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/event/SPEC.md`, and
-`docs/event/PLAN.md` (progress, phase by phase). Written 2026-11-18, at `cbcc24c` (pushed).
+`docs/event/PLAN.md` (progress, phase by phase). Written 2026-11-18; updated after phase 4 (same day).
 
 ## Where things stand
 
-- Phases 0–3 are done, tested, and pushed: events, recurring schedules, tickets (phase 1); public pages, free
-  checkout, order page, QR tickets (phase 2); Duitku and transfer manual payments (phase 3). 330 tests pass.
-- **Next: phase 4** (orders and attendees for organizers): Pesanan page (toolbar, filters, table, order sheet with
-  items, attendees, answers, internal notes, timeline from `event_order_log`), Tandai lunas, Batalkan, Catat refund,
-  edit buyer data, copy/WhatsApp order link, CSV; Buat pesanan manual / Tambah peserta (capacity override, logged);
-  Peserta page and sheet; buyers edit attendee names from their order page. See PLAN.md phase 4 and SPEC.md
-  "Pesanan", "Peserta".
+- Phases 0–4 are done and tested: events, recurring schedules, tickets (phase 1); public pages, free checkout, order
+  page, QR tickets (phase 2); Duitku and transfer manual (phase 3); orders and attendees for organizers, manual orders,
+  refunds, buyer renames (phase 4). 336 tests pass.
+- **Next: phase 5** (check-in): Daftar check-in and the check-in app (PLAN.md phase 5, SPEC.md "Daftar check-in").
+  Phase 4 left room for it: the Peserta table and attendee sheet get check-in columns, filters, and history.
 - The UX follows Hi.Events (studied at `~/.opensrc/repos/github.com/HiEventsDev/Hi.Events/develop`; `opensrc path
   HiEventsDev/Hi.Events` fetches it). Copy no code, copy text, or styles; never open its `ee/` folders. A quick way
   to learn a screen: `grep -oh "t\`[^\`]*\`"` over its component folder lists its strings.
@@ -28,10 +26,12 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 - `schema.ts` migrations `event_0001`..`0003` (append only). `contract.ts` shared types and parsers.
 - Server (Durable Object, synchronous): `events.ts`, `dates.ts`, `tickets.ts`, `checkout.ts` (public data,
-  reserve, details, lookup, expiry), `payments.ts` (step 3, callback, alarm, mark paid, sockets), `duitku.ts`,
-  pure `recurrence.ts`, `availability.ts`, `pricing.ts`, `format.ts`, `holds.ts` (`HOLDS`: which orders keep units).
+  reserve, details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, sockets),
+  `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `capacity.ts` (do units fit, ignoring
+  buyer-only limits), pure `recurrence.ts`, `availability.ts`, `pricing.ts`, `format.ts`, `csv.ts`, `holds.ts` (`HOLDS`:
+  which orders keep units; `STATUS_NOW`/`LISTED` SQL). Units held by an item are `quantity - cancelled`.
 - `plugin.ts` RPC list, `alarm`, `init`/`fetch`/WebSocket hooks, `serverApi` `/api/webhook/duitku`.
-- Organizer UI: `app/` (workspace, dashboard, settings, `tickets/`, `schedule/`), `admin/Payments.tsx`.
+- Organizer UI: `app/` (workspace, dashboard, settings, `tickets/`, `schedule/`, `orders/`, `attendees/`), `admin/Payments.tsx`.
 - Buyer UI: `site/` (own document `Document.tsx`, stylesheet `site.css`, React island `main.tsx` and screens).
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
 
@@ -49,11 +49,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 - **Lock classes**: a method with no network call is `write(...)` even if async; `steps(...)` only when it calls the
   network between writes (`tests/backup-lock.test.ts` catches mistakes).
 - **Settings**: section ids are lowercase with dashes; `pattern` is a RegExp.
-- **Browser checks** with `chrome-devtools-axi`: refs go stale after every snapshot; React inputs need the native
+- **Browser checks** with `chrome-devtools-axi`: sign in with `fetch('/api/auth/login', …)` through `eval`, then
+  `open` the page (filling the login form with refs is flaky). Refs go stale after every snapshot or fill; React inputs need the native
   value setter plus an `input` event; clicking through `eval` (`button.click()`) is the reliable way.
 - **Dev server for checks**: `git worktree add --detach ../fhrc-event HEAD`, copy `.dev.vars`, `bun install`,
   `bunx vite --port 5181`; its `.wrangler` data is separate. Afterwards kill it, delete the copied `.dev.vars`, and
-  remove the worktree. The user's own dev server (port 5173, main checkout) went stale when branches switched under
+  remove the worktree. Uncommitted work goes over with `git diff HEAD | git -C ../fhrc-event apply` plus copying the
+  untracked files under `src/`. A dialog opened from a sheet must render inside `SheetContent`, or using it closes the
+  sheet. The user's own dev server (port 5173, main checkout) went stale when branches switched under
   it: tell them to restart it, do not kill it.
 - **`main`**: changes there need `bun run check-branches` before push. `usecase/installer` and
   `usecase/qris-bridge` fail its identity check for reasons that predate this work (each edits one doc from `main`);

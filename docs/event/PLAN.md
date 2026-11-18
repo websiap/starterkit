@@ -77,12 +77,26 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - Not checked against a real Duitku account yet (only mocked in tests): the QRIS and POP calls, POP's script, and the
   callback from Duitku's servers. Try it in sandbox mode before going live.
 
-## 4. Orders and attendees
+## 4. Orders and attendees (done)
 
-- [ ] Pesanan: toolbar and filters, table, order sheet (summary, items, attendees, answers, notes, timeline),
-      Tandai lunas, Batalkan, Catat refund, ubah data, salin/WhatsApp link, CSV.
-- [ ] Buat pesanan manual / Tambah peserta with capacity override.
-- [ ] Peserta: table, attendee sheet, change ticket, cancel, CSV; buyer edits attendee names.
+- [x] Migration `event_0004`: `event_order_items.cancelled`, so one cancelled attendee gives its unit back (items hold
+      `quantity - cancelled`).
+- [x] Pesanan (`orders.ts`): search, facets (status, tiket, refund, sumber) and a date select for recurring events,
+      table (pelanggan with copy, code and item count, jumlah with breakdown, status with "sampai 14.05" and
+      "Pembayaran dilaporkan", refund badge, sumber), CSV with the same filters. Checkouts left before choosing how to pay
+      are not listed. Workspace navigation shows counts.
+- [x] Order sheet: summary, items, attendees (open each), Duitku transactions, internal notes, timeline; Tandai lunas,
+      Batalkan ("Juga catat refund"), Catat refund (penuh/sebagian; a fully refunded `needs_refund` order becomes
+      cancelled), Ubah data pemesan, Salin link pesanan, Kirim via WhatsApp. A Duitku payment that arrives after the
+      organizer cancelled becomes `needs_refund`.
+- [x] Buat pesanan manual / Tambah peserta (`capacity.ts` checks quantities and capacity, ignoring visibility, sale
+      windows, and per-order limits): paid cash, paid transfer, unpaid (held until the date ends, then Tandai lunas), or
+      free; a full ticket or date asks "Tambahkan tetap (lewati kuota)" and the timeline records it.
+- [x] Peserta (`attendees.ts`): table, facets (status Aktif/Belum lunas/Dibatalkan, tiket), date select, CSV; attendee
+      sheet with details, notes, Ganti jenis tiket (same seat and price; tiered tickets not offered), Buka tiket,
+      Batalkan peserta (releases the unit, amounts stay). Buyers rename attendees from the order page until the date
+      starts.
+- Answers to questions join in phase 7, check-in columns and history in phase 5.
 
 ## 5. Check-in
 

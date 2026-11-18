@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useState } from 'react'
-import { CalendarPlus, Clock, Copy, Landmark, MapPin, Printer, Share2, Ticket, Video } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { CalendarPlus, Clock, Copy, Landmark, MapPin, Pencil, Printer, Share2, Ticket, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -17,6 +17,7 @@ export function OrderPage() {
   const { code, token } = orderFromUrl()
   const [order, setOrder] = useState<PublicOrder | null>(null)
   const [error, setError] = useState('')
+  const [renaming, setRenaming] = useState(false)
   const load = useCallback(() => { api<PublicOrder>(orderApi(code, token)).then(setOrder).catch((e: Error) => setError(e.message)) }, [code, token])
   useEffect(load, [load])
   useOrderUpdates(code, token, order?.status === 'awaiting_transfer' || order?.status === 'awaiting_payment', load)
@@ -75,9 +76,11 @@ export function OrderPage() {
 
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section className="space-y-3">
-        <h2 className="font-semibold">Tiket</h2>
+        <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Tiket</h2>
+          {order.names_editable && !renaming && <Button variant="ghost" size="sm" onClick={() => setRenaming(true)}><Pencil />Ubah nama peserta</Button>}</div>
+        {renaming && <RenameAttendees order={order} code={code} token={token} onDone={() => { setRenaming(false); load() }} />}
         {order.status === 'needs_refund' ? <p className="text-sm text-muted-foreground">Tiket tidak diterbitkan untuk pesanan ini.</p> : order.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Pesanan ini tidak berisi tiket peserta.</p>
-          : <ul className="divide-y rounded-xl border bg-background">{order.attendees.map((attendee) => <li key={attendee.code} className="flex items-center gap-3 px-4 py-3">
+          : !renaming && <ul className="divide-y rounded-xl border bg-background">{order.attendees.map((attendee) => <li key={attendee.code} className="flex items-center gap-3 px-4 py-3">
             <Ticket className="size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1"><p className="font-medium">{attendee.name}</p><p className="text-sm text-muted-foreground">{attendee.ticket}</p></div>
             {attendee.status === 'cancelled' ? <Badge variant="secondary">Dibatalkan</Badge> : <Button variant="outline" size="sm" asChild><a href={ticketUrl(attendee.code)}>Lihat tiket</a></Button>}
@@ -111,4 +114,25 @@ function TransferBox({ order, code, token, onReported }: { order: PublicOrder; c
       ? <p className="text-sm font-medium">Anda sudah melaporkan transfer. Penyelenggara akan mengonfirmasi; halaman ini berubah sendiri setelah lunas.</p>
       : <Button disabled={busy} onClick={() => void report()}>Saya sudah bayar</Button>}
   </section>
+}
+
+/** The buyer fixes attendee names (until the date starts); each ticket shows the new name. */
+function RenameAttendees({ order, code, token, onDone }: { order: PublicOrder; code: string; token: string; onDone: () => void }) {
+  const active = order.attendees.filter((a) => a.status === 'active')
+  const [names, setNames] = useState(() => Object.fromEntries(active.map((a) => [a.code, a.name])))
+  const [busy, setBusy] = useState(false)
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try { await api(orderApi(code, token, '/peserta'), 'PUT', { attendees: active.map((a) => ({ code: a.code, name: names[a.code] ?? '' })) }); toast.success('Nama peserta disimpan.'); onDone() }
+    catch (failure) { toast.error((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+  return <form onSubmit={save} className="space-y-3 rounded-xl border bg-background p-4">
+    {active.map((attendee, index) => <div key={attendee.code} className="space-y-1">
+      <label htmlFor={`rename-${attendee.code}`} className="text-sm text-muted-foreground">Peserta {index + 1} · {attendee.ticket}</label>
+      <Input id={`rename-${attendee.code}`} required maxLength={100} value={names[attendee.code] ?? ''} onChange={(e) => setNames({ ...names, [attendee.code]: e.target.value })} />
+    </div>)}
+    <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={onDone}>Batal</Button><Button type="submit" disabled={busy}>Simpan nama</Button></div>
+  </form>
 }
