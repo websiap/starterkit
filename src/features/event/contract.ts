@@ -1,6 +1,8 @@
 // Shared by the browser and the server: no React, Hono, or database imports. Times travel as UTC ISO strings; forms
 // send local times (`YYYY-MM-DDTHH:MM` in the event's time zone) and the server converts them (recurrence.ts).
 import { dayValue, isTimezone, parseRule, type RecurrenceRule, type Timezone } from './recurrence'
+import type { TaxFeeKind, TaxFeeRule } from './pricing'
+import { CHECKED, CONDITION_TYPES, CHOICE_TYPES, QUESTION_TYPES, type Answers, type Question, type QuestionType } from './answers'
 
 export type EventStatus = 'draft' | 'live' | 'archived'
 export type EventKind = 'single' | 'recurring'
@@ -264,13 +266,17 @@ export type TicketType = {
   release_tiers_in_order: boolean
   sort: number
   tiers: TicketTier[]
+  /** Taxes and fees added to its price (organizer-wide rules). */
+  tax_fee_ids: number[]
   /** Units in orders that hold or used them (orders arrive in phase 2). */
   sold: number
 }
 
 export type TicketCategory = { id: number; event_id: number; name: string; description: string; hidden: boolean; sort: number; tickets: TicketType[] }
 
-export type TicketInput = Omit<TicketType, 'id' | 'event_id' | 'sort' | 'sold' | 'sale_starts_at' | 'sale_ends_at'> & {
+export type TicketInput = Omit<TicketType, 'id' | 'event_id' | 'sort' | 'sold' | 'sale_starts_at' | 'sale_ends_at' | 'tax_fee_ids'> & {
+  /** Absent: a new ticket gets the rules marked "Tambahkan otomatis", an existing one keeps its own. */
+  tax_fee_ids?: number[]
   /** Local times in the event's time zone, or null. */
   sale_starts_at: string | null
   sale_ends_at: string | null
@@ -320,7 +326,13 @@ export function parseTicket(value: unknown): TicketInput | string {
     if (value.release_tiers_in_order === true && tiers.slice(0, -1).some((tier) => tier.quantity === null)) return 'Jika tingkat dirilis berurutan, setiap tingkat kecuali yang terakhir butuh jumlah.'
   } else tiers = []
   const flags = Object.fromEntries(BOOLEAN_FIELDS.map((key) => [key, value[key] === true])) as Record<(typeof BOOLEAN_FIELDS)[number], boolean>
+  let taxFeeIds: number[] | undefined
+  if (value.tax_fee_ids !== undefined) {
+    if (!Array.isArray(value.tax_fee_ids) || value.tax_fee_ids.length > 20 || value.tax_fee_ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilihan pajak & biaya tidak valid.'
+    taxFeeIds = [...new Set(value.tax_fee_ids as number[])]
+  }
   return {
+    ...(taxFeeIds ? { tax_fee_ids: taxFeeIds } : {}),
     category_id: value.category_id as number, name, description, kind: value.kind, price_type, price: price as number, min_donation: min_donation as number,
     quantity: quantity as number | null, quantity_scope: value.quantity_scope, min_per_order: value.min_per_order as number, max_per_order: value.max_per_order as number,
     sale_starts_at, sale_ends_at, highlight_note, tiers, ...flags,
@@ -368,7 +380,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 }
 
 export type ReserveItem = { ticket_type_id: number; tier_id?: number; quantity: number; /** Donation amount per unit. */ amount?: number }
-export type ReserveInput = { date_id: number; items: ReserveItem[] }
+export type ReserveInput = { date_id: number; items: ReserveItem[]; /** A promo code the buyer entered. */ promo_code?: string }
 
 export function parseReserve(value: unknown): ReserveInput | string {
   if (!isRecord(value) || !Number.isSafeInteger(value.date_id)) return 'Pilih tanggal.'
@@ -380,11 +392,14 @@ export function parseReserve(value: unknown): ReserveInput | string {
     if (item.amount !== undefined && !money(item.amount)) return 'Nominal donasi tidak valid.'
     items.push({ ticket_type_id: item.ticket_type_id as number, quantity: item.quantity as number, ...(item.tier_id !== undefined ? { tier_id: item.tier_id as number } : {}), ...(item.amount !== undefined ? { amount: item.amount as number } : {}) })
   }
-  return { date_id: value.date_id as number, items }
+  const promo = value.promo_code === undefined || value.promo_code === null || value.promo_code === '' ? undefined : normalizePromo(value.promo_code)
+  if (promo === null) return 'Kode promo tidak valid.'
+  return { date_id: value.date_id as number, items, ...(promo ? { promo_code: promo } : {}) }
 }
 
 export type AttendeeInput = { name: string; email: string; phone: string }
-export type DetailsInput = { name: string; email: string; phone: string; attendees: AttendeeInput[] }
+/** Step 2. Answers are checked against the event's questions in the Durable Object. */
+export type DetailsInput = { name: string; email: string; phone: string; attendees: (AttendeeInput & { answers?: Answers })[]; answers?: Answers }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 /** Indonesian WhatsApp numbers: 08…, 628…, or +628…, 9 to 14 digits after the leading 0 or 62. */
@@ -403,7 +418,9 @@ export function parseDetails(value: unknown, attendeeCount: number): DetailsInpu
   if (!email || !EMAIL.test(email)) return 'Isi email yang valid.'
   if (!phone) return 'Isi nomor WhatsApp yang valid, mis. 0812xxxxxxx.'
   if (!Array.isArray(value.attendees) || value.attendees.length !== attendeeCount) return 'Lengkapi data setiap peserta.'
-  const attendees: AttendeeInput[] = []
+  const answers = parseAnswers(value.answers)
+  if (answers === null) return 'Jawaban tidak valid.'
+  const attendees: DetailsInput['attendees'] = []
   for (const [index, attendee] of value.attendees.entries()) {
     if (!isRecord(attendee)) return 'Data peserta tidak valid.'
     const attendeeName = text(attendee.name, 100)
@@ -413,9 +430,11 @@ export function parseDetails(value: unknown, attendeeCount: number): DetailsInpu
     if (!attendeeName) return `Isi nama peserta ${index + 1}.`
     if (attendeeEmail === null || (attendeeEmail && !EMAIL.test(attendeeEmail))) return `Email peserta ${index + 1} tidak valid.`
     if (attendeePhone === null) return `Nomor WhatsApp peserta ${index + 1} tidak valid.`
-    attendees.push({ name: attendeeName, email: attendeeEmail, phone: attendeePhone })
+    const attendeeAnswers = parseAnswers(attendee.answers)
+    if (attendeeAnswers === null) return `Jawaban peserta ${index + 1} tidak valid.`
+    attendees.push({ name: attendeeName, email: attendeeEmail, phone: attendeePhone, answers: attendeeAnswers })
   }
-  return { name, email: email.toLowerCase(), phone, attendees }
+  return { name, email: email.toLowerCase(), phone, attendees, answers }
 }
 
 /** The event as the public pages show it. Never carries the online link: only a completed order does. */
@@ -423,10 +442,11 @@ export type PublicEvent = {
   id: number; slug: string; title: string; description: string; category: string; kind: EventKind; status: EventStatus
   timezone: Timezone; location_type: LocationType; venue_name: string; venue_address: string; maps_url: string; cover_key: string | null
   dates: PublicDate[]
+  price_display: PriceDisplay
 }
 export type PublicDate = { id: number; starts_at: string; ends_at: string; label: string | null; remaining: number | null }
 
-export type PublicOrderItem = { id: number; name: string; kind: TicketKind; unit_price: number; quantity: number }
+export type PublicOrderItem = { id: number; ticket_type_id: number; name: string; kind: TicketKind; unit_price: number; quantity: number }
 export type PublicAttendee = { code: string; name: string; ticket: string; status: 'active' | 'cancelled' }
 export type PublicOrder = {
   code: string
@@ -436,9 +456,15 @@ export type PublicOrder = {
   name: string; email: string; phone: string
   items: PublicOrderItem[]
   /** One per ticket unit, in order: what step 2 asks for. */
-  slots: { item_id: number; ticket: string }[]
+  slots: { item_id: number; ticket_type_id: number; ticket: string }[]
+  /** The questions step 2 asks (not those hidden at checkout), in order. */
+  questions: Question[]
+  attendee_details: EventSettings['attendee_details']
   attendees: PublicAttendee[]
-  subtotal: number; total: number
+  subtotal: number; discount: number; total: number
+  /** Taxes and fees by name, for the receipt. */
+  charges: OrderCharge[]
+  promo_code: string | null
   reserved_until: string | null
   created_at: string; completed_at: string | null
   /** Step 2 is done: the buyer and attendee details are saved. */
@@ -465,10 +491,15 @@ export type EventSettings = {
   transfer_hold_hours: number
   /** Check-in staff may let in attendees of unpaid transfer orders. */
   unpaid_checkin: boolean
+  /** Ticket prices on the event page: with taxes and fees included, or the base price with them added at checkout. */
+  price_display: PriceDisplay
+  /** Step 2 asks each attendee's name and contact, or uses the buyer's for every ticket (faster checkout). */
+  attendee_details: 'per_ticket' | 'buyer'
 }
+export type PriceDisplay = 'separate' | 'inclusive'
 
 export const DEFAULT_EVENT_SETTINGS: EventSettings = {
-  order_timeout_minutes: 15, duitku: true, transfer: false, transfer_instructions: '', transfer_hold_hours: 24, unpaid_checkin: false,
+  order_timeout_minutes: 15, duitku: true, transfer: false, transfer_instructions: '', transfer_hold_hours: 24, unpaid_checkin: false, price_display: 'separate', attendee_details: 'per_ticket',
 }
 
 /** Saved settings over the defaults; unknown or invalid values fall back. */
@@ -482,13 +513,15 @@ export function eventSettings(json: string | null | undefined): EventSettings {
 
 export function parseEventSettings(value: unknown): EventSettings | string {
   if (!isRecord(value)) return 'Data tidak valid.'
-  const { order_timeout_minutes, duitku, transfer, transfer_instructions, transfer_hold_hours, unpaid_checkin } = value
+  const { order_timeout_minutes, duitku, transfer, transfer_instructions, transfer_hold_hours, unpaid_checkin, price_display, attendee_details } = value
   if (!Number.isInteger(order_timeout_minutes) || (order_timeout_minutes as number) < 5 || (order_timeout_minutes as number) > 60) return 'Batas waktu pesanan 5 sampai 60 menit.'
   if (!Number.isInteger(transfer_hold_hours) || (transfer_hold_hours as number) < 1 || (transfer_hold_hours as number) > 168) return 'Lama menahan tiket transfer 1 sampai 168 jam.'
   if (typeof duitku !== 'boolean' || typeof transfer !== 'boolean' || typeof unpaid_checkin !== 'boolean') return 'Data tidak valid.'
   const instructions = text(transfer_instructions, 2000)
   if (instructions === null) return 'Instruksi transfer maks. 2.000 karakter.'
-  return { order_timeout_minutes: order_timeout_minutes as number, duitku, transfer, transfer_instructions: instructions, transfer_hold_hours: transfer_hold_hours as number, unpaid_checkin }
+  if (price_display !== 'separate' && price_display !== 'inclusive') return 'Pilih tampilan harga.'
+  if (attendee_details !== 'per_ticket' && attendee_details !== 'buyer') return 'Pilih cara mengisi data peserta.'
+  return { order_timeout_minutes: order_timeout_minutes as number, duitku, transfer, transfer_instructions: instructions, transfer_hold_hours: transfer_hold_hours as number, unpaid_checkin, price_display, attendee_details }
 }
 
 export type PaymentMethod = 'qris' | 'pop' | 'transfer'
@@ -542,7 +575,12 @@ export type OrderDetail = OrderSummary & {
   notes: string
   /** What may still be recorded as refunded: the paid amount minus earlier refunds. */
   refundable: number
-  items: { id: number; name: string; kind: TicketKind; unit_price: number; quantity: number; cancelled: number }[]
+  items: { id: number; ticket_type_id: number; name: string; kind: TicketKind; unit_price: number; quantity: number; cancelled: number }[]
+  charges: OrderCharge[]
+  promo_code: string | null
+  /** The order's own answers, and each attendee's by attendee id. */
+  answers: AnswerView[]
+  attendee_answers: Record<number, AnswerView[]>
   attendees: AttendeeSummary[]
   payments: { merchant_order_id: string; method: 'qris' | 'pop'; amount: number; status: string; reference: string; created_at: string; paid_at: string | null }[]
   log: OrderLogEntry[]
@@ -569,7 +607,7 @@ export type AttendeeSummary = {
   /** When checked in, if the latest check-in action on any list is a check-in. */
   checked_in_at: string | null
 }
-export type AttendeeDetail = AttendeeSummary & { notes: string; order_status: OrderStatus; order_name: string; order_token: string; date_ends_at: string; date_label: string | null; checkins: CheckinEntry[] }
+export type AttendeeDetail = AttendeeSummary & { answers: AnswerView[]; notes: string; order_status: OrderStatus; order_name: string; order_token: string; date_ends_at: string; date_label: string | null; checkins: CheckinEntry[] }
 
 /** Buyer or attendee contact as the organizer edits it: a name, and an optional email and WhatsApp number. */
 export type ContactInput = { name: string; email: string; phone: string }
@@ -646,6 +684,8 @@ export type CheckinList = {
   access_code: string
   show_order: boolean
   show_notes: boolean
+  /** Staff without an account see registration answers. */
+  show_answers: boolean
   state: CheckinListState
   /** Attendees who may enter through this list, and how many of them are in now. */
   total: number
@@ -662,6 +702,7 @@ export type CheckinListInput = {
   closes_at: string | null
   show_order: boolean
   show_notes: boolean
+  show_answers: boolean
 }
 
 export function parseCheckinList(value: unknown): CheckinListInput | string {
@@ -681,7 +722,7 @@ export function parseCheckinList(value: unknown): CheckinListInput | string {
   const opens_at = (value.opens_at as string) || null
   const closes_at = (value.closes_at as string) || null
   if (opens_at && closes_at && closes_at <= opens_at) return 'Waktu tutup harus setelah waktu buka.'
-  return { name, description, ticket_type_ids, date_id: date_id as number | null, opens_at, closes_at, show_order: value.show_order === true, show_notes: value.show_notes === true }
+  return { name, description, ticket_type_ids, date_id: date_id as number | null, opens_at, closes_at, show_order: value.show_order === true, show_notes: value.show_notes === true, show_answers: value.show_answers === true }
 }
 
 /** The check-in app's view of its list. Details of attendees follow the list's visibility for staff without an account. */
@@ -713,6 +754,7 @@ export type CheckinAttendee = {
   order_code?: string
   order_name?: string
   notes?: string
+  answers?: { title: string; value: string }[]
 }
 
 export type ScanResult = { result: 'in' | 'already' | 'refused' | 'out'; message: string; attendee: CheckinAttendee | null }
@@ -788,6 +830,7 @@ export const EVENT_REPORTS = {
   tiket: { title: 'Penjualan per tiket', description: 'Jumlah terjual dan penjualan tiap tiket dan produk, menurut waktu pembayaran.' },
   harian: { title: 'Penjualan harian', description: 'Penjualan, pajak, biaya, dan refund per hari pembayaran.' },
   tanggal: { title: 'Ringkasan per tanggal', description: 'Penjualan, peserta, dan check-in tiap jadwal, menurut tanggal jadwal.' },
+  promo: { title: 'Kode promo', description: 'Pemakaian tiap kode promo: pesanan, diskon yang diberikan, dan penjualan, menurut waktu pembayaran.' },
 } as const
 export type EventReportId = keyof typeof EVENT_REPORTS
 
@@ -795,6 +838,7 @@ export const ORGANIZER_REPORTS = {
   pendapatan: { title: 'Ringkasan pendapatan', description: 'Pendapatan semua acara per hari pembayaran: kotor, pajak, biaya, refund, dan bersih.' },
   acara: { title: 'Performa acara', description: 'Penjualan tiap acara dalam periode, dengan peserta dan check-in sepanjang acara.' },
   checkin: { title: 'Check-in', description: 'Kehadiran tiap jadwal, menurut tanggal jadwal.' },
+  pajak: { title: 'Pajak & biaya', description: 'Pajak dan biaya yang ditarik dari pesanan, per nama, menurut waktu pembayaran.' },
 } as const
 export type OrganizerReportId = keyof typeof ORGANIZER_REPORTS
 
@@ -816,4 +860,143 @@ export function parseReportRange(params: URLSearchParams): ReportRange | string 
   if (from === undefined || to === undefined) return 'Tanggal periode tidak valid.'
   if (from && to && from > to) return 'Tanggal awal harus sebelum tanggal akhir.'
   return { from, to }
+}
+
+// Taxes and fees (organizer-wide; SPEC: "Pajak & biaya"). A percent rate is a percentage (11 = 11%), a fixed rate rupiah per unit.
+
+export type OrderCharge = { name: string; kind: TaxFeeKind; amount: number }
+
+export type TaxFee = TaxFeeRule & { description: string; auto_add: boolean; tickets: number }
+export type TaxFeeInput = Omit<TaxFee, 'id' | 'tickets'>
+
+export function parseTaxFee(value: unknown): TaxFeeInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 60)
+  if (!name) return 'Isi nama (maks. 60 karakter).'
+  const description = text(value.description, 200)
+  if (description === null) return 'Keterangan maks. 200 karakter.'
+  if (value.kind !== 'tax' && value.kind !== 'fee') return 'Pilih pajak atau biaya.'
+  if (value.calculation !== 'percent' && value.calculation !== 'fixed') return 'Pilih persen atau nominal.'
+  const rate = value.rate
+  if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return 'Isi tarif lebih dari 0.'
+  if (value.calculation === 'percent' && (rate > 100 || Math.round(rate * 100) !== rate * 100)) return 'Persen antara 0 dan 100, paling banyak dua angka di belakang koma.'
+  if (value.calculation === 'fixed' && (!Number.isInteger(rate) || rate > MAX_PRICE)) return 'Nominal dalam rupiah bulat.'
+  return { name, description, kind: value.kind, calculation: value.calculation, rate, auto_add: value.auto_add === true }
+}
+
+// Kuota bersama (SPEC: "Kuota bersama"): a capacity per date shared by several tickets.
+
+export type CapacityGroupSummary = { id: number; name: string; capacity: number; active: boolean; ticket_ids: number[]; used: number }
+export type CapacityGroupInput = { name: string; capacity: number; active: boolean; ticket_ids: number[] }
+
+export function parseCapacityGroup(value: unknown): CapacityGroupInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 80)
+  if (!name) return 'Isi nama kuota (maks. 80 karakter).'
+  if (!count(value.capacity)) return 'Kapasitas harus bilangan bulat 0 atau lebih.'
+  if (!Array.isArray(value.ticket_ids) || value.ticket_ids.length < 1 || value.ticket_ids.length > 100 || value.ticket_ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilih setidaknya satu tiket.'
+  return { name, capacity: value.capacity as number, active: value.active !== false, ticket_ids: [...new Set(value.ticket_ids as number[])] }
+}
+
+// Kode promo (SPEC: "Kode promo"). Codes are case-insensitive, stored upper case. A percent amount is a whole
+// percentage; a fixed amount is rupiah, per ticket unit or once per order. `none` only unlocks hidden tickets.
+
+export type DiscountType = 'none' | 'percent' | 'fixed'
+export type DiscountScope = 'per_ticket' | 'per_order'
+export type Promo = { discount_type: DiscountType; discount_scope: DiscountScope; amount: number; ticket_type_ids: number[] | null }
+export type PromoCode = Promo & { id: number; code: string; max_uses: number | null; expires_at: string | null; uses: number; discount_total: number }
+export type PromoInput = Promo & { code: string; max_uses: number | null; /** Local `YYYY-MM-DDTHH:MM` in the event's time zone, or null. */ expires_at: string | null }
+/** What the event page learns about a code the buyer typed. */
+export type PublicPromo = Promo & { code: string }
+
+/** Upper case, letters, digits, dash and underscore, 3 to 30 characters; null otherwise. */
+export function normalizePromo(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const code = value.trim().toUpperCase()
+  return /^[A-Z0-9_-]{3,30}$/.test(code) ? code : null
+}
+
+export function parsePromo(value: unknown): PromoInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const code = normalizePromo(value.code)
+  if (!code) return 'Kode 3 sampai 30 karakter: huruf, angka, - atau _.'
+  if (!['none', 'percent', 'fixed'].includes(value.discount_type as string)) return 'Pilih jenis diskon.'
+  const discount_type = value.discount_type as DiscountType
+  const discount_scope = value.discount_scope === 'per_order' ? 'per_order' : 'per_ticket'
+  const amount = discount_type === 'none' ? 0 : value.amount
+  if (discount_type === 'percent' && !(Number.isInteger(amount) && (amount as number) >= 1 && (amount as number) <= 100)) return 'Persen diskon 1 sampai 100.'
+  if (discount_type === 'fixed' && !(money(amount) && (amount as number) >= 1)) return 'Isi nominal diskon dalam rupiah.'
+  let ticket_type_ids: number[] | null = null
+  if (value.ticket_type_ids !== null && value.ticket_type_ids !== undefined) {
+    if (!Array.isArray(value.ticket_type_ids) || value.ticket_type_ids.length === 0 || value.ticket_type_ids.length > 100 || value.ticket_type_ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilih tiket, atau berlaku untuk semua tiket.'
+    ticket_type_ids = [...new Set(value.ticket_type_ids as number[])]
+  }
+  const max_uses = value.max_uses === null || value.max_uses === undefined || value.max_uses === '' ? null : value.max_uses
+  if (max_uses !== null && !count(max_uses, 1)) return 'Batas pemakaian minimal 1.'
+  const expires_at = value.expires_at === null || value.expires_at === undefined || value.expires_at === '' ? null : value.expires_at
+  if (expires_at !== null && !parseLocal(expires_at)) return 'Waktu kedaluwarsa tidak valid.'
+  return { code, discount_type, discount_scope: discount_type === 'fixed' ? discount_scope : 'per_ticket', amount: amount as number, ticket_type_ids, max_uses: max_uses as number | null, expires_at: expires_at as string | null }
+}
+
+/** "Diskon 10%", "Potongan Rp20.000 per tiket", "Membuka tiket khusus". */
+export function describePromo(promo: Promo): string {
+  if (promo.discount_type === 'none') return 'Membuka tiket khusus'
+  if (promo.discount_type === 'percent') return `Diskon ${promo.amount}%`
+  return `Potongan Rp${new Intl.NumberFormat('id-ID').format(promo.amount)} ${promo.discount_scope === 'per_order' ? 'per pesanan' : 'per tiket'}`
+}
+
+// Pertanyaan pendaftaran (SPEC: "Pertanyaan pendaftaran"); the rules live in answers.ts.
+
+export type QuestionInput = Omit<Question, 'id' | 'sort'>
+/** An answer as the organizer sees it. */
+export type AnswerView = { question_id: number; title: string; /** For display ('a, b' for several). */ value: string; /** As stored, for editing. */ raw: string; hidden_at_checkout: boolean }
+
+/** A raw answers object: question id → text or list of texts. Null when it is not one; absent is empty. */
+export function parseAnswers(value: unknown): Answers | null {
+  if (value === undefined || value === null) return {}
+  if (!isRecord(value) || Object.keys(value).length > 200) return null
+  const answers: Answers = {}
+  for (const [key, answer] of Object.entries(value)) {
+    if (!/^[1-9]\d{0,9}$/.test(key)) return null
+    if (typeof answer === 'string' && answer.length <= 2000) answers[key] = answer
+    else if (Array.isArray(answer) && answer.length <= 50 && answer.every((v) => typeof v === 'string' && v.length <= 200)) answers[key] = answer as string[]
+    else return null
+  }
+  return answers
+}
+
+const strings = (value: unknown, max: number, length: number): string[] | null =>
+  value === undefined || value === null ? [] : Array.isArray(value) && value.length <= max && value.every((v) => typeof v === 'string' && v.trim().length > 0 && v.trim().length <= length)
+    ? [...new Set((value as string[]).map((v) => v.trim()))] : null
+
+export function parseQuestion(value: unknown): QuestionInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const title = text(value.title, 200)
+  if (!title) return 'Isi pertanyaan (maks. 200 karakter).'
+  const description = text(value.description, 500)
+  if (description === null) return 'Keterangan maks. 500 karakter.'
+  if (value.applies_to !== 'order' && value.applies_to !== 'attendee') return 'Pilih siapa yang menjawab.'
+  if (!Object.hasOwn(QUESTION_TYPES, value.type as string)) return 'Pilih jenis jawaban.'
+  const type = value.type as QuestionType
+  const options = CHOICE_TYPES.includes(type) ? strings(value.options, 50, 100) : []
+  if (options === null) return 'Setiap pilihan maks. 100 karakter, paling banyak 50 pilihan.'
+  if (CHOICE_TYPES.includes(type) && options.length < 1) return 'Tambahkan setidaknya satu pilihan.'
+  let ticket_type_ids: number[] | null = null
+  if (value.ticket_type_ids !== null && value.ticket_type_ids !== undefined) {
+    if (!Array.isArray(value.ticket_type_ids) || value.ticket_type_ids.length === 0 || value.ticket_type_ids.length > 100 || value.ticket_type_ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilih tiket, atau semua tiket.'
+    ticket_type_ids = [...new Set(value.ticket_type_ids as number[])]
+  }
+  const parent_id = value.parent_id === null || value.parent_id === undefined ? null : value.parent_id
+  if (parent_id !== null && !(Number.isSafeInteger(parent_id) && (parent_id as number) > 0)) return 'Pertanyaan induk tidak valid.'
+  const show_when = strings(value.show_when, 50, 100)
+  if (show_when === null || (parent_id !== null && show_when.length === 0)) return 'Pilih jawaban yang memunculkan pertanyaan ini.'
+  const allowed = type === 'checkbox' ? [CHECKED] : options
+  const blocking_values = CONDITION_TYPES.includes(type) ? strings(value.blocking_values, 50, 100) : []
+  if (blocking_values === null || blocking_values.some((v) => !allowed.includes(v))) return 'Jawaban yang menolak pendaftaran harus salah satu pilihan.'
+  const blocking_message = text(value.blocking_message, 300)
+  if (blocking_message === null) return 'Pesan penolakan maks. 300 karakter.'
+  return {
+    applies_to: value.applies_to, ticket_type_ids, type, title, description, options, required: value.required === true, hidden_at_checkout: value.hidden_at_checkout === true,
+    parent_id: parent_id as number | null, show_when: parent_id === null ? [] : show_when, blocking_values, blocking_message: blocking_values.length ? blocking_message : '',
+  }
 }

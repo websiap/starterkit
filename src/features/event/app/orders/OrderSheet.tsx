@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { AnswersSection } from '../AnswersSection'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, CheckCircle2, Copy, Pencil, ReceiptText, Share2 } from 'lucide-react'
@@ -89,9 +90,8 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
             </ul>
             <dl className="ml-auto max-w-xs space-y-1 text-sm">
               <Amount label="Subtotal" value={ready.subtotal} />
-              {ready.discount > 0 && <Amount label="Diskon" value={-ready.discount} />}
-              {ready.tax > 0 && <Amount label="Pajak" value={ready.tax} />}
-              {ready.fee > 0 && <Amount label="Biaya" value={ready.fee} />}
+              {ready.discount > 0 && <Amount label={ready.promo_code ? `Diskon (${ready.promo_code})` : 'Diskon'} value={-ready.discount} />}
+              {ready.charges.map((charge) => <Amount key={`${charge.kind}:${charge.name}`} label={charge.name} value={charge.amount} />)}
               <Amount label="Total" value={ready.total} strong />
               {ready.refunded > 0 && <Amount label="Direfund" value={-ready.refunded} />}
             </dl>
@@ -103,10 +103,14 @@ export function OrderSheet({ event, orderId, onOpenChange, onOpenAttendee }: { e
                 <div className="min-w-0 flex-1">
                   {onOpenAttendee ? <button type="button" className="font-medium hover:underline" onClick={() => onOpenAttendee(attendee.id)}>{attendee.name}</button> : <p className="font-medium">{attendee.name}</p>}
                   <p className="text-muted-foreground">{attendee.ticket} · <span className="font-mono">{attendee.code}</span></p>
+                  {(ready.attendee_answers[attendee.id] ?? []).length > 0 && <p className="text-muted-foreground">{ready.attendee_answers[attendee.id]!.map((a) => `${a.title}: ${a.value}`).join(' · ')}</p>}
                 </div>
                 <AttendeeStatusBadge status={attendee.status} />
               </li>)}</ul>}
           </Section>
+
+          {(ready.answers.length > 0 || ready.status !== 'reserved') && <AnswersSection eventId={event.id} answers={ready.answers}
+            scope={{ kind: 'order', orderId: ready.id, ticketIds: [...new Set(ready.items.map((item) => item.ticket_type_id))] }} />}
 
           {ready.payments.length > 0 && <Section title="Transaksi Duitku">
             <ul className="divide-y rounded-lg border text-sm">{ready.payments.map((payment) => <li key={payment.merchant_order_id} className="flex flex-wrap justify-between gap-2 px-3 py-2">

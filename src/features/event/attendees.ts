@@ -1,5 +1,6 @@
 // The organizer's attendees (SPEC: "Peserta"): the list and its CSV, one attendee, and what the organizer changes on
 // one (details, notes, ticket type, cancel). Runs inside the Durable Object; each change is one synchronous write.
+import { answerColumns, answersOf } from './questions'
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { ATTENDEE_STATUS_LABELS, type AttendeeDetail, type AttendeeSummary, type ContactInput } from './contract'
@@ -58,9 +59,10 @@ export function attendeesCsv(sql: SqlStorage, eventId: number, search: string): 
   const params = new URLSearchParams(search)
   const listSpec = spec(sql, eventId)
   const { items } = listPage<AttendeeSummary>(sql, ATTENDEES, COLUMNS, listSpec, { ...parseListQuery(params, listSpec), page: 1, size: 10_000 }, scope(eventId, params))
+  const extra = answerColumns(sql, eventId, 'attendee')
   return toCsv([
-    ['Kode tiket', 'Nama', 'Email', 'WhatsApp', 'Tiket', 'Jadwal', 'Status', 'Pesanan', 'Check-in'],
-    ...items.map((a) => [a.code, a.name, a.email, a.phone ? `+${a.phone}` : '', a.ticket, localTime(a.date_starts_at, timezone), ATTENDEE_STATUS_LABELS[a.status], a.order_code, localTime(a.checked_in_at, timezone)]),
+    ['Kode tiket', 'Nama', 'Email', 'WhatsApp', 'Tiket', 'Jadwal', 'Status', 'Pesanan', 'Check-in', ...extra.headers],
+    ...items.map((a) => [a.code, a.name, a.email, a.phone ? `+${a.phone}` : '', a.ticket, localTime(a.date_starts_at, timezone), ATTENDEE_STATUS_LABELS[a.status], a.order_code, localTime(a.checked_in_at, timezone), ...extra.cells(a.id)]),
   ])
 }
 
@@ -69,8 +71,8 @@ export const attendeesOf = (sql: SqlStorage, orderId: number) =>
   sql.exec<AttendeeSummary>(`SELECT ${COLUMNS} FROM (${ROWS} WHERE a.order_id = ?) ORDER BY id`, orderId).toArray()
 
 export function getAttendee(sql: SqlStorage, eventId: number, attendeeId: number): AttendeeDetail | null {
-  const row = sql.exec<Omit<AttendeeDetail, 'checkins'>>(`SELECT ${COLUMNS}, notes, order_status, order_name, order_token, date_ends_at, date_label FROM ${ATTENDEES} WHERE id = ? AND event_id = ?`, attendeeId, eventId).toArray()[0]
-  return row ? { ...row, checkins: checkinsOf(sql, eventId, attendeeId) } : null
+  const row = sql.exec<Omit<AttendeeDetail, 'checkins' | 'answers'>>(`SELECT ${COLUMNS}, notes, order_status, order_name, order_token, date_ends_at, date_label FROM ${ATTENDEES} WHERE id = ? AND event_id = ?`, attendeeId, eventId).toArray()[0]
+  return row ? { ...row, answers: answersOf(sql, row.order_id).get(attendeeId) ?? [], checkins: checkinsOf(sql, eventId, attendeeId) } : null
 }
 
 type AttendeeRecord = { id: number; order_id: number; order_item_id: number; event_id: number; date_id: number; ticket_type_id: number; name: string; email: string; phone: string; status: string; notes: string }

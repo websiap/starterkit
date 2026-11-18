@@ -139,7 +139,7 @@ describe('reports', () => {
     expect(lines[3]).toBe('Total,3,4,150000,0,0,0,20000,130000')
     expect((await (await call(`/api/acara/${event.id}/laporan/tanggal/ekspor`, { cookie: admin })).text()).split('\r\n')[0]).toContain('Kehadiran (%)')
 
-    expect((await call(`/api/acara/${event.id}/laporan/promo`, { cookie: admin })).status).toBe(404)
+    expect((await call(`/api/acara/${event.id}/laporan/tidak-ada`, { cookie: admin })).status).toBe(404)
     expect((await call(`/api/acara/${event.id}/laporan/tiket?dari=2030-02-30`, { cookie: admin })).status).toBe(400)
     expect((await call(`/api/acara/${event.id}/laporan/tiket?dari=2030-03-02&sampai=2030-03-01`, { cookie: admin })).status).toBe(400)
     expect((await call('/api/acara/9999/laporan/tiket', { cookie: admin })).status).toBe(404)
@@ -165,7 +165,7 @@ describe('reports', () => {
     expect((await (await call('/api/laporan/checkin?dari=2030-05-02', { cookie: admin })).json<Report>()).rows.map((r) => r.event)).toEqual(['Kosong'])
 
     expect((await call('/api/laporan/acara/ekspor', { cookie: admin })).headers.get('content-disposition')).toContain('laporan-acara-')
-    expect((await call('/api/laporan/pajak', { cookie: admin })).status).toBe(404)
+    expect((await call('/api/laporan/promo', { cookie: admin })).status).toBe(404)
     expect((await call('/api/laporan/acara')).status).toBe(401)
     expect(event.id).toBeGreaterThan(0)
   })

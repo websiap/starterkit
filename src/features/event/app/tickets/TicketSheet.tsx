@@ -2,6 +2,9 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, Minus, Package, Plus, Ticket, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { describeRate } from '../../pricing'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -12,7 +15,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { PRICE_TYPE_LABELS, type EventDetail, type PriceType, type TicketCategory, type TicketInput, type TicketType } from '../../contract'
+import { PRICE_TYPE_LABELS, type TaxFee, type EventDetail, type PriceType, type TicketCategory, type TicketInput, type TicketType } from '../../contract'
 import { errorMessage, formatDay, formatTime, toLocalInput } from '../format'
 import { CountInput, MoneyInput, rupiah } from '../money'
 import { priceLabel } from './status'
@@ -49,6 +52,10 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
   const set = <K extends keyof TicketInput>(key: K, value: TicketInput[K]) => setForm((f) => ({ ...f, [key]: value }))
   const toggle = (row: string) => setOpenRows((rows) => { const next = new Set(rows); if (next.has(row)) next.delete(row); else next.add(row); return next })
   const recurring = event.kind === 'recurring'
+  const { data: rules } = useQuery<TaxFee[]>({ queryKey: ['/api/pajak'] })
+  // A new ticket gets the rules marked automatic unless the organizer picks its own.
+  const chosen = form.tax_fee_ids ?? (rules ?? []).filter((r) => r.auto_add).map((r) => r.id)
+  const chosenRules = (rules ?? []).filter((r) => chosen.includes(r.id))
 
   async function save() {
     setBusy(true)
@@ -101,6 +108,12 @@ export function TicketSheet({ event, categories, ticket, categoryId, open, onOpe
         <Check label="Hanya tampil dengan kode promo" hint="Buka dengan kode promo tanpa diskon atau dengan diskon." checked={form.requires_promo} onChange={(v) => set('requires_promo', v)} />
         <Check label="Jeda penjualan" hint="Tetap tampil, tetapi tidak bisa dibeli." checked={form.paused} onChange={(v) => set('paused', v)} />
       </div> },
+    { id: 'taxes', label: 'Pajak & biaya', summary: chosenRules.length ? chosenRules.map((r) => `${r.name} ${describeRate(r)}`).join(', ') : 'Tidak ada',
+      body: !rules ? <p className="text-sm text-muted-foreground">Memuat…</p>
+        : rules.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada pajak atau biaya. Atur di <Link to="/admin/pajak" className="underline underline-offset-4">Pengelolaan › Pajak & biaya</Link>.</p>
+          : <div className="space-y-3">{rules.map((rule) => <Check key={rule.id} label={`${rule.name} (${describeRate(rule)}${rule.calculation === 'fixed' ? ' per unit' : ''})`}
+            hint={rule.kind === 'tax' ? 'Pajak' : 'Biaya'} checked={chosen.includes(rule.id)}
+            onChange={(v) => set('tax_fee_ids', v ? [...chosen, rule.id] : chosen.filter((id) => id !== rule.id))} />)}</div> },
   ]
 
   return <FormSheet open={open} onOpenChange={onOpenChange} wide dirty={dirty} busy={busy} onSubmit={() => void save()}

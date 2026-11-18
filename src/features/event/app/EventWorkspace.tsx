@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
+import { BadgePercent, BarChart3, CalendarClock, Layers, MessageSquareText, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -23,14 +23,17 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Persiapan & tampilan', items: [
     { path: 'jadwal', label: 'Jadwal', icon: CalendarClock, show: (e) => e.kind === 'recurring' },
     { path: 'pengaturan', label: 'Pengaturan acara', icon: Settings },
+    { path: 'pertanyaan', label: 'Pertanyaan pendaftaran', icon: MessageSquareText },
   ] },
   { label: 'Tiket & penjualan', items: [
     { path: 'tiket', label: 'Tiket & produk', icon: Ticket },
     { path: 'pesanan', label: 'Pesanan', icon: ShoppingCart, badge: (e) => e.orders },
+    { path: 'promo', label: 'Kode promo', icon: BadgePercent },
   ] },
   { label: 'Tamu', items: [
     { path: 'peserta', label: 'Peserta', icon: Users, badge: (e) => e.attendees },
     { path: 'checkin', label: 'Daftar check-in', icon: ScanLine },
+    { path: 'kuota', label: 'Kuota bersama', icon: Layers },
   ] },
 ]
 

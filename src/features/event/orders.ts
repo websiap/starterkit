@@ -6,7 +6,9 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { ORDER_STATUS_LABELS, PAID_BY_LABELS, type ContactInput, type ManualOrderInput, type OrderDetail, type OrderStatus, type OrderSummary, type PaidBy } from './contract'
 import { attendeesOf } from './attendees'
 import { capacityProblem, organizerView, type UnitLine } from './capacity'
-import { effectiveStatus, insertAttendee, log, newOrderCode, randomToken } from './checkout'
+import { effectiveStatus, insertAttendee, insertLines, promoCodeOf, log, newOrderCode, randomToken } from './checkout'
+import { orderCharges, rulesByTicket } from './taxes'
+import { answerColumns, answersOf } from './questions'
 import { localTime, toCsv } from './csv'
 import { rupiah } from './format'
 import { ATTENDING, LISTED, STATUS_NOW } from './holds'
@@ -64,14 +66,15 @@ export function ordersCsv(sql: SqlStorage, eventId: number, search: string): str
   if (!timezone) return null
   const params = new URLSearchParams(search)
   const { items: orders } = listPage<OrderSummary>(sql, ORDERS, COLUMNS, ORDER_LIST, { ...parseListQuery(params, ORDER_LIST), page: 1, size: EXPORT_LIMIT }, scope(eventId, params))
+  const extra = answerColumns(sql, eventId, 'order')
   const items = new Map<number, string[]>()
   for (const item of sql.exec<{ order_id: number; name: string; quantity: number }>('SELECT i.order_id, i.name, i.quantity FROM event_order_items i JOIN event_orders o ON o.id = i.order_id WHERE o.event_id = ? ORDER BY i.id', eventId)) {
     items.set(item.order_id, [...items.get(item.order_id) ?? [], `${item.quantity}x ${item.name}`])
   }
   return toCsv([
-    ['Kode', 'Dipesan', 'Jadwal', 'Nama', 'Email', 'WhatsApp', 'Status', 'Item', 'Subtotal', 'Diskon', 'Pajak', 'Biaya', 'Total', 'Refund', 'Pembayaran', 'Sumber'],
+    ['Kode', 'Dipesan', 'Jadwal', 'Nama', 'Email', 'WhatsApp', 'Status', 'Item', 'Subtotal', 'Diskon', 'Pajak', 'Biaya', 'Total', 'Refund', 'Pembayaran', 'Sumber', ...extra.headers],
     ...orders.map((o) => [o.code, localTime(o.created_at, timezone), localTime(o.date_starts_at, timezone), o.name, o.email, o.phone ? `+${o.phone}` : '', ORDER_STATUS_LABELS[o.status],
-      (items.get(o.id) ?? []).join('; '), o.subtotal, o.discount, o.tax, o.fee, o.total, o.refunded, o.payment_method ? PAID_BY_LABELS[o.payment_method] : '', o.source === 'manual' ? 'Manual' : 'Online']),
+      (items.get(o.id) ?? []).join('; '), o.subtotal, o.discount, o.tax, o.fee, o.total, o.refunded, o.payment_method ? PAID_BY_LABELS[o.payment_method] : '', o.source === 'manual' ? 'Manual' : 'Online', ...extra.cells(o.id)]),
   ])
 }
 
@@ -95,7 +98,10 @@ export function getOrder(sql: SqlStorage, eventId: number, orderId: number): Ord
     ...summary,
     token: record.token, payment_ref: record.payment_ref, paid_at: record.paid_at, completed_at: record.completed_at, notes: record.notes, refundable: refundable(record),
     date: sql.exec<OrderDetail['date']>('SELECT id, starts_at, ends_at, label FROM event_dates WHERE id = ?', record.date_id).one(),
-    items: sql.exec<OrderDetail['items'][number]>('SELECT id, name, kind, unit_price, quantity, cancelled FROM event_order_items WHERE order_id = ? ORDER BY id', orderId).toArray(),
+    items: sql.exec<OrderDetail['items'][number]>('SELECT id, ticket_type_id, name, kind, unit_price, quantity, cancelled FROM event_order_items WHERE order_id = ? ORDER BY id', orderId).toArray(),
+    charges: orderCharges(sql, orderId),
+    promo_code: promoCodeOf(sql, sql.exec<{ promo_code_id: number | null }>('SELECT promo_code_id FROM event_orders WHERE id = ?', orderId).one().promo_code_id),
+    ...(() => { const answers = answersOf(sql, orderId); return { answers: answers.get('order') ?? [], attendee_answers: Object.fromEntries([...answers].filter(([k]) => k !== 'order')) } })(),
     attendees: attendeesOf(sql, orderId),
     payments: sql.exec<OrderDetail['payments'][number]>('SELECT merchant_order_id, method, amount, status, reference, created_at, paid_at FROM event_payments WHERE order_id = ? ORDER BY id', orderId).toArray(),
     log: sql.exec<OrderDetail['log'][number]>('SELECT id, action, actor, detail, created_at FROM event_order_log WHERE order_id = ? ORDER BY id', orderId).toArray(),
@@ -137,7 +143,9 @@ export function createManualOrder(sql: SqlStorage, eventId: number, input: Manua
   const problem = capacityProblem(sql, eventId, date.id, lines, now)
   if (problem && !input.override) return { full: problem }
 
-  const amounts = totals(lines)
+  const rules = rulesByTicket(sql, eventId)
+  const priced = lines.map((line) => ({ ...line, charges: input.payment === 'free' ? [] : rules.get(line.ticket_type_id) ?? [] }))
+  const amounts = totals(priced)
   const free = amounts.total === 0
   const unpaid = !free && input.payment === 'unpaid'
   const method: PaidBy = free ? 'free' : input.payment === 'cash' ? 'cash' : 'transfer'
@@ -147,9 +155,9 @@ export function createManualOrder(sql: SqlStorage, eventId: number, input: Manua
       reserved_until, payment_method, paid_at, source, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?) RETURNING id, event_id, date_id`,
     code, randomToken(), eventId, date.id, unpaid ? 'awaiting_transfer' : 'completed', input.name, input.email, input.phone,
     amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, unpaid ? holdUntil : null, method, unpaid || free ? null : now, unpaid ? null : now).one()
-  for (const line of lines) {
-    const { id: itemId } = sql.exec<{ id: number }>('INSERT INTO event_order_items (order_id, ticket_type_id, tier_id, kind, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
-      order.id, line.ticket_type_id, line.tier_id, line.kind, line.name, line.unit_price, line.quantity).one()
+  const itemIds = insertLines(sql, order.id, priced)
+  for (const [index, line] of priced.entries()) {
+    const itemId = itemIds[index]!
     if (line.kind === 'ticket') for (let n = 0; n < line.quantity; n++) insertAttendee(sql, order, itemId, { name: input.name, email: input.email, phone: input.phone })
   }
   log(sql, order.id, 'created', actor, `Pesanan manual · ${unpaid ? 'belum bayar' : PAID_BY_LABELS[method].toLowerCase()}`)

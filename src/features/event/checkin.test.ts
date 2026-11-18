@@ -51,7 +51,7 @@ describe('check-in lists', () => {
     expect(list.access_code).toMatch(/^\d{6}$/)
     const member = await accountSession(admin)
     expect(await lists(event.id, member)).toHaveLength(1)
-    const body = { name: 'Pintu VIP', description: '', ticket_type_ids: [umum.id], date_id: null, opens_at: null, closes_at: null, show_order: false, show_notes: false }
+    const body = { name: 'Pintu VIP', description: '', ticket_type_ids: [umum.id], date_id: null, opens_at: null, closes_at: null, show_order: false, show_notes: false, show_answers: false }
     expect((await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: member, body })).status).toBe(403)
     expect((await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body: { ...body, ticket_type_ids: [999_999] } })).status).toBe(400)
     const created = await (await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body })).json<CheckinList>()
@@ -108,7 +108,7 @@ describe('the check-in app', () => {
     await call(`/api/admin/acara/${event.id}/peserta/${second!.id}/batal`, { method: 'POST', cookie: admin })
     expect(await session.scan(free.attendees[1]!)).toMatchObject({ result: 'refused', message: 'Tiket ini sudah dibatalkan.' })
 
-    const vipOnly = await (await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body: { name: 'VIP', description: '', ticket_type_ids: [vip.id], date_id: null, opens_at: null, closes_at: null, show_order: false, show_notes: false } })).json<CheckinList>()
+    const vipOnly = await (await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body: { name: 'VIP', description: '', ticket_type_ids: [vip.id], date_id: null, opens_at: null, closes_at: null, show_order: false, show_notes: false, show_answers: false } })).json<CheckinList>()
     const vipSession = await linkSession(vipOnly)
     const other = await vipSession.scan(free.attendees[0]!)
     expect(other).toMatchObject({ result: 'refused', message: 'Tiket Umum tidak termasuk daftar ini.' })
@@ -131,7 +131,7 @@ describe('the check-in app', () => {
     const unpaid = await buy(event, vip, 1, true)
     expect(await session.scan(unpaid.attendees[0]!)).toMatchObject({ result: 'in', attendee: { status: 'unpaid' } })
 
-    const later = await (await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body: { name: 'Sesi sore', description: '', ticket_type_ids: null, date_id: null, opens_at: '2030-05-01T15:00', closes_at: null, show_order: true, show_notes: true } })).json<CheckinList>()
+    const later = await (await call(`/api/admin/acara/${event.id}/checkin`, { method: 'POST', cookie: admin, body: { name: 'Sesi sore', description: '', ticket_type_ids: null, date_id: null, opens_at: '2030-05-01T15:00', closes_at: null, show_order: true, show_notes: true, show_answers: true } })).json<CheckinList>()
     expect(later.state).toBe('not_open')
     expect(await (await linkSession(later)).scan(unpaid.attendees[0]!)).toMatchObject({ result: 'refused', message: 'Check-in daftar ini belum dibuka.' })
   })

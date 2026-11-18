@@ -1,6 +1,7 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
+import type { Answers } from './answers'
 import * as attendees from './attendees'
 import * as checkin from './checkin'
 import * as checkout from './checkout'
@@ -8,6 +9,10 @@ import * as dates from './dates'
 import { duitkuReady } from './duitku'
 import * as payments from './payments'
 import * as reports from './reports'
+import * as taxes from './taxes'
+import * as groups from './groups'
+import * as promos from './promos'
+import * as questions from './questions'
 import * as events from './events'
 import * as orders from './orders'
 import * as tickets from './tickets'
@@ -48,6 +53,22 @@ const plugin = definePlugin({
     eventSaveLocation: write(({ sql }: RpcContext, input: LocationInput, id?: number) => events.saveLocation(sql, input, id)),
     eventDeleteLocation: write(({ sql }: RpcContext, id: number) => events.deleteLocation(sql, id)),
 
+    eventCapacityGroups: read(({ sql }: RpcContext, eventId: number) => groups.listGroups(sql, eventId)),
+    eventSaveCapacityGroup: write(({ sql }: RpcContext, eventId: number, input: CapacityGroupInput, groupId?: number) => groups.saveGroup(sql, eventId, input, groupId)),
+    eventDeleteCapacityGroup: write(({ sql }: RpcContext, eventId: number, groupId: number) => groups.deleteGroup(sql, eventId, groupId)),
+    eventPromoCodes: read(({ sql }: RpcContext, eventId: number) => promos.listPromos(sql, eventId)),
+    eventSavePromo: write(({ sql }: RpcContext, eventId: number, input: PromoInput, promoId?: number) => promos.savePromo(sql, eventId, input, promoId)),
+    eventDeletePromo: write(({ sql }: RpcContext, eventId: number, promoId: number) => promos.deletePromo(sql, eventId, promoId)),
+    eventQuestions: read(({ sql }: RpcContext, eventId: number) => questions.eventExists(sql, eventId) ? questions.listQuestions(sql, eventId) : null),
+    eventSaveQuestion: write(({ sql }: RpcContext, eventId: number, input: QuestionInput, questionId?: number) => questions.saveQuestion(sql, eventId, input, questionId)),
+    eventDuplicateQuestion: write(({ sql }: RpcContext, eventId: number, questionId: number) => questions.duplicateQuestion(sql, eventId, questionId)),
+    eventDeleteQuestion: write(({ sql }: RpcContext, eventId: number, questionId: number) => questions.deleteQuestion(sql, eventId, questionId)),
+    eventSortQuestions: write(({ sql }: RpcContext, eventId: number, ids: number[]) => questions.sortQuestions(sql, eventId, ids)),
+    eventEditAnswers: write(({ sql }: RpcContext, eventId: number, orderId: number | null, attendeeId: number | null, answers: Answers) => questions.editAnswers(sql, eventId, orderId, attendeeId, answers)),
+    eventTaxFees: read(({ sql }: RpcContext) => taxes.listTaxFees(sql)),
+    eventSaveTaxFee: write(({ sql }: RpcContext, input: TaxFeeInput, id?: number) => taxes.saveTaxFee(sql, input, id)),
+    eventDeleteTaxFee: write(({ sql }: RpcContext, id: number) => taxes.deleteTaxFee(sql, id)),
+
     eventDates: read(({ sql }: RpcContext, eventId: number) => dates.listDates(sql, eventId)),
     eventSaveSchedule: write(({ sql }: RpcContext, eventId: number, rule: RecurrenceRule) => dates.saveSchedule(sql, eventId, rule)),
     eventAddDate: write(({ sql }: RpcContext, eventId: number, input: DateInput) => dates.addDate(sql, eventId, input)),
@@ -69,7 +90,8 @@ const plugin = definePlugin({
     eventOrganizerPage: read(({ sql }: RpcContext, title: string) => checkout.organizerPage(sql, title)),
     eventSitemap: read(({ sql }: RpcContext) => checkout.sitemapEvents(sql)),
     eventPublic: read(({ sql }: RpcContext, slug: string, preview: boolean) => checkout.publicEvent(sql, slug, preview)),
-    eventPublicTickets: read(({ sql }: RpcContext, slug: string, dateId: number, preview: boolean) => checkout.publicTickets(sql, slug, dateId, preview)),
+    eventPublicTickets: read(({ sql }: RpcContext, slug: string, dateId: number, preview: boolean, promo: string) => checkout.publicTickets(sql, slug, dateId, preview, promo)),
+    eventPublicPromo: read(({ sql }: RpcContext, slug: string, code: string) => promos.publicPromo(sql, slug, code)),
     eventReserve: write(async ({ sql, storage }: RpcContext, slug: string, input: ReserveInput) => {
       const result = checkout.reserve(sql, slug, input)
       if (result && typeof result === 'object') await payments.scheduleAt(storage, result.reserved_until)

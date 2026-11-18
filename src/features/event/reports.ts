@@ -3,7 +3,7 @@
 // counted with the sale they return.
 import { getSetting } from '@/features/settings/read'
 import {
-  EVENT_REPORTS, EVENT_STATUS_LABELS, ORGANIZER_REPORTS,
+  EVENT_REPORTS, EVENT_STATUS_LABELS, ORGANIZER_REPORTS, describePromo, type DiscountScope, type DiscountType,
   type DashboardPeriod, type EventPeriod, type EventReportId, type EventStats, type OrganizerDashboard, type OrganizerReportId,
   type RecentOrder, type Report, type ReportColumn, type ReportRange, type ReportValue, type SalesPoint, type SalesTotals, type UpcomingDate,
 } from './contract'
@@ -200,6 +200,18 @@ const dateText = (row: { starts_at: string; label: string | null; timezone: Time
 
 function eventReportBody(sql: SqlStorage, id: EventReportId, eventId: number, range: ReportRange, now: string): Omit<Report, 'title' | 'description'> {
   if (id === 'harian') return dailySales(sql, range, eventId)
+  if (id === 'promo') {
+    const params: SqlStorageValue[] = []
+    const where = rangeWhere(SOLD_AT, range, params)
+    params.push(eventId)
+    const rows = sql.exec<{ code: string; discount_type: DiscountType; discount_scope: DiscountScope; amount: number; ticket_type_ids: string | null; orders: number; discount: number; sales: number }>(`SELECT p.code,
+        p.discount_type, p.discount_scope, p.amount, p.ticket_type_ids, count(s.id) AS orders, COALESCE(SUM(s.discount), 0) AS discount, COALESCE(SUM(s.total), 0) AS sales
+      FROM event_promo_codes p LEFT JOIN (SELECT o.* FROM event_orders o JOIN events e ON e.id = o.event_id WHERE ${SOLD}${where}) s ON s.promo_code_id = p.id
+      WHERE p.event_id = ? GROUP BY p.id ORDER BY orders DESC, p.code`, ...params).toArray()
+    const columns = [col('code', 'Kode', 'text'), col('kind', 'Jenis', 'text'), col('orders', 'Pesanan'), col('discount', 'Diskon', 'money'), col('sales', 'Penjualan', 'money')]
+    const items = rows.map((row) => ({ code: row.code, kind: describePromo({ ...row, ticket_type_ids: null }), orders: row.orders, discount: row.discount, sales: row.sales }))
+    return { columns, rows: items, total: items.length ? sumRows(columns, items, 'Total') : null }
+  }
   if (id === 'tiket') {
     const params: SqlStorageValue[] = []
     const where = rangeWhere(SOLD_AT, range, params)
@@ -230,6 +242,18 @@ function eventReportBody(sql: SqlStorage, id: EventReportId, eventId: number, ra
 
 function organizerReportBody(sql: SqlStorage, id: OrganizerReportId, range: ReportRange, now: string): Omit<Report, 'title' | 'description'> {
   if (id === 'pendapatan') return dailySales(sql, range)
+  if (id === 'pajak') {
+    const params: SqlStorageValue[] = []
+    const where = rangeWhere(SOLD_AT, range, params)
+    const rows = sql.exec<{ name: string; kind: string; orders: number; amount: number }>(`SELECT c.name, c.kind, count(DISTINCT o.id) AS orders, SUM(c.amount) AS amount
+      FROM event_order_item_charges c JOIN event_order_items i ON i.id = c.order_item_id JOIN event_orders o ON o.id = i.order_id JOIN events e ON e.id = o.event_id
+      WHERE ${SOLD}${where} GROUP BY c.kind, c.name ORDER BY c.kind DESC, c.name COLLATE NOCASE`, ...params).toArray()
+    const columns = [col('name', 'Nama', 'text'), col('kind', 'Jenis', 'text'), col('orders', 'Pesanan'), col('amount', 'Jumlah', 'money')]
+    const items = rows.map((row) => ({ ...row, kind: row.kind === 'tax' ? 'Pajak' : 'Biaya' }))
+    const total = items.length ? sumRows(columns, items, 'Total') : null
+    if (total) total.orders = null
+    return { columns, rows: items, total }
+  }
   if (id === 'checkin') {
     const rows = dateSummaries(sql, range, undefined, now)
     const columns = [col('event', 'Acara', 'text'), col('date', 'Jadwal', 'text'), col('attendees', 'Peserta'), col('checked_in', 'Check-in'), col('absent', 'Belum hadir'),

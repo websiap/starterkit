@@ -8,6 +8,8 @@ import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import type { AttendeeInput, PublicOrder } from '../contract'
+import { appliesTo, type Answers } from '../answers'
+import { QuestionFields } from '../app/QuestionField'
 import { formatRange, rupiah } from '../format'
 import { api, orderApi, orderFromUrl, orderUrl } from './api'
 import { useOrderUpdates } from './live'
@@ -53,19 +55,27 @@ function LeaveDialog({ open, onOpenChange, code, token, slug }: { open: boolean;
 
 function Details({ order, code, token, onOrder, onExpire }: { order: PublicOrder; code: string; token: string; onOrder: (order: PublicOrder) => void; onExpire: () => void }) {
   const [buyer, setBuyer] = useState({ name: '', email: '', phone: '' })
-  const [attendees, setAttendees] = useState<AttendeeInput[]>(order.slots.map(() => ({ name: '', email: '', phone: '' })))
+  const [attendees, setAttendees] = useState<(AttendeeInput & { answers: Answers })[]>(order.slots.map(() => ({ name: '', email: '', phone: '', answers: {} })))
+  const [answers, setAnswers] = useState<Answers>({})
+  const orderQuestions = order.questions.filter((q) => q.applies_to === 'order')
+  const questionsFor = (ticketTypeId: number) => order.questions.filter((q) => q.applies_to === 'attendee' && appliesTo(q, [ticketTypeId]))
+  // "Pakai data pemesan": tickets carry the buyer's name; attendee cards only ask their questions.
+  const buyerOnly = order.attendee_details === 'buyer'
+  const cards = attendees.map((attendee, index) => ({ attendee, index, slot: order.slots[index]!, questions: questionsFor(order.slots[index]!.ticket_type_id) }))
+    .filter((card) => !buyerOnly || card.questions.length > 0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [leaving, setLeaving] = useState(false)
   const free = order.total === 0
 
-  const copyTo = (indexes: number[]) => setAttendees((list) => list.map((a, i) => indexes.includes(i) ? { name: buyer.name, email: buyer.email, phone: buyer.phone } : a))
+  const copyTo = (indexes: number[]) => setAttendees((list) => list.map((a, i) => indexes.includes(i) ? { ...a, name: buyer.name, email: buyer.email, phone: buyer.phone } : a))
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const next = await api<PublicOrder>(orderApi(code, token, '/data'), 'PUT', { ...buyer, attendees })
+      const people = buyerOnly ? attendees.map((a) => ({ ...a, name: buyer.name, email: buyer.email, phone: buyer.phone })) : attendees
+      const next = await api<PublicOrder>(orderApi(code, token, '/data'), 'PUT', { ...buyer, answers, attendees: people })
       if (next.status === 'completed') location.assign(orderUrl(code, token))
       else { onOrder(next); window.scrollTo({ top: 0 }) }
     } catch (failure) { setError((failure as Error).message); setBusy(false) }
@@ -83,20 +93,26 @@ function Details({ order, code, token, onOrder, onExpire }: { order: PublicOrder
           </div>
         </Card>
 
-        {attendees.length > 0 && <div className="space-y-3">
+        {orderQuestions.length > 0 && <Card title="Pertanyaan">
+          <div className="grid gap-4 sm:grid-cols-2"><QuestionFields questions={orderQuestions} answers={answers} onChange={setAnswers} idPrefix="order" /></div>
+        </Card>}
+
+        {cards.length > 0 && <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Data peserta</h2>
-            <div className="flex flex-wrap gap-2">
+            {buyerOnly ? <p className="text-sm text-muted-foreground">Semua tiket atas nama pemesan.</p> : <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" disabled={!buyer.name} onClick={() => copyTo([0])}><Copy />Salin data saya ke peserta pertama</Button>
               {attendees.length > 1 && <Button type="button" variant="outline" size="sm" disabled={!buyer.name} onClick={() => copyTo(attendees.map((_, i) => i))}>Ke semua peserta</Button>}
-            </div>
+            </div>}
           </div>
-          {attendees.map((attendee, index) => <Card key={index} title={`Peserta ${index + 1}`} hint={order.slots[index]!.ticket}>
-            <div className="grid gap-4 sm:grid-cols-3">
+          {cards.map(({ attendee, index, slot, questions }) => <Card key={index} title={`Peserta ${index + 1}`} hint={slot.ticket}>
+            {!buyerOnly && <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Nama" id={`a${index}-name`}><Input id={`a${index}-name`} required maxLength={100} value={attendee.name} onChange={(e) => setAttendees((list) => list.map((a, i) => i === index ? { ...a, name: e.target.value } : a))} /></Field>
               <Field label="Email (opsional)" id={`a${index}-email`}><Input id={`a${index}-email`} type="email" maxLength={200} value={attendee.email} onChange={(e) => setAttendees((list) => list.map((a, i) => i === index ? { ...a, email: e.target.value } : a))} /></Field>
               <Field label="WhatsApp (opsional)" id={`a${index}-phone`}><Input id={`a${index}-phone`} type="tel" inputMode="tel" value={attendee.phone} onChange={(e) => setAttendees((list) => list.map((a, i) => i === index ? { ...a, phone: e.target.value } : a))} /></Field>
-            </div>
+            </div>}
+            {questions.length > 0 && <div className="grid gap-4 sm:grid-cols-2"><QuestionFields questions={questions} answers={attendee.answers} idPrefix={`a${index}`}
+              onChange={(next) => setAttendees((list) => list.map((a, i) => i === index ? { ...a, answers: next } : a))} /></div>}
           </Card>)}
         </div>}
       </div>
@@ -143,6 +159,11 @@ export function Summary({ order }: { order: PublicOrder }) {
     <ul className="space-y-1.5 text-sm">{order.items.map((item) => <li key={item.id} className="flex justify-between gap-3">
       <span>{item.quantity} × {item.name}</span><span className="tabular-nums">{item.unit_price === 0 ? 'Gratis' : rupiah(item.unit_price * item.quantity)}</span>
     </li>)}</ul>
+    {(order.discount > 0 || order.charges.length > 0) && <dl className="space-y-1.5 border-t pt-3 text-sm">
+      <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd className="tabular-nums">{rupiah(order.subtotal)}</dd></div>
+      {order.discount > 0 && <div className="flex justify-between gap-3"><dt>Diskon{order.promo_code ? ` (${order.promo_code})` : ''}</dt><dd className="tabular-nums">−{rupiah(order.discount)}</dd></div>}
+      {order.charges.map((charge) => <div key={`${charge.kind}:${charge.name}`} className="flex justify-between gap-3"><dt>{charge.name}</dt><dd className="tabular-nums">{rupiah(charge.amount)}</dd></div>)}
+    </dl>}
     <div className="flex justify-between border-t pt-3 font-semibold"><span>Total</span><span className="tabular-nums">{order.total === 0 ? 'Gratis' : rupiah(order.total)}</span></div>
     <p className="text-xs text-muted-foreground">Kode pesanan {order.code}</p>
   </div>

@@ -134,14 +134,27 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - A sale is an order paid or completed (free ones too), on the local day it was paid; refunds count with the sale they
   return (no refund date is stored). Kode promo and Pajak reports come with phase 7.
 
-## 7. Questions, promo codes, taxes and fees, shared capacity
+## 7. Questions, promo codes, taxes and fees, shared capacity (done)
 
-- [ ] Pertanyaan pendaftaran: two columns, attendee data mode, question sheet (follow-ups, eligibility, hidden),
-      checkout preview, answers in orders, attendees, CSV, and in step 2.
-- [ ] Kode promo (discount and unlock, per ticket or per order, `?promo=`), usage report (also as the event report
-      "Kode promo").
-- [ ] Pajak & biaya in pricing, receipts, and Tampilan harga; the organizer report "Pajak".
-- [ ] Kuota bersama (active/tracking only).
+- [x] Pajak & biaya (`taxes.ts`, migration `event_0006`): organizer rules at `/admin/pajak` (persen or nominal per unit,
+      "Tambahkan otomatis ke tiket baru"), chosen per ticket in the ticket sheet. `pricing.ts`: taxes on the discounted
+      base, fixed fees per unit, a free line stays free; every order item keeps its charges by name
+      (`event_order_item_charges`). Receipts in step 2, the order page, and the order sheet; Tampilan harga (harga dasar
+      / termasuk pajak & biaya) in Pengaturan acara; organizer report "Pajak & biaya". Manual orders are charged too,
+      "Gratis (undangan)" is not.
+- [x] Kuota bersama (`groups.ts`, `event_0007`): capacity per date shared by several tickets; Aktif stops sales,
+      Nonaktif only tracks. Checked in reserve, manual orders, and availability; copied with the event.
+- [x] Kode promo (`promos.ts`, `event_0008`): Persen, Nominal (per tiket or sekali per pesanan), Tanpa diskon
+      (unlocks "khusus promo" tickets); a code for all tickets also unlocks them. Tickets, use limit, expiry; uses
+      counted in the reserving write (a cancelled checkout gives its use back); a used code cannot be deleted.
+      "Punya kode promo?" and `?promo=` in the ticket box; event report "Kode promo".
+- [x] Pertanyaan pendaftaran (`answers.ts` pure, `questions.ts`, `event_0009`): order and attendee columns, types
+      (teks, paragraf, pilihan tunggal, dropdown, pilihan ganda, kotak centang, tanggal, telepon, alamat), tickets,
+      wajib, hidden at checkout (staff fill it), follow-ups, eligibility with a message; reorder, duplicate; "Pakai data
+      pemesan untuk semua peserta". Answers checked before anything is written; shown in the order and attendee sheets
+      (Pengelola edit them), in both CSVs, and in check-in (lists may show them to staff without an account).
+- Left out: the separate "Pratinjau checkout" for a chosen ticket (the question sheet previews its own field), and
+  "Lihat pembelian" per ticket.
 
 ## 8. Page design and SEO
 

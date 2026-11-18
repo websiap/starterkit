@@ -1,6 +1,8 @@
 // Events and saved locations. Runs inside the Durable Object; every function is synchronous, so a check and the write
 // that depends on it never interleave with another request.
 import { copyLists, createDefaultList } from './checkin'
+import { copyGroups } from './groups'
+import { copyQuestions } from './questions'
 import { orderCounts } from './orders'
 import { EVENT_CATEGORIES, eventSettings, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
 import { toUtc, type RecurrenceRule, type Timezone } from './recurrence'
@@ -154,6 +156,8 @@ export function duplicateEvent(sql: SqlStorage, id: number): EventDetail | null 
     }
   }
   copyLists(sql, id, copy, tickets)
+  copyGroups(sql, id, copy, tickets)
+  copyQuestions(sql, id, copy, tickets)
   return getEvent(sql, copy)
 }
 

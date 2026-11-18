@@ -107,7 +107,7 @@ function ListDialog({ event, list, tickets, dates, onClose }: { event: EventDeta
   const [form, setForm] = useState<CheckinListInput>(() => ({
     name: list?.name ?? '', description: list?.description ?? '', ticket_type_ids: list?.ticket_type_ids ?? null, date_id: list?.date_id ?? null,
     opens_at: list?.opens_at ? toLocalInput(list.opens_at, tz) : null, closes_at: list?.closes_at ? toLocalInput(list.closes_at, tz) : null,
-    show_order: list?.show_order ?? true, show_notes: list?.show_notes ?? false,
+    show_order: list?.show_order ?? true, show_notes: list?.show_notes ?? false, show_answers: list?.show_answers ?? false,
   }))
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<CheckinListInput>) => setForm((current) => ({ ...current, ...patch }))
@@ -157,6 +157,7 @@ function ListDialog({ event, list, tickets, dates, onClose }: { event: EventDeta
         <legend className="text-sm font-medium">Yang dilihat petugas tanpa akun</legend>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.show_order} onCheckedChange={(v) => set({ show_order: v === true })} />Data pesanan (kode, pemesan, email, WhatsApp)</label>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.show_notes} onCheckedChange={(v) => set({ show_notes: v === true })} />Catatan internal peserta</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.show_answers} onCheckedChange={(v) => set({ show_answers: v === true })} />Jawaban pertanyaan pendaftaran</label>
         <p className="text-xs text-muted-foreground">Petugas yang login dengan akun selalu melihat semuanya.</p>
       </fieldset>
 

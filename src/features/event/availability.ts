@@ -1,6 +1,7 @@
 // What a buyer may book on one date: which tickets show, their price there, and how many are left. Pure, so the
 // rules are tested on their own; checkout.ts gathers the counts and calls these inside one write.
 import type { TicketType } from './contract'
+import type { TaxFeeRule } from './pricing'
 
 /** Units held by orders that keep them (reserved and not expired, awaiting payment or transfer, completed). */
 export type Held = {
@@ -10,6 +11,32 @@ export type Held = {
   tier: Map<number, number>
   /** Units of ticket-kind items on this date (products do not use seats). */
   dateTickets: number
+  /** Per ticket type, on this date whatever its scope (for kuota bersama). */
+  onDate: Map<number, number>
+}
+
+/** An active kuota bersama: at most `capacity` units of these tickets together on each date. */
+export type CapacityGroup = { id: number; name: string; capacity: number; ticket_ids: number[] }
+
+/** What is left of each group on the date. */
+export const groupsLeft = (groups: CapacityGroup[], held: Held) =>
+  new Map(groups.map((g) => [g.id, Math.max(0, g.capacity - g.ticket_ids.reduce((sum, id) => sum + (held.onDate.get(id) ?? 0), 0))]))
+
+/** The tightest group limit on a ticket, or null when it is in no group. */
+export function groupLimit(ticketId: number, groups: CapacityGroup[], left: Map<number, number>): number | null {
+  let limit: number | null = null
+  for (const g of groups) if (g.ticket_ids.includes(ticketId)) limit = Math.min(limit ?? Infinity, left.get(g.id) ?? 0)
+  return limit
+}
+
+/** Why the requested units per ticket overflow a group together, or null. */
+export function groupProblem(groups: CapacityGroup[], left: Map<number, number>, perTicket: Map<number, number>): string | null {
+  for (const g of groups) {
+    const wanted = g.ticket_ids.reduce((sum, id) => sum + (perTicket.get(id) ?? 0), 0)
+    const room = left.get(g.id) ?? 0
+    if (wanted > room) return room === 0 ? `Kuota ${g.name} sudah habis.` : `Kuota ${g.name} tinggal ${room}.`
+  }
+  return null
 }
 
 /** A ticket's settings on one date (event_date_tickets); absent means the defaults. */
@@ -41,6 +68,8 @@ export type PublicTicket = {
   sale_starts_at: string | null
   sale_ends_at: string | null
   tiers: PublicTier[]
+  /** Taxes and fees added to its price (filled in by the caller). */
+  charges: TaxFeeRule[]
 }
 
 const min = (...values: (number | null)[]) => values.reduce<number | null>((a, b) => b === null ? a : a === null ? b : Math.min(a, b), null)
@@ -61,7 +90,7 @@ export function tiersOf(ticket: Pick<TicketType, 'tiers' | 'release_tiers_in_ord
  * A ticket as the buyer sees it on a date, or null when it does not show at all (hidden, promo only, hidden on this
  * date, or hidden by its sale window or sell-out settings). `dateRemaining` is the date's capacity left (tickets only).
  */
-export function publicTicket(ticket: TicketType, override: DateOverride | undefined, held: Held, dateRemaining: number | null, now = Date.now()): PublicTicket | null {
+export function publicTicket(ticket: TicketType, override: DateOverride | undefined, held: Held, dateRemaining: number | null, now = Date.now(), groupRemaining: number | null = null): PublicTicket | null {
   if (ticket.hidden || ticket.requires_promo || override?.hidden) return null
   const notStarted = ticket.sale_starts_at !== null && Date.parse(ticket.sale_starts_at) > now
   const ended = ticket.sale_ends_at !== null && Date.parse(ticket.sale_ends_at) <= now
@@ -72,7 +101,7 @@ export function publicTicket(ticket: TicketType, override: DateOverride | undefi
   const tiers = ticket.price_type === 'tiered' ? tiersOf(ticket, held.tier) : []
   // Buyers pick a quantity per tier; the ticket is sold out once no tier is open.
   const tiersLeft = ticket.price_type === 'tiered' && !tiers.some((tier) => tier.state === 'available') ? 0 : null
-  const remaining = min(own, ticket.kind === 'ticket' ? dateRemaining : null, tiersLeft)
+  const remaining = min(own, ticket.kind === 'ticket' ? dateRemaining : null, tiersLeft, groupRemaining)
   const soldOut = remaining === 0
   if (soldOut && ticket.hide_when_sold_out) return null
 
@@ -82,7 +111,7 @@ export function publicTicket(ticket: TicketType, override: DateOverride | undefi
     price: ticket.price_type === 'paid' ? override?.price ?? ticket.price : 0,
     min_donation: ticket.min_donation, min_per_order: ticket.min_per_order, max_per_order: ticket.max_per_order,
     remaining, show_remaining: ticket.show_remaining, highlighted: ticket.highlighted, highlight_note: ticket.highlight_note, collapsed: ticket.collapsed,
-    state, sale_starts_at: ticket.sale_starts_at, sale_ends_at: ticket.sale_ends_at, tiers,
+    state, sale_starts_at: ticket.sale_starts_at, sale_ends_at: ticket.sale_ends_at, tiers, charges: [],
   }
 }
 

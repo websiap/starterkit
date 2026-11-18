@@ -1,11 +1,16 @@
 // The public side: event pages, availability, reserving, buyer details, and the order link. Runs inside the Durable
 // Object. Every check that guards stock and the writes that depend on it run synchronously in one call, so two buyers
 // can never take the same last seat.
-import { eventSettings, normalizePhone, type AttendeeInput, type DetailsInput, type PaymentMethod, type PublicPayment, type OrderStatus, type OrganizerPage, type PublicDate, type PublicEvent, type PublicOrder, type ReserveInput, type TicketType } from './contract'
-import { dateRemaining, publicTicket, type DateOverride, type Held, type PublicTicket } from './availability'
+import { eventSettings, normalizePhone, type Promo, type AttendeeInput, type DetailsInput, type PaymentMethod, type PublicPayment, type OrderStatus, type OrganizerPage, type PublicDate, type PublicEvent, type PublicOrder, type ReserveInput, type TicketType } from './contract'
+import { dateRemaining, groupLimit, groupProblem, groupsLeft, publicTicket, type DateOverride, type Held, type PublicTicket } from './availability'
+import { activeGroups } from './groups'
 import { duitkuReady, DUITKU_URLS } from './duitku'
 import { HOLDS, WAITING } from './holds'
-import { totals } from './pricing'
+import { priceLine, promoDiscounts, totals, type PricedLine } from './pricing'
+import { usablePromo } from './promos'
+import { appliesTo, checkAnswers } from './answers'
+import { attendeeQuestions, listQuestions, orderQuestions, storeAnswers } from './questions'
+import { insertCharges, orderCharges, rulesByTicket } from './taxes'
 import { listTickets } from './tickets'
 import type { Timezone } from './recurrence'
 import { getSetting } from '@/features/settings/read'
@@ -38,10 +43,11 @@ export function heldFor(sql: SqlStorage, eventId: number, dateId: number, now: s
      WHERE o.event_id = ? ${dateFilter ? 'AND o.date_id = ?' : ''} AND ${HOLDS} GROUP BY i.ticket_type_id, i.tier_id, i.kind`,
     ...(dateFilter ? [eventId, dateId, now] : [eventId, now])).toArray()
   const scope = new Map(sql.exec<{ id: number; quantity_scope: string }>('SELECT id, quantity_scope FROM event_ticket_types WHERE event_id = ?', eventId).toArray().map((t) => [t.id, t.quantity_scope]))
-  const held: Held = { ticket: new Map(), tier: new Map(), dateTickets: 0 }
+  const held: Held = { ticket: new Map(), tier: new Map(), dateTickets: 0, onDate: new Map() }
   for (const [perDate, list] of [[true, rows(true)], [false, rows(false)]] as const) {
     for (const row of list) {
       if (perDate && row.kind === 'ticket') held.dateTickets += row.units
+      if (perDate) held.onDate.set(row.ticket_type_id, (held.onDate.get(row.ticket_type_id) ?? 0) + row.units)
       if ((scope.get(row.ticket_type_id) === 'per_date') !== perDate) continue
       held.ticket.set(row.ticket_type_id, (held.ticket.get(row.ticket_type_id) ?? 0) + row.units)
       if (row.tier_id !== null) held.tier.set(row.tier_id, (held.tier.get(row.tier_id) ?? 0) + row.units)
@@ -65,6 +71,7 @@ export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, now
     id: event.id, slug: event.slug, title: event.title, description: event.description, category: event.category, kind: event.kind, status: event.status,
     timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, cover_key: event.cover_key,
     dates: dates.map(({ capacity, held, ...date }) => ({ ...date, remaining: capacity === null ? null : Math.max(0, capacity - held) })),
+    price_display: eventSettings(event.settings).price_display,
   }
 }
 
@@ -80,7 +87,7 @@ function bookableDate(sql: SqlStorage, eventId: number, dateId: number, now: str
 }
 
 /** What a buyer can book on a date, by category. Null when the event or date is not open. */
-export function publicTickets(sql: SqlStorage, slug: string, dateId: number, preview: boolean, now = new Date().toISOString()): PublicCategory[] | null {
+export function publicTickets(sql: SqlStorage, slug: string, dateId: number, preview: boolean, promoCode = '', now = new Date().toISOString()): PublicCategory[] | null {
   const event = eventBySlug(sql, slug)
   if (!event || event.status === 'archived' || (event.status === 'draft' && !preview)) return null
   const date = bookableDate(sql, event.id, dateId, now)
@@ -88,11 +95,24 @@ export function publicTickets(sql: SqlStorage, slug: string, dateId: number, pre
   const held = heldFor(sql, event.id, dateId, now)
   const overrides = overridesFor(sql, dateId)
   const left = dateRemaining(date.capacity, held)
+  const rules = rulesByTicket(sql, event.id)
+  const groups = activeGroups(sql, event.id)
+  const groupLeft = groupsLeft(groups, held)
+  const promo = promoCode ? usablePromo(sql, event.id, promoCode, now) : null
+  const unlock = unlocker(typeof promo === 'string' ? null : promo)
   return (listTickets(sql, event.id) ?? []).filter((category) => !category.hidden).map((category) => ({
     id: category.id, name: category.name, description: category.description,
-    tickets: category.tickets.flatMap((ticket) => publicTicket(ticket, overrides.get(ticket.id), held, left, Date.parse(now)) ?? []),
+    tickets: category.tickets.flatMap((original) => {
+      const ticket = unlock(original)
+      const view = publicTicket(ticket, overrides.get(ticket.id), held, left, Date.parse(now), groupLimit(ticket.id, groups, groupLeft))
+      return view ? [{ ...view, charges: rules.get(ticket.id) ?? [] }] : []
+    }),
   })).filter((category) => category.tickets.length > 0)
 }
+
+/** With a usable code, its tickets that show only with a code are open like any other. */
+const unlocker = (promo: Promo | null) => (ticket: TicketType): TicketType =>
+  promo && ticket.requires_promo && (promo.ticket_type_ids === null || promo.ticket_type_ids.includes(ticket.id)) ? { ...ticket, requires_promo: false } : ticket
 
 const timeoutOf = (settings: string) => eventSettings(settings).order_timeout_minutes
 
@@ -109,14 +129,20 @@ export function reserve(sql: SqlStorage, slug: string, input: ReserveInput, nowM
   const held = heldFor(sql, event.id, date.id, now)
   const overrides = overridesFor(sql, date.id)
   const left = dateRemaining(date.capacity, held)
-  const tickets = new Map((listTickets(sql, event.id) ?? []).filter((c) => !c.hidden).flatMap((c) => c.tickets).map((t) => [t.id, t]))
+  const promo = input.promo_code ? usablePromo(sql, event.id, input.promo_code, now) : null
+  if (typeof promo === 'string') return promo
+  const unlock = unlocker(promo)
+  const tickets = new Map((listTickets(sql, event.id) ?? []).filter((c) => !c.hidden).flatMap((c) => c.tickets).map((t) => [t.id, unlock(t)]))
+  const groups = activeGroups(sql, event.id)
+  const groupLeft = groupsLeft(groups, held)
+  const viewOf = (ticket: TicketType) => publicTicket(ticket, overrides.get(ticket.id), held, left, nowMs, groupLimit(ticket.id, groups, groupLeft))
 
   const lines: { ticket: TicketType; tier_id: number | null; name: string; unit_price: number; quantity: number }[] = []
   const perTicket = new Map<number, number>()
   const perTier = new Map<number, number>()
   for (const item of input.items) {
     const ticket = tickets.get(item.ticket_type_id)
-    const view = ticket && publicTicket(ticket, overrides.get(ticket.id), held, left, nowMs)
+    const view = ticket && viewOf(ticket)
     if (!ticket || !view) return 'Ada tiket yang tidak tersedia. Muat ulang halaman.'
     if (view.state !== 'available') return `${ticket.name} sedang tidak dijual.`
     let unit = view.price
@@ -140,27 +166,47 @@ export function reserve(sql: SqlStorage, slug: string, input: ReserveInput, nowM
   let seats = 0
   for (const [id, quantity] of perTicket) {
     const ticket = tickets.get(id)!
-    const view = publicTicket(ticket, overrides.get(id), held, left, nowMs)!
+    const view = viewOf(ticket)!
     if (quantity < ticket.min_per_order) return `Minimal ${ticket.min_per_order} ${ticket.name} per pesanan.`
     if (quantity > ticket.max_per_order) return `Maksimal ${ticket.max_per_order} ${ticket.name} per pesanan.`
     if (view.remaining !== null && quantity > view.remaining) return view.remaining === 0 ? `${ticket.name} sudah habis.` : `${ticket.name} tinggal ${view.remaining}.`
     if (ticket.kind === 'ticket') seats += quantity
   }
   if (left !== null && seats > left) return left === 0 ? 'Tanggal ini sudah penuh.' : `Tanggal ini tinggal ${left} kursi.`
+  const shared = groupProblem(groups, groupLeft, perTicket)
+  if (shared) return shared
 
-  const amounts = totals(lines)
+  const rules = rulesByTicket(sql, event.id)
+  const discounts = promoDiscounts(lines.map((line) => ({ ...line, ticket_type_id: line.ticket.id })), promo)
+  const priced = lines.map((line, i) => ({ ...line, ticket_type_id: line.ticket.id, kind: line.ticket.kind, discount: discounts[i], charges: rules.get(line.ticket.id) ?? [] }))
+  // The code counts as used when it touches the order: a discount, or a ticket it applies to.
+  const promoId = promo && lines.some((line) => promo.ticket_type_ids === null || promo.ticket_type_ids.includes(line.ticket.id)) ? promo.id : null
+  const amounts = totals(priced)
   const reservedUntil = new Date(nowMs + timeoutOf(event.settings) * 60_000).toISOString()
   const code = newOrderCode(sql)
   const token = randomToken()
-  const { id } = sql.exec<{ id: number }>(`INSERT INTO event_orders (code, token, event_id, date_id, status, subtotal, discount, tax, fee, total, reserved_until)
-    VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?, ?) RETURNING id`, code, token, event.id, date.id, amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, reservedUntil).one()
-  for (const line of lines) {
-    sql.exec('INSERT INTO event_order_items (order_id, ticket_type_id, tier_id, kind, name, unit_price, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      id, line.ticket.id, line.tier_id, line.ticket.kind, line.name, line.unit_price, line.quantity)
-  }
-  log(sql, id, 'created', 'pembeli')
+  const { id } = sql.exec<{ id: number }>(`INSERT INTO event_orders (code, token, event_id, date_id, status, subtotal, discount, tax, fee, total, reserved_until, promo_code_id)
+    VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, ?, ?, ?) RETURNING id`, code, token, event.id, date.id, amounts.subtotal, amounts.discount, amounts.tax, amounts.fee, amounts.total, reservedUntil, promoId).one()
+  insertLines(sql, id, priced)
+  log(sql, id, 'created', 'pembeli', promoId && promo ? `Kode promo ${promo.code}` : '')
   return { code, token, reserved_until: reservedUntil }
 }
+
+export type OrderLine = PricedLine & { ticket_type_id: number; tier_id: number | null; kind: string; name: string }
+
+/** Inserts an order's items with their discount, taxes, and fees (one row per charge). Returns the item ids, in order. */
+export function insertLines(sql: SqlStorage, orderId: number, lines: OrderLine[]): number[] {
+  return lines.map((line) => {
+    const amounts = priceLine(line)
+    const { id } = sql.exec<{ id: number }>('INSERT INTO event_order_items (order_id, ticket_type_id, tier_id, kind, name, unit_price, quantity, discount, tax, fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+      orderId, line.ticket_type_id, line.tier_id, line.kind, line.name, line.unit_price, line.quantity, amounts.discount, amounts.tax, amounts.fee).one()
+    insertCharges(sql, id, amounts.charges)
+    return id
+  })
+}
+
+export const promoCodeOf = (sql: SqlStorage, id: number | null) =>
+  id === null ? null : sql.exec<{ code: string }>('SELECT code FROM event_promo_codes WHERE id = ?', id).toArray()[0]?.code ?? null
 
 /** An order code no order uses yet, e.g. `AC-7K2Q9M`. */
 export function newOrderCode(sql: SqlStorage) {
@@ -170,12 +216,12 @@ export function newOrderCode(sql: SqlStorage) {
 }
 
 /** One attendee for one unit of an order item, with a fresh ticket code (the QR payload). */
-export function insertAttendee(sql: SqlStorage, order: { id: number; event_id: number; date_id: number }, itemId: number, attendee: AttendeeInput) {
+export function insertAttendee(sql: SqlStorage, order: { id: number; event_id: number; date_id: number }, itemId: number, attendee: AttendeeInput): number {
   let code = ''
   do code = randomCode(10); while (sql.exec('SELECT 1 FROM event_attendees WHERE code = ?', code).toArray().length)
-  sql.exec(`INSERT INTO event_attendees (code, order_id, order_item_id, event_id, date_id, ticket_type_id, name, email, phone)
-    SELECT ?, ?, i.id, ?, ?, i.ticket_type_id, ?, ?, ? FROM event_order_items i WHERE i.id = ?`,
-    code, order.id, order.event_id, order.date_id, attendee.name, attendee.email, attendee.phone, itemId)
+  return sql.exec<{ id: number }>(`INSERT INTO event_attendees (code, order_id, order_item_id, event_id, date_id, ticket_type_id, name, email, phone)
+    SELECT ?, ?, i.id, ?, ?, i.ticket_type_id, ?, ?, ? FROM event_order_items i WHERE i.id = ? RETURNING id`,
+    code, order.id, order.event_id, order.date_id, attendee.name, attendee.email, attendee.phone, itemId).one().id
 }
 
 export function log(sql: SqlStorage, orderId: number, action: string, actor = '', detail = '') {
@@ -183,7 +229,7 @@ export function log(sql: SqlStorage, orderId: number, action: string, actor = ''
 }
 
 export type OrderRow = { id: number; code: string; token: string; event_id: number; date_id: number; status: OrderStatus; name: string; email: string; phone: string
-  subtotal: number; total: number; reserved_until: string | null; created_at: string; completed_at: string | null
+  subtotal: number; discount: number; total: number; promo_code_id: number | null; reserved_until: string | null; created_at: string; completed_at: string | null
   payment_method: string | null; payment_reported_at: string | null }
 
 export function orderRow(sql: SqlStorage, code: string, token: string) {
@@ -217,7 +263,8 @@ function paymentOf(sql: SqlStorage, env: object, order: OrderRow, event: EventRo
 function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): PublicOrder {
   const event = sql.exec<EventRow>('SELECT * FROM events WHERE id = ?', order.event_id).one()
   const date = sql.exec<{ starts_at: string; ends_at: string; label: string | null }>('SELECT starts_at, ends_at, label FROM event_dates WHERE id = ?', order.date_id).one()
-  const items = sql.exec<PublicOrder['items'][number]>('SELECT id, name, kind, unit_price, quantity FROM event_order_items WHERE order_id = ? ORDER BY id', order.id).toArray()
+  const items = sql.exec<PublicOrder['items'][number] & { ticket_type_id: number }>('SELECT id, ticket_type_id, name, kind, unit_price, quantity FROM event_order_items WHERE order_id = ? ORDER BY id', order.id).toArray()
+  const ticketIds = [...new Set(items.map((item) => item.ticket_type_id))]
   const attendees = sql.exec<PublicOrder['attendees'][number]>(`SELECT a.code, a.name, i.name AS ticket, a.status FROM event_attendees a JOIN event_order_items i ON i.id = a.order_item_id WHERE a.order_id = ? ORDER BY a.id`, order.id).toArray()
   const status = effectiveStatus(order, now)
   return {
@@ -225,8 +272,10 @@ function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): P
     event: { title: event.title, slug: event.slug, timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url,
       online_url: status === 'completed' ? event.online_url : '', online_note: status === 'completed' ? event.online_note : '' },
     date, name: order.name, email: order.email, phone: order.phone, items,
-    slots: items.filter((item) => item.kind === 'ticket').flatMap((item) => Array.from({ length: item.quantity }, () => ({ item_id: item.id, ticket: item.name }))),
-    attendees, subtotal: order.subtotal, total: order.total, reserved_until: (WAITING as readonly string[]).includes(status) ? order.reserved_until : null,
+    slots: items.filter((item) => item.kind === 'ticket').flatMap((item) => Array.from({ length: item.quantity }, () => ({ item_id: item.id, ticket_type_id: item.ticket_type_id, ticket: item.name }))),
+    questions: listQuestions(sql, event.id).filter((q) => !q.hidden_at_checkout && (q.applies_to === 'order' ? appliesTo(q, ticketIds) : ticketIds.some((id) => appliesTo(q, [id])))),
+    attendee_details: eventSettings(event.settings).attendee_details,
+    attendees, subtotal: order.subtotal, discount: order.discount, total: order.total, charges: orderCharges(sql, order.id), promo_code: promoCodeOf(sql, order.promo_code_id), reserved_until: (WAITING as readonly string[]).includes(status) ? order.reserved_until : null,
     created_at: order.created_at, completed_at: order.completed_at,
     details_done: order.name !== '', payment: paymentOf(sql, env, order, event),
     names_editable: namesEditable(status, date.starts_at, now) && attendees.some((a) => a.status === 'active'),
@@ -266,8 +315,27 @@ export function submitDetails(sql: SqlStorage, env: object, code: string, token:
   const view = toPublic(sql, env, order, now)
   if (input.attendees.length !== view.slots.length) return 'Lengkapi data setiap peserta.'
   if (order.total > 0 && view.payment.methods.length === 0) return 'Pembayaran belum tersedia untuk acara ini. Hubungi penyelenggara.'
+  // Every answer is checked before anything is written.
+  const questions = listQuestions(sql, order.event_id)
+  const orderScope = orderQuestions(questions, [...new Set(view.slots.map((slot) => slot.ticket_type_id))])
+  const orderValues = checkAnswers(orderScope, input.answers ?? {})
+  if (typeof orderValues === 'string') return orderValues
+  const attendeeValues: { question_id: number; value: string }[][] = []
+  for (const [index, slot] of view.slots.entries()) {
+    const values = checkAnswers(attendeeQuestions(questions, slot.ticket_type_id), input.attendees[index]!.answers ?? {}, { label: `Peserta ${index + 1}: ` })
+    if (typeof values === 'string') return values
+    attendeeValues.push(values)
+  }
+  // "Pakai data pemesan": every ticket in the buyer's name.
+  const buyer = view.attendee_details === 'buyer'
   sql.exec('DELETE FROM event_attendees WHERE order_id = ?', order.id)
-  view.slots.forEach((slot, index) => insertAttendee(sql, order, slot.item_id, input.attendees[index]!))
+  sql.exec('DELETE FROM event_answers WHERE order_id = ?', order.id)
+  storeAnswers(sql, order.id, null, orderValues, [])
+  view.slots.forEach((slot, index) => {
+    const attendee = buyer ? { name: input.name, email: input.email, phone: input.phone } : input.attendees[index]!
+    const attendeeId = insertAttendee(sql, order, slot.item_id, attendee)
+    storeAnswers(sql, order.id, attendeeId, attendeeValues[index]!, [])
+  })
   sql.exec(`UPDATE event_orders SET name = ?, email = ?, phone = ?, updated_at = ${NOW} WHERE id = ?`, input.name, input.email, input.phone, order.id)
   if (order.total === 0) {
     sql.exec(`UPDATE event_orders SET status = 'completed', payment_method = 'free', completed_at = ${NOW}, reserved_until = NULL WHERE id = ?`, order.id)

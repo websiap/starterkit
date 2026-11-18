@@ -2,6 +2,7 @@
 // without an account open the link and enter its access code once; that gives a session token (short-lived table).
 // Signed-in staff (the route checks the session) need no code. Runs inside the Durable Object; every check-in is one
 // synchronous write, so two phones scanning the same ticket cannot both let it in.
+import { displayAnswer } from './answers'
 import { eventSettings, parseLocal, type CheckinApp, type CheckinAttendee, type CheckinEntry, type CheckinList, type CheckinListInput, type CheckinListState, type CheckinStats, type ScanResult } from './contract'
 import { formatRange } from './format'
 import { STATUS_NOW } from './holds'
@@ -18,7 +19,7 @@ function newCode(sql: SqlStorage) {
 }
 
 type ListRow = { id: number; event_id: number; name: string; description: string; ticket_type_ids: string | null; date_id: number | null; opens_at: string | null; closes_at: string | null
-  code: string; access_code: string; show_order: number; show_notes: number }
+  code: string; access_code: string; show_order: number; show_notes: number; show_answers: number }
 type EventRow = { id: number; title: string; timezone: Timezone; kind: 'single' | 'recurring'; settings: string }
 
 const ticketIds = (list: Pick<ListRow, 'ticket_type_ids'>): number[] | null => list.ticket_type_ids ? JSON.parse(list.ticket_type_ids) as number[] : null
@@ -49,7 +50,7 @@ function counts(sql: SqlStorage, list: ListRow, event: EventRow, dateId: number 
 
 function toList(sql: SqlStorage, row: ListRow, event: EventRow, now: string): CheckinList {
   return { id: row.id, event_id: row.event_id, name: row.name, description: row.description, ticket_type_ids: ticketIds(row), date_id: row.date_id, opens_at: row.opens_at, closes_at: row.closes_at,
-    code: row.code, access_code: row.access_code, show_order: row.show_order === 1, show_notes: row.show_notes === 1, state: stateOf(row, now), ...counts(sql, row, event) }
+    code: row.code, access_code: row.access_code, show_order: row.show_order === 1, show_notes: row.show_notes === 1, show_answers: row.show_answers === 1, state: stateOf(row, now), ...counts(sql, row, event) }
 }
 
 // ---- The organizer's lists ----
@@ -69,8 +70,8 @@ export function createDefaultList(sql: SqlStorage, eventId: number) {
 export function copyLists(sql: SqlStorage, fromEventId: number, toEventId: number, tickets: Map<number, number>) {
   for (const list of sql.exec<ListRow>('SELECT * FROM event_checkin_lists WHERE event_id = ? ORDER BY id', fromEventId).toArray()) {
     const ids = ticketIds(list)?.map((id) => tickets.get(id)).filter((id): id is number => id !== undefined) ?? null
-    sql.exec(`INSERT INTO event_checkin_lists (event_id, name, description, ticket_type_ids, code, access_code, show_order, show_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      toEventId, list.name, list.description, ids && ids.length ? JSON.stringify(ids) : null, newCode(sql), pin(), list.show_order, list.show_notes)
+    sql.exec(`INSERT INTO event_checkin_lists (event_id, name, description, ticket_type_ids, code, access_code, show_order, show_notes, show_answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      toEventId, list.name, list.description, ids && ids.length ? JSON.stringify(ids) : null, newCode(sql), pin(), list.show_order, list.show_notes, list.show_answers)
   }
 }
 
@@ -86,12 +87,12 @@ export function saveCheckinList(sql: SqlStorage, eventId: number, input: Checkin
   }
   if (input.date_id !== null && !sql.exec('SELECT 1 FROM event_dates WHERE id = ? AND event_id = ?', input.date_id, eventId).toArray().length) return 'Jadwal tidak ditemukan.'
   const values = [input.name, input.description, input.ticket_type_ids ? JSON.stringify(input.ticket_type_ids) : null, input.date_id,
-    localToUtc(input.opens_at, event.timezone), localToUtc(input.closes_at, event.timezone), input.show_order ? 1 : 0, input.show_notes ? 1 : 0]
+    localToUtc(input.opens_at, event.timezone), localToUtc(input.closes_at, event.timezone), input.show_order ? 1 : 0, input.show_notes ? 1 : 0, input.show_answers ? 1 : 0]
   let id = listId
   if (id === undefined) {
-    id = sql.exec<{ id: number }>(`INSERT INTO event_checkin_lists (event_id, name, description, ticket_type_ids, date_id, opens_at, closes_at, show_order, show_notes, code, access_code)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, eventId, ...values, newCode(sql), pin()).one().id
-  } else if (!sql.exec(`UPDATE event_checkin_lists SET name = ?, description = ?, ticket_type_ids = ?, date_id = ?, opens_at = ?, closes_at = ?, show_order = ?, show_notes = ?, updated_at = ${NOW}
+    id = sql.exec<{ id: number }>(`INSERT INTO event_checkin_lists (event_id, name, description, ticket_type_ids, date_id, opens_at, closes_at, show_order, show_notes, show_answers, code, access_code)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, eventId, ...values, newCode(sql), pin()).one().id
+  } else if (!sql.exec(`UPDATE event_checkin_lists SET name = ?, description = ?, ticket_type_ids = ?, date_id = ?, opens_at = ?, closes_at = ?, show_order = ?, show_notes = ?, show_answers = ?, updated_at = ${NOW}
       WHERE id = ? AND event_id = ? RETURNING id`, ...values, id, eventId).toArray().length) return null
   return toList(sql, sql.exec<ListRow>('SELECT * FROM event_checkin_lists WHERE id = ?', id).one(), event, now)
 }
@@ -209,7 +210,12 @@ function refusal(a: AttendeeRow, { list, event }: Access, now: string): string |
   return null
 }
 
-function view(a: AttendeeRow, acc: Access, now: string): CheckinAttendee {
+/** The attendee's answers and their order's, for staff who may see them. */
+const answersFor = (sql: SqlStorage, attendeeId: number) => sql.exec<{ title: string; value: string }>(`SELECT q.title, x.value FROM event_answers x JOIN event_questions q ON q.id = x.question_id
+  WHERE x.attendee_id = ?1 OR (x.attendee_id IS NULL AND x.order_id = (SELECT order_id FROM event_attendees WHERE id = ?1)) ORDER BY q.applies_to = 'attendee', q.sort, q.id`, attendeeId)
+  .toArray().map((r) => ({ title: r.title, value: displayAnswer(r.value) }))
+
+function view(sql: SqlStorage, a: AttendeeRow, acc: Access, now: string): CheckinAttendee {
   const showOrder = acc.staff || acc.list.show_order === 1
   return {
     id: a.id, code: a.code, name: a.name, ticket: a.ticket, date_starts_at: a.date_starts_at,
@@ -217,6 +223,7 @@ function view(a: AttendeeRow, acc: Access, now: string): CheckinAttendee {
     refusal: refusal(a, acc, now), checked_in_at: a.last_action === 'in' ? a.last_at : null,
     ...(showOrder ? { email: a.email, phone: a.phone, order_code: a.order_code, order_name: a.order_name } : {}),
     ...(acc.staff || acc.list.show_notes === 1 ? { notes: a.notes } : {}),
+    ...(acc.staff || acc.list.show_answers === 1 ? { answers: answersFor(sql, a.id) } : {}),
   }
 }
 
@@ -246,7 +253,7 @@ export function setCheckin(sql: SqlStorage, code: string, who: CheckinWho, atten
 }
 
 function record(sql: SqlStorage, acc: Access, row: AttendeeRow, action: 'in' | 'out', now: string): ScanResult {
-  const current = view(row, acc, now)
+  const current = view(sql, row, acc, now)
   if (action === 'out') {
     if (row.last_action !== 'in') return { result: 'refused', message: 'Peserta ini belum check-in.', attendee: current }
     sql.exec('INSERT INTO event_checkins (list_id, attendee_id, action, actor, created_at) VALUES (?, ?, ?, ?, ?)', acc.list.id, row.id, 'out', acc.actor, now)
@@ -268,7 +275,7 @@ export function searchAttendees(sql: SqlStorage, code: string, who: CheckinWho, 
   return sql.exec<AttendeeRow>(`${ATTENDEE} WHERE a.event_id = ?2 AND NOT (o.payment_method IS NULL AND o.status IN ('reserved', 'cancelled', 'expired'))
       AND (a.name LIKE ?3 ESCAPE '\\' OR a.email LIKE ?3 ESCAPE '\\' OR a.phone LIKE ?3 ESCAPE '\\' OR a.code LIKE ?3 ESCAPE '\\' OR o.code LIKE ?3 ESCAPE '\\' OR o.name LIKE ?3 ESCAPE '\\')
       ${acc.list.date_id ? 'AND a.date_id = ?4' : ''} ORDER BY a.name COLLATE NOCASE LIMIT 30`, acc.list.id, acc.event.id, like, ...(acc.list.date_id ? [acc.list.date_id] : [])).toArray()
-    .map((row) => view(row, acc, now))
+    .map((row) => view(sql, row, acc, now))
 }
 
 /** Statistik: progress, per ticket, check-ins per minute over the last 30 minutes, and the latest ones. */

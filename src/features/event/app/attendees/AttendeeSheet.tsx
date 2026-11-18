@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { AnswersSection } from '../AnswersSection'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Ban, ExternalLink } from 'lucide-react'
@@ -56,6 +57,7 @@ function Facts({ event, attendee, onOpenOrder }: { event: EventDetail; attendee:
       <div><dt className="text-muted-foreground">Pesanan</dt><dd><button type="button" className="font-mono hover:underline" onClick={() => onOpenOrder(attendee.order_id)}>{attendee.order_code}</button> · {attendee.order_name} · {ORDER_STATUS_LABELS[attendee.order_status]}</dd></div>
     </dl>
     {attendee.status !== 'cancelled' && <Button variant="outline" size="sm" asChild><a href={ticketUrl} target="_blank" rel="noreferrer"><ExternalLink />Buka tiket</a></Button>}
+    <AnswersSection eventId={event.id} answers={attendee.answers} scope={{ kind: 'attendee', attendeeId: attendee.id, ticketId: attendee.ticket_type_id }} />
     <div className="space-y-1.5">
       <p className="text-sm font-medium">Riwayat check-in</p>
       {attendee.checkins.length === 0 ? <p className="text-sm text-muted-foreground">Belum pernah check-in.</p>

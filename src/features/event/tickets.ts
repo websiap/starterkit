@@ -1,11 +1,12 @@
 // Ticket categories, ticket types, and their price tiers. Runs inside the Durable Object, synchronously.
 import { parseLocal, type CategoryInput, type TicketCategory, type TicketInput, type TicketTier, type TicketType } from './contract'
 import { HOLDS } from './holds'
+import { rulesByTicket, setTicketRules } from './taxes'
 import { fromUtc, toUtc, type Timezone } from './recurrence'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 const FLAGS = ['hide_before_sale', 'hide_after_sale', 'hide_when_sold_out', 'show_remaining', 'collapsed', 'highlighted', 'hidden', 'requires_promo', 'paused', 'release_tiers_in_order'] as const
-type TicketRow = Omit<TicketType, 'tiers' | 'sold' | (typeof FLAGS)[number]> & Record<(typeof FLAGS)[number], number>
+type TicketRow = Omit<TicketType, 'tiers' | 'sold' | 'tax_fee_ids' | (typeof FLAGS)[number]> & Record<(typeof FLAGS)[number], number>
 
 const timezoneOf = (sql: SqlStorage, eventId: number) =>
   sql.exec<{ timezone: Timezone }>('SELECT timezone FROM events WHERE id = ?', eventId).toArray()[0]?.timezone ?? null
@@ -22,9 +23,9 @@ function soldByTicket(sql: SqlStorage, eventId: number): Map<number, number> {
 const ordered = (sql: SqlStorage, ticketIds: number[]) => ticketIds.length > 0 &&
   sql.exec(`SELECT 1 FROM event_order_items WHERE ticket_type_id IN (${ticketIds.map(() => '?').join(', ')}) LIMIT 1`, ...ticketIds).toArray().length > 0
 
-function ticketOf(row: TicketRow, tiers: TicketTier[], sold: number): TicketType {
+function ticketOf(row: TicketRow, tiers: TicketTier[], sold: number, taxFeeIds: number[]): TicketType {
   const flags = Object.fromEntries(FLAGS.map((key) => [key, row[key] === 1])) as Record<(typeof FLAGS)[number], boolean>
-  return { ...row, ...flags, tiers, sold }
+  return { ...row, ...flags, tiers, sold, tax_fee_ids: taxFeeIds }
 }
 
 /** Every category of the event with its tickets, in display order. */
@@ -38,8 +39,9 @@ export function listTickets(sql: SqlStorage, eventId: number): TicketCategory[] 
     list.push({ id: tier.id, name: tier.name, price: tier.price, quantity: tier.quantity, hidden: tier.hidden === 1 })
     tiers.set(tier.ticket_type_id, list)
   }
+  const rules = rulesByTicket(sql, eventId)
   const tickets = sql.exec<TicketRow>('SELECT * FROM event_ticket_types WHERE event_id = ? ORDER BY sort, id', eventId).toArray()
-    .map((row) => ticketOf(row, tiers.get(row.id) ?? [], sold.get(row.id) ?? 0))
+    .map((row) => ticketOf(row, tiers.get(row.id) ?? [], sold.get(row.id) ?? 0, (rules.get(row.id) ?? []).map((rule) => rule.id)))
   return sql.exec<Omit<TicketCategory, 'tickets' | 'hidden'> & { hidden: number }>('SELECT id, event_id, name, description, hidden, sort FROM event_ticket_categories WHERE event_id = ? ORDER BY sort, id', eventId).toArray()
     .map((category) => ({ ...category, hidden: category.hidden === 1, tickets: tickets.filter((ticket) => ticket.category_id === category.id) }))
 }
@@ -76,13 +78,14 @@ export function saveTicket(sql: SqlStorage, eventId: number, input: TicketInput,
     const { sort } = sql.exec<{ sort: number }>('SELECT COALESCE(max(sort) + 1, 0) AS sort FROM event_ticket_types WHERE category_id = ?', input.category_id).one()
     id = sql.exec<{ id: number }>(`INSERT INTO event_ticket_types (event_id, sort, ${COLUMNS.join(', ')}) VALUES (?, ?, ${COLUMNS.map(() => '?').join(', ')}) RETURNING id`,
       eventId, sort, ...values(input, timezone)).one().id
-    sql.exec(`INSERT INTO event_ticket_taxes_fees (ticket_type_id, tax_fee_id) SELECT ?, id FROM event_taxes_fees WHERE auto_add = 1`, id)
+    if (!input.tax_fee_ids) sql.exec(`INSERT INTO event_ticket_taxes_fees (ticket_type_id, tax_fee_id) SELECT ?, id FROM event_taxes_fees WHERE auto_add = 1`, id)
   } else {
     const updated = sql.exec(`UPDATE event_ticket_types SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')}, updated_at = ${NOW} WHERE id = ? AND event_id = ? RETURNING id`,
       ...values(input, timezone), id, eventId).toArray().length
     if (!updated) return null
   }
   writeTiers(sql, id, input.price_type === 'tiered' ? input.tiers : [])
+  if (input.tax_fee_ids) setTicketRules(sql, id, input.tax_fee_ids)
   return listTickets(sql, eventId)!.flatMap((c) => c.tickets).find((t) => t.id === id) ?? null
 }
 

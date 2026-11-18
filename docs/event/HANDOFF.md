@@ -5,16 +5,21 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 ## Where things stand
 
-- Phases 0–6 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+- Phases 0–7 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
-  reports (6). 348 tests pass; `bun run check` is clean; `bun run init-project --check` is OK.
-- The sales chart is `src/ui/BarChart.tsx` from `main` (our own SVG chart, decided with the user), merged in.
-- **Next: phase 7** (PLAN.md): questions, promo codes (and the "Kode promo" report), taxes and fees (and the "Pajak"
-  report), shared capacity.
-- Phase 6 in short: `reports.ts` (dashboards, reports, CSV), shared SQL in `holds.ts` (`SOLD`, `SOLD_AT`,
-  `ATTENDING`, `localDay`), UI in `app/stats.tsx`, `app/Dashboard.tsx`, `app/EventDashboard.tsx`, `app/reports/`.
-  Routes: `/api/acara/dasbor`, `/api/acara/:id/statistik`, `/api/acara/:id/laporan/:report[/ekspor]`,
-  `/api/laporan/:report[/ekspor]`.
+  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7). 361 tests pass; `bun run check`
+  is clean; `bun run init-project --check` is OK.
+- **Next: phase 8, page design and SEO** (PLAN.md; SPEC.md "Desain halaman", "Pengaturan acara" SEO): cover, accent,
+  layout, sections, FAQ, gallery, desktop/phone preview; images in R2 through `upload` routes (a new binding: ask the
+  user before adding it to `wrangler.jsonc`).
+- Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
+  question rules), `questions.ts`; UI in `admin/TaxesFees.tsx`, `app/CapacityGroups.tsx`, `app/PromoCodes.tsx`,
+  `app/Questions.tsx`, `app/QuestionField.tsx` (also used by checkout: `site.css` scans it), `app/AnswersSection.tsx`.
+  Migrations `event_0006`..`0009`.
+- Decisions taken in phase 7 (tell the user if they ask): taxes apply after the discount and a free line stays free;
+  a kuota bersama counts per date; a discount code for all tickets also unlocks promo-only tickets; a code counts as
+  used while its order holds tickets; staff editing answers replace the whole set for that order or attendee and are
+  not held to "wajib".
 - Demo data: the user's dev server (5173) holds the seeded demo (organizer "Ruang Tumbuh", 8 events, ~90 orders, 2
   check-ins on the Workshop). Admin `admin`; ask the user for the password, do not write it down. Reseed elsewhere with
   `SEED_USER=… SEED_PASSWORD=… bun run seed:demo [url]` (skips events that already have orders).
@@ -54,7 +59,8 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 - Public UI: `site/` (own document `Document.tsx`, stylesheet `site.css`, React island `main.tsx` choosing a screen by
   `data-page`); the check-in app is `site/checkin/`.
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
-- Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`.
+- Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`,
+  `taxes`, `groups`, `promos`, `questions`.
 - `scripts/seed-event-demo.ts` (`bun run seed:demo`): demo data through the API.
 
 ## Things that cost time (do not rediscover)
@@ -96,8 +102,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   hardware.
 - Duitku is only tested with mocks: try QRIS, POP, and the callback in sandbox on a deployed Worker.
 - Organizer page cards show "Gratis" for events whose only priced ticket is a donation.
-- Questions (and the "answers" visibility flag for check-in staff), promo codes, taxes and fees, shared capacity:
-  phase 7. Covers, R2, page design: phase 8. Offline check-in: "Later".
+- Covers, R2, page design: phase 8. Real-device check of step 2 with many questions on a phone. Offline check-in: "Later".
 - `main` README lists usecase branches; `usecase/event` is not listed yet (a small `main` change, with
   check-branches).
 - `docs/event/` and this file are the record; `.claude/` and `docs/ai-agent-product/` are the user's untracked files:

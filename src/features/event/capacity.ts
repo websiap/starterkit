@@ -1,7 +1,8 @@
 // Whether units fit on a date right now, ignoring what only limits buyers (visibility, sale windows, pauses, tier
 // order): for a payment that arrived after its order expired, an order the organizer adds by hand, and a ticket change.
 // Runs inside the Durable Object, inside the write that depends on the answer.
-import { dateRemaining, publicTicket, type PublicTicket } from './availability'
+import { dateRemaining, groupLimit, groupProblem, groupsLeft, publicTicket, type PublicTicket } from './availability'
+import { activeGroups } from './groups'
 import { heldFor } from './checkout'
 import { listTickets } from './tickets'
 import type { TicketType } from './contract'
@@ -28,8 +29,10 @@ export function organizerView(sql: SqlStorage, eventId: number, dateId: number, 
   const held = heldFor(sql, eventId, dateId, now)
   const left = dateRemaining(date.capacity, held)
   const overrides = dateOverrides(sql, dateId)
+  const groups = activeGroups(sql, eventId)
+  const groupLeft = groupsLeft(groups, held)
   const tickets = new Map<number, PublicTicket>()
-  for (const ticket of openTickets(sql, eventId).values()) tickets.set(ticket.id, publicTicket(ticket, overrides.get(ticket.id), held, left, Date.parse(now))!)
+  for (const ticket of openTickets(sql, eventId).values()) tickets.set(ticket.id, publicTicket(ticket, overrides.get(ticket.id), held, left, Date.parse(now), groupLimit(ticket.id, groups, groupLeft))!)
   return { tickets, left }
 }
 
@@ -44,13 +47,15 @@ export function capacityProblem(sql: SqlStorage, eventId: number, dateId: number
   const left = dateRemaining(date.capacity, held)
   const overrides = dateOverrides(sql, dateId)
   const tickets = openTickets(sql, eventId)
+  const groups = activeGroups(sql, eventId)
+  const groupLeft = groupsLeft(groups, held)
   let taken = 0
   const perTicket = new Map<number, number>()
   const perTier = new Map<number, number>()
   for (const line of lines) {
     const ticket = tickets.get(line.ticket_type_id)
     if (!ticket) return 'Ada tiket yang sudah dihapus.'
-    const view = publicTicket(ticket, overrides.get(ticket.id), held, seats ? left : null, Date.parse(now))!
+    const view = publicTicket(ticket, overrides.get(ticket.id), held, seats ? left : null, Date.parse(now), seats ? groupLimit(ticket.id, groups, groupLeft) : null)!
     if (line.tier_id !== null) {
       const tier = view.tiers.find((t) => t.id === line.tier_id)
       const units = (perTier.get(line.tier_id) ?? 0) + line.quantity
@@ -63,5 +68,5 @@ export function capacityProblem(sql: SqlStorage, eventId: number, dateId: number
     if (line.kind === 'ticket') taken += line.quantity
   }
   if (seats && left !== null && taken > left) return left === 0 ? 'Jadwal ini sudah penuh.' : `Jadwal ini tinggal ${left} kursi.`
-  return null
+  return seats ? groupProblem(groups, groupLeft, perTicket) : null
 }

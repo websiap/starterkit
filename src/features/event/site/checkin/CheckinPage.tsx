@@ -195,6 +195,7 @@ function SearchTab({ app, call, tick, onResult }: { app: CheckinApp; call: Call;
               <div><dt className="text-muted-foreground">Kontak</dt><dd>{[a.email, a.phone && `+${a.phone}`].filter(Boolean).join(' · ') || '—'}</dd></div>
             </>}
             {a.notes && <div className="sm:col-span-2"><dt className="text-muted-foreground">Catatan</dt><dd className="whitespace-pre-line">{a.notes}</dd></div>}
+            {a.answers?.map((answer, i) => <div key={i} className="sm:col-span-2"><dt className="text-muted-foreground">{answer.title}</dt><dd className="whitespace-pre-line">{answer.value}</dd></div>)}
           </dl>}
         </li>)}</ul>}
   </div>

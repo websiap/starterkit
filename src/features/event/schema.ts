@@ -289,4 +289,94 @@ export const migrations = [
   INSERT INTO event_checkin_lists (event_id, name, code, access_code)
     SELECT id, 'Check-in utama', upper(hex(randomblob(6))), printf('%06d', abs(random()) % 1000000) FROM events;`,
   },
+  {
+    // What each order item paid per tax and fee, by name at the time (receipts, the Pajak report). Rules may change or
+    // be deleted later; these rows keep what was charged.
+    name: 'event_0006_item_charges',
+    sql: `CREATE TABLE event_order_item_charges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_item_id INTEGER NOT NULL REFERENCES event_order_items(id) ON DELETE CASCADE,
+    tax_fee_id INTEGER,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('tax', 'fee')),
+    amount INTEGER NOT NULL CHECK(amount >= 0)
+  );
+  CREATE INDEX event_order_item_charges_item ON event_order_item_charges(order_item_id);`,
+  },
+  {
+    // Kuota bersama: one capacity shared by several tickets on each date. Inactive groups only track.
+    name: 'event_0007_capacity_groups',
+    sql: `CREATE TABLE event_capacity_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    capacity INTEGER NOT NULL CHECK(capacity >= 0),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_capacity_groups_event ON event_capacity_groups(event_id);
+
+  CREATE TABLE event_capacity_group_tickets (
+    group_id INTEGER NOT NULL REFERENCES event_capacity_groups(id) ON DELETE CASCADE,
+    ticket_type_id INTEGER NOT NULL REFERENCES event_ticket_types(id) ON DELETE CASCADE,
+    PRIMARY KEY (group_id, ticket_type_id)
+  );`,
+  },
+  {
+    // Kode promo: discounts and unlocking codes per event. Orders point to theirs with promo_code_id.
+    name: 'event_0008_promo_codes',
+    sql: `CREATE TABLE event_promo_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    discount_type TEXT NOT NULL CHECK(discount_type IN ('none', 'percent', 'fixed')),
+    discount_scope TEXT NOT NULL DEFAULT 'per_ticket' CHECK(discount_scope IN ('per_ticket', 'per_order')),
+    amount INTEGER NOT NULL DEFAULT 0 CHECK(amount >= 0),
+    ticket_type_ids TEXT,
+    max_uses INTEGER CHECK(max_uses IS NULL OR max_uses >= 1),
+    expires_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (event_id, code)
+  );
+  CREATE INDEX event_orders_promo ON event_orders(promo_code_id);`,
+  },
+  {
+    // Pertanyaan pendaftaran and their answers (per order, or per attendee), and whether a check-in list shows answers
+    // to staff without an account.
+    name: 'event_0009_questions',
+    sql: `CREATE TABLE event_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    applies_to TEXT NOT NULL CHECK(applies_to IN ('order', 'attendee')),
+    ticket_type_ids TEXT,
+    type TEXT NOT NULL CHECK(type IN ('text', 'textarea', 'radio', 'checkbox', 'select', 'multi_select', 'date', 'phone', 'address')),
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    description TEXT NOT NULL DEFAULT '',
+    options TEXT NOT NULL DEFAULT '[]',
+    required INTEGER NOT NULL DEFAULT 0,
+    hidden_at_checkout INTEGER NOT NULL DEFAULT 0,
+    parent_id INTEGER REFERENCES event_questions(id) ON DELETE CASCADE,
+    show_when TEXT NOT NULL DEFAULT '[]',
+    blocking_values TEXT NOT NULL DEFAULT '[]',
+    blocking_message TEXT NOT NULL DEFAULT '',
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_questions_event ON event_questions(event_id, applies_to, sort);
+
+  CREATE TABLE event_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    attendee_id INTEGER REFERENCES event_attendees(id) ON DELETE CASCADE,
+    question_id INTEGER NOT NULL REFERENCES event_questions(id) ON DELETE CASCADE,
+    value TEXT NOT NULL
+  );
+  CREATE INDEX event_answers_order ON event_answers(order_id, attendee_id);
+  CREATE INDEX event_answers_question ON event_answers(question_id);
+
+  ALTER TABLE event_checkin_lists ADD COLUMN show_answers INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]

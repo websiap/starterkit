@@ -24,7 +24,7 @@ export default function EventSettingsPage() {
   return <EventWorkspace><EventSettings /></EventWorkspace>
 }
 
-const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['bahaya', 'Zona bahaya']] as const
+const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['harga', 'Tampilan harga'], ['bahaya', 'Zona bahaya']] as const
 
 function EventSettings() {
   const event = useEvent()
@@ -41,6 +41,7 @@ function EventSettings() {
       <KindSection event={event} />
       <CheckoutSection event={event} />
       <PaymentSection event={event} />
+      <PriceSection event={event} />
       {canManage && <DangerSection event={event} />}
     </fieldset>
   </div>
@@ -210,6 +211,22 @@ function PaymentSection({ event }: { event: EventDetail }) {
       </Field>
       <Toggle label="Peserta dari pesanan belum lunas boleh check-in" hint="Petugas check-in diberi tahu bahwa pesanan belum lunas." checked={form.unpaid_checkin} onChange={(v) => set('unpaid_checkin', v)} />
     </div>}
+  </Section>
+}
+
+function PriceSection({ event }: { event: EventDetail }) {
+  const s = event.settings
+  const { form, set, dirty, busy, save } = useSection(event, { price_display: s.price_display }, (f) => ({ settings: { ...s, ...f } }))
+  const options = [
+    { value: 'separate', label: 'Harga dasar', hint: 'Pajak & biaya ditambahkan dan dirinci saat checkout.' },
+    { value: 'inclusive', label: 'Harga termasuk pajak & biaya', hint: 'Pembeli melihat harga akhir per tiket di halaman acara.' },
+  ] as const
+  return <Section id="harga" title="Tampilan harga" description="Cara harga tiket ditampilkan di halaman acara. Jumlah yang dibayar sama." onSubmit={() => void save()} dirty={dirty} busy={busy}>
+    <div role="radiogroup" aria-label="Tampilan harga" className="grid gap-2 sm:grid-cols-2">{options.map((o) =>
+      <button key={o.value} type="button" role="radio" aria-checked={form.price_display === o.value} onClick={() => set('price_display', o.value)}
+        className={cn('rounded-lg border p-3 text-left', form.price_display === o.value ? 'border-primary bg-primary/5' : 'hover:bg-accent')}>
+        <span className="block text-sm font-medium">{o.label}</span><span className="block text-sm text-muted-foreground">{o.hint}</span>
+      </button>)}</div>
   </Section>
 }
 
