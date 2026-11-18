@@ -1,0 +1,237 @@
+// Types and input parsing shared by the routes, the server files, and the browser. Pure: no SQL, React, or Hono.
+import { isCompanyRole, type CompanyRole } from './access'
+
+export type Failure = { error: string; status: number }
+export type Ok = { success: true }
+
+/** Sizes and limits (SPEC "Server shape"). */
+export const LIMITS = {
+  fullName: 80,
+  status: 120,
+  roomName: 80,
+  invitationsAtOnce: 15,
+  invitationText: 15 * 340,
+  recentRooms: 5,
+  tipId: 40,
+  tipsSeen: 100,
+} as const
+
+export const ROOM_KINDS = ['hq', 'team', 'project'] as const
+export type RoomKind = (typeof ROOM_KINDS)[number]
+export const ROOM_KIND_LABELS: Record<RoomKind, string> = { hq: 'HQ', team: 'Tim', project: 'Proyek' }
+
+/** The features a room can have, in tab order. */
+export const FEATURES = ['summary', 'tasks', 'chat', 'posts', 'events', 'checkins', 'docs'] as const
+export type Feature = (typeof FEATURES)[number]
+
+/** Time zones offered for the company (Indonesia's three). */
+export const TIME_ZONES = [
+  { value: 'Asia/Jakarta', label: 'WIB (Asia/Jakarta)' },
+  { value: 'Asia/Makassar', label: 'WITA (Asia/Makassar)' },
+  { value: 'Asia/Jayapura', label: 'WIT (Asia/Jayapura)' },
+] as const
+
+// ---- People ----
+
+/** A person of the company, as Anggota and the room member pickers show them. */
+export type Member = {
+  id: number
+  email: string
+  fullName: string
+  role: CompanyRole
+  active: boolean
+  /** A short line the person sets ("Cuti sampai Senin"). */
+  status: string
+  joinedAt: number
+  lastActiveAt: number | null
+  /** How many rooms besides HQ the person belongs to. */
+  rooms: number
+}
+
+/** The signed-in person's own settings (rt_user_prefs). */
+export type Prefs = {
+  favorites: number[]
+  recent: number[]
+  tipsSeen: string[]
+  setupDismissed: boolean
+}
+export const EMPTY_PREFS: Prefs = { favorites: [], recent: [], tipsSeen: [], setupDismissed: false }
+
+export type RoomSummary = { id: number; kind: RoomKind; name: string; color: string; member: boolean; archived: boolean }
+
+/** Everything the /app layout needs once: who I am, the company, and the rooms I can open. */
+export type Me = {
+  id: number
+  email: string
+  fullName: string
+  role: CompanyRole
+  status: string
+  prefs: Prefs
+  /** `people`: accounts in the company, deactivated ones included. */
+  company: { name: string; timeZone: string; configured: boolean; people: number }
+  rooms: RoomSummary[]
+}
+
+export type Room = RoomSummary & {
+  description: string
+  features: Feature[]
+  defaultTab: 'summary' | 'tasks' | 'chat' | 'posts'
+  /** My effective role in this room. */
+  myRole: CompanyRole
+  members: { id: number; fullName: string; role: CompanyRole }[]
+}
+
+// ---- Invitations ----
+
+export type InvitationStatus = 'pending' | 'expired' | 'accepted' | 'revoked'
+
+export type Invitation = {
+  id: number
+  email: string
+  fullName: string
+  role: CompanyRole
+  rooms: { id: number; name: string }[]
+  invitedBy: string
+  createdAt: number
+  expiresAt: number
+  status: InvitationStatus
+}
+
+/** A new or resent invitation: its link is shown once (only its hash is stored). */
+export type IssuedInvitation = Invitation & { link: string }
+
+export type CreateInvitationsResult = {
+  created: IssuedInvitation[]
+  /** Lines that did not become an invitation, with the reason. */
+  skipped: { line: string; reason: string }[]
+}
+
+/** What /gabung/<token> shows before the person joins. */
+export type InvitationPreview = {
+  company: string
+  invitedBy: string
+  email: string
+  fullName: string
+  role: CompanyRole
+  rooms: string[]
+  status: InvitationStatus
+  /** The email already has an account: sign in instead. */
+  hasAccount: boolean
+}
+
+// ---- Input parsing ----
+
+const text = (value: unknown, max: number): string | null => {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim().replace(/\s+/g, ' ')
+  return trimmed.length <= max ? trimmed : null
+}
+
+/** A person's full name: 1–80 characters, spaces collapsed. */
+export const fullNameValue = (value: unknown): string | null => {
+  const name = text(value, LIMITS.fullName)
+  return name ? name : null
+}
+
+export const positiveId = (value: unknown): number | null => {
+  const id = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
+const EMAIL = /[^\s<>,;"']+@[^\s<>,;"']+\.[^\s<>,;"']+/
+
+/**
+ * One invitation line: an email, with an optional name before or after it ("Budi Santoso budi@x.co",
+ * "Budi <budi@x.co>", "budi@x.co, Budi"). Null when the line has no email.
+ */
+export function invitationLine(line: string): { email: string; fullName: string } | null {
+  const match = EMAIL.exec(line)
+  if (!match) return null
+  const email = match[0].toLowerCase()
+  const fullName = (line.slice(0, match.index) + ' ' + line.slice(match.index + match[0].length))
+    .replace(/[<>()[\],;:"'|-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LIMITS.fullName)
+  return { email, fullName }
+}
+
+export type InvitationInput = { lines: string[]; role: CompanyRole; roomIds: number[] }
+
+export function invitationInput(body: Record<string, unknown>): InvitationInput | Failure {
+  if (typeof body.text !== 'string' || body.text.length > LIMITS.invitationText) return { error: 'Daftar email tidak valid.', status: 400 }
+  const lines = body.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  if (!lines.length) return { error: 'Tulis minimal satu email.', status: 400 }
+  if (lines.length > LIMITS.invitationsAtOnce) return { error: `Paling banyak ${LIMITS.invitationsAtOnce} orang sekali undang.`, status: 400 }
+  const role = body.role ?? 'member'
+  if (!isCompanyRole(role) || role === 'owner') return { error: 'Peran tidak valid.', status: 400 }
+  const rawRooms = body.roomIds ?? []
+  if (!Array.isArray(rawRooms) || rawRooms.length > 50) return { error: 'Daftar ruang tidak valid.', status: 400 }
+  const roomIds = rawRooms.map(positiveId)
+  if (roomIds.some(id => id === null)) return { error: 'Daftar ruang tidak valid.', status: 400 }
+  return { lines, role, roomIds: [...new Set(roomIds as number[])] }
+}
+
+export type AcceptInput = { fullName: string; password: string }
+
+export type ProfileInput = { fullName?: string; status?: string }
+
+export function profileInput(body: Record<string, unknown>): ProfileInput | Failure {
+  const result: ProfileInput = {}
+  if ('fullName' in body) {
+    const name = fullNameValue(body.fullName)
+    if (!name) return { error: `Nama wajib diisi, paling banyak ${LIMITS.fullName} karakter.`, status: 400 }
+    result.fullName = name
+  }
+  if ('status' in body) {
+    const status = text(body.status, LIMITS.status)
+    if (status === null) return { error: `Status paling banyak ${LIMITS.status} karakter.`, status: 400 }
+    result.status = status
+  }
+  if (!Object.keys(result).length) return { error: 'Tidak ada perubahan.', status: 400 }
+  return result
+}
+
+/** One change to my own settings. */
+export type PrefsChange =
+  | { tipSeen: string }
+  | { favorite: { roomId: number; on: boolean } }
+  | { opened: number }
+  | { setupDismissed: boolean }
+
+export function prefsChange(body: Record<string, unknown>): PrefsChange | Failure {
+  if (typeof body.tipSeen === 'string' && /^[a-z0-9-]{1,40}$/.test(body.tipSeen)) return { tipSeen: body.tipSeen }
+  if (body.favorite && typeof body.favorite === 'object') {
+    const { roomId, on } = body.favorite as Record<string, unknown>
+    const id = positiveId(roomId)
+    if (id && typeof on === 'boolean') return { favorite: { roomId: id, on } }
+  }
+  if ('opened' in body) {
+    const id = positiveId(body.opened)
+    if (id) return { opened: id }
+  }
+  if (typeof body.setupDismissed === 'boolean') return { setupDismissed: body.setupDismissed }
+  return { error: 'Perubahan tidak valid.', status: 400 }
+}
+
+export type CompanyInput = { name: string; timeZone: string }
+
+export function companyInput(body: Record<string, unknown>): CompanyInput | Failure {
+  const name = text(body.name, LIMITS.roomName)
+  if (!name) return { error: `Nama perusahaan wajib diisi, paling banyak ${LIMITS.roomName} karakter.`, status: 400 }
+  if (!TIME_ZONES.some(zone => zone.value === body.timeZone)) return { error: 'Zona waktu tidak valid.', status: 400 }
+  return { name, timeZone: body.timeZone as string }
+}
+
+export type MemberChange = { role?: CompanyRole; active?: boolean }
+
+export function memberChange(body: Record<string, unknown>): MemberChange | Failure {
+  const result: MemberChange = {}
+  if ('role' in body) {
+    if (!isCompanyRole(body.role) || body.role === 'owner') return { error: 'Peran tidak valid.', status: 400 }
+    result.role = body.role
+  }
+  if ('active' in body) {
+    if (typeof body.active !== 'boolean') return { error: 'Status aktif tidak valid.', status: 400 }
+    result.active = body.active
+  }
+  if (!Object.keys(result).length) return { error: 'Tidak ada perubahan.', status: 400 }
+  return result
+}

@@ -1,0 +1,31 @@
+// Ruang Tim's settings (Pengelolaan > Pengaturan). The company name is the starter's `site.title` (relabelled in
+// src/project/settings.overrides.ts). Pure: the admin bundle and the Durable Object both import it.
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { TIME_ZONES } from './contract'
+
+const declaration = defineSettings({
+  sections: [
+    { id: 'ruangtim-company', title: 'Perusahaan', description: 'Zona waktu dipakai untuk tenggat, jadwal, dan pengingat.', order: 10 },
+    { id: 'ruangtim-invitations', title: 'Undangan', description: 'Tautan undangan yang dibagikan lewat WhatsApp atau disalin.', order: 20 },
+    { id: 'ruangtim-files', title: 'Berkas', order: 30 },
+  ],
+  settings: {
+    'ruangtim.timeZone': {
+      section: 'ruangtim-company', type: 'select', label: 'Zona waktu', default: 'Asia/Jakarta', public: true,
+      options: TIME_ZONES.map(zone => ({ value: zone.value, label: zone.label })),
+    },
+    'ruangtim.inviteDays': {
+      section: 'ruangtim-invitations', type: 'number', label: 'Masa berlaku tautan (hari)', default: 7, min: 1, max: 30, integer: true,
+      description: 'Tautan yang lewat masa berlakunya bisa dikirim ulang dari halaman Anggota.',
+    },
+    'ruangtim.maxUploadMb': {
+      section: 'ruangtim-files', type: 'number', label: 'Ukuran berkas maksimum (MB)', default: 25, min: 1, max: 95, integer: true,
+      description: 'Per berkas. Paling besar 95 MB (batas ukuran permintaan Cloudflare Workers).',
+    },
+  },
+})
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}

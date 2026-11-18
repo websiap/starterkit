@@ -4,29 +4,34 @@ Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item wo
 pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
 decided, what is next).
 
-Status: spec written 2026-11-18. Nothing built yet.
+Status: phase 0 done 2026-11-18 (see HANDOFF.md). Next: phase 1.
 
 ## Phase 0: project and accounts
 
-- [ ] `bun run init-project ruangtim --app-name "Ruang Tim"`; `bun run init-project --check` passes
-- [ ] `src/project/config.ts`: combined areas, `home` and `notes` disabled, `login: 'email'`, `passwordMinLength: 8`,
+- [x] `bun run init-project ruangtim --app-name "Ruang Tim"`; `bun run init-project --check` passes
+- [x] `src/project/config.ts`: combined areas, `home` and `notes` disabled, `login: 'email'`, `passwordMinLength: 8`,
       `roleLabels`, `replace` for the users page and routes
-- [ ] `src/project/settings.overrides.ts` (signup hidden, site title), `head.tsx` + `theme.css`, `env.d.ts`
-- [ ] `AGENTS.project.md` (domain terms, decisions)
-- [ ] R2 bucket `FILES` in `wrangler.jsonc`
-- [ ] Migration `ruangtim_0001_accounts`: `users.email`, `rt_members`, `rt_rooms` (+ HQ row), `rt_room_members`,
+- [x] `src/project/settings.overrides.ts` (signup hidden, `site.title` relabelled "Nama perusahaan"), `env.d.ts`
+- [ ] `head.tsx` + `theme.css`: deferred; the starter's theme is kept until there is a visual direction
+- [x] `AGENTS.project.md` (domain terms, decisions)
+- [x] R2 bucket `FILES` in `wrangler.jsonc`
+- [x] Migration `ruangtim_0001_accounts`: `users.email`, `rt_members`, `rt_rooms` (+ HQ row), `rt_room_members`,
       `rt_invitations`, `rt_user_prefs`
-- [ ] Setup: first account becomes owner, joins HQ; company name and time zone settings
-- [ ] `access.ts`: `effectiveRole`, `can(action)`, the full matrix with unit tests
-- [ ] `/app` layout shell: sidebar (favorite and recent rooms, leader and admin groups), phone bottom navigation,
-      top bar (search box, bell, socket indicator, + Buat)
-- [ ] Helpers: tips seen once per user, undo toast, sensitive-action dialog
-- [ ] Anggota page: list, change role (keeps `users.role` in step), deactivate, remove, reset password
-- [ ] Invitations: create (≤ 15 emails, role, rooms), per-person "Kirim lewat WhatsApp", "Salin pesan grup", revoke,
+- [x] Setup: first account becomes owner, joins HQ; company name and time zone settings
+- [x] `access.ts`: `effectiveRole`, `can(action)`, the full matrix with unit tests
+- [x] `/app` layout shell: sidebar (favorite and recent rooms, leader and admin groups), phone bottom navigation,
+      top bar (search box, bell, + Buat). Search and bell are disabled placeholders; the socket indicator comes with
+      phase 2
+- [x] Helpers: tips seen once per user, undo toast, sensitive-action dialog
+- [x] Anggota page: list, change role (keeps `users.role` in step), deactivate, remove, reset password, transfer
+      Super User
+- [x] Invitations: create (≤ 15 emails, role, rooms), per-person "Kirim lewat WhatsApp", "Salin pesan grup", revoke,
       resend, expiry
-- [ ] `/gabung/<token>`: new account or existing sign-in, lands in the invitation's first room with the welcome card
-- [ ] `src/project/testing.ts` so the shared starter tests pass
-- [ ] Manual pass: owner invites a manager and a member by link; both join
+- [x] `/gabung/<token>`: new account (an existing email is told to sign in), lands in the invitation's first room with
+      the welcome card
+- [x] `src/project/testing.ts` so the shared starter tests pass
+- [x] Manual pass: owner set up the company, invited two people by link, one joined on a phone width and landed in HQ
+      with the welcome card; the owner changed a role on Anggota. Manager joining is covered by the API tests.
 
 ## Phase 1: rooms and tasks
 
@@ -101,7 +106,5 @@ Status: spec written 2026-11-18. Nothing built yet.
 
 ## Open questions
 
-- Product name and Worker name (working name "Ruang Tim", `ruangtim`).
 - Should Administrators be able to read direct messages for compliance? The spec says no.
 - Email provider for phase 5: Cloudflare Email Sending (preferred) or an external API.
-- Default upload limit: 25 MB proposed.

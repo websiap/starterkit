@@ -1,0 +1,200 @@
+// Invitations: a link per person (/gabung/<token>) that an admin or manager shares through WhatsApp or copies. Only
+// the token's hash is stored, so a link is shown once (when made or resent). Joining creates the account with the
+// invitation's role, puts the person in HQ and the invitation's rooms, and ends the invitation. Runs inside the
+// Durable Object.
+import { validPassword, hashPassword } from '@/features/auth/server'
+import { PASSWORD_MIN } from '@/app.config'
+import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, starterRole, type CompanyRole } from './access'
+import { fullNameValue, invitationLine, type CreateInvitationsResult, type Failure, type Invitation, type InvitationInput, type InvitationPreview, type InvitationStatus, type IssuedInvitation, type Ok } from './contract'
+import { personOf, type Person } from './person'
+import { hqId, joinRoom } from './rooms'
+import { newToken, tokenHash } from './tokens'
+
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+
+type InvitationRow = {
+  id: number; email: string; full_name: string; role: CompanyRole; room_ids: string; invited_by: number | null
+  inviter: string | null; created_at: number; expires_at: number; accepted_at: number | null; revoked_at: number | null
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const forbidden: Failure = { error: 'Anda tidak punya akses untuk mengundang orang.', status: 403 }
+const notFound: Failure = { error: 'Undangan tidak ditemukan.', status: 404 }
+
+const SELECT = `SELECT i.*, m.full_name AS inviter FROM rt_invitations i LEFT JOIN rt_members m ON m.user_id = i.invited_by`
+
+export const linkTo = (origin: string, token: string) => new URL(`/gabung/${token}`, origin).toString()
+
+function statusOf(row: InvitationRow, now = Date.now()): InvitationStatus {
+  if (row.accepted_at !== null) return 'accepted'
+  if (row.revoked_at !== null) return 'revoked'
+  return row.expires_at <= now ? 'expired' : 'pending'
+}
+
+function roomNames(sql: SqlStorage, ids: number[]) {
+  if (!ids.length) return []
+  return sql.exec<{ id: number; name: string }>(`SELECT id, name FROM rt_rooms WHERE id IN (${ids.map(() => '?').join(', ')}) AND archived_at IS NULL
+    ORDER BY name COLLATE NOCASE`, ...ids).toArray().map(row => ({ id: row.id, name: row.name }))
+}
+
+function invitationOf(sql: SqlStorage, row: InvitationRow): Invitation {
+  return {
+    id: row.id, email: row.email, fullName: row.full_name, role: row.role, rooms: roomNames(sql, JSON.parse(row.room_ids) as number[]),
+    invitedBy: row.inviter ?? 'Mantan anggota', createdAt: row.created_at, expiresAt: row.expires_at, status: statusOf(row),
+  }
+}
+
+const inviteDays = (sql: SqlStorage) => {
+  const row = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'ruangtim.inviteDays'").toArray()[0]
+  const days = row ? Number(JSON.parse(row.value)) : 7
+  return Number.isInteger(days) && days >= 1 && days <= 30 ? days : 7
+}
+
+/**
+ * Whether `person` may add people to room `roomId`: they see it and their effective role there manages members.
+ * HQ is left out: everyone joins it anyway.
+ */
+function mayAddTo(sql: SqlStorage, person: Person, roomId: number): boolean {
+  const room = sql.exec<{ kind: string; archived_at: number | null; member: number; room_role: string | null }>(`SELECT r.kind, r.archived_at,
+    (rm.user_id IS NOT NULL) AS member, rm.role AS room_role FROM rt_rooms r
+    LEFT JOIN rt_room_members rm ON rm.room_id = r.id AND rm.user_id = ? WHERE r.id = ?`, person.id, roomId).toArray()[0]
+  if (!room || room.kind === 'hq' || room.archived_at !== null || !canSeeRoom(person.role, room.member === 1)) return false
+  return can(effectiveRole(person.role, isOverrideRole(room.room_role) ? room.room_role : null), 'room.members')
+}
+
+/** Who may see and change an invitation: Super User and Administrator all of them, a Manager the ones they sent. */
+const mayHandle = (person: Person, row: InvitationRow) => can(person.role, 'members.manage') || (can(person.role, 'company.invite') && row.invited_by === person.id)
+
+/**
+ * One invitation per line (an email with an optional name). Lines without an email, repeated emails, and emails that
+ * already have an account are skipped and reported. An earlier open invitation to the same email is revoked.
+ */
+export async function createInvitations(storage: Storage, userId: number, origin: string, input: InvitationInput): Promise<CreateInvitationsResult | Failure> {
+  const tokens = await Promise.all(input.lines.map(() => newToken()))
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    if (!can(person.role, 'company.invite')) return forbidden
+    if (!invitableRoles(person.role).includes(input.role)) return { error: 'Anda tidak bisa mengundang dengan peran ini.', status: 403 }
+    if (input.roomIds.some(id => !mayAddTo(storage.sql, person, id))) return { error: 'Ada ruang yang tidak bisa Anda tambahi anggota.', status: 403 }
+    const now = Date.now()
+    const expiresAt = now + inviteDays(storage.sql) * DAY
+    const result: CreateInvitationsResult = { created: [], skipped: [] }
+    const seen = new Set<string>()
+    input.lines.forEach((line, index) => {
+      const parsed = invitationLine(line)
+      if (!parsed) return result.skipped.push({ line, reason: 'Tidak ada email yang valid.' })
+      if (seen.has(parsed.email)) return result.skipped.push({ line, reason: 'Email ini sudah ada di daftar.' })
+      seen.add(parsed.email)
+      if (storage.sql.exec('SELECT 1 FROM users WHERE email = ?', parsed.email).toArray().length) {
+        return result.skipped.push({ line, reason: 'Email ini sudah punya akun.' })
+      }
+      storage.sql.exec('UPDATE rt_invitations SET revoked_at = ? WHERE email = ? AND accepted_at IS NULL AND revoked_at IS NULL', now, parsed.email)
+      const token = tokens[index]!
+      const row = storage.sql.exec<InvitationRow>(`INSERT INTO rt_invitations (token_hash, email, full_name, role, room_ids, invited_by, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, token.hash, parsed.email, parsed.fullName, input.role, JSON.stringify(input.roomIds), person.id, now, expiresAt).one()
+      result.created.push({ ...invitationOf(storage.sql, { ...row, inviter: person.fullName }), link: linkTo(origin, token.raw) })
+    })
+    return result
+  })
+}
+
+/** Open and expired invitations (not joined, not revoked), newest first. */
+export function listInvitations(storage: Storage, userId: number): Invitation[] | Failure {
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    if (!can(person.role, 'company.invite')) return forbidden
+    return storage.sql.exec<InvitationRow>(`${SELECT} WHERE i.accepted_at IS NULL AND i.revoked_at IS NULL ORDER BY i.created_at DESC, i.id DESC LIMIT 200`).toArray()
+      .filter(row => mayHandle(person, row))
+      .map(row => invitationOf(storage.sql, row))
+  })
+}
+
+function handled(sql: SqlStorage, person: Person, id: number): InvitationRow | Failure {
+  const row = sql.exec<InvitationRow>(`${SELECT} WHERE i.id = ?`, id).toArray()[0]
+  if (!row || !mayHandle(person, row)) return notFound
+  if (row.accepted_at !== null || row.revoked_at !== null) return { error: 'Undangan ini sudah tidak berlaku.', status: 409 }
+  return row
+}
+
+export function revokeInvitation(storage: Storage, userId: number, id: number): Ok | Failure {
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    if (!can(person.role, 'company.invite')) return forbidden
+    const row = handled(storage.sql, person, id)
+    if ('error' in row) return row
+    storage.sql.exec('UPDATE rt_invitations SET revoked_at = ? WHERE id = ?', Date.now(), id)
+    return { success: true }
+  })
+}
+
+/** A new link (the old one stops working) and a new expiry. */
+export async function resendInvitation(storage: Storage, userId: number, origin: string, id: number): Promise<IssuedInvitation | Failure> {
+  const token = await newToken()
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    if (!can(person.role, 'company.invite')) return forbidden
+    const row = handled(storage.sql, person, id)
+    if ('error' in row) return row
+    const expiresAt = Date.now() + inviteDays(storage.sql) * DAY
+    storage.sql.exec('UPDATE rt_invitations SET token_hash = ?, expires_at = ? WHERE id = ?', token.hash, expiresAt, id)
+    return { ...invitationOf(storage.sql, { ...row, expires_at: expiresAt }), link: linkTo(origin, token.raw) }
+  })
+}
+
+const companyOf = (sql: SqlStorage, appName: string) => {
+  const row = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'site.title'").toArray()[0]
+  return row ? JSON.parse(row.value) as string : appName
+}
+
+/** What /gabung/<token> shows. An unknown token answers 404; a used, revoked, or expired one says so. */
+export async function previewInvitation(storage: Storage, token: unknown, appName: string): Promise<InvitationPreview | Failure> {
+  const hash = await tokenHash(token)
+  if (!hash) return notFound
+  return storage.transactionSync(() => {
+    const row = storage.sql.exec<InvitationRow>(`${SELECT} WHERE i.token_hash = ?`, hash).toArray()[0]
+    if (!row) return notFound
+    const invitation = invitationOf(storage.sql, row)
+    return {
+      company: companyOf(storage.sql, appName), invitedBy: invitation.invitedBy, email: row.email, fullName: row.full_name, role: row.role,
+      rooms: invitation.rooms.map(room => room.name), status: invitation.status,
+      hasAccount: storage.sql.exec('SELECT 1 FROM users WHERE email = ?', row.email).toArray().length > 0,
+    }
+  })
+}
+
+/**
+ * Joins through an invitation: creates the account (the person then signs in with the starter's login), puts them in
+ * HQ and the invitation's rooms that still exist, and ends the invitation. Returns the room to open first.
+ */
+export async function acceptInvitation(storage: Storage, pepper: string, token: unknown, fullNameInput: unknown, password: unknown): Promise<{ email: string; roomId: number } | Failure> {
+  const fullName = fullNameValue(fullNameInput)
+  if (!fullName) return { error: 'Isi nama lengkap Anda.', status: 400 }
+  if (!validPassword(password)) return { error: `Kata sandi harus ${PASSWORD_MIN}–128 karakter.`, status: 400 }
+  const hash = await tokenHash(token)
+  if (!hash) return notFound
+  const passwordHash = await hashPassword(password, pepper)
+  return storage.transactionSync(() => {
+    const row = storage.sql.exec<InvitationRow>(`${SELECT} WHERE i.token_hash = ?`, hash).toArray()[0]
+    if (!row) return notFound
+    const status = statusOf(row)
+    if (status !== 'pending') return { error: status === 'expired' ? 'Tautan undangan ini sudah kedaluwarsa.' : 'Tautan undangan ini sudah tidak berlaku.', status: 410 }
+    if (storage.sql.exec('SELECT 1 FROM users WHERE email = ?', row.email).toArray().length) {
+      return { error: 'Email ini sudah punya akun. Silakan masuk.', status: 409 }
+    }
+    const now = Date.now()
+    const user = storage.sql.exec<{ id: number }>(`INSERT INTO users (username, email, password_hash, role, must_change_password, active, created_at)
+      VALUES (?, ?, ?, ?, 0, 1, ?) RETURNING id`, crypto.randomUUID(), row.email, passwordHash, starterRole(row.role), new Date(now).toISOString()).one()
+    storage.sql.exec('INSERT INTO rt_members (user_id, full_name, role, joined_at) VALUES (?, ?, ?, ?)', user.id, fullName, row.role, now)
+    const hq = hqId(storage.sql)
+    joinRoom(storage.sql, hq, user.id, now)
+    const rooms = roomNames(storage.sql, JSON.parse(row.room_ids) as number[])
+    for (const room of rooms) joinRoom(storage.sql, room.id, user.id, now)
+    storage.sql.exec('UPDATE rt_invitations SET accepted_at = ?, accepted_user_id = ? WHERE id = ?', now, user.id, row.id)
+    const first = (JSON.parse(row.room_ids) as number[]).find(id => rooms.some(room => room.id === id))
+    return { email: row.email, roomId: first ?? hq }
+  })
+}

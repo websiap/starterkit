@@ -1,20 +1,60 @@
 # Handoff: Ruang Tim (`usecase/ruangtim`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ruangtim/SPEC.md`, and
-`docs/ruangtim/PLAN.md` (checklist, phase by phase). Written 2026-11-18, before any code.
+`docs/ruangtim/PLAN.md` (checklist, phase by phase). Spec written 2026-11-18; phase 0 built the same day.
 
 ## Where things stand
 
-- **Only documents exist.** `docs/ruangtim/SPEC.md`, `docs/ruangtim/PLAN.md`, this file, and `AGENTS.project.md`.
-  They are committed on `usecase/ruangtim` (not pushed). The user asks for commits and pushes explicitly.
-- The branch `usecase/ruangtim` was created from `main` at `f6bbf95` in its own **worktree**:
-  `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
+- **Phase 0 is done** (PLAN.md): project names, accounts by email, roles, invitations, Anggota, the `/app` layout
+  shell, and `access.ts` with the whole permission matrix. `bun run check`, `bun run test` (306 passed, 18 skipped:
+  the starter's signup and users-API tests), `bun run init-project --check`, and `bun run build` pass.
+- Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
+  R2 on the user's Cloudflare account is still to be checked before the first deploy.
+- The work is **not committed yet** on `usecase/ruangtim` (the user asks for commits and pushes explicitly). The
+  branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
   (`/Users/fadlee/Projects/fullstack-hono-react-cf`) is on `usecase/event` with the user's uncommitted work: never
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees).
-- `bun install` has not been run in the worktree. `bun run init-project` has not been run (it is the first item of
-  phase 0).
-- **Next**: phase 0 in PLAN.md, after the user confirms the open questions below that block it (the product name,
-  because `init-project` fixes the Worker and class names before the first deploy).
+- Port 5173 is often taken by the `event` dev server; run this one with `bun run dev -- --port 5180 --strictPort`.
+- **Next**: phase 1 (rooms and tasks).
+
+## Phase 0: what was built and decided
+
+- `src/features/ruangtim/`: `access.ts` (pure; every role check goes through it), `contract.ts` (types, limits,
+  input parsing), `person.ts` (`personOf`: the session's user as a company member, read in the same synchronous block
+  as the write), `members.ts` (me, prefs, company setup, Anggota), `invitations.ts`, `rooms.ts` (HQ, visibility,
+  `joinRoom`), `tokens.ts` (link tokens hashed with SHA-256, temporary passwords), `http.ts` (route helpers).
+- Routes pass `c.get('user').id` (the starter checked the session) as `userId` to every RPC method; the server reads
+  the company role from `rt_members` itself. Pengelolaan's API sits under `/api/admin/ruangtim/` (starter role
+  `admin` = Super User and Administrator); invitations under `/api/ruangtim/invitations` because Managers invite too.
+- **The Super User is made by `afterWrite`** after the starter's `register` (first account from `/setup`), inside
+  the same write lock: `members.ensureOwner`. No starter change was needed.
+- Joining (`POST /api/ruangtim/gabung/<token>`, public) creates the account; the page then signs in through
+  `/api/auth/login` (the starter's session code is not exported). An email that already has an account is skipped
+  when inviting and refused (409) when joining: one company per Worker, so it is already a member.
+- Inviting the same email again revokes the earlier open invitation. Resend issues a new token (the old link stops
+  working) and a new expiry (`ruangtim.inviteDays`, default 7).
+- Password reset gives a 12-character temporary password shown once; the person must change it at the next sign-in.
+- `/api/admin/users` (GET) answers with Anggota's list, because the shared `tests/authz.test.ts` needs it; its other
+  methods and `/api/admin/users/:id` and `/stats` are off (`replace`).
+- `src/project/testing.ts`: `addAccount` invites and joins (two writes; the invitation's response is returned when it
+  fails, so the lock tests still see a 503).
+- Company name = the starter's `site.title` (relabelled "Nama perusahaan"); the setup card on Beranda writes it and
+  `ruangtim.timeZone` and renames HQ. Settings: `ruangtim.timeZone` (public), `ruangtim.inviteDays`,
+  `ruangtim.maxUploadMb` (used from phase 1).
+- `/app` is the plugin's own layout (`app/Layout.tsx`); `/admin` keeps the starter's layout and opens on Anggota.
+  The search box and bell are disabled placeholders; + Buat has "Undang orang" (and `N`) for leaders.
+- Helpers for later phases: `app/feedback.tsx` (`undoToast`, `SensitiveDialog`, `Tip`/`useTip`), `app/me.ts`
+  (`useMe`, `usePrefs`), `app/people.tsx` (avatars, role badges), `app/format.ts`.
+- Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
+- Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
+
+## Starting phase 1 (suggested order)
+
+1. Rooms: create (templates), settings, members with room roles (`rt_room_members.role`), archive; replace the
+   placeholder tabs in `app/Room.tsx` with `RoomWorkspace` and real routes per feature.
+2. Lists and cards (`ruangtim_0002_tasks`), positions (`positions.ts`, pure, with tests), the card sheet.
+3. Files (R2 `FILES`, `upload` routes, the `ruangtim.maxUploadMb` setting).
+4. Access tests per route for owner, manager, contributor, member, and a removed account.
 
 ## What the product is
 
@@ -66,11 +106,9 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 
 ## Open questions (ask the user)
 
-1. Product name and Worker name. Needed before phase 0 (`bun run init-project <worker> --app-name "<name>"`).
-2. Should Administrators be able to read direct messages (compliance)? The spec says no.
-3. Phase 5 email provider: Cloudflare Email Sending (preferred) or an external API.
-4. Upload limit: 25 MB proposed.
-5. R2 must be enabled on the user's Cloudflare account before the first deploy (as for `usecase/event`).
+1. Should Administrators be able to read direct messages (compliance)? The spec says no.
+2. Phase 5 email provider: Cloudflare Email Sending (preferred) or an external API.
+3. R2 must be enabled on the user's Cloudflare account before the first deploy (as for `usecase/event`).
 
 ## Patterns to copy from other branches (read them with `git show <branch>:<path>`)
 
@@ -84,17 +122,6 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 | Offline mode and browser hooks (`start`, `offlineUser`) | `usecase/catatbareng` |
 | Spec, plan, and handoff style | `usecase/event`: `docs/event/` |
 
-## Starting phase 0 (suggested order)
-
-1. Confirm the open questions 1, 4, and 5 with the user.
-2. In the worktree: `bun install`, then `bun run init-project <worker> --app-name "<name>"`, then
-   `bun run init-project --check`.
-3. `src/project/config.ts`, `settings.overrides.ts`, `env.d.ts`, `testing.ts`; R2 binding in `wrangler.jsonc`.
-4. The plugin skeleton: `plugin.ts` with migration `ruangtim_0001_accounts`, `contract.ts`, `access.ts` with unit
-   tests for the whole permission matrix first (everything later depends on it).
-5. Members, invitations, `/gabung/<token>`, then the `/app` layout shell.
-6. `bun run check` and `bun run test` after each step; tick PLAN.md; update this file at the end of the phase.
-
 ## Gotchas specific to this project
 
 - `layout` replaces the whole `/app` area; the admin pages under "Pengelolaan" keep the starter's look. Only one
@@ -106,3 +133,6 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 - Do not leak content over sockets: send `{ t, roomId, what }` events only to users who can see the room or item.
 - Never call `ctx.write` inside a `write(...)` method (the alarm and `steps` take the lock per step).
 - Phone widths matter from phase 0: every member action must work without drag and drop.
+- React components go under `app/` or `admin/` of the plugin: the starter's Tailwind sources scan only those folders
+  (and `routes/app`, `routes/admin`). A bundle entry outside them (`gabung.tsx`) only imports from `app/`.
+- In zsh scripts, never name a variable `path` (it is tied to `PATH`).

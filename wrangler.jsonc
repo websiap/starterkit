@@ -1,11 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "starter",
+  "name": "ruangtim",
   "compatibility_date": "2025-08-03",
   "main": "./src/index.tsx",
   "secrets": { "required": ["AUTH_PEPPER", "SETTINGS_KEY"] },
   "durable_objects": {
-    "bindings": [{ "name": "DB", "class_name": "Db" }]
+    "bindings": [{ "name": "DB", "class_name": "RuangtimDb" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Db"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RuangtimDb"] }],
+  // Uploaded files: attachments, documents, voice notes, avatars, the logo. Private; downloads go through the
+  // authenticated route. `bun run deploy` creates the bucket if it does not exist yet (R2 must be enabled on the
+  // account). Not part of the database backup.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "ruangtim-files" }]
 }

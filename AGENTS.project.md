@@ -16,3 +16,9 @@ Rules for this project branch (`usecase/ruangtim`). `AGENTS.md` (from `main`) st
 - The plugin owns the Durable Object `alarm`. All background work goes through `rt_jobs`.
 - Rich text is TipTap JSON validated by `richtext.ts`; never store or render raw HTML.
 - Files live in R2 (`FILES`), never in SQLite; downloads go through the authenticated route.
+- Routes pass the session's user id (`c.get('user').id`); server code turns it into a `Person` with `personOf`
+  (`person.ts`) inside the same `transactionSync` as the check and the write. Never trust a role sent by the client.
+- Accounts are created only by the plugin: the Super User through `afterWrite` after the starter's `register`, everyone
+  else by joining an invitation. The starter's users page and API are replaced (`replace` in `src/project/config.ts`).
+- Company role labels (UI): Super User (`owner`), Administrator (`admin`), Manager, Kontributor (`contributor`),
+  Anggota (`member`). The starter's `roleLabels` (Pengelola, Anggota) only show on Pengelolaan's starter pages.
