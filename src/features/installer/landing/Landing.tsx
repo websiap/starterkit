@@ -1,13 +1,17 @@
 import { createElement } from 'hono/jsx'
-import type { Offer } from '../contract'
+import { APP_CATEGORIES, type AppCategory, type Offer } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, isAppIcon } from '../icons'
+import { GLYPHS } from './glyphs'
 
-// The landing page at `/` (server-rendered, styles in landing.css). Its one bold element is the route diagram in the
-// hero: the data path runs from the visitor to their own Cloudflare account, and the installer stands outside it.
+// The landing page at `/` (server-rendered, styles in landing.css). It sells ease first: the hero shows apps already
+// running on a phone at their owners' addresses. Ownership of the data is the difference from a usual online app, and
+// gets its own section further down for the visitors who doubt.
 
 export type LandingProps = {
   title: string
   apps: Offer[]
+  /** The category chosen with `?kategori=`, or null for all. */
+  category: AppCategory | null
   signedIn: boolean
   signupOpen: boolean
 }
@@ -19,6 +23,12 @@ function Icon({ icon, size = 24 }: { icon: string; size?: number }) {
   </svg>
 }
 
+function Glyph({ name, size = 20 }: { name: string; size?: number }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {(GLYPHS[name] ?? []).map(([tag, { key: _key, ...attributes }]) => createElement(tag, attributes))}
+  </svg>
+}
+
 /**
  * Pulls a comma or full stop back toward the word before it. Plus Jakarta Sans sets them with a wide left side
  * bearing (about 0.11em), which reads as a stray space at heading sizes.
@@ -27,44 +37,48 @@ function tight(text: string) {
   return text.split(/([,.])/).map(part => part === ',' || part === '.' ? <span class="punct">{part}</span> : part)
 }
 
+const CATEGORY_ICONS: Record<AppCategory, string> = { keluarga: 'house', pribadi: 'user', usaha: 'store', komunitas: 'users', pendidikan: 'graduation-cap' }
+
 /** Where "Pasang" leads: the installer with the app chosen, through the login page for a visitor. */
 const installHref = (usecase: string, signedIn: boolean) => {
   const target = `/app/pasang?app=${encodeURIComponent(usecase)}`
   return signedIn ? target : `/login?next=${encodeURIComponent(target)}`
 }
 
-function Route() {
-  return <figure class="route" aria-labelledby="route-caption">
-    <div class="route-installer">
-      <span class="node node-quiet">Pasang Aplikasi</span>
-      <span class="wire wire-dashed" aria-hidden="true" />
-      <span class="wire-label">mengirim aplikasi saat dipasang, lalu tidak terlibat lagi</span>
+/** One row of a sample app in the hero's phones. */
+type SampleRow = { icon: string; tone: string; title: string; meta: string; side?: string }
+
+function Phone({ className, address, name, sub, rows, total }: { className: string; address: string; name: string; sub: string; rows: SampleRow[]; total?: [string, string] }) {
+  return <div class={`phone ${className}`}>
+    <div class="phone-screen">
+      <div class="phone-status" aria-hidden="true"><span>09.41</span><span>4G</span></div>
+      <p class="phone-address"><Glyph name="lock" size={12} />{address}</p>
+      <p class="phone-app">{name}<small>{sub}</small></p>
+      {total && <p class="phone-total"><small>{total[0]}</small>{total[1]}</p>}
+      <ul class="phone-rows">
+        {rows.map(row => <li>
+          <span class={`phone-icon tone-${row.tone}`}><Glyph name={row.icon} size={16} /></span>
+          <span class="phone-text"><b>{row.title}</b>{row.meta}</span>
+          {row.side && <span class="phone-side">{row.side}</span>}
+        </li>)}
+      </ul>
     </div>
-    <div class="route-you">
-      <span class="node">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>
-        Anda dan pelanggan Anda
-      </span>
-      <span class="wire wire-data" aria-hidden="true"><span class="pulse" /></span>
-      <span class="wire-label wire-label-data">semua data lewat jalur ini</span>
-    </div>
-    <div class="house">
-      <div class="house-roof" aria-hidden="true" />
-      <div class="house-body">
-        <p class="house-name">Akun Cloudflare Anda</p>
-        <ul class="house-rooms">
-          <li><Icon icon="store" size={18} />Aplikasi Anda</li>
-          <li><Icon icon="users" size={18} />Data pelanggan</li>
-          <li><Icon icon="banknote" size={18} />Transaksi</li>
-          <li><Icon icon="clipboard-list" size={18} />Catatan dan berkas</li>
-        </ul>
-        <p class="house-key">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" /><path d="m21 2-9.6 9.6" /><circle cx="7.5" cy="15.5" r="5.5" /></svg>
-          Kuncinya di tangan Anda
-        </p>
-      </div>
-    </div>
-    <figcaption id="route-caption" class="sr-only">Data mengalir langsung antara Anda dan akun Cloudflare Anda. Pasang Aplikasi hanya mengirim aplikasinya saat dipasang.</figcaption>
+  </div>
+}
+
+/** The hero's picture: two sample apps already running, each at its owner's own address. */
+function Phones() {
+  return <figure class="phones" aria-labelledby="phones-caption">
+    <Phone className="phone-back" address="warung-bu-sri.workers.dev" name="Kasir Warung" sub="Hari ini" total={['Penjualan', 'Rp 1.284.000']}
+      rows={[{ icon: 'shopping-basket', tone: 'kunyit', title: 'Beras 5 kg', meta: '2 × Rp 72.000' }]} />
+    <Phone className="phone-front" address="keluarga-santoso.workers.dev" name="Catatan Keluarga" sub="4 anggota" rows={[
+      { icon: 'syringe', tone: 'merah', title: 'Imunisasi Aisyah', meta: 'Puskesmas Sukamaju', side: '24 Nov' },
+      { icon: 'pill', tone: 'kunyit', title: 'Obat Ayah', meta: '2 × sehari', side: 'Rutin' },
+      { icon: 'file-text', tone: 'nila', title: 'KK, BPJS, akta', meta: '6 berkas' },
+      { icon: 'cake', tone: 'daun', title: 'Ulang tahun Nenek', meta: 'Di rumah Bude', side: '3 Des' },
+    ]} />
+    <p class="phones-tag"><b>Di akun keluarga Santoso</b>Tidak ada salinan di server lain.</p>
+    <figcaption id="phones-caption" class="phones-caption">Contoh tampilan aplikasi yang sudah dipasang.</figcaption>
   </figure>
 }
 
@@ -83,16 +97,31 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
 }
 
 const FAQ: [string, string][] = [
-  ['Berapa biayanya?', 'Memasang lewat situs ini gratis. Aplikasi berjalan di paket gratis Cloudflare Workers, yang cukup untuk usaha kecil dan komunitas. Di paket gratis Cloudflare tidak menagih apa pun: bila kuota harian habis, aplikasi berhenti melayani sampai kuota pulih keesokan harinya, atau sampai Anda beralih ke paket berbayar.'],
+  ['Apakah saya perlu bisa coding?', 'Tidak. Anda membuat akun di sini, menghubungkan akun Cloudflare, lalu menekan Pasang. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
+  ['Berapa biayanya?', 'Memasang lewat situs ini gratis. Aplikasi berjalan di paket gratis Cloudflare Workers, yang cukup untuk keluarga, usaha kecil, dan komunitas. Di paket gratis Cloudflare tidak menagih apa pun: bila kuota harian habis, aplikasi berhenti melayani sampai kuota pulih keesokan harinya, atau sampai Anda beralih ke paket berbayar.'],
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
-  ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti toko.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
-  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda, dan orang yang Anda beri akses ke aplikasi atau ke akun Cloudflare Anda. Kami tidak bisa: kami tidak menyimpan token akun Cloudflare Anda, dan aplikasinya tidak pernah mengirim data ke kami.'],
+  ['Saya belum punya akun Cloudflare.', 'Buat gratis di cloudflare.com dengan email. Tidak perlu punya domain: aplikasi mendapat alamat seperti keluarga.nama-akun.workers.dev, dan Anda bisa memasang domain sendiri nanti.'],
   ['Bagaimana memperbarui aplikasi?', 'Saat versi baru tersedia, halaman Aplikasi saya menampilkan tombol Perbarui beserta catatan perubahannya. Akun, data, dan pengaturan tetap. Bila versi baru mengubah struktur database, Anda diminta membuat backup dulu.'],
+  ['Siapa yang bisa melihat data aplikasi saya?', 'Anda, dan orang yang Anda beri akses ke aplikasi atau ke akun Cloudflare Anda. Kami tidak bisa: kami tidak menyimpan token akun Cloudflare Anda, dan aplikasinya tidak pernah mengirim data ke kami.'],
   ['Bagaimana kalau situs ini berhenti beroperasi?', 'Aplikasi Anda tetap berjalan, karena ia ada di akun Anda. Kit pemulihan, yang tersimpan di akun Cloudflare Anda atau yang Anda unduh, berisi semua yang dibutuhkan untuk memasangnya ulang dengan wrangler.'],
 ]
 
-export function Landing({ title, apps, signedIn, signupOpen }: LandingProps) {
+/** What the visitor gets, beside the install itself. */
+const GAINS: [string, string, string][] = [
+  ['globe', 'Alamat sendiri', 'Setiap aplikasi punya alamat web sendiri. Bagikan ke keluarga, karyawan, atau anggota.'],
+  ['smartphone', 'Nyaman di HP', 'Tampilannya menyesuaikan layar HP maupun laptop.'],
+  ['refresh-cw', 'Pembaruan dari satu tempat', 'Versi baru muncul di Aplikasi saya, lengkap dengan catatannya. Data Anda tetap utuh.'],
+  ['wallet', 'Gratis', 'Pemasangannya gratis, dan aplikasinya berjalan di paket gratis Cloudflare.'],
+]
+
+/** Links to `/?kategori=...` filter the catalog on the server, so the page needs no script. */
+const categoryHref = (category: AppCategory | null) => category ? `/?kategori=${category}#aplikasi` : '/#aplikasi'
+
+export function Landing({ title, apps, category, signedIn, signupOpen }: LandingProps) {
   const start = signedIn ? { href: '/app/pasang', label: 'Pasang aplikasi' } : signupOpen ? { href: '/signup', label: 'Daftar gratis' } : { href: '/login', label: 'Masuk' }
+  const used = (Object.keys(APP_CATEGORIES) as AppCategory[]).filter(key => apps.some(app => app.category === key))
+  const chosen = category && used.includes(category) ? category : null
+  const shown = chosen ? apps.filter(app => app.category === chosen) : apps
   return <div class="lp">
     <a class="skip" href="#isi">Lewati ke isi</a>
     <header class="bar">
@@ -118,66 +147,92 @@ export function Landing({ title, apps, signedIn, signupOpen }: LandingProps) {
     <main id="isi">
       <section class="hero">
         <div class="hero-text">
-          <h1>{tight('Aplikasi web untuk usaha Anda, berjalan di akun Anda sendiri.')}</h1>
-          <p class="lede">Pilih aplikasi, hubungkan akun Cloudflare gratis Anda, dan beberapa menit kemudian aplikasinya sudah bisa dibuka dari mana saja. Data pelanggan, transaksi, dan catatan Anda tersimpan di akun Anda, bukan di server kami.</p>
+          <h1>{tight('Aplikasi siap pakai untuk keluarga, usaha, dan komunitas Anda.')}</h1>
+          <p class="lede">Tidak perlu programmer, tidak perlu sewa server. Pasang dalam beberapa menit, buka dari HP mana saja.</p>
           <div class="actions">
-            <a class="button" href={start.href}>{start.label}</a>
-            <a class="button button-quiet" href="#aplikasi">Lihat aplikasi</a>
+            <a class="button" href="#aplikasi">Lihat aplikasi</a>
+            <a class="button button-quiet" href={start.href}>{start.label}</a>
           </div>
+          <p class="hero-note"><Glyph name="lock" size={18} /><span>{tight('Data tersimpan di akun Anda, bukan di server kami.')}</span></p>
         </div>
-        <Route />
+        <Phones />
       </section>
 
       <section id="aplikasi" class="section" aria-labelledby="aplikasi-judul">
         <div class="section-head">
           <h2 id="aplikasi-judul">Aplikasi yang bisa Anda pasang</h2>
-          <p>Setiap aplikasi dipasang terpisah, dengan alamat dan admin sendiri. Anda bisa memasang lebih dari satu.</p>
+          <p>Setiap aplikasi dipasang terpisah, dengan alamat dan admin sendiri. Pasang sebanyak yang Anda perlukan.</p>
         </div>
-        {apps.length
-          ? <ul class="apps">{apps.map(app => <AppCard app={app} signedIn={signedIn} />)}</ul>
+        {used.length > 1 && <nav class="chips" aria-label="Kategori aplikasi">
+          <a class="chip" href={categoryHref(null)} aria-current={chosen === null ? 'page' : undefined}><Glyph name="app-window" size={17} />Semua</a>
+          {used.map(key => <a class="chip" href={categoryHref(key)} aria-current={chosen === key ? 'page' : undefined}><Glyph name={CATEGORY_ICONS[key]} size={17} />{APP_CATEGORIES[key]}</a>)}
+        </nav>}
+        {shown.length
+          ? <ul class="apps">{shown.map(app => <AppCard app={app} signedIn={signedIn} />)}</ul>
           : <p class="empty">Aplikasi pertama sedang disiapkan. Daftar sekarang, dan aplikasinya muncul di sini begitu siap dipasang.</p>}
       </section>
 
       <section id="cara-kerja" class="section" aria-labelledby="cara-judul">
         <div class="section-head">
-          <h2 id="cara-judul">Tiga langkah, tanpa server sewaan</h2>
+          <h2 id="cara-judul">Tidak perlu mengerti teknis</h2>
+          <p>{tight('Kalau Anda bisa membuat akun dan menekan tombol, Anda bisa memasang aplikasinya.')}</p>
         </div>
         <ol class="steps">
           <li>
             <h3>Buat akun di sini</h3>
-            <p>Akun ini mencatat aplikasi yang Anda pasang, supaya mudah dibuka dan diperbarui. Cukup nama pengguna dan kata sandi.</p>
+            <p>Cukup nama pengguna dan kata sandi. Akun ini mengingat aplikasi yang sudah Anda pasang.</p>
           </li>
           <li>
             <h3>Hubungkan akun Cloudflare</h3>
-            <p>Masuk ke Cloudflare dan beri izin memasang aplikasi. Izin itu berlaku satu jam, hanya di tab browser Anda, dan tidak kami simpan.</p>
+            <p>Daftar gratis di Cloudflare kalau belum punya, lalu beri izin memasang aplikasi.</p>
           </li>
           <li>
             <h3>{tight('Pilih aplikasi, lalu pasang')}</h3>
-            <p>Installer mengunggah aplikasinya ke akun Anda dan memberi alamatnya. Anda menjadi admin pertamanya.</p>
+            <p>Beberapa menit kemudian Anda mendapat alamatnya dan menjadi admin pertamanya.</p>
           </li>
         </ol>
+        <ul class="gains">
+          {GAINS.map(([icon, heading, text]) => <li>
+            <span class="gain-icon"><Glyph name={icon} size={26} /></span>
+            <h3>{heading}</h3>
+            <p>{text}</p>
+          </li>)}
+        </ul>
       </section>
 
-      <section class="section ledger-section" aria-labelledby="data-judul">
-        <div class="section-head">
-          <h2 id="data-judul">Data Anda tinggal di akun Anda</h2>
-          <p>Aplikasi berjalan di Cloudflare atas nama Anda. Kami hanya membantu memasangnya, jadi kami tidak memegang apa pun yang bisa membuka aplikasi atau datanya.</p>
-        </div>
-        <div class="ledger">
-          <div class="ledger-col">
-            <h3>Yang kami catat</h3>
-            <ul>
-              <li>Nama pengguna dan kata sandi Anda di situs ini, kata sandinya dalam bentuk teracak.</li>
-              <li>Nama, versi, dan alamat aplikasi yang Anda pasang, supaya bisa ditampilkan di Aplikasi saya.</li>
-            </ul>
+      <section class="why" aria-labelledby="why-judul">
+        <div class="why-inner">
+          <div class="section-head">
+            <h2 id="why-judul">Kenapa tidak pakai aplikasi online biasa?</h2>
+            <p>{tight('Bisa saja. Bedanya ada di siapa yang memegang data Anda. Untuk catatan kesehatan keluarga, keuangan, atau data pelanggan, itu penting.')}</p>
           </div>
-          <div class="ledger-col ledger-never">
-            <h3>Yang tidak pernah kami simpan</h3>
-            <ul>
-              <li>Token atau kata sandi akun Cloudflare Anda.</li>
-              <li>Rahasia aplikasi. Kit pemulihannya tersimpan di akun Cloudflare Anda sendiri.</li>
-              <li>Isi aplikasi Anda: pelanggan, transaksi, berkas, dan catatan.</li>
-            </ul>
+          <div class="compare">
+            <div class="compare-col">
+              <h3><Glyph name="server" size={22} />Aplikasi online pada umumnya</h3>
+              <ul>
+                <li>Data Anda tersimpan di server pembuat aplikasinya.</li>
+                <li>Pembuatnya bisa membuka data itu, dan aturannya bisa berubah.</li>
+                <li>Kalau layanannya berhenti, data Anda ikut terdampak.</li>
+              </ul>
+            </div>
+            <div class="compare-col compare-ours">
+              <h3><Glyph name="house" size={22} />{`Aplikasi dari ${title}`}</h3>
+              <ul>
+                <li>Data Anda tersimpan di akun Cloudflare Anda sendiri.</li>
+                <li>Kami tidak bisa membukanya: kami tidak menyimpan kunci akun Anda.</li>
+                <li>Kalau situs ini berhenti, aplikasi Anda tetap berjalan.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="ledger">
+            <div>
+              <h3>Yang kami catat</h3>
+              <p>Nama pengguna Anda di sini dan kata sandinya dalam bentuk teracak, serta nama, versi, dan alamat aplikasi yang Anda pasang.</p>
+            </div>
+            <div>
+              <h3>Yang tidak pernah kami simpan</h3>
+              <p>Token atau kata sandi akun Cloudflare Anda, rahasia aplikasi, dan isi aplikasi Anda.</p>
+            </div>
           </div>
         </div>
       </section>

@@ -49,6 +49,10 @@ const plugin = definePlugin({
     PRIMARY KEY (usecase, version)
   );`,
     },
+    {
+      name: 'installer_0003_category',
+      sql: `ALTER TABLE installer_apps ADD COLUMN category TEXT CHECK(category IS NULL OR length(category) <= 40);`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),

@@ -1,4 +1,4 @@
-# Pasang Aplikasi (web installer)
+# Websiap (web installer)
 
 Branch `usecase/installer`: the web installer of [docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md), built on the starter below (branch `main`), with accounts and managed releases ([docs/installer/accounts-and-releases.md](docs/installer/accounts-and-releases.md)). A member signs up, connects their Cloudflare account (OAuth, or an API token they made), picks an app an admin published, and installs it into their own account from the browser, or upgrades one they installed. The installer keeps accounts and metadata about installations; never a Cloudflare token or an app secret.
 

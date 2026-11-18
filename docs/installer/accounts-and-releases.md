@@ -23,11 +23,14 @@ Date: 2026-11-18. Status: implemented on `usecase/installer`. Changes the instal
    optional; when KV refuses, the page asks for the download as before. Anyone with access to that Cloudflare account
    can read the kit, which is acceptable: they can reach the data anyway.
 7. **Admins decide what members see.** Per usecase: visible or hidden (new usecases are hidden), the offered version,
-   title and description over the release's, order, featured, an icon from a fixed set, a screenshot. Per version:
+   title and description over the release's, order, featured, an icon from a fixed set, a category (keluarga,
+   pribadi, usaha, komunitas, pendidikan; the landing page filters by it), a screenshot. Per version:
    release notes. Only the offered version is listed and served. A hidden usecase cannot be installed anew but still
    upgrades for members who run it. An upgrade is offered only to a newer version: migrations cannot be undone.
 8. **Admins see every installation** and how many run each version, without any access to the apps.
-9. **A landing page at `/`** for non-technical visitors, in Indonesian: own your web app, data in your own account.
+9. **A landing page at `/`** for non-technical visitors, in Indonesian, under the name Websiap. It sells ease first
+   (apps ready to use for families, businesses, and communities, no coding, no server); that the data stays in the
+   visitor's own account is the difference from a usual online app, shown in its own section for those who doubt.
 
 ## Not done
 

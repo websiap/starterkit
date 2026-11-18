@@ -26,6 +26,7 @@ export type Release = {
  */
 export type Offer = Release & {
   title: string
+  category: AppCategory | null
   featured: boolean
   icon: AppIconKey
   /** The screenshot's URL, or null. */
@@ -70,6 +71,17 @@ export type InstallationRecord = InstallationInput & { accountName: string; host
 /** GET /api/installations: the member's apps, and the offered release of each of their usecases (hidden ones too). */
 export type MyInstallations = { installations: Installation[]; offers: Record<string, Offer> }
 
+/** Who an app is for: the landing page groups the catalog by it. */
+export const APP_CATEGORIES = {
+  keluarga: 'Keluarga',
+  pribadi: 'Pribadi',
+  usaha: 'Usaha',
+  komunitas: 'Komunitas',
+  pendidikan: 'Pendidikan',
+} as const
+export type AppCategory = keyof typeof APP_CATEGORIES
+export const isAppCategory = (value: unknown): value is AppCategory => typeof value === 'string' && Object.hasOwn(APP_CATEGORIES, value)
+
 /** An admin's choices for one usecase (a row of installer_apps). */
 export type AppSettings = {
   usecase: string
@@ -83,6 +95,8 @@ export type AppSettings = {
   sort: number
   featured: boolean
   icon: AppIconKey
+  /** Null: listed only under "Semua". */
+  category: AppCategory | null
   /** The screenshot's key in the RELEASES bucket, or null. */
   screenshot_key: string | null
   updated_at: string
@@ -92,14 +106,14 @@ export type AppSettings = {
 export const screenshotUrl = (usecase: string, key: string) => `/api/media/${usecase}/screenshot?v=${encodeURIComponent(key.split('/').pop()!)}`
 
 /** PUT /api/admin/releases/:usecase. */
-export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'title' | 'description' | 'sort' | 'featured' | 'icon'>
+export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'category'>
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
 /** Validates untrusted input. Null when a field is missing or malformed; a visible app needs an offered version. */
 export function parseAppInput(value: unknown): AppInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { visible, offered_version, title, description, sort, featured, icon } = value as Record<string, unknown>
+  const { visible, offered_version, title, description, sort, featured, icon, category } = value as Record<string, unknown>
   // A string (trimmed, empty → null), null, or undefined when it is neither.
   const text = (field: unknown) => field === null || field === undefined ? null : typeof field === 'string' ? (field.trim() || null) : undefined
   const cleanTitle = text(title)
@@ -109,8 +123,9 @@ export function parseAppInput(value: unknown): AppInput | null {
   if (cleanTitle === undefined || cleanDescription === undefined) return null
   if ((cleanTitle?.length ?? 0) > APP_LIMITS.title || (cleanDescription?.length ?? 0) > APP_LIMITS.description) return null
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
+  if (category !== undefined && category !== null && !isAppCategory(category)) return null
   if (visible && !offered_version) return null
-  return { visible, offered_version, title: cleanTitle, description: cleanDescription, sort, featured, icon }
+  return { visible, offered_version, title: cleanTitle, description: cleanDescription, sort, featured, icon, category: category ?? null }
 }
 
 /** One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). */

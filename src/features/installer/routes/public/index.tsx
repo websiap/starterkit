@@ -5,11 +5,14 @@ import { sessionToken } from '@/features/auth/http'
 import { siteTitle } from '@/features/site/title'
 import { Landing } from '../../landing/Landing'
 import { catalog } from '../../releases'
+import { isAppCategory } from '../../contract'
 
-// `/`: the landing page, with the published apps. A signed-in visitor gets links into /app instead of signup.
+// `/`: the landing page, with the published apps (`?kategori=` shows one category). A signed-in visitor gets links into
+// /app instead of signup.
 export const GET: Handler<Env> = async c => {
   const db = database(c.env)
   const [{ user }, apps] = await Promise.all([db.authStatus(sessionToken(c)), db.installerListApps()])
   const settings = c.get('publicSettings')
-  return c.render(<Landing title={siteTitle(settings)} apps={await catalog(c.env.RELEASES, apps)} signedIn={!!user} signupOpen={settings?.['auth.publicSignup'] === true} />)
+  const category = c.req.query('kategori')
+  return c.render(<Landing title={siteTitle(settings)} apps={await catalog(c.env.RELEASES, apps)} category={isAppCategory(category) ? category : null} signedIn={!!user} signupOpen={settings?.['auth.publicSignup'] === true} />)
 }

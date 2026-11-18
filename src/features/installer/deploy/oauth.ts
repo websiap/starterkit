@@ -102,6 +102,6 @@ export function apiTokenLink() {
     { key: 'workers_kv_storage', type: 'edit' }, // the recovery kit (deploy/kit.ts)
     { key: 'account_settings', type: 'read' },
   ]
-  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: 'Pasang Aplikasi', accountId: '*', zoneId: 'all' })
+  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: 'Websiap', accountId: '*', zoneId: 'all' })
   return `https://dash.cloudflare.com/profile/api-tokens?${params}`
 }

@@ -31,7 +31,7 @@ export function forgetInstallation(sql: SqlStorage, userId: number, id: number):
 // version. Usecases and versions themselves come from the RELEASES bucket (releases.ts).
 
 type AppRow = Omit<AppSettings, 'visible' | 'featured'> & { visible: number; featured: number }
-const APP_COLUMNS = 'usecase, visible, offered_version, title, description, sort, featured, icon, screenshot_key, updated_at'
+const APP_COLUMNS = 'usecase, visible, offered_version, title, description, sort, featured, icon, category, screenshot_key, updated_at'
 const toApp = (row: AppRow): AppSettings => ({ ...row, visible: row.visible === 1, featured: row.featured === 1 })
 
 /** Every saved app with the notes of its offered version (null when it has none). */
@@ -48,13 +48,13 @@ export function getApp(sql: SqlStorage, usecase: string): AppSettings | null {
 
 /** Creates or updates the admin's choices for `usecase`. The route checked that the offered version exists. */
 export function saveApp(sql: SqlStorage, usecase: string, input: AppInput): AppSettings {
-  return toApp(sql.exec<AppRow>(`INSERT INTO installer_apps (usecase, visible, offered_version, title, description, sort, featured, icon)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  return toApp(sql.exec<AppRow>(`INSERT INTO installer_apps (usecase, visible, offered_version, title, description, sort, featured, icon, category)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (usecase) DO UPDATE SET visible = excluded.visible, offered_version = excluded.offered_version, title = excluded.title,
-      description = excluded.description, sort = excluded.sort, featured = excluded.featured, icon = excluded.icon,
+      description = excluded.description, sort = excluded.sort, featured = excluded.featured, icon = excluded.icon, category = excluded.category,
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     RETURNING ${APP_COLUMNS}`,
-  usecase, Number(input.visible), input.offered_version, input.title, input.description, input.sort, Number(input.featured), input.icon).one())
+  usecase, Number(input.visible), input.offered_version, input.title, input.description, input.sort, Number(input.featured), input.icon, input.category).one())
 }
 
 /**

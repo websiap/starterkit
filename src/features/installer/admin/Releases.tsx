@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { queryClient, request } from '@/ui/shared'
-import { APP_LIMITS, screenshotUrl, type AdminApp, type AppInput } from '../contract'
+import { APP_CATEGORIES, APP_LIMITS, isAppCategory, screenshotUrl, type AdminApp, type AppInput } from '../contract'
 import { APP_ICONS, DEFAULT_ICON, type AppIconKey } from '../icons'
 import { AppIcon } from '../app/AppIcon'
 
@@ -28,8 +28,8 @@ function status(app: AdminApp): { label: string; variant: 'default' | 'secondary
 }
 
 const draftOf = (app: AdminApp): AppInput => app.settings
-  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon }
-  : { visible: false, offered_version: app.versions[0] ?? null, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON }
+  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, category: app.settings.category }
+  : { visible: false, offered_version: app.versions[0] ?? null, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, category: null }
 
 /** Sends the screenshot form: a file, or `remove`. Multipart, as the route asks. */
 async function sendScreenshot(usecase: string, file: File | null) {
@@ -110,6 +110,18 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
       </div>
 
       <div className="space-y-2">
+        <Label>Kategori</Label>
+        <Select value={draft.category ?? 'none'} onValueChange={value => set('category', isAppCategory(value) ? value : null)}>
+          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Tanpa kategori</SelectItem>
+            {Object.entries(APP_CATEGORIES).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">Halaman depan mengelompokkan aplikasi menurut kategori. Tanpa kategori, aplikasi hanya muncul di Semua.</p>
+      </div>
+
+      <div className="space-y-2">
         <Label>Ikon</Label>
         <div className="grid grid-cols-8 gap-1.5" role="radiogroup" aria-label="Ikon">
           {(Object.keys(APP_ICONS) as AppIconKey[]).map(key => <button key={key} type="button" role="radio" aria-checked={draft.icon === key} title={APP_ICONS[key].label}
@@ -169,7 +181,7 @@ export default function Releases() {
               <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="flex items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
-                <span className="block text-xs text-muted-foreground">{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}</span>
+                <span className="block text-xs text-muted-foreground">{entry.settings?.category ? `${APP_CATEGORIES[entry.settings.category]} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}</span>
                 {offered && offered !== entry.versions[0] && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
               </span>
               <Badge variant={badge.variant}>{badge.label}</Badge>

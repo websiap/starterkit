@@ -7,7 +7,9 @@ import * as calendarCheck from 'lucide-react/icons/calendar-check'
 import * as clipboardList from 'lucide-react/icons/clipboard-list'
 import * as graduationCap from 'lucide-react/icons/graduation-cap'
 import * as handHeart from 'lucide-react/icons/hand-heart'
+import * as handCoins from 'lucide-react/icons/hand-coins'
 import * as heartPulse from 'lucide-react/icons/heart-pulse'
+import * as house from 'lucide-react/icons/house'
 import * as messageSquare from 'lucide-react/icons/message-square'
 import * as newspaper from 'lucide-react/icons/newspaper'
 import * as notebookPen from 'lucide-react/icons/notebook-pen'
@@ -15,15 +17,22 @@ import * as qrCode from 'lucide-react/icons/qr-code'
 import * as star from 'lucide-react/icons/star'
 import * as store from 'lucide-react/icons/store'
 import * as users from 'lucide-react/icons/users'
+import * as user from 'lucide-react/icons/user'
 import * as utensils from 'lucide-react/icons/utensils-crossed'
+import * as wallet from 'lucide-react/icons/wallet'
 
 export type IconNode = [string, Record<string, string>][]
 
-const nodes = (module: unknown) => (module as { __iconData: { node: IconNode } }).__iconData.node
+/** The SVG nodes of a Lucide icon module (`import * as x from 'lucide-react/icons/x'`). */
+export const nodes = (module: unknown) => (module as { __iconData: { node: IconNode } }).__iconData.node
 
 /** Icon key → its label in the admin's picker and its SVG nodes (24×24, stroked). */
 export const APP_ICONS = {
   'app-window': { label: 'Aplikasi', node: nodes(appWindow) },
+  house: { label: 'Keluarga', node: nodes(house) },
+  user: { label: 'Pribadi', node: nodes(user) },
+  wallet: { label: 'Dompet', node: nodes(wallet) },
+  'hand-coins': { label: 'Iuran', node: nodes(handCoins) },
   store: { label: 'Toko', node: nodes(store) },
   utensils: { label: 'Restoran', node: nodes(utensils) },
   banknote: { label: 'Keuangan', node: nodes(banknote) },

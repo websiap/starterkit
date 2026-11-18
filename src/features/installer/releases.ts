@@ -44,6 +44,7 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes: st
     ...release,
     title: settings.title ?? release.title ?? release.usecase,
     description: settings.description ?? release.description,
+    category: settings.category,
     featured: settings.featured,
     icon: settings.icon ?? DEFAULT_ICON,
     screenshot: settings.screenshot_key ? screenshotUrl(settings.usecase, settings.screenshot_key) : null,

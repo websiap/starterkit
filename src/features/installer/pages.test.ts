@@ -34,6 +34,29 @@ describe('landing page', () => {
     expect(signedIn).toContain('href="/app/pasang?app=resto"')
     expect(signedIn).toContain('Aplikasi saya')
   })
+
+  it('groups the catalog by category with links, once two categories are in use', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const publish = async (usecase: string, title: string, category: string) => {
+      await env.RELEASES.put(`${usecase}/1.0.0/${usecase}-1.0.0.json`, JSON.stringify({ ...release, usecase, title, workerName: usecase }))
+      await call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: { visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', category } })
+    }
+    await publish('resto', 'Kasir Resto', 'usaha')
+    expect(await (await call('/')).text()).not.toContain('href="/?kategori=usaha#aplikasi"') // one category: no filter
+    await publish('keluarga', 'Catatan Keluarga', 'keluarga')
+
+    const all = await (await call('/')).text()
+    expect(all).toContain('href="/?kategori=usaha#aplikasi"')
+    expect(all).toContain('href="/?kategori=keluarga#aplikasi"')
+    expect(all).not.toContain('kategori=pendidikan') // no app in it
+    expect(all).toContain('Kasir Resto')
+    expect(all).toContain('Catatan Keluarga')
+
+    const family = await (await call('/?kategori=keluarga')).text()
+    expect(family).toContain('Catatan Keluarga')
+    expect(family).not.toContain('Kasir Resto')
+    expect(await (await call('/?kategori=hobi')).text()).toContain('Kasir Resto') // unknown: all
+  })
 })
 
 describe('installer pages', () => {

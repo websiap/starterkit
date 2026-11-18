@@ -17,7 +17,7 @@ async function publish(entry: Release) {
 }
 
 const settings = (input: Partial<AppInput> = {}): AppInput =>
-  ({ visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', ...input })
+  ({ visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', category: null, ...input })
 
 let admin = ''
 const save = (usecase: string, input: unknown, cookie = admin) => call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: input })
@@ -45,8 +45,8 @@ describe('releases an admin manages', () => {
 
   it('publishes the offered version with the admin\'s text and icon, featured first, then by order and title', async () => {
     expect((await save('resto', settings({ offered_version: '1.2.0', sort: 5 }))).status).toBe(200)
-    expect((await save('cms', settings({ offered_version: '0.1.0', title: 'Situs Web', description: 'Profil usaha.', icon: 'newspaper', sort: 9 }))).status).toBe(200)
-    expect((await catalog()).map(entry => [entry.usecase, entry.version, entry.title])).toEqual([['resto', '1.2.0', 'Resto'], ['cms', '0.1.0', 'Situs Web']])
+    expect((await save('cms', settings({ offered_version: '0.1.0', title: 'Situs Web', description: 'Profil usaha.', icon: 'newspaper', sort: 9, category: 'usaha' }))).status).toBe(200)
+    expect((await catalog()).map(entry => [entry.usecase, entry.version, entry.title, entry.category])).toEqual([['resto', '1.2.0', 'Resto', null], ['cms', '0.1.0', 'Situs Web', 'usaha']])
     await save('cms', settings({ offered_version: '0.1.0', featured: true, icon: 'newspaper', sort: 9 }))
     const listed = await catalog()
     expect(listed.map(entry => entry.usecase)).toEqual(['cms', 'resto'])
@@ -55,10 +55,11 @@ describe('releases an admin manages', () => {
     expect((await catalog()).map(entry => entry.usecase)).toEqual(['resto'])
   })
 
-  it('refuses a visible app without a version, a version the bucket lacks, a bad icon, and a member', async () => {
+  it('refuses a visible app without a version, a version the bucket lacks, a bad icon or category, and a member', async () => {
     expect((await save('resto', settings({ offered_version: null }))).status).toBe(400)
     expect((await save('resto', settings({ offered_version: '9.9.9' }))).status).toBe(400)
     expect((await save('resto', { ...settings(), icon: 'rocket-launcher' })).status).toBe(400)
+    expect((await save('resto', { ...settings(), category: 'hobi' })).status).toBe(400)
     expect((await save('resto', settings({ title: 'x'.repeat(81) }))).status).toBe(400)
     expect((await save('resto', settings({ visible: false, offered_version: null }))).status).toBe(200)
     const member = await accountSession(admin, 'alice')
