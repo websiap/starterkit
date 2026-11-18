@@ -5,8 +5,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
-- **Phase 3 is done** (see "Phase 3" below), manual pass included. `bun run check`, `bun run test` (383 passed,
-  18 skipped), `init-project --check`, and `bun run build` pass. Not committed yet (the user asks for commits).
+- **Phase 3 is done** (see "Phase 3" below), manual pass included, committed (`9ef5322`). With search, `bun run check`
+  and `bun run test` (389 passed, 18 skipped) pass.
 - **Phases 0–2 are done** (PLAN.md): accounts and roles, rooms and tasks, communication and realtime. Both phase-1
   case studies were run in the browser with three accounts each.
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
@@ -16,14 +16,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search is done (below). Next in phase 4: the dev-only time-travel route for the seeder
-  (decided with the user: option (a), a route that only exists in development), then `reports.ts` and Laporan Kinerja,
-  Aktivitas, item access overrides, leader rhythm, quickparse.
-- **`main` has two local commits not pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep virtual
-  tables' rowids), merged here with `sync-main main`. `check-branches` passed merge, check, and tests on every
-  `usecase/*` branch; `installer` and `qris-bridge` fail only the identity step because they already edit a doc from
-  main (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated to this change. Push `main` (user's
-  call) before others sync. Its worktree: `/Users/fadlee/Projects/fullstack-hono-react-cf-main`.
+- **Phase 4 in progress.** Search is done (below). **Next task: "Next task: backdating seeded data" below**, then
+  `reports.ts` and Laporan Kinerja, Aktivitas, item access overrides, leader rhythm, quickparse.
+- **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
+  virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
+  `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
+  (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated. A `main` worktree for starter changes:
+  `/Users/fadlee/Projects/fullstack-hono-react-cf-main`.
+- `usecase/ruangtim` is pushed and tracks `origin/usecase/ruangtim` (last: `ecb939b`, search).
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
   http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
   in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), rooms, cards in every stage,
@@ -32,7 +32,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   waits for the dev server's alarm to open its first round, then posts two answers, a comment, and a cheer. It
   refuses a database that has accounts: stop the server, move `.wrangler/state` aside, start, seed. Phase 4 turns it
   into the month of history the reports need.
-- The current `.wrangler/state` holds the phase-3 demo. Older local databases were kept: `.wrangler/state-fase1`
+- The current `.wrangler/state` holds the phase-3 demo (migration 0005 applied, so the search index is filled). Older local databases were kept: `.wrangler/state-fase1`
   (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
@@ -182,19 +182,43 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
-## Starting phase 4 (suggested order)
+## Next task: backdating seeded data (dev only), then a month of demo history
 
-Read SPEC.md "Laporan Kinerja", "Aktivitas", "Search", "A leader's week", "Quick create", and phase 4 in "Phases".
+Decided with the user (2026-11-19): **option (a)**, a route that exists only in development, so `bun run seed:demo`
+can build a month of history for Laporan Kinerja. Reports must be checked against hand-computed values (SPEC phase 4
+"Done when"), which needs cards finished on time, late, and still open across past weeks.
 
-1. ~~Search~~ (done). Then the dev-only route that backdates seeded data, so the seeder can make a month of history.
-2. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
-   `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV).
-3. Aktivitas page with filters over `rt_activity` (every write since phase 1 logs a row; phase 3 added `event.*`,
-   `checkin.*`, `card.repeat*`); an activity retention setting swept by `retention_sweep` (scheduler.ts `sweep`).
-4. Item-level access overrides (`rt_item_access`, not created yet: migration `ruangtim_0005_...`) and their UI.
-5. Leader rhythm on Beranda (Mondays, Fridays), `quickparse.ts` with chips in Quick create.
-6. Seeder: a month of history (backdating needs care: everything goes through the API at the real time; consider a
-   dev-only server route behind a setting, or accept that reports start from the seed day).
+Proposed design (check against AGENTS.md before building; nothing here is committed yet):
+
+- **Guard**: `import.meta.env.DEV` (Vite: true under `bun run dev` and Vitest, false in `bun run build`, so the code is
+  dropped from production). The route answers 404 when false. Also require an admin session (starter role `admin`),
+  and refuse unless the company was created less than a day ago or a `DEMO` marker exists, so a dev database with real
+  work is not rewritten by accident. Starter has no dev flag today; do not add one to `main` unless a real need shows.
+- **Route**: `POST /api/admin/ruangtim/dev/backdate` (under `/api/admin`: admins only) with
+  `{ shifts: [{ type, id, days, fields? }] }` or a simpler `{ card: id, createdDaysAgo, moves: [{ toListId, daysAgo }],
+  doneDaysAgo }` shape. Keep it to what reports read: `rt_cards.created_at`, `complete_set_at`, `due_at`, `moved_at`,
+  `rt_card_moves.at` (rewrite the move history of a card in order), `rt_checklist_items.completed_at`,
+  `rt_comments.created_at`, `rt_activity.created_at`, check-in rounds/answers (`opens_at`, `created_at`), messages.
+- **RPC**: one `write(...)` method, e.g. `ruangtimDevBackdate`, in a `dev.ts` server file; it must also run `ensureJobs`
+  logic untouched and leave `rt_search` alone (titles do not change). Classify it as a write (backup-lock test).
+- **Seeder**: after creating the company as now, call the route to spread cards over the last 4–5 weeks: per person a
+  mix of done on time, done late, overdue open, open not due; some checklist items; daily check-in rounds with answers
+  on most weekdays (insert rounds via the route, since the scheduler only opens rounds at real times). Print a small
+  table of the expected numbers per person so the report can be checked by hand.
+- **Tests**: the route is 404 when `import.meta.env.DEV` is false (stub it, or test the guard function), refuses
+  non-admins (403/404), and moves the dates it is told to, nothing else.
+
+## After that (rest of phase 4, suggested order)
+
+1. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
+   `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV). SPEC "Laporan
+   Kinerja" has the formula to define (our own; Cicle does not publish theirs): write it into SPEC first.
+2. Aktivitas page with filters over `rt_activity` (phase 3 added `event.*`, `checkin.*`, `card.repeat*`); an activity
+   retention setting swept by `retention_sweep` (scheduler.ts `sweep`).
+3. Item-level access overrides (`rt_item_access`, migration `ruangtim_0006_...`) and their UI. Search already checks
+   access per hit through `targetScope`, so overrides only need to live in the scopes.
+4. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows), `quickparse.ts` with chips in Quick
+   create.
 
 ## What the product is
 
