@@ -8,7 +8,7 @@ export const starterStylesheet = (path: string) => path !== '/'
 export default function Head() {
   const landing = useRequestContext().req.path === '/'
   return landing ? <>
-    <meta name="description" content="Aplikasi siap pakai untuk keluarga, usaha, dan komunitas. Pasang dalam beberapa menit di akun Cloudflare Anda sendiri, gratis, tanpa coding. Datanya tersimpan di akun Anda." />
+    <meta name="description" content="Aplikasi web siap pakai untuk keluarga, usaha, dan komunitas. Dibuka lewat browser di HP atau laptop, tanpa unduh dari Play Store. Pasang dalam beberapa menit di akun Cloudflare Anda sendiri, gratis, tanpa coding." />
     <meta name="theme-color" content="#1E2A5E" />
     <Link href="/src/features/installer/landing/landing.css" rel="stylesheet" />
   </> : null

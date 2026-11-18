@@ -105,11 +105,17 @@ body {
 .phone-back { left: 0; top: 3rem; width: 14.5rem; transform: rotate(-5deg); box-shadow: none; }
 .phone-screen { border-radius: 1.7rem; background: var(--white); overflow: hidden; padding-bottom: .5rem; }
 .phone-status { display: flex; justify-content: space-between; padding: .55rem 1.1rem .2rem; font-size: .75rem; font-weight: 700; }
+/* A browser's top bar, as in Chrome on a phone: the address, the tab count, the menu. */
+.phone-browser { display: flex; align-items: center; gap: .45rem; margin: .25rem .7rem .55rem; }
 .phone-address {
-  display: flex; align-items: center; gap: .35rem; margin: .25rem .7rem .55rem; padding: .35rem .6rem;
-  background: var(--kertas); border-radius: 9px; font-size: .75rem; color: var(--nila-soft);
+  flex: 1; display: flex; align-items: center; gap: .35rem; margin: 0; padding: .35rem .6rem; min-width: 0;
+  background: var(--kertas); border-radius: 999px; font-size: .75rem; color: var(--nila-soft);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.phone-address svg { flex-shrink: 0; }
+.phone-address span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.phone-tabs { display: grid; place-items: center; width: 1.05rem; height: 1.05rem; border: 1.6px solid var(--nila); border-radius: 4px; font-size: .6rem; font-weight: 800; flex-shrink: 0; }
+.phone-menu { width: 3px; height: 13px; flex-shrink: 0; background: radial-gradient(circle, var(--nila) 1.4px, transparent 1.6px) 0 0 / 3px 4.5px repeat-y; }
 .phone-app { margin: 0; padding: .2rem 1rem .6rem; font-weight: 800; font-size: 1.125rem; letter-spacing: -.01em; line-height: 1.2; }
 .phone-app small, .phone-total small { display: block; font-weight: 500; font-size: .75rem; color: var(--nila-soft); letter-spacing: 0; }
 .phone-total { margin: 0 .8rem .4rem; padding: .7rem .8rem; border-radius: 12px; background: var(--nila); color: var(--white); font-weight: 800; font-size: 1.3rem; white-space: nowrap; }

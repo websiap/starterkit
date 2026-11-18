@@ -52,7 +52,11 @@ function Phone({ className, address, name, sub, rows, total }: { className: stri
   return <div class={`phone ${className}`}>
     <div class="phone-screen">
       <div class="phone-status" aria-hidden="true"><span>09.41</span><span>4G</span></div>
-      <p class="phone-address"><Glyph name="lock" size={12} />{address}</p>
+      <div class="phone-browser" aria-hidden="true">
+        <p class="phone-address"><Glyph name="lock" size={12} /><span>{address}</span></p>
+        <span class="phone-tabs">2</span>
+        <span class="phone-menu" />
+      </div>
       <p class="phone-app">{name}<small>{sub}</small></p>
       {total && <p class="phone-total"><small>{total[0]}</small>{total[1]}</p>}
       <ul class="phone-rows">
@@ -66,7 +70,8 @@ function Phone({ className, address, name, sub, rows, total }: { className: stri
   </div>
 }
 
-/** The hero's picture: two sample apps already running, each at its owner's own address. */
+/** The hero's picture: two sample apps open in a phone's browser, each at its owner's own address (a web app, not one
+ * from an app store). */
 function Phones() {
   return <figure class="phones" aria-labelledby="phones-caption">
     <Phone className="phone-back" address="warung-bu-sri.workers.dev" name="Kasir Warung" sub="Hari ini" total={['Penjualan', 'Rp 1.284.000']}
@@ -78,7 +83,7 @@ function Phones() {
       { icon: 'cake', tone: 'daun', title: 'Ulang tahun Nenek', meta: 'Di rumah Bude', side: '3 Des' },
     ]} />
     <p class="phones-tag"><b>Di akun keluarga Santoso</b>Tidak ada salinan di server lain.</p>
-    <figcaption id="phones-caption" class="phones-caption">Contoh tampilan aplikasi yang sudah dipasang.</figcaption>
+    <figcaption id="phones-caption" class="phones-caption">Contoh aplikasi yang sudah dipasang, dibuka di browser HP.</figcaption>
   </figure>
 }
 
@@ -97,6 +102,8 @@ function AppCard({ app, signedIn }: { app: Offer; signedIn: boolean }) {
 }
 
 const FAQ: [string, string][] = [
+  ['Apakah ini aplikasi Android? Perlu diunduh?', 'Bukan, dan tidak perlu. Ini aplikasi web: dibuka lewat browser seperti Chrome atau Safari, dengan alamatnya sendiri, seperti membuka website. Bisa di HP Android, iPhone, tablet, maupun laptop, tanpa Play Store atau App Store.'],
+  ['Aplikasinya berjalan di mana?', 'Di akun Cloudflare Anda. Cloudflare adalah perusahaan infrastruktur internet yang menjalankan aplikasi Anda 24 jam dan menyimpan datanya. Akunnya milik Anda, dan paket gratisnya cukup untuk pemakaian keluarga, usaha kecil, dan komunitas.'],
   ['Apakah saya perlu bisa coding?', 'Tidak. Anda membuat akun di sini, menghubungkan akun Cloudflare, lalu menekan Pasang. Semua langkah teknisnya dikerjakan oleh halaman ini.'],
   ['Berapa biayanya?', 'Memasang lewat situs ini gratis. Aplikasi berjalan di paket gratis Cloudflare Workers, yang cukup untuk keluarga, usaha kecil, dan komunitas. Di paket gratis Cloudflare tidak menagih apa pun: bila kuota harian habis, aplikasi berhenti melayani sampai kuota pulih keesokan harinya, atau sampai Anda beralih ke paket berbayar.'],
   ['Perlu kartu kredit?', 'Tidak untuk akun Cloudflare gratis. Aplikasi yang menyimpan berkas, seperti foto atau lampiran, memakai penyimpanan R2. R2 punya kuota gratis, tetapi Cloudflare meminta metode pembayaran sebelum mengaktifkannya. Kartu aplikasi di atas menyebutkan bila aplikasinya memakai R2.'],
@@ -109,7 +116,7 @@ const FAQ: [string, string][] = [
 /** What the visitor gets, beside the install itself. */
 const GAINS: [string, string, string][] = [
   ['globe', 'Alamat sendiri', 'Setiap aplikasi punya alamat web sendiri. Bagikan ke keluarga, karyawan, atau anggota.'],
-  ['smartphone', 'Nyaman di HP', 'Tampilannya menyesuaikan layar HP maupun laptop.'],
+  ['smartphone', 'Satu aplikasi, banyak perangkat', 'Buka dari HP, laptop, atau tablet. Semua orang yang Anda beri akses melihat data yang sama.'],
   ['refresh-cw', 'Pembaruan dari satu tempat', 'Versi baru muncul di Aplikasi saya, lengkap dengan catatannya. Data Anda tetap utuh.'],
   ['wallet', 'Gratis', 'Pemasangannya gratis, dan aplikasinya berjalan di paket gratis Cloudflare.'],
 ]
@@ -148,7 +155,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
       <section class="hero">
         <div class="hero-text">
           <h1>{tight('Aplikasi siap pakai untuk keluarga, usaha, dan komunitas Anda.')}</h1>
-          <p class="lede">Tidak perlu programmer, tidak perlu sewa server. Pasang dalam beberapa menit, buka dari HP mana saja.</p>
+          <p class="lede">Dibuka lewat browser di HP atau laptop, tanpa unduh dari Play Store. Pasang dalam beberapa menit, tanpa coding, gratis.</p>
           <div class="actions">
             <a class="button" href="#aplikasi">Lihat aplikasi</a>
             <a class="button button-quiet" href={start.href}>{start.label}</a>
@@ -184,7 +191,7 @@ export function Landing({ title, apps, category, signedIn, signupOpen }: Landing
           </li>
           <li>
             <h3>Hubungkan akun Cloudflare</h3>
-            <p>Daftar gratis di Cloudflare kalau belum punya, lalu beri izin memasang aplikasi.</p>
+            <p>Di sinilah aplikasi Anda berjalan dan datanya disimpan. Daftar gratis cukup dengan email, lalu beri izin memasang aplikasi.</p>
           </li>
           <li>
             <h3>{tight('Pilih aplikasi, lalu pasang')}</h3>
