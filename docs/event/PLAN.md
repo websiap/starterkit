@@ -53,14 +53,29 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - Paid orders stop at step 2 with a message until phase 3 adds payment.
 - Public calls are rate limited per IP: reserve 20 per 10 minutes, lookup 10 per 15 minutes.
 
-## 3. Payments
+## 3. Payments (done)
 
-- [ ] Pengaturan penyelenggara: profile, Duitku (write-only key, Uji koneksi), default transfer instructions.
-- [ ] Step 3 with Duitku: QRIS/POP, live status, expiry aligned with the reservation.
-- [ ] Callback (`serverApi`): signature, exact amount, idempotent; late payment → completed or `needs_refund`;
-      alarm status check for stale transactions.
-- [ ] Transfer manual: instructions, hold period, "Saya sudah bayar", Tandai lunas.
-- [ ] Pengaturan acara: Checkout and Pembayaran sections.
+- [x] Organizer settings (`settings.ts`, Pengaturan > Penyelenggara and Pembayaran): about and contact (public),
+      Duitku merchant code, API key (a starter secret, or `DUITKU_API_KEY`), mode, QRIS method code, and default
+      transfer instructions. Pengelolaan > Pembayaran shows the state, the callback URL, and tests the connection.
+- [x] Per-event settings (Pengaturan acara > Checkout, Pembayaran): order timeout, Duitku on/off, transfer manual
+      with its own instructions, hold hours, and whether unpaid orders may check in (used in phase 5).
+- [x] Migration `event_0003`: Duitku transactions (`event_payments`, merchant order id `CODE-n`).
+- [x] Step 3: QRIS (the code on the page), POP (bank VA and e-wallets in Duitku's window), or transfer manual. Duitku
+      is called between writes (`steps`), never under the write lock. A transaction holds the tickets 15 minutes.
+- [x] Live status: the order's pages keep a WebSocket (`/api/publik/pesanan/:code/status`), refetch when visible
+      again, and poll every 5 s when the socket keeps failing.
+- [x] Callback (`serverApi` `/api/webhook/duitku`): signature with the stored key, exact amount, idempotent; a late
+      payment completes while its tickets fit, else the order is `needs_refund`; a second payment of a completed
+      order is logged for a refund.
+- [x] Alarm: asks Duitku about overdue transactions (a lost callback), then expires overdue orders.
+- [x] Transfer manual: tickets issued as unpaid (marked BELUM LUNAS), instructions with the order code, deadline,
+      "Saya sudah bayar"; the event dashboard lists transfers to confirm, Tandai lunas (an expired one only while its
+      tickets fit).
+- [x] Setup checklist and publish check: paid tickets need Duitku or transfer manual.
+- Waiting orders (reserved, awaiting payment or transfer) hold their units only until `reserved_until`.
+- Not checked against a real Duitku account yet (only mocked in tests): the QRIS and POP calls, POP's script, and the
+  callback from Duitku's servers. Try it in sandbox mode before going live.
 
 ## 4. Orders and attendees
 

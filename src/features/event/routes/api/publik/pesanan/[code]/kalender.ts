@@ -13,7 +13,7 @@ const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/;/g, '\\
 export const GET: Handler<Env> = async (c) => {
   const { code, token } = orderKey(c)
   const order = await database(c.env).eventPublicOrder(code, token)
-  if (!order || order.status !== 'completed') return orderMissing(c)
+  if (!order || (order.status !== 'completed' && order.status !== 'awaiting_transfer')) return orderMissing(c)
   const url = new URL(c.req.url)
   const location = order.event.location_type === 'online' ? order.event.online_url : [order.event.venue_name, order.event.venue_address].filter(Boolean).join(', ')
   const lines = [
