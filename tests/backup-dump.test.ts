@@ -2,7 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
 import { migrations } from '@/server/migrations'
-import { ROWLESS_TABLES, backupFileName, dumpChunks, type DumpOptions } from '@/features/backup/dump'
+import { ROWLESS_TABLES, backupFileName, dumpChunks, tableSizes, type DumpOptions } from '@/features/backup/dump'
 import { addAccount, bootstrapAdmin } from './helpers'
 
 const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
@@ -100,6 +100,29 @@ describe('dumpChunks', () => {
     for (const [table, rows] of Object.entries(before.rows)) {
       expect(after.rows[table], table).toEqual(ROWLESS_TABLES.includes(table) ? [] : rows)
     }
+  })
+
+  it('dumps an FTS5 table as rows of the virtual table, without its shadow tables, and loads a working index', async () => {
+    await inMain(storage => {
+      storage.sql.exec("CREATE VIRTUAL TABLE search_test USING fts5(title, room UNINDEXED, tokenize = 'unicode61 remove_diacritics 2')")
+      storage.sql.exec("INSERT INTO search_test (title, room) VALUES ('Granit lokal untuk dapur', 4), ('Café Senja', 5)")
+    })
+    const dump = (await dumpMain()).join('')
+    expect(dump).toContain('CREATE VIRTUAL TABLE search_test USING fts5')
+    expect(dump).toContain(`INSERT INTO "search_test" ("title","room") VALUES ('Café Senja',5);`)
+    expect(dump).not.toMatch(/search_test_(data|idx|content|docsize|config)/)
+    expect((await inMain(storage => tableSizes(storage.sql))).map(table => table.name)).not.toContain('search_test_data')
+
+    const after = await inObject('restore', storage => {
+      storage.deleteAll()
+      load(storage, dump)
+      return {
+        found: storage.sql.exec("SELECT title FROM search_test WHERE search_test MATCH 'cafe' OR search_test MATCH 'gran*' ORDER BY room").toArray(),
+        shadow: storage.sql.exec("SELECT name FROM pragma_table_list WHERE type = 'shadow' ORDER BY name").toArray(),
+      }
+    })
+    expect(after.found).toEqual([{ title: 'Granit lokal untuk dapur' }, { title: 'Café Senja' }])
+    expect(after.shadow.map(row => row.name)).toEqual(['search_test_config', 'search_test_content', 'search_test_data', 'search_test_docsize', 'search_test_idx'])
   })
 
   it('formats values with SQLite: exact integers, reals keep .0, infinities, blobs, quotes', async () => {

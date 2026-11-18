@@ -45,10 +45,22 @@ function literalOf(value: unknown): string {
   return String(value)
 }
 
-/** Tables, indexes, triggers, views the dump covers, in `sqlite_master` order (no SQLite or Cloudflare internals). */
+/**
+ * The shadow tables of virtual tables (FTS5's `<name>_data`, `_idx`, `_content`, `_docsize`, `_config`). They are
+ * left out: `CREATE VIRTUAL TABLE` makes them again, and the virtual table's own rows (dumped as INSERTs into it)
+ * rebuild its index. Dumping them too would make a restore create them twice.
+ */
+const shadowTables = (sql: SqlStorage) =>
+  new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'shadow'").toArray().map(row => row.name))
+
+/**
+ * Tables (virtual ones included), indexes, triggers, views the dump covers, in `sqlite_master` order: no SQLite or
+ * Cloudflare internals, no shadow tables of virtual tables.
+ */
 function userObjects(sql: SqlStorage): MasterRow[] {
+  const shadow = shadowTables(sql)
   return sql.exec<MasterRow>('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')
-    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name))
+    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name) && !shadow.has(row.name) && !shadow.has(row.tbl_name))
 }
 
 /** Every table the dump covers with its row count, for the backup page. */
