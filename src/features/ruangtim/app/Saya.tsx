@@ -3,17 +3,19 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, BarChart3, Calendar, ChevronRight, CircleCheckBig, KeyRound, Settings, Users } from 'lucide-react'
+import { Activity, BarChart3, Bell, Calendar, ChevronRight, CircleCheckBig, KeyRound, Settings, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { can, ROLE_LABELS } from '../access'
-import { LIMITS, type Me } from '../contract'
-import { refreshMe, useMe } from './me'
+import { LIMITS, NOTIFICATION_KINDS, type Me, type NotificationKind } from '../contract'
+import { NOTIFICATION_LABELS } from '../contract-comm'
+import { refreshMe, useMe, usePrefs } from './me'
 import { PersonAvatar } from './people'
 
 function ProfileForm({ me }: { me: Me }) {
@@ -37,6 +39,19 @@ function ProfileForm({ me }: { me: Me }) {
   </form>
 }
 
+/** Notifikasi: each kind on or off (in-app; Web Push comes in phase 5). */
+function NotificationPrefs({ me }: { me: Me }) {
+  const save = usePrefs()
+  async function toggle(kind: NotificationKind, on: boolean) {
+    const muted = on ? me.prefs.muted.filter(item => item !== kind) : [...me.prefs.muted, kind]
+    try { await save({ muted }) } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
+  }
+  return <ul className="space-y-3">{NOTIFICATION_KINDS.map(kind => <li key={kind} className="flex items-center justify-between gap-3">
+    <Label htmlFor={`notif-${kind}`} className="font-normal">{NOTIFICATION_LABELS[kind]}</Label>
+    <Switch id={`notif-${kind}`} checked={!me.prefs.muted.includes(kind)} onCheckedChange={on => void toggle(kind, on)} />
+  </li>)}</ul>
+}
+
 function Row({ to, href, icon: Icon, label }: { to?: string; href?: string; icon: typeof Users; label: string }) {
   const content = <><Icon className="size-4 text-muted-foreground" /><span className="flex-1">{label}</span><ChevronRight className="size-4 text-muted-foreground" /></>
   const className = 'flex items-center gap-3 px-4 py-3 text-sm hover:bg-accent/50'
@@ -52,7 +67,12 @@ export default function Saya() {
       <CardHeader className="flex-row items-center gap-3"><PersonAvatar id={me.id} name={me.fullName} className="size-12" /><div><CardTitle>{me.fullName}</CardTitle><p className="text-sm text-muted-foreground">{me.email}</p></div></CardHeader>
       <CardContent><ProfileForm me={me} /></CardContent>
     </Card>
+    <Card>
+      <CardHeader><CardTitle>Notifikasi</CardTitle></CardHeader>
+      <CardContent><NotificationPrefs me={me} /></CardContent>
+    </Card>
     <Card className="py-0"><ul className="divide-y">
+      <Row to="/app/notifikasi" icon={Bell} label="Semua notifikasi" />
       <Row to="/app/tugas-saya" icon={CircleCheckBig} label="Tugas Saya" />
       <Row to="/app/jadwal" icon={Calendar} label="Jadwal Saya" />
       {can(me.role, 'report.others') && <><Row to="/app/laporan" icon={BarChart3} label="Laporan Kinerja" /><Row to="/app/aktivitas" icon={Activity} label="Aktivitas" /></>}

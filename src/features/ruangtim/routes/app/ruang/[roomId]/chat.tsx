@@ -1,6 +1,2 @@
 /** @jsxImportSource react */
-import { RoomFeature } from '../../../../app/RoomFeature'
-
-export default function Page() {
-  return <RoomFeature feature="chat" />
-}
+export { default } from '../../../../app/chat/RoomChat'

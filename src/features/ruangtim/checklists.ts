@@ -2,12 +2,14 @@
 // complete, delete. Every write keeps the cached counts on the card and its checklists in step. Runs inside the
 // Durable Object.
 import { logActivity } from './activity'
+import { notify } from './notifications'
+import { cardLink } from './targets'
 import { positionIn } from './boards'
 import { recountChecklists } from './cards'
 import type { Failure, Ok } from './contract'
 import { TASK_LIMITS, type ChecklistChange, type ItemChange } from './contract-tasks'
 import type { Person } from './person'
-import { asPerson, forbidden, isFailure, roomPeople, writableCard, type CardScope, type Storage } from './scope'
+import { asPerson, cardChanged, forbidden, isFailure, roomPeople, writableCard, type CardScope, type Storage } from './scope'
 
 const checklistNotFound: Failure = { error: 'Ceklis tidak ditemukan.', status: 404 }
 const itemNotFound: Failure = { error: 'Item ceklis tidak ditemukan.', status: 404 }
@@ -27,9 +29,10 @@ function checklistScope(sql: SqlStorage, person: Person, checklistId: number): {
 
 const itemsIn = (sql: SqlStorage, checklistId: number) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM rt_checklist_items WHERE checklist_id = ?', checklistId).one().n
 
-const touch = (sql: SqlStorage, cardId: number, at: number) => {
-  recountChecklists(sql, cardId)
-  sql.exec('UPDATE rt_cards SET updated_at = ? WHERE id = ?', at, cardId)
+const touch = (sql: SqlStorage, scope: CardScope, at: number) => {
+  recountChecklists(sql, scope.card.id)
+  sql.exec('UPDATE rt_cards SET updated_at = ? WHERE id = ?', at, scope.card.id)
+  cardChanged(sql, scope)
 }
 
 export function createChecklist(storage: Storage, userId: number, cardId: number, name: string): { id: number } | Failure {
@@ -40,8 +43,8 @@ export function createChecklist(storage: Storage, userId: number, cardId: number
     const at = Date.now()
     const id = storage.sql.exec<{ id: number }>('INSERT INTO rt_checklists (card_id, name, position, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
       cardId, name, positionIn(storage.sql, 'rt_checklists', cardId, null, null), person.id, at, at).one().id
-    touch(storage.sql, cardId, at)
-    logActivity(storage.sql, { roomId: scope.room.id, actorId: person.id, action: 'checklist.create', targetType: 'checklist', targetId: id, summary: { name, card: scope.card.name } }, at)
+    touch(storage.sql, scope, at)
+    logActivity(storage.sql, { roomId: scope.room.id, actorId: person.id, action: 'checklist.create', targetType: 'checklist', targetId: id, item: { type: 'card', id: scope.card.id }, summary: { name, card: scope.card.name } }, at)
     return { id }
   })
 }
@@ -57,12 +60,12 @@ export function changeChecklist(storage: Storage, userId: number, checklistId: n
       sql.exec(`UPDATE rt_files SET deleted_at = ? WHERE target_type = 'checklist_item' AND deleted_at IS NULL
         AND target_id IN (SELECT id FROM rt_checklist_items WHERE checklist_id = ?)`, at, checklistId)
       sql.exec('DELETE FROM rt_checklists WHERE id = ?', checklistId)
-      logActivity(sql, { roomId: scope.room.id, actorId: person.id, action: 'checklist.delete', targetType: 'checklist', targetId: checklistId, summary: { name: checklist.name, card: scope.card.name } }, at)
+      logActivity(sql, { roomId: scope.room.id, actorId: person.id, action: 'checklist.delete', targetType: 'checklist', targetId: checklistId, item: { type: 'card', id: scope.card.id }, summary: { name: checklist.name, card: scope.card.name } }, at)
     } else {
       if (change.name !== undefined) sql.exec('UPDATE rt_checklists SET name = ?, updated_at = ? WHERE id = ?', change.name, at, checklistId)
       if (change.index !== undefined) sql.exec('UPDATE rt_checklists SET position = ? WHERE id = ?', positionIn(sql, 'rt_checklists', checklist.card_id, checklistId, change.index), checklistId)
     }
-    touch(sql, checklist.card_id, at)
+    touch(sql, scope, at)
     return { success: true }
   })
 }
@@ -72,7 +75,7 @@ export function copyChecklist(storage: Storage, userId: number, checklistId: num
   return asPerson(storage, userId, person => {
     const found = checklistScope(storage.sql, person, checklistId)
     if (isFailure(found)) return found
-    const { checklist } = found
+    const { checklist, scope } = found
     const sql = storage.sql
     const at = Date.now()
     const index = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM rt_checklists WHERE card_id = ?
@@ -82,7 +85,7 @@ export function copyChecklist(storage: Storage, userId: number, checklistId: num
     for (const item of sql.exec<ItemRow & { position: number }>('SELECT id, name, start_at, due_at, position FROM rt_checklist_items WHERE checklist_id = ? ORDER BY position', checklistId).toArray()) {
       copyItemRow(sql, item, id, item.position, person.id, at)
     }
-    touch(sql, checklist.card_id, at)
+    touch(sql, scope, at)
     return { id }
   })
 }
@@ -106,7 +109,7 @@ export function createItem(storage: Storage, userId: number, checklistId: number
     const at = Date.now()
     const id = sql.exec<{ id: number }>(`INSERT INTO rt_checklist_items (checklist_id, card_id, name, position, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, checklistId, found.checklist.card_id, name, positionIn(sql, 'rt_checklist_items', checklistId, null, null), person.id, at, at).one().id
-    touch(sql, found.checklist.card_id, at)
+    touch(sql, found.scope, at)
     return { id }
   })
 }
@@ -150,14 +153,18 @@ export function changeItem(storage: Storage, userId: number, itemId: number, cha
     if (change.startAt !== undefined) sql.exec('UPDATE rt_checklist_items SET start_at = ?, reminders_sent = reminders_sent & ~3 WHERE id = ?', change.startAt, itemId)
     if (change.dueAt !== undefined) sql.exec('UPDATE rt_checklist_items SET due_at = ?, reminders_sent = reminders_sent & ~12 WHERE id = ?', change.dueAt, itemId)
     if (change.memberIds !== undefined) {
+      const before = new Set(sql.exec<{ user_id: number }>('SELECT user_id FROM rt_checklist_item_members WHERE item_id = ?', itemId).toArray().map(row => row.user_id))
       sql.exec('DELETE FROM rt_checklist_item_members WHERE item_id = ?', itemId)
-      for (const id of roomPeople(sql, scope.room.id, change.memberIds)) sql.exec('INSERT INTO rt_checklist_item_members (item_id, user_id) VALUES (?, ?)', itemId, id)
+      const members = roomPeople(sql, scope.room.id, change.memberIds)
+      for (const id of members) sql.exec('INSERT INTO rt_checklist_item_members (item_id, user_id) VALUES (?, ?)', itemId, id)
+      notify(sql, { kind: 'assigned', userIds: members.filter(id => !before.has(id)), actorId: person.id, targetType: 'checklist_item', targetId: itemId, roomId: scope.room.id,
+        link: cardLink(scope.room.id, item.card_id), summary: { name: `${change.name ?? item.name} (${scope.card.name})` } }, at)
     }
     if (change.checklistId !== undefined || change.index !== undefined) {
       sql.exec('UPDATE rt_checklist_items SET checklist_id = ?, position = ? WHERE id = ?', target, positionIn(sql, 'rt_checklist_items', target, itemId, change.index ?? null), itemId)
     }
     sql.exec('UPDATE rt_checklist_items SET updated_at = ? WHERE id = ?', at, itemId)
-    touch(sql, item.card_id, at)
+    touch(sql, scope, at)
     return { success: true }
   })
 }
@@ -170,7 +177,7 @@ export function deleteItem(storage: Storage, userId: number, itemId: number): Ok
     const at = Date.now()
     storage.sql.exec("UPDATE rt_files SET deleted_at = ? WHERE target_type = 'checklist_item' AND target_id = ? AND deleted_at IS NULL", at, itemId)
     storage.sql.exec('DELETE FROM rt_checklist_items WHERE id = ?', itemId)
-    touch(storage.sql, found.item.card_id, at)
+    touch(storage.sql, found.scope, at)
     return { success: true }
   })
 }
@@ -188,7 +195,7 @@ export function copyItem(storage: Storage, userId: number, itemId: number): { id
     const index = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM rt_checklist_items WHERE checklist_id = ?
       AND position <= (SELECT position FROM rt_checklist_items WHERE id = ?)`, item.checklist_id, itemId).one().n
     const id = copyItemRow(sql, item, item.checklist_id, positionIn(sql, 'rt_checklist_items', item.checklist_id, null, index), person.id, at)
-    touch(sql, item.card_id, at)
+    touch(sql, found.scope, at)
     return { id }
   })
 }

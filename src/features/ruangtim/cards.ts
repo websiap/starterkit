@@ -3,13 +3,15 @@
 import { can } from './access'
 import { logActivity } from './activity'
 import { CARD_SUMMARY_COLUMNS, cardSummaryOf, insertCard, listRow, positionIn, setCardLabels, setCardMembers } from './boards'
-import { cheersFor, toggleCheerRow } from './cheers'
+import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
-import { fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type CheerInput, type Checklist, type ChecklistItem, type MovePreview, type WorkloadUnit } from './contract-tasks'
-import { filesFor, fileScope } from './files'
+import { fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type Checklist, type ChecklistItem, type MovePreview, type WorkloadUnit } from './contract-tasks'
+import { filesFor } from './files'
+import { notify } from './notifications'
+import { cardLink } from './targets'
 import type { Person } from './person'
 import type { RichDoc } from './richtext'
-import { asPerson, cardScope, forbidden, isCardMember, isFailure, roomPeople, writableCard, writableRoom, type CardScope, type Storage } from './scope'
+import { asPerson, cardChanged, cardScope, forbidden, isCardMember, isFailure, roomPeople, writableCard, writableRoom, type CardScope, type Storage } from './scope'
 
 const listNotFound: Failure = { error: 'List tidak ditemukan.', status: 404 }
 
@@ -36,9 +38,11 @@ export function createCard(storage: Storage, userId: number, input: CardInput): 
     const id = insertCard(storage.sql, {
       roomId: room.id, boardId: list.board_id, listId: list.id, listType: list.complete_type, name: input.name, index: input.index, createdBy: person.id, dueAt: input.dueAt,
     }, at)
-    setCardMembers(storage.sql, id, roomPeople(storage.sql, room.id, input.memberIds), person.id, at)
+    const members = roomPeople(storage.sql, room.id, input.memberIds)
+    setCardMembers(storage.sql, id, members, person.id, at)
     setCardLabels(storage.sql, id, list.board_id, input.labelIds)
     logActivity(storage.sql, { roomId: room.id, actorId: person.id, action: 'card.create', targetType: 'card', targetId: id, summary: { name: input.name, list: list.name } }, at)
+    notify(storage.sql, { kind: 'assigned', userIds: members, actorId: person.id, targetType: 'card', targetId: id, roomId: room.id, link: cardLink(room.id, id), summary: { name: input.name } }, at)
     return { id }
   })
 }
@@ -138,9 +142,13 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
     const at = Date.now()
     const log = (action: string, summary: Record<string, string | number | null> = {}) =>
       logActivity(sql, { roomId: room.id, actorId: person.id, action, targetType: 'card', targetId: cardId, summary: { name: change.name ?? card.name, ...summary } }, at)
+    const tell = (kind: 'assigned' | 'mention', userIds: number[]) =>
+      notify(sql, { kind, userIds, actorId: person.id, targetType: 'card', targetId: cardId, roomId: room.id, link: cardLink(room.id, cardId), summary: { name: change.name ?? card.name } }, at)
     if (members) {
+      const before = new Set(sql.exec<{ user_id: number }>('SELECT user_id FROM rt_card_members WHERE card_id = ?', cardId).toArray().map(row => row.user_id))
       setCardMembers(sql, cardId, members, person.id, at)
       log('card.members', { count: members.length })
+      tell('assigned', members.filter(id => !before.has(id)))
     }
     if (change.secret !== undefined && change.secret !== (card.secret === 1)) {
       sql.exec('UPDATE rt_cards SET secret = ? WHERE id = ?', change.secret ? 1 : 0, cardId)
@@ -153,9 +161,12 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
     if (change.description !== undefined) {
       const { doc, text, mentions } = change.description
       sql.exec('UPDATE rt_cards SET description = ?, description_text = ? WHERE id = ?', doc ? JSON.stringify(doc) : null, text, cardId)
+      const before = new Set(sql.exec<{ user_id: number }>("SELECT user_id FROM rt_mentions WHERE source_type = 'card' AND source_id = ?", cardId).toArray().map(row => row.user_id))
       sql.exec("DELETE FROM rt_mentions WHERE source_type = 'card' AND source_id = ?", cardId)
-      for (const id of roomPeople(sql, room.id, mentions)) sql.exec("INSERT OR IGNORE INTO rt_mentions (source_type, source_id, user_id) VALUES ('card', ?, ?)", cardId, id)
+      const mentioned = roomPeople(sql, room.id, mentions)
+      for (const id of mentioned) sql.exec("INSERT OR IGNORE INTO rt_mentions (source_type, source_id, user_id) VALUES ('card', ?, ?)", cardId, id)
       log('card.description')
+      tell('mention', mentioned.filter(id => !before.has(id)))
     }
     if (change.startAt !== undefined && change.startAt !== card.start_at) {
       sql.exec(`UPDATE rt_cards SET start_at = ?, reminders_sent = reminders_sent & ${~START_REMINDERS} WHERE id = ?`, change.startAt, cardId)
@@ -181,6 +192,7 @@ export function changeCard(storage: Storage, userId: number, cardId: number, cha
       log('card.restore')
     }
     sql.exec('UPDATE rt_cards SET updated_at = ? WHERE id = ?', at, cardId)
+    cardChanged(sql, scope)
     return { success: true }
   })
 }
@@ -269,6 +281,7 @@ export function moveCard(storage: Storage, userId: number, cardId: number, move:
       logActivity(sql, { roomId: scope.room.id, actorId: person.id, action: 'card.move', targetType: 'card', targetId: cardId, summary: { name: scope.card.name, from: from?.name ?? null, to: list.name } }, at)
     }
     placeCard(sql, scope, list, move.index, person.id, at)
+    cardChanged(sql, scope)
     return { fromListId: scope.card.list_id, fromIndex }
   })
 }
@@ -349,39 +362,4 @@ export function recountChecklists(sql: SqlStorage, cardId: number) {
       checklist_items_total = (SELECT count(*) FROM rt_checklist_items WHERE card_id = rt_cards.id),
       checklist_items_completed = (SELECT count(*) FROM rt_checklist_items WHERE card_id = rt_cards.id AND completed = 1)
     WHERE id = ?`, cardId)
-}
-
-// ---- Cheers ----
-
-/** Gives or takes back a cheer on a card, a comment of a card, or an attachment. */
-export function toggleCheer(storage: Storage, userId: number, input: CheerInput): { on: boolean } | Failure {
-  return asPerson(storage, userId, person => {
-    const sql = storage.sql
-    let scope: CardScope | Failure
-    let receiver: number | null
-    let secondary: { type: string; id: number } | null = null
-    if (input.targetType === 'card') {
-      scope = cardScope(sql, person, input.targetId)
-      receiver = isFailure(scope) ? null : scope.card.created_by
-    } else if (input.targetType === 'comment') {
-      const comment = sql.exec<{ target_type: string; target_id: number; created_by: number | null }>('SELECT target_type, target_id, created_by FROM rt_comments WHERE id = ? AND deleted_at IS NULL', input.targetId).toArray()[0]
-      if (!comment || comment.target_type !== 'card') return { error: 'Komentar tidak ditemukan.', status: 404 }
-      scope = cardScope(sql, person, comment.target_id)
-      receiver = comment.created_by
-      secondary = { type: 'card', id: comment.target_id }
-    } else {
-      const found = fileScope(sql, person, input.targetId)
-      if (isFailure(found)) return found
-      scope = found.scope
-      receiver = found.file.created_by
-      secondary = { type: 'card', id: found.scope.card.id }
-    }
-    if (isFailure(scope)) return scope
-    if (scope.room.archived) return { error: 'Ruang ini diarsipkan.', status: 409 }
-    const on = toggleCheerRow(sql, {
-      roomId: scope.room.id, content: input.content, by: person.id, receiver: receiver === person.id ? null : receiver,
-      type: input.targetType, id: input.targetId, secondaryType: secondary?.type ?? null, secondaryId: secondary?.id ?? null,
-    })
-    return { on }
-  })
 }

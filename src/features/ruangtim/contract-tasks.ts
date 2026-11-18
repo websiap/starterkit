@@ -210,7 +210,7 @@ export type MyWork = {
 export type ArchivedCard = { id: number; name: string; listName: string; archivedAt: number }
 export type ArchivedList = { id: number; name: string; cards: number; archivedAt: number }
 
-export type ActivityTarget = 'room' | 'list' | 'card' | 'checklist' | 'comment' | 'file' | 'label'
+export type ActivityTarget = 'room' | 'list' | 'card' | 'checklist' | 'comment' | 'file' | 'label' | 'post' | 'message' | 'folder' | 'doc'
 
 // ---- Input parsing ----
 
@@ -533,7 +533,7 @@ export function commentInput(body: Record<string, unknown>): CommentInput | Fail
   return { content, parentId }
 }
 
-export const CHEER_TARGETS = ['card', 'comment', 'file'] as const
+export const CHEER_TARGETS = ['card', 'comment', 'file', 'message', 'post', 'doc'] as const
 export type CheerTarget = (typeof CHEER_TARGETS)[number]
 export type CheerInput = { targetType: CheerTarget; targetId: number; content: string }
 export function cheerInput(body: Record<string, unknown>): CheerInput | Failure {
@@ -545,7 +545,9 @@ export function cheerInput(body: Record<string, unknown>): CheerInput | Failure 
   return { targetType: body.targetType, targetId, content }
 }
 
-export const FILE_TARGETS = ['card', 'checklist_item'] as const
+/** What an upload attaches to: a card, a checklist item, an announcement, a document, or a folder (`room`: the root of
+ * Dokumen & File). Chat files go through their conversation's own route. */
+export const FILE_TARGETS = ['card', 'checklist_item', 'post', 'doc', 'folder', 'room'] as const
 export type FileTarget = (typeof FILE_TARGETS)[number]
 export function fileTarget(type: unknown, id: unknown): { targetType: FileTarget; targetId: number } | Failure {
   const targetId = positiveId(id)
@@ -574,7 +576,12 @@ export function fileKind(mimeType: string, name: string): FileKind {
 
 /** A new R2 key for a file of a room: `rooms/<roomId>/<random>/<name>` (letters, digits, dot, dash, underscore). */
 export function fileKey(roomId: number, name: string): string {
+  return objectKey(`rooms/${roomId}`, name)
+}
+
+/** A new R2 key under `prefix`: `<prefix>/<random>/<safe name>`. */
+export function objectKey(prefix: string, name: string): string {
   const random = [...crypto.getRandomValues(new Uint8Array(12))].map(byte => byte.toString(16).padStart(2, '0')).join('')
   const safe = name.normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'berkas'
-  return `rooms/${roomId}/${random}/${safe}`
+  return `${prefix}/${random}/${safe}`
 }

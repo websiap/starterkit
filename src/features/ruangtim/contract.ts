@@ -48,6 +48,13 @@ export type Member = {
   rooms: number
 }
 
+/** Kinds of notifications (SPEC "Notifications"); each can be turned off per person. */
+export const NOTIFICATION_KINDS = ['assigned', 'mention', 'comment', 'reply', 'cheer', 'direct', 'post', 'room'] as const
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
+
+export const TEXT_SIZES = ['small', 'normal', 'large'] as const
+export type TextSize = (typeof TEXT_SIZES)[number]
+
 /** The signed-in person's own settings (rt_user_prefs). */
 export type Prefs = {
   favorites: number[]
@@ -56,8 +63,12 @@ export type Prefs = {
   setupDismissed: boolean
   /** Quick create's last room and list. */
   lastCreate: { roomId: number; listId: number } | null
+  /** Notification kinds turned off. */
+  muted: NotificationKind[]
+  /** Text size of chats. */
+  textSize: TextSize
 }
-export const EMPTY_PREFS: Prefs = { favorites: [], recent: [], tipsSeen: [], setupDismissed: false, lastCreate: null }
+export const EMPTY_PREFS: Prefs = { favorites: [], recent: [], tipsSeen: [], setupDismissed: false, lastCreate: null, muted: [], textSize: 'normal' }
 
 export type RoomSummary = {
   id: number; kind: RoomKind; name: string; color: string; member: boolean; archived: boolean
@@ -86,6 +97,8 @@ export type Room = RoomSummary & {
   /** `role`: effective in this room; `roomRole`: the room's override, if any. */
   members: { id: number; fullName: string; role: CompanyRole; companyRole: CompanyRole; roomRole: OverrideRole | null }[]
   createdAt: number
+  /** The room's chat. */
+  conversationId: number | null
 }
 
 // ---- Invitations ----
@@ -203,6 +216,8 @@ export type PrefsChange =
   | { opened: number }
   | { setupDismissed: boolean }
   | { lastCreate: { roomId: number; listId: number } }
+  | { muted: NotificationKind[] }
+  | { textSize: TextSize }
 
 export function prefsChange(body: Record<string, unknown>): PrefsChange | Failure {
   if (typeof body.tipSeen === 'string' && /^[a-z0-9-]{1,40}$/.test(body.tipSeen)) return { tipSeen: body.tipSeen }
@@ -222,6 +237,10 @@ export function prefsChange(body: Record<string, unknown>): PrefsChange | Failur
     const list = positiveId(listId)
     if (room && list) return { lastCreate: { roomId: room, listId: list } }
   }
+  if (Array.isArray(body.muted) && body.muted.length <= NOTIFICATION_KINDS.length && body.muted.every(kind => NOTIFICATION_KINDS.includes(kind as NotificationKind))) {
+    return { muted: [...new Set(body.muted as NotificationKind[])] }
+  }
+  if (TEXT_SIZES.includes(body.textSize as TextSize)) return { textSize: body.textSize as TextSize }
   return { error: 'Perubahan tidak valid.', status: 400 }
 }
 

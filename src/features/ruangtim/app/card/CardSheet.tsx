@@ -23,7 +23,7 @@ import { StatusMenu } from '../board/BoardViews'
 import { SensitiveDialog, undoToast } from '../feedback'
 import { relativeTime } from '../format'
 import { RichEditor, RichView } from '../RichText'
-import { act, cardKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
+import { act, cardKey, commentsKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
 import { CopyDialog, MoveDialog } from './CardActions'
 import { PeoplePicker } from '../pickers'
 import { Attachments, Checklists, Cheers, Comments, LabelPicker, Section, TimeInput } from './CardParts'
@@ -210,7 +210,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
       </div>
 
       <Section title={`Komentar${comments.length ? ` (${card.comments})` : ''}`}>
-        <Comments cardId={card.id} comments={comments} people={people} canComment={card.allowed.comment} />
+        <Comments path={commentsKey(card.id)} comments={comments} people={people} canComment={card.allowed.comment} />
       </Section>
     </div>
     <MoveDialog card={card} me={me} open={moving} onOpenChange={setMoving} />

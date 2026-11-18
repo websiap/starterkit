@@ -1,16 +1,18 @@
 /** @jsxImportSource react */
-// Beranda: "Perlu perhatianmu", one list of what needs me (SPEC "Beranda"). Its sources come with each phase: phase 1
-// has overdue work and work due today; the owner also sees the setup checklist.
-import { useState, type FormEvent } from 'react'
+// Beranda: "Perlu perhatianmu", one list of what needs me (SPEC "Beranda"): overdue work, unanswered mentions and
+// replies (answered in place), unread announcements (read or 👍 in place), work due today, unread chats. The owner also
+// sees the setup checklist.
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Building2, CalendarClock, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, PartyPopper, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, AtSign, Building2, CalendarClock, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, PartyPopper, Reply, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Textarea } from '@/ui/components/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { EmptyState } from '@/ui/page'
 import { request } from '@/ui/shared'
@@ -18,8 +20,11 @@ import { updatePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { can } from '../access'
 import { TIME_ZONES, type Me } from '../contract'
+import type { ConversationSummary, HomeMention, HomePost } from '../contract-comm'
 import { TEMPLATES, WORK_STYLES, type MyWork, type WorkStyle } from '../contract-tasks'
+import { richFromText } from '../richtext'
 import { DueBadge } from './board/CardTile'
+import { useHome } from './comm'
 import { dayKey, greeting } from './format'
 import { InviteDialog } from './InviteDialog'
 import { refreshMe, useMe, usePrefs } from './me'
@@ -110,8 +115,8 @@ function SetupChecklist({ me }: { me: Me }) {
 
 type Line = { key: string; icon: typeof AlertTriangle; tone: string; title: string; detail: string; to: string }
 
-/** "Perlu perhatianmu": one line per source that needs me (phase 1: overdue work and work due today). */
-function attentionLines(work: MyWork, timeZone: string, now = Date.now()): Line[] {
+/** Task lines: overdue work and work due today (Tugas Saya's query). */
+function taskLines(work: MyWork, timeZone: string, now = Date.now()): { overdue: Line[]; today: Line[] } {
   const today = dayKey(now, timeZone)
   const rows = [
     ...work.cards.map(card => ({ name: card.name, dueAt: card.dueAt, to: `/app/ruang/${card.roomId}/tugas?kartu=${card.id}` })),
@@ -123,20 +128,85 @@ function attentionLines(work: MyWork, timeZone: string, now = Date.now()): Line[
     key, icon, tone, title, detail: list.slice(0, 3).map(row => row.name).join(' · ') + (list.length > 3 ? ` · +${list.length - 3}` : ''),
     to: list.length === 1 ? list[0]!.to : '/app/tugas-saya',
   }] : []
-  return [
-    ...line('overdue', overdue, AlertTriangle, 'text-destructive', `${overdue.length} tugas terlambat`),
-    ...line('today', dueToday, CalendarClock, 'text-amber-600', `${dueToday.length} tugas tenggat hari ini`),
-  ]
+  return {
+    overdue: line('overdue', overdue, AlertTriangle, 'text-destructive', `${overdue.length} tugas terlambat`),
+    today: line('today', dueToday, CalendarClock, 'text-amber-600', `${dueToday.length} tugas tenggat hari ini`),
+  }
+}
+
+function Row({ icon: Icon, tone, title, detail, children, below }: { icon: typeof AlertTriangle; tone: string; title: ReactNode; detail?: ReactNode; children?: ReactNode; below?: ReactNode }) {
+  return <li className="px-3 py-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+      <Icon className={cn('size-5 shrink-0', tone)} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        {detail && <p className="truncate text-sm text-muted-foreground">{detail}</p>}
+      </div>
+      <div className="flex shrink-0 gap-1.5">{children}</div>
+    </div>
+    {below}
+  </li>
+}
+
+function TaskRow({ line }: { line: Line }) {
+  return <Row icon={line.icon} tone={line.tone} title={line.title} detail={line.detail}><Button asChild size="sm" variant="outline"><Link to={line.to}>Buka</Link></Button></Row>
+}
+
+/** A mention or a reply to answer in place: a comment in its thread, or a chat reply. */
+function MentionRow({ mention }: { mention: HomeMention }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    const reply = mention.reply
+    if (!reply || !text.trim()) return
+    setBusy(true)
+    const plural = { card: 'cards', post: 'posts', doc: 'docs' } as const
+    const ok = reply.type === 'comment'
+      ? await act(`/api/ruangtim/${plural[reply.targetType]}/${reply.targetId}/comments`, 'POST', { content: richFromText(text.trim()), parentId: reply.parentId })
+      : await act(`/api/ruangtim/conversations/${reply.conversationId}/messages`, 'POST', { text: text.trim(), replyToId: reply.messageId })
+    setBusy(false)
+    if (ok) { toast.success('Balasan terkirim.'); setOpen(false); setText('') }
+  }
+  return <Row icon={AtSign} tone="text-primary" title={mention.text} detail={mention.quote ? `“${mention.quote}”` : undefined}
+    below={open && <form onSubmit={send} className="mt-2 flex gap-2 pl-8">
+      <Textarea value={text} onChange={event => setText(event.target.value)} rows={2} autoFocus placeholder="Tulis balasan…" aria-label="Balasan" className="min-h-0 flex-1"
+        onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send(event) }} />
+      <Button type="submit" size="sm" disabled={busy || !text.trim()}>{busy ? 'Mengirim…' : 'Kirim'}</Button>
+    </form>}>
+    {mention.reply && !open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Reply />Balas</Button>}
+    <Button asChild size="sm" variant="ghost"><Link to={mention.link}>Buka</Link></Button>
+  </Row>
+}
+
+function PostRow({ post }: { post: HomePost }) {
+  async function thumbsUp() {
+    if (!post.cheered) await act('/api/ruangtim/cheers', 'POST', { targetType: 'post', targetId: post.id, content: '👍' })
+    await act(`/api/ruangtim/posts/${post.id}/read`, 'POST')
+  }
+  return <Row icon={Megaphone} tone="text-sky-600" title={`Pengumuman belum dibaca: ${post.title}`} detail={`${post.roomName}${post.author ? ` · ${post.author}` : ''}`}>
+    <Button asChild size="sm" variant="outline"><Link to={post.link}>Baca</Link></Button>
+    <Button size="sm" variant="outline" aria-label="Beri 👍 dan tandai sudah dibaca" onClick={() => void thumbsUp()}>👍</Button>
+  </Row>
+}
+
+function ChatRow({ chat }: { chat: ConversationSummary }) {
+  return <Row icon={Mail} tone="text-violet-600" title={`${chat.unread} pesan belum dibaca`} detail={chat.kind === 'room' ? `Chat ${chat.title}` : `Pesan pribadi dari ${chat.title}`}>
+    <Button asChild size="sm" variant="outline"><Link to={chat.kind === 'room' ? `/app/ruang/${chat.roomId}/chat` : `/app/pesan/${chat.id}`}>Buka</Link></Button>
+  </Row>
 }
 
 function Attention({ me }: { me: Me }) {
   const { data: work } = useMyWork()
-  if (!work) return <div className="h-24" role="status" aria-label="Memuat" />
-  const lines = attentionLines(work, me.company.timeZone)
-  if (!lines.length) {
+  const { data: feed } = useHome()
+  if (!work || !feed) return <div className="h-24" role="status" aria-label="Memuat" />
+  const tasks = taskLines(work, me.company.timeZone)
+  const count = tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length
+  if (!count) {
     const next = work.cards.filter(card => card.dueAt !== null).slice(0, 3)
     return <div className="space-y-4">
-      <EmptyState icon={PartyPopper} title="Semua beres 🎉" description={next.length ? 'Tidak ada yang terlambat atau tenggat hari ini. Berikutnya:' : 'Tidak ada yang terlambat atau tenggat hari ini.'} />
+      <EmptyState icon={PartyPopper} title="Semua beres 🎉" description={next.length ? 'Tidak ada yang menunggumu. Berikutnya:' : 'Tidak ada yang menunggumu saat ini.'} />
       {next.length > 0 && <ul className="divide-y rounded-lg border">{next.map(card => <li key={card.id}>
         <Link to={`/app/ruang/${card.roomId}/tugas?kartu=${card.id}`} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-accent/50">
           <span className="min-w-0 flex-1 truncate">{card.name} <span className="text-muted-foreground">· {card.roomName}</span></span>
@@ -145,14 +215,18 @@ function Attention({ me }: { me: Me }) {
       </li>)}</ul>}
     </div>
   }
-  return <ul className="divide-y rounded-lg border">{lines.map(line => <li key={line.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 sm:flex-nowrap">
-    <line.icon className={cn('size-5 shrink-0', line.tone)} />
-    <div className="min-w-0 flex-1">
-      <p className="text-sm font-medium">{line.title}</p>
-      <p className="truncate text-sm text-muted-foreground">{line.detail}</p>
-    </div>
-    <Button asChild size="sm" variant="outline"><Link to={line.to}>Buka</Link></Button>
-  </li>)}</ul>
+  return <div className="space-y-2">
+    {(feed.mentions.length > 0 || feed.posts.length > 0) && <div className="flex justify-end">
+      <Button variant="ghost" size="sm" onClick={() => void act('/api/ruangtim/home/done', 'POST', undefined, 'Notifikasi dan pengumuman ditandai sudah dibaca.')}><CheckCheck />Tandai semua selesai</Button>
+    </div>}
+    <ul className="divide-y rounded-lg border">
+      {tasks.overdue.map(line => <TaskRow key={line.key} line={line} />)}
+      {feed.mentions.map(mention => <MentionRow key={mention.notificationId} mention={mention} />)}
+      {feed.posts.map(post => <PostRow key={post.id} post={post} />)}
+      {tasks.today.map(line => <TaskRow key={line.key} line={line} />)}
+      {feed.chats.map(chat => <ChatRow key={chat.id} chat={chat} />)}
+    </ul>
+  </div>
 }
 
 export default function Beranda() {

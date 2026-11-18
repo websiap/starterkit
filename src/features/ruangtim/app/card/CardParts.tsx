@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Input } from '@/ui/components/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
 import { cn } from '@/ui/utils'
-import { LABEL_COLORS, type CardDetail, type CheerSummary, type Checklist, type ChecklistItem, type Comment, type FileInfo, type Label, type LabelColor } from '../../contract-tasks'
+import { LABEL_COLORS, type CardDetail, type CheerSummary, type CheerTarget, type FileTarget, type Checklist, type ChecklistItem, type Comment, type FileInfo, type Label, type LabelColor } from '../../contract-tasks'
 import type { RichDoc } from '../../richtext'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { NameDialog } from '../board/BoardTools'
@@ -33,7 +33,7 @@ export function Section({ title, action, children }: { title: string; action?: R
 const QUICK_CHEERS = ['👍', '❤️', '🎉', '🙏', '💪', '👏']
 
 /** Cheers of a card, comment, or attachment: tap one to add or take back mine; + picks another. */
-export function Cheers({ target, id, cheers, disabled = false, compact = false }: { target: 'card' | 'comment' | 'file'; id: number; cheers: CheerSummary[]; disabled?: boolean; compact?: boolean }) {
+export function Cheers({ target, id, cheers, disabled = false, compact = false }: { target: CheerTarget; id: number; cheers: CheerSummary[]; disabled?: boolean; compact?: boolean }) {
   const toggle = (content: string) => void act('/api/ruangtim/cheers', 'POST', { targetType: target, targetId: id, content })
   return <div className="flex flex-wrap items-center gap-1">
     {cheers.map(cheer => <button key={cheer.content} type="button" disabled={disabled} onClick={() => toggle(cheer.content)} title={cheer.names.join(', ')}
@@ -110,8 +110,9 @@ export function DropZone({ onFiles, disabled, children }: { onFiles: (files: Fil
     className={cn('rounded-lg', over && 'ring-2 ring-primary ring-offset-2')}>{children}</div>
 }
 
-export function Attachments({ files, card, canEdit, meId, leader, targetType = 'card', targetId }: {
-  files: FileInfo[]; card: CardDetail; canEdit: boolean; meId: number; leader: boolean; targetType?: 'card' | 'checklist_item'; targetId: number
+/** Attachments of a card, a checklist item, an announcement, or a document (`card` only for a card's cover). */
+export function Attachments({ files, card = null, archived = card?.archived ?? false, canEdit, meId, leader, targetType = 'card', targetId, where = 'tugas ini' }: {
+  files: FileInfo[]; card?: CardDetail | null; archived?: boolean; canEdit: boolean; meId: number; leader: boolean; targetType?: FileTarget; targetId: number; where?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(0)
@@ -133,14 +134,14 @@ export function Attachments({ files, card, canEdit, meId, leader, targetType = '
           </a>
           <div className="min-w-0 flex-1">
             <a href={fileUrl(file.id)} target="_blank" rel="noopener" className="block truncate text-sm font-medium hover:underline">{file.name}</a>
-            <p className="truncate text-xs text-muted-foreground">{fileSize(file.size)} · {file.createdBy?.fullName ?? 'Mantan anggota'}{card.cover === file.id ? ' · Sampul' : ''}</p>
-            <Cheers target="file" id={file.id} cheers={file.cheers} compact disabled={card.archived} />
+            <p className="truncate text-xs text-muted-foreground">{fileSize(file.size)} · {file.createdBy?.fullName ?? 'Mantan anggota'}{card?.cover === file.id ? ' · Sampul' : ''}</p>
+            <Cheers target="file" id={file.id} cheers={file.cheers} compact disabled={archived} />
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7" aria-label={`Aksi untuk ${file.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><a href={fileUrl(file.id, true)}><Download />Unduh</a></DropdownMenuItem>
-              {canEdit && targetType === 'card' && file.kind === 'image' && <DropdownMenuItem onSelect={() => void act(`/api/ruangtim/cards/${card.id}`, 'PATCH', { cover: card.cover === file.id ? null : file.id })}>
+              {canEdit && card && targetType === 'card' && file.kind === 'image' && <DropdownMenuItem onSelect={() => void act(`/api/ruangtim/cards/${card.id}`, 'PATCH', { cover: card.cover === file.id ? null : file.id })}>
                 <ImageIcon />{card.cover === file.id ? 'Lepas sampul' : 'Jadikan sampul'}</DropdownMenuItem>}
               {mayChange && <DropdownMenuItem onSelect={() => setRenaming(file)}><Pencil />Ganti nama</DropdownMenuItem>}
               {mayChange && <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(file)}><Trash2 />Hapus</DropdownMenuItem>}
@@ -155,7 +156,7 @@ export function Attachments({ files, card, canEdit, meId, leader, targetType = '
       </div>}
     </div>
     <ConfirmDialog open={!!removing} onOpenChange={open => { if (!open) setRemoving(null) }} title="Hapus lampiran?" destructive confirmLabel="Hapus lampiran"
-      description={`"${removing?.name}" hilang dari tugas ini untuk semua orang.`}
+      description={`"${removing?.name}" hilang dari ${where} untuk semua orang.`}
       onConfirm={async () => { if (removing && await act(`/api/ruangtim/files/${removing.id}`, 'DELETE')) toast.success('Lampiran dihapus.'); setRemoving(null) }} />
     <NameDialog title="Ganti nama berkas" value={renaming?.name ?? ''} open={!!renaming} onOpenChange={open => { if (!open) setRenaming(null) }} maxLength={200}
       onSave={name => { if (renaming && name !== renaming.name) void act(`/api/ruangtim/files/${renaming.id}`, 'PATCH', { name }) }} />
@@ -259,7 +260,7 @@ export function Checklists({ card, canEdit, meId, people, peopleById, timeZone, 
 
 // ---- Comments ----
 
-function CommentItem({ comment, cardId, people, canComment, onReply }: { comment: Comment; cardId: number; people: Mentionable[]; canComment: boolean; onReply?: () => void }) {
+function CommentItem({ comment, people, canComment, onReply }: { comment: Comment; people: Mentionable[]; canComment: boolean; onReply?: () => void }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<RichDoc | null>(comment.content)
   const [removing, setRemoving] = useState(false)
@@ -290,14 +291,14 @@ function CommentItem({ comment, cardId, people, canComment, onReply }: { comment
   </div>
 }
 
-function Composer({ cardId, people, parentId, placeholder, onSent, autoFocus }: { cardId: number; people: Mentionable[]; parentId?: number; placeholder: string; onSent?: () => void; autoFocus?: boolean }) {
+function Composer({ path, people, parentId, placeholder, onSent, autoFocus }: { path: string; people: Mentionable[]; parentId?: number; placeholder: string; onSent?: () => void; autoFocus?: boolean }) {
   const [doc, setDoc] = useState<RichDoc | null>(null)
   const [reset, setReset] = useState(0)
   const [busy, setBusy] = useState(false)
   async function send(content = doc) {
     if (!content || busy) return
     setBusy(true)
-    const sent = await act(`/api/ruangtim/cards/${cardId}/comments`, 'POST', { content, parentId: parentId ?? null })
+    const sent = await act(path, 'POST', { content, parentId: parentId ?? null })
     setBusy(false)
     if (sent) { setDoc(null); setReset(count => count + 1); onSent?.() }
   }
@@ -310,17 +311,18 @@ function Composer({ cardId, people, parentId, placeholder, onSent, autoFocus }: 
   </div>
 }
 
-export function Comments({ cardId, comments, people, canComment }: { cardId: number; comments: Comment[]; people: Mentionable[]; canComment: boolean }) {
+/** Comments of an item; `path` is its comments route (`/api/ruangtim/cards/1/comments`). */
+export function Comments({ path, comments, people, canComment, empty = 'Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.' }: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean }) {
   const [replying, setReplying] = useState<number | null>(null)
   return <div className="space-y-4">
-    {comments.length === 0 && <p className="text-sm text-muted-foreground">Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.</p>}
+    {comments.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
     {comments.map(comment => <div key={comment.id} className="space-y-3">
-      <CommentItem comment={comment} cardId={cardId} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />
+      <CommentItem comment={comment} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />
       {(comment.replies.length > 0 || replying === comment.id) && <div className="ml-9 space-y-3 border-l pl-3">
-        {comment.replies.map(reply => <CommentItem key={reply.id} comment={reply} cardId={cardId} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />)}
-        {replying === comment.id && <Composer cardId={cardId} people={people} parentId={comment.id} placeholder={`Balas ${comment.author?.fullName ?? ''}…`} onSent={() => setReplying(null)} autoFocus />}
+        {comment.replies.map(reply => <CommentItem key={reply.id} comment={reply} people={people} canComment={canComment} onReply={() => setReplying(comment.id)} />)}
+        {replying === comment.id && <Composer path={path} people={people} parentId={comment.id} placeholder={`Balas ${comment.author?.fullName ?? ''}…`} onSent={() => setReplying(null)} autoFocus />}
       </div>}
     </div>)}
-    {canComment && <Composer cardId={cardId} people={people} placeholder="Tulis komentar…" />}
+    {canComment && <Composer path={path} people={people} placeholder="Tulis komentar…" />}
   </div>
 }

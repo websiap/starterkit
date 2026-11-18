@@ -7,6 +7,7 @@ import { PASSWORD_MIN } from '@/app.config'
 import { can, canSeeRoom, effectiveRole, invitableRoles, isOverrideRole, starterRole, type CompanyRole } from './access'
 import { fullNameValue, invitationLine, type CreateInvitationsResult, type Failure, type Invitation, type InvitationInput, type InvitationPreview, type InvitationStatus, type IssuedInvitation, type Ok } from './contract'
 import { personOf, type Person } from './person'
+import { changed } from './realtime'
 import { hqId, joinRoom } from './rooms'
 import { newToken, tokenHash } from './tokens'
 
@@ -194,6 +195,8 @@ export async function acceptInvitation(storage: Storage, pepper: string, token: 
     const rooms = roomNames(storage.sql, JSON.parse(row.room_ids) as number[])
     for (const room of rooms) joinRoom(storage.sql, room.id, user.id, now)
     storage.sql.exec('UPDATE rt_invitations SET accepted_at = ?, accepted_user_id = ? WHERE id = ?', now, user.id, row.id)
+    changed(storage.sql, { t: 'people' })
+    for (const roomId of [hq, ...rooms.map(room => room.id)]) changed(storage.sql, { t: 'room', roomId, what: 'room' })
     const first = (JSON.parse(row.room_ids) as number[]).find(id => rooms.some(room => room.id === id))
     return { email: row.email, roomId: first ?? hq }
   })

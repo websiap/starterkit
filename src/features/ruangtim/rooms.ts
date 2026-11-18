@@ -2,6 +2,8 @@
 // Runs inside the Durable Object.
 import { can, canRemoveFromRoom, canSeeRoom, canSetRoomRole, effectiveRole, isCompanyAdmin, isOverrideRole, type CompanyRole, type OverrideRole } from './access'
 import { logActivity } from './activity'
+import { createRoomConversation, roomConversationId } from './chat'
+import { notify } from './notifications'
 import { createBoard, insertCard, setCardLabels, setCardMembers } from './boards'
 import { FEATURES, type Failure, type Feature, type Ok, type Room, type RoomKind, type RoomSummary } from './contract'
 import { WORK_STYLES, type RoomCard, type RoomChange, type RoomInput, type WorkStyle } from './contract-tasks'
@@ -58,6 +60,7 @@ export function getRoom(sql: SqlStorage, person: Person, roomId: number): Room |
       return { id: m.id, fullName: m.full_name, role: effectiveRole(m.role, roomRole), companyRole: m.role, roomRole }
     }),
     createdAt: row.created_at,
+    conversationId: roomConversationId(sql, roomId),
   }
 }
 
@@ -106,6 +109,7 @@ function insertRoom(sql: SqlStorage, person: Person, input: Omit<RoomInput, 'mem
   const id = sql.exec<{ id: number }>(`INSERT INTO rt_rooms (kind, name, description, color, features, default_tab, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 'tasks', ?, ?, ?) RETURNING id`, input.kind, input.name, input.description, input.color, JSON.stringify(ALL_FEATURES), person.id, at, at).one().id
   createBoard(sql, id, input.template, person.id, at)
+  createRoomConversation(sql, id, at)
   joinRoom(sql, id, person.id, at)
   logActivity(sql, { roomId: id, actorId: person.id, action: 'room.create', targetType: 'room', targetId: id, summary: { name: input.name } }, at)
   return id
@@ -121,6 +125,7 @@ export function createRoom(storage: Storage, userId: number, input: RoomInput): 
       joinRoom(storage.sql, id, memberId, at)
       logActivity(storage.sql, { roomId: id, actorId: person.id, action: 'room.member.add', targetType: 'room', targetId: id, summary: { userId: memberId } }, at)
     }
+    notify(storage.sql, { kind: 'room', userIds: input.memberIds, actorId: person.id, targetType: 'room', targetId: id, roomId: id, link: `/app/ruang/${id}`, summary: { name: input.name } }, at)
     return { id }
   })
 }
@@ -182,6 +187,7 @@ export function addRoomMembers(storage: Storage, userId: number, roomId: number,
       const given = role && canSetRoomRole(actor, { id, company, current: company }, role) ? role : null
       storage.sql.exec('INSERT INTO rt_room_members (room_id, user_id, role, added_at) VALUES (?, ?, ?, ?)', roomId, id, given, at)
       logActivity(storage.sql, { roomId, actorId: person.id, action: 'room.member.add', targetType: 'room', targetId: roomId, summary: { userId: id } }, at)
+      notify(storage.sql, { kind: 'room', userIds: [id], actorId: person.id, targetType: 'room', targetId: roomId, roomId, link: `/app/ruang/${roomId}`, summary: { name: room.name } }, at)
       added++
     }
     return { added }

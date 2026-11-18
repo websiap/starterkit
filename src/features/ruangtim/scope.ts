@@ -3,6 +3,7 @@
 import { can, canSeeItem, canSeeRoom, effectiveRole, isOverrideRole, type CompanyRole } from './access'
 import type { Failure, RoomKind } from './contract'
 import { personOf, type Person } from './person'
+import { changed, forget, pendingMark } from './realtime'
 
 export type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -15,10 +16,17 @@ export const isFailure = (value: unknown): value is Failure => typeof value === 
 
 /** Runs `work` for the signed-in person in one transaction, or answers why they cannot. */
 export function asPerson<T>(storage: Storage, userId: number, work: (person: Person) => T | Failure): T | Failure {
-  return storage.transactionSync(() => {
-    const person = personOf(storage.sql, userId)
-    return isFailure(person) ? person : work(person)
-  })
+  const mark = pendingMark(storage.sql)
+  try {
+    return storage.transactionSync(() => {
+      const person = personOf(storage.sql, userId)
+      return isFailure(person) ? person : work(person)
+    })
+  } catch (error) {
+    // Rolled back: the sockets hear nothing about it.
+    forget(storage.sql, mark)
+    throw error
+  }
 }
 
 export type RoomScope = {
@@ -89,6 +97,10 @@ export function cardScope(sql: SqlStorage, person: Person, cardId: number): Card
     canMove: can(room.role, 'card.move', { onCard: onCard || own }),
   }
 }
+
+/** Tells the sockets of the card's room (only those who see the card) that it changed. */
+export const cardChanged = (sql: SqlStorage, scope: CardScope) =>
+  changed(sql, { t: 'room', roomId: scope.room.id, what: 'cards', item: { type: 'card', id: scope.card.id } })
 
 /** `cardScope` for a change: the room must not be archived. */
 export function writableCard(sql: SqlStorage, person: Person, cardId: number): CardScope | Failure {

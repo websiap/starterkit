@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { queryClient, request } from '@/ui/shared'
 import type { CompanyRole } from '../access'
 import type { Room } from '../contract'
-import type { Board, CardDetail, Comment, MyWork } from '../contract-tasks'
+import type { Board, CardDetail, Comment, FileTarget, MyWork } from '../contract-tasks'
 
 export const roomKey = (id: number) => `/api/ruangtim/rooms/${id}`
 export const boardKey = (id: number) => `/api/ruangtim/rooms/${id}/board`
@@ -44,7 +44,7 @@ export function patchBoard(roomId: number, update: (board: Board) => Board) {
 }
 
 /** A multipart upload to a card or a checklist item; answers whether it worked (errors become toasts). */
-export async function uploadFile(file: File, targetType: 'card' | 'checklist_item', targetId: number): Promise<boolean> {
+export async function uploadFile(file: File, targetType: FileTarget, targetId: number): Promise<boolean> {
   const form = new FormData()
   form.set('file', file)
   form.set('targetType', targetType)

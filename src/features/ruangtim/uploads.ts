@@ -4,7 +4,8 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { userIdOf } from './http'
-import { fileKey, fileName, fileTarget, type FileInfo } from './contract-tasks'
+import { messageFileInput } from './contract-comm'
+import { fileKey, fileName, fileTarget, objectKey, type FileInfo } from './contract-tasks'
 
 /** Route option: the largest upload the setting allows (95 MB) plus the form around it. */
 export const fileUpload = { maxSize: 95 * 1024 * 1024 + 64 * 1024 }
@@ -18,7 +19,7 @@ const IMAGE_MAGIC: Record<string, (bytes: Uint8Array) => boolean> = {
 
 /** The type to store: a declared image type only when the bytes agree; anything unusual becomes binary. */
 async function storedType(file: File): Promise<string> {
-  const declared = file.type.toLowerCase()
+  const declared = file.type.toLowerCase().split(';')[0]!.trim()
   const magic = IMAGE_MAGIC[declared]
   if (magic) return magic(new Uint8Array(await file.slice(0, 12).arrayBuffer())) ? declared : 'application/octet-stream'
   if (declared.startsWith('image/')) return 'application/octet-stream'
@@ -50,8 +51,33 @@ export async function storeUpload(c: Context<Env>): Promise<Response> {
   return c.json(added satisfies FileInfo, 201)
 }
 
-/** Shown in the page: images and PDFs. Everything else downloads. */
-const INLINE = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/
+/** Stores the `file` field of a multipart request as a chat message (a file or a voice note) in conversation `id`. */
+export async function storeMessageFile(c: Context<Env>, conversationId: number): Promise<Response> {
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get('file')
+  if (!form || !(file instanceof File)) return c.json({ error: 'Kirim berkas pada field file.' }, 400)
+  const input = messageFileInput(form)
+  if ('error' in input) return c.json({ error: input.error }, 400)
+  const db = database(c.env)
+  const userId = userIdOf(c)
+  const prepared = await db.ruangtimPrepareMessageUpload(userId, conversationId)
+  if ('error' in prepared) return c.json({ error: prepared.error }, prepared.status as 403)
+  if (file.size === 0) return c.json({ error: 'Berkas kosong.' }, 400)
+  if (file.size > prepared.maxBytes) return c.json({ error: `Berkas lebih besar dari ${Math.round(prepared.maxBytes / 1024 / 1024)} MB.` }, 413)
+  const name = fileName(file.name) ?? (input.voice ? 'pesan-suara.webm' : 'berkas')
+  const mimeType = await storedType(file)
+  const key = objectKey(prepared.prefix, name)
+  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: mimeType } })
+  const sent = await db.ruangtimSendFileMessage(userId, conversationId, input, { key, name, mimeType, size: file.size })
+  if ('error' in sent) {
+    await c.env.FILES.delete(key)
+    return c.json({ error: sent.error }, sent.status as 403)
+  }
+  return c.json(sent, 201)
+}
+
+/** Shown (or played) in the page: images, PDFs, and audio (voice notes). Everything else downloads. */
+const INLINE = /^(image\/(png|jpeg|gif|webp)|application\/pdf|audio\/(webm|ogg|mpeg|mp4|aac|wav|x-m4a))$/
 
 /** A file for someone who may see it; `?unduh=1` always downloads. */
 export async function serveFile(c: Context<Env>, fileId: number): Promise<Response> {

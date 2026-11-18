@@ -4,7 +4,7 @@ Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item wo
 pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
 decided, what is next).
 
-Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19 (see HANDOFF.md). Next: phase 2.
+Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19 (see HANDOFF.md). Next: phase 3.
 
 ## Phase 0: project and accounts
 
@@ -69,19 +69,21 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19 (see HANDOFF.md). Next:
 
 ## Phase 2: communication and realtime
 
-- [ ] WebSocket route, `fetch` hook, tags per user, auto-pong, reconnect with backoff
-- [ ] `afterWrite` events filtered by visibility; presence
-- [ ] Chat Grup: text, replies, files, voice notes, edit, delete, cheers, read state, unread counts, paging
-- [ ] Pesan pribadi: conversation list, new conversation, same message features
-- [ ] Pengumuman: create, recipients, auto-close, comments, read by
-- [ ] Dokumen & File: folders, documents with versions, files, previews
-- [ ] Notifications: bell, page, mark read, per-kind preferences
-- [ ] "Jadikan tugas" and "Jadikan pengumuman" from messages (system line, link back, `source_message_id`)
-- [ ] Quick create for announcements and documents
-- [ ] Ringkasan page; Beranda sources: mentions and replies (inline Balas), unread announcements (inline 👍), unread
+- [x] WebSocket route, `fetch` hook, tags per user, auto-pong, reconnect with backoff
+- [x] `afterWrite` events filtered by visibility; presence
+- [x] Chat Grup: text, replies, files, voice notes, edit, delete, cheers, read state, unread counts, paging
+- [x] Pesan pribadi: conversation list, new conversation, same message features
+- [x] Pengumuman: create, recipients, auto-close (computed from `closes_at`; the job comes with phase 3), comments, read by
+- [x] Dokumen & File: folders, documents with versions, files, previews
+- [x] Notifications: bell, page, mark read, per-kind preferences
+- [x] "Jadikan tugas" and "Jadikan pengumuman" from messages (system line, link back, `source_message_id`)
+- [x] Quick create for announcements and documents
+- [x] Ringkasan page; Beranda sources: mentions and replies (inline Balas), unread announcements (inline 👍), unread
       chats; "Tandai semua selesai"
-- [ ] Realtime tests: no event leaks to a socket whose user cannot see the item
-- [ ] Manual pass: two browsers, messages and card moves without reload
+- [x] Realtime tests: no event leaks to a socket whose user cannot see the item
+- [x] Manual pass (2026-11-19): Mira in Chrome, Budi through the API as the second client: chat replies with
+      mentions and "Dibaca 1", card created and moved, direct message and announcement badges, bell count, Beranda
+      👍, opening a chat marks it read, "Jadikan tugas" with its system line, document versions, phone width
 
 ## Phase 3: schedules and automation
 

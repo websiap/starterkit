@@ -2,9 +2,9 @@
 // The /app layout (`layout` in client.ts): a sidebar that lists rooms (favorites and recently opened), a bottom
 // navigation on phones, and the top bar with search, notifications, and + Buat. Pengelolaan's pages (/admin) keep the
 // starter's layout; links to them load the other bundle.
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Activity, BarChart3, Bell, Calendar, ChevronsUpDown, CircleCheckBig, Home, KeyRound, LayoutGrid, LogOut, Mail, Plus, Search, Star, SunMoon, User, UserPlus } from 'lucide-react'
+import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Search, Star, SunMoon, User, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AreaLayoutProps } from '@/ui/pages'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -16,14 +16,20 @@ import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { cn } from '@/ui/utils'
 import { can, ROLE_LABELS } from '../access'
 import type { Me, RoomSummary } from '../contract'
+import { useUnread } from './comm'
+import { NewDocDialog } from './docs/NewDocDialog'
 import { InviteDialog } from './InviteDialog'
+import { NotificationBell } from './Notifications'
+import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
 import { QuickCreate } from './QuickCreate'
 import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
 
-type Item = { to: string; label: string; icon: ComponentType; end?: boolean }
+type Item = { to: string; label: string; icon: ComponentType; end?: boolean; badge?: number }
+
+const PostDialog = lazy(() => import('./posts/PostDialog'))
 
 const MAIN: Item[] = [
   { to: '/app', label: 'Beranda', icon: Home, end: true },
@@ -47,17 +53,23 @@ function roomGroups(me: Me) {
   return { favorites, recent }
 }
 
+const Badge = ({ count }: { count: number }) => count > 0
+  ? <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-medium text-primary-foreground">{count > 99 ? '99+' : count}</span>
+  : null
+
 function NavItems({ items }: { items: Item[] }) {
   return <SidebarMenu>{items.map(item => <SidebarMenuItem key={item.to}>
-    <SidebarMenuButton asChild tooltip={item.label}><NavLink to={item.to} end={item.end}><item.icon />{item.label}</NavLink></SidebarMenuButton>
+    <SidebarMenuButton asChild tooltip={item.label}><NavLink to={item.to} end={item.end}><item.icon />{item.label}<Badge count={item.badge ?? 0} /></NavLink></SidebarMenuButton>
   </SidebarMenuItem>)}</SidebarMenu>
 }
 
 function RoomItems({ rooms, starred }: { rooms: RoomSummary[]; starred: boolean }) {
   const { pathname } = useLocation()
+  const unread = useUnread().rooms
   return <SidebarMenu>{rooms.map(room => <SidebarMenuItem key={room.id}>
     <SidebarMenuButton asChild tooltip={room.name} isActive={pathname.startsWith(`/app/ruang/${room.id}`)}>
-      <Link to={roomHref(room)}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span></Link>
+      <Link to={roomHref(room)}>{starred ? <Star className="fill-current text-amber-500" /> : <span className="flex size-4 items-center justify-center text-[10px] font-bold text-muted-foreground">{room.name[0]}</span>}<span className="truncate">{room.name}</span>
+        {unread.has(room.id) && <span className="ml-auto size-2 shrink-0 rounded-full bg-primary" aria-label="Ada pesan baru" />}</Link>
     </SidebarMenuButton>
   </SidebarMenuItem>)}</SidebarMenu>
 }
@@ -94,15 +106,18 @@ function AccountMenu({ me, logout, compact = false }: { me: Me; logout: () => Pr
   </DropdownMenu>
 }
 
-type Creating = 'task' | 'room' | 'invite' | null
+export type Creating = 'task' | 'post' | 'doc' | 'room' | 'invite' | null
 
-/** + Buat: what I can create. Announcements, events, and documents come with their phases. */
+/** + Buat: what I can create. Events come with phase 3. */
 function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onCreate: (what: Exclude<Creating, null>) => void }) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuLabel>Buat</DropdownMenuLabel>
       <DropdownMenuItem onSelect={() => onCreate('task')}><CircleCheckBig />Tugas<DropdownMenuShortcut>N</DropdownMenuShortcut></DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onCreate('post')}><Megaphone />Pengumuman</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onCreate('doc')}><FileText />Dokumen</DropdownMenuItem>
+      {(can(me.role, 'room.create') || can(me.role, 'company.invite')) && <DropdownMenuSeparator />}
       {can(me.role, 'room.create') && <DropdownMenuItem onSelect={() => onCreate('room')}><LayoutGrid />Ruang</DropdownMenuItem>}
       {can(me.role, 'company.invite') && <DropdownMenuItem onSelect={() => onCreate('invite')}><UserPlus />Undang orang</DropdownMenuItem>}
     </DropdownMenuContent>
@@ -111,6 +126,8 @@ function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onC
 
 function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps['groups'][number] | undefined; logout: () => Promise<boolean> }) {
   const { favorites, recent } = roomGroups(me)
+  const unread = useUnread()
+  const main = MAIN.map(item => item.to === '/app/pesan' ? { ...item, badge: unread.direct } : item)
   return <Sidebar collapsible="icon">
     <SidebarHeader>
       <SidebarMenu><SidebarMenuItem>
@@ -123,7 +140,7 @@ function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps[
       </SidebarMenuItem></SidebarMenu>
     </SidebarHeader>
     <SidebarContent>
-      <SidebarGroup><NavItems items={MAIN} /></SidebarGroup>
+      <SidebarGroup><NavItems items={main} /></SidebarGroup>
       {favorites.length > 0 && <SidebarGroup><SidebarGroupLabel>Ruang favorit</SidebarGroupLabel><RoomItems rooms={favorites} starred /></SidebarGroup>}
       <SidebarGroup>
         {recent.length > 0 && <><SidebarGroupLabel>Terakhir dibuka</SidebarGroupLabel><RoomItems rooms={recent} starred={false} /></>}
@@ -144,16 +161,32 @@ function DesktopSidebar({ me, admin, logout }: { me: Me; admin: AreaLayoutProps[
 
 /** Phones: Beranda, Ruang, +, Pesan, Saya. */
 function BottomNav({ me, onCreate }: { me: Me; onCreate: (what: Exclude<Creating, null>) => void }) {
-  const tab = 'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5'
+  const tab = 'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5'
+  const direct = useUnread().direct
   return <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
     <NavLink to="/app" end className={tab}><Home />Beranda</NavLink>
     <NavLink to="/app/ruang" className={tab}><LayoutGrid />Ruang</NavLink>
     <div className="flex flex-1 items-center justify-center">
       <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="icon" className="size-11 rounded-full shadow" aria-label="Buat"><Plus className="size-5" /></Button>} />
     </div>
-    <NavLink to="/app/pesan" className={tab}><Mail />Pesan</NavLink>
+    <NavLink to="/app/pesan" className={tab}><Mail />Pesan{direct > 0 && <span className="absolute top-1 left-1/2 ml-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{direct > 99 ? '99+' : direct}</span>}</NavLink>
     <NavLink to="/app/saya" className={tab}><User />Saya</NavLink>
   </nav>
+}
+
+const LIVE_LABELS: Record<LiveStatus, string> = {
+  connecting: 'Menghubungkan pembaruan langsung…',
+  online: 'Terhubung: perubahan muncul langsung',
+  offline: 'Koneksi langsung terputus, mencoba lagi…',
+  ended: 'Sesi berakhir. Muat ulang halaman untuk masuk lagi.',
+}
+
+/** The socket's state: a small dot beside the bell (green when live). */
+function LiveDot() {
+  const status = useLiveStatus()
+  return <span role="status" title={LIVE_LABELS[status]} aria-label={LIVE_LABELS[status]} className="flex size-6 items-center justify-center">
+    <span className={cn('size-2 rounded-full', status === 'online' ? 'bg-emerald-500' : status === 'connecting' ? 'animate-pulse bg-amber-400' : 'bg-destructive')} />
+  </span>
 }
 
 function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolean>; onCreate: (what: Exclude<Creating, null>) => void }) {
@@ -167,7 +200,8 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
       <Input type="search" disabled placeholder="Cari apa saja… (segera)" aria-label="Cari" className="h-9 pl-8" />
     </div>
     <div className="flex items-center gap-1 md:ml-auto">
-      <Button variant="ghost" size="icon" disabled aria-label="Notifikasi (segera)"><Bell /></Button>
+      <LiveDot />
+      <NotificationBell />
       {!isMobile && <CreateMenu me={me} onCreate={onCreate} trigger={<Button size="sm"><Plus />Buat</Button>} />}
       {isMobile && <AccountMenu me={me} logout={logout} compact />}
     </div>
@@ -177,6 +211,7 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
 export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
   const [creating, setCreating] = useState<Creating>(null)
+  useLive(!!me)
   // N opens Quick create (tasks), from anywhere but a text field.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -202,7 +237,9 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
     </SidebarInset>
     <BottomNav me={me} onCreate={setCreating} />
     <InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} />
-    <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} />
+    <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} onSwitch={setCreating} />
+    {creating === 'post' && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={close} /></Suspense>}
+    <NewDocDialog me={me} open={creating === 'doc'} onOpenChange={close} />
     <CreateRoomDialog me={me} open={creating === 'room'} onOpenChange={close} />
   </SidebarProvider>
 }

@@ -18,9 +18,17 @@ import { usePrefs } from './me'
 import { act, useBoard, useRoom } from './tasks'
 
 /** Rooms where I may add cards: not archived, and mine (Pengelolaan: all). */
-const roomsFor = (me: Me) => me.rooms.filter(room => !room.archived && (room.member || can(me.role, 'room.seeAll')))
+export const roomsFor = (me: Me) => me.rooms.filter(room => !room.archived && (room.member || can(me.role, 'room.seeAll')))
 
-export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number }) {
+/** Quick create's kinds: tasks here; announcements and documents open their own dialogs. */
+export function KindSwitch({ current, onSwitch }: { current: 'task' | 'post' | 'doc'; onSwitch: (kind: 'task' | 'post' | 'doc') => void }) {
+  return <div role="radiogroup" aria-label="Jenis" className="flex gap-1 rounded-lg bg-muted p-1 text-sm">
+    {([['task', 'Tugas'], ['post', 'Pengumuman'], ['doc', 'Dokumen']] as const).map(([kind, label]) => <button key={kind} type="button" role="radio" aria-checked={current === kind}
+      onClick={() => onSwitch(kind)} className="flex-1 rounded-md px-2 py-1 text-muted-foreground aria-checked:bg-background aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-sm">{label}</button>)}
+  </div>
+}
+
+export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; onSwitch?: (kind: 'task' | 'post' | 'doc') => void }) {
   const navigate = useNavigate()
   const save = usePrefs()
   const rooms = roomsFor(me)
@@ -61,6 +69,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom }: {
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-lg">
       <DialogHeader><DialogTitle>Buat tugas</DialogTitle><DialogDescription>Enter untuk menyimpan. Ruang dan list terakhir diingat.</DialogDescription></DialogHeader>
+      {onSwitch && <KindSwitch current="task" onSwitch={kind => { if (kind !== 'task') onSwitch(kind) }} />}
       {rooms.length === 0
         ? <p className="text-sm text-muted-foreground">Kamu belum ada di ruang mana pun.</p>
         : <form id="quick-create" onSubmit={submit} className="space-y-4">

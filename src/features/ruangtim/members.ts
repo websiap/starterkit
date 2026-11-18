@@ -8,6 +8,7 @@ import { can, canChangeRole, canManagePerson, starterRole, type CompanyRole } fr
 import { EMPTY_PREFS, LIMITS, type CompanyInput, type Failure, type Me, type Member, type MemberChange, type Ok, type Prefs, type PrefsChange, type ProfileInput } from './contract'
 import { hqId, joinRoom, visibleRooms } from './rooms'
 import { personOf } from './person'
+import { changed } from './realtime'
 import { temporaryPassword } from './tokens'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -39,7 +40,7 @@ export function ensureOwner(sql: SqlStorage, result: unknown) {
 
 // ---- My profile and settings ----
 
-function prefsOf(sql: SqlStorage, userId: number): Prefs {
+export function prefsOf(sql: SqlStorage, userId: number): Prefs {
   const raw = sql.exec<{ prefs: string }>('SELECT prefs FROM rt_user_prefs WHERE user_id = ?', userId).toArray()[0]?.prefs
   if (!raw) return { ...EMPTY_PREFS }
   const stored = JSON.parse(raw) as Partial<Prefs>
@@ -84,6 +85,7 @@ export function updateProfile(storage: Storage, userId: number, input: ProfileIn
     if ('error' in person) return person
     if (input.fullName !== undefined) storage.sql.exec('UPDATE rt_members SET full_name = ? WHERE user_id = ?', input.fullName, userId)
     if (input.status !== undefined) storage.sql.exec('UPDATE rt_members SET status = ? WHERE user_id = ?', input.status, userId)
+    changed(storage.sql, { t: 'people' })
     return { success: true }
   })
 }
@@ -106,6 +108,10 @@ export function updatePrefs(storage: Storage, userId: number, change: PrefsChang
       }
     } else if ('lastCreate' in change) {
       prefs.lastCreate = change.lastCreate
+    } else if ('muted' in change) {
+      prefs.muted = change.muted
+    } else if ('textSize' in change) {
+      prefs.textSize = change.textSize
     } else {
       prefs.setupDismissed = change.setupDismissed
     }
@@ -127,6 +133,7 @@ export function setupCompany(storage: Storage, userId: number, input: CompanyInp
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(value), at, userId)
     }
     storage.sql.exec("UPDATE rt_rooms SET name = ?, updated_at = ? WHERE kind = 'hq'", input.name, Date.now())
+    changed(storage.sql, { t: 'room', roomId: hqId(storage.sql), what: 'room' })
     return { success: true }
   })
 }
@@ -191,6 +198,8 @@ export function changeMember(storage: Storage, userId: number, targetId: number,
       storage.sql.exec('UPDATE users SET active = ? WHERE id = ?', change.active ? 1 : 0, targetId)
       if (!change.active) storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', targetId)
     }
+    changed(storage.sql, { t: 'people' })
+    changed(storage.sql, { t: 'user', userId: targetId })
     return { success: true }
   })
 }
@@ -208,6 +217,7 @@ export function removeMember(storage: Storage, userId: number, targetId: number)
     if (!target) return personNotFound
     if (!canManagePerson(person, target)) return { error: 'Orang ini tidak bisa Anda hapus.', status: 403 }
     storage.sql.exec('DELETE FROM users WHERE id = ?', targetId)
+    changed(storage.sql, { t: 'people' })
     return { success: true }
   })
 }
@@ -249,6 +259,9 @@ export function transferOwner(storage: Storage, userId: number, targetId: number
     storage.sql.exec("UPDATE rt_members SET role = 'admin' WHERE user_id = ?", person.id)
     storage.sql.exec("UPDATE rt_members SET role = 'owner' WHERE user_id = ?", target.id)
     storage.sql.exec("UPDATE users SET role = 'admin' WHERE id IN (?, ?)", person.id, target.id)
+    changed(storage.sql, { t: 'people' })
+    changed(storage.sql, { t: 'user', userId: person.id })
+    changed(storage.sql, { t: 'user', userId: target.id })
     return { success: true }
   })
 }

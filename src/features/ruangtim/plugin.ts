@@ -3,19 +3,30 @@
 // plugin adds the email column and serves Anggota instead of the starter's users page (`replace`).
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { APP_NAME } from '@/app.config'
+import { sessionHash } from '@/features/auth/server'
 import type { OverrideRole } from './access'
 import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileInput } from './contract'
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
+import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
 import type { RichText } from './richtext'
 import * as boards from './boards'
 import * as cards from './cards'
+import * as chat from './chat'
 import * as checklists from './checklists'
+import * as cheers from './cheers'
 import * as comments from './comments'
+import * as docs from './docs'
 import * as files from './files'
 import * as home from './home'
 import * as invitations from './invitations'
 import * as members from './members'
+import * as notifications from './notifications'
+import * as posts from './posts'
+import * as realtime from './realtime'
 import * as rooms from './rooms'
+
+/** The WebSocket route (routes/api/ruangtim/live.ts), forwarded to `Db.fetch`. */
+const LIVE_PATH = '/api/ruangtim/live'
 
 const ALL_FEATURES = '["summary","tasks","chat","posts","events","checkins","docs"]'
 
@@ -284,6 +295,121 @@ const plugin = definePlugin({
   CREATE INDEX rt_activity_room ON rt_activity(room_id, id);
   CREATE INDEX rt_activity_created ON rt_activity(created_at);`,
     },
+    {
+      // Phase 2: chats (rooms and direct), announcements, documents and folders, notifications.
+      name: 'ruangtim_0003_communication',
+      sql: `CREATE TABLE rt_conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('room', 'direct')),
+    room_id INTEGER REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    user_a INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    user_b INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    last_message_at INTEGER,
+    CHECK ((kind = 'room' AND room_id IS NOT NULL) OR (kind = 'direct' AND room_id IS NULL))
+  );
+  CREATE UNIQUE INDEX rt_conversations_room ON rt_conversations(room_id) WHERE kind = 'room';
+  CREATE UNIQUE INDEX rt_conversations_pair ON rt_conversations(user_a, user_b) WHERE kind = 'direct';
+  CREATE INDEX rt_conversations_b ON rt_conversations(user_b) WHERE kind = 'direct';
+  INSERT INTO rt_conversations (kind, room_id, created_at) SELECT 'room', id, created_at FROM rt_rooms;
+  CREATE TABLE rt_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES rt_conversations(id) ON DELETE CASCADE,
+    author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('text', 'file', 'voice', 'system')),
+    body_text TEXT NOT NULL DEFAULT '' CHECK(length(body_text) <= 4000),
+    reply_to_id INTEGER REFERENCES rt_messages(id) ON DELETE SET NULL,
+    file_id INTEGER,
+    ref_type TEXT CHECK(ref_type IS NULL OR ref_type IN ('card', 'post')),
+    ref_id INTEGER,
+    created_at INTEGER NOT NULL,
+    edited_at INTEGER,
+    deleted_at INTEGER
+  );
+  CREATE INDEX rt_messages_conversation ON rt_messages(conversation_id, id);
+  CREATE TABLE rt_reads (
+    conversation_id INTEGER NOT NULL REFERENCES rt_conversations(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    last_read_message_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (conversation_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_reads_user ON rt_reads(user_id);
+  CREATE TABLE rt_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    body TEXT,
+    body_text TEXT NOT NULL DEFAULT '',
+    closes_at INTEGER,
+    closed_at INTEGER,
+    secret INTEGER NOT NULL DEFAULT 0 CHECK(secret IN (0, 1)),
+    source_message_id INTEGER,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX rt_posts_room ON rt_posts(room_id, id);
+  CREATE INDEX rt_posts_closes ON rt_posts(closes_at) WHERE closes_at IS NOT NULL AND closed_at IS NULL;
+  CREATE TABLE rt_post_recipients (
+    post_id INTEGER NOT NULL REFERENCES rt_posts(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    read_at INTEGER,
+    PRIMARY KEY (post_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_post_recipients_user ON rt_post_recipients(user_id, read_at);
+  CREATE TABLE rt_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    parent_id INTEGER REFERENCES rt_folders(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX rt_folders_parent ON rt_folders(room_id, parent_id);
+  CREATE TABLE rt_docs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    folder_id INTEGER REFERENCES rt_folders(id) ON DELETE SET NULL,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    body TEXT,
+    body_text TEXT NOT NULL DEFAULT '',
+    secret INTEGER NOT NULL DEFAULT 0 CHECK(secret IN (0, 1)),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX rt_docs_folder ON rt_docs(room_id, folder_id);
+  CREATE TABLE rt_doc_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER NOT NULL REFERENCES rt_docs(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    body TEXT,
+    saved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    saved_at INTEGER NOT NULL
+  );
+  CREATE INDEX rt_doc_versions_doc ON rt_doc_versions(doc_id, id);
+  CREATE INDEX rt_files_folder ON rt_files(room_id, folder_id) WHERE target_type IS NULL;
+  CREATE TABLE rt_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    target_type TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    room_id INTEGER REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    link TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    read_at INTEGER
+  );
+  CREATE INDEX rt_notifications_user ON rt_notifications(user_id, read_at, id);
+  CREATE INDEX rt_notifications_created ON rt_notifications(created_at);`,
+    },
   ],
   rpc: {
     // Me
@@ -322,7 +448,7 @@ const plugin = definePlugin({
     ruangtimPreviewMove: read(({ storage }: RpcContext, userId: number, cardId: number, listId: number) => cards.previewMove(storage, userId, cardId, listId)),
     ruangtimMoveCard: write(({ storage }: RpcContext, userId: number, cardId: number, move: CardMove) => cards.moveCard(storage, userId, cardId, move)),
     ruangtimCopyCard: write(({ storage }: RpcContext, userId: number, cardId: number, copy: CardCopy) => cards.copyCard(storage, userId, cardId, copy)),
-    ruangtimToggleCheer: write(({ storage }: RpcContext, userId: number, input: CheerInput) => cards.toggleCheer(storage, userId, input)),
+    ruangtimToggleCheer: write(({ storage }: RpcContext, userId: number, input: CheerInput) => cheers.toggleCheer(storage, userId, input)),
     ruangtimMyWork: read(({ storage }: RpcContext, userId: number) => home.myWork(storage, userId)),
 
     // Checklists
@@ -335,8 +461,8 @@ const plugin = definePlugin({
     ruangtimCopyItem: write(({ storage }: RpcContext, userId: number, itemId: number) => checklists.copyItem(storage, userId, itemId)),
 
     // Comments
-    ruangtimComments: read(({ storage }: RpcContext, userId: number, cardId: number) => comments.listComments(storage, userId, cardId)),
-    ruangtimCreateComment: write(({ storage }: RpcContext, userId: number, cardId: number, input: CommentInput) => comments.createComment(storage, userId, cardId, input)),
+    ruangtimComments: read(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number) => comments.listComments(storage, userId, type, targetId)),
+    ruangtimCreateComment: write(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number, input: CommentInput) => comments.createComment(storage, userId, type, targetId, input)),
     ruangtimChangeComment: write(({ storage }: RpcContext, userId: number, commentId: number, content: RichText | null) => comments.changeComment(storage, userId, commentId, content)),
 
     // Files
@@ -344,6 +470,42 @@ const plugin = definePlugin({
     ruangtimAddFile: write(({ storage }: RpcContext, userId: number, target: { targetType: FileTarget; targetId: number }, object: files.StoredObject) => files.addFile(storage, userId, target, object)),
     ruangtimFile: read(({ storage }: RpcContext, userId: number, fileId: number) => files.fileForDownload(storage, userId, fileId)),
     ruangtimChangeFile: write(({ storage }: RpcContext, userId: number, fileId: number, name: string | null) => files.changeFile(storage, userId, fileId, name)),
+
+    // Chats
+    ruangtimConversations: read(({ storage }: RpcContext, userId: number) => chat.listConversations(storage, userId)),
+    ruangtimOpenDirect: write(({ storage }: RpcContext, userId: number, otherId: number) => chat.openDirect(storage, userId, otherId)),
+    ruangtimMessages: read(({ storage }: RpcContext, userId: number, conversationId: number, before: number | null) => chat.messagePage(storage, userId, conversationId, before)),
+    ruangtimSendMessage: write(({ storage }: RpcContext, userId: number, conversationId: number, input: MessageInput) => chat.sendMessage(storage, userId, conversationId, input)),
+    ruangtimPrepareMessageUpload: read(({ storage }: RpcContext, userId: number, conversationId: number) => chat.prepareMessageUpload(storage, userId, conversationId)),
+    ruangtimSendFileMessage: write(({ storage }: RpcContext, userId: number, conversationId: number, input: MessageFileInput, object: chat.StoredMessageFile) => chat.sendFileMessage(storage, userId, conversationId, input, object)),
+    ruangtimChangeMessage: write(({ storage }: RpcContext, userId: number, messageId: number, text: string | null) => chat.changeMessage(storage, userId, messageId, text)),
+    ruangtimReadConversation: write(({ storage }: RpcContext, userId: number, conversationId: number, messageId: number) => chat.readConversation(storage, userId, conversationId, messageId)),
+    ruangtimMessageToCard: write(({ storage }: RpcContext, userId: number, messageId: number, input: MessageTaskInput) => chat.messageToCard(storage, userId, messageId, input)),
+
+    // Announcements
+    ruangtimPosts: read(({ storage }: RpcContext, userId: number, roomId: number, archived: boolean) => posts.listPosts(storage, userId, roomId, archived)),
+    ruangtimPost: read(({ storage }: RpcContext, userId: number, postId: number) => posts.postDetail(storage, userId, postId)),
+    ruangtimReadPost: write(({ storage }: RpcContext, userId: number, postId: number) => posts.readPost(storage, userId, postId)),
+    ruangtimCreatePost: write(({ storage }: RpcContext, userId: number, input: PostInput) => posts.createPost(storage, userId, input)),
+    ruangtimChangePost: write(({ storage }: RpcContext, userId: number, postId: number, change: PostChange) => posts.changePost(storage, userId, postId, change)),
+
+    // Documents and files
+    ruangtimFolder: read(({ storage }: RpcContext, userId: number, roomId: number, folderId: number | null, archived: boolean) => docs.folderPage(storage, userId, roomId, folderId, archived)),
+    ruangtimCreateFolder: write(({ storage }: RpcContext, userId: number, input: FolderInput) => docs.createFolder(storage, userId, input)),
+    ruangtimChangeFolder: write(({ storage }: RpcContext, userId: number, folderId: number, change: FolderChange) => docs.changeFolder(storage, userId, folderId, change)),
+    ruangtimCreateDoc: write(({ storage }: RpcContext, userId: number, input: DocInput) => docs.createDoc(storage, userId, input)),
+    ruangtimDoc: read(({ storage }: RpcContext, userId: number, docId: number) => docs.docDetail(storage, userId, docId)),
+    ruangtimMarkDocSeen: write(({ storage }: RpcContext, userId: number, docId: number) => docs.markDocSeen(storage, userId, docId)),
+    ruangtimChangeDoc: write(({ storage }: RpcContext, userId: number, docId: number, change: DocChange) => docs.changeDoc(storage, userId, docId, change)),
+    ruangtimDocVersions: read(({ storage }: RpcContext, userId: number, docId: number) => docs.docVersions(storage, userId, docId)),
+    ruangtimDocVersion: read(({ storage }: RpcContext, userId: number, docId: number, versionId: number) => docs.docVersion(storage, userId, docId, versionId)),
+
+    // Notifications and Beranda
+    ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),
+    ruangtimReadNotifications: write(({ storage }: RpcContext, userId: number, ids: number[] | 'all') => notifications.markNotificationsRead(storage, userId, ids)),
+    ruangtimHome: read(({ storage }: RpcContext, userId: number) => home.homeFeed(storage, userId)),
+    ruangtimHomeDone: write(({ storage }: RpcContext, userId: number) => home.homeDone(storage, userId)),
+    ruangtimRoomOverview: read(({ storage }: RpcContext, userId: number, roomId: number) => home.roomOverview(storage, userId, roomId)),
 
     // Anggota
     ruangtimListMembers: read(({ storage }: RpcContext, userId: number, search: string) => members.listMembers(storage, userId, search)),
@@ -360,9 +522,25 @@ const plugin = definePlugin({
     ruangtimPreviewInvitation: read(({ storage }: RpcContext, token: string) => invitations.previewInvitation(storage, token, APP_NAME)),
     ruangtimAcceptInvitation: write(({ storage, env }: RpcContext, token: string, fullName: unknown, password: unknown) => invitations.acceptInvitation(storage, env.AUTH_PEPPER, token, fullName, password)),
   },
-  // The first account (from /setup) becomes the Super User, in the same write lock as its creation.
-  afterWrite: ({ sql }, method, result) => {
+  // Live updates: pings are answered by the runtime; the socket handlers only read (realtime.ts).
+  init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
+  fetch: async ({ state, sql }, request) => new URL(request.url).pathname === LIVE_PATH
+    ? realtime.connect(state, sql, await sessionHash(request.headers.get('X-Session-Token')))
+    : null,
+  webSocketMessage: ({ sql }, socket) => realtime.receive(sql, socket),
+  webSocketClose: ({ state }, socket, code) => {
+    realtime.disconnect(state, socket)
+    socket.close(code === 1005 || code === 1006 ? 1000 : code)
+  },
+  webSocketError: ({ state }, socket) => {
+    realtime.disconnect(state, socket)
+    socket.close(1011, 'Koneksi berakhir')
+  },
+  // The first account (from /setup) becomes the Super User, in the same write lock as its creation. Then the changes
+  // the write recorded go to the open sockets; other plugins' writes (sign out, password, settings) re-check sessions.
+  afterWrite: ({ sql, state }, method, result) => {
     if (method === 'register') members.ensureOwner(sql, result)
+    realtime.flush(state, sql, !method.startsWith('ruangtim'))
   },
 })
 export default plugin

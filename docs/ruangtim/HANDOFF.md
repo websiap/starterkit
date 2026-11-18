@@ -5,14 +5,12 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Where things stand
 
+- **Phase 2 is done** (see "Phase 2" below), manual pass included. `bun run check`, `bun run test` (359
+  passed, 18 skipped), `init-project --check`, and `bun run build` pass. Not committed yet.
 - **Phases 0 and 1 are done** (PLAN.md): rooms, boards, lists, cards, checklists, comments, cheers, files, the
   four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines. Both case studies were run in the
   browser with three accounts each (PLAN.md lists the steps). `bun run check`, `bun run test` (338 passed,
   18 skipped: the starter's signup and users-API tests), `bun run init-project --check`, and `bun run build` pass.
-- Fixes from the manual pass (2026-11-19) are not committed yet: the "Program donor" template (it was missing from
-  `TEMPLATES`; "Program / donor" now uses it), Escape in a popover no longer closes the card sheet, Quick create
-  keeps its list when opened again, a copy of a finished card starts in the first "Biasa" list, icon-only picker
-  buttons have names, four templates fit the empty board.
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
   R2 on the user's Cloudflare account is still to be checked before the first deploy.
 - The branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
@@ -20,7 +18,40 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Next**: phase 2 (communication and realtime).
+- **Next**: phase 3 (schedules and automation).
+- Local dev data: the phase 1 case study's database was moved to `.wrangler/state-fase1` (its passwords are not
+  recorded). The current `.wrangler/state` is a fresh company "CV Uji Fase Dua": rina@uji.test (Super User),
+  mira@uji.test (Manager), budi@uji.test (Anggota), password `Uji-Fase2-2026`, room "Renovasi Kantor".
+- Known rough edge: on phones the room chat sits below the room header (and the welcome tip), so the composer needs a
+  short scroll.
+
+## Phase 2: what was built and decided
+
+- Migration `ruangtim_0003_communication`: conversations (one per room, made with the room; one per pair), messages,
+  reads, posts and recipients, folders, docs and versions, notifications (with `link`).
+- `realtime.ts`: writes call `changed(sql, change)`; `logActivity` does it for every activity row (with `item` for
+  secret cards/posts/docs and `what` when the target does not say). Changes are kept per `SqlStorage` (a WeakMap) and
+  dropped when `asPerson`'s transaction throws; `afterWrite` → `flush` sends `{ t, roomId, what }` etc. only to sockets
+  whose user sees the room and the item (secret audience computed at flush), re-checks every session, and closes
+  ended ones with 4001. Other plugins' writes (logout, password) trigger a session check. Presence: `ready` lists who
+  is online; `presence` on first connect and last close.
+- `targets.ts`: one scope per item type (card, checklist item, post, doc, message, comment, file, folder,
+  conversation). Comments, cheers, files, and notifications go through it. Direct chats: only their two people
+  (Pengelolaan gets 404).
+- Comments are generic (`comment-routes.ts`, cards/posts/docs). Cheers moved to `cheers.toggleCheer`. Files: targets
+  `card`, `checklist_item`, `post`, `doc`, `folder`, `room` (docs root: `target_type` NULL); chat files through
+  `/conversations/:id/files` (keys `conversations/<id>/…` for direct chats). Audio is served inline (voice notes).
+- Notifications (`notifications.ts`): never to the actor, only to people who see the target, respecting
+  `prefs.muted`; direct messages keep one unread line per conversation; the list hides lines whose item is no longer
+  visible; card links are recomputed (cards move rooms). Opening/answering marks them read.
+- An announcement counts as finished when `closed_at` is set or `closes_at` has passed (no job needed); recipients
+  default to the room's members (never the author). Secret posts: recipients, author, Pengelolaan. Secret docs: author
+  and Pengelolaan; only the author makes a doc secret. The secret switch in the edit dialog is hidden: pages use
+  `SensitiveDialog`.
+- Client: `app/live.ts` (socket, backoff, invalidation by URL prefix, online set, unread count), `app/comm.ts`
+  (keys, hooks, `useUnread`), `app/chat/` (ChatView, Pesan, room chat, Jadikan tugas), `app/posts/`, `app/docs/`,
+  `Notifications.tsx` (bell and `/app/notifikasi`), Beranda's new lines, Ringkasan tiles, text size and notification
+  preferences in Saya. `request()` refetches everything after a write; read marks use `quietPost` instead.
 
 ## Phase 1: what was built and decided
 

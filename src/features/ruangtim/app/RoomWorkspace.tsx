@@ -18,6 +18,7 @@ import { cn } from '@/ui/utils'
 import { can, OVERRIDE_ROLES, ROLE_LABELS, roleRank, type Action, type CompanyRole, type OverrideRole } from '../access'
 import { ROOM_KIND_LABELS, type Feature, type Me, type Room, type RoomSummary } from '../contract'
 import { FEATURE_LABELS, FEATURE_PATHS } from '../contract-tasks'
+import { useUnread } from './comm'
 import { Tip } from './feedback'
 import { InviteDialog } from './InviteDialog'
 import { useMe, usePrefs } from './me'
@@ -138,6 +139,7 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
   const { data: me } = useMe()
   const { data: room, error } = useRoom(roomId)
   const save = usePrefs()
+  const unread = useUnread()
   const [adding, setAdding] = useState(false)
   // Remember the room for "Terakhir dibuka" in the sidebar.
   useEffect(() => { if (room) void save({ opened: room.id }).catch(() => {}) }, [room?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -194,6 +196,7 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
         return <NavLink key={feature} to={`${base}${FEATURE_PATHS[feature]}`} end
           className="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground">
           <Icon className="size-4" />{FEATURE_LABELS[feature]}
+          {((feature === 'chat' && unread.rooms.has(room.id)) || (feature === 'posts' && unread.posts.has(room.id))) && <span className="size-2 rounded-full bg-primary" aria-label="Ada yang baru" />}
         </NavLink>
       })}
     </nav>
