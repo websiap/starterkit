@@ -1,0 +1,107 @@
+# Ruang Tim: plan
+
+Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item works in `bun run dev` and its tests
+pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
+decided, what is next).
+
+Status: spec written 2026-11-18. Nothing built yet.
+
+## Phase 0: project and accounts
+
+- [ ] `bun run init-project ruangtim --app-name "Ruang Tim"`; `bun run init-project --check` passes
+- [ ] `src/project/config.ts`: combined areas, `home` and `notes` disabled, `login: 'email'`, `passwordMinLength: 8`,
+      `roleLabels`, `replace` for the users page and routes
+- [ ] `src/project/settings.overrides.ts` (signup hidden, site title), `head.tsx` + `theme.css`, `env.d.ts`
+- [ ] `AGENTS.project.md` (domain terms, decisions)
+- [ ] R2 bucket `FILES` in `wrangler.jsonc`
+- [ ] Migration `ruangtim_0001_accounts`: `users.email`, `rt_members`, `rt_rooms` (+ HQ row), `rt_room_members`,
+      `rt_invitations`, `rt_user_prefs`
+- [ ] Setup: first account becomes owner, joins HQ; company name and time zone settings
+- [ ] `access.ts`: `effectiveRole`, `can(action)`, the full matrix with unit tests
+- [ ] `/app` layout shell: sidebar (favorite and recent rooms, leader and admin groups), phone bottom navigation,
+      top bar (search box, bell, socket indicator, + Buat)
+- [ ] Helpers: tips seen once per user, undo toast, sensitive-action dialog
+- [ ] Anggota page: list, change role (keeps `users.role` in step), deactivate, remove, reset password
+- [ ] Invitations: create (≤ 15 emails, role, rooms), per-person "Kirim lewat WhatsApp", "Salin pesan grup", revoke,
+      resend, expiry
+- [ ] `/gabung/<token>`: new account or existing sign-in, lands in the invitation's first room with the welcome card
+- [ ] `src/project/testing.ts` so the shared starter tests pass
+- [ ] Manual pass: owner invites a manager and a member by link; both join
+
+## Phase 1: rooms and tasks
+
+- [ ] Rooms: list with tabs, search, sort, favorites; create with templates; settings (features, default tab,
+      rename, archive, restore); members and room roles; Akses panel; feature tabs with unread dots
+- [ ] Owner setup template step ("Tim kamu kerja seperti apa?") and the dismissible setup checklist
+- [ ] Lists: create, rename, kind, reorder, archive, restore
+- [ ] Boards (one per room), labels per board
+- [ ] Cards: quick create; sheet; members; labels; start and due dates; workload; description (TipTap JSON +
+      validation); checklists and items (members, dates, attachments, reorder, move, copy) with cached counts; cover;
+      comments with one level of replies and mentions; cheers on cards, comments, replies, attachments; "Dilihat oleh"
+- [ ] Move within a room and across rooms (what is kept and dropped); copy with options; secret with confirmation;
+      archive and restore; archive pages with search
+- [ ] Views: Kanban drag and drop, List, Tabel, Kalender; filter dialog; view in the URL
+- [ ] Files: upload routes, R2 keys, authenticated download, image preview, size setting
+- [ ] Card sheet beside the board (`?kartu=`, ↑/↓), status dropdown, full screen on phones
+- [ ] Undo toasts (archive, move within a room); confirmation for sensitive actions
+- [ ] Quick create dialog (tasks, explicit fields, remembers the last room and list)
+- [ ] Tugas Saya (list and calendar, checklist items as rows)
+- [ ] Beranda "Perlu perhatianmu" (`home.ts`): overdue and due-today sources, "Semua beres" state
+- [ ] Activity rows for every write of this phase
+- [ ] Access tests for every route with owner, manager, contributor, member, and a removed account
+- [ ] Manual pass: the architecture-firm and NGO case studies with three accounts
+
+## Phase 2: communication and realtime
+
+- [ ] WebSocket route, `fetch` hook, tags per user, auto-pong, reconnect with backoff
+- [ ] `afterWrite` events filtered by visibility; presence
+- [ ] Chat Grup: text, replies, files, voice notes, edit, delete, cheers, read state, unread counts, paging
+- [ ] Pesan pribadi: conversation list, new conversation, same message features
+- [ ] Pengumuman: create, recipients, auto-close, comments, read by
+- [ ] Dokumen & File: folders, documents with versions, files, previews
+- [ ] Notifications: bell, page, mark read, per-kind preferences
+- [ ] "Jadikan tugas" and "Jadikan pengumuman" from messages (system line, link back, `source_message_id`)
+- [ ] Quick create for announcements and documents
+- [ ] Ringkasan page; Beranda sources: mentions and replies (inline Balas), unread announcements (inline 👍), unread
+      chats; "Tandai semua selesai"
+- [ ] Realtime tests: no event leaks to a socket whose user cannot see the item
+- [ ] Manual pass: two browsers, messages and card moves without reload
+
+## Phase 3: schedules and automation
+
+- [ ] `rt_jobs`, `scheduleAlarm()`, alarm with batches, per-step lock, retries, catch-up
+- [ ] Jadwal: events, repeats, exceptions, participants, reminders, comments per occurrence; Jadwal Saya
+- [ ] ICS feed with rotatable token
+- [ ] Pertanyaan: check-ins, rounds, answers, reminders, pause and resume
+- [ ] Recurring cards (Ulangi) with every option
+- [ ] Due-date reminders, announcement auto-close, file purge, retention sweep
+- [ ] Quick create for events; Beranda sources: open check-in rounds (inline Jawab), today's events
+- [ ] Fake-clock tests; jobs during a backup
+- [ ] Manual pass: a weekday check-in and a daily recurring card over a simulated week
+
+## Phase 4: reports, activity, access, search
+
+- [ ] `reports.ts` classification and score with unit tests
+- [ ] Laporan Kinerja: person, team, comparison, Rapor saya, CSV
+- [ ] Aktivitas page with filters
+- [ ] Item-level access overrides and their UI
+- [ ] Search spike (FTS5 in Durable Object SQLite); index maintenance; top-bar box and results page
+- [ ] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
+- [ ] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
+- [ ] `bun run seed:demo` with a month of demo data; report values checked by hand
+
+## Phase 5: integrations
+
+- [ ] Open API: keys (company and user), scopes, hashing, rate limit tiers, endpoints, docs page
+- [ ] Email through Cloudflare Email Sending: invitations, digest, check-in rounds, outbox, unsubscribe
+- [ ] Web Push: VAPID settings, service worker, RFC 8291 encryption, quiet hours
+- [ ] PWA: install, offline read of the last board and chats
+- [ ] `src/project/installer.json`, release tag `ruangtim/v1.0.0`
+- [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
+
+## Open questions
+
+- Product name and Worker name (working name "Ruang Tim", `ruangtim`).
+- Should Administrators be able to read direct messages for compliance? The spec says no.
+- Email provider for phase 5: Cloudflare Email Sending (preferred) or an external API.
+- Default upload limit: 25 MB proposed.
