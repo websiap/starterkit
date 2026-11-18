@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-// Quick create (SPEC "Quick create"): + Buat, N, or the phone's +. Phase 1 makes tasks with explicit fields and
-// remembers the last room and list; parsing of free text ("besok 17.00 @budi") comes in phase 4.
+// Quick create (SPEC "Quick create"): + Buat, N, or the phone's +. Makes tasks with explicit fields and remembers the
+// last room and list; switches to announcements, events, and documents. Parsing of free text ("besok 17.00 @budi")
+// comes in phase 4.
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -20,15 +21,17 @@ import { act, useBoard, useRoom } from './tasks'
 /** Rooms where I may add cards: not archived, and mine (Pengelolaan: all). */
 export const roomsFor = (me: Me) => me.rooms.filter(room => !room.archived && (room.member || can(me.role, 'room.seeAll')))
 
-/** Quick create's kinds: tasks here; announcements and documents open their own dialogs. */
-export function KindSwitch({ current, onSwitch }: { current: 'task' | 'post' | 'doc'; onSwitch: (kind: 'task' | 'post' | 'doc') => void }) {
+type Kind = 'task' | 'post' | 'event' | 'doc'
+
+/** Quick create's kinds: tasks here; announcements, events, and documents open their own dialogs. */
+export function KindSwitch({ current, onSwitch }: { current: Kind; onSwitch: (kind: Kind) => void }) {
   return <div role="radiogroup" aria-label="Jenis" className="flex gap-1 rounded-lg bg-muted p-1 text-sm">
-    {([['task', 'Tugas'], ['post', 'Pengumuman'], ['doc', 'Dokumen']] as const).map(([kind, label]) => <button key={kind} type="button" role="radio" aria-checked={current === kind}
+    {([['task', 'Tugas'], ['post', 'Pengumuman'], ['event', 'Jadwal'], ['doc', 'Dokumen']] as const).map(([kind, label]) => <button key={kind} type="button" role="radio" aria-checked={current === kind}
       onClick={() => onSwitch(kind)} className="flex-1 rounded-md px-2 py-1 text-muted-foreground aria-checked:bg-background aria-checked:font-medium aria-checked:text-foreground aria-checked:shadow-sm">{label}</button>)}
   </div>
 }
 
-export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; onSwitch?: (kind: 'task' | 'post' | 'doc') => void }) {
+export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; onSwitch?: (kind: Kind) => void }) {
   const navigate = useNavigate()
   const save = usePrefs()
   const rooms = roomsFor(me)

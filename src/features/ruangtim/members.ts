@@ -52,7 +52,8 @@ const companyName = (sql: SqlStorage) => {
   return row ? { name: JSON.parse(row.value) as string, configured: true } : null
 }
 
-const timeZoneOf = (sql: SqlStorage) => {
+/** The company time zone (setting `ruangtim.timeZone`). */
+export const timeZoneOf = (sql: SqlStorage) => {
   const row = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'ruangtim.timeZone'").toArray()[0]
   return row ? JSON.parse(row.value) as string : 'Asia/Jakarta'
 }

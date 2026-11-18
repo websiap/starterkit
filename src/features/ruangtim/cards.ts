@@ -5,8 +5,9 @@ import { logActivity } from './activity'
 import { CARD_SUMMARY_COLUMNS, cardSummaryOf, insertCard, listRow, positionIn, setCardLabels, setCardMembers } from './boards'
 import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
-import { fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type Checklist, type ChecklistItem, type MovePreview, type WorkloadUnit } from './contract-tasks'
+import { fileKey, type CardChange, type CardCopy, type CardDetail, type CardInput, type CardMove, type Checklist, type ChecklistItem, type ListType, type MovePreview, type WorkloadUnit } from './contract-tasks'
 import { filesFor } from './files'
+import { recurrenceOf } from './recurring'
 import { notify } from './notifications'
 import { cardLink } from './targets'
 import type { Person } from './person'
@@ -15,9 +16,9 @@ import { asPerson, cardChanged, cardScope, forbidden, isCardMember, isFailure, r
 
 const listNotFound: Failure = { error: 'List tidak ditemukan.', status: 404 }
 
-/** Bit flags of `reminders_sent` (phase 3 sends them; a date change clears its pair). */
+/** Bit flags of `reminders_sent` (reminders.ts sends them; a date change clears its group). 16: overdue. */
 const START_REMINDERS = 1 | 2
-const DUE_REMINDERS = 4 | 8
+const DUE_REMINDERS = 4 | 8 | 16
 
 /** The active list `listId` in a room `person` may add cards to, or why not. */
 function targetList(sql: SqlStorage, person: Person, listId: number) {
@@ -48,6 +49,14 @@ export function createCard(storage: Storage, userId: number, input: CardInput): 
 }
 
 // ---- Read ----
+
+/** The repeating card a generated card came from, when I can see it. */
+function repeatSource(sql: SqlStorage, person: Person, cardId: number): { id: number; name: string } | null {
+  const row = sql.exec<{ card_id: number }>('SELECT r.card_id FROM rt_cards c JOIN rt_recurrences r ON r.id = c.recurrence_id WHERE c.id = ?', cardId).toArray()[0]
+  if (!row) return null
+  const scope = cardScope(sql, person, row.card_id)
+  return isFailure(scope) ? null : { id: row.card_id, name: scope.card.name }
+}
 
 type DetailRow = {
   description: string | null; workload_value: number | null; workload_unit: WorkloadUnit | null; created_at: number; updated_at: number
@@ -80,6 +89,8 @@ export function cardDetail(storage: Storage, userId: number, cardId: number): Ca
       seenBy: sql.exec<{ id: number; full_name: string; seen_at: number }>(`SELECT s.user_id AS id, m.full_name, s.seen_at FROM rt_seen s
         JOIN rt_members m ON m.user_id = s.user_id WHERE s.target_type = 'card' AND s.target_id = ? ORDER BY s.seen_at`, cardId).toArray()
         .map(seen => ({ id: seen.id, fullName: seen.full_name, at: seen.seen_at })),
+      recurrence: recurrenceOf(sql, cardId),
+      repeatOf: repeatSource(sql, person, cardId),
       allowed: { edit: scope.canEdit && !scope.room.archived, move: scope.canMove && !scope.room.archived, comment: !scope.room.archived },
     }
   })
@@ -301,55 +312,91 @@ export function copyCard(storage: Storage, userId: number, cardId: number, copy:
     if (isFailure(target)) return target
     const { list, room } = target
     const at = Date.now()
-    const source = sql.exec<{ description: string | null; description_text: string; start_at: number | null; due_at: number | null; workload_value: number | null; workload_unit: string | null }>(
-      'SELECT description, description_text, start_at, due_at, workload_value, workload_unit FROM rt_cards WHERE id = ?', cardId).one()
-    // Copies are not secret: the person copying chose who sees the copy by where they put it.
-    const id = insertCard(sql, {
-      roomId: room.id, boardId: list.board_id, listId: list.id, listType: list.complete_type, name: copy.name, index: copy.position === 'top' ? 0 : null,
-      createdBy: person.id, startAt: source.start_at, dueAt: source.due_at, description: source.description, descriptionText: source.description_text,
-      workloadValue: source.workload_value, workloadUnit: source.workload_unit,
-    }, at)
     const keep = new Set(copy.keep)
-    const plan = crossRoomPlan(sql, cardId, room.id, list.board_id)
-    if (keep.has('labels')) setCardLabels(sql, id, list.board_id, plan.keepLabels)
-    if (keep.has('members')) setCardMembers(sql, id, plan.keepMembers, person.id, at)
-    const files: FileCopy[] = []
-    const copyFiles = (type: 'card' | 'checklist_item', fromId: number, toId: number) => {
-      if (!keep.has('attachments')) return
-      for (const file of sql.exec<{ key: string; name: string; kind: string; mime_type: string; size: number }>(
-        'SELECT key, name, kind, mime_type, size FROM rt_files WHERE target_type = ? AND target_id = ? AND deleted_at IS NULL ORDER BY id', type, fromId).toArray()) {
-        const key = fileKey(room.id, file.name)
-        sql.exec(`INSERT INTO rt_files (room_id, key, name, kind, mime_type, size, target_type, target_id, created_by, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, room.id, key, file.name, file.kind, file.mime_type, file.size, type, toId, person.id, at, at)
-        files.push({ from: file.key, to: key })
-      }
-    }
-    copyFiles('card', cardId, id)
-    if (keep.has('checklists')) {
-      const allowed = new Set(roomPeople(sql, room.id, sql.exec<{ user_id: number }>(`SELECT DISTINCT user_id FROM rt_checklist_item_members
-        WHERE item_id IN (SELECT id FROM rt_checklist_items WHERE card_id = ?)`, cardId).toArray().map(row => row.user_id)))
-      for (const checklist of sql.exec<{ id: number; name: string; position: number }>('SELECT id, name, position FROM rt_checklists WHERE card_id = ? ORDER BY position', cardId).toArray()) {
-        const newChecklist = sql.exec<{ id: number }>('INSERT INTO rt_checklists (card_id, name, position, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-          id, checklist.name, checklist.position, person.id, at, at).one().id
-        for (const item of sql.exec<{ id: number; name: string; completed: number; start_at: number | null; due_at: number | null; position: number }>(
-          'SELECT id, name, completed, start_at, due_at, position FROM rt_checklist_items WHERE checklist_id = ? ORDER BY position', checklist.id).toArray()) {
-          const dates = keep.has('itemDates')
-          const newItem = sql.exec<{ id: number }>(`INSERT INTO rt_checklist_items (checklist_id, card_id, name, completed, completed_at, completed_by, start_at, due_at, position, created_by, created_at, updated_at)
-            VALUES (?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?) RETURNING id`, newChecklist, id, item.name, dates ? item.start_at : null, dates ? item.due_at : null,
-          item.position, person.id, at, at).one().id
-          if (keep.has('itemMembers')) {
-            for (const member of sql.exec<{ user_id: number }>('SELECT user_id FROM rt_checklist_item_members WHERE item_id = ?', item.id).toArray()) {
-              if (allowed.has(member.user_id)) sql.exec('INSERT INTO rt_checklist_item_members (item_id, user_id) VALUES (?, ?)', newItem, member.user_id)
-            }
-          }
-          copyFiles('checklist_item', item.id, newItem)
-        }
-      }
-      recountChecklists(sql, id)
-    }
-    logActivity(sql, { roomId: room.id, actorId: person.id, action: 'card.copy', targetType: 'card', targetId: id, summary: { name: copy.name, from: scope.card.name } }, at)
-    return { id, files }
+    const result = copyCardInto(sql, cardId, { roomId: room.id, list }, {
+      name: copy.name, index: copy.position === 'top' ? 0 : null, by: person.id, dates: 'source',
+      labels: keep.has('labels'), members: keep.has('members'), checklists: keep.has('checklists'), items: keep.has('checklists'),
+      itemMembers: keep.has('itemMembers'), itemDates: keep.has('itemDates'), attachments: keep.has('attachments'),
+    }, at)
+    logActivity(sql, { roomId: room.id, actorId: person.id, action: 'card.copy', targetType: 'card', targetId: result.id, summary: { name: copy.name, from: scope.card.name } }, at)
+    return result
   })
+}
+
+export type CopyOptions = {
+  name: string
+  /** Position in the list: 0 for the top, null for the bottom. */
+  index: number | null
+  by: number
+  /** The copy's start and due dates: the source's, or given ones. */
+  dates: 'source' | { startAt: number | null; dueAt: number | null }
+  labels: boolean
+  members: boolean
+  checklists: boolean
+  /** The checklists' items (with `checklists`). */
+  items: boolean
+  itemMembers: boolean
+  itemDates: boolean
+  attachments: boolean
+  recurrenceId?: number
+}
+
+/**
+ * Inserts a copy of card `cardId` in `list` (checked by the caller) with what `options` keep. Labels are matched by
+ * name on the target board; members and item members only when they belong to the target room. Never secret: whoever
+ * copies chooses who sees the copy by where they put it. Answers the new id and the R2 objects to copy (outside the
+ * transaction).
+ */
+export function copyCardInto(sql: SqlStorage, cardId: number, target: { roomId: number; list: { id: number; board_id: number; complete_type: ListType } },
+  options: CopyOptions, at: number): { id: number; files: FileCopy[] } {
+  const { roomId, list } = target
+  const source = sql.exec<{ description: string | null; description_text: string; start_at: number | null; due_at: number | null; workload_value: number | null; workload_unit: string | null }>(
+    'SELECT description, description_text, start_at, due_at, workload_value, workload_unit FROM rt_cards WHERE id = ?', cardId).one()
+  const dates = options.dates === 'source' ? { startAt: source.start_at, dueAt: source.due_at } : options.dates
+  const id = insertCard(sql, {
+    roomId, boardId: list.board_id, listId: list.id, listType: list.complete_type, name: options.name, index: options.index,
+    createdBy: options.by, startAt: dates.startAt, dueAt: dates.dueAt, description: source.description, descriptionText: source.description_text,
+    workloadValue: source.workload_value, workloadUnit: source.workload_unit,
+  }, at)
+  if (options.recurrenceId) sql.exec('UPDATE rt_cards SET recurrence_id = ? WHERE id = ?', options.recurrenceId, id)
+  const plan = crossRoomPlan(sql, cardId, roomId, list.board_id)
+  if (options.labels) setCardLabels(sql, id, list.board_id, plan.keepLabels)
+  if (options.members) setCardMembers(sql, id, plan.keepMembers, options.by, at)
+  const files: FileCopy[] = []
+  const copyFiles = (type: 'card' | 'checklist_item', fromId: number, toId: number) => {
+    if (!options.attachments) return
+    for (const file of sql.exec<{ key: string; name: string; kind: string; mime_type: string; size: number }>(
+      'SELECT key, name, kind, mime_type, size FROM rt_files WHERE target_type = ? AND target_id = ? AND deleted_at IS NULL ORDER BY id', type, fromId).toArray()) {
+      const key = fileKey(roomId, file.name)
+      sql.exec(`INSERT INTO rt_files (room_id, key, name, kind, mime_type, size, target_type, target_id, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, roomId, key, file.name, file.kind, file.mime_type, file.size, type, toId, options.by, at, at)
+      files.push({ from: file.key, to: key })
+    }
+  }
+  copyFiles('card', cardId, id)
+  if (options.checklists) {
+    const allowed = new Set(roomPeople(sql, roomId, sql.exec<{ user_id: number }>(`SELECT DISTINCT user_id FROM rt_checklist_item_members
+      WHERE item_id IN (SELECT id FROM rt_checklist_items WHERE card_id = ?)`, cardId).toArray().map(row => row.user_id)))
+    for (const checklist of sql.exec<{ id: number; name: string; position: number }>('SELECT id, name, position FROM rt_checklists WHERE card_id = ? ORDER BY position', cardId).toArray()) {
+      const newChecklist = sql.exec<{ id: number }>('INSERT INTO rt_checklists (card_id, name, position, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        id, checklist.name, checklist.position, options.by, at, at).one().id
+      if (!options.items) continue
+      for (const item of sql.exec<{ id: number; name: string; start_at: number | null; due_at: number | null; position: number }>(
+        'SELECT id, name, start_at, due_at, position FROM rt_checklist_items WHERE checklist_id = ? ORDER BY position', checklist.id).toArray()) {
+        const newItem = sql.exec<{ id: number }>(`INSERT INTO rt_checklist_items (checklist_id, card_id, name, completed, completed_at, completed_by, start_at, due_at, position, created_by, created_at, updated_at)
+          VALUES (?, ?, ?, 0, NULL, NULL, ?, ?, ?, ?, ?, ?) RETURNING id`, newChecklist, id, item.name, options.itemDates ? item.start_at : null, options.itemDates ? item.due_at : null,
+        item.position, options.by, at, at).one().id
+        if (options.itemMembers) {
+          for (const member of sql.exec<{ user_id: number }>('SELECT user_id FROM rt_checklist_item_members WHERE item_id = ?', item.id).toArray()) {
+            if (allowed.has(member.user_id)) sql.exec('INSERT INTO rt_checklist_item_members (item_id, user_id) VALUES (?, ?)', newItem, member.user_id)
+          }
+        }
+        copyFiles('checklist_item', item.id, newItem)
+      }
+    }
+    recountChecklists(sql, id)
+  }
+  return { id, files }
 }
 
 /** Keeps the cached checklist counts of a card and its checklists in step (every checklist write calls it). */

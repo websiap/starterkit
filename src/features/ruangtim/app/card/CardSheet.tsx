@@ -2,7 +2,7 @@
 // A card's sheet (SPEC "Card sheet"): beside the board on wide screens (the board stays visible and clickable; ↑/↓
 // open the neighbouring cards), full screen on phones. Its status menu moves the card without drag and drop.
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Plus, UserPlus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Plus, Repeat, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -25,6 +25,9 @@ import { relativeTime } from '../format'
 import { RichEditor, RichView } from '../RichText'
 import { act, cardKey, commentsKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
 import { CopyDialog, MoveDialog } from './CardActions'
+import { RepeatDialog } from './RepeatDialog'
+import { describeRule } from '../../recurrence'
+import { dateTimeFormat } from '../format'
 import { PeoplePicker } from '../pickers'
 import { Attachments, Checklists, Cheers, Comments, LabelPicker, Section, TimeInput } from './CardParts'
 
@@ -98,6 +101,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
   const [moving, setMoving] = useState(false)
   const [copying, setCopying] = useState(false)
   const [secretAsk, setSecretAsk] = useState(false)
+  const [repeating, setRepeating] = useState(false)
   useEffect(() => markSeen(cardId), [cardId])
 
   useEffect(() => {
@@ -182,6 +186,16 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
         <Field label="Mulai"><TimeInput value={card.startAt} timeZone={me.company.timeZone} label="Tanggal mulai" disabled={!canEdit} onChange={at => void act(path, 'PATCH', { startAt: at })} /></Field>
         <Field label="Tenggat"><TimeInput value={card.dueAt} timeZone={me.company.timeZone} label="Tenggat" disabled={!canEdit} onChange={at => void act(path, 'PATCH', { dueAt: at })} /></Field>
         <Field label="Bobot kerja"><Workload card={card} canEdit={canEdit} /></Field>
+        <Field label="Ulangi">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {card.recurrence
+              ? <span className="flex items-center gap-1.5"><Repeat className="size-4" />{describeRule(card.recurrence.rule)} ke {card.recurrence.listName}
+                {card.recurrence.nextRunAt && <span className="text-muted-foreground">· berikutnya {dateTimeFormat(me.company.timeZone).format(card.recurrence.nextRunAt)}</span>}</span>
+              : !canEdit && <span className="text-muted-foreground">Tidak berulang</span>}
+            {canEdit && !card.archived && <Button variant="ghost" size="sm" className="h-7 px-1.5 text-muted-foreground" onClick={() => setRepeating(true)}>{card.recurrence ? 'Ubah' : <><Repeat className="size-4" />Atur pengulangan</>}</Button>}
+            {card.repeatOf && <span className="text-muted-foreground">Dibuat dari tugas berulang <button type="button" className="underline underline-offset-2" onClick={() => onOpen(card.repeatOf!.id, card.roomId)}>{card.repeatOf.name}</button></span>}
+          </div>
+        </Field>
         <Field label="Akses">{card.secret
           ? <span className="flex items-center gap-1.5"><Lock className="size-4" />Rahasia: {card.members.length} anggota tugas dan Administrator</span>
           : <span className="text-muted-foreground">Semua anggota {card.roomName}</span>}</Field>
@@ -215,6 +229,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
     </div>
     <MoveDialog card={card} me={me} open={moving} onOpenChange={setMoving} />
     <CopyDialog card={card} me={me} open={copying} onOpenChange={setCopying} onCopied={onOpen} />
+    <RepeatDialog card={card} board={board} me={me} open={repeating} onOpenChange={setRepeating} />
     <SensitiveDialog open={secretAsk} onOpenChange={setSecretAsk}
       title={card.secret ? 'Jadikan tugas ini publik?' : 'Rahasiakan tugas ini?'}
       effect={card.secret

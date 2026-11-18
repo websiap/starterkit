@@ -49,7 +49,7 @@ export type Member = {
 }
 
 /** Kinds of notifications (SPEC "Notifications"); each can be turned off per person. */
-export const NOTIFICATION_KINDS = ['assigned', 'mention', 'comment', 'reply', 'cheer', 'direct', 'post', 'room'] as const
+export const NOTIFICATION_KINDS = ['assigned', 'mention', 'comment', 'reply', 'cheer', 'direct', 'post', 'room', 'event', 'event_reminder', 'checkin', 'due'] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
 export const TEXT_SIZES = ['small', 'normal', 'large'] as const

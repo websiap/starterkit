@@ -3,7 +3,7 @@
 // page /app/notifikasi. The count comes from the socket; opening a line marks it read.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AtSign, Bell, CheckCheck, CircleCheckBig, Mail, Megaphone, MessageSquare, PartyPopper, Reply, Users } from 'lucide-react'
+import { AlarmClock, AtSign, Bell, CalendarClock, CalendarPlus, CheckCheck, CircleCheckBig, Mail, Megaphone, MessageCircleQuestion, MessageSquare, PartyPopper, Reply, Users } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/popover'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
@@ -19,6 +19,7 @@ import { queryClient } from '@/ui/shared'
 
 export const NOTIFICATION_ICONS: Record<NotificationKind, typeof Bell> = {
   assigned: CircleCheckBig, mention: AtSign, comment: MessageSquare, reply: Reply, cheer: PartyPopper, direct: Mail, post: Megaphone, room: Users,
+  event: CalendarPlus, event_reminder: CalendarClock, checkin: MessageCircleQuestion, due: AlarmClock,
 }
 
 const markRead = (ids: number[]) => {

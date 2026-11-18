@@ -151,7 +151,7 @@ export function changeItem(storage: Storage, userId: number, itemId: number, cha
         summary: { name: item.name, card: scope.card.name } }, at)
     }
     if (change.startAt !== undefined) sql.exec('UPDATE rt_checklist_items SET start_at = ?, reminders_sent = reminders_sent & ~3 WHERE id = ?', change.startAt, itemId)
-    if (change.dueAt !== undefined) sql.exec('UPDATE rt_checklist_items SET due_at = ?, reminders_sent = reminders_sent & ~12 WHERE id = ?', change.dueAt, itemId)
+    if (change.dueAt !== undefined) sql.exec('UPDATE rt_checklist_items SET due_at = ?, reminders_sent = reminders_sent & ~28 WHERE id = ?', change.dueAt, itemId)
     if (change.memberIds !== undefined) {
       const before = new Set(sql.exec<{ user_id: number }>('SELECT user_id FROM rt_checklist_item_members WHERE item_id = ?', itemId).toArray().map(row => row.user_id))
       sql.exec('DELETE FROM rt_checklist_item_members WHERE item_id = ?', itemId)

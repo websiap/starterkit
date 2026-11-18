@@ -7,7 +7,7 @@ import type { Person } from './person'
 import type { ItemRef, RoomWhat } from './realtime'
 import { cardScope, isFailure, roomScope, type RoomScope } from './scope'
 
-export type TargetType = 'card' | 'checklist_item' | 'post' | 'doc' | 'message' | 'comment' | 'file'
+export type TargetType = 'card' | 'checklist_item' | 'post' | 'doc' | 'message' | 'comment' | 'file' | 'event' | 'checkin' | 'checkin_answer'
 
 /** An item as `person` sees it. */
 export type TargetScope = {
@@ -29,7 +29,7 @@ export type TargetScope = {
   /** The page that shows it. */
   link: string
   /** The thing a cheer or a comment sits in (the card of a comment), for notifications. */
-  parent: { type: 'card' | 'post' | 'doc'; id: number } | null
+  parent: ItemRef | null
 }
 
 const notFound = (what: string): Failure => ({ error: `${what} tidak ditemukan.`, status: 404 })
@@ -40,12 +40,18 @@ export const conversationNotFound = notFound('Percakapan')
 export const folderNotFound = notFound('Folder')
 export const fileNotFound = notFound('Berkas')
 export const commentNotFound = notFound('Komentar')
+export const eventNotFound = notFound('Jadwal')
+export const checkinNotFound = notFound('Pertanyaan')
+export const answerNotFound = notFound('Jawaban')
 
 export const roomLink = (roomId: number, path = '') => `/app/ruang/${roomId}${path}`
 export const cardLink = (roomId: number, cardId: number) => roomLink(roomId, `/tugas?kartu=${cardId}`)
 export const postLink = (roomId: number, postId: number) => roomLink(roomId, `/pengumuman/${postId}`)
 export const docLink = (roomId: number, docId: number) => roomLink(roomId, `/dokumen/d/${docId}`)
 export const folderLink = (roomId: number, folderId: number | null) => roomLink(roomId, folderId ? `/dokumen/f/${folderId}` : '/dokumen')
+/** An event's page, at one occurrence (`?at=` its start) when given. */
+export const eventLink = (roomId: number, eventId: number, at: number | null = null) => roomLink(roomId, `/jadwal/${eventId}${at ? `?at=${at}` : ''}`)
+export const checkinLink = (roomId: number, checkinId: number) => roomLink(roomId, `/pertanyaan/${checkinId}`)
 export const conversationLink = (conversation: { kind: 'room' | 'direct'; id: number; room_id: number | null }) =>
   conversation.kind === 'room' ? roomLink(conversation.room_id!, '/chat') : `/app/pesan/${conversation.id}`
 
@@ -99,6 +105,62 @@ export function folderScope(sql: SqlStorage, person: Person, folderId: number): 
   const room = roomScope(sql, person, folder.room_id)
   if (isFailure(room)) return folderNotFound
   return { folder, room, canEdit: !room.archived && can(room.role, 'item.edit', { own: folder.created_by === person.id }) }
+}
+
+// ---- Events and check-ins ----
+
+export type EventRow = {
+  id: number; room_id: number; title: string; starts_at: number; ends_at: number; all_day: number; repeat: string; reminder_minutes: number | null
+  secret: number; created_by: number | null; archived_at: number | null
+}
+export const EVENT_COLUMNS = 'id, room_id, title, starts_at, ends_at, all_day, repeat, reminder_minutes, secret, created_by, archived_at'
+
+export function eventScope(sql: SqlStorage, person: Person, eventId: number): (TargetScope & { event: EventRow; participant: boolean }) | Failure {
+  const event = sql.exec<EventRow>(`SELECT ${EVENT_COLUMNS} FROM rt_events WHERE id = ?`, eventId).toArray()[0]
+  if (!event) return eventNotFound
+  const room = roomScope(sql, person, event.room_id)
+  if (isFailure(room)) return eventNotFound
+  const own = event.created_by === person.id
+  const participant = sql.exec('SELECT 1 FROM rt_event_participants WHERE event_id = ? AND user_id = ?', eventId, person.id).toArray().length > 0
+  if (!canSeeItem(person.role, true, { secret: event.secret === 1, member: participant || own })) return eventNotFound
+  return {
+    type: 'event', id: eventId, room, conversationId: null, item: { type: 'event', id: eventId }, what: 'events', authorId: event.created_by, name: event.title,
+    canEdit: !room.archived && can(room.role, 'item.edit', { own }), canReact: !room.archived && can(room.role, 'comment'),
+    link: eventLink(room.id, eventId), parent: null, event, participant,
+  }
+}
+
+export type CheckinRow = {
+  id: number; room_id: number; question: string; days: string; time: string; secret: number; paused: number; next_round_at: number | null
+  created_by: number | null; archived_at: number | null
+}
+export const CHECKIN_COLUMNS = 'id, room_id, question, days, time, secret, paused, next_round_at, created_by, archived_at'
+
+export function checkinScope(sql: SqlStorage, person: Person, checkinId: number): (TargetScope & { checkin: CheckinRow; recipient: boolean }) | Failure {
+  const checkin = sql.exec<CheckinRow>(`SELECT ${CHECKIN_COLUMNS} FROM rt_checkins WHERE id = ?`, checkinId).toArray()[0]
+  if (!checkin) return checkinNotFound
+  const room = roomScope(sql, person, checkin.room_id)
+  if (isFailure(room)) return checkinNotFound
+  const own = checkin.created_by === person.id
+  const recipient = sql.exec('SELECT 1 FROM rt_checkin_recipients WHERE checkin_id = ? AND user_id = ?', checkinId, person.id).toArray().length > 0
+  if (!canSeeItem(person.role, true, { secret: checkin.secret === 1, member: recipient || own })) return checkinNotFound
+  return {
+    type: 'checkin', id: checkinId, room, conversationId: null, item: { type: 'checkin', id: checkinId }, what: 'checkins', authorId: checkin.created_by,
+    name: checkin.question, canEdit: !room.archived && can(room.role, 'item.edit', { own }), canReact: !room.archived && can(room.role, 'comment'),
+    link: checkinLink(room.id, checkinId), parent: null, checkin, recipient,
+  }
+}
+
+/** An answer to a check-in round: seen by whoever sees the check-in; only its author edits it. */
+export function answerScope(sql: SqlStorage, person: Person, answerId: number): (TargetScope & { answer: { id: number; round_id: number; checkin_id: number; user_id: number | null } }) | Failure {
+  const answer = sql.exec<{ id: number; round_id: number; checkin_id: number; user_id: number | null }>('SELECT id, round_id, checkin_id, user_id FROM rt_checkin_answers WHERE id = ?', answerId).toArray()[0]
+  if (!answer) return answerNotFound
+  const checkin = checkinScope(sql, person, answer.checkin_id)
+  if (isFailure(checkin)) return answerNotFound
+  return {
+    ...checkin, type: 'checkin_answer', id: answerId, authorId: answer.user_id,
+    canEdit: checkin.canReact && answer.user_id === person.id, link: `${checkin.link}#jawaban-${answerId}`, parent: { type: 'checkin', id: answer.checkin_id }, answer,
+  }
 }
 
 // ---- Chats ----
@@ -172,16 +234,22 @@ export function targetScope(sql: SqlStorage, person: Person, type: TargetType, i
     }
     case 'post': return postScope(sql, person, id)
     case 'doc': return docScope(sql, person, id)
+    case 'event': return eventScope(sql, person, id)
+    case 'checkin': return checkinScope(sql, person, id)
+    case 'checkin_answer': return answerScope(sql, person, id)
     case 'message': return messageScope(sql, person, id)
     case 'comment': {
-      const comment = sql.exec<{ target_type: 'card' | 'post' | 'doc'; target_id: number; created_by: number | null; content_text: string }>(
-        'SELECT target_type, target_id, created_by, content_text FROM rt_comments WHERE id = ? AND deleted_at IS NULL', id).toArray()[0]
+      const comment = sql.exec<{ target_type: 'card' | 'post' | 'doc' | 'event' | 'checkin_answer'; target_id: number; occurrence_at: number | null; created_by: number | null; content_text: string }>(
+        'SELECT target_type, target_id, occurrence_at, created_by, content_text FROM rt_comments WHERE id = ? AND deleted_at IS NULL', id).toArray()[0]
       if (!comment) return commentNotFound
       const parent = targetScope(sql, person, comment.target_type, comment.target_id)
       if (isFailure(parent)) return commentNotFound
       return {
         ...parent, type, id, authorId: comment.created_by,
-        canEdit: comment.created_by === person.id && parent.canReact, parent: { type: comment.target_type, id: comment.target_id },
+        canEdit: comment.created_by === person.id && parent.canReact,
+        // A comment on an answer sits in its check-in; one on an event, in that occurrence.
+        parent: comment.target_type === 'checkin_answer' ? parent.parent : { type: comment.target_type, id: comment.target_id },
+        link: comment.target_type === 'event' && parent.room ? eventLink(parent.room.id, comment.target_id, comment.occurrence_at) : parent.link,
       }
     }
     case 'file': return fileTargetScope(sql, person, id)
@@ -211,7 +279,7 @@ function fileTargetScope(sql: SqlStorage, person: Person, fileId: number): Targe
   return {
     ...parent, type: 'file', id: fileId, authorId: file.created_by, name: file.name,
     canEdit: writable && (own ? parent.canReact : !!parent.room && can(parent.room.role, 'item.edit')),
-    parent: parent.type === 'card' || parent.type === 'post' || parent.type === 'doc' ? { type: parent.type, id: parent.id } : parent.parent,
+    parent: parent.type === 'card' || parent.type === 'post' || parent.type === 'doc' || parent.type === 'event' || parent.type === 'checkin' ? { type: parent.type, id: parent.id } : parent.parent,
   }
 }
 

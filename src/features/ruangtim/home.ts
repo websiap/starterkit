@@ -10,6 +10,8 @@ import type { Label, MyWork } from './contract-tasks'
 import { notificationLine } from './notifications'
 import { changed } from './realtime'
 import { postsOf } from './posts'
+import { checkinsOf, pendingRounds } from './checkins'
+import { nextRoomEvent, todaysEvents } from './events'
 import { asPerson, isFailure, roomScope, visibleCardSql, type Storage } from './scope'
 import { postLink, targetScope, type TargetType } from './targets'
 
@@ -78,8 +80,18 @@ export function homeFeed(storage: Storage, userId: number): HomeFeed | Failure {
       WHERE pr.user_id = ?1 AND pr.read_at IS NULL AND p.archived_at IS NULL AND r.archived_at IS NULL AND p.closed_at IS NULL AND (p.closes_at IS NULL OR p.closes_at > ?2)
         AND EXISTS (SELECT 1 FROM rt_room_members rm WHERE rm.room_id = p.room_id AND rm.user_id = ?1)
       ORDER BY p.id DESC LIMIT 20`, person.id, Date.now()).toArray()
+    const invites = sql.exec<{ id: number; actor_id: number | null; actor: string | null; target_id: number; link: string; summary: string; created_at: number }>(`SELECT n.id,
+        n.actor_id, m.full_name AS actor, n.target_id, n.link, n.summary, n.created_at FROM rt_notifications n LEFT JOIN rt_members m ON m.user_id = n.actor_id
+      WHERE n.user_id = ? AND n.read_at IS NULL AND n.kind = 'event' ORDER BY n.id DESC LIMIT 10`, person.id).toArray()
+      .filter(row => !isFailure(targetScope(sql, person, 'event', row.target_id)))
     return {
       mentions,
+      rounds: pendingRounds(sql, person),
+      events: todaysEvents(sql, person),
+      invites: invites.map(row => ({
+        notificationId: row.id, link: row.link, at: row.created_at,
+        text: notificationLine('event', row.actor_id === null ? 'Mantan anggota' : row.actor ?? 'Seseorang', JSON.parse(row.summary) as { name: string; text?: string }),
+      })),
       posts: posts.map(post => ({ id: post.id, roomId: post.room_id, roomName: post.room_name, title: post.title, author: post.author, link: postLink(post.room_id, post.id), cheered: post.cheered === 1 })),
       chats: conversationsOf(sql, person).filter(chat => chat.unread > 0),
     }
@@ -125,6 +137,12 @@ export function roomOverview(storage: Storage, userId: number, roomId: number): 
       unreadChat,
       post: postsOf(sql, person, roomId, false, 1)[0] ?? null,
       docs: docs.map(doc => ({ type: doc.type, id: doc.id, name: doc.name, updatedAt: doc.updated_at })),
+      nextEvent: nextRoomEvent(sql, person, roomId),
+      // The check-in waiting for my answer, or the newest active one.
+      checkin: (() => {
+        const list = checkinsOf(sql, person, roomId, false)
+        return list.find(checkin => checkin.pending) ?? list.find(checkin => !checkin.paused) ?? null
+      })(),
     }
   })
 }

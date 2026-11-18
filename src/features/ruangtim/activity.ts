@@ -19,18 +19,18 @@ export type ActivityEntry = {
   what?: RoomWhat
 }
 
-const ITEM_WHAT: Record<ItemRef['type'], RoomWhat> = { card: 'cards', post: 'posts', doc: 'docs' }
+const ITEM_WHAT: Record<ItemRef['type'], RoomWhat> = { card: 'cards', post: 'posts', doc: 'docs', event: 'events', checkin: 'checkins' }
 
 const WHAT: Record<ActivityTarget, RoomWhat> = {
   room: 'room', list: 'cards', card: 'cards', checklist: 'cards', comment: 'cards', file: 'cards', label: 'cards',
-  post: 'posts', message: 'chat', folder: 'docs', doc: 'docs',
+  post: 'posts', message: 'chat', folder: 'docs', doc: 'docs', event: 'events', checkin: 'checkins',
 }
 
 export function logActivity(sql: SqlStorage, entry: ActivityEntry, at = Date.now()) {
   sql.exec('INSERT INTO rt_activity (room_id, actor_id, action, target_type, target_id, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     entry.roomId, entry.actorId, entry.action, entry.targetType, entry.targetId, JSON.stringify(entry.summary ?? {}), at)
   if (entry.roomId === null) return
-  const item = entry.item ?? (entry.targetId !== null && (entry.targetType === 'card' || entry.targetType === 'post' || entry.targetType === 'doc')
+  const item = entry.item ?? (entry.targetId !== null && (entry.targetType === 'card' || entry.targetType === 'post' || entry.targetType === 'doc' || entry.targetType === 'event' || entry.targetType === 'checkin')
     ? { type: entry.targetType, id: entry.targetId } : undefined)
   const what = entry.what ?? (item ? ITEM_WHAT[item.type] : WHAT[entry.targetType])
   changed(sql, { t: 'room', roomId: entry.roomId, what, ...(item ? { item } : {}) })

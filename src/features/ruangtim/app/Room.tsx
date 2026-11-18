@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Ringkasan: one tile per enabled feature with its latest items (SPEC "Room workspace"): the newest cards, the last
-// chat message, the latest announcement, the newest documents. Jadwal and Pertanyaan fill in with phase 3.
+// chat message, the latest announcement, the next event, the open check-in, the newest documents.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, FileIcon, FileText } from 'lucide-react'
@@ -13,6 +13,8 @@ import { DueBadge } from './board/CardTile'
 import { useOverview } from './comm'
 import { relativeTime } from './format'
 import { PostStatus } from './posts/RoomPosts'
+import { askedWhen, eventHref, longDay, timeRange } from './schedule'
+import { dayKey } from './format'
 import { FEATURE_ICONS, RoomWorkspace } from './RoomWorkspace'
 
 const muted = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>
@@ -50,7 +52,19 @@ function tile(feature: Feature, room: Room, me: Me, overview: RoomOverview): Rea
           : <a href={`/api/ruangtim/files/${doc.id}`} target="_blank" rel="noopener" className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-accent"><FileIcon className="size-4 text-muted-foreground" /><span className="flex-1 truncate">{doc.name}</span><span className="text-xs text-muted-foreground">{relativeTime(doc.updatedAt)}</span></a>}
       </li>)}</ul>
       : muted('Belum ada dokumen.')
-    default: return muted('Segera hadir.')
+    case 'events': return overview.nextEvent
+      ? <Link to={eventHref(room.id, overview.nextEvent.eventId, overview.nextEvent.repeating ? overview.nextEvent.start : null)} className="block space-y-1 rounded px-1 py-0.5 hover:bg-accent">
+        <p className="truncate text-sm font-medium">{overview.nextEvent.title}</p>
+        <p className="text-xs text-muted-foreground"><span className="capitalize">{longDay(dayKey(overview.nextEvent.start, me.company.timeZone), me.company.timeZone)}</span> · {timeRange(overview.nextEvent, me.company.timeZone)}</p>
+      </Link>
+      : muted('Tidak ada jadwal mendatang.')
+    case 'checkins': return overview.checkin
+      ? <Link to={`${base}/pertanyaan/${overview.checkin.id}`} className="block space-y-1 rounded px-1 py-0.5 hover:bg-accent">
+        <p className="truncate text-sm font-medium">{overview.checkin.question}</p>
+        <p className="text-xs text-muted-foreground">{askedWhen(overview.checkin)}{overview.checkin.lastRound ? ` · ${overview.checkin.lastRound.answered} dari ${overview.checkin.recipients} menjawab` : ''}{overview.checkin.pending ? ' · menunggu jawabanmu' : ''}</p>
+      </Link>
+      : muted('Belum ada pertanyaan rutin.')
+    default: return muted('—')
   }
 }
 

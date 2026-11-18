@@ -1,17 +1,14 @@
 # Handoff: Ruang Tim (`usecase/ruangtim`)
 
 Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ruangtim/SPEC.md`, and
-`docs/ruangtim/PLAN.md` (checklist, phase by phase). Spec written 2026-11-18; phase 0 built the same day.
+`docs/ruangtim/PLAN.md` (checklist, phase by phase). Spec written 2026-11-18; phases 0–3 built 2026-11-18/19.
 
 ## Where things stand
 
-- **Phase 2 is done** (see "Phase 2" below), manual pass included. `bun run check`, `bun run test` (359
-  passed, 18 skipped), `init-project --check`, and `bun run build` pass. Committed (`4fc1f9a`, seeder `e9584b4`);
-  not pushed.
-- **Phases 0 and 1 are done** (PLAN.md): rooms, boards, lists, cards, checklists, comments, cheers, files, the
-  four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines. Both case studies were run in the
-  browser with three accounts each (PLAN.md lists the steps). `bun run check`, `bun run test` (338 passed,
-  18 skipped: the starter's signup and users-API tests), `bun run init-project --check`, and `bun run build` pass.
+- **Phase 3 is done** (see "Phase 3" below), manual pass included. `bun run check`, `bun run test` (383 passed,
+  18 skipped), `init-project --check`, and `bun run build` pass. Not committed yet (the user asks for commits).
+- **Phases 0–2 are done** (PLAN.md): accounts and roles, rooms and tasks, communication and realtime. Both phase-1
+  case studies were run in the browser with three accounts each.
 - Confirmed by the user before phase 0: name "Ruang Tim", Worker `ruangtim` (class `RuangtimDb`), upload limit 25 MB.
   R2 on the user's Cloudflare account is still to be checked before the first deploy.
 - The branch lives in its own worktree, `/Users/fadlee/Projects/fullstack-hono-react-cf-ruangtim`. The main checkout
@@ -19,19 +16,60 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Next**: phase 3 (schedules and automation).
+- **Next**: phase 4 (reports, activity, access overrides, search, leader rhythm, quickparse).
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
   http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
-  in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), two team rooms, two running
-  client projects, one archived project, cards in every stage (overdue, due today, done, rejected, one secret),
-  checklists, comments with mentions, cheers, chats, direct messages, announcements, folders, documents with versions,
-  and files. Dates are relative to the day it runs. It refuses a database that has accounts: stop the server, move
-  `.wrangler/state` aside, start, seed. Extend it with each phase (phase 3: events, check-ins, recurring cards;
-  phase 4 turns it into the month of history the reports need).
-- The current `.wrangler/state` holds that demo. Older local databases were kept: `.wrangler/state-fase1` (phase 1
-  case study, passwords not recorded) and `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`).
-- Known rough edge: on phones the room chat sits below the room header (and the welcome tip), so the composer needs a
-  short scroll.
+  in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), rooms, cards in every stage,
+  chats, announcements, documents, files, and (phase 3) six events (weekly, monthly-count, all-day, secret, one
+  today), three check-ins, and two recurring cards. The design team's check-in is set two minutes ahead: the seeder
+  waits for the dev server's alarm to open its first round, then posts two answers, a comment, and a cheer. It
+  refuses a database that has accounts: stop the server, move `.wrangler/state` aside, start, seed. Phase 4 turns it
+  into the month of history the reports need.
+- The current `.wrangler/state` holds the phase-3 demo. Older local databases were kept: `.wrangler/state-fase1`
+  (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and
+  `.wrangler/state-demo-fase2` (the phase-2 demo).
+- Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
+  a short scroll; the room's tab bar does not scroll the active tab into view (Jadwal and Pertanyaan sit off screen).
+
+## Phase 3: what was built and decided
+
+- Migration `ruangtim_0004_schedules`: `rt_jobs` (rowless), events with participants and exceptions, check-ins with
+  recipients, rounds, and answers, `rt_recurrences`, `rt_calendar_feeds`. Columns beyond SPEC's first draft are in
+  SPEC "Communication" and "Tasks" (`reminded_until`, `location`, `next_round_at`, `checkin_id` on answers).
+- **Scheduler** (`jobs.ts`, `scheduler.ts`): one row per next run, `(kind, ref_id)` unique; singletons (`ref_id` 0)
+  for `due_reminder`, `file_purge`, `retention_sweep`. Writes set their job in the same transaction (`setJob`,
+  `pullJob`); `afterWrite` runs `ensureJobs` (rebuilds the table when the `retention_sweep` row is missing: a new or
+  restored database), `refreshDueReminders` after writes whose name matches `DATED_WRITES`, then `scheduleAlarm`
+  (synchronous; caches the alarm time per storage). The `alarm` hook (`runAlarm`) takes due jobs in batches of 50,
+  each in its own `ctx.write` step and transaction, flushes socket changes per step, copies R2 objects (recurring
+  card attachments) and deletes purged files between steps. Failures: retry after 1, 5, 30 minutes, then
+  `last_error` and skip to the next run (`skipTo`).
+- **Fake clock**: `clock.ts` (`clockNow`, `setClock`). Only the scheduler and schedule computations read it; tests
+  call `setClock` inside `runInDurableObject` (same isolate) and then `instance.alarm()`. Fake times must be later
+  than the real time (tests use a Monday at least two weeks ahead).
+- **Recurrence** (`recurrence.ts`, pure, tests in `schedule.test.ts`): wall-clock days in the company time zone;
+  weekdays Monday 0 … Sunday 6 (same as `app/format.ts`); a monthly rule on the 31st uses a short month's last day;
+  catch-up opens the latest missed run only (`lastCheckinAt`, `lastCardRun`). `ics.ts` writes occurrences one by one
+  (no RRULE), folded at 75 octets.
+- **Events** (`events.ts`): participants default to the room's members plus the author; secret events are seen by
+  participants, author, Pengelolaan. Reminders go to participants (the author too: system notifications have
+  `actorId` null and are stored with `summary.system`); an hour-late reminder is skipped. Comments per occurrence via
+  `?at=` on `/api/ruangtim/events/:id/comments` (required for a repeating event, ignored otherwise). No cheers or
+  "Dilihat oleh" on events (rt_cheers and rt_seen CHECK constraints from 0002 do not list them; comments have both).
+- **Check-ins** (`checkins.ts`): a round opens at each scheduled time (one for a missed stretch); answering again edits
+  the answer; leaders may delete any answer. Beranda lists the latest round of each check-in I have not answered.
+- **Ulangi** (`recurring.ts`): the card is the template (`copyCardInto`, shared with Salin); copies are made by the
+  rule's author, never secret, due one period later, `recurrence_id` set; they notify their members (`assigned`,
+  shown as "Tugas berulang untukmu"). An archived target list falls back to the board's first open "Biasa" list.
+- **Due reminders** (`reminders.ts`): bits 1/2 start (1 day, 1 hour), 4/8 due (1 day, 1 hour), 16 overdue; only the
+  latest due reminder of a group is sent; a start already past only sets its bits; an overdue notice more than a day
+  late only sets its bit. Date changes clear their group (cards.ts, checklists.ts).
+- Notification kinds added: `event`, `event_reminder`, `checkin`, `due` (labels in `contract-comm.ts`, icons in
+  `Notifications.tsx`, preferences in Saya pick them up).
+- Client: `app/schedule.ts` (keys and hooks), `app/events/` (Calendar, RoomEvents, EventDialog, EventPage, MySchedule,
+  DayToggles), `app/checkins/` (RoomCheckins, CheckinDialog, CheckinPage), `card/RepeatDialog.tsx`, Beranda's new rows,
+  Ringkasan tiles, + Buat → Jadwal. `live.ts` refetches `/api/ruangtim/events` and `/api/ruangtim/checkins/` on room
+  events. `RoomFeature.tsx` (the "segera hadir" room tab) is gone: every room tab is real now.
 
 ## Phase 2: what was built and decided
 
@@ -125,26 +163,21 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
-## Starting phase 3 (suggested order)
+## Starting phase 4 (suggested order)
 
-Read SPEC.md "Scheduler", "Jadwal", "Pertanyaan (check-ins)", and phase 3 in "Phases" first.
+Read SPEC.md "Laporan Kinerja", "Aktivitas", "Search", "A leader's week", "Quick create", and phase 4 in "Phases".
 
-1. Scheduler first: `rt_jobs` (a short-lived table: add it to the plugin's `rowlessTables`), `scheduleAlarm()`, the
-   plugin's `alarm` hook taking due jobs in batches with `ctx.write(...)` per job, retries (1, 5, 30 min), catch-up of
-   missed runs once. Pattern: `usecase/qris-bridge` (`src/features/gb/plugin.ts`, `bridge.ts`). Never call
-   `ctx.write` inside a `write(...)` method. Fake-clock tests and a job running during a backup.
-2. Pure `recurrence.ts` (events, check-ins, cards) with unit tests, then Jadwal (events, repeats, exceptions,
-   participants, reminders, comments per occurrence: `rt_comments.occurrence_at` exists), Jadwal Saya, ICS feed
-   (`routes/public/cal/[token].tsx`, rotatable token).
-3. Pertanyaan: check-ins, rounds, answers (rich text), reminders, pause/resume.
-4. Recurring cards (Ulangi; `rt_cards.recurrence_id` exists), due-date reminders (`reminders_sent` bit flags exist on
-   cards and checklist items), announcement auto-close as a real job (today it is only computed), file purge
-   (soft-deleted `rt_files` after 7 days, delete the R2 object), retention sweep (notifications 90 days).
-5. Wire into what phase 2 built: new `targets.ts` scopes (event, checkin, checkin_answer), `realtime` `what:
-   'events' | 'checkins'` (already in `RoomWhat`), notification kinds for event invitations, check-in rounds, and
-   reminders (add to `NOTIFICATION_KINDS` in `contract.ts`), Beranda lines (open rounds with inline Jawab, today's
-   events), Quick create for events, Ringkasan tiles, and the seeder (`seed/demo.mjs`).
-6. Phase 3 needs migration `ruangtim_0004_...`; never edit 0001–0003.
+1. Search spike first: FTS5 in Durable Object SQLite (create a virtual table in a migration in a test). If it works,
+   `rt_search` as FTS5; otherwise a plain table with `LIKE`. Index maintenance in the same transaction as each write
+   (cards, posts, docs, events, check-in answers, messages?), visibility filtered at query time.
+2. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
+   `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV).
+3. Aktivitas page with filters over `rt_activity` (every write since phase 1 logs a row; phase 3 added `event.*`,
+   `checkin.*`, `card.repeat*`); an activity retention setting swept by `retention_sweep` (scheduler.ts `sweep`).
+4. Item-level access overrides (`rt_item_access`, not created yet: migration `ruangtim_0005_...`) and their UI.
+5. Leader rhythm on Beranda (Mondays, Fridays), `quickparse.ts` with chips in Quick create.
+6. Seeder: a month of history (backdating needs care: everything goes through the API at the real time; consider a
+   dev-only server route behind a setting, or accept that reports start from the seed day).
 
 ## What the product is
 
@@ -222,6 +255,11 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 - Deleting a comment deletes its replies, their cheers, and its attachments.
 - Do not leak content over sockets: send `{ t, roomId, what }` events only to users who can see the room or item.
 - Never call `ctx.write` inside a `write(...)` method (the alarm and `steps` take the lock per step).
+- A write that creates or changes a scheduled thing must set its job in the same transaction (`setJob`); otherwise
+  nothing runs until the next `ensureJobs` rebuild, which only happens when the table is empty.
+- `afterWrite` runs for every plugin's writes: keep what it does there cheap (one indexed lookup when nothing changed).
+- Miniflare fires real alarms in tests and in dev: a job due "now" (an announcement closing in the past) runs on its
+  own. Fake-clock tests use times in the future so real alarms stay out of the way.
 - Phone widths matter from phase 0: every member action must work without drag and drop.
 - React components go under `app/` or `admin/` of the plugin: the starter's Tailwind sources scan only those folders
   (and `routes/app`, `routes/admin`). A bundle entry outside them (`gabung.tsx`) only imports from `app/`.

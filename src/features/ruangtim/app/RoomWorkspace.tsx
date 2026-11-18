@@ -193,7 +193,7 @@ export function RoomWorkspace({ children, wide = false }: { children: (room: Roo
     <nav aria-label="Fitur ruang" className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
       {room.features.map(feature => {
         const Icon = FEATURE_ICONS[feature]
-        return <NavLink key={feature} to={`${base}${FEATURE_PATHS[feature]}`} end
+        return <NavLink key={feature} to={`${base}${FEATURE_PATHS[feature]}`} end={feature === 'summary'}
           className="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground">
           <Icon className="size-4" />{FEATURE_LABELS[feature]}
           {((feature === 'chat' && unread.rooms.has(room.id)) || (feature === 'posts' && unread.posts.has(room.id))) && <span className="size-2 rounded-full bg-primary" aria-label="Ada yang baru" />}

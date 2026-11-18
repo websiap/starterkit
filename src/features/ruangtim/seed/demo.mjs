@@ -1,6 +1,7 @@
 // Demo data for development: one realistic company ("CV Karya Bangun Nusantara", an interior and renovation
 // contractor) with people in every role, team and project rooms, boards with cards in every stage, checklists,
-// comments with mentions, chats, direct messages, announcements, documents, and files.
+// comments with mentions, chats, direct messages, announcements, documents, files, events, check-ins (one opens its
+// first round two minutes after seeding), and recurring cards.
 //
 // Everything goes through the HTTP API of a running dev server, as people would do it: access rules, activity,
 // notifications, and card move history are filled in by the app itself. Run it against an EMPTY database:
@@ -453,8 +454,60 @@ async function main() {
   await api(p('fajar'), '/api/ruangtim/docs', 'POST', { roomId: sinar.id, title: 'Daftar kontak pengelola gedung', body: doc('Pak Agus (building management), ext. 701.', 'Satpam lobby: ext. 100.') })
   console.log('  dokumen dan berkas')
 
+  // ---- Jadwal ----
+  const weekdayOf = days => (new Date(at(days, 12)).getUTCDay() + 6) % 7 // Monday 0 … Sunday 6, in Jakarta
+  const dayKeyOf = days => new Date(at(days, 12)).toISOString().slice(0, 10)
+  const nextWeekday = target => { for (let days = 0; days < 7; days++) if (weekdayOf(days) === target) return days; return 0 }
+  const event = (by, body) => api(p(by), '/api/ruangtim/events', 'POST', body)
+  const monday = nextWeekday(0)
+  await event('rina', { roomId: hqRoom.id, title: 'Briefing Senin pagi', startsAt: at(monday - 7, 8, 30), endsAt: at(monday - 7, 9), repeat: { freq: 'weekly', days: [0], until: null, count: null },
+    reminderMinutes: 10, location: 'Ruang rapat lt. 2', notes: doc('Agenda: progres proyek, kendala, rencana minggu ini. Maksimal 30 menit.') })
+  const thursday = nextWeekday(3) - 7
+  const progress = (await event('mira', { roomId: sari.id, title: 'Rapat progres dengan Bu Sari', startsAt: at(thursday, 10), endsAt: at(thursday, 11),
+    repeat: { freq: 'weekly', days: [3], until: null, count: 8 }, reminderMinutes: 30, location: 'https://meet.google.com/abc-defg-hij',
+    notes: doc('Bawa sampel material dan update RAB.') })).id
+  await api(p('mira'), `/api/ruangtim/events/${progress}/comments?at=${at(thursday, 10)}`, 'POST', { content: doc('Rekap: Bu Sari setuju opsi A (granit lokal). Pemasangan kitchen set mundur seminggu.') })
+  await api(p('koko'), `/api/ruangtim/events/${progress}/comments?at=${at(thursday, 10)}`, 'POST', { content: doc('Siap, jadwal pengadaan saya sesuaikan.') })
+  await event('koko', { roomId: sari.id, title: 'Survei pemasangan granit', startsAt: at(2, 9), endsAt: at(2, 11), participantIds: ids('koko', 'yusuf', 'budi'), reminderMinutes: 60, location: 'Jl. Kenanga 12, Depok' })
+  await event('fajar', { roomId: sinar.id, title: 'Presentasi layout ke PT Sinar Jaya', startsAt: at(0, 14), endsAt: at(0, 15, 30), reminderMinutes: 30, location: 'https://zoom.us/j/1234567890',
+    notes: doc('Presentasi layout final dan jadwal fit-out. @{Dewi Anggraini} siapkan render.') })
+  await event('ade', { roomId: hqRoom.id, title: 'Libur bersama kantor', startsAt: at(10, 0), endsAt: at(11, 0), allDay: true, reminderMinutes: 1440, notes: doc('Kantor tutup. Proyek lapangan menyesuaikan.') })
+  await event('fajar', { roomId: keuangan.id, title: 'Evaluasi vendor granit', startsAt: at(4, 13), endsAt: at(4, 14), participantIds: ids('fajar', 'ade'), secret: true })
+  console.log('  jadwal')
+
+  // ---- Pertanyaan: the design team's daily one opens its first round in about two minutes ----
+  const wib = new Date(Date.now() + TZ_OFFSET_HOURS * 3_600_000 + 2 * 60_000)
+  const soon = `${String(wib.getUTCHours()).padStart(2, '0')}:${String(wib.getUTCMinutes()).padStart(2, '0')}`
+  const daily = (await api(p('mira'), '/api/ruangtim/checkins', 'POST', { roomId: desain.id, question: 'Apa yang kamu kerjakan hari ini?', days: [...new Set([0, 1, 2, 3, 4, weekdayOf(0)])], time: soon })).id
+  await api(p('mira'), '/api/ruangtim/checkins', 'POST', { roomId: sari.id, question: 'Ada kendala di lapangan hari ini?', days: [0, 1, 2, 3, 4, 5], time: '16:00', recipientIds: ids('koko', 'budi', 'yusuf') })
+  await api(p('fajar'), '/api/ruangtim/checkins', 'POST', { roomId: keuangan.id, question: 'Berapa total pengeluaran proyek minggu ini?', days: [4], time: '15:00', recipientIds: ids('ade', 'yusuf') })
+
+  // ---- Ulangi ----
+  const kas = await card(keuangan, { name: 'Rekap kas kecil', by: 'fajar', members: ['yusuf'], labels: ['Reimburse'], note: ['Cocokkan saldo kas kecil dengan nota minggu ini.'],
+    checklists: [['Langkah', [['Kumpulkan nota', 'yusuf'], ['Hitung saldo', 'yusuf'], ['Foto buku kas', 'yusuf']]]] })
+  const copy = { labels: true, members: true, checklists: true, items: true, itemMembers: true, attachments: false }
+  await api(p('fajar'), `/api/ruangtim/cards/${kas}/recurrence`, 'PUT', { listId: keuangan.lists[Object.keys(keuangan.lists)[0]], rule: { frequency: 'weekly', days: [4], time: '08:00', start: dayKeyOf(0), end: null, suffix: 'date', copy } })
+  const laporan = await card(sari, { name: 'Laporan harian lapangan', by: 'mira', members: ['budi'], note: ['Foto progres, jumlah tukang, material masuk.'] })
+  await api(p('mira'), `/api/ruangtim/cards/${laporan}/recurrence`, 'PUT', { listId: sari.lists[Object.keys(sari.lists)[0]], rule: { frequency: 'daily', time: '17:00', start: dayKeyOf(0), end: null, suffix: 'date', copy } })
+  console.log('  pertanyaan rutin dan tugas berulang')
+
   // The finished project goes to the archive.
   await api(p('mira'), `/api/ruangtim/rooms/${kafe.id}`, 'PATCH', { archived: true })
+
+  // The first round of the daily check-in: wait for the scheduler, then two answers, a comment, a cheer.
+  process.stdout.write(`  menunggu putaran pertama "Apa yang kamu kerjakan hari ini?" (${soon} WIB)…`)
+  let round = null
+  for (let tries = 0; tries < 40 && !round; tries++) {
+    round = (await api(p('mira'), `/api/ruangtim/checkins/${daily}`)).rounds[0] ?? null
+    if (!round) await new Promise(resolve => setTimeout(resolve, 5_000))
+  }
+  if (round) {
+    const sinta = (await api(p('sinta'), `/api/ruangtim/checkin-rounds/${round.id}/answers`, 'POST', { body: doc('Revisi gambar kerja kitchen set Bu Sari, lalu render ruang keluarga.') })).id
+    await api(p('dewi'), `/api/ruangtim/checkin-rounds/${round.id}/answers`, 'POST', { body: doc('Render 3D lobby PT Sinar Jaya untuk presentasi jam 2.') })
+    await api(p('mira'), `/api/ruangtim/checkin-answers/${sinta}/comments`, 'POST', { content: doc('Render ruang keluarga kirim ke saya dulu sebelum ke klien ya.') })
+    await api(p('mira'), '/api/ruangtim/cheers', 'POST', { targetType: 'checkin_answer', targetId: sinta, content: '👍' })
+    console.log(' 2 jawaban')
+  } else console.log(' belum terbuka (alarm Durable Object tidak berjalan?)')
 
   console.log('\nSelesai. Masuk dengan salah satu akun ini (kata sandi semua: Demo-2026!):')
   for (const [name, short, role] of PEOPLE) console.log(`  ${`${short}@${DOMAIN}`.padEnd(26)} ${role.padEnd(12)} ${name}`)

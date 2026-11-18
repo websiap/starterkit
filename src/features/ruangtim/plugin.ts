@@ -8,25 +8,35 @@ import type { OverrideRole } from './access'
 import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileInput } from './contract'
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
 import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
+import type { CheckinChange, CheckinInput, EventChange, EventInput, RecurrenceInput } from './contract-schedule'
 import type { RichText } from './richtext'
 import * as boards from './boards'
 import * as cards from './cards'
 import * as chat from './chat'
+import * as checkins from './checkins'
 import * as checklists from './checklists'
 import * as cheers from './cheers'
 import * as comments from './comments'
 import * as docs from './docs'
+import * as events from './events'
 import * as files from './files'
 import * as home from './home'
 import * as invitations from './invitations'
+import * as jobs from './jobs'
 import * as members from './members'
 import * as notifications from './notifications'
 import * as posts from './posts'
 import * as realtime from './realtime'
+import * as recurring from './recurring'
+import * as reminders from './reminders'
 import * as rooms from './rooms'
+import * as scheduler from './scheduler'
 
 /** The WebSocket route (routes/api/ruangtim/live.ts), forwarded to `Db.fetch`. */
 const LIVE_PATH = '/api/ruangtim/live'
+
+/** Writes that may change a card's or checklist item's dates, list, or room: the due-date reminder job looks again. */
+const DATED_WRITES = /^ruangtim(?!Mark).*(Card|Item|Checklist|List|Room|WorkStyles|Template)/
 
 const ALL_FEATURES = '["summary","tasks","chat","posts","events","checkins","docs"]'
 
@@ -410,7 +420,113 @@ const plugin = definePlugin({
   CREATE INDEX rt_notifications_user ON rt_notifications(user_id, read_at, id);
   CREATE INDEX rt_notifications_created ON rt_notifications(created_at);`,
     },
+    {
+      // Phase 3: the job table, events (Jadwal), check-ins (Pertanyaan), recurring cards (Ulangi), calendar feeds.
+      name: 'ruangtim_0004_schedules',
+      sql: `CREATE TABLE rt_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    ref_id INTEGER NOT NULL DEFAULT 0,
+    run_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    UNIQUE (kind, ref_id)
+  );
+  CREATE INDEX rt_jobs_run ON rt_jobs(run_at);
+  CREATE TABLE rt_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 200),
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    all_day INTEGER NOT NULL DEFAULT 0 CHECK(all_day IN (0, 1)),
+    repeat TEXT NOT NULL DEFAULT '{"freq":"none"}',
+    reminder_minutes INTEGER,
+    reminded_until INTEGER NOT NULL DEFAULT 0,
+    notes TEXT,
+    notes_text TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    secret INTEGER NOT NULL DEFAULT 0 CHECK(secret IN (0, 1)),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX rt_events_room ON rt_events(room_id, starts_at);
+  CREATE TABLE rt_event_participants (
+    event_id INTEGER NOT NULL REFERENCES rt_events(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (event_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_event_participants_user ON rt_event_participants(user_id);
+  CREATE TABLE rt_event_exceptions (
+    event_id INTEGER NOT NULL REFERENCES rt_events(id) ON DELETE CASCADE,
+    occurrence_at INTEGER NOT NULL,
+    cancelled INTEGER NOT NULL DEFAULT 1 CHECK(cancelled IN (0, 1)),
+    PRIMARY KEY (event_id, occurrence_at)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_comments_occurrence ON rt_comments(target_type, target_id, occurrence_at) WHERE occurrence_at IS NOT NULL;
+  CREATE TABLE rt_checkins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rt_rooms(id) ON DELETE CASCADE,
+    question TEXT NOT NULL CHECK(length(question) BETWEEN 1 AND 300),
+    days TEXT NOT NULL,
+    time TEXT NOT NULL,
+    secret INTEGER NOT NULL DEFAULT 0 CHECK(secret IN (0, 1)),
+    paused INTEGER NOT NULL DEFAULT 0 CHECK(paused IN (0, 1)),
+    next_round_at INTEGER,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    archived_at INTEGER
+  );
+  CREATE INDEX rt_checkins_room ON rt_checkins(room_id);
+  CREATE TABLE rt_checkin_recipients (
+    checkin_id INTEGER NOT NULL REFERENCES rt_checkins(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (checkin_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_checkin_recipients_user ON rt_checkin_recipients(user_id);
+  CREATE TABLE rt_checkin_rounds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    checkin_id INTEGER NOT NULL REFERENCES rt_checkins(id) ON DELETE CASCADE,
+    opens_at INTEGER NOT NULL,
+    UNIQUE (checkin_id, opens_at)
+  );
+  CREATE TABLE rt_checkin_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    round_id INTEGER NOT NULL REFERENCES rt_checkin_rounds(id) ON DELETE CASCADE,
+    checkin_id INTEGER NOT NULL REFERENCES rt_checkins(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    body TEXT NOT NULL,
+    body_text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    edited_at INTEGER,
+    UNIQUE (round_id, user_id)
+  );
+  CREATE INDEX rt_checkin_answers_checkin ON rt_checkin_answers(checkin_id, round_id);
+  CREATE TABLE rt_recurrences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id INTEGER NOT NULL UNIQUE REFERENCES rt_cards(id) ON DELETE CASCADE,
+    list_id INTEGER NOT NULL,
+    rule TEXT NOT NULL,
+    next_run_at INTEGER,
+    last_run_at INTEGER,
+    sequence INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX rt_cards_recurrence ON rt_cards(recurrence_id) WHERE recurrence_id IS NOT NULL;
+  CREATE TABLE rt_calendar_feeds (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    created_at INTEGER NOT NULL
+  );`,
+    },
   ],
+  rowlessTables: ['rt_jobs'],
   rpc: {
     // Me
     ruangtimMe: read(({ storage }: RpcContext, userId: number) => members.me(storage, userId, APP_NAME)),
@@ -461,8 +577,8 @@ const plugin = definePlugin({
     ruangtimCopyItem: write(({ storage }: RpcContext, userId: number, itemId: number) => checklists.copyItem(storage, userId, itemId)),
 
     // Comments
-    ruangtimComments: read(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number) => comments.listComments(storage, userId, type, targetId)),
-    ruangtimCreateComment: write(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number, input: CommentInput) => comments.createComment(storage, userId, type, targetId, input)),
+    ruangtimComments: read(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number, at: number | null = null) => comments.listComments(storage, userId, type, targetId, at)),
+    ruangtimCreateComment: write(({ storage }: RpcContext, userId: number, type: comments.CommentTarget, targetId: number, input: CommentInput, at: number | null = null) => comments.createComment(storage, userId, type, targetId, input, at)),
     ruangtimChangeComment: write(({ storage }: RpcContext, userId: number, commentId: number, content: RichText | null) => comments.changeComment(storage, userId, commentId, content)),
 
     // Files
@@ -500,6 +616,30 @@ const plugin = definePlugin({
     ruangtimDocVersions: read(({ storage }: RpcContext, userId: number, docId: number) => docs.docVersions(storage, userId, docId)),
     ruangtimDocVersion: read(({ storage }: RpcContext, userId: number, docId: number, versionId: number) => docs.docVersion(storage, userId, docId, versionId)),
 
+    // Jadwal
+    ruangtimEvents: read(({ storage }: RpcContext, userId: number, roomId: number | null, from: number, to: number) => events.eventsInRange(storage, userId, roomId, from, to)),
+    ruangtimArchivedEvents: read(({ storage }: RpcContext, userId: number, roomId: number) => events.archivedEvents(storage, userId, roomId)),
+    ruangtimEvent: read(({ storage }: RpcContext, userId: number, eventId: number, at: number | null) => events.eventDetail(storage, userId, eventId, at)),
+    ruangtimCreateEvent: write(({ storage }: RpcContext, userId: number, input: EventInput) => events.createEvent(storage, userId, input)),
+    ruangtimChangeEvent: write(({ storage }: RpcContext, userId: number, eventId: number, change: EventChange) => events.changeEvent(storage, userId, eventId, change)),
+    ruangtimReadEvent: write(({ storage }: RpcContext, userId: number, eventId: number) => events.readEvent(storage, userId, eventId)),
+    ruangtimCalendarFeedStatus: read(({ storage }: RpcContext, userId: number) => events.calendarFeedStatus(storage, userId)),
+    ruangtimSetCalendarFeed: write(({ storage }: RpcContext, userId: number, tokenHash: string | null) => events.setCalendarFeed(storage, userId, tokenHash)),
+    ruangtimCalendarFeed: read(({ storage }: RpcContext, tokenHash: string, origin: string) => events.calendarFeed(storage, tokenHash, origin)),
+
+    // Pertanyaan
+    ruangtimCheckins: read(({ storage }: RpcContext, userId: number, roomId: number, archived: boolean) => checkins.listCheckins(storage, userId, roomId, archived)),
+    ruangtimCheckin: read(({ storage }: RpcContext, userId: number, checkinId: number, before: number | null) => checkins.checkinDetail(storage, userId, checkinId, before)),
+    ruangtimCreateCheckin: write(({ storage }: RpcContext, userId: number, input: CheckinInput) => checkins.createCheckin(storage, userId, input)),
+    ruangtimChangeCheckin: write(({ storage }: RpcContext, userId: number, checkinId: number, change: CheckinChange) => checkins.changeCheckin(storage, userId, checkinId, change)),
+    ruangtimReadCheckin: write(({ storage }: RpcContext, userId: number, checkinId: number) => checkins.readCheckin(storage, userId, checkinId)),
+    ruangtimAnswerRound: write(({ storage }: RpcContext, userId: number, roundId: number, body: RichText) => checkins.answerRound(storage, userId, roundId, body)),
+    ruangtimDeleteAnswer: write(({ storage }: RpcContext, userId: number, answerId: number) => checkins.deleteAnswer(storage, userId, answerId)),
+
+    // Ulangi
+    ruangtimSetRecurrence: write(({ storage }: RpcContext, userId: number, cardId: number, input: RecurrenceInput) => recurring.setRecurrence(storage, userId, cardId, input)),
+    ruangtimStopRecurrence: write(({ storage }: RpcContext, userId: number, cardId: number) => recurring.stopRecurrence(storage, userId, cardId)),
+
     // Notifications and Beranda
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),
     ruangtimReadNotifications: write(({ storage }: RpcContext, userId: number, ids: number[] | 'all') => notifications.markNotificationsRead(storage, userId, ids)),
@@ -536,12 +676,19 @@ const plugin = definePlugin({
     realtime.disconnect(state, socket)
     socket.close(1011, 'Koneksi berakhir')
   },
-  // The first account (from /setup) becomes the Super User, in the same write lock as its creation. Then the changes
-  // the write recorded go to the open sockets; other plugins' writes (sign out, password, settings) re-check sessions.
-  afterWrite: ({ sql, state }, method, result) => {
+  // The first account (from /setup) becomes the Super User, in the same write lock as its creation. The job table is
+  // checked (rebuilt after a restore), the due-date reminders looked at again after date changes, and the alarm
+  // pointed at the next job. Then the changes the write recorded go to the open sockets; other plugins' writes (sign
+  // out, password, settings) re-check sessions.
+  afterWrite: ({ sql, state, storage }, method, result) => {
     if (method === 'register') members.ensureOwner(sql, result)
+    scheduler.ensureJobs(sql)
+    if (DATED_WRITES.test(method)) reminders.refreshDueReminders(sql)
+    jobs.scheduleAlarm(storage)
     realtime.flush(state, sql, !method.startsWith('ruangtim'))
   },
+  // Background work: recurring cards, check-in rounds, reminders, auto-closing announcements, cleanup (scheduler.ts).
+  alarm: ctx => scheduler.runAlarm(ctx),
 })
 export default plugin
 

@@ -113,4 +113,20 @@ describe('live socket', () => {
     await settle()
     expect(member.closed()).toBe(4001)
   })
+
+  it('tells only the participants of a secret event and the recipients of a secret check-in', async () => {
+    const people = await company()
+    const roomId = await room(people.manager, 'HRD', [people.member, people.contributor])
+    const member = await listen(people.member)
+    const contributor = await listen(people.contributor)
+    await settle()
+    const start = Date.now() + 86_400_000
+    expect((await api(people.manager, '/api/ruangtim/events', 'POST', { roomId, title: 'Evaluasi', startsAt: start, endsAt: start + 3_600_000, participantIds: [people.contributor.id], secret: true })).status).toBe(201)
+    expect((await api(people.manager, '/api/ruangtim/checkins', 'POST', { roomId, question: 'Gaji aman?', days: [0], time: '09:00', recipientIds: [people.contributor.id], secret: true })).status).toBe(201)
+    await settle()
+    expect(roomEvents(member.events)).toEqual([])
+    expect(roomEvents(contributor.events)).toEqual([{ t: 'room', roomId, what: 'events' }, { t: 'room', roomId, what: 'checkins' }])
+    expect(JSON.stringify(contributor.events)).not.toContain('Evaluasi')
+    for (const socket of [member, contributor]) socket.ws.close()
+  })
 })

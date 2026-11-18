@@ -8,6 +8,7 @@ import { systemLine } from './chat'
 import type { Failure, Ok } from './contract'
 import type { PostClose, PostChange, PostDetail, PostInput, PostSummary } from './contract-comm'
 import { filesFor } from './files'
+import { setJob } from './jobs'
 import { notify, readNotificationsOf } from './notifications'
 import type { Person } from './person'
 import { changed } from './realtime'
@@ -42,6 +43,12 @@ const summaryOf = (row: SummaryRow, now: number): PostSummary => ({
   recipients: row.recipients, comments: row.comments, secret: row.secret === 1, closed: isClosed(row, now), closesAt: row.closes_at,
   archived: row.archived_at !== null, unread: row.recipient === 1 && row.my_read === null,
 })
+
+/** Sets a post's `post_close` job: the scheduler records the closing when its time comes. */
+export function schedulePostClose(sql: SqlStorage, postId: number) {
+  const post = sql.exec<{ closes_at: number | null; closed_at: number | null }>('SELECT closes_at, closed_at FROM rt_posts WHERE id = ?', postId).toArray()[0]
+  setJob(sql, 'post_close', postId, post && post.closes_at !== null && post.closed_at === null ? post.closes_at : null)
+}
 
 /** A room's announcements, newest first; `archived` lists the archived ones instead. */
 export function listPosts(storage: Storage, userId: number, roomId: number, archived: boolean): PostSummary[] | Failure {
@@ -121,6 +128,7 @@ export function createPost(storage: Storage, userId: number, input: PostInput): 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, room.id, input.title, input.body.doc ? JSON.stringify(input.body.doc) : null, input.body.text,
     closesAt(input.close, at), input.secret ? 1 : 0, input.sourceMessageId, person.id, at, at).one().id
     for (const user of recipients) sql.exec('INSERT INTO rt_post_recipients (post_id, user_id) VALUES (?, ?)', id, user)
+    schedulePostClose(sql, id)
     saveMentions(sql, id, room.id, input.body.mentions)
     logActivity(sql, { roomId: room.id, actorId: person.id, action: 'post.create', targetType: 'post', targetId: id, summary: { name: input.title } }, at)
     notify(sql, { kind: 'post', userIds: recipients, actorId: person.id, targetType: 'post', targetId: id, roomId: room.id, link: postLink(room.id, id), summary: { name: input.title } }, at)
@@ -184,6 +192,7 @@ export function changePost(storage: Storage, userId: number, postId: number, cha
       log(change.archived ? 'post.archive' : 'post.restore')
     }
     sql.exec('UPDATE rt_posts SET updated_at = ? WHERE id = ?', at, postId)
+    if (change.close !== undefined || change.closed !== undefined) schedulePostClose(sql, postId)
     changed(sql, { t: 'room', roomId: room.id, what: 'posts', item: { type: 'post', id: postId } })
     return { success: true }
   })

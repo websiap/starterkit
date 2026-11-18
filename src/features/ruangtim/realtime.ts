@@ -8,7 +8,7 @@ import { canSeeRoom, type CompanyRole } from './access'
 export type RoomWhat = 'room' | 'cards' | 'chat' | 'posts' | 'events' | 'checkins' | 'docs'
 
 /** An item whose visibility narrows the room's (a secret card): only those who see it are told. */
-export type ItemRef = { type: 'card' | 'post' | 'doc'; id: number }
+export type ItemRef = { type: 'card' | 'post' | 'doc' | 'event' | 'checkin'; id: number }
 
 /** A change recorded by a write, before it is filtered and sent. */
 export type Change =
@@ -190,16 +190,19 @@ const canSeeSecret = (role: CompanyRole) => role === 'owner' || role === 'admin'
 
 /**
  * Who may see a secret item besides Pengelolaan, or null when it is not secret (or gone: then its room decides). The
- * same rules as the item's scope: a card's members, a post's recipients and author, a document's author.
+ * same rules as the item's scope: a card's members, a post's recipients and author, a document's author, an event's
+ * participants and author, a check-in's recipients and author.
  */
 function secretAudience(sql: SqlStorage, item: ItemRef): Set<number> | null {
-  const table = { card: 'rt_cards', post: 'rt_posts', doc: 'rt_docs' }[item.type]
+  const table = { card: 'rt_cards', post: 'rt_posts', doc: 'rt_docs', event: 'rt_events', checkin: 'rt_checkins' }[item.type]
   const row = sql.exec<{ secret: number; created_by: number | null }>(`SELECT secret, created_by FROM ${table} WHERE id = ?`, item.id).toArray()[0]
   if (!row || row.secret !== 1) return null
   const people = new Set<number>()
   if (item.type !== 'card' && row.created_by !== null) people.add(row.created_by)
   const members = item.type === 'card' ? 'SELECT user_id FROM rt_card_members WHERE card_id = ?'
     : item.type === 'post' ? 'SELECT user_id FROM rt_post_recipients WHERE post_id = ?'
+    : item.type === 'event' ? 'SELECT user_id FROM rt_event_participants WHERE event_id = ?'
+    : item.type === 'checkin' ? 'SELECT user_id FROM rt_checkin_recipients WHERE checkin_id = ?'
     : null
   if (members) for (const member of sql.exec<{ user_id: number }>(members, item.id).toArray()) people.add(member.user_id)
   return people

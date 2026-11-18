@@ -51,7 +51,7 @@ export const fileInfoOf = (row: FileRow, cheers: FileInfo['cheers'] = []): FileI
 /** Where an upload goes once it is allowed: the room of its key and its row's target or folder. */
 type Placement = {
   roomId: number
-  targetType: 'card' | 'checklist_item' | 'post' | 'doc' | null
+  targetType: 'card' | 'checklist_item' | 'post' | 'doc' | 'event' | 'checkin_answer' | null
   targetId: number | null
   folderId: number | null
   /** The card, announcement, or document it belongs to (activity, live events, "touch"). */
@@ -96,7 +96,7 @@ export function prepareUpload(storage: Storage, userId: number, target: { target
 
 export type StoredObject = { key: string; name: string; mimeType: string; size: number }
 
-const TOUCH: Record<string, string> = { card: 'rt_cards', post: 'rt_posts', doc: 'rt_docs' }
+const TOUCH: Record<string, string> = { card: 'rt_cards', post: 'rt_posts', doc: 'rt_docs', event: 'rt_events', checkin: 'rt_checkins' }
 
 /** After the object is in R2: its row (checked again, in the write). */
 export function addFile(storage: Storage, userId: number, target: { targetType: FileTarget; targetId: number }, object: StoredObject): FileInfo | Failure {

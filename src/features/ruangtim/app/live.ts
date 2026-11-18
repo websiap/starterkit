@@ -52,7 +52,7 @@ function handle(event: LiveEvent) {
       const room = `/api/ruangtim/rooms/${event.roomId}`
       if (event.what === 'room') refetch(room, ME, '/api/ruangtim/rooms?', '/api/ruangtim/rooms')
       else if (event.what === 'cards') refetch(`${room}/board`, `${room}/archive`, `${room}/summary`, '/api/ruangtim/cards/', '/api/ruangtim/tugas-saya', '/api/ruangtim/home')
-      else refetch(`${room}/${event.what}`, `${room}/summary`, '/api/ruangtim/posts/', '/api/ruangtim/docs/', '/api/ruangtim/home')
+      else refetch(`${room}/${event.what}`, `${room}/summary`, '/api/ruangtim/posts/', '/api/ruangtim/docs/', '/api/ruangtim/events', '/api/ruangtim/checkins/', '/api/ruangtim/home')
       return
     }
     case 'conversation':

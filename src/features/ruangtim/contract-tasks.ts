@@ -1,6 +1,7 @@
 // Types and input parsing for rooms and tasks (phase 1), shared by routes, server files, and the browser. Pure.
 import { isOverrideRole, type CompanyRole, type OverrideRole } from './access'
 import { FEATURES, LIMITS, positiveId, type Failure, type Feature, type RoomKind } from './contract'
+import type { RecurrenceInfo } from './contract-schedule'
 import { parseRich, type RichDoc, type RichText } from './richtext'
 
 export const TASK_LIMITS = {
@@ -181,6 +182,10 @@ export type CardDetail = CardSummary & {
   files: FileInfo[]
   cheers: CheerSummary[]
   seenBy: { id: number; fullName: string; at: number }[]
+  /** Ulangi: the card repeats with this rule. */
+  recurrence: RecurrenceInfo | null
+  /** The repeating card this one was made from. */
+  repeatOf: { id: number; name: string } | null
   /** What I may do on this card. */
   allowed: { edit: boolean; move: boolean; comment: boolean }
 }
@@ -210,7 +215,7 @@ export type MyWork = {
 export type ArchivedCard = { id: number; name: string; listName: string; archivedAt: number }
 export type ArchivedList = { id: number; name: string; cards: number; archivedAt: number }
 
-export type ActivityTarget = 'room' | 'list' | 'card' | 'checklist' | 'comment' | 'file' | 'label' | 'post' | 'message' | 'folder' | 'doc'
+export type ActivityTarget = 'room' | 'list' | 'card' | 'checklist' | 'comment' | 'file' | 'label' | 'post' | 'message' | 'folder' | 'doc' | 'event' | 'checkin'
 
 // ---- Input parsing ----
 
@@ -533,7 +538,7 @@ export function commentInput(body: Record<string, unknown>): CommentInput | Fail
   return { content, parentId }
 }
 
-export const CHEER_TARGETS = ['card', 'comment', 'file', 'message', 'post', 'doc'] as const
+export const CHEER_TARGETS = ['card', 'comment', 'file', 'message', 'post', 'doc', 'checkin_answer'] as const
 export type CheerTarget = (typeof CHEER_TARGETS)[number]
 export type CheerInput = { targetType: CheerTarget; targetId: number; content: string }
 export function cheerInput(body: Record<string, unknown>): CheerInput | Failure {
@@ -547,7 +552,7 @@ export function cheerInput(body: Record<string, unknown>): CheerInput | Failure 
 
 /** What an upload attaches to: a card, a checklist item, an announcement, a document, or a folder (`room`: the root of
  * Dokumen & File). Chat files go through their conversation's own route. */
-export const FILE_TARGETS = ['card', 'checklist_item', 'post', 'doc', 'folder', 'room'] as const
+export const FILE_TARGETS = ['card', 'checklist_item', 'post', 'doc', 'folder', 'room', 'event', 'checkin_answer'] as const
 export type FileTarget = (typeof FILE_TARGETS)[number]
 export function fileTarget(type: unknown, id: unknown): { targetType: FileTarget; targetId: number } | Failure {
   const targetId = positiveId(id)

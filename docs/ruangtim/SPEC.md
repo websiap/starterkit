@@ -457,7 +457,8 @@ Chosen when a room is created; lists can be changed afterwards. Kinds in bracket
 - At each scheduled time, each recipient gets a notification and an open **round**. The check-in page lists rounds by
   date; each round shows the answers (rich text with attachments), who has not answered yet, comments, and cheers on
   each answer.
-- Pause / resume; archive.
+- Pause / resume (resuming starts from the next time; rounds missed while paused are not opened); archive.
+- The round's notification is its reminder; a new round marks the previous round's notification read.
 
 ### Dokumen & File
 
@@ -601,7 +602,7 @@ copied (see phase 5). What this means in practice:
 - `rt_cards(id, room_id, board_id, list_id, name, description JSON, description_text, cover_file_id, start_at,
   due_at, position REAL, complete_type CHECK(todo|done|blocked), complete_set_at, secret, workload_value REAL NULL,
   workload_unit CHECK(hour|day|point) NULL, reminders_sent INTEGER (bit flags: start 1 day, start 1 hour, due 1 day,
-  due 1 hour), checklist_items_total, checklist_items_completed, created_by, created_at, updated_at, moved_at,
+  due 1 hour, overdue), checklist_items_total, checklist_items_completed, created_by, created_at, updated_at, moved_at,
   archived_at, recurrence_id, source_message_id NULL)`. `source_message_id` links a card made with "Jadikan tugas"
   (also on `rt_posts`). `complete_type` and `complete_set_at` copy the list's type when the card enters a
   list; reports read them. The checklist counts are kept in step by every checklist write (no `COUNT` on boards).
@@ -613,8 +614,9 @@ copied (see phase 5). What this means in practice:
 - `rt_checklist_items(id, checklist_id, card_id, name, completed, completed_at, completed_by, start_at, due_at,
   reminders_sent, position, created_by, created_at, updated_at)`, `rt_checklist_item_members(item_id, user_id)`.
   An item can move to another checklist of the same card (Cicle's reorder allows it).
-- `rt_recurrences(id, card_id, list_id, rule JSON, next_run_at, last_run_at, sequence, active)`: rule = frequency,
-  days, day of month, name format, start, end, time, copy options.
+- `rt_recurrences(id, card_id UNIQUE, list_id, rule JSON, next_run_at, last_run_at, sequence, active, created_by,
+  created_at, updated_at)`: rule = frequency, days, day of month, name suffix, start, end, time, copy options. The
+  copies are created by `created_by` (who set the rule) and carry `rt_cards.recurrence_id`.
 - `rt_card_moves(card_id, from_list_id, to_list_id, by, at)`: the history the reports read.
 - Positions are fractional (`REAL`), rebalanced inside one write when two neighbours get closer than 1e-6.
 
@@ -627,13 +629,17 @@ copied (see phase 5). What this means in practice:
 - `rt_reads(conversation_id, user_id, last_read_message_id, PK)`.
 - `rt_posts(id, room_id, title, body JSON, body_text, closes_at, closed_at, secret, source_message_id NULL,
   created_by, created_at, archived_at)`, `rt_post_recipients(post_id, user_id, read_at)`.
-- `rt_events(id, room_id, title, starts_at, ends_at, all_day, repeat JSON, reminder_minutes, notes JSON, secret,
-  created_by, created_at, archived_at)`, `rt_event_participants(event_id, user_id)`, `rt_event_exceptions(event_id,
-  occurrence_at, cancelled)`. Occurrences are computed (pure `recurrence.ts`), not stored, except comments, which
-  point at `(event_id, occurrence_at)`.
-- `rt_checkins(id, room_id, question, days JSON, time, secret, paused, created_by, created_at, archived_at)`,
-  `rt_checkin_recipients(checkin_id, user_id)`, `rt_checkin_rounds(id, checkin_id, opens_at)`,
-  `rt_checkin_answers(id, round_id, user_id, body JSON, body_text, created_at, edited_at)`.
+- `rt_events(id, room_id, title, starts_at, ends_at, all_day, repeat JSON, reminder_minutes, reminded_until, notes
+  JSON, notes_text, location, secret, created_by, created_at, updated_at, archived_at)`, `rt_event_participants(event_id,
+  user_id)`, `rt_event_exceptions(event_id, occurrence_at, cancelled)`. Occurrences are computed (pure
+  `recurrence.ts`), not stored, except comments, which point at `(event_id, occurrence_at)` (null for an event that
+  does not repeat, so its comments survive a change of time). An all-day event ends at the midnight after its last day.
+  `reminded_until`: reminders due up to then were sent (an edit moves it to now, so nothing is sent twice).
+- `rt_checkins(id, room_id, question, days JSON, time, secret, paused, next_round_at, created_by, created_at,
+  updated_at, archived_at)`, `rt_checkin_recipients(checkin_id, user_id)`, `rt_checkin_rounds(id, checkin_id, opens_at,
+  UNIQUE(checkin_id, opens_at))`, `rt_checkin_answers(id, round_id, checkin_id, user_id, body JSON, body_text,
+  created_at, edited_at, UNIQUE(round_id, user_id))`.
+- `rt_calendar_feeds(user_id PK, token_hash UNIQUE, created_at)`: the private ICS feed; a new token replaces the old.
 
 ### Documents and files
 

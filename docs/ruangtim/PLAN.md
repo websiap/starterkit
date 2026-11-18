@@ -4,7 +4,8 @@ Build log and checklist for [SPEC.md](SPEC.md). Tick a box only when the item wo
 pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.md` (what was built, what was
 decided, what is next).
 
-Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19 (see HANDOFF.md). Next: phase 3.
+Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
+Next: phase 4.
 
 ## Phase 0: project and accounts
 
@@ -87,15 +88,26 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 
 ## Phase 3: schedules and automation
 
-- [ ] `rt_jobs`, `scheduleAlarm()`, alarm with batches, per-step lock, retries, catch-up
-- [ ] Jadwal: events, repeats, exceptions, participants, reminders, comments per occurrence; Jadwal Saya
-- [ ] ICS feed with rotatable token
-- [ ] Pertanyaan: check-ins, rounds, answers, reminders, pause and resume
-- [ ] Recurring cards (Ulangi) with every option
-- [ ] Due-date reminders, announcement auto-close, file purge, retention sweep
-- [ ] Quick create for events; Beranda sources: open check-in rounds (inline Jawab), today's events
-- [ ] Fake-clock tests; jobs during a backup
-- [ ] Manual pass: a weekday check-in and a daily recurring card over a simulated week
+- [x] `rt_jobs` (rowless, rebuilt by `ensureJobs` after a restore), `scheduleAlarm()`, alarm with batches of 50, one
+      locked step per job, retries (1, 5, 30 min) then skip to the next run, catch-up of missed runs once
+- [x] Jadwal: events, repeats (daily, weekly on days, monthly; until a day or a count), cancelled occurrences,
+      participants, reminders (N minutes before and at the start), comments per occurrence; month and agenda views;
+      Jadwal Saya
+- [x] ICS feed with rotatable token (`/cal/<token>.ics`, shown once, "Buat tautan baru", "Matikan")
+- [x] Pertanyaan: check-ins, rounds, answers (rich text, attachments, cheers, comments), round notifications, pause
+      and resume, archive, secret
+- [x] Recurring cards (Ulangi): target list, daily / weekly on days / monthly on a day, time, start and end, name
+      suffix (none, date, week, sequence), copy options; "Dibuat dari tugas berulang" on the copies
+- [x] Due-date reminders (start and due: 1 day, 1 hour; overdue once), announcement auto-close as a job, file purge
+      (R2 after 7 days), retention sweep (notifications 90 days, document versions 30 days)
+- [x] Quick create for events (+ Buat → Jadwal, and the kind switch); Beranda sources: open check-in rounds (inline
+      Jawab), today's events (with "Gabung" for a meeting link), event invitations; Ringkasan tiles for both
+- [x] Fake-clock tests (`clock.ts`, `schedule-api.test.ts`); jobs wait for a backup holding the lock
+- [x] Manual pass (2026-11-19): `bun run seed:demo` on a fresh database; the dev server's alarm opened the daily
+      check-in's first round two minutes after seeding. Lestari (member, desktop) answered inline on Beranda, saw the
+      round page; Mira (manager) opened Ulangi on a card, made a weekly event from + Buat (shown at once in Jadwal
+      Saya); room Jadwal (month) and Pertanyaan on a phone width. The simulated week (weekday rounds, daily cards, a
+      missed week) runs in the fake-clock tests.
 
 ## Phase 4: reports, activity, access, search
 

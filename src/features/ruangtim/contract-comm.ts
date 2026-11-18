@@ -2,6 +2,7 @@
 // Shared by routes, server files, and the browser. Pure.
 import { NOTIFICATION_KINDS, positiveId, type Failure, type NotificationKind } from './contract'
 import { idList, type CheerSummary, type FileInfo } from './contract-tasks'
+import type { CheckinSummary, EventOccurrence } from './contract-schedule'
 import { parseRich, type RichDoc, type RichText } from './richtext'
 
 export const COMM_LIMITS = {
@@ -350,6 +351,10 @@ export const NOTIFICATION_LABELS: Record<NotificationKind, string> = {
   direct: 'Pesan pribadi baru',
   post: 'Pengumuman untukmu',
   room: 'Ditambahkan ke ruang',
+  event: 'Diundang ke jadwal',
+  event_reminder: 'Pengingat jadwal',
+  checkin: 'Pertanyaan rutin yang menunggu jawaban',
+  due: 'Tugas akan dimulai, mendekati tenggat, atau terlambat',
 }
 
 export type Notification = {
@@ -378,8 +383,22 @@ export type HomeMention = { notificationId: number; kind: 'mention' | 'reply'; t
 
 export type HomePost = { id: number; roomId: number; roomName: string; title: string; author: string | null; link: string; cheered: boolean }
 
+/** A check-in round waiting for my answer. */
+export type HomeRound = { checkinId: number; roomId: number; roomName: string; question: string; roundId: number; opensAt: number }
+
+/** An invitation to an event I have not opened. */
+export type HomeInvite = { notificationId: number; text: string; link: string; at: number }
+
 /** Beranda's sources besides tasks (those come from Tugas Saya's query). */
-export type HomeFeed = { mentions: HomeMention[]; posts: HomePost[]; chats: ConversationSummary[] }
+export type HomeFeed = {
+  mentions: HomeMention[]
+  posts: HomePost[]
+  chats: ConversationSummary[]
+  rounds: HomeRound[]
+  /** My events today that have not ended. */
+  events: EventOccurrence[]
+  invites: HomeInvite[]
+}
 
 /** The ids of a mark-read call. */
 export function notificationIds(body: Record<string, unknown>): number[] | 'all' | Failure {
@@ -400,4 +419,6 @@ export type RoomOverview = {
   unreadChat: number
   post: PostSummary | null
   docs: { type: 'doc' | 'file'; id: number; name: string; updatedAt: number }[]
+  nextEvent: EventOccurrence | null
+  checkin: CheckinSummary | null
 }

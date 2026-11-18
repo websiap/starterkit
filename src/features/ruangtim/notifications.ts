@@ -14,13 +14,14 @@ type NotifyTarget = TargetType | 'room'
 export type NotifyInput = {
   kind: NotificationKind
   userIds: Iterable<number | null>
-  actorId: number
+  /** Who did it; null for the scheduler (reminders, rounds), which tells everyone, the item's author included. */
+  actorId: number | null
   targetType: NotifyTarget
   targetId: number
   roomId: number | null
   link: string
-  /** `name` of the item; `content` of a cheer; `text`: a short quote. */
-  summary: { name: string; content?: string; text?: string }
+  /** `name` of the item; `content` of a cheer; `text`: a short quote (or, for reminders, when: "1 jam lagi"). */
+  summary: { name: string; content?: string; text?: string; system?: boolean }
 }
 
 /** Whether `userId` still sees what a notification points at. */
@@ -43,7 +44,8 @@ export function notify(sql: SqlStorage, input: NotifyInput, at = Date.now()) {
       if (open) sql.exec('DELETE FROM rt_notifications WHERE id = ?', open.id)
     }
     sql.exec(`INSERT INTO rt_notifications (user_id, kind, actor_id, target_type, target_id, room_id, link, summary, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, userId, input.kind, input.actorId, input.targetType, input.targetId, input.roomId, input.link, JSON.stringify(input.summary), at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, userId, input.kind, input.actorId, input.targetType, input.targetId, input.roomId, input.link,
+    JSON.stringify(input.actorId === null ? { ...input.summary, system: true } : input.summary), at)
     changed(sql, { t: 'notifications', userId })
   }
 }
@@ -60,6 +62,8 @@ export function readNotificationsOf(sql: SqlStorage, userId: number, targets: { 
 
 export function notificationLine(kind: NotificationKind, actor: string, summary: NotifyInput['summary']): string {
   const name = `“${summary.name}”`
+  // Made by the scheduler: a recurring card's new copy.
+  if (summary.system && kind === 'assigned') return `Tugas berulang untukmu: ${name}`
   switch (kind) {
     case 'assigned': return `${actor} menambahkanmu ke ${name}`
     case 'mention': return `${actor} menyebutmu di ${name}`
@@ -69,6 +73,10 @@ export function notificationLine(kind: NotificationKind, actor: string, summary:
     case 'direct': return `${actor} mengirim pesan pribadi${summary.text ? `: ${summary.text}` : ''}`
     case 'post': return `${actor} mengumumkan ${name}`
     case 'room': return `${actor} menambahkanmu ke ruang ${name}`
+    case 'event': return `${actor} mengundangmu ke ${name}${summary.text ? ` (${summary.text})` : ''}`
+    case 'event_reminder': return `${name} ${summary.text ?? 'segera dimulai'}`
+    case 'checkin': return `Pertanyaan menunggu jawabanmu: ${name}`
+    case 'due': return `${name} ${summary.text ?? 'mendekati tenggat'}`
   }
 }
 

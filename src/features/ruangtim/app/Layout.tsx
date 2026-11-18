@@ -30,6 +30,7 @@ import { PersonAvatar } from './people'
 type Item = { to: string; label: string; icon: ComponentType; end?: boolean; badge?: number }
 
 const PostDialog = lazy(() => import('./posts/PostDialog'))
+const EventDialog = lazy(() => import('./events/EventDialog'))
 
 const MAIN: Item[] = [
   { to: '/app', label: 'Beranda', icon: Home, end: true },
@@ -106,9 +107,9 @@ function AccountMenu({ me, logout, compact = false }: { me: Me; logout: () => Pr
   </DropdownMenu>
 }
 
-export type Creating = 'task' | 'post' | 'doc' | 'room' | 'invite' | null
+export type Creating = 'task' | 'post' | 'doc' | 'event' | 'room' | 'invite' | null
 
-/** + Buat: what I can create. Events come with phase 3. */
+/** + Buat: what I can create. */
 function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onCreate: (what: Exclude<Creating, null>) => void }) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -116,6 +117,7 @@ function CreateMenu({ me, trigger, onCreate }: { me: Me; trigger: ReactNode; onC
       <DropdownMenuLabel>Buat</DropdownMenuLabel>
       <DropdownMenuItem onSelect={() => onCreate('task')}><CircleCheckBig />Tugas<DropdownMenuShortcut>N</DropdownMenuShortcut></DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onCreate('post')}><Megaphone />Pengumuman</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onCreate('event')}><Calendar />Jadwal</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onCreate('doc')}><FileText />Dokumen</DropdownMenuItem>
       {(can(me.role, 'room.create') || can(me.role, 'company.invite')) && <DropdownMenuSeparator />}
       {can(me.role, 'room.create') && <DropdownMenuItem onSelect={() => onCreate('room')}><LayoutGrid />Ruang</DropdownMenuItem>}
@@ -239,6 +241,7 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
     <InviteDialog me={me} open={creating === 'invite'} onOpenChange={close} />
     <QuickCreate me={me} open={creating === 'task'} onOpenChange={close} onSwitch={setCreating} />
     {creating === 'post' && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={close} /></Suspense>}
+    {creating === 'event' && <Suspense fallback={null}><EventDialog me={me} open onOpenChange={close} /></Suspense>}
     <NewDocDialog me={me} open={creating === 'doc'} onOpenChange={close} />
     <CreateRoomDialog me={me} open={creating === 'room'} onOpenChange={close} />
   </SidebarProvider>

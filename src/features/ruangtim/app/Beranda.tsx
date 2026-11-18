@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
-// Beranda: "Perlu perhatianmu", one list of what needs me (SPEC "Beranda"): overdue work, unanswered mentions and
-// replies (answered in place), unread announcements (read or 👍 in place), work due today, unread chats. The owner also
-// sees the setup checklist.
+// Beranda: "Perlu perhatianmu", one list of what needs me (SPEC "Beranda"): overdue work, check-in rounds waiting
+// for my answer (answered in place), unanswered mentions and replies (answered in place), unread announcements (read or
+// 👍 in place), today's events, work due today, unread chats, event invitations. The owner also sees the setup
+// checklist.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, AtSign, Building2, CalendarClock, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, PartyPopper, Reply, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, AtSign, Building2, CalendarClock, CalendarDays, CalendarPlus, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Reply, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -20,7 +21,8 @@ import { updatePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { can } from '../access'
 import { TIME_ZONES, type Me } from '../contract'
-import type { ConversationSummary, HomeMention, HomePost } from '../contract-comm'
+import type { ConversationSummary, HomeInvite, HomeMention, HomePost, HomeRound } from '../contract-comm'
+import type { EventOccurrence } from '../contract-schedule'
 import { TEMPLATES, WORK_STYLES, type MyWork, type WorkStyle } from '../contract-tasks'
 import { richFromText } from '../richtext'
 import { DueBadge } from './board/CardTile'
@@ -29,6 +31,7 @@ import { dayKey, greeting } from './format'
 import { InviteDialog } from './InviteDialog'
 import { refreshMe, useMe, usePrefs } from './me'
 import { act, useMyWork } from './tasks'
+import { eventHref, timeRange } from './schedule'
 
 function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
   const client = useQueryClient()
@@ -191,6 +194,44 @@ function PostRow({ post }: { post: HomePost }) {
   </Row>
 }
 
+/** A check-in round waiting for my answer: answered in place. */
+function RoundRow({ round }: { round: HomeRound }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    if (!text.trim()) return
+    setBusy(true)
+    const ok = await act(`/api/ruangtim/checkin-rounds/${round.roundId}/answers`, 'POST', { body: richFromText(text.trim()) })
+    setBusy(false)
+    if (ok) { toast.success('Jawaban terkirim.'); setOpen(false); setText('') }
+  }
+  const link = `/app/ruang/${round.roomId}/pertanyaan/${round.checkinId}`
+  return <Row icon={MessageCircleQuestion} tone="text-emerald-600" title={`Pertanyaan menunggu: “${round.question}”`} detail={round.roomName}
+    below={open && <form onSubmit={send} className="mt-2 flex gap-2 pl-8">
+      <Textarea value={text} onChange={event => setText(event.target.value)} rows={3} autoFocus placeholder="Tulis jawabanmu…" aria-label="Jawaban" className="min-h-0 flex-1"
+        onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send(event) }} />
+      <Button type="submit" size="sm" disabled={busy || !text.trim()}>{busy ? 'Mengirim…' : 'Kirim'}</Button>
+    </form>}>
+    {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Jawab</Button>}
+    <Button asChild size="sm" variant="ghost"><Link to={link}>Buka</Link></Button>
+  </Row>
+}
+
+function EventRow({ event, timeZone }: { event: EventOccurrence; timeZone: string }) {
+  const started = event.start <= Date.now()
+  return <Row icon={CalendarDays} tone="text-indigo-600" title={`${started ? 'Sedang berlangsung' : `Hari ini ${timeRange(event, timeZone)}`} · ${event.title}`}
+    detail={`${event.roomName}${event.location ? ` · ${event.location}` : ''}`}>
+    {/^https?:\/\//i.test(event.location) && <Button asChild size="sm" variant="outline"><a href={event.location} target="_blank" rel="noopener noreferrer">Gabung</a></Button>}
+    <Button asChild size="sm" variant="outline"><Link to={eventHref(event.roomId, event.eventId, event.repeating ? event.start : null)}>Buka</Link></Button>
+  </Row>
+}
+
+function InviteRow({ invite }: { invite: HomeInvite }) {
+  return <Row icon={CalendarPlus} tone="text-indigo-600" title={invite.text}><Button asChild size="sm" variant="outline"><Link to={invite.link}>Buka</Link></Button></Row>
+}
+
 function ChatRow({ chat }: { chat: ConversationSummary }) {
   return <Row icon={Mail} tone="text-violet-600" title={`${chat.unread} pesan belum dibaca`} detail={chat.kind === 'room' ? `Chat ${chat.title}` : `Pesan pribadi dari ${chat.title}`}>
     <Button asChild size="sm" variant="outline"><Link to={chat.kind === 'room' ? `/app/ruang/${chat.roomId}/chat` : `/app/pesan/${chat.id}`}>Buka</Link></Button>
@@ -202,7 +243,7 @@ function Attention({ me }: { me: Me }) {
   const { data: feed } = useHome()
   if (!work || !feed) return <div className="h-24" role="status" aria-label="Memuat" />
   const tasks = taskLines(work, me.company.timeZone)
-  const count = tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length
+  const count = tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
   if (!count) {
     const next = work.cards.filter(card => card.dueAt !== null).slice(0, 3)
     return <div className="space-y-4">
@@ -216,15 +257,18 @@ function Attention({ me }: { me: Me }) {
     </div>
   }
   return <div className="space-y-2">
-    {(feed.mentions.length > 0 || feed.posts.length > 0) && <div className="flex justify-end">
+    {(feed.mentions.length > 0 || feed.posts.length > 0 || feed.invites.length > 0) && <div className="flex justify-end">
       <Button variant="ghost" size="sm" onClick={() => void act('/api/ruangtim/home/done', 'POST', undefined, 'Notifikasi dan pengumuman ditandai sudah dibaca.')}><CheckCheck />Tandai semua selesai</Button>
     </div>}
     <ul className="divide-y rounded-lg border">
       {tasks.overdue.map(line => <TaskRow key={line.key} line={line} />)}
+      {feed.rounds.map(round => <RoundRow key={round.roundId} round={round} />)}
       {feed.mentions.map(mention => <MentionRow key={mention.notificationId} mention={mention} />)}
       {feed.posts.map(post => <PostRow key={post.id} post={post} />)}
+      {feed.events.map(event => <EventRow key={`${event.eventId}-${event.start}`} event={event} timeZone={me.company.timeZone} />)}
       {tasks.today.map(line => <TaskRow key={line.key} line={line} />)}
       {feed.chats.map(chat => <ChatRow key={chat.id} chat={chat} />)}
+      {feed.invites.map(invite => <InviteRow key={invite.notificationId} invite={invite} />)}
     </ul>
   </div>
 }
@@ -243,6 +287,7 @@ export default function Beranda() {
     <Attention me={me} />
     <div className="flex flex-wrap gap-2 text-sm">
       <Button asChild variant="outline" size="sm"><Link to="/app/tugas-saya"><CircleCheckBig />Tugas saya</Link></Button>
+      <Button asChild variant="outline" size="sm"><Link to="/app/jadwal"><CalendarDays />Jadwal saya</Link></Button>
       <Button asChild variant="outline" size="sm"><Link to="/app/ruang"><LayoutGrid />Semua ruang</Link></Button>
     </div>
   </div>
