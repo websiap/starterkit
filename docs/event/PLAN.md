@@ -2,16 +2,18 @@
 
 Phases in order; each ends with `bun run check` and `bun run test` green and something usable. See SPEC.md.
 
-## 0. Project setup
+## 0. Project setup (done)
 
-- [ ] `bun run init-project acara` on `usecase/event`.
-- [ ] `src/project/config.ts`: `appName`, `disabled: ['home', 'notes']`, `areas: 'combined'`, `roleLabels`
+- [x] `bun run init-project acara` on `usecase/event`.
+- [x] `src/project/config.ts`: `appName`, `disabled: ['home', 'notes']`, `areas: 'combined'`, `roleLabels`
       (Pengelola, Petugas).
-- [ ] Plugin skeleton `src/features/event/` (`plugin.ts`, `client.ts`, `settings.ts`), `AGENTS.project.md`,
-      README header, R2 bucket for images.
-- [ ] Plugin UI kit in `src/features/event/ui/`: page head, toolbar (search, filter dialog, export), row actions
-      menu with Zona bahaya, sheet with unsaved-changes guard, empty state, status badges, tabs, date-time picker,
-      calendar, KPI tile with period comparison.
+- [x] Plugin skeleton `src/features/event/` (`plugin.ts`, `client.ts`, `/`, `/app`, `/app/acara`, `/admin`),
+      `AGENTS.project.md`, README header.
+- [x] Shared UI on `main` (`src/ui/`): PageHeader, EmptyState, RowActions (Zona bahaya), ConfirmDialog, FormSheet
+      (unsaved-changes guard), StatCard (period comparison), tabs, `success`/`warning` badges. The starter already
+      had DataTable (search, facet filters, pagination, URL state) and `useUnsaved`.
+- Moved to the phase that first needs them: the R2 bucket (phase 1, covers), `settings.ts` (phase 3, organizer
+  profile and Duitku), date-time picker and calendar (phase 1, decided there: they need a dependency).
 
 ## 1. Events, dates, tickets (organizer side)
 

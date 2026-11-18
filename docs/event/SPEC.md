@@ -41,9 +41,10 @@ under a proprietary Enterprise licence. Therefore:
 
 ### Shared patterns
 
-Use the starter's components (`src/ui/components`: dialog, sheet, dropdown-menu, alert-dialog, badge, card, sonner,
-`src/ui/data-table`). Components the starter lacks (tabs, calendar, date-time picker, stepper, drag handle) live in
-the plugin (`src/features/event/ui/`), never in `src/ui/`.
+Use the shared pieces in `src/ui/` (PageHeader, EmptyState, DataTable, RowActions, ConfirmDialog, FormSheet,
+StatCard, tabs, and the shadcn components). A missing piece other projects could use is added to `src/ui/` on `main`
+first; one that only fits events lives in the plugin under `src/features/event/app/` (Tailwind scans `app/` and
+`admin/` only).
 
 - **Page head**: title, one sentence saying what the page is for, primary action on the right.
 - **Toolbar** above every list: search ("Cari nama, email, atau no. pesanan…"), **Filter** button opening a dialog
