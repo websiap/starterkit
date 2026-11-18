@@ -16,6 +16,10 @@ const internal = (name: string) => name.startsWith('sqlite_') || name.startsWith
 
 const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
 
+/** Shadow tables of virtual tables (FTS5): rebuilt from the virtual table's rows, so their bytes are not compared. */
+const shadowOf = (sql: SqlStorage) =>
+  new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_list WHERE type = 'shadow'").toArray().map(row => row.name))
+
 /** Every user object in sqlite_master, sorted, as comparable rows. */
 function schemaOf(sql: SqlStorage) {
   return sql.exec<{ type: string; name: string; tbl_name: string; sql: string }>(
@@ -23,19 +27,20 @@ function schemaOf(sql: SqlStorage) {
   ).toArray().filter(row => !internal(row.name))
 }
 
-/** Every row of a table as SQL literals (so 1 and 1.0 and large integers compare exactly), sorted. */
-function rowsOf(sql: SqlStorage, table: string) {
-  const columns = sql.exec<{ name: string }>(`PRAGMA table_info("${table.replaceAll('"', '""')}")`).toArray().map(row => row.name)
+/** Every row of a table as SQL literals (so 1 and 1.0 and large integers compare exactly), sorted; a virtual table's with its rowid. */
+function rowsOf(sql: SqlStorage, table: string, virtual = false) {
+  const columns = [...(virtual ? ['rowid'] : []), ...sql.exec<{ name: string }>(`PRAGMA table_info("${table.replaceAll('"', '""')}")`).toArray().map(row => row.name)]
   const exprs = columns.map(column => literal(column.replaceAll('"', '""'))).join(', ')
   return [...sql.exec(`SELECT ${exprs} FROM "${table.replaceAll('"', '""')}"`).raw()].map(row => JSON.stringify(row)).sort()
 }
 
 function snapshot(sql: SqlStorage) {
   const schema = schemaOf(sql)
-  const tables = schema.filter(row => row.type === 'table').map(row => row.name)
+  const shadow = shadowOf(sql)
+  const tables = schema.filter(row => row.type === 'table' && !shadow.has(row.name))
   const sequence = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'sqlite_sequence'").toArray().length
     ? sql.exec('SELECT name, seq FROM sqlite_sequence ORDER BY name').toArray() : []
-  return { schema, rows: Object.fromEntries(tables.map(table => [table, rowsOf(sql, table)])), sequence }
+  return { schema, rows: Object.fromEntries(tables.map(table => [table.name, rowsOf(sql, table.name, /^CREATE\s+VIRTUAL/i.test(table.sql))])), sequence }
 }
 
 /**
@@ -105,11 +110,11 @@ describe('dumpChunks', () => {
   it('dumps an FTS5 table as rows of the virtual table, without its shadow tables, and loads a working index', async () => {
     await inMain(storage => {
       storage.sql.exec("CREATE VIRTUAL TABLE search_test USING fts5(title, room UNINDEXED, tokenize = 'unicode61 remove_diacritics 2')")
-      storage.sql.exec("INSERT INTO search_test (title, room) VALUES ('Granit lokal untuk dapur', 4), ('Café Senja', 5)")
+      storage.sql.exec("INSERT INTO search_test (rowid, title, room) VALUES (36, 'Granit lokal untuk dapur', 4), (53, 'Café Senja', 5)")
     })
     const dump = (await dumpMain()).join('')
     expect(dump).toContain('CREATE VIRTUAL TABLE search_test USING fts5')
-    expect(dump).toContain(`INSERT INTO "search_test" ("title","room") VALUES ('Café Senja',5);`)
+    expect(dump).toContain(`INSERT INTO "search_test" ("rowid","title","room") VALUES (53,'Café Senja',5);`)
     expect(dump).not.toMatch(/search_test_(data|idx|content|docsize|config)/)
     expect((await inMain(storage => tableSizes(storage.sql))).map(table => table.name)).not.toContain('search_test_data')
 
@@ -117,11 +122,12 @@ describe('dumpChunks', () => {
       storage.deleteAll()
       load(storage, dump)
       return {
-        found: storage.sql.exec("SELECT title FROM search_test WHERE search_test MATCH 'cafe' OR search_test MATCH 'gran*' ORDER BY room").toArray(),
-        shadow: storage.sql.exec("SELECT name FROM pragma_table_list WHERE type = 'shadow' ORDER BY name").toArray(),
+        found: storage.sql.exec("SELECT rowid AS id, title FROM search_test WHERE search_test MATCH 'cafe' OR search_test MATCH 'gran*' ORDER BY room").toArray(),
+        shadow: storage.sql.exec("SELECT name FROM pragma_table_list WHERE type = 'shadow' AND name LIKE 'search_test%' ORDER BY name").toArray(),
       }
     })
-    expect(after.found).toEqual([{ title: 'Granit lokal untuk dapur' }, { title: 'Café Senja' }])
+    // The rowids survive: an app may compute them (Ruang Tim keys its index by item).
+    expect(after.found).toEqual([{ id: 36, title: 'Granit lokal untuk dapur' }, { id: 53, title: 'Café Senja' }])
     expect(after.shadow.map(row => row.name)).toEqual(['search_test_config', 'search_test_content', 'search_test_data', 'search_test_docsize', 'search_test_idx'])
   })
 

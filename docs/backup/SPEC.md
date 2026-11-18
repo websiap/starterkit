@@ -42,7 +42,7 @@ Tables come from `sqlite_master`, read inside the lock:
 | `_cf_*` (Cloudflare internal) | no | no |
 | `__miniflare_*` (local dev adds `__miniflare_do_name` to every object; not in production or the Vitest pool) | no | no |
 | other `sqlite_*` (`sqlite_stat1`, …) | no | no |
-| virtual tables (FTS5) | yes (`CREATE VIRTUAL TABLE`) | yes, as `INSERT`s into the virtual table, which rebuild its index on load |
+| virtual tables (FTS5) | yes (`CREATE VIRTUAL TABLE`) | yes, as `INSERT`s into the virtual table with their `rowid` (an app may compute it), which rebuild its index on load |
 | shadow tables of virtual tables (`pragma_table_list` type `shadow`: FTS5's `<name>_data`, `_idx`, `_content`, `_docsize`, `_config`) | no (`CREATE VIRTUAL TABLE` makes them) | no |
 | indexes, triggers, views | yes (their `sql` from `sqlite_master`; auto-indexes with `sql IS NULL` are skipped) | – |
 
