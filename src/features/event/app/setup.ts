@@ -1,0 +1,40 @@
+// The setup checklist of an event (SPEC: "Event dashboard"), shared by the dashboard and the publish check.
+import type { EventDetail } from '../contract'
+
+export type SetupStep = {
+  id: string
+  title: string
+  /** Shown while the step is open; `done` text once it is complete. */
+  todo: string
+  done: string
+  complete: boolean
+  /** Publishing without it leaves an event nobody can book. */
+  blocking: boolean
+  /** Where its action button goes, relative to the event, and the button's label. */
+  path: string
+  action: string
+}
+
+export function setupSteps(event: EventDetail): SetupStep[] {
+  const steps: SetupStep[] = [{
+    id: 'tickets', title: 'Tambah tiket', todo: 'Atur tiket yang dijual dan harganya.',
+    done: `${event.ticket_count} jenis tiket`, complete: event.ticket_count > 0, blocking: true, path: 'tiket', action: 'Tambah tiket',
+  }]
+  if (event.kind === 'recurring') steps.push({
+    id: 'schedule', title: 'Atur jadwal', todo: 'Tambahkan tanggal dan jam untuk acara berulang ini.',
+    done: `${event.date_count} jadwal`, complete: event.date_count > 0, blocking: true, path: 'jadwal', action: event.date_count ? 'Kelola jadwal' : 'Atur jadwal',
+  })
+  const located = event.location_type === 'online' ? event.online_url !== '' : event.venue_name !== ''
+  steps.push({
+    id: 'details', title: 'Lengkapi detail', todo: 'Tambahkan deskripsi dan lokasi agar peserta tahu apa yang menanti.',
+    done: 'Deskripsi dan lokasi sudah diisi', complete: event.description !== '' && located, blocking: false, path: 'pengaturan', action: 'Lengkapi detail',
+  })
+  steps.push({
+    id: 'publish', title: 'Publikasikan', todo: 'Tampilkan acara agar orang bisa membeli tiket.',
+    done: 'Acara sudah tayang', complete: event.status === 'live', blocking: false, path: '', action: 'Publikasikan',
+  })
+  return steps
+}
+
+/** What stops people from booking if the event went live now. */
+export const publishIssues = (event: EventDetail) => setupSteps(event).filter((step) => step.blocking && !step.complete)

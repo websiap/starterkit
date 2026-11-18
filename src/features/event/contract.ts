@@ -1,0 +1,217 @@
+// Shared by the browser and the server: no React, Hono, or database imports. Times travel as UTC ISO strings; forms
+// send local times (`YYYY-MM-DDTHH:MM` in the event's time zone) and the server converts them (recurrence.ts).
+import { dayValue, isTimezone, parseRule, type RecurrenceRule, type Timezone } from './recurrence'
+
+export type EventStatus = 'draft' | 'live' | 'archived'
+export type EventKind = 'single' | 'recurring'
+export type LocationType = 'venue' | 'online'
+/** The event list's tabs. "Berakhir" is computed: not archived, and its last date has ended. */
+export type EventTab = 'mendatang' | 'berakhir' | 'arsip'
+
+export const EVENT_STATUS_LABELS: Record<EventStatus, string> = { draft: 'Draf', live: 'Aktif', archived: 'Arsip' }
+export const EVENT_CATEGORIES = ['Seminar', 'Workshop', 'Pelatihan', 'Konferensi', 'Kajian', 'Komunitas', 'Olahraga', 'Musik', 'Pameran', 'Lainnya'] as const
+
+export type Venue = { name: string; address: string; maps_url: string }
+
+export type EventSummary = {
+  id: number
+  slug: string
+  title: string
+  status: EventStatus
+  kind: EventKind
+  location_type: LocationType
+  venue_name: string
+  cover_key: string | null
+  timezone: Timezone
+  /** The next date that has not ended, or the last one when all have. */
+  next_starts_at: string | null
+  last_ends_at: string | null
+  date_count: number
+  ticket_count: number
+}
+
+export type EventDetail = EventSummary & {
+  description: string
+  category: string
+  venue_address: string
+  maps_url: string
+  online_url: string
+  online_note: string
+  recurrence: RecurrenceRule | null
+  /** A one-off event's date (its only one). */
+  single_date: EventDate | null
+  setup_dismissed: boolean
+  published_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type DateStatus = 'active' | 'cancelled'
+export type EventDate = {
+  id: number
+  event_id: number
+  starts_at: string
+  ends_at: string
+  label: string | null
+  capacity: number | null
+  status: DateStatus
+  generated: boolean
+  customized: boolean
+}
+
+export type Location = Venue & { id: number; event_count: number }
+
+export const LIMITS = { title: 150, description: 20_000, slug: 80, venueName: 120, address: 300, url: 500, note: 1000, label: 60 } as const
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const text = (value: unknown, max: number): string | null => typeof value === 'string' && value.trim().length <= max ? value.trim() : value === undefined || value === null ? '' : null
+const httpUrl = (value: string) => value === '' || /^https?:\/\/\S+$/i.test(value)
+const LOCAL = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/
+
+/** `YYYY-MM-DDTHH:MM` local time → its parts, or null. */
+export function parseLocal(value: unknown): { day: string; time: string } | null {
+  if (typeof value !== 'string') return null
+  const match = LOCAL.exec(value)
+  if (!match || Number.isNaN(dayValue(match[1]!)) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(match[2]!)) return null
+  return { day: match[1]!, time: match[2]! }
+}
+
+/** Lowercase words joined by dashes, from any title. Empty when nothing usable is left. */
+export function slugify(value: string): string {
+  return value.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, LIMITS.slug).replace(/-+$/, '')
+}
+
+export type CreateEventInput = {
+  title: string
+  category: string
+  description: string
+  kind: EventKind
+  timezone: Timezone
+  /** One-off events: local start and optional end. */
+  starts_at?: string
+  ends_at?: string
+}
+
+/** Validates the create dialog. Returns an error message (Indonesian) or the input. */
+export function parseCreateEvent(value: unknown): CreateEventInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const title = text(value.title, LIMITS.title)
+  if (!title) return `Isi nama acara (maks. ${LIMITS.title} karakter).`
+  const category = text(value.category, 40)
+  const description = text(value.description, LIMITS.description)
+  if (category === null || description === null) return 'Kategori atau deskripsi terlalu panjang.'
+  if (value.kind !== 'single' && value.kind !== 'recurring') return 'Pilih jenis acara: sekali atau berulang.'
+  if (!isTimezone(value.timezone)) return 'Pilih zona waktu.'
+  const input: CreateEventInput = { title, category, description, kind: value.kind, timezone: value.timezone }
+  if (value.kind === 'single') {
+    const range = parseRange(value.starts_at, value.ends_at)
+    if (typeof range === 'string') return range
+    input.starts_at = value.starts_at as string
+    if (value.ends_at) input.ends_at = value.ends_at as string
+  }
+  return input
+}
+
+/** A local start and an optional local end after it. */
+export function parseRange(start: unknown, end: unknown): true | string {
+  const from = parseLocal(start)
+  if (!from) return 'Isi tanggal dan jam mulai.'
+  if (end === undefined || end === null || end === '') return true
+  const to = parseLocal(end)
+  if (!to) return 'Tanggal dan jam selesai tidak valid.'
+  if (`${to.day}T${to.time}` <= `${from.day}T${from.time}`) return 'Waktu selesai harus setelah waktu mulai.'
+  return true
+}
+
+/** The sections of Pengaturan acara that phase 1 edits; every field optional, validated when present. */
+export type EventPatch = {
+  title?: string
+  slug?: string
+  category?: string
+  description?: string
+  timezone?: Timezone
+  starts_at?: string
+  ends_at?: string | null
+  location_type?: LocationType
+  venue_name?: string
+  venue_address?: string
+  maps_url?: string
+  online_url?: string
+  online_note?: string
+  kind?: EventKind
+  setup_dismissed?: boolean
+}
+
+export function parseEventPatch(value: unknown): EventPatch | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const patch: EventPatch = {}
+  const strings: [keyof EventPatch, number][] = [['title', LIMITS.title], ['category', 40], ['description', LIMITS.description], ['venue_name', LIMITS.venueName], ['venue_address', LIMITS.address], ['maps_url', LIMITS.url], ['online_url', LIMITS.url], ['online_note', LIMITS.note]]
+  for (const [key, max] of strings) {
+    if (value[key] === undefined) continue
+    const v = text(value[key], max)
+    if (v === null) return 'Ada isian yang terlalu panjang.'
+    ;(patch as Record<string, unknown>)[key] = v
+  }
+  if (patch.title === '') return 'Nama acara wajib diisi.'
+  if ((patch.maps_url && !httpUrl(patch.maps_url)) || (patch.online_url && !httpUrl(patch.online_url))) return 'Tautan harus diawali https://.'
+  if (value.slug !== undefined) {
+    if (typeof value.slug !== 'string' || slugify(value.slug) !== value.slug || !value.slug) return 'Alamat halaman hanya huruf kecil, angka, dan tanda hubung.'
+    patch.slug = value.slug
+  }
+  if (value.timezone !== undefined) { if (!isTimezone(value.timezone)) return 'Zona waktu tidak valid.'; patch.timezone = value.timezone }
+  if (value.location_type !== undefined) { if (value.location_type !== 'venue' && value.location_type !== 'online') return 'Jenis lokasi tidak valid.'; patch.location_type = value.location_type }
+  if (value.kind !== undefined) { if (value.kind !== 'single' && value.kind !== 'recurring') return 'Jenis acara tidak valid.'; patch.kind = value.kind }
+  if (value.starts_at !== undefined) {
+    const range = parseRange(value.starts_at, value.ends_at)
+    if (typeof range === 'string') return range
+    patch.starts_at = value.starts_at as string
+    patch.ends_at = (value.ends_at as string | null | undefined) || null
+  }
+  if (value.setup_dismissed !== undefined) { if (typeof value.setup_dismissed !== 'boolean') return 'Data tidak valid.'; patch.setup_dismissed = value.setup_dismissed }
+  return patch
+}
+
+export type LocationInput = Venue
+export function parseLocation(value: unknown): LocationInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, LIMITS.venueName)
+  const address = text(value.address, LIMITS.address)
+  const maps_url = text(value.maps_url, LIMITS.url)
+  if (!name) return `Isi nama tempat (maks. ${LIMITS.venueName} karakter).`
+  if (address === null || maps_url === null) return 'Alamat atau tautan terlalu panjang.'
+  if (!httpUrl(maps_url)) return 'Tautan peta harus diawali https://.'
+  return { name, address, maps_url }
+}
+
+export type DateInput = { starts_at: string; ends_at: string | null; label: string | null; capacity: number | null }
+export function parseDateInput(value: unknown): DateInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const range = parseRange(value.starts_at, value.ends_at)
+  if (typeof range === 'string') return range
+  const label = text(value.label, LIMITS.label)
+  if (label === null) return `Label maks. ${LIMITS.label} karakter.`
+  const capacity = value.capacity === null || value.capacity === undefined || value.capacity === '' ? null : value.capacity
+  if (capacity !== null && !(Number.isInteger(capacity) && (capacity as number) >= 0 && (capacity as number) <= 1_000_000)) return 'Kapasitas harus bilangan bulat 0 atau lebih.'
+  return { starts_at: value.starts_at as string, ends_at: (value.ends_at as string) || null, label: label || null, capacity: capacity as number | null }
+}
+
+export type BulkDateAction =
+  | { action: 'capacity'; capacity: number | null }
+  | { action: 'shift'; minutes: number }
+  | { action: 'duration'; minutes: number }
+  | { action: 'cancel' }
+  | { action: 'reopen' }
+
+export function parseBulk(value: unknown): { ids: number[]; change: BulkDateAction } | string {
+  if (!isRecord(value) || !Array.isArray(value.ids) || value.ids.length === 0 || value.ids.length > 500 || value.ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilih tanggal yang akan diubah.'
+  const ids = value.ids as number[]
+  const c = value.change
+  if (!isRecord(c)) return 'Pilih perubahan.'
+  if (c.action === 'capacity' && (c.capacity === null || (Number.isInteger(c.capacity) && (c.capacity as number) >= 0))) return { ids, change: { action: 'capacity', capacity: c.capacity as number | null } }
+  if (c.action === 'shift' && Number.isInteger(c.minutes) && c.minutes !== 0 && Math.abs(c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'shift', minutes: c.minutes as number } }
+  if (c.action === 'duration' && Number.isInteger(c.minutes) && (c.minutes as number) > 0 && (c.minutes as number) <= 7 * 24 * 60) return { ids, change: { action: 'duration', minutes: c.minutes as number } }
+  if (c.action === 'cancel' || c.action === 'reopen') return { ids, change: { action: c.action } }
+  return 'Perubahan tidak valid.'
+}
+
+export { parseRule }
