@@ -139,7 +139,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `routes/app/notes/index.tsx` | `/app/notes` in the React SPA |
 | `routes/admin/users.tsx` | `/admin/users` |
 
-- `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
+- `src/server/routes.ts` registers the server routes. At each position in the path, a static segment comes before a parameter (`/a/:id/new` before `/a/:id/:x`). `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
 - An API route file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON, up to `maxSize` bytes instead of 512 KB (file uploads). The same Origin is still required; the route checks each file's type and size.
 - An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
