@@ -1,15 +1,16 @@
 // The public side: event pages, availability, reserving, buyer details, and the order link. Runs inside the Durable
 // Object. Every check that guards stock and the writes that depend on it run synchronously in one call, so two buyers
 // can never take the same last seat.
-import { normalizePhone, type DetailsInput, type OrderStatus, type OrganizerPage, type PublicDate, type PublicEvent, type PublicOrder, type ReserveInput, type TicketType } from './contract'
+import { eventSettings, normalizePhone, type DetailsInput, type PaymentMethod, type PublicPayment, type OrderStatus, type OrganizerPage, type PublicDate, type PublicEvent, type PublicOrder, type ReserveInput, type TicketType } from './contract'
 import { dateRemaining, publicTicket, type DateOverride, type Held, type PublicTicket } from './availability'
-import { HOLDS } from './holds'
+import { duitkuReady, DUITKU_URLS } from './duitku'
+import { HOLDS, WAITING } from './holds'
 import { totals } from './pricing'
 import { listTickets } from './tickets'
 import type { Timezone } from './recurrence'
+import { getSetting } from '@/features/settings/read'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-const DEFAULT_TIMEOUT_MINUTES = 15
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function randomCode(length: number) {
@@ -27,7 +28,7 @@ function sameSecret(a: string, b: string) {
   return diff === 0
 }
 
-type EventRow = { id: number; slug: string; title: string; description: string; category: string; kind: 'single' | 'recurring'; status: PublicEvent['status']; timezone: Timezone
+export type EventRow = { id: number; slug: string; title: string; description: string; category: string; kind: 'single' | 'recurring'; status: PublicEvent['status']; timezone: Timezone
   location_type: 'venue' | 'online'; venue_name: string; venue_address: string; maps_url: string; online_url: string; online_note: string; cover_key: string | null; settings: string }
 
 /** The units each ticket, tier, and the date hold for a date of an event. */
@@ -93,7 +94,7 @@ export function publicTickets(sql: SqlStorage, slug: string, dateId: number, pre
   })).filter((category) => category.tickets.length > 0)
 }
 
-const timeoutOf = (settings: string) => { try { const minutes = (JSON.parse(settings) as { order_timeout_minutes?: number }).order_timeout_minutes; return Number.isInteger(minutes) && minutes! >= 5 && minutes! <= 120 ? minutes! : DEFAULT_TIMEOUT_MINUTES } catch { return DEFAULT_TIMEOUT_MINUTES } }
+const timeoutOf = (settings: string) => eventSettings(settings).order_timeout_minutes
 
 /**
  * Reserves the requested units for the order timeout. Every limit is checked here, against units held right now:
@@ -166,19 +167,39 @@ export function log(sql: SqlStorage, orderId: number, action: string, actor = ''
   sql.exec('INSERT INTO event_order_log (order_id, action, actor, detail) VALUES (?, ?, ?, ?)', orderId, action, actor, detail)
 }
 
-type OrderRow = { id: number; code: string; token: string; event_id: number; date_id: number; status: OrderStatus; name: string; email: string; phone: string
-  subtotal: number; total: number; reserved_until: string | null; created_at: string; completed_at: string | null }
+export type OrderRow = { id: number; code: string; token: string; event_id: number; date_id: number; status: OrderStatus; name: string; email: string; phone: string
+  subtotal: number; total: number; reserved_until: string | null; created_at: string; completed_at: string | null
+  payment_method: string | null; payment_reported_at: string | null }
 
-function orderRow(sql: SqlStorage, code: string, token: string) {
+export function orderRow(sql: SqlStorage, code: string, token: string) {
   const order = sql.exec<OrderRow>('SELECT * FROM event_orders WHERE code = ?', code.toUpperCase()).toArray()[0]
   return order && sameSecret(order.token, token) ? order : null
 }
 
-/** A reserved order past its time reads as expired even before the alarm sweeps it. */
-const effectiveStatus = (order: Pick<OrderRow, 'status' | 'reserved_until'>, now: string): OrderStatus =>
-  order.status === 'reserved' && order.reserved_until !== null && order.reserved_until <= now ? 'expired' : order.status
+/** A waiting order past its time reads as expired even before the alarm marks it. */
+export const effectiveStatus = (order: Pick<OrderRow, 'status' | 'reserved_until'>, now: string): OrderStatus =>
+  (WAITING as readonly string[]).includes(order.status) && order.reserved_until !== null && order.reserved_until <= now ? 'expired' : order.status
 
-function toPublic(sql: SqlStorage, order: OrderRow, now: string): PublicOrder {
+/** How this event's buyers may pay, given the event's settings and whether Duitku is set up. */
+export function paymentMethods(settingsJson: string, duitku: boolean): PaymentMethod[] {
+  const settings = eventSettings(settingsJson)
+  return [...(settings.duitku && duitku ? ['qris', 'pop'] as const : []), ...(settings.transfer ? ['transfer'] as const : [])]
+}
+
+function paymentOf(sql: SqlStorage, env: object, order: OrderRow, event: EventRow): PublicPayment {
+  const settings = eventSettings(event.settings)
+  const current = sql.exec<{ method: 'qris' | 'pop'; qr_string: string; reference: string; expires_at: string }>(
+    `SELECT method, qr_string, reference, expires_at FROM event_payments WHERE order_id = ? AND status = 'pending' AND reference != '' ORDER BY id DESC LIMIT 1`, order.id).toArray()[0]
+  const mode = getSetting(sql, 'event.duitkuMode') === 'sandbox' ? 'sandbox' : 'production'
+  return {
+    methods: paymentMethods(event.settings, duitkuReady(sql, env)),
+    current: current ? { ...current, pop_script: DUITKU_URLS[mode].popScriptUrl } : null,
+    transfer_instructions: order.payment_method === 'transfer' || settings.transfer ? settings.transfer_instructions || getSetting(sql, 'event.transferInstructions') : '',
+    reported_at: order.payment_reported_at,
+  }
+}
+
+function toPublic(sql: SqlStorage, env: object, order: OrderRow, now: string): PublicOrder {
   const event = sql.exec<EventRow>('SELECT * FROM events WHERE id = ?', order.event_id).one()
   const date = sql.exec<{ starts_at: string; ends_at: string; label: string | null }>('SELECT starts_at, ends_at, label FROM event_dates WHERE id = ?', order.date_id).one()
   const items = sql.exec<PublicOrder['items'][number]>('SELECT id, name, kind, unit_price, quantity FROM event_order_items WHERE order_id = ? ORDER BY id', order.id).toArray()
@@ -190,26 +211,30 @@ function toPublic(sql: SqlStorage, order: OrderRow, now: string): PublicOrder {
       online_url: status === 'completed' ? event.online_url : '', online_note: status === 'completed' ? event.online_note : '' },
     date, name: order.name, email: order.email, phone: order.phone, items,
     slots: items.filter((item) => item.kind === 'ticket').flatMap((item) => Array.from({ length: item.quantity }, () => ({ item_id: item.id, ticket: item.name }))),
-    attendees, subtotal: order.subtotal, total: order.total, reserved_until: status === 'reserved' ? order.reserved_until : null,
+    attendees, subtotal: order.subtotal, total: order.total, reserved_until: (WAITING as readonly string[]).includes(status) ? order.reserved_until : null,
     created_at: order.created_at, completed_at: order.completed_at,
+    details_done: order.name !== '', payment: paymentOf(sql, env, order, event),
   }
 }
 
-export function publicOrder(sql: SqlStorage, code: string, token: string, now = new Date().toISOString()): PublicOrder | null {
+export function publicOrder(sql: SqlStorage, env: object, code: string, token: string, now = new Date().toISOString()): PublicOrder | null {
   const order = orderRow(sql, code, token)
-  return order ? toPublic(sql, order, now) : null
+  return order ? toPublic(sql, env, order, now) : null
 }
 
-/** Step 2: the buyer's details and one attendee per ticket. A free order completes here; a paid one waits for payment. */
-export function submitDetails(sql: SqlStorage, code: string, token: string, input: DetailsInput, now = new Date().toISOString()): PublicOrder | null | string {
+/**
+ * Step 2: the buyer's details and one attendee per ticket. A free order completes here. A paid one stays reserved
+ * and goes on to step 3, which needs a way to pay.
+ */
+export function submitDetails(sql: SqlStorage, env: object, code: string, token: string, input: DetailsInput, now = new Date().toISOString()): PublicOrder | null | string {
   const order = orderRow(sql, code, token)
   if (!order) return null
   if (effectiveStatus(order, now) !== 'reserved') return 'Pesanan ini sudah tidak bisa diubah. Mulai pesanan baru dari halaman acara.'
-  const slots = toPublic(sql, order, now).slots
-  if (input.attendees.length !== slots.length) return 'Lengkapi data setiap peserta.'
-  if (order.total > 0) return 'Pembayaran online belum tersedia untuk acara ini. Hubungi penyelenggara.'
+  const view = toPublic(sql, env, order, now)
+  if (input.attendees.length !== view.slots.length) return 'Lengkapi data setiap peserta.'
+  if (order.total > 0 && view.payment.methods.length === 0) return 'Pembayaran belum tersedia untuk acara ini. Hubungi penyelenggara.'
   sql.exec('DELETE FROM event_attendees WHERE order_id = ?', order.id)
-  slots.forEach((slot, index) => {
+  view.slots.forEach((slot, index) => {
     const attendee = input.attendees[index]!
     let attendeeCode = ''
     do attendeeCode = randomCode(10); while (sql.exec('SELECT 1 FROM event_attendees WHERE code = ?', attendeeCode).toArray().length)
@@ -217,10 +242,12 @@ export function submitDetails(sql: SqlStorage, code: string, token: string, inpu
       SELECT ?, ?, i.id, ?, ?, i.ticket_type_id, ?, ?, ? FROM event_order_items i WHERE i.id = ?`,
       attendeeCode, order.id, order.event_id, order.date_id, attendee.name, attendee.email, attendee.phone, slot.item_id)
   })
-  sql.exec(`UPDATE event_orders SET name = ?, email = ?, phone = ?, status = 'completed', payment_method = 'free', completed_at = ${NOW}, reserved_until = NULL, updated_at = ${NOW} WHERE id = ?`,
-    input.name, input.email, input.phone, order.id)
-  log(sql, order.id, 'completed', 'pembeli', 'Pesanan gratis')
-  return publicOrder(sql, code, token, now)
+  sql.exec(`UPDATE event_orders SET name = ?, email = ?, phone = ?, updated_at = ${NOW} WHERE id = ?`, input.name, input.email, input.phone, order.id)
+  if (order.total === 0) {
+    sql.exec(`UPDATE event_orders SET status = 'completed', payment_method = 'free', completed_at = ${NOW}, reserved_until = NULL WHERE id = ?`, order.id)
+    log(sql, order.id, 'completed', 'pembeli', 'Pesanan gratis')
+  } else log(sql, order.id, 'details', 'pembeli')
+  return publicOrder(sql, env, code, token, now)
 }
 
 /** The buyer leaves checkout: a reserved order is cancelled and its units go back. */
@@ -242,12 +269,13 @@ export function lookupOrder(sql: SqlStorage, code: string, contact: string): { c
   return (value && value === order.email) || (phone !== null && phone === order.phone) ? { code: order.code, token: order.token } : null
 }
 
-/** Marks reserved orders past their time as expired. Returns when the next one expires (for the alarm), or null. */
-export function expireDue(sql: SqlStorage, now = new Date().toISOString()): string | null {
-  for (const { id } of sql.exec<{ id: number }>(`UPDATE event_orders SET status = 'expired', updated_at = ${NOW} WHERE status = 'reserved' AND reserved_until <= ? RETURNING id`, now).toArray()) {
-    log(sql, id, 'expired', 'sistem')
-  }
-  return sql.exec<{ next: string | null }>(`SELECT min(reserved_until) AS next FROM event_orders WHERE status = 'reserved'`).one().next
+/** Marks waiting orders past their time as expired. Returns their codes, and when the next one is due (or null). */
+export function expireDue(sql: SqlStorage, now = new Date().toISOString()): { expired: string[]; next: string | null } {
+  const expired = sql.exec<{ id: number; code: string }>(`UPDATE event_orders SET status = 'expired', updated_at = ${NOW}
+    WHERE status IN ('reserved', 'awaiting_payment', 'awaiting_transfer') AND reserved_until <= ? RETURNING id, code`, now).toArray()
+  for (const { id } of expired) log(sql, id, 'expired', 'sistem')
+  const next = sql.exec<{ next: string | null }>(`SELECT min(reserved_until) AS next FROM event_orders WHERE status IN ('reserved', 'awaiting_payment', 'awaiting_transfer')`).one().next
+  return { expired: expired.map((o) => o.code), next }
 }
 
 /** A fixed window counter per key (an IP and an action). True when the call is allowed. */

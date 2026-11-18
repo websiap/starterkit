@@ -41,6 +41,11 @@ export type EventDetail = EventSummary & {
   /** A one-off event's date (its only one). */
   single_date: EventDate | null
   setup_dismissed: boolean
+  settings: EventSettings
+  /** Duitku is set up for the organizer (merchant code and key). */
+  duitku_ready: boolean
+  /** Some ticket may cost money (paid, tiered, or donation), so buyers need a way to pay. */
+  has_paid_tickets: boolean
   published_at: string | null
   created_at: string
   updated_at: string
@@ -140,6 +145,7 @@ export type EventPatch = {
   online_note?: string
   kind?: EventKind
   setup_dismissed?: boolean
+  settings?: EventSettings
 }
 
 export function parseEventPatch(value: unknown): EventPatch | string {
@@ -168,6 +174,7 @@ export function parseEventPatch(value: unknown): EventPatch | string {
     patch.ends_at = (value.ends_at as string | null | undefined) || null
   }
   if (value.setup_dismissed !== undefined) { if (typeof value.setup_dismissed !== 'boolean') return 'Data tidak valid.'; patch.setup_dismissed = value.setup_dismissed }
+  if (value.settings !== undefined) { const settings = parseEventSettings(value.settings); if (typeof settings === 'string') return settings; patch.settings = settings }
   return patch
 }
 
@@ -431,6 +438,63 @@ export type PublicOrder = {
   subtotal: number; total: number
   reserved_until: string | null
   created_at: string; completed_at: string | null
+  /** Step 2 is done: the buyer and attendee details are saved. */
+  details_done: boolean
+  payment: PublicPayment
 }
 
 export type OrganizerPage = { title: string; upcoming: (Omit<EventSummary, 'ticket_count'> & { from_price: number | null })[]; past: Pick<EventSummary, 'id' | 'slug' | 'title' | 'last_ends_at' | 'timezone'>[] }
+
+// Per-event settings (Pengaturan acara > Checkout, Pembayaran), stored as JSON on the event.
+
+export type EventSettings = {
+  /** Minutes a reservation holds its tickets during checkout. */
+  order_timeout_minutes: number
+  /** Duitku (QRIS and other channels), when the organizer has set up Duitku. */
+  duitku: boolean
+  /** Transfer manual: tickets issued as unpaid, the organizer marks the order paid. */
+  transfer: boolean
+  /** This event's instructions; empty uses the organizer's default. */
+  transfer_instructions: string
+  /** Hours a transfer order holds its tickets, never past the start of its date. */
+  transfer_hold_hours: number
+  /** Check-in staff may let in attendees of unpaid transfer orders. */
+  unpaid_checkin: boolean
+}
+
+export const DEFAULT_EVENT_SETTINGS: EventSettings = {
+  order_timeout_minutes: 15, duitku: true, transfer: false, transfer_instructions: '', transfer_hold_hours: 24, unpaid_checkin: false,
+}
+
+/** Saved settings over the defaults; unknown or invalid values fall back. */
+export function eventSettings(json: string | null | undefined): EventSettings {
+  let saved: Record<string, unknown> = {}
+  try { const value: unknown = JSON.parse(json || '{}'); if (isRecord(value)) saved = value } catch { /* defaults */ }
+  const merged = { ...DEFAULT_EVENT_SETTINGS }
+  const parsed = parseEventSettings({ ...DEFAULT_EVENT_SETTINGS, ...saved })
+  return typeof parsed === 'string' ? merged : parsed
+}
+
+export function parseEventSettings(value: unknown): EventSettings | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const { order_timeout_minutes, duitku, transfer, transfer_instructions, transfer_hold_hours, unpaid_checkin } = value
+  if (!Number.isInteger(order_timeout_minutes) || (order_timeout_minutes as number) < 5 || (order_timeout_minutes as number) > 60) return 'Batas waktu pesanan 5 sampai 60 menit.'
+  if (!Number.isInteger(transfer_hold_hours) || (transfer_hold_hours as number) < 1 || (transfer_hold_hours as number) > 168) return 'Lama menahan tiket transfer 1 sampai 168 jam.'
+  if (typeof duitku !== 'boolean' || typeof transfer !== 'boolean' || typeof unpaid_checkin !== 'boolean') return 'Data tidak valid.'
+  const instructions = text(transfer_instructions, 2000)
+  if (instructions === null) return 'Instruksi transfer maks. 2.000 karakter.'
+  return { order_timeout_minutes: order_timeout_minutes as number, duitku, transfer, transfer_instructions: instructions, transfer_hold_hours: transfer_hold_hours as number, unpaid_checkin }
+}
+
+export type PaymentMethod = 'qris' | 'pop' | 'transfer'
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = { qris: 'QRIS', pop: 'Transfer bank (VA) dan e-wallet', transfer: 'Transfer manual' }
+
+/** What step 3 and the order page need about paying. Never carries credentials. */
+export type PublicPayment = {
+  methods: PaymentMethod[]
+  /** The Duitku transaction in progress, if any. */
+  current: { method: 'qris' | 'pop'; qr_string: string; reference: string; expires_at: string; pop_script: string } | null
+  /** For transfer manual: the instructions, and when the buyer said they paid. */
+  transfer_instructions: string
+  reported_at: string | null
+}

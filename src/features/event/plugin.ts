@@ -1,8 +1,10 @@
-import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, EventPatch, EventStatus, EventTab, LocationInput, ReserveInput, TicketInput } from './contract'
+import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { BulkDateAction, CategoryInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import * as checkout from './checkout'
 import * as dates from './dates'
+import { duitkuReady } from './duitku'
+import * as payments from './payments'
 import * as events from './events'
 import * as tickets from './tickets'
 import { migrations } from './schema'
@@ -14,14 +16,18 @@ const plugin = definePlugin({
   after: ['auth'],
   migrations,
   rowlessTables: ['event_rate'],
-  // Expires reserved orders whose time ran out, then waits for the next one.
-  alarm: async ({ sql, storage, write: step }) => {
-    const next = await step(() => checkout.expireDue(sql))
-    if (next) await storage.setAlarm(Math.max(Date.parse(next), Date.now() + 1000))
-  },
+  // Asks Duitku about overdue transactions, expires overdue orders, and waits for the next deadline.
+  alarm: (ctx) => payments.runAlarm(ctx),
+  // Order pages keep a socket open to hear about payments; they ping, and the runtime answers without waking the object.
+  init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
+  fetch: ({ state, sql }, request) => /^\/api\/publik\/pesanan\/[^/]+\/status$/.test(new URL(request.url).pathname) ? payments.openOrderSocket(state, sql, request) : null,
+  webSocketMessage: () => {},
+  webSocketClose: (_ctx, socket, code) => { try { socket.close(code === 1005 ? 1000 : code) } catch { /* closed */ } },
+  // Duitku's payment callback: a form post from Duitku's servers, checked by its signature.
+  serverApi: { prefix: '/api/webhook/duitku' },
   rpc: {
     eventList: read(({ sql }: RpcContext, tab: EventTab, q: string) => events.listEvents(sql, tab, q)),
-    eventGet: read(({ sql }: RpcContext, id: number) => events.getEvent(sql, id)),
+    eventGet: read(({ sql, env }: RpcContext, id: number) => events.getEvent(sql, id, undefined, duitkuReady(sql, env))),
     eventCreate: write(({ sql }: RpcContext, input: CreateEventInput) => events.createEvent(sql, input)),
     eventUpdate: write(({ sql }: RpcContext, id: number, patch: EventPatch) => events.updateEvent(sql, id, patch)),
     eventSetStatus: write(({ sql }: RpcContext, id: number, status: EventStatus) => events.setEventStatus(sql, id, status)),
@@ -56,11 +62,29 @@ const plugin = definePlugin({
     eventPublicTickets: read(({ sql }: RpcContext, slug: string, dateId: number, preview: boolean) => checkout.publicTickets(sql, slug, dateId, preview)),
     eventReserve: write(async ({ sql, storage }: RpcContext, slug: string, input: ReserveInput) => {
       const result = checkout.reserve(sql, slug, input)
-      if (result && typeof result === 'object') await scheduleExpiry(storage, result.reserved_until)
+      if (result && typeof result === 'object') await payments.scheduleAt(storage, result.reserved_until)
       return result
     }),
-    eventPublicOrder: read(({ sql }: RpcContext, code: string, token: string) => checkout.publicOrder(sql, code, token)),
-    eventSubmitDetails: write(({ sql }: RpcContext, code: string, token: string, input: DetailsInput) => checkout.submitDetails(sql, code, token, input)),
+    eventPublicOrder: read(({ sql, env }: RpcContext, code: string, token: string) => checkout.publicOrder(sql, env, code, token)),
+    eventSubmitDetails: write(({ sql, env }: RpcContext, code: string, token: string, input: DetailsInput) => checkout.submitDetails(sql, env, code, token, input)),
+    eventStartPayment: steps((ctx: RpcContext, code: string, token: string, method: PaymentMethod, origin: string) => payments.startPayment(ctx, code, token, method, origin)),
+    eventDuitkuCallback: write(async ({ sql, storage, state, env }: RpcContext, fields: Record<string, string>) => {
+      const { status, text, code } = await payments.handleCallback(sql, storage, env, fields ?? {})
+      if (code) payments.notify(state, [code])
+      return { status, text }
+    }),
+    eventReportTransfer: write(({ sql, state }: RpcContext, code: string, token: string) => {
+      const result = payments.reportTransfer(sql, code, token)
+      if (result) payments.notify(state, [code])
+      return result
+    }),
+    eventMarkPaid: write(({ sql, state }: RpcContext, eventId: number, orderId: number, actor: string) => {
+      const result = payments.markPaid(sql, eventId, orderId, actor)
+      if (result && typeof result === 'object') payments.notify(state, [result.code])
+      return result
+    }),
+    eventPendingTransfers: read(({ sql }: RpcContext, eventId: number) => payments.pendingTransfers(sql, eventId)),
+    eventTestDuitku: read((ctx: RpcContext) => payments.testDuitku(ctx)),
     eventCancelReserved: write(({ sql }: RpcContext, code: string, token: string) => checkout.cancelReserved(sql, code, token)),
     eventLookupOrder: read(({ sql }: RpcContext, code: string, contact: string) => checkout.lookupOrder(sql, code, contact)),
     /** Counts a public call against its limit (event_rate is short-lived, left out of backups, but still a write). */
@@ -69,12 +93,6 @@ const plugin = definePlugin({
 })
 export default plugin
 
-/** Sets the alarm for `at` unless one is due sooner. */
-async function scheduleExpiry(storage: DurableObjectStorage, at: string) {
-  const current = await storage.getAlarm()
-  const when = Math.max(Date.parse(at), Date.now() + 1000)
-  if (current === null || when < current) await storage.setAlarm(when)
-}
 
 declare module '@/server/db' {
   interface Db extends RpcOf<typeof plugin> {}

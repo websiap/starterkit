@@ -1,13 +1,13 @@
 // Events and saved locations. Runs inside the Durable Object; every function is synchronous, so a check and the write
 // that depends on it never interleave with another request.
-import { EVENT_CATEGORIES, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
+import { EVENT_CATEGORIES, eventSettings, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
 import { toUtc, type RecurrenceRule, type Timezone } from './recurrence'
 import { dateRow, type DateRow } from './dates'
 
 export type EventRow = {
   id: number; slug: string; title: string; description: string; category: string; kind: 'single' | 'recurring'
   status: EventStatus; timezone: Timezone; location_type: 'venue' | 'online'; venue_name: string; venue_address: string
-  maps_url: string; online_url: string; online_note: string; cover_key: string | null; recurrence: string | null
+  maps_url: string; online_url: string; online_note: string; cover_key: string | null; recurrence: string | null; settings: string
   setup_dismissed: number; published_at: string | null; created_at: string; updated_at: string
 }
 
@@ -40,7 +40,7 @@ function row(sql: SqlStorage, id: number) {
   return sql.exec<EventRow>('SELECT * FROM events WHERE id = ?', id).toArray()[0] ?? null
 }
 
-export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOString()): EventDetail | null {
+export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOString(), duitkuReady = false): EventDetail | null {
   const event = row(sql, id)
   if (!event) return null
   const summary = sql.exec<EventSummary>(`SELECT ${SUMMARY} FROM events e WHERE e.id = ?2`, now, id).one()
@@ -51,7 +51,9 @@ export function getEvent(sql: SqlStorage, id: number, now = new Date().toISOStri
     online_url: event.online_url, online_note: event.online_note,
     recurrence: event.recurrence ? JSON.parse(event.recurrence) as RecurrenceRule : null,
     single_date: single ? dateRow(single) : null,
-    setup_dismissed: event.setup_dismissed === 1, published_at: event.published_at, created_at: event.created_at, updated_at: event.updated_at,
+    setup_dismissed: event.setup_dismissed === 1, settings: eventSettings(event.settings), duitku_ready: duitkuReady,
+    has_paid_tickets: sql.exec(`SELECT 1 FROM event_ticket_types WHERE event_id = ? AND price_type IN ('paid', 'tiered', 'donation') LIMIT 1`, id).toArray().length > 0,
+    published_at: event.published_at, created_at: event.created_at, updated_at: event.updated_at,
   }
 }
 
@@ -98,6 +100,7 @@ export function updateEvent(sql: SqlStorage, id: number, patch: EventPatch): Eve
   const params: SqlStorageValue[] = []
   for (const column of columns) if (patch[column] !== undefined) { sets.push(`${column} = ?`); params.push(patch[column]!) }
   if (patch.setup_dismissed !== undefined) { sets.push('setup_dismissed = ?'); params.push(patch.setup_dismissed ? 1 : 0) }
+  if (patch.settings !== undefined) { sets.push('settings = ?'); params.push(JSON.stringify(patch.settings)) }
   if (patch.kind === 'recurring' && event.kind === 'single') sets.push('recurrence = NULL')
   if (sets.length) sql.exec(`UPDATE events SET ${sets.join(', ')}, updated_at = ${NOW} WHERE id = ?`, ...params, id)
 

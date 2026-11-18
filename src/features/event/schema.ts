@@ -220,4 +220,23 @@ export const migrations = [
     reset_at INTEGER NOT NULL
   );`,
   },
+  {
+    name: 'event_0003_payments',
+    sql: `CREATE TABLE event_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES event_orders(id) ON DELETE CASCADE,
+    merchant_order_id TEXT NOT NULL UNIQUE,
+    method TEXT NOT NULL CHECK(method IN ('qris', 'pop')),
+    amount INTEGER NOT NULL CHECK(amount > 0),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'paid', 'failed', 'expired')),
+    reference TEXT NOT NULL DEFAULT '',
+    qr_string TEXT NOT NULL DEFAULT '',
+    expires_at TEXT NOT NULL,
+    paid_at TEXT,
+    checked_at TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_payments_order ON event_payments(order_id, id);
+  CREATE INDEX event_payments_pending ON event_payments(status, expires_at);`,
+  },
 ]
