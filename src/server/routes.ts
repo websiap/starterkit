@@ -25,8 +25,8 @@ export function routePath(area: 'api' | 'public', rest: string) {
 }
 
 /**
- * The routes of the given plugins, keyed by file as `import.meta.glob` returns them. Static paths come before
- * parameter paths so `/api/notes/new` is never taken by `/api/notes/:id`. `replace` is ProjectConfig `replace`: a path
+ * The routes of the given plugins, keyed by file as `import.meta.glob` returns them. Static segments come before
+ * parameters (comparePaths), so `/api/notes/new` is never taken by `/api/notes/:id`, at any depth. `replace` is ProjectConfig `replace`: a path
  * listed there comes only from the plugin it names. Throws when a route sits in a folder that is not a plugin, or when
  * two files answer the same method and path. Pure, for tests.
  */
@@ -69,7 +69,24 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
       entries.push({ method, path, handler, file, public: handlers.access === 'public', upload: handlers.upload ?? null })
     }
   }
-  return entries.sort((a, b) => Number(a.path.includes(':')) - Number(b.path.includes(':')) || a.path.localeCompare(b.path))
+  return entries.sort((a, b) => comparePaths(a.path, b.path))
+}
+
+/**
+ * Registration order: segment by segment, a static segment before a parameter, so `/a/:id/b/new` comes before
+ * `/a/:id/b/:other` (comparing whole paths would not: both have a parameter). Then by name; a prefix first.
+ */
+export function comparePaths(a: string, b: string): number {
+  const left = a.split('/')
+  const right = b.split('/')
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    const x = left[i]!
+    const y = right[i]!
+    if (x === y) continue
+    const param = Number(x.startsWith(':')) - Number(y.startsWith(':'))
+    return param || x.localeCompare(y)
+  }
+  return left.length - right.length
 }
 
 const pattern = (path: string) => new RegExp('^' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:\w+/g, '[^/]+') + '$')
