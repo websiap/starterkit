@@ -31,6 +31,8 @@ import * as recurring from './recurring'
 import * as reminders from './reminders'
 import * as rooms from './rooms'
 import * as scheduler from './scheduler'
+import * as search from './search'
+import { SEARCH_MIGRATION, type SearchKind } from './search-schema'
 
 /** The WebSocket route (routes/api/ruangtim/live.ts), forwarded to `Db.fetch`. */
 const LIVE_PATH = '/api/ruangtim/live'
@@ -525,6 +527,8 @@ const plugin = definePlugin({
     created_at INTEGER NOT NULL
   );`,
     },
+    // Phase 4: the search index (FTS5, kept by triggers; search-schema.ts).
+    { name: 'ruangtim_0005_search', sql: SEARCH_MIGRATION },
   ],
   rowlessTables: ['rt_jobs'],
   rpc: {
@@ -639,6 +643,9 @@ const plugin = definePlugin({
     // Ulangi
     ruangtimSetRecurrence: write(({ storage }: RpcContext, userId: number, cardId: number, input: RecurrenceInput) => recurring.setRecurrence(storage, userId, cardId, input)),
     ruangtimStopRecurrence: write(({ storage }: RpcContext, userId: number, cardId: number) => recurring.stopRecurrence(storage, userId, cardId)),
+
+    // Search
+    ruangtimSearch: read(({ storage }: RpcContext, userId: number, query: string, kind: SearchKind | null, roomId: number | null, limit: number) => search.search(storage, userId, query, kind, roomId, limit)),
 
     // Notifications and Beranda
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),

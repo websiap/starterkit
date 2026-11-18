@@ -520,8 +520,12 @@ Per-user preferences (Pengaturan akun > Notifikasi) turn each kind on or off, an
 
 ### Search (top bar)
 
-One box for rooms, cards, posts, events, check-ins, documents, files (by name), and people; results grouped by type,
-keyboard navigation, "Lihat semua hasil". Respects visibility.
+One box for rooms, cards, checklist items, comments, posts, events, check-ins and their answers, documents, chat
+messages, and files (by name); the best hits as you type (↑/↓, Enter), "Semua hasil" opens `/app/cari` with filters by
+kind and room. Every word is a prefix ("gran" finds "granit"), accents are ignored ("cafe" finds "Café"), titles rank
+above bodies. Respects visibility: a hit is shown only when its scope check (the same as opening it) passes, so secret
+items, rooms one is not in, and other people's direct messages never appear (Pengelolaan included for direct
+messages). People are found on Anggota, not here.
 
 ### Anggota (`/admin/anggota`) and invitations
 
@@ -673,8 +677,10 @@ copied (see phase 5). What this means in practice:
 - `rt_activity(id, room_id, actor_id, action, target_type, target_id, summary JSON, created_at)`; written in the same
   transaction as the change it describes; kept per the retention setting.
 - `rt_jobs(id, kind, ref_id, run_at, attempts, last_error, PK id)`, index `run_at` (see "Scheduler").
-- `rt_search(rowid, target_type, target_id, room_id, title, text)`: an FTS5 table if the spike in phase 4 confirms
-  FTS5 in Durable Object SQLite, otherwise a plain table searched with `LIKE`.
+- `rt_search(title, body, kind UNINDEXED, item_id UNINDEXED, room_id UNINDEXED)`: FTS5 (`unicode61 remove_diacritics
+  2`), rowid `item_id × 16 + kind code` (search-schema.ts). Kept by SQL triggers on every source table (insert, update
+  of the indexed columns, delete; soft-deleted comments, messages, and files leave it), filled from existing rows by
+  its migration. Backups dump its rows with their rowid and skip FTS5's shadow tables (a `main` change made for this).
 - Phase 5: `rt_api_keys(id, kind CHECK(company|user), prefix, hash, name, user_id, room_id, scopes JSON, created_by,
   created_at, expires_at, last_used_at, revoked_at)`, `rt_push_subscriptions(id, user_id, endpoint UNIQUE, p256dh,
   auth, created_at)`, `rt_outbox(id, channel CHECK(email|push), payload JSON, attempts, next_at)`.

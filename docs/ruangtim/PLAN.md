@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Next: phase 4.
+Phase 4 in progress: search done.
 
 ## Phase 0: project and accounts
 
@@ -115,7 +115,8 @@ Next: phase 4.
 - [ ] Laporan Kinerja: person, team, comparison, Rapor saya, CSV
 - [ ] Aktivitas page with filters
 - [ ] Item-level access overrides and their UI
-- [ ] Search spike (FTS5 in Durable Object SQLite); index maintenance; top-bar box and results page
+- [x] Search spike (FTS5 works in DO SQLite; backups needed a `main` fix: shadow tables skipped, rowid kept); index
+      kept by triggers (`ruangtim_0005_search`); top-bar box (`/`) and `/app/cari` with kind and room filters
 - [ ] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
 - [ ] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
 - [ ] `bun run seed:demo` with a month of demo data (the seeder exists since phase 2; extend it); report values checked by hand

@@ -4,13 +4,12 @@
 // starter's layout; links to them load the other bundle.
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Search, Star, SunMoon, User, UserPlus } from 'lucide-react'
+import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Star, SunMoon, User, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AreaLayoutProps } from '@/ui/pages'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
-import { Input } from '@/ui/components/input'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from '@/ui/components/sidebar'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { cn } from '@/ui/utils'
@@ -23,6 +22,7 @@ import { NotificationBell } from './Notifications'
 import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
 import { QuickCreate } from './QuickCreate'
+import { SearchBox } from './Search'
 import { roomHref } from './RoomWorkspace'
 import { CreateRoomDialog } from './Rooms'
 import { PersonAvatar } from './people'
@@ -197,10 +197,7 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
     {isMobile
       ? <Link to="/app" className="truncate font-semibold">{me.company.name}</Link>
       : <SidebarTrigger className="-ml-1" />}
-    <div className="relative ml-auto w-full max-w-xs md:ml-2 md:max-w-sm">
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" disabled placeholder="Cari apa saja… (segera)" aria-label="Cari" className="h-9 pl-8" />
-    </div>
+    <SearchBox />
     <div className="flex items-center gap-1 md:ml-auto">
       <LiveDot />
       <NotificationBell />

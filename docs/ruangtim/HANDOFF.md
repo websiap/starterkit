@@ -16,7 +16,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Next**: phase 4 (reports, activity, access overrides, search, leader rhythm, quickparse).
+- **Phase 4 in progress.** Search is done (below). Next in phase 4: the dev-only time-travel route for the seeder
+  (decided with the user: option (a), a route that only exists in development), then `reports.ts` and Laporan Kinerja,
+  Aktivitas, item access overrides, leader rhythm, quickparse.
+- **`main` has two local commits not pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep virtual
+  tables' rowids), merged here with `sync-main main`. `check-branches` passed merge, check, and tests on every
+  `usecase/*` branch; `installer` and `qris-bridge` fail only the identity step because they already edit a doc from
+  main (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated to this change. Push `main` (user's
+  call) before others sync. Its worktree: `/Users/fadlee/Projects/fullstack-hono-react-cf-main`.
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
   http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
   in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), rooms, cards in every stage,
@@ -30,6 +37,18 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
   a short scroll; the room's tab bar does not scroll the active tab into view (Jadwal and Pertanyaan sit off screen).
+
+## Phase 4 so far: search
+
+- Spike (2026-11-19): FTS5 works in Durable Object SQLite (workerd): `unicode61 remove_diacritics 2`, prefix queries,
+  `snippet`, `bm25`, trigram, inside `transactionSync`. `pragma_table_list` is allowed and marks shadow tables.
+  Backups broke on FTS5 (shadow tables dumped twice; rowids renumbered): fixed on `main` (see above).
+- `search-schema.ts`: migration `ruangtim_0005_search` (FTS5 table, backfill, 33 triggers). Never edit it; a change is a
+  new migration (drop and recreate triggers there).
+- `search.ts`: `ftsQuery` quotes every word as a prefix (operators typed by people mean nothing); candidates (300) by
+  `bm25(rt_search, 5.0, 1.0)`, then `targetScope`/`roomScope` per hit; snippet marks are \u0002/\u0003, rendered by
+  `Snippet` without HTML. Route `GET /api/ruangtim/search?q=&kind=&room=&limit=`.
+- Client: `app/Search.tsx` (SearchBox in the top bar, `/` focuses; page `/app/cari`).
 
 ## Phase 3: what was built and decided
 
@@ -167,9 +186,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 Read SPEC.md "Laporan Kinerja", "Aktivitas", "Search", "A leader's week", "Quick create", and phase 4 in "Phases".
 
-1. Search spike first: FTS5 in Durable Object SQLite (create a virtual table in a migration in a test). If it works,
-   `rt_search` as FTS5; otherwise a plain table with `LIKE`. Index maintenance in the same transaction as each write
-   (cards, posts, docs, events, check-in answers, messages?), visibility filtered at query time.
+1. ~~Search~~ (done). Then the dev-only route that backdates seeded data, so the seeder can make a month of history.
 2. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
    `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV).
 3. Aktivitas page with filters over `rt_activity` (every write since phase 1 logs a row; phase 3 added `event.*`,
