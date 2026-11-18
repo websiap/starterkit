@@ -85,6 +85,7 @@ const plugin = definePlugin({
     }),
     eventPendingTransfers: read(({ sql }: RpcContext, eventId: number) => payments.pendingTransfers(sql, eventId)),
     eventTestDuitku: read((ctx: RpcContext) => payments.testDuitku(ctx)),
+    eventDuitkuStatus: read(({ sql, env }: RpcContext) => payments.duitkuStatus(sql, env)),
     eventCancelReserved: write(({ sql }: RpcContext, code: string, token: string) => checkout.cancelReserved(sql, code, token)),
     eventLookupOrder: read(({ sql }: RpcContext, code: string, contact: string) => checkout.lookupOrder(sql, code, contact)),
     /** Counts a public call against its limit (event_rate is short-lived, left out of backups, but still a write). */

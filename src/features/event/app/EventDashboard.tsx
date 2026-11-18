@@ -1,5 +1,11 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Badge } from '@/ui/components/badge'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import type { PendingTransfer } from '../payments'
+import { formatDay, formatTime, rupiah } from '../format'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle, X } from 'lucide-react'
 import { Button } from '@/ui/components/button'
@@ -20,6 +26,7 @@ function EventDashboard() {
   return <div className="space-y-6">
     <Timing />
     {!event.setup_dismissed && <SetupChecklist />}
+    {event.settings.transfer && <PendingTransfers />}
     <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
       Ringkasan penjualan, peserta, dan aktivitas terbaru akan tampil di sini setelah tiket mulai terjual.
     </div>
@@ -69,5 +76,29 @@ function SetupChecklist() {
       </li>)}
     </ol>
     <PublishDialog event={event} open={publishing} onOpenChange={setPublishing} />
+  </section>
+}
+
+/** Transfer orders waiting for the organizer: the money arrived? Mark paid. */
+function PendingTransfers() {
+  const event = useEvent()
+  const canManage = useCanManage()
+  const { data } = useQuery<PendingTransfer[]>({ queryKey: [`/api/acara/${event.id}/transfer`] })
+  const [marking, setMarking] = useState<PendingTransfer | null>(null)
+  if (!data || data.length === 0) return null
+  return <section className="rounded-xl border bg-card" aria-labelledby="transfers-title">
+    <header className="border-b px-5 py-3"><h2 id="transfers-title" className="font-semibold">Menunggu konfirmasi transfer</h2>
+      <p className="text-sm text-muted-foreground">Cocokkan nominal dan kode pesanan di mutasi rekening, lalu tandai lunas.</p></header>
+    <ul className="divide-y">{data.map((order) => <li key={order.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium"><span className="font-mono">{order.code}</span> · {order.name}</p>
+        <p className="text-sm text-muted-foreground">{rupiah(order.total)} · +{order.phone}{order.status === 'expired' ? ' · kedaluwarsa' : order.reserved_until ? ` · ditahan sampai ${formatDay(order.reserved_until, event.timezone)} ${formatTime(order.reserved_until, event.timezone)}` : ''}</p>
+      </div>
+      {order.payment_reported_at && <Badge variant="warning">Pembeli sudah transfer</Badge>}
+      {canManage && <Button size="sm" variant="outline" onClick={() => setMarking(order)}>Tandai lunas</Button>}
+    </li>)}</ul>
+    <ConfirmDialog open={marking !== null} onOpenChange={(o) => { if (!o) setMarking(null) }} confirmLabel="Tandai lunas"
+      title={`Tandai ${marking?.code ?? ''} lunas?`} description={marking ? `Pastikan ${rupiah(marking.total)} dengan berita ${marking.code} sudah masuk ke rekening. Tiket pembeli menjadi lunas.` : ''}
+      onConfirm={async () => { if (marking) { await request(`/api/admin/acara/${event.id}/pesanan/${marking.id}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') } }} />
   </section>
 }

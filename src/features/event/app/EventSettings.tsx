@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
@@ -16,13 +17,14 @@ import { EVENT_CATEGORIES, LIMITS, type EventDetail, type EventPatch, type Locat
 import { TIMEZONES, type Timezone } from '../recurrence'
 import { EventWorkspace, useEvent } from './EventWorkspace'
 import { errorMessage, toLocalInput, useCanManage } from './format'
+import { CountInput } from './money'
 
-/** `/app/acara/:id/pengaturan` (SPEC: "Pengaturan acara"). Checkout, payment, price display, and SEO come later. */
+/** `/app/acara/:id/pengaturan` (SPEC: "Pengaturan acara"). Price display and SEO come later. */
 export default function EventSettingsPage() {
   return <EventWorkspace><EventSettings /></EventWorkspace>
 }
 
-const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['bahaya', 'Zona bahaya']] as const
+const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['bahaya', 'Zona bahaya']] as const
 
 function EventSettings() {
   const event = useEvent()
@@ -37,6 +39,8 @@ function EventSettings() {
       <DetailsSection event={event} />
       <LocationSection event={event} />
       <KindSection event={event} />
+      <CheckoutSection event={event} />
+      <PaymentSection event={event} />
       {canManage && <DangerSection event={event} />}
     </fieldset>
   </div>
@@ -177,4 +181,41 @@ function DangerSection({ event }: { event: EventDetail }) {
       description="Tindakan ini tidak bisa dibatalkan."
       onConfirm={async () => { await request(`/api/admin/acara/${event.id}`, 'DELETE'); toast.success('Acara dihapus.'); await navigate('/app/acara') }} />
   </Section>
+}
+
+function CheckoutSection({ event }: { event: EventDetail }) {
+  const { form, set, dirty, busy, save } = useSection(event, { order_timeout_minutes: event.settings.order_timeout_minutes as number | null }, (f) => ({ settings: { ...event.settings, order_timeout_minutes: f.order_timeout_minutes ?? 15 } }))
+  return <Section id="checkout" title="Checkout" description="Berapa lama tiket ditahan selama pembeli mengisi data dan membayar." onSubmit={() => void save()} dirty={dirty} busy={busy}>
+    <Field label="Batas waktu pesanan (menit)" htmlFor="timeout" hint="5 sampai 60 menit. Disarankan setidaknya 15 menit. Pembayaran QRIS/VA menambah 15 menit sejak dibuat.">
+      <CountInput id="timeout" className="w-32" value={form.order_timeout_minutes} onChange={(v) => set('order_timeout_minutes', v)} />
+    </Field>
+  </Section>
+}
+
+function PaymentSection({ event }: { event: EventDetail }) {
+  const s = event.settings
+  const { form, set, dirty, busy, save } = useSection(event, { duitku: s.duitku, transfer: s.transfer, transfer_instructions: s.transfer_instructions, transfer_hold_hours: s.transfer_hold_hours as number | null, unpaid_checkin: s.unpaid_checkin },
+    (f) => ({ settings: { ...s, ...f, transfer_hold_hours: f.transfer_hold_hours ?? 24 } }))
+  return <Section id="pembayaran" title="Pembayaran" description="Cara pembeli membayar tiket berbayar." onSubmit={() => void save()} dirty={dirty} busy={busy}>
+    <Toggle label="Pembayaran online lewat Duitku" hint={event.duitku_ready ? 'QRIS, virtual account bank, dan e-wallet. Lunas otomatis.' : 'Duitku belum diatur. Isi kredensial di Pengelolaan > Pengaturan > Pembayaran.'}
+      checked={form.duitku} onChange={(v) => set('duitku', v)} warning={form.duitku && !event.duitku_ready} />
+    <Toggle label="Transfer manual" hint="Pembeli transfer ke rekening Anda dan mendapat tiket bertanda belum lunas. Anda menandai pesanan lunas setelah uang masuk."
+      checked={form.transfer} onChange={(v) => set('transfer', v)} />
+    {form.transfer && <div className="space-y-4 border-l-2 pl-4">
+      <Field label="Instruksi transfer untuk acara ini" htmlFor="instructions" hint="Kosongkan untuk memakai instruksi bawaan dari Pengaturan > Pembayaran. Pembeli diminta menulis kode pesanan di berita transfer.">
+        <Textarea id="instructions" rows={3} maxLength={2000} value={form.transfer_instructions} placeholder="BCA 1234567890 a.n. Panitia Acara" onChange={(e) => set('transfer_instructions', e.target.value)} />
+      </Field>
+      <Field label="Tahan tiket selama (jam)" htmlFor="hold" hint="1 sampai 168 jam, tidak pernah melewati waktu mulai acara. Setelah itu pesanan yang belum lunas batal.">
+        <CountInput id="hold" className="w-32" value={form.transfer_hold_hours} onChange={(v) => set('transfer_hold_hours', v)} />
+      </Field>
+      <Toggle label="Peserta dari pesanan belum lunas boleh check-in" hint="Petugas check-in diberi tahu bahwa pesanan belum lunas." checked={form.unpaid_checkin} onChange={(v) => set('unpaid_checkin', v)} />
+    </div>}
+  </Section>
+}
+
+function Toggle({ label, hint, checked, onChange, warning }: { label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void; warning?: boolean }) {
+  return <label className="flex cursor-pointer items-start justify-between gap-4">
+    <span className="space-y-0.5"><span className="block text-sm font-medium">{label}</span><span className={cn('block text-sm', warning ? 'text-warning' : 'text-muted-foreground')}>{hint}</span></span>
+    <Switch checked={checked} onCheckedChange={onChange} />
+  </label>
 }

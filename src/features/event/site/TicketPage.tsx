@@ -18,7 +18,7 @@ export function TicketPage() {
 
   if (error) return <Notice title="Tiket tidak ditemukan" text="Periksa tautannya, atau cari pesanan dengan kode dan kontak Anda." link="/cek-pesanan" />
   if (!order) return <Skeleton className="mx-auto h-96 w-full max-w-sm" />
-  if (order.status !== 'completed') return <Notice title="Tiket belum tersedia" text="Tiket terbit setelah pesanan selesai." link={orderUrl(code, token)} />
+  if (order.status !== 'completed' && order.status !== 'awaiting_transfer') return <Notice title="Tiket belum tersedia" text="Tiket terbit setelah pesanan selesai." link={orderUrl(code, token)} />
   const shown = order.attendees.filter((a) => a.status === 'active' && (attendee === 'semua' || a.code === attendee))
   if (shown.length === 0) return <Notice title="Tiket tidak ditemukan" text="Tiket ini tidak ada atau sudah dibatalkan." link={orderUrl(code, token)} />
 
@@ -35,7 +35,7 @@ function TicketCard({ order, attendee }: { order: PublicOrder; attendee: PublicA
   const svg = renderSVG(attendee.code, { border: 2, ecc: 'M' })
   return <article className="mx-auto max-w-sm overflow-hidden rounded-2xl border bg-background shadow-sm break-after-page print:shadow-none">
     <div className="space-y-1 bg-primary/10 p-5">
-      <p className="text-xs font-medium text-muted-foreground">TIKET</p>
+      <p className="text-xs font-medium text-muted-foreground">TIKET{order.status === 'awaiting_transfer' && <span className="ml-2 rounded bg-warning/20 px-1.5 py-0.5 text-warning">BELUM LUNAS</span>}</p>
       <h1 className="text-lg font-semibold leading-snug">{order.event.title}</h1>
       <p className="text-sm">{formatRange(order.date.starts_at, order.date.ends_at, order.event.timezone)}</p>
       {order.date.label && <p className="text-sm text-muted-foreground">{order.date.label}</p>}

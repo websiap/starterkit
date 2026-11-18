@@ -6,6 +6,7 @@ import { eventSettings, type PaymentMethod, type PublicOrder } from './contract'
 import { dateRemaining, publicTicket } from './availability'
 import { effectiveStatus, expireDue, heldFor, log, orderRow, paymentMethods, publicOrder, type EventRow, type OrderRow } from './checkout'
 import { callbackSignatureValid, checkTransaction, createPop, createQris, duitkuConfig, duitkuReady, testCredentials } from './duitku'
+import { getSetting } from '@/features/settings/read'
 import { listTickets } from './tickets'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
@@ -245,6 +246,12 @@ export async function testDuitku(ctx: RpcContext): Promise<{ ok: boolean; messag
   if (!config) return { ok: false, message: 'Duitku belum diatur: isi merchant code dan API key di Pengaturan.' }
   const result = await testCredentials(config)
   return result.ok ? { ok: true, message: `Terhubung ke Duitku (${config.mode === 'sandbox' ? 'sandbox' : 'produksi'}, merchant ${config.merchantCode}).` } : { ok: false, message: result.error }
+}
+
+/** What the admin's Pembayaran page shows: never the key. */
+export function duitkuStatus(sql: SqlStorage, env: object) {
+  return { ready: duitkuReady(sql, env), merchant_code: getSetting(sql, 'event.duitkuMerchantCode'), mode: getSetting(sql, 'event.duitkuMode'), qris_method: getSetting(sql, 'event.duitkuQrisMethod'),
+    transfer_instructions: getSetting(sql, 'event.transferInstructions') !== '' }
 }
 
 /** The WebSocket of an order page: `/api/publik/pesanan/:code/status?t=`. Reads only; tagged so the plugin's hooks get it. */

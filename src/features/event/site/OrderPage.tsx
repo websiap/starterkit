@@ -1,26 +1,30 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from 'react'
-import { CalendarPlus, Copy, MapPin, Printer, Share2, Ticket, Video } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { CalendarPlus, Clock, Copy, Landmark, MapPin, Printer, Share2, Ticket, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Skeleton } from '@/ui/components/skeleton'
 import { ORDER_STATUS_LABELS, type PublicOrder } from '../contract'
-import { formatRange } from '../format'
+import { formatDay, formatRange, formatTime, rupiah } from '../format'
 import { api, checkoutUrl, orderApi, orderFromUrl } from './api'
 import { Notice, Summary } from './CheckoutPage'
+import { useOrderUpdates } from './live'
 
 /** Step 4 and the buyer's lasting page: tickets, the date, the place, and the link to keep (no email is sent). */
 export function OrderPage() {
   const { code, token } = orderFromUrl()
   const [order, setOrder] = useState<PublicOrder | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { api<PublicOrder>(orderApi(code, token)).then(setOrder).catch((e: Error) => setError(e.message)) }, [code, token])
+  const load = useCallback(() => { api<PublicOrder>(orderApi(code, token)).then(setOrder).catch((e: Error) => setError(e.message)) }, [code, token])
+  useEffect(load, [load])
+  useOrderUpdates(code, token, order?.status === 'awaiting_transfer' || order?.status === 'awaiting_payment', load)
 
   if (error) return <Notice title="Pesanan tidak ditemukan" text="Periksa tautannya, atau cari pesanan dengan kode dan kontak Anda." link="/cek-pesanan" />
   if (!order) return <div className="space-y-4"><Skeleton className="h-32 w-full" /><Skeleton className="h-48 w-full" /></div>
   if (order.status === 'reserved') return <Notice title="Pesanan belum selesai" text="Lengkapi data pemesan untuk menyelesaikan pesanan." link={checkoutUrl(code, token)} />
+  if (order.status === 'awaiting_payment') return <Notice title="Pembayaran belum selesai" text="Selesaikan pembayaran sebelum waktunya habis. Halaman pembayaran berpindah sendiri setelah lunas." link={checkoutUrl(code, token)} />
   if (order.status === 'expired' || order.status === 'cancelled') return <Notice title={order.status === 'expired' ? 'Waktu pemesanan habis' : 'Pesanan dibatalkan'} text="Tiket pesanan ini sudah dilepas. Anda bisa memesan lagi dari halaman acara." event={order.event.slug} />
 
   const link = location.href
@@ -48,11 +52,17 @@ export function OrderPage() {
           {order.event.venue_address && <p className="text-muted-foreground">{order.event.venue_address}</p>}
           {order.event.maps_url && <a className="underline" href={order.event.maps_url} target="_blank" rel="noreferrer">Buka peta</a>}
         </div></div>}
-      {order.status === 'completed' && <div className="flex flex-wrap gap-2 pt-2">
+      {(order.status === 'completed' || order.status === 'awaiting_transfer') && <div className="flex flex-wrap gap-2 pt-2">
         {order.attendees.length > 0 && <Button asChild><a href={ticketUrl('semua')}><Printer />Cetak semua tiket</a></Button>}
         <Button variant="outline" asChild><a href={orderApi(code, token, '/kalender')}><CalendarPlus />Tambahkan ke kalender</a></Button>
       </div>}
     </section>
+
+    {order.status === 'awaiting_transfer' && <TransferBox order={order} code={code} token={token} onReported={load} />}
+    {order.status === 'needs_refund' && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-5">
+      <h2 className="font-semibold">Pembayaran diterima, tetapi tiket sudah habis</h2>
+      <p className="text-sm">Pembayaran Anda masuk setelah waktu pemesanan habis, dan tiketnya sudah dipesan orang lain. Penyelenggara akan menghubungi Anda untuk pengembalian dana. Sebutkan kode pesanan {order.code}.</p>
+    </section>}
 
     <section className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5">
       <div><h2 className="font-semibold">Simpan tautan ini</h2><p className="text-sm text-muted-foreground">Tiket hanya bisa dibuka lewat tautan ini. Simpan atau kirim ke WhatsApp Anda sendiri. Jika hilang, buka “Cek pesanan” dengan kode {order.code}.</p></div>
@@ -66,7 +76,7 @@ export function OrderPage() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section className="space-y-3">
         <h2 className="font-semibold">Tiket</h2>
-        {order.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Pesanan ini tidak berisi tiket peserta.</p>
+        {order.status === 'needs_refund' ? <p className="text-sm text-muted-foreground">Tiket tidak diterbitkan untuk pesanan ini.</p> : order.attendees.length === 0 ? <p className="text-sm text-muted-foreground">Pesanan ini tidak berisi tiket peserta.</p>
           : <ul className="divide-y rounded-xl border bg-background">{order.attendees.map((attendee) => <li key={attendee.code} className="flex items-center gap-3 px-4 py-3">
             <Ticket className="size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1"><p className="font-medium">{attendee.name}</p><p className="text-sm text-muted-foreground">{attendee.ticket}</p></div>
@@ -79,4 +89,26 @@ export function OrderPage() {
       </aside>
     </div>
   </div>
+}
+
+/** Transfer manual: where to send the money, by when, and "Saya sudah bayar". */
+function TransferBox({ order, code, token, onReported }: { order: PublicOrder; code: string; token: string; onReported: () => void }) {
+  const [busy, setBusy] = useState(false)
+  async function report() {
+    setBusy(true)
+    try { await api(orderApi(code, token, '/sudah-bayar'), 'POST'); toast.success('Terima kasih. Penyelenggara akan memeriksa transfer Anda.'); onReported() }
+    catch (failure) { toast.error((failure as Error).message) }
+    finally { setBusy(false) }
+  }
+  return <section className="space-y-4 rounded-xl border border-warning/40 bg-warning/10 p-5">
+    <div className="flex items-start gap-3"><Landmark className="mt-0.5 size-5 shrink-0" /><div>
+      <h2 className="font-semibold">Selesaikan transfer</h2>
+      <p className="text-sm">Transfer tepat <strong>{rupiah(order.total)}</strong> dan tulis kode <strong className="font-mono">{order.code}</strong> di berita transfer.</p>
+    </div></div>
+    {order.payment.transfer_instructions && <p className="whitespace-pre-line rounded-lg bg-background p-3 text-sm">{order.payment.transfer_instructions}</p>}
+    {order.reserved_until && <p className="flex items-center gap-2 text-sm"><Clock className="size-4" />Tiket ditahan sampai {formatDay(order.reserved_until, order.event.timezone)}, {formatTime(order.reserved_until, order.event.timezone)}. Setelah itu pesanan batal otomatis.</p>}
+    {order.payment.reported_at
+      ? <p className="text-sm font-medium">Anda sudah melaporkan transfer. Penyelenggara akan mengonfirmasi; halaman ini berubah sendiri setelah lunas.</p>
+      : <Button disabled={busy} onClick={() => void report()}>Saya sudah bayar</Button>}
+  </section>
 }

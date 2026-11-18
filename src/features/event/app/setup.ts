@@ -29,6 +29,14 @@ export function setupSteps(event: EventDetail): SetupStep[] {
     id: 'details', title: 'Lengkapi detail', todo: 'Tambahkan deskripsi dan lokasi agar peserta tahu apa yang menanti.',
     done: 'Deskripsi dan lokasi sudah diisi', complete: event.description !== '' && located, blocking: false, path: 'pengaturan', action: 'Lengkapi detail',
   })
+  if (event.has_paid_tickets) {
+    const ready = (event.settings.duitku && event.duitku_ready) || event.settings.transfer
+    steps.push({
+      id: 'payment', title: 'Siapkan pembayaran', todo: event.settings.duitku && !event.duitku_ready ? 'Ada tiket berbayar. Isi kredensial Duitku, atau buka transfer manual untuk acara ini.' : 'Ada tiket berbayar. Pilih cara pembeli membayar.',
+      done: [event.settings.duitku && event.duitku_ready && 'Duitku', event.settings.transfer && 'Transfer manual'].filter(Boolean).join(' dan '),
+      complete: ready, blocking: true, path: 'pengaturan#pembayaran', action: 'Atur pembayaran',
+    })
+  }
   steps.push({
     id: 'publish', title: 'Publikasikan', todo: 'Tampilkan acara agar orang bisa membeli tiket.',
     done: 'Acara sudah tayang', complete: event.status === 'live', blocking: false, path: '', action: 'Publikasikan',

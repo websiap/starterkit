@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Clock, Copy } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -10,24 +10,48 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import type { AttendeeInput, PublicOrder } from '../contract'
 import { formatRange, rupiah } from '../format'
 import { api, orderApi, orderFromUrl, orderUrl } from './api'
+import { useOrderUpdates } from './live'
+import { PaymentStep } from './PaymentStep'
 
-/** Steps 2–3. Payment (step 3) arrives in phase 3; a free order completes from step 2. */
+/** Steps 2–3. A free order completes from step 2; a paid one goes on to choose how to pay. */
 export function CheckoutPage() {
   const { code, token } = orderFromUrl()
   const [order, setOrder] = useState<PublicOrder | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { api<PublicOrder>(orderApi(code, token)).then(setOrder).catch((e: Error) => setError(e.message)) }, [code, token])
-  useEffect(() => { if (order?.status === 'completed') location.replace(orderUrl(code, token)) }, [order, code, token])
+  const load = useCallback(() => { api<PublicOrder>(orderApi(code, token)).then(setOrder).catch((e: Error) => setError(e.message)) }, [code, token])
+  useEffect(load, [load])
+  useOrderUpdates(code, token, order?.status === 'awaiting_payment', load)
+  useEffect(() => { if (order && ['completed', 'awaiting_transfer', 'needs_refund'].includes(order.status)) location.replace(orderUrl(code, token)) }, [order, code, token])
 
   if (error) return <Notice title="Pesanan tidak ditemukan" text={error} />
   if (!order) return <div className="space-y-4"><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>
   if (order.status === 'expired') return <Notice title="Waktu pemesanan habis" text="Tiket yang Anda pilih sudah dilepas agar bisa dipesan orang lain. Silakan mulai lagi dari halaman acara." event={order.event.slug} />
   if (order.status === 'cancelled') return <Notice title="Pesanan dibatalkan" text="Anda bisa memulai pesanan baru kapan saja." event={order.event.slug} />
-  if (order.status !== 'reserved') return <Notice title="Pesanan sedang diproses" text="Buka halaman pesanan untuk melihat statusnya." link={orderUrl(code, token)} />
-  return <Details order={order} code={code} token={token} onExpire={() => setOrder({ ...order, status: 'expired' })} />
+  if (order.status !== 'reserved' && order.status !== 'awaiting_payment') return <Notice title="Pesanan sedang diproses" text="Buka halaman pesanan untuk melihat statusnya." link={orderUrl(code, token)} />
+  const expire = () => setOrder({ ...order, status: 'expired' })
+  if (order.details_done) return <Pay order={order} code={code} token={token} onOrder={setOrder} onExpire={expire} />
+  return <Details order={order} code={code} token={token} onOrder={setOrder} onExpire={expire} />
 }
 
-function Details({ order, code, token, onExpire }: { order: PublicOrder; code: string; token: string; onExpire: () => void }) {
+/** Step 3 with the header and the summary beside it. */
+function Pay({ order, code, token, onOrder, onExpire }: { order: PublicOrder; code: string; token: string; onOrder: (order: PublicOrder) => void; onExpire: () => void }) {
+  const [leaving, setLeaving] = useState(false)
+  return <div className="space-y-6">
+    <Header order={order} step={3} onExpire={onExpire} onLeave={() => setLeaving(true)} />
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <PaymentStep order={order} code={code} token={token} onOrder={onOrder} />
+      <aside className="lg:sticky lg:top-6 lg:self-start"><Summary order={order} /></aside>
+    </div>
+    <LeaveDialog open={leaving} onOpenChange={setLeaving} code={code} token={token} slug={order.event.slug} />
+  </div>
+}
+
+function LeaveDialog({ open, onOpenChange, code, token, slug }: { open: boolean; onOpenChange: (open: boolean) => void; code: string; token: string; slug: string }) {
+  return <ConfirmDialog open={open} onOpenChange={onOpenChange} destructive title="Batalkan pesanan?" description="Tiket yang Anda pilih akan dilepas." confirmLabel="Ya, batalkan" cancelLabel="Tetap di sini"
+    onConfirm={async () => { await api(orderApi(code, token, '/batal'), 'POST'); location.assign(`/acara/${slug}`) }} />
+}
+
+function Details({ order, code, token, onOrder, onExpire }: { order: PublicOrder; code: string; token: string; onOrder: (order: PublicOrder) => void; onExpire: () => void }) {
   const [buyer, setBuyer] = useState({ name: '', email: '', phone: '' })
   const [attendees, setAttendees] = useState<AttendeeInput[]>(order.slots.map(() => ({ name: '', email: '', phone: '' })))
   const [busy, setBusy] = useState(false)
@@ -40,8 +64,11 @@ function Details({ order, code, token, onExpire }: { order: PublicOrder; code: s
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setError('')
-    try { await api(orderApi(code, token, '/data'), 'PUT', { ...buyer, attendees }); location.assign(orderUrl(code, token)) }
-    catch (failure) { setError((failure as Error).message); setBusy(false) }
+    try {
+      const next = await api<PublicOrder>(orderApi(code, token, '/data'), 'PUT', { ...buyer, attendees })
+      if (next.status === 'completed') location.assign(orderUrl(code, token))
+      else { onOrder(next); window.scrollTo({ top: 0 }) }
+    } catch (failure) { setError((failure as Error).message); setBusy(false) }
   }
 
   return <div className="space-y-6">
@@ -80,8 +107,7 @@ function Details({ order, code, token, onExpire }: { order: PublicOrder; code: s
         <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'Memproses…' : free ? 'Selesaikan pesanan' : 'Lanjut ke pembayaran'}</Button>
       </aside>
     </form>
-    <ConfirmDialog open={leaving} onOpenChange={setLeaving} destructive title="Batalkan pesanan?" description="Tiket yang Anda pilih akan dilepas." confirmLabel="Ya, batalkan" cancelLabel="Tetap di sini"
-      onConfirm={async () => { await api(orderApi(code, token, '/batal'), 'POST'); location.assign(`/acara/${order.event.slug}`) }} />
+    <LeaveDialog open={leaving} onOpenChange={setLeaving} code={code} token={token} slug={order.event.slug} />
   </div>
 }
 
