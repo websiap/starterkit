@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { request } from '@/ui/shared'
 import { StatCard } from '@/ui/StatCard'
 import { cn } from '@/ui/utils'
-import type { DateTicketRow, DateTicketSetting } from '../../contract'
+import type { DateTicketRow, DateTicketSetting, EventStats } from '../../contract'
 import type { ScheduleDate } from '../../dates'
 import { EventWorkspace, attempt, useEvent } from '../EventWorkspace'
 import { errorMessage, formatRange, useCanManage } from '../format'
@@ -34,6 +34,7 @@ function DateDetail() {
   const [editing, setEditing] = useState(false)
   const [asking, setAsking] = useState<'cancel' | 'delete' | null>(null)
   const date = dates?.find((d) => String(d.id) === dateId)
+  const { data: stats } = useQuery<EventStats>({ queryKey: [`/api/acara/${event.id}/statistik?tanggal=${dateId}`], enabled: !!date })
   if (!dates) return <Skeleton className="h-64 w-full rounded-xl" />
   if (!date) return <Alert variant="destructive"><AlertDescription>Jadwal tidak ditemukan.</AlertDescription></Alert>
   const base = `/api/admin/acara/${event.id}/jadwal`
@@ -56,10 +57,13 @@ function DateDetail() {
       </div>
     </div>
 
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <StatCard label="Terjual" value={date.sold} />
       <StatCard label="Pesanan" value={date.orders} />
       <StatCard label="Kapasitas" value={date.capacity ?? 'Tanpa batas'} hint={date.capacity !== null ? `${Math.max(0, date.capacity - date.sold)} sisa` : undefined} />
+      <StatCard label="Penjualan kotor" loading={!stats} value={rupiah(stats?.current.gross ?? 0)} hint={stats?.current.refunded ? `${rupiah(stats.current.refunded)} direfund` : undefined} />
+      <StatCard label="Check-in" loading={!stats} value={`${stats?.checkin.checked_in ?? 0} dari ${stats?.checkin.attendees ?? 0}`}
+        hint={stats?.checkin.attendees ? `${Math.round((stats.checkin.checked_in / stats.checkin.attendees) * 100)}% hadir` : undefined} />
     </div>
 
     <DateTickets eventId={event.id} dateId={date.id} canManage={canManage} />

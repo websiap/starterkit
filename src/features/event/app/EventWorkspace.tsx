@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
+import { BarChart3, CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -19,7 +19,7 @@ import { PublishDialog } from './PublishDialog'
 type NavItem = { path: string; label: string; icon: ComponentType<{ className?: string }>; show?: (event: EventDetail) => boolean; badge?: (event: EventDetail) => number }
 /** Hi.Events' groups; pages join as their phases land (docs/event/PLAN.md). */
 const GROUPS: { label: string; items: NavItem[] }[] = [
-  { label: 'Ringkasan', items: [{ path: '', label: 'Dasbor', icon: LayoutDashboard }] },
+  { label: 'Ringkasan', items: [{ path: '', label: 'Dasbor', icon: LayoutDashboard }, { path: 'laporan', label: 'Laporan', icon: BarChart3 }] },
   { label: 'Persiapan & tampilan', items: [
     { path: 'jadwal', label: 'Jadwal', icon: CalendarClock, show: (e) => e.kind === 'recurring' },
     { path: 'pengaturan', label: 'Pengaturan acara', icon: Settings },

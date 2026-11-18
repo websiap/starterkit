@@ -728,3 +728,92 @@ export type CheckinStats = {
 
 /** A check-in or check-out, for the attendee sheet. */
 export type CheckinEntry = { id: number; list: string; action: 'in' | 'out'; actor: string; created_at: string }
+
+// Dashboards and reports (phase 6). A sale is an order that was paid or completed (free orders too), counted on the day
+// it was paid or completed, even if it was cancelled or refunded later: refunds show on their own.
+
+export const DASHBOARD_PERIODS = { 'hari-ini': 'Hari ini', '7-hari': '7 hari', '30-hari': '30 hari', '90-hari': '90 hari', 'tahun-ini': 'Tahun ini' } as const
+export type DashboardPeriod = keyof typeof DASHBOARD_PERIODS
+export const isDashboardPeriod = (value: unknown): value is DashboardPeriod => typeof value === 'string' && Object.hasOwn(DASHBOARD_PERIODS, value)
+
+export const EVENT_PERIODS = {
+  semua: 'Seluruh acara', 'awal-7': '7 hari pertama', 'awal-30': '30 hari pertama', 'awal-90': '90 hari pertama', 'akhir-7': '7 hari terakhir', 'akhir-30': '30 hari terakhir',
+} as const
+export type EventPeriod = keyof typeof EVENT_PERIODS
+export const isEventPeriod = (value: unknown): value is EventPeriod => typeof value === 'string' && Object.hasOwn(EVENT_PERIODS, value)
+
+export type SalesTotals = {
+  /** Order totals (after discounts, with taxes and fees). */
+  gross: number
+  orders: number
+  /** Ticket units sold (products not counted). */
+  tickets: number
+  /** Attendees of those orders who are still active. */
+  attendees: number
+  tax: number
+  fee: number
+  refunded: number
+}
+
+/** One bar of the sales chart: a local day, or the Monday of a week when the period is long. */
+export type SalesPoint = { day: string; gross: number; orders: number }
+
+export type SalesSummary = {
+  /** Local days, inclusive. */
+  from: string
+  to: string
+  bucket: 'day' | 'week'
+  current: SalesTotals
+  /** The same length just before (null when the period has no comparison). */
+  previous: SalesTotals | null
+  series: SalesPoint[]
+}
+
+export type RecentOrder = Pick<OrderSummary, 'id' | 'code' | 'name' | 'status' | 'total' | 'units' | 'created_at'> & { event_id: number; event_title: string }
+
+export type UpcomingDate = { event_id: number; title: string; status: EventStatus; timezone: Timezone; date_id: number; starts_at: string; label: string | null; sold: number; capacity: number | null }
+
+export type OrganizerDashboard = SalesSummary & {
+  timezone: Timezone
+  has_events: boolean
+  /** First-run checklist. */
+  setup: { profile: boolean; payments: boolean }
+  upcoming: UpcomingDate[]
+  recent: RecentOrder[]
+}
+
+export type EventStats = SalesSummary & { recent: RecentOrder[]; checkin: { attendees: number; checked_in: number } }
+
+export const EVENT_REPORTS = {
+  tiket: { title: 'Penjualan per tiket', description: 'Jumlah terjual dan penjualan tiap tiket dan produk, menurut waktu pembayaran.' },
+  harian: { title: 'Penjualan harian', description: 'Penjualan, pajak, biaya, dan refund per hari pembayaran.' },
+  tanggal: { title: 'Ringkasan per tanggal', description: 'Penjualan, peserta, dan check-in tiap jadwal, menurut tanggal jadwal.' },
+} as const
+export type EventReportId = keyof typeof EVENT_REPORTS
+
+export const ORGANIZER_REPORTS = {
+  pendapatan: { title: 'Ringkasan pendapatan', description: 'Pendapatan semua acara per hari pembayaran: kotor, pajak, biaya, refund, dan bersih.' },
+  acara: { title: 'Performa acara', description: 'Penjualan tiap acara dalam periode, dengan peserta dan check-in sepanjang acara.' },
+  checkin: { title: 'Check-in', description: 'Kehadiran tiap jadwal, menurut tanggal jadwal.' },
+} as const
+export type OrganizerReportId = keyof typeof ORGANIZER_REPORTS
+
+export type ReportColumn = { key: string; label: string; type: 'text' | 'number' | 'money' | 'percent' }
+export type ReportValue = string | number | null
+/** A report's table: `percent` values are fractions (0.5 = 50%), null when there is nothing to divide by. */
+export type Report = { title: string; description: string; columns: ReportColumn[]; rows: Record<string, ReportValue>[]; total: Record<string, ReportValue> | null }
+
+/** A report's period: local days `dari` and `sampai` (inclusive), each optional. */
+export type ReportRange = { from: string | null; to: string | null }
+export function parseReportRange(params: URLSearchParams): ReportRange | string {
+  const day = (name: string) => {
+    const value = params.get(name)
+    if (!value) return null
+    return Number.isNaN(dayValue(value)) ? undefined : value
+  }
+  const from = day('dari')
+  const to = day('sampai')
+  if (from === undefined || to === undefined) return 'Tanggal periode tidak valid.'
+  if (from && to && from > to) return 'Tanggal awal harus sebelum tanggal akhir.'
+  return { from, to }
+}

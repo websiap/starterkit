@@ -13,3 +13,15 @@ export const STATUS_NOW = `(CASE WHEN o.status IN ('reserved', 'awaiting_payment
 
 /** Orders the organizer lists: all but checkouts the buyer left before choosing how to pay (cancelled or expired). */
 export const LISTED = `NOT (o.payment_method IS NULL AND ${STATUS_NOW} IN ('cancelled', 'expired'))`
+
+/** Attendees the organizer counts (over `a` joined to its order `o`): active, on an order that is paid or still waiting. */
+export const ATTENDING = `(a.status = 'active' AND ${STATUS_NOW} IN ('completed', 'awaiting_transfer', 'awaiting_payment'))`
+
+/** A sale: an order that was paid or completed (free ones too), whatever happened to it later. */
+export const SOLD = `(o.paid_at IS NOT NULL OR o.completed_at IS NOT NULL)`
+/** When it sold. */
+export const SOLD_AT = `COALESCE(o.paid_at, o.completed_at)`
+
+/** An instant column as the local day (YYYY-MM-DD) in the time zone of the event `e`. */
+export const localDay = (column: string) =>
+  `date(${column}, CASE e.timezone WHEN 'Asia/Makassar' THEN '+8 hours' WHEN 'Asia/Jayapura' THEN '+9 hours' ELSE '+7 hours' END)`

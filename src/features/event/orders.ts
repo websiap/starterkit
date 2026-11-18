@@ -9,7 +9,7 @@ import { capacityProblem, organizerView, type UnitLine } from './capacity'
 import { effectiveStatus, insertAttendee, log, newOrderCode, randomToken } from './checkout'
 import { localTime, toCsv } from './csv'
 import { rupiah } from './format'
-import { LISTED, STATUS_NOW } from './holds'
+import { ATTENDING, LISTED, STATUS_NOW } from './holds'
 import { totals } from './pricing'
 import type { Timezone } from './recurrence'
 
@@ -214,5 +214,5 @@ export function setOrderNotes(sql: SqlStorage, eventId: number, orderId: number,
 export function orderCounts(sql: SqlStorage, eventId: number) {
   return sql.exec<{ orders: number; attendees: number }>(`SELECT
       (SELECT count(*) FROM event_orders o WHERE o.event_id = ?1 AND ${LISTED}) AS orders,
-      (SELECT count(*) FROM event_attendees a JOIN event_orders o ON o.id = a.order_id WHERE a.event_id = ?1 AND a.status = 'active' AND ${STATUS_NOW} IN ('completed', 'awaiting_transfer', 'awaiting_payment')) AS attendees`, eventId).one()
+      (SELECT count(*) FROM event_attendees a JOIN event_orders o ON o.id = a.order_id WHERE a.event_id = ?1 AND ${ATTENDING}) AS attendees`, eventId).one()
 }

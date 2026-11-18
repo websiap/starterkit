@@ -6,8 +6,11 @@ import { Badge } from '@/ui/components/badge'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import type { PendingTransfer } from '../payments'
 import { formatDay, formatTime, rupiah } from '../format'
-import { Link } from 'react-router-dom'
-import { CheckCircle2, Circle, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Banknote, CheckCircle2, Circle, ShoppingCart, Ticket, Undo2, Users, X } from 'lucide-react'
+import { Skeleton } from '@/ui/components/skeleton'
+import { EVENT_PERIODS, isEventPeriod, type EventStats } from '../contract'
+import { Kpis, PeriodSelect, RecentOrders, SalesChart, type Kpi } from './stats'
 import { Button } from '@/ui/components/button'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
@@ -16,7 +19,7 @@ import { fromNow, useCanManage } from './format'
 import { PublishDialog } from './PublishDialog'
 import { setupSteps } from './setup'
 
-/** `/app/acara/:id`: the setup checklist and the event's timing. KPIs and recent activity come in phase 6. */
+/** `/app/acara/:id`: the event's timing, setup checklist, transfers to confirm, KPIs, sales chart, and latest orders. */
 export default function EventDashboardPage() {
   return <EventWorkspace><EventDashboard /></EventWorkspace>
 }
@@ -27,9 +30,7 @@ function EventDashboard() {
     <Timing />
     {!event.setup_dismissed && <SetupChecklist />}
     {event.settings.transfer && <PendingTransfers />}
-    <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-      Ringkasan penjualan, peserta, dan aktivitas terbaru akan tampil di sini setelah tiket mulai terjual.
-    </div>
+    <Stats />
   </div>
 }
 
@@ -101,4 +102,34 @@ function PendingTransfers() {
       title={`Tandai ${marking?.code ?? ''} lunas?`} description={marking ? `Pastikan ${rupiah(marking.total)} dengan berita ${marking.code} sudah masuk ke rekening. Tiket pembeli menjadi lunas.` : ''}
       onConfirm={async () => { if (marking) { await request(`/api/admin/acara/${event.id}/pesanan/${marking.id}/lunas`, 'POST'); toast.success('Pesanan ditandai lunas.') } }} />
   </section>
+}
+
+const KPIS: Kpi[] = [
+  { key: 'gross', label: 'Penjualan kotor', money: true, icon: Banknote },
+  { key: 'orders', label: 'Pesanan selesai', icon: ShoppingCart },
+  { key: 'attendees', label: 'Peserta', icon: Users },
+  { key: 'tickets', label: 'Tiket terjual', icon: Ticket },
+  { key: 'refunded', label: 'Refund', money: true, icon: Undo2 },
+]
+
+/** KPIs for a period of the event (the last days compare with the days before), sales by day, and the latest orders. */
+function Stats() {
+  const event = useEvent()
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('periode')
+  const period = isEventPeriod(wanted) ? wanted : 'semua'
+  const { data, error, isPending } = useQuery<EventStats>({ queryKey: [`/api/acara/${event.id}/statistik?periode=${period}`], placeholderData: (previous) => previous })
+  if (error) return null
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-semibold">Ringkasan penjualan</h2>
+      <PeriodSelect value={period} options={EVENT_PERIODS} onChange={(value) => setParams(value === 'semua' ? {} : { periode: value }, { replace: true })} />
+    </div>
+    <Kpis kpis={KPIS} summary={data} loading={isPending} />
+    {data && data.checkin.attendees > 0 && <p className="text-sm text-muted-foreground">
+      {data.checkin.checked_in} dari {data.checkin.attendees} peserta sudah check-in. <Link to={`/app/acara/${event.id}/laporan?laporan=tanggal`} className="underline underline-offset-4 hover:text-foreground">Lihat per tanggal</Link>
+    </p>}
+    {data ? <SalesChart summary={data} /> : <Skeleton className="h-72 w-full rounded-xl" />}
+    {data && <RecentOrders title="Aktivitas terbaru" orders={data.recent} more={`/app/acara/${event.id}/pesanan`} />}
+  </div>
 }

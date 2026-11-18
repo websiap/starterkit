@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import * as attendees from './attendees'
 import * as checkin from './checkin'
@@ -7,6 +7,7 @@ import * as checkout from './checkout'
 import * as dates from './dates'
 import { duitkuReady } from './duitku'
 import * as payments from './payments'
+import * as reports from './reports'
 import * as events from './events'
 import * as orders from './orders'
 import * as tickets from './tickets'
@@ -148,6 +149,16 @@ const plugin = definePlugin({
       if (done && (done.result.result === 'in' || done.result.result === 'out')) checkin.notifyList(state, done.listId)
       return done?.result ?? null
     }),
+
+    eventOrganizerDashboard: read(({ sql, env }: RpcContext, period: DashboardPeriod) => reports.organizerDashboard(sql, env, period)),
+    eventStats: read(({ sql }: RpcContext, eventId: number, period: EventPeriod, dateId: number | null) => reports.eventStats(sql, eventId, period, dateId)),
+    eventReport: read(({ sql }: RpcContext, eventId: number, id: EventReportId, range: ReportRange) => reports.eventReport(sql, eventId, id, range)),
+    eventReportCsv: read(({ sql }: RpcContext, eventId: number, id: EventReportId, range: ReportRange) => {
+      const report = reports.eventReport(sql, eventId, id, range)
+      return report && reports.reportCsv(report)
+    }),
+    eventOrganizerReport: read(({ sql }: RpcContext, id: OrganizerReportId, range: ReportRange) => reports.organizerReport(sql, id, range)),
+    eventOrganizerReportCsv: read(({ sql }: RpcContext, id: OrganizerReportId, range: ReportRange) => reports.reportCsv(reports.organizerReport(sql, id, range))),
 
     eventPendingTransfers: read(({ sql }: RpcContext, eventId: number) => payments.pendingTransfers(sql, eventId)),
     eventTestDuitku: read((ctx: RpcContext) => payments.testDuitku(ctx)),

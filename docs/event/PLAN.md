@@ -119,18 +119,28 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - A list for every date of a recurring event lets a ticket in on its own day (12 hours before to 6 hours after).
 - Offline check-in (queueing scans without a connection) stays in "Later".
 
-## 6. Dashboards and reports
+## 6. Dashboards and reports (done)
 
-- [ ] Organizer dashboard (KPIs with period comparison, upcoming events, recent orders, first-run card).
-- [ ] Event dashboard KPIs, sales chart, recent activity; date page KPIs.
-- [ ] Laporan (event and organizer) with CSV.
+- [x] Organizer dashboard (`/app`, `reports.ts`): period (Hari ini, 7/30/90 hari, Tahun ini) with KPIs against the
+      period before (Penjualan kotor, Pesanan, Peserta, Tiket terjual, Pajak, Biaya), sales chart (`BarChart` from
+      `src/ui`, days or weeks past 92 days), Acara mendatang (next dates, sold/capacity), Pesanan terbaru; first run: a
+      welcome card with Buat acara and a checklist (profile, payments).
+- [x] Event dashboard: KPIs (Penjualan kotor, Pesanan selesai, Peserta, Tiket terjual, Refund) for Seluruh acara,
+      7/30/90 hari pertama, 7/30 hari terakhir (the last ones compare), check-in line, sales chart, Aktivitas terbaru.
+      Date page: Penjualan kotor and Check-in tiles.
+- [x] Laporan, event (`/app/acara/:id/laporan`: Penjualan per tiket, Penjualan harian, Ringkasan per tanggal) and
+      organizer (`/app/laporan`: Ringkasan pendapatan, Performa acara, Check-in): period presets or a custom range,
+      table with a total row, CSV.
+- A sale is an order paid or completed (free ones too), on the local day it was paid; refunds count with the sale they
+  return (no refund date is stored). Kode promo and Pajak reports come with phase 7.
 
 ## 7. Questions, promo codes, taxes and fees, shared capacity
 
 - [ ] Pertanyaan pendaftaran: two columns, attendee data mode, question sheet (follow-ups, eligibility, hidden),
       checkout preview, answers in orders, attendees, CSV, and in step 2.
-- [ ] Kode promo (discount and unlock, per ticket or per order, `?promo=`), usage report.
-- [ ] Pajak & biaya in pricing, receipts, and Tampilan harga.
+- [ ] Kode promo (discount and unlock, per ticket or per order, `?promo=`), usage report (also as the event report
+      "Kode promo").
+- [ ] Pajak & biaya in pricing, receipts, and Tampilan harga; the organizer report "Pajak".
 - [ ] Kuota bersama (active/tracking only).
 
 ## 8. Page design and SEO

@@ -5,21 +5,18 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 ## Where things stand
 
-- Phases 0–5 are done, tested, and pushed: events, recurring schedules, tickets (1); public pages, free checkout,
-  order page, QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers, manual orders,
-  refunds, buyer renames (4); check-in lists and the check-in app (5). 341 tests pass; `bun run check` is clean;
-  `bun run init-project --check` is OK.
-- **Next: phase 6, dashboards and reports** (PLAN.md phase 6; SPEC.md "Organizer dashboard", "Event dashboard",
-  "Laporan"):
-  - `/app` is still a placeholder (`app/Dashboard.tsx`); the event dashboard (`app/EventDashboard.tsx`) has the setup
-    checklist, timing, and pending transfers, and a dashed "coming soon" box where KPIs, the sales chart, and recent
-    activity go.
-  - Building blocks: `StatCard` (period comparison) in `src/ui/`; paid orders have `paid_at`/`completed_at`, refunds
-    are `event_orders.refunded`, units held per item are `quantity - cancelled`; `holds.ts` has `STATUS_NOW` and
-    `LISTED` (SQL); check-ins are in `event_checkins`; `csv.ts` builds CSV files.
-  - Open question for the user before coding the chart: no chart library is in the project. Either a small SVG chart
-    of our own (as the check-in per-minute bars do) or a dependency. A chart others could reuse belongs in `src/ui/`
-    on `main` first.
+- Phases 0–6 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+  QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
+  reports (6). 348 tests pass; `bun run check` is clean; `bun run init-project --check` is OK.
+- Phase 6 needs `src/ui/BarChart.tsx` from `main` (decided with the user: our own SVG chart, shared). Until `main`
+  has it and the branch is synced, the branch carries an untracked copy: commit it on `main`, `bun run check-branches`,
+  push, then delete the copy here and `bun run sync-main`.
+- **Next: phase 7** (PLAN.md): questions, promo codes (and the "Kode promo" report), taxes and fees (and the "Pajak"
+  report), shared capacity.
+- Phase 6 in short: `reports.ts` (dashboards, reports, CSV), shared SQL in `holds.ts` (`SOLD`, `SOLD_AT`,
+  `ATTENDING`, `localDay`), UI in `app/stats.tsx`, `app/Dashboard.tsx`, `app/EventDashboard.tsx`, `app/reports/`.
+  Routes: `/api/acara/dasbor`, `/api/acara/:id/statistik`, `/api/acara/:id/laporan/:report[/ekspor]`,
+  `/api/laporan/:report[/ekspor]`.
 - Demo data: the user's dev server (5173) holds the seeded demo (organizer "Ruang Tumbuh", 8 events, ~90 orders, 2
   check-ins on the Workshop). Admin `admin`; ask the user for the password, do not write it down. Reseed elsewhere with
   `SEED_USER=… SEED_PASSWORD=… bun run seed:demo [url]` (skips events that already have orders).
@@ -51,7 +48,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
   details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, order sockets),
   `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `checkin.ts` (lists, link sessions,
   scan, search, stats, check-in sockets), `capacity.ts` (do units fit, ignoring buyer-only limits), pure
-  `recurrence.ts`, `availability.ts`, `pricing.ts`, `format.ts`, `csv.ts`, `holds.ts`.
+  `recurrence.ts`, `availability.ts`, `pricing.ts`, `format.ts`, `csv.ts`, `holds.ts`, `reports.ts` (dashboards and reports).
 - `plugin.ts`: RPC list, `alarm`, `init`/`fetch`/WebSocket hooks (order status and check-in sockets),
   `rowlessTables` (`event_rate`, `event_checkin_sessions`), `serverApi` `/api/webhook/duitku`.
 - Organizer UI: `app/` (workspace, dashboard, settings, `tickets/`, `schedule/`, `orders/`, `attendees/`,
@@ -59,7 +56,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 - Public UI: `site/` (own document `Document.tsx`, stylesheet `site.css`, React island `main.tsx` choosing a screen by
   `data-page`); the check-in app is `site/checkin/`.
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
-- Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`.
+- Tests next to the plugin: `events`, `tickets`, `recurrence`, `checkout`, `payments`, `orders`, `checkin`, `reports`.
 - `scripts/seed-event-demo.ts` (`bun run seed:demo`): demo data through the API.
 
 ## Things that cost time (do not rediscover)
@@ -83,6 +80,7 @@ Decided by us during phases 4–5 (the user saw them in the summaries and did no
 - **Browser checks** with `chrome-devtools-axi`: sign in with `fetch('/api/auth/login', …)` through `eval`, then `open`
   the page (filling the login form is flaky). Refs go stale after every snapshot or fill; set React inputs with the
   native value setter plus an `input` event; click through `eval`. The automation browser has no camera permission.
+  `open` to another SPA path of the same page sometimes does not navigate: use `eval "location.href='/app/...'"`.
   If you log out to test the access-code flow (`POST /api/auth/logout`), sign back in afterwards.
 - **Dev server for checks**: the user's own server (5173) is fine to use for reads and demo writes. For isolated data:
   `git worktree add --detach ../fhrc-event HEAD`, copy `.dev.vars`, `bun install`, `bunx vite --port 5181`; carry
