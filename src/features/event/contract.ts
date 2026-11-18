@@ -215,3 +215,120 @@ export function parseBulk(value: unknown): { ids: number[]; change: BulkDateActi
 }
 
 export { parseRule }
+
+// Tickets and products (SPEC: "Tiket & produk"). Money is integer rupiah. Sale times travel as local
+// `YYYY-MM-DDTHH:MM` in the event's time zone, like dates.
+
+export type TicketKind = 'ticket' | 'product'
+export type PriceType = 'paid' | 'free' | 'donation' | 'tiered'
+export const PRICE_TYPE_LABELS: Record<PriceType, string> = { paid: 'Berbayar', free: 'Gratis', donation: 'Donasi', tiered: 'Bertingkat' }
+
+export type TicketTier = { id?: number; name: string; price: number; quantity: number | null; hidden: boolean }
+
+export type TicketType = {
+  id: number
+  event_id: number
+  category_id: number
+  name: string
+  description: string
+  kind: TicketKind
+  price_type: PriceType
+  price: number
+  min_donation: number
+  quantity: number | null
+  quantity_scope: 'per_date' | 'total'
+  min_per_order: number
+  max_per_order: number
+  sale_starts_at: string | null
+  sale_ends_at: string | null
+  hide_before_sale: boolean
+  hide_after_sale: boolean
+  hide_when_sold_out: boolean
+  show_remaining: boolean
+  collapsed: boolean
+  highlighted: boolean
+  highlight_note: string
+  hidden: boolean
+  requires_promo: boolean
+  paused: boolean
+  release_tiers_in_order: boolean
+  sort: number
+  tiers: TicketTier[]
+  /** Units in orders that hold or used them (orders arrive in phase 2). */
+  sold: number
+}
+
+export type TicketCategory = { id: number; event_id: number; name: string; description: string; hidden: boolean; sort: number; tickets: TicketType[] }
+
+export type TicketInput = Omit<TicketType, 'id' | 'event_id' | 'sort' | 'sold' | 'sale_starts_at' | 'sale_ends_at'> & {
+  /** Local times in the event's time zone, or null. */
+  sale_starts_at: string | null
+  sale_ends_at: string | null
+}
+
+export const MAX_PRICE = 100_000_000
+const BOOLEAN_FIELDS = ['hide_before_sale', 'hide_after_sale', 'hide_when_sold_out', 'show_remaining', 'collapsed', 'highlighted', 'hidden', 'requires_promo', 'paused', 'release_tiers_in_order'] as const
+const money = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_PRICE
+const count = (value: unknown, min = 0) => Number.isInteger(value) && (value as number) >= min && (value as number) <= 1_000_000
+
+/** Validates the ticket sheet. Returns an error message or the input. */
+export function parseTicket(value: unknown): TicketInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 100)
+  if (!name) return 'Isi nama tiket (maks. 100 karakter).'
+  const description = text(value.description, 5000)
+  const highlight_note = text(value.highlight_note, 60)
+  if (description === null || highlight_note === null) return 'Deskripsi atau pesan sorotan terlalu panjang.'
+  if (!Number.isSafeInteger(value.category_id)) return 'Pilih kategori.'
+  if (value.kind !== 'ticket' && value.kind !== 'product') return 'Pilih jenis: tiket atau produk.'
+  if (!['paid', 'free', 'donation', 'tiered'].includes(value.price_type as string)) return 'Pilih jenis harga.'
+  const price_type = value.price_type as PriceType
+  const price = price_type === 'paid' ? value.price : 0
+  if (!money(price) || (price_type === 'paid' && (price as number) < 1)) return 'Isi harga dalam rupiah (lebih dari 0).'
+  const min_donation = price_type === 'donation' ? value.min_donation ?? 0 : 0
+  if (!money(min_donation)) return 'Donasi minimum tidak valid.'
+  const quantity = value.quantity === null || value.quantity === undefined || value.quantity === '' ? null : value.quantity
+  if (quantity !== null && !count(quantity)) return 'Jumlah tersedia harus bilangan bulat 0 atau lebih.'
+  if (value.quantity_scope !== 'per_date' && value.quantity_scope !== 'total') return 'Pilih berlaku per tanggal atau total.'
+  if (!count(value.min_per_order, 1) || !count(value.max_per_order, 1) || (value.max_per_order as number) < (value.min_per_order as number)) return 'Batas per pesanan: minimum 1, maksimum tidak kurang dari minimum.'
+  for (const key of ['sale_starts_at', 'sale_ends_at'] as const) {
+    if (value[key] !== null && value[key] !== undefined && value[key] !== '' && !parseLocal(value[key])) return 'Periode penjualan tidak valid.'
+  }
+  const sale_starts_at = (value.sale_starts_at as string) || null
+  const sale_ends_at = (value.sale_ends_at as string) || null
+  if (sale_starts_at && sale_ends_at && sale_ends_at <= sale_starts_at) return 'Akhir penjualan harus setelah awal penjualan.'
+  let tiers: TicketTier[] = []
+  if (price_type === 'tiered') {
+    if (!Array.isArray(value.tiers) || value.tiers.length < 1 || value.tiers.length > 20) return 'Tambahkan setidaknya satu tingkat harga.'
+    for (const tier of value.tiers) {
+      if (!isRecord(tier)) return 'Tingkat harga tidak valid.'
+      const tierName = text(tier.name, 80)
+      const tierQuantity = tier.quantity === null || tier.quantity === undefined || tier.quantity === '' ? null : tier.quantity
+      if (!tierName || !money(tier.price) || (tierQuantity !== null && !count(tierQuantity)) || typeof (tier.hidden ?? false) !== 'boolean') return 'Setiap tingkat butuh nama, harga, dan jumlah yang valid.'
+      tiers.push({ ...(Number.isSafeInteger(tier.id) ? { id: tier.id as number } : {}), name: tierName, price: tier.price as number, quantity: tierQuantity as number | null, hidden: (tier.hidden ?? false) as boolean })
+    }
+    if (value.release_tiers_in_order === true && tiers.slice(0, -1).some((tier) => tier.quantity === null)) return 'Jika tingkat dirilis berurutan, setiap tingkat kecuali yang terakhir butuh jumlah.'
+  } else tiers = []
+  const flags = Object.fromEntries(BOOLEAN_FIELDS.map((key) => [key, value[key] === true])) as Record<(typeof BOOLEAN_FIELDS)[number], boolean>
+  return {
+    category_id: value.category_id as number, name, description, kind: value.kind, price_type, price: price as number, min_donation: min_donation as number,
+    quantity: quantity as number | null, quantity_scope: value.quantity_scope, min_per_order: value.min_per_order as number, max_per_order: value.max_per_order as number,
+    sale_starts_at, sale_ends_at, highlight_note, tiers, ...flags,
+  }
+}
+
+export type CategoryInput = { name: string; description: string; hidden: boolean }
+export function parseCategory(value: unknown): CategoryInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 80)
+  const description = text(value.description, 500)
+  if (!name) return 'Isi nama kategori (maks. 80 karakter).'
+  if (description === null) return 'Deskripsi kategori terlalu panjang.'
+  return { name, description, hidden: value.hidden === true }
+}
+
+/** `{ ids: [3, 1, 2] }` in the new order. */
+export function parseOrder(value: unknown): number[] | null {
+  if (!isRecord(value) || !Array.isArray(value.ids) || value.ids.length === 0 || value.ids.length > 500) return null
+  return value.ids.every((id) => Number.isSafeInteger(id) && (id as number) > 0) && new Set(value.ids).size === value.ids.length ? value.ids as number[] : null
+}

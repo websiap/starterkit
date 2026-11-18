@@ -1,8 +1,9 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CreateEventInput, DateInput, EventPatch, EventStatus, EventTab, LocationInput } from './contract'
+import type { BulkDateAction, CategoryInput, CreateEventInput, DateInput, EventPatch, EventStatus, EventTab, LocationInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import * as dates from './dates'
 import * as events from './events'
+import * as tickets from './tickets'
 import { migrations } from './schema'
 
 // Event management (docs/event/SPEC.md): the organizer's workspace at /app, the public organizer and event pages,
@@ -30,6 +31,15 @@ const plugin = definePlugin({
     eventUpdateDate: write(({ sql }: RpcContext, eventId: number, dateId: number, input: DateInput) => dates.updateDate(sql, eventId, dateId, input)),
     eventDeleteDate: write(({ sql }: RpcContext, eventId: number, dateId: number) => dates.deleteDate(sql, eventId, dateId)),
     eventBulkDates: write(({ sql }: RpcContext, eventId: number, ids: number[], change: BulkDateAction) => dates.bulkUpdateDates(sql, eventId, ids, change)),
+
+    eventTickets: read(({ sql }: RpcContext, eventId: number) => tickets.listTickets(sql, eventId)),
+    eventSaveTicket: write(({ sql }: RpcContext, eventId: number, input: TicketInput, ticketId?: number) => tickets.saveTicket(sql, eventId, input, ticketId)),
+    eventDuplicateTicket: write(({ sql }: RpcContext, eventId: number, ticketId: number) => tickets.duplicateTicket(sql, eventId, ticketId)),
+    eventDeleteTicket: write(({ sql }: RpcContext, eventId: number, ticketId: number) => tickets.deleteTicket(sql, eventId, ticketId)),
+    eventSortTickets: write(({ sql }: RpcContext, eventId: number, ids: number[]) => tickets.sortTickets(sql, eventId, ids)),
+    eventSaveCategory: write(({ sql }: RpcContext, eventId: number, input: CategoryInput, categoryId?: number) => tickets.saveCategory(sql, eventId, input, categoryId)),
+    eventDeleteCategory: write(({ sql }: RpcContext, eventId: number, categoryId: number) => tickets.deleteCategory(sql, eventId, categoryId)),
+    eventSortCategories: write(({ sql }: RpcContext, eventId: number, ids: number[]) => tickets.sortCategories(sql, eventId, ids)),
   },
 })
 export default plugin
