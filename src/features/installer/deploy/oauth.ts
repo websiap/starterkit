@@ -5,8 +5,13 @@
 
 export const AUTHORIZE_URL = 'https://dash.cloudflare.com/oauth2/auth'
 export const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token'
-/** "Workers Admin" is the narrowest scope that can upload a script (spike findings). */
-export const SCOPES = ['user-details.read', 'account-settings.read', 'workers-scripts.admin', 'workers-r2.write']
+/**
+ * "Workers Admin" is the narrowest scope that can upload a script (spike findings). KV write keeps the recovery kit
+ * (deploy/kit.ts). Every scope here must be allowed on the OAuth client, or Cloudflare answers `invalid_scope`.
+ */
+export const SCOPES = [
+  'user-details.read', 'account-settings.read', 'workers-scripts.admin', 'workers-r2.write', 'workers-kv-storage.write',
+]
 /** The redirect URI registered with the OAuth client. It sends the browser on to RETURN_PATH with the same query. */
 export const CALLBACK_PATH = '/oauth/callback'
 /** The installer page in /app, where the code is exchanged. */

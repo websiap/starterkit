@@ -35,5 +35,3 @@ Date: 2026-11-18. Status: implemented on `usecase/installer`. Changes the instal
 - Turnstile on signup: added if signup is abused.
 - Signup does not follow `?next=`, so a new visitor who picked an app on the landing page lands on `/app` after
   signing up and picks it again. Fixing it is a change to the starter's auth screens on `main`.
-- The OAuth scope for KV: once its name is known (`GET /oauth/scopes`), add it to `SCOPES` in `deploy/oauth.ts` and to
-  the OAuth client, and OAuth users get the kit kept too.
