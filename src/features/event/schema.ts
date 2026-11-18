@@ -244,4 +244,49 @@ export const migrations = [
     name: 'event_0004_cancelled_units',
     sql: `ALTER TABLE event_order_items ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // Check-in lists (who may enter, on which date, through which link) and every check-in and check-out. Every event
+    // gets one list for all its tickets; staff without an account open the list's link with its access code and get a
+    // session (event_checkin_sessions, short-lived, left out of backups).
+    name: 'event_0005_checkin',
+    sql: `CREATE TABLE event_checkin_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+    description TEXT NOT NULL DEFAULT '',
+    ticket_type_ids TEXT,
+    date_id INTEGER REFERENCES event_dates(id) ON DELETE CASCADE,
+    opens_at TEXT,
+    closes_at TEXT,
+    code TEXT NOT NULL UNIQUE,
+    access_code TEXT NOT NULL,
+    show_order INTEGER NOT NULL DEFAULT 1,
+    show_notes INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_checkin_lists_event ON event_checkin_lists(event_id);
+
+  CREATE TABLE event_checkins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id INTEGER NOT NULL REFERENCES event_checkin_lists(id) ON DELETE CASCADE,
+    attendee_id INTEGER NOT NULL REFERENCES event_attendees(id) ON DELETE CASCADE,
+    action TEXT NOT NULL CHECK(action IN ('in', 'out')),
+    actor TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX event_checkins_list ON event_checkins(list_id, attendee_id, id);
+  CREATE INDEX event_checkins_attendee ON event_checkins(attendee_id, id);
+  CREATE INDEX event_checkins_time ON event_checkins(list_id, created_at);
+
+  CREATE TABLE event_checkin_sessions (
+    token TEXT PRIMARY KEY,
+    list_id INTEGER NOT NULL REFERENCES event_checkin_lists(id) ON DELETE CASCADE,
+    actor TEXT NOT NULL DEFAULT '',
+    expires_at TEXT NOT NULL
+  );
+
+  INSERT INTO event_checkin_lists (event_id, name, code, access_code)
+    SELECT id, 'Check-in utama', upper(hex(randomblob(6))), printf('%06d', abs(random()) % 1000000) FROM events;`,
+  },
 ]

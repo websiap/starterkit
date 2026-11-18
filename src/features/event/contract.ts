@@ -566,8 +566,10 @@ export type AttendeeSummary = {
   date_id: number
   date_starts_at: string
   created_at: string
+  /** When checked in, if the latest check-in action on any list is a check-in. */
+  checked_in_at: string | null
 }
-export type AttendeeDetail = AttendeeSummary & { notes: string; order_status: OrderStatus; order_name: string; order_token: string; date_ends_at: string; date_label: string | null }
+export type AttendeeDetail = AttendeeSummary & { notes: string; order_status: OrderStatus; order_name: string; order_token: string; date_ends_at: string; date_label: string | null; checkins: CheckinEntry[] }
 
 /** Buyer or attendee contact as the organizer edits it: a name, and an optional email and WhatsApp number. */
 export type ContactInput = { name: string; email: string; phone: string }
@@ -622,3 +624,107 @@ export function parseAttendeeNames(value: unknown): { code: string; name: string
   }
   return names
 }
+
+// Check-in (SPEC: "Daftar check-in").
+
+/** Whether a list takes check-ins now: within its opening window. */
+export type CheckinListState = 'active' | 'not_open' | 'closed'
+export const CHECKIN_STATE_LABELS: Record<CheckinListState, string> = { active: 'Aktif', not_open: 'Belum aktif', closed: 'Kedaluwarsa' }
+
+export type CheckinList = {
+  id: number
+  event_id: number
+  name: string
+  description: string
+  /** Null: every ticket (not products). */
+  ticket_type_ids: number[] | null
+  /** Null: every date. */
+  date_id: number | null
+  opens_at: string | null
+  closes_at: string | null
+  code: string
+  access_code: string
+  show_order: boolean
+  show_notes: boolean
+  state: CheckinListState
+  /** Attendees who may enter through this list, and how many of them are in now. */
+  total: number
+  checked_in: number
+}
+
+export type CheckinListInput = {
+  name: string
+  description: string
+  ticket_type_ids: number[] | null
+  date_id: number | null
+  /** Local times in the event's time zone, or null. */
+  opens_at: string | null
+  closes_at: string | null
+  show_order: boolean
+  show_notes: boolean
+}
+
+export function parseCheckinList(value: unknown): CheckinListInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const name = text(value.name, 100)
+  const description = text(value.description, 1000)
+  if (!name) return 'Isi nama daftar check-in (maks. 100 karakter).'
+  if (description === null) return 'Keterangan maks. 1.000 karakter.'
+  let ticket_type_ids: number[] | null = null
+  if (value.ticket_type_ids !== null && value.ticket_type_ids !== undefined) {
+    if (!Array.isArray(value.ticket_type_ids) || value.ticket_type_ids.length === 0 || value.ticket_type_ids.length > 200 || value.ticket_type_ids.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) return 'Pilih setidaknya satu tiket.'
+    ticket_type_ids = [...new Set(value.ticket_type_ids as number[])]
+  }
+  const date_id = value.date_id === null || value.date_id === undefined ? null : value.date_id
+  if (date_id !== null && !(Number.isSafeInteger(date_id) && (date_id as number) > 0)) return 'Jadwal tidak valid.'
+  for (const key of ['opens_at', 'closes_at'] as const) if (value[key] !== null && value[key] !== undefined && value[key] !== '' && !parseLocal(value[key])) return 'Waktu buka atau tutup tidak valid.'
+  const opens_at = (value.opens_at as string) || null
+  const closes_at = (value.closes_at as string) || null
+  if (opens_at && closes_at && closes_at <= opens_at) return 'Waktu tutup harus setelah waktu buka.'
+  return { name, description, ticket_type_ids, date_id: date_id as number | null, opens_at, closes_at, show_order: value.show_order === true, show_notes: value.show_notes === true }
+}
+
+/** The check-in app's view of its list. Details of attendees follow the list's visibility for staff without an account. */
+export type CheckinApp = {
+  list: { name: string; description: string; state: CheckinListState; opens_at: string | null; closes_at: string | null; date_id: number | null }
+  event: { title: string; timezone: Timezone; kind: EventKind }
+  /** The dates this list covers, for the statistics filter. */
+  dates: { id: number; starts_at: string; ends_at: string; label: string | null }[]
+  tickets: { id: number; name: string }[]
+  /** Signed in (Pengelola or Petugas) rather than through the link's access code. */
+  staff: boolean
+  actor: string
+}
+
+export type CheckinAttendee = {
+  id: number
+  code: string
+  name: string
+  ticket: string
+  date_starts_at: string
+  status: AttendeeStatus
+  /** Why this attendee may not check in through this list now, or null. */
+  refusal: string | null
+  /** Set while checked in through this list: when. */
+  checked_in_at: string | null
+  /** Shown when the list allows it (or to signed-in staff). */
+  email?: string
+  phone?: string
+  order_code?: string
+  order_name?: string
+  notes?: string
+}
+
+export type ScanResult = { result: 'in' | 'already' | 'refused' | 'out'; message: string; attendee: CheckinAttendee | null }
+
+export type CheckinStats = {
+  total: number
+  checked_in: number
+  tickets: { id: number; name: string; total: number; checked_in: number }[]
+  /** Check-ins per minute over the last 30 minutes, oldest first. */
+  per_minute: number[]
+  recent: { name: string; ticket: string; action: 'in' | 'out'; actor: string; at: string }[]
+}
+
+/** A check-in or check-out, for the attendee sheet. */
+export type CheckinEntry = { id: number; list: string; action: 'in' | 'out'; actor: string; created_at: string }

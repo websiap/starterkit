@@ -4,6 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { ATTENDEE_STATUS_LABELS, type AttendeeDetail, type AttendeeSummary, type ContactInput } from './contract'
 import { capacityProblem, openTickets } from './capacity'
+import { checkinsOf } from './checkin'
 import { log } from './checkout'
 import { localTime, toCsv } from './csv'
 import { STATUS_NOW } from './holds'
@@ -13,15 +14,16 @@ const ROWS = `SELECT a.id, a.event_id, a.code, a.name, a.email, a.phone, a.notes
     ${STATUS_NOW} AS order_status, a.ticket_type_id, i.name AS ticket, a.date_id, d.starts_at AS date_starts_at, d.ends_at AS date_ends_at, d.label AS date_label,
     CASE WHEN a.status = 'cancelled' OR ${STATUS_NOW} IN ('cancelled', 'expired', 'needs_refund') THEN 'cancelled'
       WHEN ${STATUS_NOW} IN ('reserved', 'awaiting_payment', 'awaiting_transfer') THEN 'unpaid' ELSE 'active' END AS status,
-    a.code || ' ' || a.name || ' ' || a.email || ' ' || a.phone || ' ' || o.code AS search
+    a.code || ' ' || a.name || ' ' || a.email || ' ' || a.phone || ' ' || o.code AS search,
+    (SELECT CASE c.action WHEN 'in' THEN c.created_at END FROM event_checkins c WHERE c.attendee_id = a.id ORDER BY c.id DESC LIMIT 1) AS checked_in_at
   FROM event_attendees a JOIN event_orders o ON o.id = a.order_id JOIN event_order_items i ON i.id = a.order_item_id JOIN event_dates d ON d.id = a.date_id`
 /** Attendees of checkouts still in progress, or left before choosing how to pay, are nobody's guests yet. */
 const ATTENDEES = `(${ROWS} WHERE NOT (o.payment_method IS NULL AND o.status IN ('reserved', 'cancelled', 'expired'))) AS a`
-const COLUMNS = 'id, code, name, email, phone, status, ticket, ticket_type_id, order_id, order_code, date_id, date_starts_at, created_at'
+const COLUMNS = 'id, code, name, email, phone, status, ticket, ticket_type_id, order_id, order_code, date_id, date_starts_at, created_at, checked_in_at'
 
 const ATTENDEE_LIST: Omit<ListSpec, 'facets'> = {
   search: 'search',
-  sort: { created_at: 'created_at', name: 'name COLLATE NOCASE', ticket: 'ticket COLLATE NOCASE', date: 'date_starts_at' },
+  sort: { created_at: 'created_at', name: 'name COLLATE NOCASE', ticket: 'ticket COLLATE NOCASE', date: 'date_starts_at', checked_in_at: 'checked_in_at' },
   defaultSort: '-created_at',
 }
 
@@ -32,6 +34,7 @@ function spec(sql: SqlStorage, eventId: number): ListSpec {
   const tickets = sql.exec<{ id: number }>('SELECT id FROM event_ticket_types WHERE event_id = ?', eventId).toArray()
   return { ...ATTENDEE_LIST, facets: {
     status: { column: 'status', values: { active: 'active', unpaid: 'unpaid', cancelled: 'cancelled' } },
+    checkin: { column: "CASE WHEN checked_in_at IS NULL THEN 'none' ELSE 'in' END", values: { in: 'in', none: 'none' } },
     tiket: { column: 'ticket_type_id', values: Object.fromEntries(tickets.map((t) => [String(t.id), t.id])) },
   } }
 }
@@ -56,8 +59,8 @@ export function attendeesCsv(sql: SqlStorage, eventId: number, search: string): 
   const listSpec = spec(sql, eventId)
   const { items } = listPage<AttendeeSummary>(sql, ATTENDEES, COLUMNS, listSpec, { ...parseListQuery(params, listSpec), page: 1, size: 10_000 }, scope(eventId, params))
   return toCsv([
-    ['Kode tiket', 'Nama', 'Email', 'WhatsApp', 'Tiket', 'Jadwal', 'Status', 'Pesanan'],
-    ...items.map((a) => [a.code, a.name, a.email, a.phone ? `+${a.phone}` : '', a.ticket, localTime(a.date_starts_at, timezone), ATTENDEE_STATUS_LABELS[a.status], a.order_code]),
+    ['Kode tiket', 'Nama', 'Email', 'WhatsApp', 'Tiket', 'Jadwal', 'Status', 'Pesanan', 'Check-in'],
+    ...items.map((a) => [a.code, a.name, a.email, a.phone ? `+${a.phone}` : '', a.ticket, localTime(a.date_starts_at, timezone), ATTENDEE_STATUS_LABELS[a.status], a.order_code, localTime(a.checked_in_at, timezone)]),
   ])
 }
 
@@ -66,7 +69,8 @@ export const attendeesOf = (sql: SqlStorage, orderId: number) =>
   sql.exec<AttendeeSummary>(`SELECT ${COLUMNS} FROM (${ROWS} WHERE a.order_id = ?) ORDER BY id`, orderId).toArray()
 
 export function getAttendee(sql: SqlStorage, eventId: number, attendeeId: number): AttendeeDetail | null {
-  return sql.exec<AttendeeDetail>(`SELECT ${COLUMNS}, notes, order_status, order_name, order_token, date_ends_at, date_label FROM ${ATTENDEES} WHERE id = ? AND event_id = ?`, attendeeId, eventId).toArray()[0] ?? null
+  const row = sql.exec<Omit<AttendeeDetail, 'checkins'>>(`SELECT ${COLUMNS}, notes, order_status, order_name, order_token, date_ends_at, date_label FROM ${ATTENDEES} WHERE id = ? AND event_id = ?`, attendeeId, eventId).toArray()[0]
+  return row ? { ...row, checkins: checkinsOf(sql, eventId, attendeeId) } : null
 }
 
 type AttendeeRecord = { id: number; order_id: number; order_item_id: number; event_id: number; date_id: number; ticket_type_id: number; name: string; email: string; phone: string; status: string; notes: string }

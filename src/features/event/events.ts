@@ -1,5 +1,6 @@
 // Events and saved locations. Runs inside the Durable Object; every function is synchronous, so a check and the write
 // that depends on it never interleave with another request.
+import { copyLists, createDefaultList } from './checkin'
 import { orderCounts } from './orders'
 import { EVENT_CATEGORIES, eventSettings, parseLocal, slugify, type CreateEventInput, type EventDetail, type EventPatch, type EventStatus, type EventSummary, type EventTab, type Location, type LocationInput } from './contract'
 import { toUtc, type RecurrenceRule, type Timezone } from './recurrence'
@@ -79,6 +80,7 @@ export function createEvent(sql: SqlStorage, input: CreateEventInput): EventDeta
   const { id } = sql.exec<{ id: number }>(`INSERT INTO events (slug, title, description, category, kind, timezone) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
     freeSlug(sql, slugify(input.title)), input.title, input.description, category, input.kind, input.timezone).one()
   sql.exec(`INSERT INTO event_ticket_categories (event_id, name, sort) VALUES (?, 'Tiket', 0)`, id)
+  createDefaultList(sql, id)
   if (input.kind === 'single' && input.starts_at) {
     const start = utc(input.starts_at, input.timezone)
     sql.exec('INSERT INTO event_dates (event_id, starts_at, ends_at) VALUES (?, ?, ?)', id, start, endOf(start, input.ends_at, input.timezone))
@@ -139,16 +141,19 @@ export function duplicateEvent(sql: SqlStorage, id: number): EventDetail | null 
     SELECT ?, ?, description, category, kind, timezone, location_type, venue_name, venue_address, maps_url, online_url, online_note, cover_key, design, recurrence, settings FROM events WHERE id = ? RETURNING id`,
     freeSlug(sql, slugify(title)), title, id).one()
   if (event.kind === 'single') sql.exec(`INSERT INTO event_dates (event_id, starts_at, ends_at, label, capacity) SELECT ?, starts_at, ends_at, label, capacity FROM event_dates WHERE event_id = ? ORDER BY starts_at LIMIT 1`, copy, id)
+  const tickets = new Map<number, number>()
   for (const category of sql.exec<{ id: number }>('SELECT id FROM event_ticket_categories WHERE event_id = ? ORDER BY sort, id', id).toArray()) {
     const { id: newCategory } = sql.exec<{ id: number }>(`INSERT INTO event_ticket_categories (event_id, name, description, hidden, sort) SELECT ?, name, description, hidden, sort FROM event_ticket_categories WHERE id = ? RETURNING id`, copy, category.id).one()
     for (const ticket of sql.exec<{ id: number }>('SELECT id FROM event_ticket_types WHERE category_id = ? ORDER BY sort, id', category.id).toArray()) {
       const { id: newTicket } = sql.exec<{ id: number }>(`INSERT INTO event_ticket_types (event_id, category_id, name, description, kind, price_type, price, min_donation, quantity, quantity_scope, min_per_order, max_per_order, sale_starts_at, sale_ends_at, hide_before_sale, hide_after_sale, hide_when_sold_out, show_remaining, collapsed, highlighted, highlight_note, hidden, requires_promo, paused, release_tiers_in_order, sort)
         SELECT ?, ?, name, description, kind, price_type, price, min_donation, quantity, quantity_scope, min_per_order, max_per_order, sale_starts_at, sale_ends_at, hide_before_sale, hide_after_sale, hide_when_sold_out, show_remaining, collapsed, highlighted, highlight_note, hidden, requires_promo, paused, release_tiers_in_order, sort
         FROM event_ticket_types WHERE id = ? RETURNING id`, copy, newCategory, ticket.id).one()
+      tickets.set(ticket.id, newTicket)
       sql.exec(`INSERT INTO event_ticket_tiers (ticket_type_id, name, price, quantity, hidden, sort) SELECT ?, name, price, quantity, hidden, sort FROM event_ticket_tiers WHERE ticket_type_id = ?`, newTicket, ticket.id)
       sql.exec(`INSERT INTO event_ticket_taxes_fees (ticket_type_id, tax_fee_id) SELECT ?, tax_fee_id FROM event_ticket_taxes_fees WHERE ticket_type_id = ?`, newTicket, ticket.id)
     }
   }
+  copyLists(sql, id, copy, tickets)
   return getEvent(sql, copy)
 }
 

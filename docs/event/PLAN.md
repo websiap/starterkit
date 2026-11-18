@@ -98,10 +98,26 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
       starts.
 - Answers to questions join in phase 7, check-in columns and history in phase 5.
 
-## 5. Check-in
+## 5. Check-in (done)
 
-- [ ] Daftar check-in (default list per event, dialog, copy link, access code, staff visibility).
-- [ ] Check-in app: Pindai (camera, USB, result screen), Cari, Statistik, live counts, offline banner.
+- [x] Migration `event_0005`: check-in lists, check-ins (in/out, actor), and link sessions (`event_checkin_sessions`,
+      left out of backups). Every event starts with "Check-in utama" (existing events got one in the migration);
+      Duplikat copies the lists with new links and codes.
+- [x] Daftar check-in (`/app/acara/:id/checkin`): cards with state (Aktif, Belum aktif, Kedaluwarsa), tickets and date,
+      progress, access code; dialog (name, staff note, tickets all/pick, date, opens/closes, what staff without an account
+      see: order details, notes); Buka check-in, Salin link, Ganti kode akses (signs link sessions out), Hapus (not the
+      last list).
+- [x] Check-in app (`/checkin/:code`, `checkin.ts`): signed-in staff go straight in; others enter the six-digit access
+      code once (wrong codes limited per IP: 10 per 15 minutes) and get a 7-day session. Pindai: camera (the browser's
+      `BarcodeDetector`, else `jsqr` loaded on demand for Safari; camera choice, flash) or USB scanner mode, plus typing
+      the code; a full-screen result (Berhasil masuk, Sudah masuk "… lalu", Tidak bisa masuk with the reason: other list,
+      other date, cancelled, unpaid unless the event allows it, list not open or closed), sound on/off. Cari: name,
+      email, WhatsApp, ticket or order code, check in/out by hand. Statistik: progress, per ticket, per minute over 30
+      minutes, latest; date filter for recurring events. Live across devices (WebSocket `checkin:<list>`), offline
+      banner.
+- [x] Peserta: Check-in column, filter, and sort; the attendee sheet shows the check-in history.
+- A list for every date of a recurring event lets a ticket in on its own day (12 hours before to 6 hours after).
+- Offline check-in (queueing scans without a connection) stays in "Later".
 
 ## 6. Dashboards and reports
 

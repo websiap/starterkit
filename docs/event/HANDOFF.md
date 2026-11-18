@@ -5,11 +5,12 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 ## Where things stand
 
-- Phases 0–4 are done and tested: events, recurring schedules, tickets (phase 1); public pages, free checkout, order
-  page, QR tickets (phase 2); Duitku and transfer manual (phase 3); orders and attendees for organizers, manual orders,
-  refunds, buyer renames (phase 4). 336 tests pass.
-- **Next: phase 5** (check-in): Daftar check-in and the check-in app (PLAN.md phase 5, SPEC.md "Daftar check-in").
-  Phase 4 left room for it: the Peserta table and attendee sheet get check-in columns, filters, and history.
+- Phases 0–5 are done and tested: events, recurring schedules, tickets (phase 1); public pages, free checkout, order
+  page, QR tickets (phase 2); Duitku and transfer manual (phase 3); orders and attendees for organizers (phase 4);
+  check-in lists and the check-in app (phase 5). 341 tests pass.
+- **Next: phase 6** (dashboards and reports): organizer dashboard KPIs, event dashboard KPIs and sales chart, Laporan
+  with CSV (PLAN.md phase 6, SPEC.md "Organizer dashboard", "Event dashboard", "Laporan").
+- Demo data: `SEED_USER=… SEED_PASSWORD=… bun run seed:demo [url]` fills a running dev server (8 events, ~90 orders).
 - The UX follows Hi.Events (studied at `~/.opensrc/repos/github.com/HiEventsDev/Hi.Events/develop`; `opensrc path
   HiEventsDev/Hi.Events` fetches it). Copy no code, copy text, or styles; never open its `ee/` folders. A quick way
   to learn a screen: `grep -oh "t\`[^\`]*\`"` over its component folder lists its strings.
@@ -27,12 +28,14 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 - `schema.ts` migrations `event_0001`..`0003` (append only). `contract.ts` shared types and parsers.
 - Server (Durable Object, synchronous): `events.ts`, `dates.ts`, `tickets.ts`, `checkout.ts` (public data,
   reserve, details, lookup, expiry, buyer renames), `payments.ts` (step 3, callback, alarm, mark paid, sockets),
-  `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `capacity.ts` (do units fit, ignoring
+  `duitku.ts`, `orders.ts` and `attendees.ts` (organizer lists, CSV, actions), `checkin.ts` (lists, link sessions,
+  scan, search, stats, sockets), `capacity.ts` (do units fit, ignoring
   buyer-only limits), pure `recurrence.ts`, `availability.ts`, `pricing.ts`, `format.ts`, `csv.ts`, `holds.ts` (`HOLDS`:
   which orders keep units; `STATUS_NOW`/`LISTED` SQL). Units held by an item are `quantity - cancelled`.
 - `plugin.ts` RPC list, `alarm`, `init`/`fetch`/WebSocket hooks, `serverApi` `/api/webhook/duitku`.
-- Organizer UI: `app/` (workspace, dashboard, settings, `tickets/`, `schedule/`, `orders/`, `attendees/`), `admin/Payments.tsx`.
-- Buyer UI: `site/` (own document `Document.tsx`, stylesheet `site.css`, React island `main.tsx` and screens).
+- Organizer UI: `app/` (workspace, dashboard, settings, `tickets/`, `schedule/`, `orders/`, `attendees/`, `checkin/`), `admin/Payments.tsx`.
+- Buyer UI: `site/` (own document `Document.tsx`, stylesheet `site.css`, React island `main.tsx` and screens); the
+  check-in app is `site/checkin/` (also a screen of the island).
 - Routes: reads `/api/acara/...`, writes `/api/admin/acara/...`, public `/api/publik/...` (`access = 'public'`).
 
 ## Things that cost time (do not rediscover)

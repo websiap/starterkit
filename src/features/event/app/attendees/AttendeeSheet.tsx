@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormSheet } from '@/ui/FormSheet'
 import { request, RequestError } from '@/ui/shared'
 import { NOTES_MAX, ORDER_STATUS_LABELS, type AttendeeDetail, type EventDetail, type TicketCategory } from '../../contract'
-import { errorMessage, formatRange, useCanManage } from '../format'
+import { errorMessage, formatDay, formatRange, formatTime, useCanManage } from '../format'
 import { AttendeeStatusBadge } from '../orders/status'
 
 const localPhone = (phone: string) => phone ? `0${phone.slice(2)}` : ''
@@ -56,6 +56,14 @@ function Facts({ event, attendee, onOpenOrder }: { event: EventDetail; attendee:
       <div><dt className="text-muted-foreground">Pesanan</dt><dd><button type="button" className="font-mono hover:underline" onClick={() => onOpenOrder(attendee.order_id)}>{attendee.order_code}</button> · {attendee.order_name} · {ORDER_STATUS_LABELS[attendee.order_status]}</dd></div>
     </dl>
     {attendee.status !== 'cancelled' && <Button variant="outline" size="sm" asChild><a href={ticketUrl} target="_blank" rel="noreferrer"><ExternalLink />Buka tiket</a></Button>}
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium">Riwayat check-in</p>
+      {attendee.checkins.length === 0 ? <p className="text-sm text-muted-foreground">Belum pernah check-in.</p>
+        : <ul className="space-y-1 text-sm">{attendee.checkins.map((entry) => <li key={entry.id} className="flex flex-wrap justify-between gap-2">
+          <span>{entry.action === 'in' ? 'Masuk' : 'Keluar'} · {entry.list}</span>
+          <span className="text-muted-foreground">{formatDay(entry.created_at, event.timezone)}, {formatTime(entry.created_at, event.timezone)} · {entry.actor}</span>
+        </li>)}</ul>}
+    </div>
   </div>
 }
 

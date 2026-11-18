@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { clientKey, sessionToken } from '@/features/auth/http'
 import { database } from '@/server/db'
+import type { CheckinWho } from './checkin'
 
 /** A positive integer path parameter, or null. */
 export function idParam(c: Context<Env>, name = 'id'): number | null {
@@ -37,3 +38,16 @@ export const attendeeMissing = (c: Context<Env>) => c.json({ error: 'Peserta tid
 export const csvFile = (text: string, name: string) => new Response(text, { headers: {
   'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store',
 } })
+
+/**
+ * Who calls the check-in app: signed-in staff (Pengelola or Petugas), or a link session from the access code, sent as
+ * `X-Checkin-Token` (or `?s=` on the socket, which cannot send headers). Null for neither.
+ */
+export async function checkinWho(c: Context<Env>): Promise<CheckinWho | null> {
+  const { user } = await database(c.env).authStatus(sessionToken(c))
+  if (user && !user.must_change_password) return { staff: true, actor: user.username }
+  const token = c.req.header('X-Checkin-Token') ?? c.req.query('s') ?? ''
+  return /^[A-Za-z0-9]{32}$/.test(token) ? { staff: false, token } : null
+}
+export const checkinCode = (c: Context<Env>) => (c.req.param('code') ?? '').toUpperCase()
+export const checkinDenied = (c: Context<Env>) => c.json({ error: 'Masukkan kode akses check-in.', login: true }, 401)

@@ -1,7 +1,8 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { BulkDateAction, CategoryInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { BulkDateAction, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import * as attendees from './attendees'
+import * as checkin from './checkin'
 import * as checkout from './checkout'
 import * as dates from './dates'
 import { duitkuReady } from './duitku'
@@ -17,12 +18,18 @@ const plugin = definePlugin({
   name: 'event',
   after: ['auth'],
   migrations,
-  rowlessTables: ['event_rate'],
+  rowlessTables: ['event_rate', 'event_checkin_sessions'],
   // Asks Duitku about overdue transactions, expires overdue orders, and waits for the next deadline.
   alarm: (ctx) => payments.runAlarm(ctx),
   // Order pages keep a socket open to hear about payments; they ping, and the runtime answers without waking the object.
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
-  fetch: ({ state, sql }, request) => /^\/api\/publik\/pesanan\/[^/]+\/status$/.test(new URL(request.url).pathname) ? payments.openOrderSocket(state, sql, request) : null,
+  // Order pages hear about payments; check-in screens about check-ins on their list.
+  fetch: ({ state, sql }, request) => {
+    const path = new URL(request.url).pathname
+    if (/^\/api\/publik\/pesanan\/[^/]+\/status$/.test(path)) return payments.openOrderSocket(state, sql, request)
+    if (/^\/api\/publik\/checkin\/[^/]+\/live$/.test(path)) return checkin.openCheckinSocket(state, sql, request)
+    return null
+  },
   webSocketMessage: () => {},
   webSocketClose: (_ctx, socket, code) => { try { socket.close(code === 1005 ? 1000 : code) } catch { /* closed */ } },
   // Duitku's payment callback: a form post from Duitku's servers, checked by its signature.
@@ -119,6 +126,28 @@ const plugin = definePlugin({
     eventChangeAttendeeTicket: write(({ sql }: RpcContext, eventId: number, attendeeId: number, actor: string, ticketTypeId: number, override: boolean) =>
       attendees.changeAttendeeTicket(sql, eventId, attendeeId, actor, ticketTypeId, override)),
     eventCancelAttendee: write(({ sql }: RpcContext, eventId: number, attendeeId: number, actor: string) => attendees.cancelAttendee(sql, eventId, attendeeId, actor)),
+
+    eventCheckinLists: read(({ sql }: RpcContext, eventId: number) => checkin.listCheckinLists(sql, eventId)),
+    eventSaveCheckinList: write(({ sql }: RpcContext, eventId: number, input: CheckinListInput, listId?: number) => checkin.saveCheckinList(sql, eventId, input, listId)),
+    eventResetCheckinCode: write(({ sql }: RpcContext, eventId: number, listId: number) => checkin.resetAccessCode(sql, eventId, listId)),
+    eventDeleteCheckinList: write(({ sql }: RpcContext, eventId: number, listId: number) => checkin.deleteCheckinList(sql, eventId, listId)),
+    eventCheckinGate: read(({ sql }: RpcContext, code: string) => checkin.checkinGate(sql, code)),
+    /** The access code on a check-in link; counts wrong codes (event_rate) and opens a session: a write. */
+    eventCheckinLogin: write(({ sql }: RpcContext, code: string, accessCode: string, name: string, key: string) => checkin.checkinLogin(sql, code, accessCode, name, key)),
+    eventCheckinAllowed: read(({ sql }: RpcContext, code: string, who: checkin.CheckinWho) => checkin.checkinAllowed(sql, code, who)),
+    eventCheckinApp: read(({ sql }: RpcContext, code: string, who: checkin.CheckinWho) => checkin.checkinApp(sql, code, who)),
+    eventCheckinSearch: read(({ sql }: RpcContext, code: string, who: checkin.CheckinWho, q: string) => checkin.searchAttendees(sql, code, who, q)),
+    eventCheckinStats: read(({ sql }: RpcContext, code: string, who: checkin.CheckinWho, dateId: number | null) => checkin.checkinStats(sql, code, who, dateId)),
+    eventCheckinScan: write(({ sql, state }: RpcContext, code: string, who: checkin.CheckinWho, ticketCode: string) => {
+      const done = checkin.scan(sql, code, who, ticketCode)
+      if (done && done.result.result !== 'refused' && done.result.result !== 'already') checkin.notifyList(state, done.listId)
+      return done?.result ?? null
+    }),
+    eventCheckinSet: write(({ sql, state }: RpcContext, code: string, who: checkin.CheckinWho, attendeeId: number, action: 'in' | 'out') => {
+      const done = checkin.setCheckin(sql, code, who, attendeeId, action)
+      if (done && (done.result.result === 'in' || done.result.result === 'out')) checkin.notifyList(state, done.listId)
+      return done?.result ?? null
+    }),
 
     eventPendingTransfers: read(({ sql }: RpcContext, eventId: number) => payments.pendingTransfers(sql, eventId)),
     eventTestDuitku: read((ctx: RpcContext) => payments.testDuitku(ctx)),

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import type { PublicEvent } from '../contract'
+import { CheckinPage } from './checkin/CheckinPage'
 import { CheckoutPage } from './CheckoutPage'
 import { LookupPage } from './LookupPage'
 import { OrderPage } from './OrderPage'
@@ -20,6 +21,7 @@ if (root) {
     order: () => <OrderPage />,
     ticket: () => <TicketPage />,
     lookup: () => <LookupPage />,
+    checkin: () => <CheckinPage />,
   }
   createRoot(root).render(<>
     {screens[root.dataset.page ?? '']?.()}

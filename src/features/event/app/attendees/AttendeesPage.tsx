@@ -15,12 +15,12 @@ import { DateFilter } from '../orders/OrdersPage'
 import { ATTENDEE_STATUS_OPTIONS, AttendeeStatusBadge } from '../orders/status'
 import { AttendeeSheet } from './AttendeeSheet'
 
-/** `/app/acara/:id/peserta` (SPEC: "Peserta"). Check-in columns and filters join in phase 5. */
+/** `/app/acara/:id/peserta` (SPEC: "Peserta"). */
 export default function AttendeesPage() {
   return <EventWorkspace><Attendees /></EventWorkspace>
 }
 
-const FACET_IDS = ['status', 'tiket'] as const
+const FACET_IDS = ['status', 'tiket', 'checkin'] as const
 const EXTRA = ['tanggal'] as const
 
 function Attendees() {
@@ -35,6 +35,7 @@ function Attendees() {
   const facets: Facet[] = useMemo(() => [
     { id: 'status', title: 'Status', options: ATTENDEE_STATUS_OPTIONS },
     { id: 'tiket', title: 'Tiket', options: (categories ?? []).flatMap((c) => c.tickets).filter((t) => t.kind === 'ticket').map((t) => ({ value: String(t.id), label: t.name })) },
+    { id: 'checkin', title: 'Check-in', options: [{ value: 'in', label: 'Sudah masuk' }, { value: 'none', label: 'Belum masuk' }] },
   ], [categories])
   const columns = useMemo(() => attendeeColumns(event, setAttendeeId, setOrderId), [event])
   const empty = table.data?.total === 0 && !table.state.q && Object.values(table.state.filters).every((v) => v.length === 0) && !table.extra.tanggal
@@ -71,6 +72,8 @@ function attendeeColumns(event: EventDetail, openAttendee: (id: number) => void,
         {event.kind === 'recurring' && ` · ${formatShortDay(a.date_starts_at, tz)}, ${formatTime(a.date_starts_at, tz)}`}</p>
     </div> },
     { id: 'status', header: 'Status', cell: (a) => <AttendeeStatusBadge status={a.status} /> },
+    { id: 'checked_in_at', header: 'Check-in', sortable: true, cell: (a) => a.checked_in_at
+      ? <span className="text-sm">{formatShortDay(a.checked_in_at, tz)}, {formatTime(a.checked_in_at, tz)}</span> : <span className="text-sm text-muted-foreground">Belum</span> },
     { id: 'created_at', header: 'Terdaftar', sortable: true, cell: (a) => <span className="text-sm text-muted-foreground">{formatShortDay(a.created_at, tz)}</span> },
   ]
 }

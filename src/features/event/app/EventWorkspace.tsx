@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, LayoutDashboard, Repeat, ScanLine, Settings, Share2, ShoppingCart, Ticket, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -28,7 +28,10 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     { path: 'tiket', label: 'Tiket & produk', icon: Ticket },
     { path: 'pesanan', label: 'Pesanan', icon: ShoppingCart, badge: (e) => e.orders },
   ] },
-  { label: 'Tamu', items: [{ path: 'peserta', label: 'Peserta', icon: Users, badge: (e) => e.attendees }] },
+  { label: 'Tamu', items: [
+    { path: 'peserta', label: 'Peserta', icon: Users, badge: (e) => e.attendees },
+    { path: 'checkin', label: 'Daftar check-in', icon: ScanLine },
+  ] },
 ]
 
 const EventContext = createContext<EventDetail | null>(null)
