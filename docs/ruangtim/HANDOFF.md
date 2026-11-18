@@ -6,7 +6,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 ## Where things stand
 
 - **Phase 2 is done** (see "Phase 2" below), manual pass included. `bun run check`, `bun run test` (359
-  passed, 18 skipped), `init-project --check`, and `bun run build` pass. Not committed yet.
+  passed, 18 skipped), `init-project --check`, and `bun run build` pass. Committed (`4fc1f9a`, seeder `e9584b4`);
+  not pushed.
 - **Phases 0 and 1 are done** (PLAN.md): rooms, boards, lists, cards, checklists, comments, cheers, files, the
   four views, the card sheet, Quick create, Tugas Saya, Beranda's task lines. Both case studies were run in the
   browser with three accounts each (PLAN.md lists the steps). `bun run check`, `bun run test` (338 passed,
@@ -124,13 +125,26 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
-## Starting phase 2 (suggested order)
+## Starting phase 3 (suggested order)
 
-1. Realtime first (`realtime.ts`, the `fetch` hook, `afterWrite` events per room): phase 1's writes already return
-   enough to say which room changed; boards then refetch without reloads.
-2. Chat Grup and Pesan pribadi, then "Jadikan tugas" (cards have `source_message_id`).
-3. Pengumuman, Dokumen & File (files reuse `uploads.ts`; add the target types to `FILE_TARGETS`).
-4. Notifications (mentions are already written to `rt_mentions`) and Beranda's other sources.
+Read SPEC.md "Scheduler", "Jadwal", "Pertanyaan (check-ins)", and phase 3 in "Phases" first.
+
+1. Scheduler first: `rt_jobs` (a short-lived table: add it to the plugin's `rowlessTables`), `scheduleAlarm()`, the
+   plugin's `alarm` hook taking due jobs in batches with `ctx.write(...)` per job, retries (1, 5, 30 min), catch-up of
+   missed runs once. Pattern: `usecase/qris-bridge` (`src/features/gb/plugin.ts`, `bridge.ts`). Never call
+   `ctx.write` inside a `write(...)` method. Fake-clock tests and a job running during a backup.
+2. Pure `recurrence.ts` (events, check-ins, cards) with unit tests, then Jadwal (events, repeats, exceptions,
+   participants, reminders, comments per occurrence: `rt_comments.occurrence_at` exists), Jadwal Saya, ICS feed
+   (`routes/public/cal/[token].tsx`, rotatable token).
+3. Pertanyaan: check-ins, rounds, answers (rich text), reminders, pause/resume.
+4. Recurring cards (Ulangi; `rt_cards.recurrence_id` exists), due-date reminders (`reminders_sent` bit flags exist on
+   cards and checklist items), announcement auto-close as a real job (today it is only computed), file purge
+   (soft-deleted `rt_files` after 7 days, delete the R2 object), retention sweep (notifications 90 days).
+5. Wire into what phase 2 built: new `targets.ts` scopes (event, checkin, checkin_answer), `realtime` `what:
+   'events' | 'checkins'` (already in `RoomWhat`), notification kinds for event invitations, check-in rounds, and
+   reminders (add to `NOTIFICATION_KINDS` in `contract.ts`), Beranda lines (open rounds with inline Jawab, today's
+   events), Quick create for events, Ringkasan tiles, and the seeder (`seed/demo.mjs`).
+6. Phase 3 needs migration `ruangtim_0004_...`; never edit 0001–0003.
 
 ## What the product is
 
