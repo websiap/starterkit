@@ -15,6 +15,8 @@ function format(timezone: Timezone, options: Intl.DateTimeFormatOptions) {
 
 /** "Sel, 10 Mar 2030" */
 export const formatDay = (instant: string, timezone: Timezone) => format(timezone, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(instant))
+/** "Sab, 21 Nov", for lists already grouped by month. */
+export const formatShortDay = (instant: string, timezone: Timezone) => format(timezone, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(instant))
 /** "09.00" */
 export const formatTime = (instant: string, timezone: Timezone) => format(timezone, { hour: '2-digit', minute: '2-digit' }).format(new Date(instant))
 /** "Sel, 10 Mar 2030 · 09.00–12.00 WIB" (the end's day too when it differs). */

@@ -24,7 +24,7 @@ import type { BulkDateAction, EventDetail } from '../../contract'
 import type { ScheduleDate } from '../../dates'
 import { describeRule, fromUtc, TIMEZONES } from '../../recurrence'
 import { EventWorkspace, attempt, useEvent } from '../EventWorkspace'
-import { errorMessage, formatDay, formatMonth, formatTime, toLocalInput, useCanManage } from '../format'
+import { errorMessage, formatDay, formatMonth, formatShortDay, formatTime, toLocalInput, useCanManage } from '../format'
 import { CountInput } from '../money'
 import { RuleSheet } from './RuleSheet'
 
@@ -128,7 +128,7 @@ function DateList({ event, dates, selected, toggle, canManage, actions }: {
         const relative = day === todayKey ? 'Hari ini' : day === tomorrowKey ? 'Besok' : null
         return <li key={date.id} className={cn('flex items-center gap-3 px-4 py-3', date.status === 'cancelled' && 'opacity-60')}>
           {canManage && <Checkbox aria-label={`Pilih ${formatDay(date.starts_at, event.timezone)}`} checked={selected.has(date.id)} onCheckedChange={(v) => toggle([date.id], v === true)} />}
-          <div className="w-28 shrink-0"><p className="text-sm font-medium">{formatDay(date.starts_at, event.timezone)}</p>{relative && <p className="text-xs text-primary">{relative}</p>}</div>
+          <div className="w-28 shrink-0"><p className="text-sm font-medium">{formatShortDay(date.starts_at, event.timezone)}</p>{relative && <p className="text-xs text-primary">{relative}</p>}</div>
           <div className="min-w-0 flex-1">
             <Link to={`/app/acara/${event.id}/jadwal/${date.id}`} className="text-sm hover:underline">{formatTime(date.starts_at, event.timezone)}–{formatTime(date.ends_at, event.timezone)} {TIMEZONES[event.timezone].label}{date.label && <span className="text-muted-foreground"> · {date.label}</span>}</Link>
             <p className="text-xs text-muted-foreground">{date.sold} terjual{date.capacity !== null ? ` · kapasitas ${date.capacity}` : ''}{date.customized ? ' · diubah manual' : ''}</p>

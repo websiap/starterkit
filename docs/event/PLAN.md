@@ -15,18 +15,27 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - Moved to the phase that first needs them: the R2 bucket (phase 1, covers), `settings.ts` (phase 3, organizer
   profile and Duitku), date-time picker and calendar (phase 1, decided there: they need a dependency).
 
-## 1. Events, dates, tickets (organizer side)
+## 1. Events, dates, tickets (organizer side) (done)
 
-- [ ] Migrations: events, event_dates, date_ticket_settings, locations, ticket_categories, ticket_types,
-      ticket_tiers, taxes_fees.
-- [ ] `recurrence.ts` with tests (daily, weekly multi-day, monthly by date and by week position, several times per
-      day, until/count, exclusions, cap, regeneration keeping customized dates and dates with orders).
-- [ ] Event list (tabs, cards, duplicate, archive/restore), create dialog, `EventWorkspace` (header with status
-      control, grouped navigation), Pengaturan acara (Detail, Lokasi, Jenis acara, Zona bahaya), Lokasi page.
-- [ ] Tiket & produk: categories, ticket sheet with summary rows and live preview, all price types, tiers, reorder.
-- [ ] Jadwal: rule sheet with summary sentence, list by month, calendar, add date, bulk edit, date page with
-      per-date ticket settings, cancel/reopen/delete.
-- [ ] Event dashboard: setup checklist and status line; publish check dialog and celebration dialog.
+- [x] Migration `event_0001`: events, dates, per-date ticket settings, locations, ticket categories, ticket types,
+      tiers, taxes and fees.
+- [x] `recurrence.ts` with tests (daily, weekly multi-day, monthly by date and by week position, several times per
+      day, until/count, exclusions, cap, regeneration keeping customized dates and dates with orders). Times use the
+      fixed offsets of WIB, WITA, and WIT (no daylight saving), so no time zone library.
+- [x] Event list (tabs, search, cards, duplicate, archive/restore, delete), create dialog, `EventWorkspace` (header
+      with status control, grouped navigation), Pengaturan acara (Detail, Lokasi, Jenis acara, Zona bahaya),
+      Lokasi page.
+- [x] Tiket & produk: categories, ticket sheet with summary rows and live preview, all price types, tiers, reorder
+      (move up/down; no drag and drop yet).
+- [x] Jadwal: rule sheet with summary sentence and date count, list by month, calendar, add/edit date, bulk edit,
+      date page with per-date ticket settings, cancel/reopen/delete.
+- [x] Event dashboard: setup checklist and status line; publish check dialog and celebration dialog.
+- Dates and times use the browser's own inputs (`date`, `time`, `datetime-local`) and a month grid of our own: no
+  new dependency.
+- Moved: cover images and the R2 bucket go to phase 8 (Desain halaman), where covers are uploaded. "Lihat halaman"
+  and "Pratinjau" open the public page that phase 2 builds.
+- Sold counts and "has orders" checks return zero until orders exist (`ordersByDate`, `soldByTicket`); phase 2
+  fills them in.
 
 ## 2. Public pages and free checkout
 
