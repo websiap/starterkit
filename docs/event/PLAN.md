@@ -37,14 +37,21 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - Sold counts and "has orders" checks return zero until orders exist (`ordersByDate`, `soldByTicket`); phase 2
   fills them in.
 
-## 2. Public pages and free checkout
+## 2. Public pages and free checkout (done)
 
-- [ ] `/` organizer page, `/acara/:slug` (SSR, OG tags, sitemap), public React entry and stylesheet.
-- [ ] `availability.ts` and `pricing.ts` with tests.
-- [ ] Step 1 (date and time picker, tickets) → reserve; step 2 (fixed fields); step 4; countdown; cancel; expiry in
-      the alarm and lazily on read.
-- [ ] Order page with token, ticket page with QR, print, `.ics`, copy/WhatsApp share, `/cek-pesanan`.
-- [ ] Tests: no oversell across date capacity, ticket quantity, tiers; expired orders release units.
+- [x] Migration `event_0002`: orders, items, attendees, order log, and `event_rate` (rate limits, left out of backups).
+- [x] `/` organizer page, `/acara/:slug` (server-rendered details, social tags, canonical URL), `/sitemap.xml`. Public
+      pages have their own document and stylesheet (`site/`), with the React island `site/main.tsx`.
+- [x] `availability.ts` (what shows, price on the date, units left per ticket, tier, and date) and `pricing.ts`.
+- [x] Step 1 ticket box (date, then time when a day has several sessions; quantities, tiers, donation amount) →
+      reserve; step 2 buyer and attendee details with "salin data saya", countdown, Batalkan; step 4 order page.
+- [x] Expiry: a reserved order past its time reads as expired at once and frees its units; the `alarm` marks it.
+- [x] Order page with the private link (copy, WhatsApp), `.ics`, tickets with QR codes (`uqr`), print one or all,
+      `/cek-pesanan` (code plus email or WhatsApp).
+- [x] Tests: no oversell (also with simultaneous buyers), date capacity across tickets but not products, per-order
+      limits, tiers released in order, donations, cancel and expiry, lookup, rate limit, drafts hidden.
+- Paid orders stop at step 2 with a message until phase 3 adds payment.
+- Public calls are rate limited per IP: reserve 20 per 10 minutes, lookup 10 per 15 minutes.
 
 ## 3. Payments
 
