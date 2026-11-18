@@ -106,7 +106,7 @@ Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-1
 - [ ] Search spike (FTS5 in Durable Object SQLite); index maintenance; top-bar box and results page
 - [ ] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
 - [ ] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
-- [ ] `bun run seed:demo` with a month of demo data; report values checked by hand
+- [ ] `bun run seed:demo` with a month of demo data (the seeder exists since phase 2; extend it); report values checked by hand
 
 ## Phase 5: integrations
 

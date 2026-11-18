@@ -19,9 +19,16 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
 - **Next**: phase 3 (schedules and automation).
-- Local dev data: the phase 1 case study's database was moved to `.wrangler/state-fase1` (its passwords are not
-  recorded). The current `.wrangler/state` is a fresh company "CV Uji Fase Dua": rina@uji.test (Super User),
-  mira@uji.test (Manager), budi@uji.test (Anggota), password `Uji-Fase2-2026`, room "Renovasi Kantor".
+- **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
+  http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
+  in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), two team rooms, two running
+  client projects, one archived project, cards in every stage (overdue, due today, done, rejected, one secret),
+  checklists, comments with mentions, cheers, chats, direct messages, announcements, folders, documents with versions,
+  and files. Dates are relative to the day it runs. It refuses a database that has accounts: stop the server, move
+  `.wrangler/state` aside, start, seed. Extend it with each phase (phase 3: events, check-ins, recurring cards;
+  phase 4 turns it into the month of history the reports need).
+- The current `.wrangler/state` holds that demo. Older local databases were kept: `.wrangler/state-fase1` (phase 1
+  case study, passwords not recorded) and `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`).
 - Known rough edge: on phones the room chat sits below the room header (and the welcome tip), so the composer needs a
   short scroll.
 
