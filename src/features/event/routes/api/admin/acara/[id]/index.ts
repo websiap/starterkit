@@ -4,6 +4,7 @@ import { parseEventPatch } from '@/features/event/contract'
 import { bad, eventMissing, idParam, invalidId } from '@/features/event/http'
 import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
+import { removeUnused } from '@/features/event/media'
 
 export const PATCH: Handler<Env> = async (c) => {
   const id = idParam(c)
@@ -18,7 +19,9 @@ export const PATCH: Handler<Env> = async (c) => {
 export const DELETE: Handler<Env> = async (c) => {
   const id = idParam(c)
   if (id === null) return invalidId(c)
+  const media = await database(c.env).eventMedia(id)
   const result = await database(c.env).eventDelete(id)
   if (typeof result === 'string') return c.json({ error: result }, 409)
+  if (result) await removeUnused(c, media)
   return result ? c.json({ deleted: true }) : eventMissing(c)
 }

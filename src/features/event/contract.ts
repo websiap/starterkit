@@ -44,6 +44,7 @@ export type EventDetail = EventSummary & {
   single_date: EventDate | null
   setup_dismissed: boolean
   settings: EventSettings
+  design: EventDesign
   /** Duitku is set up for the organizer (merchant code and key). */
   duitku_ready: boolean
   /** Some ticket may cost money (paid, tiered, or donation), so buyers need a way to pay. */
@@ -443,6 +444,8 @@ export type PublicEvent = {
   timezone: Timezone; location_type: LocationType; venue_name: string; venue_address: string; maps_url: string; cover_key: string | null
   dates: PublicDate[]
   price_display: PriceDisplay
+  design: EventDesign
+  seo: { title: string; description: string; index: boolean }
 }
 export type PublicDate = { id: number; starts_at: string; ends_at: string; label: string | null; remaining: number | null }
 
@@ -495,11 +498,17 @@ export type EventSettings = {
   price_display: PriceDisplay
   /** Step 2 asks each attendee's name and contact, or uses the buyer's for every ticket (faster checkout). */
   attendee_details: 'per_ticket' | 'buyer'
+  /** Search engines and link previews: empty uses the event's title and description. */
+  seo_title: string
+  seo_description: string
+  /** False adds "noindex" and leaves the event out of the sitemap. */
+  seo_index: boolean
 }
 export type PriceDisplay = 'separate' | 'inclusive'
 
 export const DEFAULT_EVENT_SETTINGS: EventSettings = {
   order_timeout_minutes: 15, duitku: true, transfer: false, transfer_instructions: '', transfer_hold_hours: 24, unpaid_checkin: false, price_display: 'separate', attendee_details: 'per_ticket',
+  seo_title: '', seo_description: '', seo_index: true,
 }
 
 /** Saved settings over the defaults; unknown or invalid values fall back. */
@@ -513,7 +522,7 @@ export function eventSettings(json: string | null | undefined): EventSettings {
 
 export function parseEventSettings(value: unknown): EventSettings | string {
   if (!isRecord(value)) return 'Data tidak valid.'
-  const { order_timeout_minutes, duitku, transfer, transfer_instructions, transfer_hold_hours, unpaid_checkin, price_display, attendee_details } = value
+  const { order_timeout_minutes, duitku, transfer, transfer_instructions, transfer_hold_hours, unpaid_checkin, price_display, attendee_details, seo_title, seo_description, seo_index } = value
   if (!Number.isInteger(order_timeout_minutes) || (order_timeout_minutes as number) < 5 || (order_timeout_minutes as number) > 60) return 'Batas waktu pesanan 5 sampai 60 menit.'
   if (!Number.isInteger(transfer_hold_hours) || (transfer_hold_hours as number) < 1 || (transfer_hold_hours as number) > 168) return 'Lama menahan tiket transfer 1 sampai 168 jam.'
   if (typeof duitku !== 'boolean' || typeof transfer !== 'boolean' || typeof unpaid_checkin !== 'boolean') return 'Data tidak valid.'
@@ -521,7 +530,11 @@ export function parseEventSettings(value: unknown): EventSettings | string {
   if (instructions === null) return 'Instruksi transfer maks. 2.000 karakter.'
   if (price_display !== 'separate' && price_display !== 'inclusive') return 'Pilih tampilan harga.'
   if (attendee_details !== 'per_ticket' && attendee_details !== 'buyer') return 'Pilih cara mengisi data peserta.'
-  return { order_timeout_minutes: order_timeout_minutes as number, duitku, transfer, transfer_instructions: instructions, transfer_hold_hours: transfer_hold_hours as number, unpaid_checkin, price_display, attendee_details }
+  const seoTitle = text(seo_title, 70)
+  const seoDescription = text(seo_description, 200)
+  if (seoTitle === null || seoDescription === null) return 'Judul SEO maks. 70 karakter, deskripsi maks. 200.'
+  if (typeof seo_index !== 'boolean') return 'Data tidak valid.'
+  return { seo_title: seoTitle, seo_description: seoDescription, seo_index, order_timeout_minutes: order_timeout_minutes as number, duitku, transfer, transfer_instructions: instructions, transfer_hold_hours: transfer_hold_hours as number, unpaid_checkin, price_display, attendee_details }
 }
 
 export type PaymentMethod = 'qris' | 'pop' | 'transfer'
@@ -999,4 +1012,69 @@ export function parseQuestion(value: unknown): QuestionInput | string {
     applies_to: value.applies_to, ticket_type_ids, type, title, description, options, required: value.required === true, hidden_at_checkout: value.hidden_at_checkout === true,
     parent_id: parent_id as number | null, show_when: parent_id === null ? [] : show_when, blocking_values, blocking_message: blocking_values.length ? blocking_message : '',
   }
+}
+
+// Desain halaman (SPEC: "Desain halaman"). Images are R2 keys served at /media/:key.
+
+export const DESIGN_SECTIONS = { description: 'Deskripsi', location: 'Lokasi', faq: 'FAQ', gallery: 'Galeri' } as const
+export type DesignSectionId = keyof typeof DESIGN_SECTIONS
+export type FaqItem = { question: string; answer: string }
+export type EventDesign = {
+  /** `#rrggbb`, or null for the site's own color. */
+  accent: string | null
+  /** Klasik: tickets beside the content on large screens. Fokus: one centered column. */
+  layout: 'classic' | 'focus'
+  sections: { id: DesignSectionId; visible: boolean }[]
+  faq: FaqItem[]
+  gallery: string[]
+}
+export const MAX_GALLERY = 12
+export const DEFAULT_DESIGN: EventDesign = {
+  accent: null, layout: 'classic', faq: [], gallery: [],
+  sections: (Object.keys(DESIGN_SECTIONS) as DesignSectionId[]).map((id) => ({ id, visible: true })),
+}
+
+const ACCENT = /^#[0-9a-f]{6}$/
+/** A media key as stored: `m-` and 32 hex characters, with the image's extension. */
+export const MEDIA_KEY = /^m-[0-9a-f]{32}\.(webp|jpg|png)$/
+export const mediaUrl = (key: string) => `/media/${key}`
+
+/** Validates a design. With `lenient`, unknown or bad parts fall back to defaults (reading stored JSON). */
+export function parseDesign(value: unknown, lenient = false): EventDesign | string {
+  if (!isRecord(value)) return lenient ? DEFAULT_DESIGN : 'Data tidak valid.'
+  const fail = (message: string) => lenient ? null : message
+  const accent = value.accent === null || value.accent === undefined || value.accent === '' ? null : typeof value.accent === 'string' && ACCENT.test(value.accent.toLowerCase()) ? value.accent.toLowerCase() : undefined
+  if (accent === undefined) { const m = fail('Warna aksen tidak valid.'); if (m) return m }
+  const layout = value.layout === 'focus' ? 'focus' : value.layout === 'classic' || value.layout === undefined || lenient ? 'classic' : undefined
+  if (!layout) return 'Pilih tata letak.'
+  const ids = Object.keys(DESIGN_SECTIONS) as DesignSectionId[]
+  const given = Array.isArray(value.sections) ? value.sections.filter((s): s is { id: DesignSectionId; visible: unknown } => isRecord(s) && ids.includes(s.id as DesignSectionId)) : []
+  if (!lenient && (given.length !== ids.length || new Set(given.map((s) => s.id)).size !== ids.length)) return 'Urutan bagian tidak valid.'
+  const sections = [...given.map((s) => ({ id: s.id, visible: s.visible !== false })), ...ids.filter((id) => !given.some((s) => s.id === id)).map((id) => ({ id, visible: true }))]
+  const faq: FaqItem[] = []
+  for (const item of Array.isArray(value.faq) ? value.faq.slice(0, 30) : []) {
+    const question = isRecord(item) ? text(item.question, 200) : null
+    const answer = isRecord(item) ? text(item.answer, 2000) : null
+    if (!question || answer === null) { const m = fail('Setiap FAQ butuh pertanyaan (maks. 200) dan jawaban (maks. 2.000).'); if (m) return m; continue }
+    faq.push({ question, answer })
+  }
+  if (!lenient && Array.isArray(value.faq) && value.faq.length > 30) return 'Paling banyak 30 FAQ.'
+  const gallery = (Array.isArray(value.gallery) ? value.gallery : []).filter((k): k is string => typeof k === 'string' && MEDIA_KEY.test(k)).slice(0, MAX_GALLERY)
+  return { accent: accent ?? null, layout, sections, faq, gallery }
+}
+
+/** The organizer's public page look (Admin > Halaman penyelenggara). */
+export type OrganizerDesign = { logo_key: string | null; cover_key: string | null; accent: string | null; show_past: boolean }
+export type OrganizerDesignInput = Pick<OrganizerDesign, 'accent' | 'show_past'>
+export function parseOrganizerDesign(value: unknown): OrganizerDesignInput | string {
+  if (!isRecord(value)) return 'Data tidak valid.'
+  const accent = value.accent === null || value.accent === '' || value.accent === undefined ? null : typeof value.accent === 'string' && ACCENT.test(value.accent.toLowerCase()) ? value.accent.toLowerCase() : undefined
+  if (accent === undefined) return 'Warna aksen tidak valid.'
+  return { accent, show_past: value.show_past !== false }
+}
+
+/** Black or white text on an accent color, whichever reads better. */
+export function accentForeground(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) as [number, number, number]
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111111' : '#ffffff'
 }

@@ -5,13 +5,16 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ev
 
 ## Where things stand
 
-- Phases 0–7 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
+- Phases 0–8 are done and tested: events, recurring schedules, tickets (1); public pages, free checkout, order page,
   QR tickets (2); Duitku and transfer manual (3); orders and attendees for organizers (4); check-in (5); dashboards and
-  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7). 361 tests pass; `bun run check`
+  reports (6); taxes and fees, kuota bersama, promo codes, registration questions (7); page design and SEO (8). 361 tests pass; `bun run check`
   is clean; `bun run init-project --check` is OK.
-- **Next: phase 8, page design and SEO** (PLAN.md; SPEC.md "Desain halaman", "Pengaturan acara" SEO): cover, accent,
-  layout, sections, FAQ, gallery, desktop/phone preview; images in R2 through `upload` routes (a new binding: ask the
-  user before adding it to `wrangler.jsonc`).
+- Phase 8 (page design and SEO) is done and checked in a browser. R2 binding `FILES` → `acara-files` (approved by the
+  user); images are compressed in the browser. R2 is not reset between tests (design.test.ts compares with the keys
+  present before each test). `design.ts` (Durable Object), `media.ts` (Worker: upload, serve, delete unused),
+  `app/DesignPage.tsx`, `admin/OrganizerPage.tsx`, migration `event_0010`.
+- **Next**: every planned phase is done. What remains is in "Open items" and PLAN.md "Later" (email first, once a
+  provider is chosen). Ask the user what to pick up.
 - Phase 7 in short: `pricing.ts` (pure: charges, discounts), `taxes.ts`, `groups.ts`, `promos.ts`, `answers.ts` (pure:
   question rules), `questions.ts`; UI in `admin/TaxesFees.tsx`, `app/CapacityGroups.tsx`, `app/PromoCodes.tsx`,
   `app/Questions.tsx`, `app/QuestionField.tsx` (also used by checkout: `site.css` scans it), `app/AnswersSection.tsx`.

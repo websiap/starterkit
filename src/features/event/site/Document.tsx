@@ -3,8 +3,19 @@ import type { Child } from 'hono/jsx'
 import { Link, Script, ViteClient } from 'vite-ssr-components/hono'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
+import { database } from '@/server/db'
+import { accentForeground, mediaUrl } from '../contract'
 
-export type Meta = { title: string; description?: string; path: string; noindex?: boolean }
+export type Meta = {
+  title: string; description?: string; path: string; noindex?: boolean
+  /** A media key for og:image (an event's cover; else the organizer's). */
+  image?: string | null
+  /** `#rrggbb` for this page; else the organizer's accent; else the site's own color. */
+  accent?: string | null
+}
+
+/** CSS variables that recolor the theme's primary color on a page. */
+export const accentStyle = (accent: string | null | undefined) => accent ? `--primary: ${accent}; --ring: ${accent}; --primary-foreground: ${accentForeground(accent)}` : undefined
 
 /**
  * The document of every public page of the event plugin: social tags, its own stylesheet (Tailwind, the starter's
@@ -14,6 +25,8 @@ export type Meta = { title: string; description?: string; path: string; noindex?
  */
 export async function publicPage(c: Context<Env>, meta: Meta, body: Child, island?: { page: string; data: unknown }) {
   const organizer = siteTitle(c.get('publicSettings'))
+  const look = await database(c.env).eventOrganizerDesign()
+  const image = meta.image ?? look.cover_key
   const title = meta.title === organizer ? organizer : `${meta.title} · ${organizer}`
   const url = new URL(meta.path, c.req.url).toString()
   const description = (meta.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
@@ -30,15 +43,18 @@ export async function publicPage(c: Context<Env>, meta: Meta, body: Child, islan
       <meta property="og:type" content="website" />
       <meta property="og:url" content={url} />
       <meta property="og:site_name" content={organizer} />
-      <meta name="twitter:card" content="summary" />
+      {image && <meta property="og:image" content={new URL(mediaUrl(image), c.req.url).toString()} />}
+      <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
       <link rel="canonical" href={url} />
       <ViteClient />
       <Link href="/src/features/event/site/site.css" rel="stylesheet" />
     </head>
-    <body class="min-h-screen bg-muted/40 text-foreground antialiased print:bg-white">
+    <body class="min-h-screen bg-muted/40 text-foreground antialiased print:bg-white" style={accentStyle(meta.accent ?? look.accent)}>
       <header class="border-b bg-background print:hidden">
         <div class="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <a href="/" class="font-semibold tracking-tight">{organizer}</a>
+          <a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
+            {look.logo_key && <img src={mediaUrl(look.logo_key)} alt="" class="size-8 rounded-md object-contain" />}{organizer}
+          </a>
           <a href="/cek-pesanan" class="text-sm text-muted-foreground hover:text-foreground">Cek pesanan</a>
         </div>
       </header>

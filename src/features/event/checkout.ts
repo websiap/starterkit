@@ -8,6 +8,7 @@ import { duitkuReady, DUITKU_URLS } from './duitku'
 import { HOLDS, WAITING } from './holds'
 import { priceLine, promoDiscounts, totals, type PricedLine } from './pricing'
 import { usablePromo } from './promos'
+import { designOf } from './design'
 import { appliesTo, checkAnswers } from './answers'
 import { attendeeQuestions, listQuestions, orderQuestions, storeAnswers } from './questions'
 import { insertCharges, orderCharges, rulesByTicket } from './taxes'
@@ -34,7 +35,7 @@ function sameSecret(a: string, b: string) {
 }
 
 export type EventRow = { id: number; slug: string; title: string; description: string; category: string; kind: 'single' | 'recurring'; status: PublicEvent['status']; timezone: Timezone
-  location_type: 'venue' | 'online'; venue_name: string; venue_address: string; maps_url: string; online_url: string; online_note: string; cover_key: string | null; settings: string }
+  location_type: 'venue' | 'online'; venue_name: string; venue_address: string; maps_url: string; online_url: string; online_note: string; cover_key: string | null; design: string; settings: string }
 
 /** The units each ticket, tier, and the date hold for a date of an event. */
 export function heldFor(sql: SqlStorage, eventId: number, dateId: number, now: string): Held {
@@ -72,6 +73,8 @@ export function publicEvent(sql: SqlStorage, slug: string, preview: boolean, now
     timezone: event.timezone, location_type: event.location_type, venue_name: event.venue_name, venue_address: event.venue_address, maps_url: event.maps_url, cover_key: event.cover_key,
     dates: dates.map(({ capacity, held, ...date }) => ({ ...date, remaining: capacity === null ? null : Math.max(0, capacity - held) })),
     price_display: eventSettings(event.settings).price_display,
+    design: designOf(event.design),
+    seo: (({ seo_title, seo_description, seo_index }) => ({ title: seo_title, description: seo_description, index: seo_index }))(eventSettings(event.settings)),
   }
 }
 
@@ -399,4 +402,4 @@ export function organizerPage(sql: SqlStorage, title: string, now = new Date().t
 }
 
 /** Live events for the sitemap. */
-export const sitemapEvents = (sql: SqlStorage) => sql.exec<{ slug: string; updated_at: string }>(`SELECT slug, updated_at FROM events WHERE status = 'live' ORDER BY id`).toArray()
+export const sitemapEvents = (sql: SqlStorage) => sql.exec<{ slug: string; updated_at: string }>(`SELECT slug, updated_at FROM events WHERE status = 'live' AND COALESCE(json_extract(settings, '$.seo_index'), 1) != 0 ORDER BY id`).toArray()

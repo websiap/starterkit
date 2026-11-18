@@ -1,5 +1,5 @@
 import { definePlugin, read, steps, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
+import type { EventDesign, OrganizerDesignInput, QuestionInput, PromoInput, CapacityGroupInput, TaxFeeInput, BulkDateAction, DashboardPeriod, EventPeriod, EventReportId, OrganizerReportId, ReportRange, CategoryInput, CheckinListInput, ContactInput, DateTicketSetting, CreateEventInput, DateInput, DetailsInput, ManualOrderInput, EventPatch, EventStatus, EventTab, LocationInput, PaymentMethod, ReserveInput, TicketInput } from './contract'
 import type { RecurrenceRule } from './recurrence'
 import type { Answers } from './answers'
 import * as attendees from './attendees'
@@ -13,6 +13,7 @@ import * as taxes from './taxes'
 import * as groups from './groups'
 import * as promos from './promos'
 import * as questions from './questions'
+import * as design from './design'
 import * as events from './events'
 import * as orders from './orders'
 import * as tickets from './tickets'
@@ -65,6 +66,16 @@ const plugin = definePlugin({
     eventDeleteQuestion: write(({ sql }: RpcContext, eventId: number, questionId: number) => questions.deleteQuestion(sql, eventId, questionId)),
     eventSortQuestions: write(({ sql }: RpcContext, eventId: number, ids: number[]) => questions.sortQuestions(sql, eventId, ids)),
     eventEditAnswers: write(({ sql }: RpcContext, eventId: number, orderId: number | null, attendeeId: number | null, answers: Answers) => questions.editAnswers(sql, eventId, orderId, attendeeId, answers)),
+    eventSaveDesign: write(({ sql }: RpcContext, eventId: number, input: EventDesign) => design.saveDesign(sql, eventId, input)),
+    eventSetCover: write(({ sql }: RpcContext, eventId: number, key: string | null) => design.setCover(sql, eventId, key)),
+    eventAddGalleryImage: write(({ sql }: RpcContext, eventId: number, key: string) => design.addGalleryImage(sql, eventId, key)),
+    eventRemoveImage: write(({ sql }: RpcContext, eventId: number, key: string) => design.removeEventImage(sql, eventId, key)),
+    eventMedia: read(({ sql }: RpcContext, eventId: number) => design.eventMedia(sql, eventId)),
+    eventOrganizerDesign: read(({ sql }: RpcContext) => design.organizerDesign(sql)),
+    eventSaveOrganizerDesign: write(({ sql }: RpcContext, input: OrganizerDesignInput) => design.saveOrganizerDesign(sql, input)),
+    eventSetOrganizerImage: write(({ sql }: RpcContext, kind: 'logo' | 'cover', key: string | null) => design.setOrganizerImage(sql, kind, key)),
+    eventRemoveOrganizerImage: write(({ sql }: RpcContext, key: string) => design.removeOrganizerImage(sql, key)),
+    eventUnusedMedia: read(({ sql }: RpcContext, keys: string[]) => design.unusedMedia(sql, keys)),
     eventTaxFees: read(({ sql }: RpcContext) => taxes.listTaxFees(sql)),
     eventSaveTaxFee: write(({ sql }: RpcContext, input: TaxFeeInput, id?: number) => taxes.saveTaxFee(sql, input, id)),
     eventDeleteTaxFee: write(({ sql }: RpcContext, id: number) => taxes.deleteTaxFee(sql, id)),

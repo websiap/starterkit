@@ -29,6 +29,10 @@ export function setupSteps(event: EventDetail): SetupStep[] {
     id: 'details', title: 'Lengkapi detail', todo: 'Tambahkan deskripsi dan lokasi agar peserta tahu apa yang menanti.',
     done: 'Deskripsi dan lokasi sudah diisi', complete: event.description !== '' && located, blocking: false, path: 'pengaturan', action: 'Lengkapi detail',
   })
+  steps.push({
+    id: 'design', title: 'Atur halaman', todo: 'Pasang sampul agar halaman acara menarik dan tautannya tampil dengan gambar.',
+    done: 'Sampul sudah dipasang', complete: event.cover_key !== null, blocking: false, path: 'desain', action: 'Atur halaman',
+  })
   if (event.has_paid_tickets) {
     const ready = (event.settings.duitku && event.duitku_ready) || event.settings.transfer
     steps.push({

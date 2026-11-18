@@ -16,6 +16,14 @@ const declaration = defineSettings({
       section: 'event-organizer', type: 'text', label: 'Kontak', maxLength: 200, default: '', public: true,
       description: 'Nomor WhatsApp atau email yang bisa dihubungi pembeli.',
     },
+    'event.organizerWebsite': {
+      section: 'event-organizer', type: 'text', label: 'Situs web', maxLength: 200, default: '', public: true, pattern: /^(https:\/\/\S+)?$/,
+      description: 'Alamat lengkap diawali https://.',
+    },
+    'event.organizerInstagram': {
+      section: 'event-organizer', type: 'text', label: 'Instagram', maxLength: 30, default: '', public: true, pattern: /^[A-Za-z0-9._]*$/,
+      description: 'Nama akun tanpa @.',
+    },
     'event.duitkuMerchantCode': {
       section: 'event-payments', type: 'text', label: 'Duitku: merchant code', maxLength: 20, default: '', pattern: /^[A-Za-z0-9]*$/,
       description: 'Dari dashboard Duitku, menu Proyek. Kosongkan untuk mematikan pembayaran online.',

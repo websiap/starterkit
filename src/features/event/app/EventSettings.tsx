@@ -24,7 +24,7 @@ export default function EventSettingsPage() {
   return <EventWorkspace><EventSettings /></EventWorkspace>
 }
 
-const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['harga', 'Tampilan harga'], ['bahaya', 'Zona bahaya']] as const
+const SECTIONS = [['detail', 'Detail acara'], ['lokasi', 'Lokasi'], ['jenis', 'Jenis acara'], ['checkout', 'Checkout'], ['pembayaran', 'Pembayaran'], ['harga', 'Tampilan harga'], ['seo', 'SEO'], ['bahaya', 'Zona bahaya']] as const
 
 function EventSettings() {
   const event = useEvent()
@@ -42,6 +42,7 @@ function EventSettings() {
       <CheckoutSection event={event} />
       <PaymentSection event={event} />
       <PriceSection event={event} />
+      <SeoSection event={event} />
       {canManage && <DangerSection event={event} />}
     </fieldset>
   </div>
@@ -227,6 +228,27 @@ function PriceSection({ event }: { event: EventDetail }) {
         className={cn('rounded-lg border p-3 text-left', form.price_display === o.value ? 'border-primary bg-primary/5' : 'hover:bg-accent')}>
         <span className="block text-sm font-medium">{o.label}</span><span className="block text-sm text-muted-foreground">{o.hint}</span>
       </button>)}</div>
+  </Section>
+}
+
+function SeoSection({ event }: { event: EventDetail }) {
+  const s = event.settings
+  const { form, set, dirty, busy, save } = useSection(event, { seo_title: s.seo_title, seo_description: s.seo_description, seo_index: s.seo_index }, (f) => ({ settings: { ...s, ...f } }))
+  const title = form.seo_title || event.title
+  const description = (form.seo_description || event.description).replace(/\s+/g, ' ').trim().slice(0, 200)
+  return <Section id="seo" title="SEO" description="Tampilan acara di hasil pencarian dan saat tautannya dibagikan." onSubmit={() => void save()} dirty={dirty} busy={busy}>
+    <Field label="Judul" htmlFor="seo-title" hint="Kosongkan untuk memakai nama acara. Maks. 70 karakter.">
+      <Input id="seo-title" maxLength={70} placeholder={event.title} value={form.seo_title} onChange={(e) => set('seo_title', e.target.value)} />
+    </Field>
+    <Field label="Deskripsi" htmlFor="seo-description" hint="Kosongkan untuk memakai awal deskripsi acara. Maks. 200 karakter.">
+      <Textarea id="seo-description" rows={2} maxLength={200} value={form.seo_description} onChange={(e) => set('seo_description', e.target.value)} />
+    </Field>
+    <div className="space-y-0.5 rounded-lg border p-3" aria-label="Contoh hasil pencarian">
+      <p className="truncate text-sm text-muted-foreground">{location.host}/acara/{event.slug}</p>
+      <p className="truncate font-medium text-primary">{title}</p>
+      <p className="line-clamp-2 text-sm text-muted-foreground">{description || 'Belum ada deskripsi.'}</p>
+    </div>
+    <Toggle label="Izinkan mesin pencari" hint="Matikan agar acara tidak muncul di Google dan tidak masuk sitemap. Tautannya tetap bisa dibuka." checked={form.seo_index} onChange={(v) => set('seo_index', v)} />
   </Section>
 }
 

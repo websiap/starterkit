@@ -379,4 +379,17 @@ export const migrations = [
 
   ALTER TABLE event_checkin_lists ADD COLUMN show_answers INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    // The organizer page's look: logo and cover (R2 keys), accent, and whether past events show. One row.
+    name: 'event_0010_organizer_design',
+    sql: `CREATE TABLE event_organizer (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    logo_key TEXT,
+    cover_key TEXT,
+    accent TEXT,
+    show_past INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  INSERT INTO event_organizer (id) VALUES (1);`,
+  },
 ]

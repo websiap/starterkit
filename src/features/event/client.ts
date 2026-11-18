@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, CreditCard, LayoutDashboard, MapPin, Percent } from 'lucide-react'
+import { BarChart3, CalendarDays, CreditCard, LayoutDashboard, MapPin, Palette, Percent } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
@@ -9,5 +9,6 @@ export default defineClient({
     { area: 'app', path: '/app/laporan', label: 'Laporan', icon: BarChart3, order: 30 },
     { area: 'admin', path: '/admin/pembayaran', label: 'Pembayaran', icon: CreditCard, order: 70 },
     { area: 'admin', path: '/admin/pajak', label: 'Pajak & biaya', icon: Percent, order: 72 },
+    { area: 'admin', path: '/admin/penyelenggara', label: 'Halaman penyelenggara', icon: Palette, order: 74 },
   ],
 })

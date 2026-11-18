@@ -156,10 +156,18 @@ Phases in order; each ends with `bun run check` and `bun run test` green and som
 - Left out: the separate "Pratinjau checkout" for a chosen ticket (the question sheet previews its own field), and
   "Lihat pembelian" per ticket.
 
-## 8. Page design and SEO
+## 8. Page design and SEO (done)
 
-- [ ] Desain halaman (cover, accent, layout, sections, FAQ, gallery, desktop/phone preview).
-- [ ] SEO section; organizer page design.
+- [x] R2 binding `FILES` → `acara-files` (`media.ts`: bytes sniffed, 2 MB, random keys, `/media/:key` cached a year;
+      files nothing uses are deleted, a duplicated event shares its images). The browser shrinks images first
+      (`app/image.ts`: WebP, at most 1600 px).
+- [x] Desain halaman (`design.ts`, `app/DesignPage.tsx`): cover, accent, Klasik/Fokus, section order and visibility,
+      FAQ, gallery (up to 12); live preview of the real page (Desktop/Ponsel) with the unsaved draft
+      (`?pratinjau&desain=`, staff only); "Perubahan belum disimpan" guard. Setup checklist step "Atur halaman".
+- [x] SEO in Pengaturan acara (title, description, indexing; noindex leaves the sitemap); og:image from the cover.
+- [x] Halaman penyelenggara (`/admin/penyelenggara`, migration `event_0010`): logo (also in every public header),
+      cover, accent for all public pages, show past events; about, contact, website, Instagram now shown on `/`.
+- [x] Checked in a browser: uploads, editor with live preview (Desktop/Ponsel), Fokus layout, organizer page.
 
 ## Later (decide when needed)
 
