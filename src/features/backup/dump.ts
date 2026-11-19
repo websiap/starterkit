@@ -45,10 +45,22 @@ function literalOf(value: unknown): string {
   return String(value)
 }
 
-/** Tables, indexes, triggers, views the dump covers, in `sqlite_master` order (no SQLite or Cloudflare internals). */
+/**
+ * The shadow tables of virtual tables (FTS5's `<name>_data`, `_idx`, `_content`, `_docsize`, `_config`). They are
+ * left out: `CREATE VIRTUAL TABLE` makes them again, and the virtual table's own rows (dumped as INSERTs into it, with
+ * their rowid) rebuild its index. Dumping them too would make a restore create them twice.
+ */
+const shadowTables = (sql: SqlStorage) =>
+  new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'shadow'").toArray().map(row => row.name))
+
+/**
+ * Tables (virtual ones included), indexes, triggers, views the dump covers, in `sqlite_master` order: no SQLite or
+ * Cloudflare internals, no shadow tables of virtual tables.
+ */
 function userObjects(sql: SqlStorage): MasterRow[] {
+  const shadow = shadowTables(sql)
   return sql.exec<MasterRow>('SELECT type, name, tbl_name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid')
-    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name))
+    .toArray().filter(row => !internal(row.name) && !internal(row.tbl_name) && !shadow.has(row.name) && !shadow.has(row.tbl_name))
 }
 
 /** Every table the dump covers with its row count, for the backup page. */
@@ -85,7 +97,9 @@ export function* dumpChunks(sql: SqlStorage, options: DumpOptions): Generator<st
   for (const table of tables) {
     yield `${table.sql};\n`
     if (withoutRows(table.name)) continue
-    const columns = sql.exec<{ name: string }>(`PRAGMA table_info(${ident(table.name)})`).toArray().map(row => row.name)
+    // A virtual table's rowid is part of its data (an FTS5 row's key may be computed by the app): keep it.
+    const virtual = /^CREATE\s+VIRTUAL\s+TABLE/i.test(table.sql)
+    const columns = [...(virtual ? ['rowid'] : []), ...sql.exec<{ name: string }>(`PRAGMA table_info(${ident(table.name)})`).toArray().map(row => row.name)]
     const prefix = `INSERT INTO ${ident(table.name)} (${columns.map(ident).join(',')}) VALUES (`
     const cursor = sql.exec(`SELECT ${columns.map(literalExpr).join(', ')} FROM ${ident(table.name)}`).raw()
     let lines: string[] = []

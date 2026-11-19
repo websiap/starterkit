@@ -124,6 +124,21 @@ src/
     auth.tsx                 /login, /setup, /signup, /password
     components/              shadcn/ui components
     data-table/              DataTable + useDataTable(): list UI driven by the page URL
+    page.tsx                 PageHeader (title, description, actions, back link), EmptyState
+    RowActions.tsx           The ⋯ menu of a row or card, destructive actions under "Zona bahaya"
+    ConfirmDialog.tsx        Ask before an action; async, stays open on error
+    FormSheet.tsx            A form in a right-hand sheet that asks before discarding unsaved changes
+    StatCard.tsx             KPI tile with the change against the previous period (change())
+    DetailDrawer.tsx         A record's detail in a right-hand drawer kept in the URL (useViewParam, ?view=<id>), tabs, J/K to step
+    FormPage.tsx             A full-page form with a sticky action bar (Simpan + menu, Simpan draf), Ctrl/⌘+Enter, unsaved guard
+    line-editor/             LineEditor: editable rows (journal lines, invoice items) with keyboard moves, paste, cards on a phone
+    Combobox.tsx             Searchable picker with async search and "+ Buat «text»"
+    NumberInput.tsx          Integer field shown in Indonesian notation (number.ts: formatNumber, parseNumber on scaled integers)
+    PeriodPicker.tsx         Date range with presets that follow a fiscal year (period.ts: presetRange, todayIn, formatRange)
+    ReportTable.tsx          Financial statement table: nested groups, totals, clickable amounts (reportCells for copying)
+    paste/                   parsePaste/toTsv (cells from Excel or Google Sheets) and PasteImport, an import by pasting
+    CopyTsv.tsx              "Salin": copies rows as tab-separated text that pastes into a sheet
+    command/                 Command palette (Ctrl/⌘+K), shortcuts, and `?` help, fed by `commands` and `search` in client.ts
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
     shared.ts                queryClient, request(), useUnsaved(), Workspace type
     site.ts                  Public settings embedded in the page (site title), updated live after an admin saves
@@ -144,7 +159,7 @@ Imports use the `@/` alias for `src/`.
 
 All three kinds of routes are file-based, inside a plugin: `src/features/<name>/routes/`. A disabled plugin's routes are not registered. Two files for the same method and path fail the build: a project that serves a path the starter also serves (`/`, say) disables the starter's plugin (`home`).
 
-**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `access = 'public'` for a route anyone may call without a session (see Access rules), and `upload = { maxSize }` for a route whose writes take `multipart/form-data` (file uploads) up to `maxSize` bytes instead of JSON up to 512 KB; the route checks each file's type and size. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. Static paths register before dynamic ones. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
+**API** (`routes/api/**/*.ts`): named exports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `access = 'public'` for a route anyone may call without a session (see Access rules), and `upload = { maxSize }` for a route whose writes take `multipart/form-data` (file uploads) up to `maxSize` bytes instead of JSON up to 512 KB; the route checks each file's type and size. `index.ts` maps to the folder path. `[id].ts` maps to `:id`. At each position in the path, a static segment registers before a parameter, so `[id]/new.ts` is never taken by `[id]/[other].ts`. Only `index` and single-segment `[param]` are supported. Keep non-route files out of this folder.
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
@@ -201,7 +216,9 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 - Server: a `ListSpec` (search column, sort keys, default sort, facets; see `USER_LIST` in `features/auth/server.ts`) and `listPage()` from `src/server/list.ts`. Ties are broken by `id`, or by the spec's `tieBreaker` column for a table without one. Only keys in the spec reach SQL; request values are bound parameters, and unknown ones fall back to defaults. The page size is at most 100. The RPC method takes the raw query string (`new URL(c.req.url).search`) and returns `{ items, total }`.
 - Page: `useDataTable({ endpoint, facets, defaultSort })` and `<DataTable>` from `src/ui/data-table/` (see `features/notes/app/NoteList.tsx`). The view lives in the page URL (`?q=&sort=&page=&size=&status=a,b`), so refresh, Back, and shared links keep it. `defaultSort` must equal the spec's `defaultSort`. `refresh(page)` returns an interval in milliseconds (or `false`) for lists whose rows change on the server by themselves, such as payment statuses. `extra: ['from', 'to']` keeps other URL parameters (a date range, an employee) in the page URL and the API request; `setExtra({ from })` changes them, and `query` is the full query string (for an export link).
 
-No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx`.
+No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx` (not other plugin folders, so a plugin's own components live under `app/` or `admin/`).
+
+Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable`, `RowActions`, `ConfirmDialog`, `EmptyState`, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
 
 To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
 

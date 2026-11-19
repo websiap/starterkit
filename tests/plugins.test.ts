@@ -89,6 +89,17 @@ describe('serverRoutes', () => {
     expect(routes.map(r => `${r.method} ${r.path}`)).toEqual(['GET /api/notes', 'GET /api/notes/:id', 'PUT /api/notes/:id', 'GET /notes/:id'])
   })
 
+  it('puts a static segment before a parameter at any depth, so a nested static path is never taken', () => {
+    const routes = serverRoutes({
+      '/src/features/notes/routes/api/acara/[id]/jadwal/[dateId].ts': { PUT: handler },
+      '/src/features/notes/routes/api/acara/[id]/jadwal/aturan.ts': { PUT: handler },
+      '/src/features/notes/routes/api/acara/[id]/index.ts': { GET: handler },
+      '/src/features/notes/routes/api/acara/baru.ts': { GET: handler },
+    }, all, all)
+    expect(routes.map(r => r.path)).toEqual(['/api/acara/baru', '/api/acara/:id', '/api/acara/:id/jadwal/aturan', '/api/acara/:id/jadwal/:dateId'])
+    expect(routeAt(routes)('PUT', '/api/acara/7/jadwal/aturan')?.file).toMatch(/aturan\.ts$/)
+  })
+
   it('registers PATCH, and marks the files that export access = public; the route Hono picks decides', () => {
     const routes = serverRoutes({
       '/src/features/notes/routes/api/links/[id].ts': { GET: handler, access: 'public' },
