@@ -84,3 +84,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F3 S4 done: payments received (allocation, opening balance row, credit, UI; randomized consistency test).
 - 2026-11-19: F3 S5a done: estimates with conversion to invoice; shared line and editor code extracted.
 - 2026-11-19: F3 S5b done: sales receipts (posted to cash or bank, walk-in customer).
+- 2026-11-19: F3 S6 done: credit notes (apply to invoices and the opening balance, refund to cash or bank).

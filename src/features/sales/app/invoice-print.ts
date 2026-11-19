@@ -3,8 +3,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { Contact } from '@/features/contacts/contract'
 import { printHtml } from '@/features/ledger/app/print'
 import type { BusinessProfile } from '@/features/ledger/profile'
-import type { Estimate, Invoice, Receipt } from '../contract'
-import { estimatePrintHtml, invoicePrintHtml, invoicePrintTitle, receiptPrintHtml, type PrintFormat } from '../invoice-print'
+import type { CreditNote, Estimate, Invoice, Receipt } from '../contract'
+import { creditNotePrintHtml, estimatePrintHtml, invoicePrintHtml, invoicePrintTitle, receiptPrintHtml, type PrintFormat } from '../invoice-print'
 
 /** The business profile and the customer's address, tax number, and phone (none for a receipt without a customer). */
 async function printData(queryClient: QueryClient, contactId: number | null) {
@@ -29,4 +29,9 @@ export async function printEstimate(queryClient: QueryClient, estimate: Estimate
 export async function printReceipt(queryClient: QueryClient, receipt: Receipt, fmt: PrintFormat): Promise<void> {
   const data = await printData(queryClient, receipt.contact_id)
   printHtml(invoicePrintTitle(receipt, data.profile.name), receiptPrintHtml({ receipt, ...data }, fmt))
+}
+
+export async function printCreditNote(queryClient: QueryClient, creditNote: CreditNote, fmt: PrintFormat): Promise<void> {
+  const data = await printData(queryClient, creditNote.contact_id)
+  printHtml(invoicePrintTitle(creditNote, data.profile.name), creditNotePrintHtml({ creditNote, ...data }, fmt))
 }

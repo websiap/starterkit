@@ -3,7 +3,7 @@
 import type { BusinessProfile } from '@/features/ledger/profile'
 import { escapeHtml as e } from '@/features/ledger/app/print'
 import type { DiscountKind } from '@/features/ledger/documents'
-import type { DocumentLine, DocumentTotalsBlock, Estimate, Invoice, Receipt } from './contract'
+import type { CreditNote, DocumentLine, DocumentTotalsBlock, Estimate, Invoice, Receipt } from './contract'
 import { formatPercent, formatQuantity } from './format'
 
 export type PrintCustomer = { address: string; npwp: string; phone: string }
@@ -87,7 +87,7 @@ export function documentPrintHtml(spec: PrintSpec, { profile, customer }: { prof
       <div class="title"><h1>${e(spec.title)}</h1><div class="no">${e(spec.number)}</div>${spec.stamp ? `<div class="stamp">${e(spec.stamp)}</div>` : ''}</div>
     </div>
     <div class="meta">
-      <div><div class="label">${e(spec.title === 'KUITANSI' ? 'Diterima dari' : spec.title === 'PENAWARAN' ? 'Untuk' : 'Ditagihkan kepada')}</div><strong>${e(spec.customerName)}</strong>
+      <div><div class="label">${e(spec.title === 'KUITANSI' ? 'Diterima dari' : spec.title === 'PENAWARAN' || spec.title === 'NOTA KREDIT' ? 'Untuk' : 'Ditagihkan kepada')}</div><strong>${e(spec.customerName)}</strong>
         ${customer.address ? `<div class="pre muted">${e(customer.address)}</div>` : ''}
         ${customer.npwp ? `<div class="muted">NPWP ${e(customer.npwp)}</div>` : ''}
         ${customer.phone ? `<div class="muted">${e(customer.phone)}</div>` : ''}</div>
@@ -135,6 +135,22 @@ export function receiptPrintHtml({ receipt, profile, customer }: { receipt: Rece
     dates: [['Tanggal', fmt.date(receipt.date)], ['Diterima di', receipt.deposit_account_name]], reference: receipt.reference, currency: receipt.currency_code,
     lines: receipt.lines, totals: receipt.totals, discountKind: receipt.discount_kind, discountValue: receipt.discount_value, notes: receipt.notes, terms: receipt.terms,
     after: [], showBank: false,
+  }, { profile, customer }, fmt)
+}
+
+/** The credit note as HTML for a print window or a page, with what was applied and refunded and what is left. */
+export function creditNotePrintHtml({ creditNote, profile, customer }: { creditNote: CreditNote; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+  const money = (value: number) => fmt.money(value)
+  const after: PrintSpec['after'] = creditNote.applied_total > 0 || creditNote.refunded_total > 0 ? [
+    ...(creditNote.applied_total > 0 ? [['Diterapkan ke faktur', `−${money(creditNote.applied_total)}`, ''] as [string, string, string]] : []),
+    ...(creditNote.refunded_total > 0 ? [['Dikembalikan', `−${money(creditNote.refunded_total)}`, ''] as [string, string, string]] : []),
+    ['Sisa kredit', money(creditNote.balance), 'due'],
+  ] : []
+  return documentPrintHtml({
+    title: 'NOTA KREDIT', number: creditNote.number, stamp: '', customerName: creditNote.contact_name,
+    dates: [['Tanggal', fmt.date(creditNote.date)]], reference: creditNote.reference, currency: creditNote.currency_code,
+    lines: creditNote.lines, totals: creditNote.totals, discountKind: creditNote.discount_kind, discountValue: creditNote.discount_value, notes: creditNote.notes, terms: creditNote.terms,
+    after, showBank: false,
   }, { profile, customer }, fmt)
 }
 

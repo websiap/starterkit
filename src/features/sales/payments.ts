@@ -12,7 +12,7 @@ import { isDate } from '@/features/ledger/contract'
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { OpenItems, Payment, PaymentAllocation, PaymentInput, PaymentSummary } from './contract'
-import { invoiceStatus } from './invoices'
+import { adjustInvoiceSettled } from './invoices'
 import { paymentEntries } from './payment-entries'
 
 const missing = () => new LedgerError('Pembayaran tidak ditemukan.', undefined, 404)
@@ -56,15 +56,18 @@ export function getPayment(sql: SqlStorage, id: number): Payment | null {
 }
 
 /**
- * What a customer's opening balance still has open for a payment: the opening balance (its entries on the receivable
- * account) less what the payments allocate to it, leaving out `exceptPayment`'s own allocation so an edit can keep it.
+ * What a customer's opening balance still has open: the opening balance (its entries on the receivable account) less
+ * what payments and credit notes have been allocated to it, leaving out the allocation of the payment or credit note
+ * being edited (`except`), so an edit can keep it.
  */
-export function openingOpen(sql: SqlStorage, contactId: number, exceptPayment = 0): number {
+export function openingOpen(sql: SqlStorage, contactId: number, except: { payment?: number; creditNote?: number } = {}): number {
   const opening = sql.exec<{ n: number }>(`SELECT coalesce(sum(e.debit - e.credit), 0) AS n FROM ledger_entries e JOIN accounts a ON a.id = e.account_id
     WHERE e.contact_id = ? AND e.source_type = 'opening' AND a.type = 'accounts-receivable'`, contactId).one().n
-  const allocated = sql.exec<{ n: number }>(`SELECT coalesce(sum(a.amount), 0) AS n FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id
-    WHERE a.invoice_id IS NULL AND p.contact_id = ? AND p.id != ?`, contactId, exceptPayment).one().n
-  return Math.max(0, opening - allocated)
+  const paid = sql.exec<{ n: number }>(`SELECT coalesce(sum(a.amount), 0) AS n FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id
+    WHERE a.invoice_id IS NULL AND p.contact_id = ? AND p.id != ?`, contactId, except.payment ?? 0).one().n
+  const credited = sql.exec<{ n: number }>(`SELECT coalesce(sum(a.amount), 0) AS n FROM credit_note_allocations a JOIN credit_notes c ON c.id = a.credit_note_id
+    WHERE a.invoice_id IS NULL AND c.contact_id = ? AND c.id != ?`, contactId, except.creditNote ?? 0).one().n
+  return Math.max(0, opening - paid - credited)
 }
 
 /** What a payment of this customer can be allocated to (`paymentId`: the payment being edited, whose own allocations count as available). */
@@ -75,20 +78,13 @@ export function openItems(sql: SqlStorage, contactId: number, paymentId = 0): Op
     WHERE i.contact_id = ? AND i.status != 'draft' AND (i.total - ${settled} > 0 OR a.amount IS NOT NULL) ORDER BY i.due_date, i.date, i.id`, paymentId, contactId).toArray()
   const own = sql.exec<{ n: number }>('SELECT coalesce(sum(amount), 0) AS n FROM payment_received_allocations WHERE payment_id = ? AND invoice_id IS NULL', paymentId).one().n
   const credit = sql.exec<{ n: number }>('SELECT coalesce(sum(unapplied), 0) AS n FROM payments_received WHERE contact_id = ? AND id != ?', contactId, paymentId).one().n
-  return { invoices, opening: { available: openingOpen(sql, contactId, paymentId), allocated: own }, credit }
-}
-
-/** Adds `delta` to an invoice's paid total and brings its status up to date. The caller has checked that it stays within the total. */
-function moveInvoicePaid(sql: SqlStorage, invoiceId: number, delta: number): void {
-  const invoice = sql.exec<{ total: number; paid_total: number; credited_total: number; written_off_total: number }>('SELECT total, paid_total, credited_total, written_off_total FROM invoices WHERE id = ?', invoiceId).one()
-  const paid = invoice.paid_total + delta
-  sql.exec('UPDATE invoices SET paid_total = ?, status = ?, version = version + 1 WHERE id = ?', paid, invoiceStatus(invoice.total, paid + invoice.credited_total + invoice.written_off_total), invoiceId)
+  return { invoices, opening: { available: openingOpen(sql, contactId, { payment: paymentId }), allocated: own }, credit }
 }
 
 /** Takes a payment's allocations back off the invoices (not the opening balance, which is computed). */
 function revertAllocations(sql: SqlStorage, paymentId: number): void {
   for (const row of sql.exec<{ invoice_id: number; amount: number }>('SELECT invoice_id, amount FROM payment_received_allocations WHERE payment_id = ? AND invoice_id IS NOT NULL', paymentId).toArray()) {
-    moveInvoicePaid(sql, row.invoice_id, -row.amount)
+    adjustInvoiceSettled(sql, row.invoice_id, 'paid_total', -row.amount)
   }
   sql.exec('DELETE FROM payment_received_allocations WHERE payment_id = ?', paymentId)
 }
@@ -136,7 +132,7 @@ export function savePayment(sql: SqlStorage, userId: number, input: PaymentInput
   input.allocations.forEach((allocation, index) => {
     const at = `allocations.${index}.amount`
     if (allocation.invoiceId === null) {
-      const open = openingOpen(sql, input.contactId, stored?.id ?? 0)
+      const open = openingOpen(sql, input.contactId, { payment: stored?.id ?? 0 })
       if (allocation.amount > open) throw new LedgerError(open === 0 ? 'Pelanggan ini tidak punya saldo awal yang masih terbuka.' : `Alokasi melebihi saldo awal yang masih terbuka (${open}).`, at)
       return
     }
@@ -158,7 +154,7 @@ export function savePayment(sql: SqlStorage, userId: number, input: PaymentInput
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, number, input.contactId, input.date, books.base_currency, input.depositAccountId, input.amount, unapplied, input.reference, input.notes, userId, userId).one().id
   for (const allocation of input.allocations) {
     sql.exec('INSERT INTO payment_received_allocations (payment_id, invoice_id, amount) VALUES (?, ?, ?)', paymentId, allocation.invoiceId, allocation.amount)
-    if (allocation.invoiceId !== null) moveInvoicePaid(sql, allocation.invoiceId, allocation.amount)
+    if (allocation.invoiceId !== null) adjustInvoiceSettled(sql, allocation.invoiceId, 'paid_total', allocation.amount)
   }
 
   const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Copy, HandCoins, Pencil, Printer, Trash2 } from 'lucide-react'
+import { Copy, FileMinus, HandCoins, Pencil, Printer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -42,7 +42,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
         <Button size="sm" variant="outline" asChild><Link to={`/app/invoices/${invoice.id}/edit`}><Pencil />Ubah</Link></Button>
         {!draft && invoice.balance > 0 && <Button size="sm" asChild><Link to={`/app/payments/new?invoice=${invoice.id}`}><HandCoins />Catat pembayaran</Link></Button>}
         <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
-        <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }]}
+        <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }, { label: 'Buat nota kredit', icon: FileMinus, to: `/app/credit-notes/new?invoice=${invoice.id}`, hidden: draft }]}
           danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />
       </>}
       tabs={invoice ? [
@@ -102,18 +102,30 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <DetailItem label="Terakhir diubah">{stamp(invoice.updated_at, invoice.updated_by_name)}</DetailItem>
           </DetailList>
         </div> },
-        { id: 'payments', label: `Pembayaran${invoice.payments.length ? ` (${invoice.payments.length})` : ''}`, content: invoice.payments.length === 0
-          ? <p className="py-6 text-center text-sm text-muted-foreground">{draft ? 'Faktur draf belum bisa dibayar.' : 'Belum ada pembayaran untuk faktur ini.'}</p>
-          : <Table>
-            <TableHeader><TableRow><TableHead>Pembayaran</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {invoice.payments.map((payment) => <TableRow key={payment.payment_id}>
-                <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/payments?view=${payment.payment_id}`}>{payment.number}</Link></TableCell>
-                <TableCell className="whitespace-nowrap">{formatDate(payment.date)}</TableCell>
-                <TableCell className="text-right tabular-nums">{format(payment.amount)}</TableCell>
-              </TableRow>)}
-            </TableBody>
-          </Table> },
+        { id: 'payments', label: `Pembayaran${invoice.payments.length + invoice.credits.length ? ` (${invoice.payments.length + invoice.credits.length})` : ''}`, content: invoice.payments.length + invoice.credits.length === 0
+          ? <p className="py-6 text-center text-sm text-muted-foreground">{draft ? 'Faktur draf belum bisa dibayar.' : 'Belum ada pembayaran atau nota kredit untuk faktur ini.'}</p>
+          : <div className="space-y-6">
+            {invoice.payments.length > 0 && <Table>
+              <TableHeader><TableRow><TableHead>Pembayaran</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {invoice.payments.map((payment) => <TableRow key={payment.payment_id}>
+                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/payments?view=${payment.payment_id}`}>{payment.number}</Link></TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(payment.date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{format(payment.amount)}</TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>}
+            {invoice.credits.length > 0 && <Table>
+              <TableHeader><TableRow><TableHead>Nota kredit</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {invoice.credits.map((credit) => <TableRow key={credit.credit_note_id}>
+                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/credit-notes?view=${credit.credit_note_id}`}>{credit.number}</Link></TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(credit.date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{format(credit.amount)}</TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>}
+          </div> },
         { id: 'entries', label: 'Jurnal', content: <SourceEntries type="invoice" id={invoice.id} draft={draft} /> },
       ] : undefined} />
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus" title={`Hapus ${invoice?.number ?? ''}?`}

@@ -9,6 +9,7 @@ export type LineTable = { table: string; key: string }
 export const INVOICE_LINES: LineTable = { table: 'invoice_lines', key: 'invoice_id' }
 export const ESTIMATE_LINES: LineTable = { table: 'estimate_lines', key: 'estimate_id' }
 export const RECEIPT_LINES: LineTable = { table: 'sales_receipt_lines', key: 'receipt_id' }
+export const CREDIT_NOTE_LINES: LineTable = { table: 'credit_note_lines', key: 'credit_note_id' }
 
 export type ResolvedLine = DocLineInput & { taxRate: number }
 

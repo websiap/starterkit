@@ -48,3 +48,19 @@ export function salesEntries({ label, number, contactId, totals, lines, taxAccou
   }
   return entries
 }
+
+/**
+ * The entries of a credit note: those of the sale it reverses with every side swapped, so income, tax, and the
+ * discount are put back and the customer's receivable is credited. `accounts.debit` is the receivable.
+ */
+export function creditNoteEntries(input: Omit<SalesEntryInput, 'label'>): InvoiceEntry[] {
+  return salesEntries({ ...input, label: 'Nota kredit' }).map((entry) => ({ ...entry, debit: entry.credit, credit: entry.debit }))
+}
+
+/** Paying back what a credit note left over: the receivable is debited (the customer is owed less) and the cash or bank account credited. */
+export function refundEntries({ number, contactId, amount, accountId, receivableId }: { number: string; contactId: number; amount: number; accountId: number; receivableId: number }): PostEntry[] {
+  return [
+    { accountId: receivableId, debit: amount, credit: 0, contactId, memo: `Pengembalian ${number}` },
+    { accountId, debit: 0, credit: amount, memo: `Pengembalian ${number}` },
+  ]
+}

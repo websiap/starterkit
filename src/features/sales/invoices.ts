@@ -10,7 +10,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import { isDate } from '@/features/ledger/contract'
-import type { Invoice, InvoiceCounts, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary } from './contract'
+import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
 import { salesEntries } from './sales-entries'
 import { INVOICE_LINES, lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines } from './lines'
@@ -18,6 +18,20 @@ import { salesAccount } from './server'
 
 /** The status of a posted invoice: paid when nothing is left (a total of zero counts), partial when something was settled. */
 export const invoiceStatus = (total: number, settled: number): Exclude<InvoiceStatus, 'draft'> => (settled >= total ? 'paid' : settled === 0 ? 'unpaid' : 'partial')
+
+/** What settles an invoice: payments, credit notes applied to it, and write-offs. Each is a column of `invoices`. */
+export type SettledColumn = 'paid_total' | 'credited_total' | 'written_off_total'
+
+/**
+ * Adds `delta` to one of an invoice's settled totals and brings its status up to date. The caller has checked that the
+ * settled total stays within the invoice's total. The invoice's version goes up, so an edit form that was open for it
+ * is refused and reloaded (its limits changed).
+ */
+export function adjustInvoiceSettled(sql: SqlStorage, invoiceId: number, column: SettledColumn, delta: number): void {
+  const invoice = sql.exec<{ total: number; paid_total: number; credited_total: number; written_off_total: number }>('SELECT total, paid_total, credited_total, written_off_total FROM invoices WHERE id = ?', invoiceId).one()
+  const next = { ...invoice, [column]: invoice[column] + delta }
+  sql.exec(`UPDATE invoices SET ${column} = ?, status = ?, version = version + 1 WHERE id = ?`, next[column], invoiceStatus(next.total, next.paid_total + next.credited_total + next.written_off_total), invoiceId)
+}
 
 const BALANCE = '(i.total - i.paid_total - i.credited_total - i.written_off_total)'
 
@@ -65,7 +79,7 @@ export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
     FROM invoices i`, today, today).one()
 }
 
-type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
+type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
 
 export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const books = getBooks(sql)
@@ -79,7 +93,9 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const lines = readLines(sql, INVOICE_LINES, id)
   const payments = sql.exec<InvoicePayment>(`SELECT p.id AS payment_id, p.number, p.date, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id
     WHERE a.invoice_id = ? ORDER BY p.date DESC, p.id DESC`, id).toArray()
-  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments,
+  const credits = sql.exec<InvoiceCredit>(`SELECT n.id AS credit_note_id, n.number, a.date, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id
+    WHERE a.invoice_id = ? ORDER BY a.date DESC, a.id DESC`, id).toArray()
+  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 

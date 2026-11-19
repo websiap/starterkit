@@ -390,17 +390,19 @@ export function openingBalances(sql: SqlStorage): OpeningBalances | null {
 const OPENING_DIFFERENCE = 'Selisih saldo awal'
 
 /**
- * A customer's opening balance cannot drop below what payments have been allocated to it (sales: a payment can
- * settle the opening balance, F3). `lines` are the new opening lines; a customer left out has 0.
+ * A customer's opening balance cannot drop below what payments have been allocated to it (sales: a payment or a credit note
+ * can settle the opening balance, F3). `lines` are the new opening lines; a customer left out has 0.
  */
 function refuseBelowAllocated(sql: SqlStorage, lines: readonly OpeningLine[]): void {
-  const allocated = sql.exec<{ contact_id: number; name: string; amount: number }>(`SELECT p.contact_id, c.display_name AS name, sum(a.amount) AS amount
-    FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id JOIN contacts c ON c.id = p.contact_id WHERE a.invoice_id IS NULL GROUP BY p.contact_id`).toArray()
+  const allocated = sql.exec<{ contact_id: number; name: string; amount: number }>(`SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+      SELECT p.contact_id, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id WHERE a.invoice_id IS NULL
+      UNION ALL SELECT n.contact_id, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id WHERE a.invoice_id IS NULL
+    ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id`).toArray()
   for (const row of allocated) {
     const opening = lines.reduce((sum, line) => (line.contactId === row.contact_id ? sum + line.debit - line.credit : sum), 0)
     if (opening >= row.amount) continue
     const index = lines.findIndex((line) => line.contactId === row.contact_id)
-    throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah pembayarannya dulu.`, index >= 0 ? `lines.${index}.debit` : 'lines')
+    throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah pembayaran atau nota kreditnya dulu.`, index >= 0 ? `lines.${index}.debit` : 'lines')
   }
 }
 
@@ -495,6 +497,8 @@ const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'opening' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'invoice' THEN (SELECT v.number FROM invoices v WHERE v.id = e.source_id)
   WHEN 'sales_receipt' THEN (SELECT r.number FROM sales_receipts r WHERE r.id = e.source_id)
+  WHEN 'credit_note' THEN (SELECT n.number FROM credit_notes n WHERE n.id = e.source_id)
+  WHEN 'credit_note_refund' THEN (SELECT n.number FROM credit_note_refunds r JOIN credit_notes n ON n.id = r.credit_note_id WHERE r.id = e.source_id)
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
 END`
 

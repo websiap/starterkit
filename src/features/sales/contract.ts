@@ -98,6 +98,7 @@ export type Invoice = InvoiceSummary & {
   lines: DocumentLine[]
   /** The payments allocated to it, newest first. */
   payments: InvoicePayment[]
+  credits: InvoiceCredit[]
   /** The totals block: tax per rate and the amounts around it, computed from the lines as saved. */
   totals: DocumentTotalsBlock
 }
@@ -200,8 +201,26 @@ export type OpenItems = {
 
 /** An invoice's payments, newest first, for its drawer. */
 export type InvoicePayment = { payment_id: number; number: string; date: string; amount: number }
+/** The credit notes applied to an invoice, newest first. */
+export type InvoiceCredit = { credit_note_id: number; number: string; date: string; amount: number }
 
 const MAX_ALLOCATIONS = 500
+
+export type AllocationInput = { invoiceId: number | null; amount: number }
+
+/** Validates a list of allocations: each to an invoice (or, null, the customer's opening balance) for an amount above zero. */
+export function parseAllocations(value: unknown): AllocationInput[] | FieldError {
+  if (!Array.isArray(value) || value.length > MAX_ALLOCATIONS) return { error: `Maks. ${MAX_ALLOCATIONS} alokasi.`, field: 'allocations' }
+  const parsed: AllocationInput[] = []
+  for (const [index, allocation] of value.entries()) {
+    if (!allocation || typeof allocation !== 'object') return { error: 'Alokasi tidak valid.', field: `allocations.${index}` }
+    const { invoiceId = null, amount: part } = allocation as Record<string, unknown>
+    if (invoiceId !== null && (typeof invoiceId !== 'number' || !Number.isSafeInteger(invoiceId) || invoiceId < 1)) return { error: 'Faktur tidak valid.', field: `allocations.${index}.invoiceId` }
+    if (typeof part !== 'number' || !Number.isSafeInteger(part) || part < 1) return { error: 'Jumlah alokasi harus lebih dari nol.', field: `allocations.${index}.amount` }
+    parsed.push({ invoiceId: invoiceId as number | null, amount: part })
+  }
+  return parsed
+}
 
 /** Validates a payment form's shape. The customer, accounts, invoices, and the amounts against their balances are checked on the server. */
 export function parsePayment(value: unknown): PaymentInput | FieldError {
@@ -218,15 +237,8 @@ export function parsePayment(value: unknown): PaymentInput | FieldError {
   const notesText = text(notes, 1000)
   if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
   if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
-  if (!Array.isArray(allocations) || allocations.length > MAX_ALLOCATIONS) return { error: `Maks. ${MAX_ALLOCATIONS} alokasi.`, field: 'allocations' }
-  const parsed: PaymentInput['allocations'] = []
-  for (const [index, allocation] of allocations.entries()) {
-    if (!allocation || typeof allocation !== 'object') return { error: 'Alokasi tidak valid.', field: `allocations.${index}` }
-    const { invoiceId = null, amount: part } = allocation as Record<string, unknown>
-    if (invoiceId !== null && (typeof invoiceId !== 'number' || !Number.isSafeInteger(invoiceId) || invoiceId < 1)) return { error: 'Faktur tidak valid.', field: `allocations.${index}.invoiceId` }
-    if (typeof part !== 'number' || !Number.isSafeInteger(part) || part < 1) return { error: 'Jumlah alokasi harus lebih dari nol.', field: `allocations.${index}.amount` }
-    parsed.push({ invoiceId: invoiceId as number | null, amount: part })
-  }
+  const parsed = parseAllocations(allocations)
+  if ('error' in parsed) return parsed
   return { number: numberText, contactId, date, depositAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
 
@@ -378,4 +390,100 @@ export function parseReceipt(value: unknown): ReceiptInput | FieldError {
   const body = parseDocumentBody(input)
   if ('error' in body) return body
   return { ...body, number: numberText, contactId: contactId as number | null, date, depositAccountId, reference: referenceText, notes: notesText, terms: termsText, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+// ---- Credit notes ----
+
+/** A credit note lowers what a customer owes. `balance` is what is left of it: `total - applied_total - refunded_total`. */
+export type CreditNoteSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  reference: string
+  total: number
+  applied_total: number
+  refunded_total: number
+  balance: number
+}
+
+/** Where part of a credit note was applied: an invoice, or (`invoice_id` null) the customer's opening balance. */
+export type CreditNoteAllocation = { invoice_id: number | null; invoice_number: string | null; amount: number; date: string }
+export type CreditNoteRefund = { id: number; date: string; account_id: number; account_name: string; amount: number; reference: string }
+
+export type CreditNote = CreditNoteSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  terms: string
+  prices_include_tax: boolean
+  discount_kind: DiscountKind
+  discount_value: number
+  subtotal: number
+  discount_total: number
+  adjustment: number
+  tax_total: number
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: DocumentLine[]
+  totals: DocumentTotalsBlock
+  allocations: CreditNoteAllocation[]
+  refunds: CreditNoteRefund[]
+}
+
+export type CreditNoteInput = DocumentBody & {
+  number: string
+  contactId: number
+  date: string
+  reference: string
+  notes: string
+  terms: string
+  version?: number
+}
+
+/** What a credit note can still be applied to, with the most it can apply (`limit`: its total less what was refunded). */
+export type CreditOpenItems = { invoices: OpenItems['invoices']; opening: OpenItems['opening']; limit: number }
+
+export type RefundInput = { date: string; accountId: number; amount: number; reference: string }
+
+export function parseCreditNote(value: unknown): CreditNoteInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const input = value as Record<string, unknown>
+  const { number = '', contactId, date, reference = '', notes = '', terms = '', version } = input
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pelanggan.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  const termsText = text(terms, 1000)
+  if (termsText === null) return { error: 'Syarat maks. 1.000 karakter.', field: 'terms' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const body = parseDocumentBody(input)
+  if ('error' in body) return body
+  return { ...body, number: numberText, contactId, date, reference: referenceText, notes: notesText, terms: termsText, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+/** `{ allocations }`: the whole application of a credit note (an empty list takes it all back). */
+export function parseCreditApplication(value: unknown): { allocations: AllocationInput[] } | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const parsed = parseAllocations((value as Record<string, unknown>).allocations ?? [])
+  return 'error' in parsed ? parsed : { allocations: parsed }
+}
+
+export function parseRefund(value: unknown): RefundInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { date, accountId, amount, reference = '' } = value as Record<string, unknown>
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof accountId !== 'number' || !Number.isSafeInteger(accountId) || accountId < 1) return { error: 'Pilih akun kas atau bank.', field: 'accountId' }
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pengembalian harus lebih dari nol.', field: 'amount' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  return { date, accountId, amount, reference: referenceText }
 }

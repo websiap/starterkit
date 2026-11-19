@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, SalesAccountsInput } from './contract'
+import type { AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput } from './contract'
 import { posting } from '@/features/ledger/posting'
+import * as creditNotes from './credit-notes'
 import * as estimates from './estimates'
 import * as invoices from './invoices'
 import * as payments from './payments'
@@ -220,6 +221,76 @@ const plugin = definePlugin({
   );
   CREATE INDEX sales_receipt_lines_item ON sales_receipt_lines(item_id) WHERE item_id IS NOT NULL;`,
     },
+    {
+      // Credit notes (F3 S6). Posted at once. applied_total and refunded_total are kept by the writes that change the allocations
+      // and refunds (applied + refunded never above the total). An allocation with a null invoice_id goes to the customer's opening balance.
+      name: 'sales_0006_credit_notes',
+      sql: `CREATE TABLE credit_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER NOT NULL REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    terms TEXT NOT NULL DEFAULT '' CHECK (length(terms) <= 1000),
+    prices_include_tax INTEGER NOT NULL DEFAULT 0 CHECK (prices_include_tax IN (0, 1)),
+    discount_kind TEXT NOT NULL DEFAULT 'percent' CHECK (discount_kind IN ('percent', 'amount')),
+    discount_value INTEGER NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+    subtotal INTEGER NOT NULL,
+    discount_total INTEGER NOT NULL CHECK (discount_total >= 0),
+    adjustment INTEGER NOT NULL DEFAULT 0,
+    tax_total INTEGER NOT NULL CHECK (tax_total >= 0),
+    total INTEGER NOT NULL CHECK (total >= 0),
+    applied_total INTEGER NOT NULL DEFAULT 0 CHECK (applied_total >= 0),
+    refunded_total INTEGER NOT NULL DEFAULT 0 CHECK (refunded_total >= 0),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1,
+    CHECK (applied_total + refunded_total <= total)
+  );
+  CREATE INDEX credit_notes_contact ON credit_notes(contact_id, date);
+  CREATE INDEX credit_notes_date ON credit_notes(date);
+  CREATE TABLE credit_note_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
+    line_no INTEGER NOT NULL,
+    item_id INTEGER REFERENCES items(id),
+    description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+    discount_rate INTEGER NOT NULL DEFAULT 0 CHECK (discount_rate BETWEEN 0 AND 10000),
+    tax_rate_id INTEGER REFERENCES tax_rates(id),
+    tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000),
+    amount INTEGER NOT NULL,
+    UNIQUE (credit_note_id, line_no)
+  );
+  CREATE INDEX credit_note_lines_item ON credit_note_lines(item_id) WHERE item_id IS NOT NULL;
+  CREATE TABLE credit_note_allocations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
+    invoice_id INTEGER REFERENCES invoices(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    date TEXT NOT NULL ${DATE('date')}
+  );
+  CREATE UNIQUE INDEX credit_note_allocations_target ON credit_note_allocations(credit_note_id, coalesce(invoice_id, 0));
+  CREATE INDEX credit_note_allocations_invoice ON credit_note_allocations(invoice_id) WHERE invoice_id IS NOT NULL;
+  CREATE TABLE credit_note_refunds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id) ON DELETE CASCADE,
+    date TEXT NOT NULL ${DATE('date')},
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX credit_note_refunds_note ON credit_note_refunds(credit_note_id);`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
@@ -242,6 +313,14 @@ const plugin = definePlugin({
     salesReceipt: read(({ sql }: RpcContext, id: number) => receipts.getReceipt(sql, id)),
     salesSaveReceipt: write(({ sql, storage }: RpcContext, userId: number, input: ReceiptInput, id?: number) => posting(storage, () => receipts.saveReceipt(sql, userId, input, id))),
     salesDeleteReceipt: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => receipts.deleteReceipt(sql, id))),
+    salesCreditNotes: read(({ sql }: RpcContext, search: string, contactId: number | null) => creditNotes.listCreditNotes(sql, search, contactId)),
+    salesCreditNote: read(({ sql }: RpcContext, id: number) => creditNotes.getCreditNote(sql, id)),
+    salesCreditOpen: read(({ sql }: RpcContext, id: number) => creditNotes.creditOpenItems(sql, id)),
+    salesSaveCreditNote: write(({ sql, storage }: RpcContext, userId: number, input: CreditNoteInput, id?: number) => posting(storage, () => creditNotes.saveCreditNote(sql, userId, input, id))),
+    salesDeleteCreditNote: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => creditNotes.deleteCreditNote(sql, id))),
+    salesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: AllocationInput[]) => posting(storage, () => creditNotes.applyCreditNote(sql, id, allocations))),
+    salesAddRefund: write(({ sql, storage }: RpcContext, userId: number, id: number, input: RefundInput) => posting(storage, () => creditNotes.addRefund(sql, userId, id, input))),
+    salesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => creditNotes.deleteRefund(sql, id, refundId))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

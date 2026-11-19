@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { documentTotals } from '@/features/ledger/documents'
-import { salesEntries, type SalesEntryInput } from './sales-entries'
+import { creditNoteEntries, refundEntries, salesEntries, type SalesEntryInput } from './sales-entries'
 
 const RECEIVABLE = 1, DISCOUNT = 2, ROUNDING = 3, VAT = 4, SERVICE = 10, GOODS = 11
 const taxAccounts = new Map([[1100, { accountId: VAT, name: 'PPN 11%' }], [1200, { accountId: VAT, name: 'PPN 12%' }]])
@@ -73,5 +73,31 @@ describe('salesEntries', () => {
       { accountId: VAT, debit: 0, credit: 11_000, memo: 'PPN 11% kuitansi INV-00001', line: null },
     ])
     expect(entries[0]).not.toHaveProperty('contactId')
+  })
+})
+
+describe('creditNoteEntries', () => {
+  const input = (over: Partial<SalesEntryInput> = {}) => {
+    const totals = documentTotals([{ quantity: 1000, unitPrice: 111_000, discountRate: 0, taxRate: 1100 }, { quantity: 1000, unitPrice: 50_000, discountRate: 0, taxRate: 0 }], options({ inclusive: true, discountValue: 1000, adjustment: 5 }))
+    return { totals, input: { number: 'NK-00001', contactId: 7, totals, lines: [{ accountId: SERVICE, description: 'A' }, { accountId: GOODS, description: 'B' }], taxAccounts, accounts, ...over } as Omit<SalesEntryInput, 'label'> }
+  }
+
+  it('is the sale with every side swapped: the receivable is credited, income, tax, and discount are debited', () => {
+    const { totals, input: nota } = input()
+    const sale = salesEntries({ label: 'Faktur', ...nota })
+    const credit = creditNoteEntries(nota)
+    expect(credit.map((e) => [e.accountId, e.debit, e.credit])).toEqual(sale.map((e) => [e.accountId, e.credit, e.debit]))
+    expect(credit[0]).toMatchObject({ accountId: RECEIVABLE, debit: 0, credit: totals.total, contactId: 7, memo: 'Nota kredit NK-00001' })
+    expect(sum(credit, 'debit')).toBe(sum(credit, 'credit'))
+    expect(credit.map((e) => e.line)).toEqual(sale.map((e) => e.line))
+  })
+})
+
+describe('refundEntries', () => {
+  it('debits the receivable for the customer and credits the cash or bank account', () => {
+    expect(refundEntries({ number: 'NK-00001', contactId: 7, amount: 30_000, accountId: 20, receivableId: RECEIVABLE })).toEqual([
+      { accountId: RECEIVABLE, debit: 30_000, credit: 0, contactId: 7, memo: 'Pengembalian NK-00001' },
+      { accountId: 20, debit: 0, credit: 30_000, memo: 'Pengembalian NK-00001' },
+    ])
   })
 })
