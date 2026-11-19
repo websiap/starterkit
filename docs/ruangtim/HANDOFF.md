@@ -16,8 +16,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search and the month of demo history are done (below). **Next task: `reports.ts` and
-  Laporan Kinerja** ("Rest of phase 4" below), then Aktivitas, item access overrides, leader rhythm, quickparse.
+- **Phase 4 in progress.** Search, the month of demo history, and the report rules and API are done (below). **Next
+  task: the Laporan Kinerja pages** ("Rest of phase 4" below), then Aktivitas, item access overrides, leader rhythm,
+  quickparse.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -182,6 +183,24 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   (`useMe`, `usePrefs`), `app/people.tsx` (avatars, role badges), `app/format.ts`.
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
+
+## Phase 4 so far: report rules and API
+
+- SPEC "Laporan Kinerja" now defines everything precisely (which cards, statuses judged at the cut-off = period end or
+  now, score, Saran, Penghambat, chart, who sees whom). Decisions taken there: cards in archived rooms and lists count,
+  archived cards do not; only cards the viewer may open count; a Manager sees people of their non-HQ rooms.
+- `reports.ts` (pure): `periodOf` (whole days in the company zone, `from`/`to` included), `statusOf`, `countsOf`,
+  `scoreOf`, `ratingOf`, `adviceOf`, `blockersOf`, `chartOf` (day or Monday-week bars up to the cut-off).
+  `report-data.ts` (server): `reportablePeople`, one query for the cards of several owners (`owners` CTE: members,
+  else creator), `personReport`, `teamReport`. Types and query parsing: `contract-reports.ts`.
+- Routes: `GET /api/ruangtim/reports?from=&to=&person=&room=&chart=day|week`, `/reports/team` (leaders, 403
+  otherwise), `/reports/options` (people, rooms, `team`). Tests: `reports.test.ts`.
+- Checked on the seeded demo as Rina, period = the last 30 days (today included): `/reports/team` matched the
+  seeder's table after the seeder was changed to whole days (it had used now − 30×24 h, which counted one more
+  Selesai for Budi). Re-seed to see the corrected table.
+- The UI is next: `/app/laporan` (Periode presets: Minggu ini, Minggu lalu, Bulan ini, Bulan lalu, 30 hari terakhir,
+  custom; Grafik Harian/Mingguan; Anggota; Ruang), team table, comparison of two people, Rapor saya (members: the
+  same page locked to themselves), CSV built in the browser. `app/ComingSoon` still serves `/app/laporan`.
 
 ## Phase 4 so far: a month of demo history
 

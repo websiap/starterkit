@@ -8,6 +8,7 @@ import type { OverrideRole } from './access'
 import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileInput } from './contract'
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
 import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
+import type { ReportQuery } from './contract-reports'
 import type { CheckinChange, CheckinInput, EventChange, EventInput, RecurrenceInput } from './contract-schedule'
 import type { RichText } from './richtext'
 import * as boards from './boards'
@@ -29,6 +30,7 @@ import * as notifications from './notifications'
 import * as posts from './posts'
 import * as realtime from './realtime'
 import * as recurring from './recurring'
+import * as reportData from './report-data'
 import * as reminders from './reminders'
 import * as rooms from './rooms'
 import * as scheduler from './scheduler'
@@ -647,6 +649,11 @@ const plugin = definePlugin({
 
     // Search
     ruangtimSearch: read(({ storage }: RpcContext, userId: number, query: string, kind: SearchKind | null, roomId: number | null, limit: number) => search.search(storage, userId, query, kind, roomId, limit)),
+
+    // Laporan Kinerja
+    ruangtimReportOptions: read(({ storage }: RpcContext, userId: number) => reportData.reportOptions(storage, userId)),
+    ruangtimPersonReport: read(({ storage }: RpcContext, userId: number, targetId: number | null, query: ReportQuery) => reportData.personReport(storage, userId, targetId, query)),
+    ruangtimTeamReport: read(({ storage }: RpcContext, userId: number, query: ReportQuery) => reportData.teamReport(storage, userId, query)),
 
     // Notifications and Beranda
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),

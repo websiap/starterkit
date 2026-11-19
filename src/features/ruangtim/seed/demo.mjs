@@ -283,12 +283,12 @@ async function backdateCards() {
 }
 
 /**
- * The numbers Laporan Kinerja should show for the last 30 days (SPEC "Laporan Kinerja"): a card counts for its members
+ * The numbers Laporan Kinerja should show for the last 30 days, today included (SPEC "Laporan Kinerja"): a card counts for its members
  * (or its creator when it has none); Selesai = finished within the period; Terlambat / Dikerjakan / Belum = not
  * finished, due before the end / due later / no due date; cancelled (Batal, Ditolak) is listed but not scored.
  */
 function expectedReport() {
-  const from = NOW - 30 * 86_400_000
+  const from = at(-29, 0, 0) // whole days: from midnight 29 days ago, judged now (Laporan Kinerja's "30 hari terakhir")
   const rows = new Map()
   for (const entry of history) {
     const type = entry.types.at(-1)
@@ -300,9 +300,9 @@ function expectedReport() {
       rows.set(owner, row)
       if (type === 'blocked') row.X++
       else if (type === 'done') {
-        if (setAt >= from && setAt <= NOW) { row.S++; if (entry.dueAt !== null && setAt > entry.dueAt) row.late++ }
+        if (setAt >= from && setAt < NOW) { row.S++; if (entry.dueAt !== null && setAt > entry.dueAt) row.late++ }
       } else if (entry.dueAt === null) row.B++
-      else if (entry.dueAt < NOW) row.T++
+      else if (entry.dueAt < NOW) row.T++ // created before now, so every card counts
       else row.D++
     }
   }
@@ -310,7 +310,7 @@ function expectedReport() {
 }
 
 function printReport(rows) {
-  console.log('\nLaporan Kinerja yang diharapkan, 30 hari terakhir (sebelum salinan tugas berulang dibuat penjadwal):')
+  console.log(`\nLaporan Kinerja yang diharapkan, 30 hari terakhir (${new Date(at(-29, 12)).toISOString().slice(0, 10)} s.d. hari ini; sebelum salinan tugas berulang dibuat penjadwal):`)
   console.log(`  ${'Nama'.padEnd(16)} Selesai Terlambat Dikerjakan Belum Batal  Skor  Penilaian  (selesai lewat tenggat)`)
   for (const [name] of PEOPLE) {
     const row = rows.get(people[name].id)

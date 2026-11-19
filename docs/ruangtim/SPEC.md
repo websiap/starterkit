@@ -481,7 +481,7 @@ Tanpa tenggat; filters by room and label. Checklist items assigned to the user a
  +---------------------------------------------------------------------------+
  | Budi Santoso · Anggota                         Penilaian: Cukup           |
  | Semua 12 | Belum 2 (17%) | Dikerjakan 3 | Terlambat 2 | Selesai 5 (42%)    |
- | Saran: Penyelesaian baik, tetapi 2 tugas lewat tenggat lebih dari 3 hari. |
+ | Saran: Penyelesaian cukup, tetapi 2 tugas lewat tenggat lebih dari 3 hari.|
  | Penghambat: "RAB renovasi" belum dikerjakan 9 hari; "Denah" dikerjakan    |
  |             12 hari.                                                      |
  | [grafik selesai vs terlambat per hari]                                    |
@@ -489,19 +489,32 @@ Tanpa tenggat; filters by room and label. Checklist items assigned to the user a
  +---------------------------------------------------------------------------+
 ```
 
-- Status of a card for a person in a period (the person is a card member; a card with no member counts for its
-  creator):
-  - **Selesai**: `complete_type = 'done'`, with `complete_set_at` within the period.
-  - **Terlambat**: has a due date before the period's end, `complete_type = 'todo'`.
-  - **Dikerjakan**: has a due date not yet passed, `complete_type = 'todo'`.
-  - **Belum**: no due date, `complete_type = 'todo'`.
-  - Cards with `complete_type = 'blocked'` are listed but not scored.
-- **Penilaian** (our own formula, documented in `reports.ts` and unit-tested): with S, T, D, B the counts above,
-  `score = (3S + D − 2T) / max(1, S + T + D + B)`; Bagus ≥ 1.5, Cukup ≥ 0.5, Kurang otherwise; "Belum cukup data"
-  below 3 cards. The **Saran** sentence and the **Penghambat** list (oldest cards not started and oldest in progress)
-  are generated from the same counts.
-- Comparison of two people side by side; a team view (one row per member) for managers; CSV export.
-- Members see their own report ("Rapor saya").
+- **Which cards**: a card counts for each of its members; a card with no member counts for its creator. Archived
+  cards do not count; cards in archived rooms and archived lists do (history). Only cards the viewer may open count
+  (the visibility rules), so a Manager's report of someone covers the rooms the Manager is in. Cards created after the
+  cut-off (below), and cards finished before its start, are left out.
+- **Status** of a card in a period `[start, end)` (days in the company's time zone, weeks from Monday), judged at the
+  cut-off: the period's end, or now for a period not over. A card finished after the cut-off counts as not finished.
+  - **Selesai**: `complete_type = 'done'`, with `complete_set_at` within `[start, cut-off)`. **Selesai terlambat** (shown,
+    not scored separately): finished after its due date.
+  - **Terlambat**: not finished, due before the cut-off.
+  - **Dikerjakan**: not finished, due at or after the cut-off.
+  - **Belum**: not finished, no due date.
+  - **Batal**: `complete_type = 'blocked'` (Batal, Ditolak): listed, not scored, not in the total.
+- **Penilaian** (our own formula, in `reports.ts`, unit-tested): with S, T, D, B the counts above and N = S + T + D + B,
+  `score = (3S + D − 2T) / max(1, N)`; **Bagus** ≥ 1.5, **Cukup** ≥ 0.5, **Kurang** otherwise; **Belum cukup data**
+  when N < 3.
+- **Saran**: one sentence from the counts: how much was finished (S/N ≥ 50 % "baik", ≥ 25 % "cukup", else "masih
+  sedikit"), then the late cards (how many are more than 3 days late at the cut-off), or else many cards without
+  a due date (B > N/2), or else "tidak ada yang terlambat".
+- **Penghambat**: the oldest open card never moved from the list it was created in ("belum dikerjakan N hari", since
+  it was created) and the oldest open card moved at least once ("dikerjakan N hari", since its first move), each when
+  it is at least 7 days old at the cut-off.
+- **Grafik** per day or per week of the period: cards finished in it, and cards that became late in it (their due date
+  falls in it and they were not finished by then).
+- Who may see whose report: everyone their own ("Rapor saya"); Manager (company role) the people in their rooms
+  other than HQ;
+  Super User and Administrator everyone. The team view has one row per active person the viewer may see.
 
 ### Aktivitas (`/app/aktivitas`)
 

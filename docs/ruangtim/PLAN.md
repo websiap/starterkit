@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 in progress: search and the month of demo data done.
+Phase 4 in progress: search, the month of demo data, and the report rules and API done.
 
 ## Phase 0: project and accounts
 
@@ -111,7 +111,7 @@ Phase 4 in progress: search and the month of demo data done.
 
 ## Phase 4: reports, activity, access, search
 
-- [ ] `reports.ts` classification and score with unit tests
+- [x] `reports.ts` classification and score with unit tests; API (`report-data.ts`: options, person, team)
 - [ ] Laporan Kinerja: person, team, comparison, Rapor saya, CSV
 - [ ] Aktivitas page with filters
 - [ ] Item-level access overrides and their UI
