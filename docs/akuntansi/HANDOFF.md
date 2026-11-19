@@ -14,8 +14,8 @@ Last updated: 2026-11-19, end of F0.
 
 ## Where the work stands
 
-- **Done:** F0 (foundation). `main` at `c10b2bc` (pushed) has the shared UI; `usecase/akuntansi` has merged it with `sync-main` (332 tests green). Last commit here: see `git log --oneline -1`.
-- **Not pushed:** `usecase/akuntansi`. Ask the user before pushing it.
+- **Done:** F0 (foundation). `main` at `9188a65` (pushed: shared UI, and the handoff rule in AGENTS.md) is merged here with `sync-main` (332 tests green).
+- **Pushed:** `main` and `usecase/akuntansi` are on origin. On another computer: `git fetch`, then `git worktree add ../fullstack-hono-react-cf-akuntansi usecase/akuntansi` (or check the branch out), `bun install`.
 - **Uncommitted or half-done work:** none.
 
 ## Next
