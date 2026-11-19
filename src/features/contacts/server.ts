@@ -17,7 +17,7 @@ const balanceOf = (where = '1') => `coalesce((SELECT sum(CASE c.kind WHEN 'custo
 const BALANCE = balanceOf()
 
 // Documents that mention a contact make it "used". Later plugins (sales, purchases) add their tables here.
-const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id) + (SELECT count(*) FROM sales_receipts k WHERE k.contact_id = c.id) + (SELECT count(*) FROM credit_notes n WHERE n.contact_id = c.id))`
+const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id) + (SELECT count(*) FROM sales_receipts k WHERE k.contact_id = c.id) + (SELECT count(*) FROM credit_notes n WHERE n.contact_id = c.id) + (SELECT count(*) FROM bills bl WHERE bl.contact_id = c.id))`
 
 // What a customer owes on invoices past their due date (open invoices only; a vendor has none until bills exist). `today` is a date from todayIn, never user text.
 const overdueOf = (today: string) => `coalesce((SELECT sum(i.total - i.paid_total - i.credited_total - i.written_off_total) FROM invoices i

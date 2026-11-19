@@ -41,6 +41,8 @@ export type PrintSpec = {
   /** Label and date pairs under the customer: Tanggal, Jatuh tempo. */
   dates: [string, string][]
   reference: string
+  /** What the reference is called (default Referensi; a bill's is the vendor's invoice number). */
+  referenceLabel?: string
   currency: string
   lines: readonly DocumentLine[]
   totals: DocumentTotalsBlock
@@ -95,7 +97,7 @@ export function documentPrintHtml(spec: PrintSpec, { profile, customer }: { prof
         ${customer.npwp ? `<div class="muted">NPWP ${e(customer.npwp)}</div>` : ''}
         ${customer.phone ? `<div class="muted">${e(customer.phone)}</div>` : ''}</div>
       <dl>${spec.dates.map(([label, value]) => `<dt>${e(label)}</dt><dd>${e(value)}</dd>`).join('')}
-        ${spec.reference ? `<dt>Referensi</dt><dd>${e(spec.reference)}</dd>` : ''}<dt>Mata uang</dt><dd>${e(spec.currency)}</dd></dl>
+        ${spec.reference ? `<dt>${e(spec.referenceLabel ?? 'Referensi')}</dt><dd>${e(spec.reference)}</dd>` : ''}<dt>Mata uang</dt><dd>${e(spec.currency)}</dd></dl>
     </div>
     <table><thead><tr><th style="width:2rem">#</th><th>Uraian</th><th class="n">Jml</th><th class="n">Harga</th><th class="n">Diskon</th><th class="n">Pajak</th><th class="n">Jumlah</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="bottom"><div class="side">${side}</div><div class="totals">${totalRows}</div></div>

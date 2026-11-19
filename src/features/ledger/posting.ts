@@ -22,7 +22,8 @@ export type PostEntry = {
 
 /** A posting refusal, in Indonesian, with the input field it is about (`date`, `entries.2.accountId`). */
 export class LedgerError extends Error {
-  constructor(message: string, readonly field?: string, readonly status = 400) {
+  /** `confirm`: the user may go ahead by confirming (a warning rather than a rule). */
+  constructor(message: string, readonly field?: string, readonly status = 400, readonly confirm = false) {
     super(message)
     this.name = 'LedgerError'
   }
@@ -32,12 +33,12 @@ export class LedgerError extends Error {
  * Runs a write method's body in one transaction: its result, or, when it throws a LedgerError, the refusal as
  * `{ error, field, status }` with every write of the body rolled back. Other errors are thrown on.
  */
-export function posting<T>(storage: DurableObjectStorage, run: () => T): T | FieldError & { status: number } {
+export function posting<T>(storage: DurableObjectStorage, run: () => T): T | FieldError & { status: number; confirm?: boolean } {
   try {
     return storage.transactionSync(run)
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error
-    return { error: error.message, ...(error.field ? { field: error.field } : {}), status: error.status }
+    return { error: error.message, ...(error.field ? { field: error.field } : {}), status: error.status, ...(error.confirm ? { confirm: true } : {}) }
   }
 }
 
