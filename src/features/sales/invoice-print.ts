@@ -3,7 +3,7 @@
 import type { BusinessProfile } from '@/features/ledger/profile'
 import { escapeHtml as e } from '@/features/ledger/app/print'
 import type { DiscountKind } from '@/features/ledger/documents'
-import type { DocumentLine, DocumentTotalsBlock, Estimate, Invoice } from './contract'
+import type { DocumentLine, DocumentTotalsBlock, Estimate, Invoice, Receipt } from './contract'
 import { formatPercent, formatQuantity } from './format'
 
 export type PrintCustomer = { address: string; npwp: string; phone: string }
@@ -128,5 +128,15 @@ export function estimatePrintHtml({ estimate, profile, customer }: { estimate: E
   }, { profile, customer }, fmt)
 }
 
+/** The receipt as HTML for a print window or a page. A receipt without a customer says "Pelanggan umum". */
+export function receiptPrintHtml({ receipt, profile, customer }: { receipt: Receipt; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+  return documentPrintHtml({
+    title: 'KUITANSI', number: receipt.number, stamp: 'LUNAS', customerName: receipt.contact_name ?? 'Pelanggan umum',
+    dates: [['Tanggal', fmt.date(receipt.date)], ['Diterima di', receipt.deposit_account_name]], reference: receipt.reference, currency: receipt.currency_code,
+    lines: receipt.lines, totals: receipt.totals, discountKind: receipt.discount_kind, discountValue: receipt.discount_value, notes: receipt.notes, terms: receipt.terms,
+    after: [], showBank: false,
+  }, { profile, customer }, fmt)
+}
+
 /** The title of the print window and the file name a browser offers when saving as PDF. */
-export const invoicePrintTitle = (document: { number: string; contact_name: string }, business: string) => `${document.number} ${document.contact_name} ${business}`
+export const invoicePrintTitle = (document: { number: string; contact_name: string | null }, business: string) => [document.number, document.contact_name, business].filter(Boolean).join(' ')

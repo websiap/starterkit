@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { documentTotals } from '@/features/ledger/documents'
-import { invoiceEntries, type InvoiceEntryInput } from './invoice-entries'
+import { salesEntries, type SalesEntryInput } from './sales-entries'
 
 const RECEIVABLE = 1, DISCOUNT = 2, ROUNDING = 3, VAT = 4, SERVICE = 10, GOODS = 11
 const taxAccounts = new Map([[1100, { accountId: VAT, name: 'PPN 11%' }], [1200, { accountId: VAT, name: 'PPN 12%' }]])
-const accounts = { receivable: RECEIVABLE, discount: DISCOUNT, rounding: ROUNDING }
+const accounts = { debit: RECEIVABLE, discount: DISCOUNT, rounding: ROUNDING }
 
-function build(lines: { account: number; amount: number; rate: number }[], options: Parameters<typeof documentTotals>[1], over: Partial<InvoiceEntryInput> = {}) {
+function build(lines: { account: number; amount: number; rate: number }[], options: Parameters<typeof documentTotals>[1], over: Partial<SalesEntryInput> = {}) {
   const totals = documentTotals(lines.map((line) => ({ quantity: 1000, unitPrice: line.amount, discountRate: 0, taxRate: line.rate })), options)
-  return { totals, entries: invoiceEntries({ number: 'INV-00001', contactId: 7, totals, lines: lines.map((line, index) => ({ accountId: line.account, description: `Baris ${index + 1}` })), taxAccounts, accounts, ...over }) }
+  return { totals, entries: salesEntries({ label: 'Faktur', number: 'INV-00001', contactId: 7, totals, lines: lines.map((line, index) => ({ accountId: line.account, description: `Baris ${index + 1}` })), taxAccounts, accounts, ...over }) }
 }
 const sum = (entries: { debit: number; credit: number }[], side: 'debit' | 'credit') => entries.reduce((total, entry) => total + entry[side], 0)
 const options = (over: Partial<Parameters<typeof documentTotals>[1]> = {}) => ({ inclusive: false, discountKind: 'percent' as const, discountValue: 0, adjustment: 0, ...over })
 
-describe('invoiceEntries', () => {
+describe('salesEntries', () => {
   it('debits the receivable with the total, for the customer, and credits income and tax', () => {
     const { entries } = build([{ account: SERVICE, amount: 100_000, rate: 1100 }, { account: GOODS, amount: 50_000, rate: 0 }], options())
     expect(entries).toEqual([
@@ -63,5 +63,15 @@ describe('invoiceEntries', () => {
     expect(() => build([{ account: SERVICE, amount: 1000, rate: 0 }], options({ discountValue: 1000 }), { accounts: { ...accounts, discount: null } })).toThrow('discount account')
     expect(() => build([{ account: SERVICE, amount: 1000, rate: 0 }], options({ adjustment: 5 }), { accounts: { ...accounts, rounding: null } })).toThrow('rounding account')
     expect(() => build([{ account: SERVICE, amount: 1000, rate: 1100 }], options(), { taxAccounts: new Map() })).toThrow('tax account')
+  })
+
+  it('posts a sale paid at once to the cash account, with no customer and its own words', () => {
+    const { entries } = build([{ account: SERVICE, amount: 100_000, rate: 1100 }], options(), { label: 'Kuitansi', contactId: null, accounts: { ...accounts, debit: 20 } })
+    expect(entries).toEqual([
+      { accountId: 20, debit: 111_000, credit: 0, memo: 'Kuitansi INV-00001', line: null },
+      { accountId: SERVICE, debit: 0, credit: 100_000, memo: 'Baris 1', line: 0 },
+      { accountId: VAT, debit: 0, credit: 11_000, memo: 'PPN 11% kuitansi INV-00001', line: null },
+    ])
+    expect(entries[0]).not.toHaveProperty('contactId')
   })
 })

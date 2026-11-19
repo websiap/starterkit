@@ -16,7 +16,7 @@ const balanceOf = (where = '1') => `coalesce((SELECT sum(CASE c.kind WHEN 'custo
 const BALANCE = balanceOf()
 
 // Documents that mention a contact make it "used". Later plugins (sales, purchases) add their tables here.
-const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id))`
+const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id) + (SELECT count(*) FROM sales_receipts k WHERE k.contact_id = c.id))`
 
 const SUMMARY = `SELECT c.id, c.kind, c.display_name, c.company_name, c.phone, c.email, c.active, ${BALANCE} AS balance FROM contacts c`
 const FULL = `SELECT c.id, c.kind, c.display_name, c.company_name, c.person_name, c.phone, c.whatsapp, c.email, c.npwp, c.billing_address, c.shipping_address,

@@ -12,7 +12,7 @@ import { todayIn } from '@/ui/period'
 import { isDate } from '@/features/ledger/contract'
 import type { Invoice, InvoiceCounts, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
-import { invoiceEntries } from './invoice-entries'
+import { salesEntries } from './sales-entries'
 import { INVOICE_LINES, lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines } from './lines'
 import { salesAccount } from './server'
 
@@ -136,8 +136,8 @@ export function saveInvoice(sql: SqlStorage, userId: number, input: InvoiceInput
   if (input.status === 'posted') {
     const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id
     const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
-    const entries = invoiceEntries({ number, contactId: input.contactId, totals, lines, taxAccounts,
-      accounts: { receivable, discount: totals.discountTotal > 0 ? salesAccount(sql, 'discount') : null, rounding } })
+    const entries = salesEntries({ label: 'Faktur', number, contactId: input.contactId, totals, lines, taxAccounts,
+      accounts: { debit: receivable, discount: totals.discountTotal > 0 ? salesAccount(sql, 'discount') : null, rounding } })
     try {
       postEntries(sql, { ...source, date: input.date, currency: books.base_currency, rate: '1' }, entries)
     } catch (error) { throw lineFieldOf(error, entries.map((entry) => entry.line)) }

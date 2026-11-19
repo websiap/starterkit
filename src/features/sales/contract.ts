@@ -310,3 +310,72 @@ export function parseEstimate(value: unknown): EstimateInput | FieldError {
   if ('error' in body) return body
   return { ...body, number: numberText, contactId, date, expiryDate: expiryDate || null, reference: referenceText, notes: notesText, terms: termsText, ...(version === undefined ? {} : { version: version as number }) }
 }
+
+// ---- Sales receipts ----
+
+/** A sale paid at once: no receivable, so the customer is optional (a walk-in buyer). */
+export type ReceiptSummary = {
+  id: number
+  number: string
+  contact_id: number | null
+  contact_name: string | null
+  date: string
+  deposit_account_id: number
+  deposit_account_name: string
+  reference: string
+  total: number
+}
+
+export type Receipt = ReceiptSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  terms: string
+  prices_include_tax: boolean
+  discount_kind: DiscountKind
+  discount_value: number
+  subtotal: number
+  discount_total: number
+  adjustment: number
+  tax_total: number
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: DocumentLine[]
+  totals: DocumentTotalsBlock
+}
+
+export type ReceiptInput = DocumentBody & {
+  number: string
+  /** Null: a walk-in customer. */
+  contactId: number | null
+  date: string
+  depositAccountId: number
+  reference: string
+  notes: string
+  terms: string
+  version?: number
+}
+
+export function parseReceipt(value: unknown): ReceiptInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const input = value as Record<string, unknown>
+  const { number = '', contactId = null, date, depositAccountId, reference = '', notes = '', terms = '', version } = input
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (contactId !== null && (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1)) return { error: 'Pelanggan tidak valid.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof depositAccountId !== 'number' || !Number.isSafeInteger(depositAccountId) || depositAccountId < 1) return { error: 'Pilih rekening penerima.', field: 'depositAccountId' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  const termsText = text(terms, 1000)
+  if (termsText === null) return { error: 'Syarat maks. 1.000 karakter.', field: 'terms' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const body = parseDocumentBody(input)
+  if ('error' in body) return body
+  return { ...body, number: numberText, contactId: contactId as number | null, date, depositAccountId, reference: referenceText, notes: notesText, terms: termsText, ...(version === undefined ? {} : { version: version as number }) }
+}

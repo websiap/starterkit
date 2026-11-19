@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BusinessProfile } from '@/features/ledger/profile'
-import type { Estimate, Invoice } from './contract'
-import { estimatePrintHtml, invoicePrintHtml, invoicePrintTitle } from './invoice-print'
+import type { Estimate, Invoice, Receipt } from './contract'
+import { estimatePrintHtml, invoicePrintHtml, invoicePrintTitle, receiptPrintHtml } from './invoice-print'
 
 const profile: BusinessProfile = { name: 'PT Maju Bersama', address: 'Jl. Merdeka 1\nBandung', phone: '022-123', email: 'info@maju.test', npwp: '01.234.567.8-901.000', bank: 'BCA 123456 a.n. PT Maju', footer: 'Terima kasih', logo: '' }
 const customer = { address: 'Jl. Sudirman 5', npwp: '', phone: '0812-555' }
@@ -80,8 +80,31 @@ describe('estimatePrintHtml', () => {
   })
 })
 
+describe('receiptPrintHtml', () => {
+  const receipt = (over: Partial<Receipt> = {}): Receipt => {
+    const base = invoice()
+    return {
+      id: 1, number: 'KW-00001', contact_id: null, contact_name: null, date: '2026-02-10', deposit_account_id: 5, deposit_account_name: '1-10001 Kas', reference: 'KASIR-1', total: 111_000,
+      currency_code: 'IDR', exchange_rate: '1', notes: '', terms: '', prices_include_tax: false, discount_kind: 'percent', discount_value: 0, subtotal: 100_000, discount_total: 0, adjustment: 0, tax_total: 11_000,
+      version: 1, created_at: '', created_by_name: null, updated_at: '', updated_by_name: null, lines: base.lines, totals: base.totals, ...over,
+    }
+  }
+  const out = (over: Partial<Receipt> = {}) => receiptPrintHtml({ receipt: receipt(over), profile, customer: { address: '', npwp: '', phone: '' } }, fmt)
+
+  it('is a paid receipt for a walk-in customer, with where the money went and no payment details', () => {
+    const html = out()
+    for (const text of ['KUITANSI', 'KW-00001', 'LUNAS', 'Diterima dari', 'Pelanggan umum', 'Diterima di', '1-10001 Kas', 'KASIR-1', 'Rp 111.000']) expect(html, text).toContain(text)
+    for (const text of ['FAKTUR', 'Jatuh tempo', 'Pembayaran ke', 'Sisa tagihan']) expect(html, text).not.toContain(text)
+  })
+
+  it('names the customer when there is one', () => {
+    expect(out({ contact_id: 3, contact_name: 'PT Pelanggan' })).toContain('PT Pelanggan')
+  })
+})
+
 describe('invoicePrintTitle', () => {
   it('names the window after the number, the customer, and the business', () => {
     expect(invoicePrintTitle({ number: 'INV-00001', contact_name: 'PT Pelanggan' }, 'PT Maju')).toBe('INV-00001 PT Pelanggan PT Maju')
+    expect(invoicePrintTitle({ number: 'KW-00001', contact_name: null }, 'PT Maju')).toBe('KW-00001 PT Maju')
   })
 })

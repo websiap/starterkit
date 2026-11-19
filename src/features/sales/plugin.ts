@@ -1,9 +1,10 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { EstimateInput, InvoiceInput, PaymentInput, SalesAccountsInput } from './contract'
+import type { EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, SalesAccountsInput } from './contract'
 import { posting } from '@/features/ledger/posting'
 import * as estimates from './estimates'
 import * as invoices from './invoices'
 import * as payments from './payments'
+import * as receipts from './receipts'
 import * as sales from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -172,6 +173,53 @@ const plugin = definePlugin({
   );
   CREATE INDEX estimate_lines_item ON estimate_lines(item_id) WHERE item_id IS NOT NULL;`,
     },
+    {
+      // Sales receipts (F3 S5b): a sale paid at once to a cash or bank account. contact_id is null for a walk-in buyer.
+      name: 'sales_0005_receipts',
+      sql: `CREATE TABLE sales_receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    deposit_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    terms TEXT NOT NULL DEFAULT '' CHECK (length(terms) <= 1000),
+    prices_include_tax INTEGER NOT NULL DEFAULT 0 CHECK (prices_include_tax IN (0, 1)),
+    discount_kind TEXT NOT NULL DEFAULT 'percent' CHECK (discount_kind IN ('percent', 'amount')),
+    discount_value INTEGER NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+    subtotal INTEGER NOT NULL,
+    discount_total INTEGER NOT NULL CHECK (discount_total >= 0),
+    adjustment INTEGER NOT NULL DEFAULT 0,
+    tax_total INTEGER NOT NULL CHECK (tax_total >= 0),
+    total INTEGER NOT NULL CHECK (total >= 0),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX sales_receipts_contact ON sales_receipts(contact_id, date) WHERE contact_id IS NOT NULL;
+  CREATE INDEX sales_receipts_date ON sales_receipts(date);
+  CREATE TABLE sales_receipt_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id INTEGER NOT NULL REFERENCES sales_receipts(id) ON DELETE CASCADE,
+    line_no INTEGER NOT NULL,
+    item_id INTEGER REFERENCES items(id),
+    description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+    discount_rate INTEGER NOT NULL DEFAULT 0 CHECK (discount_rate BETWEEN 0 AND 10000),
+    tax_rate_id INTEGER REFERENCES tax_rates(id),
+    tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000),
+    amount INTEGER NOT NULL,
+    UNIQUE (receipt_id, line_no)
+  );
+  CREATE INDEX sales_receipt_lines_item ON sales_receipt_lines(item_id) WHERE item_id IS NOT NULL;`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
@@ -190,6 +238,10 @@ const plugin = definePlugin({
     salesSaveEstimate: write(({ sql, storage }: RpcContext, userId: number, input: EstimateInput, id?: number) => posting(storage, () => estimates.saveEstimate(sql, userId, input, id))),
     salesSetEstimateStatus: write(({ sql, storage }: RpcContext, id: number, status: string) => posting(storage, () => estimates.setEstimateStatus(sql, id, status))),
     salesDeleteEstimate: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => estimates.deleteEstimate(sql, id))),
+    salesReceipts: read(({ sql }: RpcContext, search: string, contactId: number | null) => receipts.listReceipts(sql, search, contactId)),
+    salesReceipt: read(({ sql }: RpcContext, id: number) => receipts.getReceipt(sql, id)),
+    salesSaveReceipt: write(({ sql, storage }: RpcContext, userId: number, input: ReceiptInput, id?: number) => posting(storage, () => receipts.saveReceipt(sql, userId, input, id))),
+    salesDeleteReceipt: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => receipts.deleteReceipt(sql, id))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

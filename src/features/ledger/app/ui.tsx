@@ -33,6 +33,7 @@ export function sourceLink(type: string, id: number): { label: string; href: str
   switch (type) {
     case 'journal': return { label: 'Jurnal umum', href: `/app/journals?view=${id}` }
     case 'invoice': return { label: 'Faktur penjualan', href: `/app/invoices?view=${id}` }
+    case 'sales_receipt': return { label: 'Kuitansi penjualan', href: `/app/receipts?view=${id}` }
     case 'payment_received': return { label: 'Pembayaran diterima', href: `/app/payments?view=${id}` }
     case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
     default: return { label: `${type} #${id}`, href: null }

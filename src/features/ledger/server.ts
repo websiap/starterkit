@@ -494,6 +494,7 @@ const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'journal' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'opening' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'invoice' THEN (SELECT v.number FROM invoices v WHERE v.id = e.source_id)
+  WHEN 'sales_receipt' THEN (SELECT r.number FROM sales_receipts r WHERE r.id = e.source_id)
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
 END`
 
