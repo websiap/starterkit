@@ -118,3 +118,74 @@ describe('removing pasted lines', () => {
     expect(await commit(MANDIRI)).toMatchObject({ status: 201, body: { added: 3 } })
   })
 })
+
+describe('categorizing and excluding lines', () => {
+  const ids = async () => (await lines('&sort=date')).items.map((line) => line.id)
+  const ledger = () => inDb((sql) => sql.exec<{ n: number; debit: number }>('SELECT count(*) AS n, coalesce(sum(debit), 0) AS debit FROM ledger_entries').one())
+  const fee = () => accounts.find((a) => a.code === '6-10700')!
+  const income = () => accounts.find((a) => a.type === 'other-income')!
+
+  it('makes a money-in or money-out transaction from each line and links it; taking it back leaves the books as before (AC-F5-02)', async () => {
+    await commit(MANDIRI)
+    const [deposit, charge] = await ids()
+    const before = await ledger()
+    expect(await send('/api/bank-statements/categorize', 'POST', { lineIds: [charge], counterAccountId: fee().id })).toEqual({ status: 200, body: { categorized: 1 } })
+    const line = (await lines('&status=categorized')).items[0]!
+    expect(line).toMatchObject({ id: charge, status: 'categorized', broken: false, source_type: 'bank_transaction', source_number: 'KB-00001' })
+    const made = (await send<{ kind: string; amount: number; date: string; memo: string; account_id: number }>(`/api/bank-transactions/${line.source_id}`)).body
+    expect(made).toMatchObject({ kind: 'money_out', amount: 6500, date: '2026-01-03', memo: 'BIAYA ADM', account_id: bank.id })
+    await send('/api/bank-statements/categorize', 'POST', { lineIds: [deposit], counterAccountId: income().id, memo: 'Setoran pemilik dicatat sebagai pendapatan' })
+    expect((await summary())).toMatchObject({ new: 1, categorized: 2 })
+    expect((await send(`/api/bank-statements/lines/${charge}/uncategorize`, 'POST')).status).toBe(200)
+    expect((await send(`/api/bank-transactions/${line.source_id}`)).status).toBe(404)
+    await send(`/api/bank-statements/lines/${deposit}/uncategorize`, 'POST')
+    expect(await ledger()).toEqual(before)
+    expect((await summary())).toMatchObject({ new: 3, categorized: 0 })
+  })
+
+  it('categorizes several lines at once, or none when one is refused', async () => {
+    await commit(MANDIRI)
+    const [, charge, transfer] = await ids()
+    const receivable = accounts.find((a) => a.type === 'accounts-receivable')!
+    expect(await send('/api/bank-statements/categorize', 'POST', { lineIds: [charge, transfer], counterAccountId: receivable.id })).toMatchObject({ status: 400, body: { field: 'counterAccountId' } })
+    expect((await send('/api/admin/ledger/lock-date', 'PUT', { date: '2026-01-04', reason: '' })).status).toBe(200)
+    const locked = await send('/api/bank-statements/categorize', 'POST', { lineIds: [transfer, charge], counterAccountId: fee().id })
+    expect(locked.status).toBe(400)
+    expect(locked.body.error).toContain('BIAYA ADM')
+    expect((await summary()).categorized).toBe(0)
+    await inDb((sql) => expect(sql.exec('SELECT count(*) AS n FROM bank_transactions').one().n).toBe(0))
+    expect((await send('/api/bank-statements/categorize', 'POST', { lineIds: [transfer], counterAccountId: fee().id })).body).toEqual({ categorized: 1 })
+    expect(await send('/api/bank-statements/categorize', 'POST', { lineIds: [transfer], counterAccountId: fee().id })).toMatchObject({ status: 409 })
+    expect(await send('/api/bank-statements/categorize', 'POST', { lineIds: [], counterAccountId: fee().id })).toMatchObject({ status: 400, body: { field: 'lineIds' } })
+  })
+
+  it('reads a line as new again when its transaction is deleted or its amount edited', async () => {
+    await commit(MANDIRI)
+    const [, charge, transfer] = await ids()
+    await send('/api/bank-statements/categorize', 'POST', { lineIds: [charge, transfer], counterAccountId: fee().id })
+    const linked = (await lines('&status=categorized&sort=date')).items
+    await send(`/api/bank-transactions/${linked[0]!.source_id}`, 'DELETE')
+    const made = (await send<{ version: number }>(`/api/bank-transactions/${linked[1]!.source_id}`)).body
+    await send(`/api/bank-transactions/${linked[1]!.source_id}`, 'PUT', { kind: 'money_out', date: '2026-01-05', accountId: bank.id, counterAccountId: fee().id, amount: 999, version: made.version })
+    const now = (await lines('&sort=date')).items
+    expect(now.map((line) => [line.status, line.broken, line.source_type])).toEqual([['new', false, null], ['new', false, null], ['new', true, 'bank_transaction']])
+    expect(await summary()).toMatchObject({ new: 3, categorized: 0 })
+    expect((await send<{ items: BankAccountCard[] }>('/api/banking/accounts')).body.items.find((a) => a.id === bank.id)!.new_lines).toBe(3)
+    // A broken line is categorized anew; clearing it leaves the edited transaction alone.
+    expect((await send(`/api/bank-statements/lines/${transfer}/uncategorize`, 'POST')).status).toBe(200)
+    expect((await send(`/api/bank-transactions/${linked[1]!.source_id}`)).status).toBe(200)
+  })
+
+  it('excludes new lines and brings them back, posting nothing', async () => {
+    await commit(MANDIRI)
+    const [deposit, charge] = await ids()
+    expect((await send('/api/bank-statements/exclude', 'POST', { lineIds: [deposit, charge] })).body).toEqual({ excluded: 2 })
+    expect(await summary()).toMatchObject({ new: 1, excluded: 2 })
+    expect(await send('/api/bank-statements/categorize', 'POST', { lineIds: [deposit], counterAccountId: fee().id })).toMatchObject({ status: 409 })
+    expect(await send('/api/bank-statements/exclude', 'POST', { lineIds: [deposit] })).toMatchObject({ status: 409 })
+    expect((await send(`/api/bank-statements/lines/${deposit}/include`, 'POST')).status).toBe(200)
+    expect(await send(`/api/bank-statements/lines/${deposit}/include`, 'POST')).toMatchObject({ status: 409 })
+    expect(await send(`/api/bank-statements/lines/${deposit}/uncategorize`, 'POST')).toMatchObject({ status: 409 })
+    await inDb((sql) => expect(sql.exec('SELECT count(*) AS n FROM ledger_entries').one().n).toBe(0))
+  })
+})

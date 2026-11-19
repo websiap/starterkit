@@ -1,5 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
+import * as categorize from './categorize'
 import type { BankTransactionInput } from './contract'
 import type { StatementRecord } from './statement-paste'
 import * as statements from './statements'
@@ -90,6 +91,10 @@ const plugin = definePlugin({
     bankingCommitStatement: write(({ storage }: RpcContext, userId: number, accountId: number, records: StatementRecord[]) => statements.commitStatement(storage, userId, accountId, records)),
     bankingDeleteStatementLine: write(({ sql }: RpcContext, id: number) => statements.deleteStatementLine(sql, id)),
     bankingDeleteStatementBatch: write(({ sql }: RpcContext, batchId: number) => statements.deleteStatementBatch(sql, batchId)),
+    bankingCategorizeLines: write(({ sql, storage }: RpcContext, userId: number, input: categorize.CategorizeInput) => posting(storage, () => categorize.categorizeLines(sql, userId, input))),
+    bankingUncategorizeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.uncategorizeLine(sql, id))),
+    bankingExcludeLines: write(({ sql, storage }: RpcContext, lineIds: number[]) => posting(storage, () => categorize.excludeLines(sql, lineIds))),
+    bankingIncludeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.includeLine(sql, id))),
   },
 })
 export default plugin

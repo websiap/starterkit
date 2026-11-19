@@ -2,10 +2,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ClipboardPaste, Layers, Trash2, X } from 'lucide-react'
+import { ClipboardPaste, Eye, EyeOff, Layers, Tags, Trash2, Undo2, Unlink, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DataTable, type Column } from '@/ui/data-table/DataTable'
@@ -19,6 +20,7 @@ import { StatCard } from '@/ui/StatCard'
 import { formatDate, sourceLink, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import { STATEMENT_STATUSES, STATUS_LABELS, type StatementLineRow, type StatementStatus, type StatementSummary } from '../contract'
+import { CategorizeSheet } from './CategorizeSheet'
 import { StatementPaste } from './StatementPaste'
 
 const FACET_IDS = ['status'] as const
@@ -33,6 +35,10 @@ export function StatementTab({ account }: { account: Account }) {
   const { data: books } = useBooksState()
   const [pasting, setPasting] = useState(false)
   const [removing, setRemoving] = useState<{ kind: 'line' | 'batch'; line: StatementLineRow } | null>(null)
+  const [undoing, setUndoing] = useState<StatementLineRow | null>(null)
+  const [categorizing, setCategorizing] = useState<StatementLineRow[] | null>(null)
+  // Only new lines can be chosen (to categorize or exclude several at once); kept across pages and filters.
+  const [selected, setSelected] = useState<Map<number, StatementLineRow>>(new Map())
   const table = useDataTable<StatementLineRow>({ endpoint: `/api/bank-statements/account/${account.id}`, facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const summary = useQuery<StatementSummary>({ queryKey: [`/api/bank-statements/summary?account=${account.id}`] }).data
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
@@ -41,7 +47,11 @@ export function StatementTab({ account }: { account: Account }) {
   const tab = table.state.filters.status?.length === 1 ? table.state.filters.status[0]! : 'all'
   const signed = (value: number) => (value < 0 ? `−${format(-value)}` : `+${format(value)}`)
 
+  const toggle = (line: StatementLineRow, on: boolean) => setSelected((current) => { const next = new Map(current); if (on) next.set(line.id, line); else next.delete(line.id); return next })
+  const pageNew = (table.data?.items ?? []).filter((line) => line.status === 'new')
   const columns: Column<StatementLineRow>[] = [
+    { id: 'select', header: '', className: 'w-8 pr-0', cell: (line) => line.status === 'new'
+      ? <Checkbox checked={selected.has(line.id)} aria-label={`Pilih baris ${formatDate(line.date)}`} onCheckedChange={(value) => toggle(line, value === true)} /> : null },
     { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden sm:table-cell', cell: (line) => <span className="whitespace-nowrap">{formatDate(line.date)}</span> },
     { id: 'description', header: 'Keterangan', cell: (line) => {
       const source = line.source_type && line.source_id !== null ? sourceLink(line.source_type, line.source_id) : null
@@ -51,6 +61,7 @@ export function StatementTab({ account }: { account: Account }) {
         {line.reference && <span className="block max-w-32 truncate text-xs text-muted-foreground sm:max-w-80">{line.reference}</span>}
         <span className="mt-1 flex flex-wrap items-center gap-1 text-xs">
           <Badge variant={STATUS_VARIANT[line.status]} className="md:hidden">{STATUS_LABELS[line.status]}</Badge>
+          {line.broken && <span className="text-amber-700 dark:text-amber-400">Transaksinya berubah atau dihapus:</span>}
           {source && (source.href ? <Link className="text-muted-foreground underline-offset-2 hover:underline" to={source.href}>{line.source_number ?? source.label}</Link> : <span className="text-muted-foreground">{line.source_number ?? source.label}</span>)}
         </span>
       </div>
@@ -59,6 +70,18 @@ export function StatementTab({ account }: { account: Account }) {
     { id: 'amount', header: 'Jumlah', sortable: true, className: 'text-right', cell: (line) => <span className={`tabular-nums whitespace-nowrap ${line.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{signed(line.amount)}</span> },
     { id: 'balance', header: 'Saldo', className: 'hidden text-right lg:table-cell', cell: (line) => <span className="text-muted-foreground tabular-nums">{line.balance === null ? '—' : format(line.balance)}</span> },
   ]
+
+  async function setAside(rows: StatementLineRow[]) {
+    try {
+      const { excluded } = await request<{ excluded: number }>('/api/bank-statements/exclude', 'POST', { lineIds: rows.map((line) => line.id) })
+      toast.success(`${excluded} baris dikecualikan.`)
+      setSelected(new Map())
+    } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mengecualikan.') }
+  }
+
+  async function lineAction(line: StatementLineRow, action: 'include' | 'uncategorize', done: string) {
+    try { await request(`/api/bank-statements/lines/${line.id}/${action}`, 'POST'); toast.success(done) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal.') }
+  }
 
   async function remove() {
     if (!removing) return
@@ -103,12 +126,33 @@ export function StatementTab({ account }: { account: Account }) {
       {period ? <Button variant="ghost" size="sm" onClick={() => table.setExtra({ from: '', to: '' })}><X />Semua tanggal</Button>
         : <span className="text-sm text-muted-foreground">Semua tanggal</span>}
     </div>
+    {(selected.size > 0 || pageNew.length > 0) && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2 text-sm">
+      {selected.size > 0 ? <>
+        <span className="px-1 font-medium">{selected.size} baris dipilih</span>
+        <Button size="sm" onClick={() => setCategorizing([...selected.values()])}><Tags />Kategorikan</Button>
+        <Button size="sm" variant="outline" onClick={() => void setAside([...selected.values()])}><EyeOff />Kecualikan</Button>
+        <Button size="sm" variant="ghost" onClick={() => setSelected(new Map())}><X />Batal pilih</Button>
+      </> : <Button size="sm" variant="ghost" onClick={() => setSelected(new Map(pageNew.map((line) => [line.id, line])))}>Pilih {pageNew.length} baris Baru di halaman ini</Button>}
+    </div>}
     <DataTable table={table} columns={columns} rowKey={(line) => line.id} searchPlaceholder="Cari keterangan, referensi…" empty="Tidak ada baris mutasi di sini."
-      actions={(line) => <RowActions label={`Aksi untuk baris ${formatDate(line.date)}`} actions={[]} danger={[
+      actions={(line) => <RowActions label={`Aksi untuk baris ${formatDate(line.date)}`} actions={[
+        ...(line.status === 'new' ? [
+          { label: 'Kategorikan', icon: Tags, onSelect: () => setCategorizing([line]) },
+          { label: 'Kecualikan', icon: EyeOff, onSelect: () => void setAside([line]) },
+        ] : []),
+        ...(line.status === 'new' && line.broken ? [{ label: 'Lepas tautan lama', icon: Unlink, onSelect: () => void lineAction(line, 'uncategorize', 'Tautan lama dilepas.') }] : []),
+        ...(line.status === 'categorized' ? [{ label: 'Batalkan kategori', icon: Undo2, onSelect: () => setUndoing(line) }] : []),
+        ...(line.status === 'excluded' ? [{ label: 'Ikutkan lagi', icon: Eye, onSelect: () => void lineAction(line, 'include', 'Baris diikutkan lagi.') }] : []),
+      ]} danger={[
         ...(line.status === 'new' || line.status === 'excluded' ? [{ label: 'Hapus baris ini', icon: Trash2, onSelect: () => setRemoving({ kind: 'line', line }) }] : []),
         { label: 'Hapus seluruh tempelan ini', icon: Layers, onSelect: () => setRemoving({ kind: 'batch', line }) },
       ]} />} />
     <StatementPaste accountId={account.id} accountName={account.name} open={pasting} onOpenChange={setPasting} />
+    <CategorizeSheet lines={categorizing ?? []} open={categorizing !== null} onClose={() => setCategorizing(null)}
+      onDone={() => { setCategorizing(null); setSelected(new Map()) }} />
+    <ConfirmDialog open={undoing !== null} onOpenChange={(open) => { if (!open) setUndoing(null) }} destructive confirmLabel="Batalkan kategori"
+      title="Batalkan kategori baris ini?" description={`Transaksi ${undoing?.source_number ?? ''} yang dibuat dari baris ini dihapus, dan baris kembali berstatus Baru.`}
+      onConfirm={async () => { await request(`/api/bank-statements/lines/${undoing!.id}/uncategorize`, 'POST'); toast.success('Kategori dibatalkan.') }} />
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={removing?.kind === 'batch' ? 'Hapus seluruh tempelan ini?' : 'Hapus baris mutasi ini?'}
       description={removing?.kind === 'batch' ? 'Semua baris yang ditempel bersama baris ini ikut dihapus. Tidak bisa bila ada yang sudah dikategorikan atau dicocokkan. Pembukuan tidak berubah.' : 'Baris ini hilang dari daftar mutasi. Pembukuan tidak berubah.'}

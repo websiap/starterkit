@@ -11,6 +11,7 @@ import type { ListPage } from '@/features/list/contract'
 import { formatNumber } from '@/ui/number'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { transactionEntries } from './bank-entries'
+import { EFFECTIVE_STATUS } from './statement-sql'
 import { KIND_LABELS, TRANSACTION_KINDS, type BankAccountCard, type BankingHit, type BankTransaction, type BankTransactionInput, type BankTransactionSummary, type TransactionKind } from './contract'
 
 const missing = () => new LedgerError('Transaksi tidak ditemukan.', undefined, 404)
@@ -125,6 +126,8 @@ export function deleteTransaction(sql: SqlStorage, id: number): { deleted: true 
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Transaksi')
   unpostEntries(sql, { type: 'bank_transaction', id })
   sql.exec('DELETE FROM bank_transactions WHERE id = ?', id)
+  // A statement line categorized into it is new again.
+  sql.exec("UPDATE statement_lines SET status = 'new', source_type = NULL, source_id = NULL, rule_id = NULL WHERE source_type = 'bank_transaction' AND source_id = ?", id)
   return { deleted: true }
 }
 
@@ -132,7 +135,7 @@ export function deleteTransaction(sql: SqlStorage, id: number): { deleted: true 
 export function bankAccounts(sql: SqlStorage): BankAccountCard[] {
   return sql.exec<Omit<BankAccountCard, 'active'> & { active: number }>(`SELECT a.id, a.code, a.name, a.type, a.active,
       coalesce((SELECT sum(e.debit - e.credit) FROM ledger_entries e WHERE e.account_id = a.id), 0) AS balance,
-      (SELECT count(*) FROM statement_lines s WHERE s.account_id = a.id AND s.status = 'new') AS new_lines,
+      (SELECT count(*) FROM statement_lines e WHERE e.account_id = a.id AND ${EFFECTIVE_STATUS} = 'new') AS new_lines,
       (SELECT s.balance FROM statement_lines s WHERE s.account_id = a.id AND s.balance IS NOT NULL ORDER BY s.date DESC, s.id DESC LIMIT 1) AS statement_balance,
       (SELECT s.date FROM statement_lines s WHERE s.account_id = a.id AND s.balance IS NOT NULL ORDER BY s.date DESC, s.id DESC LIMIT 1) AS statement_date
     FROM accounts a WHERE a.type IN ('cash', 'bank') AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id)

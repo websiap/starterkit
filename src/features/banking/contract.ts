@@ -125,7 +125,10 @@ export type StatementLineRow = {
   reference: string
   amount: number
   balance: number | null
+  /** As read: a categorized or matched line whose source no longer posts its amount to the account reads as `new`. */
   status: StatementStatus
+  /** True when the line was categorized or matched but its source changed or went (the source fields still name it). */
+  broken: boolean
   source_type: string | null
   source_id: number | null
   source_number: string | null
@@ -138,4 +141,33 @@ export type StatementSummary = Record<StatementStatus | 'all', number> & {
   balance_date: string | null
   /** The account's balance in the books on `balance_date` (all entries dated on or before it), to compare with `balance`. */
   books_balance: number | null
+}
+
+const MAX_LINES_AT_ONCE = 200
+
+function parseLineIds(value: unknown): number[] | FieldError {
+  if (!Array.isArray(value) || value.length === 0) return { error: 'Pilih minimal satu baris mutasi.', field: 'lineIds' }
+  if (value.length > MAX_LINES_AT_ONCE) return { error: `Paling banyak ${MAX_LINES_AT_ONCE} baris sekaligus.`, field: 'lineIds' }
+  if (!value.every(positiveId)) return { error: 'Baris mutasi tidak valid.', field: 'lineIds' }
+  return value as number[]
+}
+
+/** `{ lineIds, counterAccountId, contactId?, memo? }`: categorize the lines into one account. */
+export function parseCategorize(value: unknown): { lineIds: number[]; counterAccountId: number; contactId: number | null; memo: string } | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { lineIds, counterAccountId, contactId = null, memo = '' } = value as Record<string, unknown>
+  const ids = parseLineIds(lineIds)
+  if ('error' in ids) return ids
+  if (!positiveId(counterAccountId)) return { error: 'Pilih akun.', field: 'counterAccountId' }
+  if (contactId !== null && !positiveId(contactId)) return { error: 'Kontak tidak valid.', field: 'contactId' }
+  const memoText = text(memo, 500)
+  if (memoText === null) return { error: 'Keterangan maks. 500 karakter.', field: 'memo' }
+  return { lineIds: ids, counterAccountId, contactId: contactId as number | null, memo: memoText }
+}
+
+/** `{ lineIds }`: lines to exclude. */
+export function parseLineSelection(value: unknown): { lineIds: number[] } | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const ids = parseLineIds((value as Record<string, unknown>).lineIds)
+  return 'error' in ids ? ids : { lineIds: ids }
 }

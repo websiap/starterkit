@@ -9,6 +9,7 @@ import type { ImportIssue } from '@/ui/paste/mapping'
 import { todayIn } from '@/ui/period'
 import { STATEMENT_STATUSES, type StatementLineRow, type StatementSummary } from './contract'
 import { descriptionKey, readStatementRecord, type StatementLine, type StatementRecord } from './statement-paste'
+import { EFFECTIVE_STATUS } from './statement-sql'
 
 type Plan = { issues: ImportIssue[]; lines: StatementLine[] }
 
@@ -74,9 +75,9 @@ export function commitStatement(storage: DurableObjectStorage, userId: number, a
   })
 }
 
-// The line is aliased `e` because SOURCE_NUMBER reads `e.source_type` and `e.source_id`.
-const LINES = `(SELECT e.id, e.account_id, e.batch_id, e.date, e.description, e.reference, e.amount, e.balance, e.status, e.source_type, e.source_id, e.rule_id,
-    ${SOURCE_NUMBER} AS source_number
+// The line is aliased `e` because SOURCE_NUMBER and EFFECTIVE_STATUS read it so. `broken` is a link whose source changed.
+const LINES = `(SELECT e.id, e.account_id, e.batch_id, e.date, e.description, e.reference, e.amount, e.balance, ${EFFECTIVE_STATUS} AS status,
+    e.status IN ('categorized', 'matched') AND ${EFFECTIVE_STATUS} = 'new' AS broken, e.source_type, e.source_id, e.rule_id, ${SOURCE_NUMBER} AS source_number
   FROM statement_lines e)`
 
 const LINE_LIST: ListSpec = {
@@ -95,13 +96,14 @@ export function listStatementLines(sql: SqlStorage, accountId: number, search: s
   const to = params.get('to')
   if (isDate(from)) { where.push('date >= ?'); values.push(from) }
   if (isDate(to)) { where.push('date <= ?'); values.push(to) }
-  return listPage<StatementLineRow>(sql, LINES, '*', LINE_LIST, parseListQuery(params, LINE_LIST), { where: where.join(' AND '), params: values })
+  const page = listPage<Omit<StatementLineRow, 'broken'> & { broken: number }>(sql, LINES, '*', LINE_LIST, parseListQuery(params, LINE_LIST), { where: where.join(' AND '), params: values })
+  return { total: page.total, items: page.items.map((line) => ({ ...line, broken: line.broken === 1 })) }
 }
 
 /** The status tabs' counts, the balance on the latest line that has one, and the books' balance on that line's date. */
 export function statementSummary(sql: SqlStorage, accountId: number): StatementSummary {
   const counts = Object.fromEntries(STATEMENT_STATUSES.map((status) => [status, 0])) as Record<typeof STATEMENT_STATUSES[number], number>
-  for (const row of sql.exec<{ status: typeof STATEMENT_STATUSES[number]; n: number }>('SELECT status, count(*) AS n FROM statement_lines WHERE account_id = ? GROUP BY status', accountId).toArray()) counts[row.status] = row.n
+  for (const row of sql.exec<{ status: typeof STATEMENT_STATUSES[number]; n: number }>(`SELECT ${EFFECTIVE_STATUS} AS status, count(*) AS n FROM statement_lines e WHERE e.account_id = ? GROUP BY 1`, accountId).toArray()) counts[row.status] = row.n
   const last = sql.exec<{ balance: number; date: string }>('SELECT balance, date FROM statement_lines WHERE account_id = ? AND balance IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1', accountId).toArray()[0]
   const books = last ? sql.exec<{ n: number }>('SELECT coalesce(sum(debit - credit), 0) AS n FROM ledger_entries WHERE account_id = ? AND date <= ?', accountId, last.date).one().n : null
   return { ...counts, all: Object.values(counts).reduce((sum, n) => sum + n, 0), balance: last?.balance ?? null, balance_date: last?.date ?? null, books_balance: books }
