@@ -1,0 +1,38 @@
+/** @jsxImportSource react */
+// Small pieces shared by the ledger's pages.
+import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Label } from '@/ui/components/label'
+import { formatNumber } from '@/ui/number'
+import type { BooksState } from '../contract'
+
+/** A labelled form field with its hint, or its error from the server. */
+export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
+  return <div className="space-y-1.5">
+    <Label htmlFor={id}>{label}</Label>
+    {children}
+    {error ? <p className="text-xs text-destructive">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+  </div>
+}
+
+export const useBooksState = () => useQuery<BooksState>({ queryKey: ['/api/ledger/books'] })
+
+/** Formats base-currency amounts with the base currency's decimals; negatives in parentheses, as in statements. */
+export function useMoney() {
+  const { data } = useBooksState()
+  const decimals = data?.currencies.find((currency) => currency.code === data.books?.base_currency)?.precision ?? 0
+  return { decimals, format: (value: number) => formatNumber(value, { decimals, negative: 'parentheses' }) }
+}
+
+const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** `2026-11-05` → `5 Nov 2026`. */
+export const formatDate = (date: string) => longDate.format(new Date(`${date}T00:00:00Z`))
+
+/** What posted an entry, and where to open it (null until that document's page exists). */
+export function sourceLink(type: string, id: number): { label: string; href: string | null } {
+  switch (type) {
+    case 'journal': return { label: `Jurnal umum #${id}`, href: null }
+    case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
+    default: return { label: `${type} #${id}`, href: null }
+  }
+}

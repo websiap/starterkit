@@ -38,7 +38,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | Phase | File | Status | Needs `main` first |
 |---|---|---|---|
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
-| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | in progress (S2 next) | yes: nav groups (done, `1949133`) |
+| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | in progress (S3 next) | yes: nav groups (done, `1949133`) |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | not started | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
@@ -57,3 +57,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: `main` pushed (`c10b2bc`) with the user's approval and synced here (332 tests). F0 done; F1 is next.
 - 2026-11-19: Handoff moved to its own file, HANDOFF.md, rewritten at the end of every session.
 - 2026-11-19: F1 S0: nav entries take an optional `group` on `main` (`1949133`), `check-branches` green for all 12 projects, pushed with the user's approval, synced here. F1 S1: `ledger_0002_entries`, `posting.ts` (`postEntries`, `unpostEntries`, `posting` transaction wrapper, `LedgerError`), 13 tests (345 total).
+- 2026-11-19: F1 S2: accounts RPC and API (`/api/ledger/accounts`, `[id]`, `[id]/active`, `[id]/entries`), `account-tree.ts`, `/app/accounts` (tree by root type, filters, copy, sheet form, drawer with entries), sidebar group Akuntansi, palette "Akun baru" (`?new=1`). 16 tests (361 total); checked in the browser at desktop and 360 px.

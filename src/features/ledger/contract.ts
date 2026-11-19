@@ -1,4 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
+import { accountType } from './account-types'
 import { TEMPLATES, type TemplateKey } from './templates'
 
 export type Currency = { code: string; name: string; symbol: string; precision: number; active: boolean }
@@ -59,3 +60,78 @@ export function parseSetup(value: unknown): SetupInput | FieldError {
 
 /** Answer of every accounting API before the wizard ran. */
 export const NOT_SET_UP = { error: 'Pembukuan belum disiapkan. Admin perlu menyelesaikan penyiapan terlebih dahulu.', status: 409 } as const
+
+/** A refusal from the server: the message, the field it is about, the HTTP status, and whether confirming would let it through. */
+export type Refusal = FieldError & { status: number; confirm?: boolean }
+
+/** One account of the chart, with its balance in the base currency (debits minus credits, every entry). */
+export type Account = {
+  id: number
+  code: string
+  name: string
+  type: string
+  parent_id: number | null
+  description: string
+  active: boolean
+  system_key: string | null
+  currency_code: string | null
+  version: number
+  /** Debits minus credits over all entries, base currency. */
+  balance: number
+  entries: number
+  children: number
+}
+
+export type AccountInput = { code: string; name: string; type: string; parentId: number | null; description: string }
+export type AccountUpdate = AccountInput & { version: number }
+
+/** One entry of an account, with the running balance (debits minus credits) after it. */
+export type AccountEntry = {
+  id: number
+  date: string
+  source_type: string
+  source_id: number
+  line_no: number
+  memo: string
+  debit: number
+  credit: number
+  balance: number
+}
+/** An account's entries in a period: the balance before it, one page of entries, and the balance at its end. */
+export type AccountEntries = { opening: number; closing: number; items: AccountEntry[]; total: number; page: number; size: number }
+
+const positiveId = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+
+/** Validates an account form. Uniqueness, the parent, and the rules on entries are checked on the server. */
+export function parseAccount(value: unknown): AccountInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { code, name, type, parentId = null, description = '' } = value as Record<string, unknown>
+  if (typeof code !== 'string' || !/^[\w.\-/]{1,20}$/.test(code.trim())) return { error: 'Kode akun 1–20 karakter: huruf, angka, titik, strip, garis miring.', field: 'code' }
+  if (typeof name !== 'string' || name.trim().length < 1 || name.trim().length > 120) return { error: 'Nama akun wajib, maks. 120 karakter.', field: 'name' }
+  if (typeof type !== 'string' || !accountType(type)) return { error: 'Pilih tipe akun.', field: 'type' }
+  if (parentId !== null && !positiveId(parentId)) return { error: 'Akun induk tidak valid.', field: 'parentId' }
+  if (typeof description !== 'string' || description.length > 500) return { error: 'Keterangan maks. 500 karakter.', field: 'description' }
+  return { code: code.trim(), name: name.trim(), type, parentId: parentId as number | null, description: description.trim() }
+}
+
+export function parseAccountUpdate(value: unknown): AccountUpdate | FieldError {
+  const input = parseAccount(value)
+  if ('error' in input) return input
+  const { version } = value as Record<string, unknown>
+  if (!positiveId(version)) return { error: 'Versi tidak valid.', field: 'version' }
+  return { ...input, version: version as number }
+}
+
+/** `?from=&to=&page=` of an account's entries; dates are optional, page starts at 1. */
+export function parseEntriesQuery(search: URLSearchParams): { from: string | null; to: string | null; page: number; size: number } | FieldError {
+  const from = search.get('from') || null
+  const to = search.get('to') || null
+  if (from !== null && !isDate(from)) return { error: 'Tanggal awal tidak valid.', field: 'from' }
+  if (to !== null && !isDate(to)) return { error: 'Tanggal akhir tidak valid.', field: 'to' }
+  if (from && to && from > to) return { error: 'Tanggal awal setelah tanggal akhir.', field: 'from' }
+  const page = Number(search.get('page') ?? '1')
+  const size = Number(search.get('size') ?? '50')
+  if (!Number.isSafeInteger(page) || page < 1) return { error: 'Halaman tidak valid.', field: 'page' }
+  if (!Number.isSafeInteger(size) || size < 1 || size > 200) return { error: 'Ukuran halaman 1–200.', field: 'size' }
+  return { from, to, page, size }
+}

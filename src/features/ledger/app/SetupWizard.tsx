@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
-import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Textarea } from '@/ui/components/textarea'
 import { RequestError, request } from '@/ui/shared'
@@ -16,6 +15,7 @@ import { cn } from '@/ui/utils'
 import { accountType } from '../account-types'
 import { MONTHS, TIMEZONES, type BooksState, type SetupInput } from '../contract'
 import { TEMPLATES, templateAccounts, type TemplateKey } from '../templates'
+import { Field } from './ui'
 
 type Profile = { name: string; npwp: string; address: string; phone: string }
 type Errors = Partial<Record<keyof Profile | keyof SetupInput, string>>
@@ -25,13 +25,6 @@ const STEPS = ['Usaha', 'Mata uang & periode', 'Daftar akun', 'Ringkasan'] as co
 /** First day of the month of `today` (YYYY-MM-DD). */
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`
 
-function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
-  return <div className="space-y-1.5">
-    <Label htmlFor={id}>{label}</Label>
-    {children}
-    {error ? <p className="text-xs text-destructive">{error}</p> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-  </div>
-}
 
 /** The one-time setup of the books (admin only): business profile, base currency, period, chart of accounts. */
 export function SetupWizard({ state }: { state: BooksState }) {

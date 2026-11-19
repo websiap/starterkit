@@ -1,6 +1,7 @@
 // Runs inside the Db Durable Object. The books are shared by every signed-in account: there is no per-user ownership.
 import { todayIn } from '@/ui/period'
-import type { Books, BooksState, Currency, FieldError, SetupInput } from './contract'
+import { accountType } from './account-types'
+import { NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountUpdate, type Books, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -36,4 +37,122 @@ export function setupBooks(sql: SqlStorage, userId: number, input: SetupInput): 
     sql.exec('INSERT INTO accounts (code, name, type, system_key) VALUES (?, ?, ?, ?)', account.code, account.name, account.type, account.systemKey ?? null)
   }
   return { books: getBooks(sql)! }
+}
+
+// ---- Chart of accounts ----
+
+type AccountRow = Omit<Account, 'active'> & { active: number }
+
+const ACCOUNT_SELECT = `SELECT a.id, a.code, a.name, a.type, a.parent_id, a.description, a.active, a.system_key, a.currency_code, a.version,
+    coalesce((SELECT sum(e.debit - e.credit) FROM ledger_entries e WHERE e.account_id = a.id), 0) AS balance,
+    (SELECT count(*) FROM ledger_entries e WHERE e.account_id = a.id) AS entries,
+    (SELECT count(*) FROM accounts c WHERE c.parent_id = a.id) AS children
+  FROM accounts a`
+
+const toAccount = (row: AccountRow): Account => ({ ...row, active: row.active === 1 })
+
+/** Every account, by code, with its balance. A chart has hundreds of accounts at most: the client builds the tree. */
+export function listAccounts(sql: SqlStorage): Account[] {
+  return sql.exec<AccountRow>(`${ACCOUNT_SELECT} ORDER BY a.code COLLATE NOCASE`).toArray().map(toAccount)
+}
+
+export function getAccount(sql: SqlStorage, id: number): Account | null {
+  const row = sql.exec<AccountRow>(`${ACCOUNT_SELECT} WHERE a.id = ?`, id).toArray()[0]
+  return row ? toAccount(row) : null
+}
+
+const missingAccount: Refusal = { error: 'Akun tidak ditemukan.', status: 404 }
+const rootOf = (type: string) => accountType(type)?.root
+
+/**
+ * The rules an account form must meet, or null: a unique code; a name unique under its parent; a parent of the same
+ * root type that has no entries of its own and is not the account or one of its sub-accounts. For an existing
+ * account: a system account keeps its type, and one with entries or sub-accounts keeps its root type.
+ */
+function accountRefusal(sql: SqlStorage, input: AccountInput, existing: Account | null): Refusal | null {
+  const id = existing?.id ?? 0
+  if (sql.exec('SELECT 1 FROM accounts WHERE code = ? COLLATE NOCASE AND id != ?', input.code, id).toArray().length) return { error: `Kode ${input.code} sudah dipakai akun lain.`, field: 'code', status: 400 }
+  if (existing) {
+    if (existing.system_key && input.type !== existing.type) return { error: 'Tipe akun sistem tidak bisa diubah.', field: 'type', status: 400 }
+    if (rootOf(input.type) !== rootOf(existing.type)) {
+      if (existing.entries > 0) return { error: 'Akun yang sudah punya transaksi tidak bisa pindah kelompok (Aset, Liabilitas, Ekuitas, Pendapatan, Beban).', field: 'type', status: 400 }
+      if (existing.children > 0) return { error: 'Akun induk tidak bisa pindah kelompok selama punya sub-akun.', field: 'type', status: 400 }
+    }
+  }
+  if (input.parentId !== null) {
+    const parent = getAccount(sql, input.parentId)
+    if (!parent) return { error: 'Akun induk tidak ditemukan.', field: 'parentId', status: 400 }
+    if (rootOf(parent.type) !== rootOf(input.type)) return { error: 'Akun induk harus satu kelompok dengan akun ini.', field: 'parentId', status: 400 }
+    if (parent.entries > 0) return { error: `Akun ${parent.code} sudah punya transaksi, jadi tidak bisa menjadi akun induk.`, field: 'parentId', status: 400 }
+    if (existing) {
+      for (let at: number | null = parent.id; at !== null;) {
+        if (at === existing.id) return { error: 'Akun induk tidak boleh akun ini sendiri atau sub-akunnya.', field: 'parentId', status: 400 }
+        at = sql.exec<{ parent_id: number | null }>('SELECT parent_id FROM accounts WHERE id = ?', at).one().parent_id
+      }
+    }
+  }
+  if (sql.exec('SELECT 1 FROM accounts WHERE parent_id IS ? AND name = ? COLLATE NOCASE AND id != ?', input.parentId, input.name, id).toArray().length) {
+    return { error: `Nama ${input.name} sudah dipakai di bawah induk yang sama.`, field: 'name', status: 400 }
+  }
+  return null
+}
+
+export function createAccount(sql: SqlStorage, input: AccountInput): { account: Account } | Refusal {
+  if (!getBooks(sql)) return NOT_SET_UP
+  const refusal = accountRefusal(sql, input, null)
+  if (refusal) return refusal
+  const { id } = sql.exec<{ id: number }>('INSERT INTO accounts (code, name, type, parent_id, description) VALUES (?, ?, ?, ?, ?) RETURNING id',
+    input.code, input.name, input.type, input.parentId, input.description).one()
+  return { account: getAccount(sql, id)! }
+}
+
+/** Saves an account form. A stale `version` (someone else saved first) answers 409. */
+export function updateAccount(sql: SqlStorage, id: number, input: AccountUpdate): { account: Account } | Refusal {
+  const existing = getAccount(sql, id)
+  if (!existing) return missingAccount
+  if (existing.version !== input.version) return { error: 'Akun ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', status: 409 }
+  const refusal = accountRefusal(sql, input, existing)
+  if (refusal) return refusal
+  sql.exec(`UPDATE accounts SET code = ?, name = ?, type = ?, parent_id = ?, description = ?, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
+    input.code, input.name, input.type, input.parentId, input.description, id)
+  return { account: getAccount(sql, id)! }
+}
+
+/**
+ * Activates or deactivates an account. A system account stays active. Deactivating one with a balance other than
+ * zero is refused with `confirm: true` until the caller confirms.
+ */
+export function setAccountActive(sql: SqlStorage, id: number, active: boolean, confirmed: boolean): { account: Account } | Refusal {
+  const account = getAccount(sql, id)
+  if (!account) return missingAccount
+  if (!active && account.system_key) return { error: 'Akun sistem tidak bisa dinonaktifkan.', status: 400 }
+  if (!active && account.balance !== 0 && !confirmed) return { error: 'Akun ini masih punya saldo. Tetap nonaktifkan?', status: 409, confirm: true }
+  sql.exec(`UPDATE accounts SET active = ?, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, active ? 1 : 0, id)
+  return { account: getAccount(sql, id)! }
+}
+
+/** Deletes an account that is not a system account and has no entries and no sub-accounts. */
+export function deleteAccount(sql: SqlStorage, id: number): { deleted: true } | Refusal {
+  const account = getAccount(sql, id)
+  if (!account) return missingAccount
+  if (account.system_key) return { error: 'Akun sistem tidak bisa dihapus.', status: 400 }
+  if (account.entries > 0) return { error: 'Akun yang sudah punya transaksi tidak bisa dihapus. Nonaktifkan saja.', status: 400 }
+  if (account.children > 0) return { error: 'Hapus atau pindahkan sub-akunnya terlebih dahulu.', status: 400 }
+  sql.exec('DELETE FROM accounts WHERE id = ?', id)
+  return { deleted: true }
+}
+
+/** An account's entries from `from` to `to` (both optional), oldest first, one page, with running balances. */
+export function accountEntries(sql: SqlStorage, id: number, query: { from: string | null; to: string | null; page: number; size: number }): AccountEntries | Refusal {
+  if (!getAccount(sql, id)) return missingAccount
+  const from = query.from ?? '0000-00-00'
+  const to = query.to ?? '9999-99-99'
+  const opening = sql.exec<{ n: number }>('SELECT coalesce(sum(debit - credit), 0) AS n FROM ledger_entries WHERE account_id = ? AND date < ?', id, from).one().n
+  const { total, movement } = sql.exec<{ total: number; movement: number }>('SELECT count(*) AS total, coalesce(sum(debit - credit), 0) AS movement FROM ledger_entries WHERE account_id = ? AND date BETWEEN ? AND ?', id, from, to).one()
+  const items = sql.exec<AccountEntries['items'][number]>(`SELECT * FROM (
+      SELECT id, date, source_type, source_id, line_no, memo, debit, credit,
+        ? + sum(debit - credit) OVER (ORDER BY date, id ROWS UNBOUNDED PRECEDING) AS balance
+      FROM ledger_entries WHERE account_id = ? AND date BETWEEN ? AND ?
+    ) ORDER BY date, id LIMIT ? OFFSET ?`, opening, id, from, to, query.size, (query.page - 1) * query.size).toArray()
+  return { opening, closing: opening + movement, items, total, page: query.page, size: query.size }
 }

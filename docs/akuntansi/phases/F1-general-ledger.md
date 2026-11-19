@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: in progress. S0 and S1 done; S2 next.
+Status: in progress. S0 to S2 done; S3 next.
 
 ## Data (`ledger` plugin)
 
@@ -21,7 +21,7 @@ Status: in progress. S0 and S1 done; S2 next.
 
 ## RPC (prefix `ledger`)
 
-`ledgerAccounts(list)`, `ledgerAccount(id)` (with balance), `ledgerCreateAccount`, `ledgerUpdateAccount`, `ledgerDeleteAccount`, `ledgerPreviewAccountsImport`, `ledgerCommitAccountsImport`, `ledgerJournals(list)`, `ledgerJournal(id)`, `ledgerSaveJournal` (create or update, draft or posted), `ledgerDeleteJournal`, `ledgerOpeningBalances`, `ledgerSaveOpeningBalances`, `ledgerSetLockDate`, `ledgerSourceEntries(source)` (for every drawer's "Jurnal" tab), `ledgerJournalReport`, `ledgerGeneralLedger`, `ledgerTrialBalance`, `ledgerSearch(query)` (command palette).
+`ledgerAccounts(list)`, `ledgerAccount(id)` (with balance), `ledgerAccountEntries(id, { from, to, page, size })` (drawer, running balance), `ledgerCreateAccount`, `ledgerUpdateAccount`, `ledgerSetAccountActive(id, active, confirmed)` (409 with `confirm` for a balance), `ledgerDeleteAccount`, `ledgerPreviewAccountsImport`, `ledgerCommitAccountsImport`, `ledgerJournals(list)`, `ledgerJournal(id)`, `ledgerSaveJournal` (create or update, draft or posted), `ledgerDeleteJournal`, `ledgerOpeningBalances`, `ledgerSaveOpeningBalances`, `ledgerSetLockDate`, `ledgerSourceEntries(source)` (for every drawer's "Jurnal" tab), `ledgerJournalReport`, `ledgerGeneralLedger`, `ledgerTrialBalance`, `ledgerSearch(query)` (command palette).
 
 ## Screens
 
@@ -36,7 +36,7 @@ Status: in progress. S0 and S1 done; S2 next.
 
 - [x] S0 (`main` first) sidebar groups: nav entries get an optional `group` (label) so a project can show Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan as separate sidebar groups; entries without one stay under "Menu"; combined areas keep "Pengelolaan" for admin entries. Pure function changes in `src/ui/pages.ts` (`navGroups`) with tests in `tests/plugins.test.ts`, SPEC/README notes, `check-branches`, ask before pushing, then `sync-main` here.
 - [x] S1 `ledger_0002_entries`, `posting.ts` with unit tests (balanced, unbalanced, inactive account, header account, locked, before start, conversion with rate `'1'`, rounding).
-- [ ] S2 accounts RPC + tests (rules above), accounts page, drawer, sheet form.
+- [x] S2 accounts RPC + tests (rules above), accounts page, drawer, sheet form.
 - [ ] S3 accounts paste import (`code, name, type, parent code, description`), type names accepted in Indonesian and as keys.
 - [ ] S4 journals (`ledger_0003`): RPC + tests (draft, post, edit posted re-posts, delete unposts, version conflict, lock), list, form, drawer, print.
 - [ ] S5 opening balances + tests (difference to opening equity, re-save replaces).

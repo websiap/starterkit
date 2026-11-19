@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { SetupInput } from './contract'
+import type { AccountInput, AccountUpdate, SetupInput } from './contract'
 import * as ledger from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -98,6 +98,13 @@ const plugin = definePlugin({
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),
     ledgerSetup: write(({ sql }: RpcContext, userId: number, input: SetupInput) => ledger.setupBooks(sql, userId, input)),
+    ledgerAccounts: read(({ sql }: RpcContext) => ledger.listAccounts(sql)),
+    ledgerAccount: read(({ sql }: RpcContext, id: number) => ledger.getAccount(sql, id)),
+    ledgerAccountEntries: read(({ sql }: RpcContext, id: number, query: Parameters<typeof ledger.accountEntries>[2]) => ledger.accountEntries(sql, id, query)),
+    ledgerCreateAccount: write(({ sql }: RpcContext, input: AccountInput) => ledger.createAccount(sql, input)),
+    ledgerUpdateAccount: write(({ sql }: RpcContext, id: number, input: AccountUpdate) => ledger.updateAccount(sql, id, input)),
+    ledgerSetAccountActive: write(({ sql }: RpcContext, id: number, active: boolean, confirmed: boolean) => ledger.setAccountActive(sql, id, active, confirmed)),
+    ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },
 })
 export default plugin

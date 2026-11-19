@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F1 after S1.
+Last updated: 2026-11-19, F1 after S2.
 
 ## Start here
 
@@ -14,28 +14,34 @@ Last updated: 2026-11-19, F1 after S1.
 
 ## Where the work stands
 
-- **Done:** F0; F1 S0 (nav `group` on `main` at `1949133`, pushed, synced here) and S1 (`ledger_0002_entries`, `posting.ts`). 345 tests green.
-- **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits after the S0 sync are local until pushed (`git status -sb` shows it).
+- **Done:** F0; F1 S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer). 361 tests green.
+- **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits since the S0 sync are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
 ## Next
 
 F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
 
-1. **S2:** accounts RPC + tests (rules in the phase file), the accounts page (`/app/accounts`, tree by root type), drawer, sheet form. Give the ledger's nav entries their `group` (`Akuntansi`, `Laporan`).
-2. **S3:** accounts paste import.
+1. **S3:** accounts paste import (`code, name, type, parent code, description`) with `PasteImport`; preview then commit, all or none (AC-F1-07). Add an "Impor" action to `/app/accounts`.
+2. **S4:** journals (`ledger_0003`). When the journal drawer exists, give `sourceLink('journal', id)` in `ledger/app/ui.tsx` its href (`/app/journals?view=<id>`).
 
 ## What exists
 
 - `src/project/config.ts`: combined areas, `notes` disabled, `/app` served by `ledger`.
-- `src/features/ledger/`: migrations `ledger_0001_books` (currencies, `ledger_books`, `accounts`, `sequences` with `journal` → `JU-`) and `ledger_0002_entries` (`ledger_entries`, ADR 0002; `UNIQUE (source_type, source_id, line_no)` doubles as the source index); `posting.ts` (`postEntries`, `unpostEntries`, `posting(storage, run)` = one `transactionSync` turning a `LedgerError` into `{ error, field, status }`); `money.ts`; `account-types.ts`; `templates.ts` (Jasa, Dagang, 10 system accounts); `contract.ts` (`isDate`, `FieldError`); `server.ts` (`booksState`, `setupBooks`); `settings.ts`; routes `GET /api/ledger/books`, `POST /api/admin/ledger/setup`; pages `app/Home.tsx`, `app/SetupWizard.tsx`.
-- Shared UI in `src/ui/` (README lists them), and nav entries' optional `group` (sidebar heading; `navGroups` in `src/ui/pages.ts`).
+- `src/features/ledger/`:
+  - migrations `ledger_0001_books`, `ledger_0002_entries`; `posting.ts` (`postEntries`, `unpostEntries`, `posting(storage, run)`); `money.ts`; `account-types.ts`; `templates.ts`.
+  - `server.ts`: `booksState`, `setupBooks`, and the accounts (`listAccounts`, `getAccount`, `createAccount`, `updateAccount`, `setAccountActive`, `deleteAccount`, `accountEntries`). Refusals are `Refusal` (`contract.ts`: `error`, `field`, `status`, `confirm`); routes answer them with `reply()` from `http.ts`.
+  - `account-tree.ts` (pure): `accountSections` (tree by root type, subtotals on the normal side, filter keeps ancestors), `normalBalance`, `descendantIds`.
+  - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`.
+  - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx` (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`).
+  - `client.ts`: sidebar "Daftar akun" under group Akuntansi; palette "Akun baru".
+- Shared UI in `src/ui/` (README lists them).
 
 ## Good to know
 
 - **Posting rules not yet enforced:** receivable/payable lines need a contact (R-LEDGER-3) from F2; an account's own `currency_code` against the source currency in F8.
 - **Write methods are not transactions by themselves:** a thrown error after a `sql.exec` leaves that write in place. Wrap anything that posts in `posting(...)`.
-- **Local dev:** `bun run dev`. When another worktree's dev server is running, give a port: `bun run dev -- --port 5191 --strictPort`. A fresh local database asks for the first admin at `/setup`; `/app` then shows the setup wizard.
-- **Browser checks:** `chrome-devtools-axi` works; after `emulate --viewport` its screenshots may fail until `stop`/`start`. Typing into a dirty form while Vite reloads triggers a `beforeunload` dialog: `chrome-devtools-axi dialog accept`.
+- **Local dev:** `bun run dev`. When another worktree's dev server is running, give a port: `bun run dev -- --port 5191 --strictPort`. The worktree's own local database already has an admin from F0 whose password is not recorded. For a throwaway database, run Vite with a config outside the repo that imports the plugins by absolute path and sets `cloudflare({ persistState: { path: '<scratch>/state' } })`, started with `bunx vite --configLoader native --config <file>.mts`; then `POST /api/auth/register` and `POST /api/admin/ledger/setup` from the page.
+- **Browser checks:** `chrome-devtools-axi` works; `fill` on two fields in a row often drops the second (use `fillform` or one fill per snapshot), and the first click on a sheet's submit sometimes does nothing. After `emulate --viewport` screenshots fail until `stop`/`start` (which loses cookies; log in again with `fetch('/api/auth/login')`, then `resize 360 780`). A `beforeunload` dialog during Vite reloads: `chrome-devtools-axi dialog accept`.
 - **check-branches:** all 12 projects were green at `1949133`.
 - **Bigcapital** (the UX reference) is cached at `~/.opensrc/repos/github.com/bigcapitalhq/bigcapital/develop`. AGPL: read it, never copy from it.
