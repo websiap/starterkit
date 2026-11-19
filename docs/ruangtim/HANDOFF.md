@@ -16,8 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, Aktivitas, and item overrides are
-  done (below). **Next task: leader rhythm on Beranda**, then `quickparse.ts` ("Rest of phase 4" below).
+- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, Aktivitas, item overrides, and the
+  leader's week are done (below). **Next task: `quickparse.ts`** ("Rest of phase 4" below), the last of phase 4.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -183,6 +183,19 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
+## Phase 4 so far: a leader's week
+
+- `home.ts`: `ledRooms` (non-HQ rooms I am in where my effective role passes `report.others`), `teamOverdue` (in
+  `homeFeed` as `teamOverdue`), `weekPlan` (route `GET /api/ruangtim/home/week`, leaders only). Types in
+  contract-comm.ts (`TeamCard`, `WeekPlan`).
+- `app/rhythm.ts` `rhythmOf` (Monday: plan; Friday from 12.00: review). Beranda: `TeamOverdueRow` first in the list
+  (unfolds in place), `WeekPlanCard` (Mondays, or "Rencana minggu ini" at the bottom; "Buat tugas" opens Quick create
+  with the room and the person set: new `memberIds` prop), `ReviewCard`, and "Laporan minggu ini".
+- "Tindak lanjuti": report rows and Penghambat set `?kartu=&komentar=1`; `CardSheet` takes `focusComment`, passed to
+  `Comments` `focus` (the composer's `autoFocus`). Tests: `rhythm.test.ts`.
+- Checked in the browser as Mira (Thursday, so the plan was opened from the button): plan, team overdue, Buat tugas,
+  Tindak lanjuti. The review card was not seen (not Friday); `rhythmOf` is unit-tested.
+
 ## Phase 4 so far: item overrides
 
 - SPEC "Item overrides" (under "Three layers"): a role for one person on one card, post, event, check-in, or doc.
@@ -258,8 +271,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Rest of phase 4 (suggested order)
 
-1. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows: the report already opens cards in the
-   sheet), then `quickparse.ts` with chips in Quick create.
+1. `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create (SPEC "Quick
+   create"). Then the phase-4 manual pass and phase 5.
 
 ## What the product is
 

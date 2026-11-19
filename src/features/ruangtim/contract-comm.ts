@@ -398,6 +398,22 @@ export type HomeFeed = {
   /** My events today that have not ended. */
   events: EventOccurrence[]
   invites: HomeInvite[]
+  /** Leaders: overdue cards of other people in the rooms they are in (SPEC "A leader's week"). */
+  teamOverdue: TeamCard[]
+}
+
+/** A card of someone else, for a leader. */
+export type TeamCard = { id: number; name: string; roomId: number; roomName: string; dueAt: number | null; owners: string[] }
+
+/** "Rencana minggu ini" (leaders): each member of my rooms with their open cards due this week, and how many are late. */
+export type WeekPlan = {
+  from: string
+  to: string
+  rooms: {
+    id: number
+    name: string
+    people: { id: number; fullName: string; week: { id: number; name: string; dueAt: number }[]; overdue: number }[]
+  }[]
 }
 
 /** The ids of a mark-read call. */

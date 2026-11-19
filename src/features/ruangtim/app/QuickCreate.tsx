@@ -31,7 +31,7 @@ export function KindSwitch({ current, onSwitch }: { current: Kind; onSwitch: (ki
   </div>
 }
 
-export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; onSwitch?: (kind: Kind) => void }) {
+export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, memberIds, onSwitch }: { me: Me; open: boolean; onOpenChange: (open: boolean) => void; roomId?: number; memberIds?: number[]; onSwitch?: (kind: Kind) => void }) {
   const navigate = useNavigate()
   const save = usePrefs()
   const rooms = roomsFor(me)
@@ -46,7 +46,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, onS
   const { data: board } = useBoard(open ? roomId : 0)
   const { data: room } = useRoom(open ? roomId : 0)
 
-  useEffect(() => { if (open) { setName(''); setRoomId(initialRoom); setMembers([]); setDue(''); setListId(null) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setName(''); setRoomId(initialRoom); setMembers(memberIds ?? []); setDue(''); setListId(null) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   // The remembered list when it is in this room, otherwise the first list of type "Biasa".
   useEffect(() => {
     if (!board) return

@@ -268,6 +268,12 @@ Beranda "Perlu perhatianmu" → answer the check-in inline → reply to a mentio
 - **During the week**: Beranda shows overdue cards of the leader's rooms first.
 - **Friday afternoon**: a **Tinjau minggu ini** card opens Laporan Kinerja for the week; every report row has
   **Tindak lanjuti**, which opens that card's comment box in a sheet without leaving the report.
+- Built (phase 4): the rooms a leader leads are the non-HQ rooms they are in where their effective role is a leader's.
+  The plan lists every other active member of those rooms with their open cards due Monday to Sunday (a card counts
+  for its members, or its creator), and how many of theirs were due before the week; it shows by itself on Mondays
+  and opens from Beranda on other days. "Tugas tim terlambat" (others' overdue cards in those rooms, mine excluded,
+  secret ones only for who may see them) is the first line of Beranda for leaders. The review card shows from Friday
+  12.00 (company time zone). Penghambat and every report row open the card with the comment box focused.
 
 ### Sensitive actions
 

@@ -685,6 +685,7 @@ const plugin = definePlugin({
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),
     ruangtimReadNotifications: write(({ storage }: RpcContext, userId: number, ids: number[] | 'all') => notifications.markNotificationsRead(storage, userId, ids)),
     ruangtimHome: read(({ storage }: RpcContext, userId: number) => home.homeFeed(storage, userId)),
+    ruangtimWeekPlan: read(({ storage }: RpcContext, userId: number) => home.weekPlan(storage, userId)),
     ruangtimHomeDone: write(({ storage }: RpcContext, userId: number) => home.homeDone(storage, userId)),
     ruangtimRoomOverview: read(({ storage }: RpcContext, userId: number, roomId: number) => home.roomOverview(storage, userId, roomId)),
 

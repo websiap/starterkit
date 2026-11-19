@@ -4,7 +4,7 @@
 // so a link opens the same report; a card opens in the sheet beside the report.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
-import { BarChart3, Download, TriangleAlert } from 'lucide-react'
+import { BarChart3, Download, MessageSquarePlus, TriangleAlert } from 'lucide-react'
 import { BarChart } from '@/ui/BarChart'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -166,7 +166,7 @@ function Tiles({ counts, tab, onTab }: { counts: Counts; tab?: Tab; onTab?: (tab
   </div>
 }
 
-function Summary({ report, tab, onTab, onOpen }: { report: PersonReport; tab?: Tab; onTab?: (tab: Tab) => void; onOpen: (cardId: number) => void }) {
+function Summary({ report, tab, onTab, onOpen }: { report: PersonReport; tab?: Tab; onTab?: (tab: Tab) => void; onOpen: (cardId: number, followUp?: boolean) => void }) {
   const { person, counts } = report
   return <section className="@container space-y-4 rounded-xl border p-4" aria-label={`Laporan ${person.fullName}`}>
     <div className="flex flex-wrap items-center gap-3">
@@ -179,7 +179,7 @@ function Summary({ report, tab, onTab, onOpen }: { report: PersonReport; tab?: T
       <p><span className="font-medium">Saran:</span> {report.advice}{counts.doneLate > 0 && ` ${counts.doneLate} tugas selesai setelah tenggatnya.`}</p>
       {report.blockers.length > 0 && <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="font-medium">Penghambat:</span>
-        {report.blockers.map(blocker => <button key={blocker.cardId} type="button" onClick={() => onOpen(blocker.cardId)}
+        {report.blockers.map(blocker => <button key={blocker.cardId} type="button" onClick={() => onOpen(blocker.cardId, true)} title="Tindak lanjuti: buka kartu dengan kotak komentar"
           className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-left text-amber-900 hover:underline dark:bg-amber-950 dark:text-amber-200">
           <TriangleAlert className="size-3.5 shrink-0" />“{blocker.name}” {blocker.kind === 'notStarted' ? 'belum dikerjakan' : 'dikerjakan'} {blocker.days} hari
         </button>)}
@@ -210,7 +210,7 @@ function Charts({ chart, unit }: { chart: ChartBar[]; unit: 'day' | 'week' }) {
   </div></div>
 }
 
-function CardTable({ report, tab, onTab, onOpen, timeZone }: { report: PersonReport; tab: Tab; onTab: (tab: Tab) => void; onOpen: (cardId: number) => void; timeZone: string }) {
+function CardTable({ report, tab, onTab, onOpen, timeZone }: { report: PersonReport; tab: Tab; onTab: (tab: Tab) => void; onOpen: (cardId: number, followUp?: boolean) => void; timeZone: string }) {
   const rows = tab === 'all' ? report.cards : report.cards.filter(row => row.status === tab)
   const date = dateFormat(timeZone)
   const count = (key: Tab) => key === 'all' ? report.cards.length : report.cards.filter(row => row.status === key).length
@@ -220,13 +220,14 @@ function CardTable({ report, tab, onTab, onOpen, timeZone }: { report: PersonRep
     </TabsList></Tabs></div>
     {rows.length === 0 ? <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">Tidak ada tugas di sini.</p>
       : <div className="overflow-x-auto rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Tugas</TableHead><TableHead>Ruang · list</TableHead><TableHead>Status</TableHead><TableHead>Tenggat</TableHead><TableHead>Selesai</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Tugas</TableHead><TableHead>Ruang · list</TableHead><TableHead>Status</TableHead><TableHead>Tenggat</TableHead><TableHead>Selesai</TableHead><TableHead><span className="sr-only">Tindak lanjuti</span></TableHead></TableRow></TableHeader>
         <TableBody>{rows.map(row => <TableRow key={row.id} className="cursor-pointer" onClick={() => onOpen(row.id)}>
           <TableCell className="max-w-72"><button type="button" className="text-left font-medium break-words hover:underline" onClick={event => { event.stopPropagation(); onOpen(row.id) }}>{row.name}</button></TableCell>
           <TableCell className="text-muted-foreground">{row.roomName} · {row.listName}</TableCell>
           <TableCell className={STATUS_STYLES[row.status]}>{STATUS_LABELS[row.status]}</TableCell>
           <TableCell className="tabular-nums">{row.dueAt === null ? '–' : date.format(row.dueAt)}</TableCell>
           <TableCell className="tabular-nums">{row.doneAt === null ? '–' : date.format(row.doneAt)}{row.doneAt !== null && row.dueAt !== null && row.doneAt > row.dueAt && <span className="ml-1 text-xs text-destructive">telat</span>}</TableCell>
+          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 px-2" onClick={event => { event.stopPropagation(); onOpen(row.id, true) }}><MessageSquarePlus />Tindak lanjuti</Button></TableCell>
         </TableRow>)}</TableBody>
       </Table></div>}
     {report.more && <p className="text-xs text-muted-foreground">Hanya 1.000 tugas pertama yang ditampilkan.</p>}
@@ -240,7 +241,7 @@ function personCsv(report: PersonReport, timeZone: string) {
   ])
 }
 
-function PersonView({ me, choices, onOpen }: { me: Me; choices: Choices; onOpen: (cardId: number) => void }) {
+function PersonView({ me, choices, onOpen }: { me: Me; choices: Choices; onOpen: (cardId: number, followUp?: boolean) => void }) {
   const { data: report, error } = usePersonReport(choices, choices.person)
   if (error) return <EmptyState icon={BarChart3} title="Laporan tidak bisa dibuka" description={error.message} />
   if (!report) return <Loading />
@@ -303,7 +304,7 @@ const rank = (row: TeamRow) => row.rating === 'none' ? -Infinity : row.score
 
 // ---- Two people ----
 
-function CompareView({ choices, options, onOpen }: { choices: Choices; options: ReportOptions; onOpen: (cardId: number) => void }) {
+function CompareView({ choices, options, onOpen }: { choices: Choices; options: ReportOptions; onOpen: (cardId: number, followUp?: boolean) => void }) {
   const first = usePersonReport(choices, choices.person)
   const second = usePersonReport(choices, choices.other)
   const column = (report: PersonReport | undefined, loading: boolean) => report ? <div className="space-y-4">
@@ -326,12 +327,20 @@ function Loading() {
 
 function Content({ me, options }: { me: Me; options: ReportOptions }) {
   const choices = useChoices(me, options)
-  const { cardId, open, close } = useCardParam()
+  const { cardId, setParams, params } = useCardParam()
+  // A card opens in the sheet; "Tindak lanjuti" opens it with the comment box focused.
+  const open = (id: number, followUp = false) => setParams(current => {
+    const next = new URLSearchParams(current)
+    next.set('kartu', String(id))
+    if (followUp) next.set('komentar', '1'); else next.delete('komentar')
+    return next
+  })
+  const close = () => setParams(current => { const next = new URLSearchParams(current); next.delete('kartu'); next.delete('komentar'); return next })
   const view: View = options.team ? choices.view : 'orang'
   let body: ReactNode
   if (view === 'tim') body = <TeamView choices={choices} />
-  else if (view === 'banding') body = <CompareView choices={choices} options={options} onOpen={id => open(id)} />
-  else body = <PersonView me={me} choices={choices} onOpen={id => open(id)} />
+  else if (view === 'banding') body = <CompareView choices={choices} options={options} onOpen={open} />
+  else body = <PersonView me={me} choices={choices} onOpen={open} />
   return <div className={cardId ? 'md:pr-[min(640px,50vw)] xl:pr-[640px]' : ''}>
     <div className="mx-auto max-w-5xl space-y-5">
       <PageHeader title={options.team ? 'Laporan Kinerja' : 'Rapor saya'}
@@ -342,7 +351,7 @@ function Content({ me, options }: { me: Me; options: ReportOptions }) {
       <Filters choices={{ ...choices, view }} options={options} me={me} />
       {body}
     </div>
-    {cardId && <Suspense fallback={null}><CardSheet key={cardId} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} /></Suspense>}
+    {cardId && <Suspense fallback={null}><CardSheet key={`${cardId}-${params.get('komentar') ?? ''}`} cardId={cardId} me={me} onClose={close} onOpen={id => open(id)} focusComment={params.get('komentar') === '1'} /></Suspense>}
   </div>
 }
 

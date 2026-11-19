@@ -312,7 +312,7 @@ function Composer({ path, people, parentId, placeholder, onSent, autoFocus }: { 
 }
 
 /** Comments of an item; `path` is its comments route (`/api/ruangtim/cards/1/comments`). */
-export function Comments({ path, comments, people, canComment, empty = 'Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.' }: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean }) {
+export function Comments({ path, comments, people, canComment, focus = false, empty = 'Belum ada komentar. Tanya atau beri kabar di sini, supaya tidak tenggelam di chat.' }: { path: string; empty?: string; comments: Comment[]; people: Mentionable[]; canComment: boolean; focus?: boolean }) {
   const [replying, setReplying] = useState<number | null>(null)
   return <div className="space-y-4">
     {comments.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
@@ -323,6 +323,6 @@ export function Comments({ path, comments, people, canComment, empty = 'Belum ad
         {replying === comment.id && <Composer path={path} people={people} parentId={comment.id} placeholder={`Balas ${comment.author?.fullName ?? ''}…`} onSent={() => setReplying(null)} autoFocus />}
       </div>}
     </div>)}
-    {canComment && <Composer path={path} people={people} placeholder="Tulis komentar…" />}
+    {canComment && <Composer path={path} people={people} placeholder="Tulis komentar…" autoFocus={focus} />}
   </div>
 }

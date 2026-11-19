@@ -5,14 +5,17 @@ import { CARD_SUMMARY_COLUMNS, cardSummaryOf } from './boards'
 import { can } from './access'
 import { conversationsOf, roomConversationId } from './chat'
 import type { Failure, Ok } from './contract'
-import type { HomeFeed, HomeMention, ReplyTarget, RoomOverview } from './contract-comm'
+import type { HomeFeed, HomeMention, ReplyTarget, RoomOverview, TeamCard, WeekPlan } from './contract-comm'
 import type { Label, MyWork } from './contract-tasks'
 import { notificationLine } from './notifications'
 import { changed } from './realtime'
 import { postsOf } from './posts'
 import { checkinsOf, pendingRounds } from './checkins'
 import { nextRoomEvent, todaysEvents } from './events'
-import { asPerson, isFailure, roomScope, visibleCardSql, type Storage } from './scope'
+import { asPerson, isFailure, roomScope, visibleCardSql, type RoomScope, type Storage } from './scope'
+import { addDays, dayKey, dayStart, weekday } from './app/format'
+import { timeZoneOf } from './members'
+import type { Person } from './person'
 import { postLink, targetScope, type TargetType } from './targets'
 
 /** Cards in rooms I can see that I am a member of, in lists of type "Biasa", not archived; and my open checklist items. */
@@ -94,6 +97,7 @@ export function homeFeed(storage: Storage, userId: number): HomeFeed | Failure {
       })),
       posts: posts.map(post => ({ id: post.id, roomId: post.room_id, roomName: post.room_name, title: post.title, author: post.author, link: postLink(post.room_id, post.id), cheered: post.cheered === 1 })),
       chats: conversationsOf(sql, person).filter(chat => chat.unread > 0),
+      teamOverdue: teamOverdue(sql, person),
     }
   })
 }
@@ -143,6 +147,74 @@ export function roomOverview(storage: Storage, userId: number, roomId: number): 
         const list = checkinsOf(sql, person, roomId, false)
         return list.find(checkin => checkin.pending) ?? list.find(checkin => !checkin.paused) ?? null
       })(),
+    }
+  })
+}
+
+// ---- A leader's week (phase 4, SPEC "A leader's week") ----
+
+/** Rooms I am in (not HQ, not archived) where my role there is a leader's. */
+function ledRooms(sql: SqlStorage, person: Person): RoomScope[] {
+  if (!can(person.role, 'report.others')) return []
+  return sql.exec<{ id: number }>(`SELECT r.id FROM rt_rooms r JOIN rt_room_members rm ON rm.room_id = r.id AND rm.user_id = ?
+      WHERE r.kind != 'hq' AND r.archived_at IS NULL ORDER BY r.sort, r.name COLLATE NOCASE`, person.id).toArray()
+    .map(row => roomScope(sql, person, row.id))
+    .filter((room): room is RoomScope => !isFailure(room) && can(room.role, 'report.others'))
+}
+
+/** Overdue open cards of other people in the rooms I lead (mine are already in "tugas terlambat"). */
+export function teamOverdue(sql: SqlStorage, person: Person, now = Date.now()): TeamCard[] {
+  const rooms = ledRooms(sql, person).map(room => room.id)
+  if (!rooms.length) return []
+  return sql.exec<{ id: number; name: string; room_id: number; room_name: string; due_at: number; owners: string }>(`SELECT c.id, c.name, c.room_id, r.name AS room_name, c.due_at,
+      COALESCE((SELECT json_group_array(m.full_name) FROM rt_card_members cm JOIN rt_members m ON m.user_id = cm.user_id WHERE cm.card_id = c.id HAVING count(*) > 0),
+        json_array((SELECT full_name FROM rt_members WHERE user_id = c.created_by))) AS owners
+    FROM rt_cards c JOIN rt_rooms r ON r.id = c.room_id JOIN rt_lists l ON l.id = c.list_id
+    WHERE c.room_id IN (SELECT value FROM json_each(?2)) AND c.archived_at IS NULL AND l.archived_at IS NULL AND c.complete_type = 'todo' AND c.due_at < ?3
+      AND NOT EXISTS (SELECT 1 FROM rt_card_members mine WHERE mine.card_id = c.id AND mine.user_id = ?1)
+      AND NOT (c.created_by = ?1 AND NOT EXISTS (SELECT 1 FROM rt_card_members anyone WHERE anyone.card_id = c.id))
+      AND ${visibleCardSql(person).replace('?', '?1')}
+    ORDER BY c.due_at, c.id LIMIT 50`, person.id, JSON.stringify(rooms), now).toArray()
+    .map(row => ({ id: row.id, name: row.name, roomId: row.room_id, roomName: row.room_name, dueAt: row.due_at, owners: (JSON.parse(row.owners) as (string | null)[]).map(name => name ?? 'Mantan anggota') }))
+}
+
+/**
+ * "Rencana minggu ini": for each room I lead, every other member with their open cards due this week (Monday to
+ * Sunday in the company's time zone) and how many of theirs were due before it. A card counts for its members, or its
+ * creator when it has none (as in Laporan Kinerja).
+ */
+export function weekPlan(storage: Storage, userId: number, now = Date.now()): WeekPlan | Failure {
+  return asPerson(storage, userId, person => {
+    const sql = storage.sql
+    if (!can(person.role, 'report.others')) return { error: 'Anda tidak punya akses untuk ini.', status: 403 }
+    const timeZone = timeZoneOf(sql)
+    const today = dayKey(now, timeZone)
+    const from = addDays(today, -weekday(today))
+    const to = addDays(from, 6)
+    const start = dayStart(from, timeZone)
+    const end = dayStart(addDays(from, 7), timeZone)
+    return {
+      from, to,
+      rooms: ledRooms(sql, person).map(room => {
+        const people = sql.exec<{ id: number; full_name: string }>(`SELECT m.user_id AS id, m.full_name FROM rt_room_members rm JOIN rt_members m ON m.user_id = rm.user_id
+            JOIN users u ON u.id = m.user_id AND u.active = 1 WHERE rm.room_id = ? AND rm.user_id != ? ORDER BY m.full_name COLLATE NOCASE`, room.id, person.id).toArray()
+        const cards = sql.exec<{ owner: number; id: number; name: string; due_at: number }>(`WITH owners(card_id, user_id) AS (
+            SELECT cm.card_id, cm.user_id FROM rt_card_members cm JOIN rt_cards x ON x.id = cm.card_id WHERE x.room_id = ?2
+            UNION ALL SELECT x.id, x.created_by FROM rt_cards x WHERE x.room_id = ?2 AND x.created_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rt_card_members y WHERE y.card_id = x.id))
+          SELECT o.user_id AS owner, c.id, c.name, c.due_at FROM owners o JOIN rt_cards c ON c.id = o.card_id JOIN rt_lists l ON l.id = c.list_id
+          WHERE c.archived_at IS NULL AND l.archived_at IS NULL AND c.complete_type = 'todo' AND c.due_at < ?3 AND ${visibleCardSql(person).replace('?', '?1')}
+          ORDER BY c.due_at, c.id`, person.id, room.id, end).toArray()
+        return {
+          id: room.id, name: room.name,
+          people: people.map(row => {
+            const theirs = cards.filter(card => card.owner === row.id)
+            return {
+              id: row.id, fullName: row.full_name, overdue: theirs.filter(card => card.due_at < start).length,
+              week: theirs.filter(card => card.due_at >= start).map(card => ({ id: card.id, name: card.name, dueAt: card.due_at })),
+            }
+          }),
+        }
+      }),
     }
   })
 }

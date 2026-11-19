@@ -86,7 +86,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 /** Seen once per open card (no refetch of everything). */
 const markSeen = (id: number) => { void fetch(`/api/ruangtim/cards/${id}/seen`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {}) }
 
-export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
+export default function CardSheet({ cardId, me, onClose, onOpen, neighbours, focusComment = false }: {
   cardId: number
   me: Me
   onClose: () => void
@@ -94,6 +94,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
   onOpen: (id: number, roomId: number) => void
   /** The cards before and after this one in its list, for ↑/↓. */
   neighbours?: { previous: number | null; next: number | null }
+  /** Opens with the comment box focused ("Tindak lanjuti" from a report). */
+  focusComment?: boolean
 }) {
   const { data: card, error } = useCard(cardId)
   const { data: comments = [] } = useComments(cardId)
@@ -227,7 +229,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
       </div>
 
       <Section title={`Komentar${comments.length ? ` (${card.comments})` : ''}`}>
-        <Comments path={commentsKey(card.id)} comments={comments} people={people} canComment={card.allowed.comment} />
+        <Comments path={commentsKey(card.id)} comments={comments} people={people} canComment={card.allowed.comment} focus={focusComment} />
       </Section>
     </div>
     <MoveDialog card={card} me={me} open={moving} onOpenChange={setMoving} />

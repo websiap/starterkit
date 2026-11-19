@@ -5,8 +5,8 @@
 // checklist.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, AtSign, Building2, CalendarClock, CalendarDays, CalendarPlus, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Reply, UserPlus, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Plus, Reply, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -21,7 +21,7 @@ import { updatePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { can } from '../access'
 import { TIME_ZONES, type Me } from '../contract'
-import type { ConversationSummary, HomeInvite, HomeMention, HomePost, HomeRound } from '../contract-comm'
+import type { ConversationSummary, HomeInvite, HomeMention, HomePost, HomeRound, TeamCard, WeekPlan } from '../contract-comm'
 import type { EventOccurrence } from '../contract-schedule'
 import { TEMPLATES, WORK_STYLES, type MyWork, type WorkStyle } from '../contract-tasks'
 import { richFromText } from '../richtext'
@@ -29,6 +29,8 @@ import { DueBadge } from './board/CardTile'
 import { useHome } from './comm'
 import { dayKey, greeting } from './format'
 import { InviteDialog } from './InviteDialog'
+import { QuickCreate } from './QuickCreate'
+import { rhythmOf } from './rhythm'
 import { refreshMe, useMe, usePrefs } from './me'
 import { act, useMyWork } from './tasks'
 import { eventHref, timeRange } from './schedule'
@@ -238,12 +240,75 @@ function ChatRow({ chat }: { chat: ConversationSummary }) {
   </Row>
 }
 
+/** Leaders: overdue cards of other people in their rooms, first in the list; the cards unfold in place. */
+function TeamOverdueRow({ cards, timeZone }: { cards: TeamCard[]; timeZone: string }) {
+  const [open, setOpen] = useState(false)
+  return <Row icon={AlertTriangle} tone="text-destructive" title={`${cards.length}${cards.length >= 50 ? '+' : ''} tugas tim terlambat`}
+    detail={cards.slice(0, 3).map(card => `${card.name} (${card.owners.join(', ')})`).join(' · ') + (cards.length > 3 ? ` · +${cards.length - 3}` : '')}
+    below={open && <ul className="mt-2 divide-y rounded-md border sm:ml-8">{cards.map(card => <li key={card.id}>
+      <Link to={`/app/ruang/${card.roomId}/tugas?kartu=${card.id}`} className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-accent/50">
+        <span className="min-w-0 flex-1"><span className="block truncate">{card.name}</span><span className="block truncate text-xs text-muted-foreground">{card.owners.join(', ')} · {card.roomName}</span></span>
+        <DueBadge dueAt={card.dueAt} open timeZone={timeZone} className="shrink-0" />
+      </Link>
+    </li>)}</ul>}>
+    <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>{open ? 'Tutup' : 'Lihat'}</Button>
+  </Row>
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const shortDay = (key: string) => SHORT_DAY.format(Date.parse(`${key}T00:00:00Z`))
+
+/** "Rencana minggu ini": every member of the rooms I lead with their cards due this week; who has none stands out. */
+function WeekPlanCard({ me, onClose }: { me: Me; onClose?: () => void }) {
+  const { data: plan } = useQuery<WeekPlan>({ queryKey: ['/api/ruangtim/home/week'] })
+  const [creating, setCreating] = useState<{ roomId: number; memberId: number } | null>(null)
+  const empty = plan?.rooms.flatMap(room => room.people.filter(person => !person.week.length)).length ?? 0
+  return <Card className="relative">
+    {onClose && <Button variant="ghost" size="icon" className="absolute top-3 right-3" aria-label="Tutup rencana minggu ini" onClick={onClose}><X /></Button>}
+    <CardHeader className="pr-14">
+      <CardTitle className="flex items-center gap-2"><CalendarRange className="size-5" />Rencana minggu ini</CardTitle>
+      <CardDescription>{plan ? `${shortDay(plan.from)} – ${shortDay(plan.to)}. ` : ''}Pastikan setiap orang tahu apa yang dikerjakan minggu ini.{empty > 0 && ` ${empty} orang belum punya tugas.`}</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-5">
+      {!plan ? <div className="h-24 animate-pulse rounded-md bg-muted/40" />
+        : !plan.rooms.length ? <p className="text-sm text-muted-foreground">Kamu belum memimpin ruang tim atau proyek.</p>
+        : plan.rooms.map(room => <section key={room.id} className="space-y-1.5" aria-label={room.name}>
+          <h3 className="text-sm font-semibold"><Link to={`/app/ruang/${room.id}/tugas`} className="hover:underline">{room.name}</Link></h3>
+          <ul className="divide-y rounded-md border">{room.people.map(person => <li key={person.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm', !person.week.length && 'bg-amber-50 dark:bg-amber-950/40')}>
+            <span className="w-36 shrink-0 font-medium">{person.fullName}</span>
+            <span className="min-w-0 flex-1">
+              {person.week.length
+                ? <span className="flex flex-wrap gap-1.5">{person.week.slice(0, 3).map(card => <Link key={card.id} to={`/app/ruang/${room.id}/tugas?kartu=${card.id}`} className="inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-accent">
+                  <span className="truncate">{card.name}</span><DueBadge dueAt={card.dueAt} open timeZone={me.company.timeZone} className="shrink-0" />
+                </Link>)}{person.week.length > 3 && <span className="text-xs text-muted-foreground">+{person.week.length - 3}</span>}</span>
+                : <span className="text-amber-800 dark:text-amber-200">Belum ada tugas minggu ini</span>}
+              {person.overdue > 0 && <span className="mt-0.5 block text-xs text-destructive">{person.overdue} terlambat dari minggu lalu</span>}
+            </span>
+            {!person.week.length && <Button size="sm" variant="outline" className="h-7" onClick={() => setCreating({ roomId: room.id, memberId: person.id })}><Plus />Buat tugas</Button>}
+          </li>)}</ul>
+        </section>)}
+    </CardContent>
+    <QuickCreate me={me} open={creating !== null} onOpenChange={open => { if (!open) setCreating(null) }} roomId={creating?.roomId} memberIds={creating ? [creating.memberId] : undefined} />
+  </Card>
+}
+
+/** Friday afternoon: look back at the week in Laporan Kinerja. */
+function ReviewCard() {
+  return <Card>
+    <CardHeader className="flex-row flex-wrap items-center gap-3">
+      <BarChart3 className="size-6 text-primary" />
+      <div className="min-w-0 flex-1"><CardTitle>Tinjau minggu ini</CardTitle><CardDescription>Siapa yang menyelesaikan tugasnya, siapa yang tertahan, dan apa yang perlu ditindaklanjuti.</CardDescription></div>
+      <Button asChild><Link to="/app/laporan?tampilan=tim&periode=minggu-ini">Buka laporan minggu ini</Link></Button>
+    </CardHeader>
+  </Card>
+}
+
 function Attention({ me }: { me: Me }) {
   const { data: work } = useMyWork()
   const { data: feed } = useHome()
   if (!work || !feed) return <div className="h-24" role="status" aria-label="Memuat" />
   const tasks = taskLines(work, me.company.timeZone)
-  const count = tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
+  const count = (feed.teamOverdue.length ? 1 : 0) + tasks.overdue.length + tasks.today.length + feed.mentions.length + feed.posts.length + feed.chats.length + feed.rounds.length + feed.events.length + feed.invites.length
   if (!count) {
     const next = work.cards.filter(card => card.dueAt !== null).slice(0, 3)
     return <div className="space-y-4">
@@ -261,6 +326,7 @@ function Attention({ me }: { me: Me }) {
       <Button variant="ghost" size="sm" onClick={() => void act('/api/ruangtim/home/done', 'POST', undefined, 'Notifikasi dan pengumuman ditandai sudah dibaca.')}><CheckCheck />Tandai semua selesai</Button>
     </div>}
     <ul className="divide-y rounded-lg border">
+      {feed.teamOverdue.length > 0 && <TeamOverdueRow cards={feed.teamOverdue} timeZone={me.company.timeZone} />}
       {tasks.overdue.map(line => <TaskRow key={line.key} line={line} />)}
       {feed.rounds.map(round => <RoundRow key={round.roundId} round={round} />)}
       {feed.mentions.map(mention => <MentionRow key={mention.notificationId} mention={mention} />)}
@@ -275,20 +341,29 @@ function Attention({ me }: { me: Me }) {
 
 export default function Beranda() {
   const { data: me } = useMe()
+  // On Mondays the plan is there by itself; on other days a leader may open it.
+  const [planOpen, setPlanOpen] = useState(false)
   if (!me) return null
   const firstName = me.fullName.split(' ')[0]
   const showSetup = can(me.role, 'company.settings') && !me.prefs.setupDismissed
+  const leader = can(me.role, 'report.others')
+  const rhythm = leader ? rhythmOf(Date.now(), me.company.timeZone) : null
+  const showPlan = rhythm === 'plan' || planOpen
   return <div className="mx-auto max-w-3xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">{greeting(me.company.timeZone)}, {firstName}</h1>
       <p className="text-sm text-muted-foreground">Perlu perhatianmu</p>
     </div>
     {showSetup && <SetupChecklist me={me} />}
+    {rhythm === 'review' && <ReviewCard />}
+    {showPlan && <WeekPlanCard me={me} onClose={rhythm === 'plan' ? undefined : () => setPlanOpen(false)} />}
     <Attention me={me} />
     <div className="flex flex-wrap gap-2 text-sm">
       <Button asChild variant="outline" size="sm"><Link to="/app/tugas-saya"><CircleCheckBig />Tugas saya</Link></Button>
       <Button asChild variant="outline" size="sm"><Link to="/app/jadwal"><CalendarDays />Jadwal saya</Link></Button>
       <Button asChild variant="outline" size="sm"><Link to="/app/ruang"><LayoutGrid />Semua ruang</Link></Button>
+      {leader && !showPlan && <Button variant="outline" size="sm" onClick={() => setPlanOpen(true)}><CalendarRange />Rencana minggu ini</Button>}
+      {leader && rhythm !== 'review' && <Button asChild variant="outline" size="sm"><Link to="/app/laporan?tampilan=tim&periode=minggu-ini"><BarChart3 />Laporan minggu ini</Link></Button>}
     </div>
   </div>
 }
