@@ -65,6 +65,35 @@ const plugin = definePlugin({
   );
   INSERT INTO sequences (doc_type, prefix, next_number, padding) VALUES ('journal', 'JU-', 1, 5);`,
     },
+    {
+      // Every debit and credit of the books (ADR 0002), written only by posting.ts. debit/credit are in the base
+      // currency, fx_* in the source's. contact_id and item_id get their tables in F2 and F7.
+      name: 'ledger_0002_entries',
+      sql: `CREATE TABLE ledger_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_type TEXT NOT NULL,
+    source_id INTEGER NOT NULL,
+    line_no INTEGER NOT NULL,
+    date TEXT NOT NULL ${DATE('date')},
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    contact_id INTEGER,
+    item_id INTEGER,
+    quantity INTEGER,
+    debit INTEGER NOT NULL DEFAULT 0,
+    credit INTEGER NOT NULL DEFAULT 0,
+    fx_debit INTEGER NOT NULL DEFAULT 0,
+    fx_credit INTEGER NOT NULL DEFAULT 0,
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL,
+    memo TEXT NOT NULL DEFAULT '',
+    CHECK (debit >= 0 AND credit >= 0 AND (debit = 0 OR credit = 0)),
+    CHECK (fx_debit >= 0 AND fx_credit >= 0 AND (fx_debit = 0 OR fx_credit = 0)),
+    UNIQUE (source_type, source_id, line_no)
+  );
+  CREATE INDEX ledger_entries_account ON ledger_entries(account_id, date);
+  CREATE INDEX ledger_entries_contact ON ledger_entries(contact_id, date);
+  CREATE INDEX ledger_entries_date ON ledger_entries(date);`,
+    },
   ],
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),

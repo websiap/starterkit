@@ -40,7 +40,7 @@ The UX target is Bigcapital (open source, NestJS + React). Its source is cached 
 - **Money is an integer in the currency's minor unit** (IDR has 0 decimals, USD 2). Never a float, never a decimal string, except exchange rates (TEXT decimal, see ADR 0001). Quantities are integers in thousandths.
 - **Every amount on a source has two values**: in the source's currency and in the base currency. Reports read only the base values. A source in the base currency has `exchange_rate = '1'`.
 - **Posting goes through the ledger plugin only** (`postEntries` / `unpostEntries` in `src/features/ledger/posting.ts`). No other file inserts into or deletes from `ledger_entries`. Posting refuses an unbalanced set (base debit total ≠ base credit total), a locked date, an inactive or header account.
-- **A write that posts does everything in one `write(...)` method, with no `await`**: validate, save the document, post, update allocations. Either all of it happens or none.
+- **A write that posts does everything in one `write(...)` method, with no `await`**: validate, save the document, post, update allocations, all inside `posting(storage, () => ...)` (`ledger/posting.ts`), so a refusal thrown by posting rolls back the document too. Either all of it happens or none.
 - **Totals are computed on the server** from lines (`src/features/ledger/money.ts` helpers). The client's totals are a preview only.
 - **Documents carry a `version`**; updates send it and get 409 when it changed (someone else edited).
 - **The books are shared** by every signed-in account. There is no per-user ownership; `created_by`/`updated_by` are for history only. Missing ids answer 404.

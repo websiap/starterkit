@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: next. F0 is done.
+Status: in progress. S0 and S1 done; S2 next.
 
 ## Data (`ledger` plugin)
 
@@ -12,7 +12,7 @@ Status: next. F0 is done.
 
 ## Rules
 
-- Posting (`ledger/posting.ts`): `postEntries(sql, { type, id, date, currency, rate }, entries)` checks R-LEDGER-2/3/5, books start date, converts with `money.ts`, replaces the source's rows. `unpostEntries`. Both throw a typed `LedgerError` with an Indonesian message and optional `field`; RPC methods turn it into `{ error, field }`.
+- Posting (`ledger/posting.ts`): `postEntries(sql, { type, id, date, currency, rate }, entries)` checks R-LEDGER-2/3/5, books start date, converts with `money.ts`, replaces the source's rows. `unpostEntries`. Both throw a typed `LedgerError` with an Indonesian message and optional `field`. A write method that posts runs its body in `posting(storage, () => ...)`: one `transactionSync`, so a refusal rolls back the document too, and the LedgerError comes back as `{ error, field, status }`. Lines of zero are not stored; a source's line numbers are the caller's (1-based index).
 - Accounts: code unique (format free, default template uses `1-10001`); name unique within its parent; parent must have the same root type; an account with entries cannot change root type, cannot be deleted (only deactivated); a system account cannot be deleted, deactivated, or change type; a header account (has children) cannot receive entries; deactivating an account with a non-zero balance asks for confirmation.
 - Journals: at least two lines; each line debit xor credit; total debit = total credit; draft can be unbalanced (saved with a warning), posted cannot. Receivable/payable lines need a contact (enforced from F2; before F2 those accounts are hidden from the journal picker).
 - Opening balances: a screen with every account and a debit/credit column (plus contact rows for receivable and payable from F2, and items from F7). The difference is posted to `opening_equity` and shown live. Saving re-posts the opening journal.
@@ -34,8 +34,8 @@ Status: next. F0 is done.
 
 ## Steps
 
-- [ ] S0 (`main` first) sidebar groups: nav entries get an optional `group` (label) so a project can show Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan as separate sidebar groups; entries without one stay under "Menu"; combined areas keep "Pengelolaan" for admin entries. Pure function changes in `src/ui/pages.ts` (`navGroups`) with tests in `tests/plugins.test.ts`, SPEC/README notes, `check-branches`, ask before pushing, then `sync-main` here.
-- [ ] S1 `ledger_0002_entries`, `posting.ts` with unit tests (balanced, unbalanced, inactive account, header account, locked, before start, conversion with rate `'1'`, rounding).
+- [x] S0 (`main` first) sidebar groups: nav entries get an optional `group` (label) so a project can show Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan as separate sidebar groups; entries without one stay under "Menu"; combined areas keep "Pengelolaan" for admin entries. Pure function changes in `src/ui/pages.ts` (`navGroups`) with tests in `tests/plugins.test.ts`, SPEC/README notes, `check-branches`, ask before pushing, then `sync-main` here.
+- [x] S1 `ledger_0002_entries`, `posting.ts` with unit tests (balanced, unbalanced, inactive account, header account, locked, before start, conversion with rate `'1'`, rounding).
 - [ ] S2 accounts RPC + tests (rules above), accounts page, drawer, sheet form.
 - [ ] S3 accounts paste import (`code, name, type, parent code, description`), type names accepted in Indonesian and as keys.
 - [ ] S4 journals (`ledger_0003`): RPC + tests (draft, post, edit posted re-posts, delete unposts, version conflict, lock), list, form, drawer, print.
