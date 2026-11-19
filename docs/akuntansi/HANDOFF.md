@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, end of F1, plus the Manufaktur template.
+Last updated: 2026-11-19, F2 S1 done (contacts plugin, no UI yet).
 
 ## Start here
 
@@ -14,19 +14,17 @@ Last updated: 2026-11-19, end of F1, plus the Manufaktur template.
 
 ## Where the work stands
 
-- **Done:** F0 and F1 (all steps, manual pass). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 391 tests green.
-- **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits since the S0 sync are local until pushed (`git status -sb` shows how many).
+- **Done:** F0 and F1 (all steps, manual pass); F2 S1 (contacts plugin: migration, RPC, API, tests). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 399 tests green.
+- **Pushed:** `main` is on origin at `fefe3cb` (ReportTable `whitespace-nowrap` fix, synced here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
 ## Next
 
-F2, [phases/F2-master-data.md](./phases/F2-master-data.md): read its steps first. What F1 left for F2:
+F2 S2, [phases/F2-master-data.md](./phases/F2-master-data.md): contacts UI (Pelanggan and Pemasok lists, drawer, form sheet, quick-create) and paste import, on the API from S1. Then S3 to S6. What F1 left for F2:
 
 - Receivable/payable accounts are hidden from `account-picker.ts` (`NEEDS_CONTACT`) and from the opening balance screen (`LATER` in `OpeningBalances.tsx`); with contacts, journal lines on them need a contact (R-LEDGER-3: check in `postEntries`), and opening balances get contact rows.
 - Production (manufacturing) is noted in PLAN.md under "Later", as a phase after F7; F7's ADR 0004 must leave room for it.
 - `SOURCE_NUMBER` in `server.ts` and `sourceLink` in `app/ui.tsx` learn each new source type.
-
-Possible fix on `main` (ask first): `ReportTable` lets an account code wrap at its hyphen in a narrow label column (`3-` / `30000`); `whitespace-nowrap` on the code span would fix it.
 
 ## What exists
 
@@ -44,6 +42,7 @@ Possible fix on `main` (ask first): `ReportTable` lets an account code wrap at i
   - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`, `POST /api/ledger/account-import/preview`, `POST /api/ledger/account-import/commit`, `GET|POST /api/ledger/journals`, `GET|PUT|DELETE /api/ledger/journals/:id`, `GET /api/ledger/entries?type=&id=`, `GET|PUT /api/ledger/opening-balances`, `GET|PUT /api/admin/ledger/lock-date`, `GET /api/ledger/reports/{trial-balance,general-ledger,journal}?from=&to=` (`zero=1`, `account=`), `PUT /api/admin/ledger/books`, `GET /api/ledger/search?q=`.
   - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx`, `JournalList` (`/app/journals`), `JournalPages` + `JournalForm` (`/new`, `?from=<id>` duplicate, `/:id/edit`), `JournalDrawer`, `OpeningBalances` (`/app/opening-balances`), `BooksSettings` (`/admin/books`) and `LockDate` (`/admin/lock-date`), both under Pengelolaan, `TrialBalanceReport`, `GeneralLedgerReport`, `JournalReportPage` (`/app/reports/*`, group Laporan), `report-ui.tsx` (`useReportPeriod`, `ReportToolbar`, `printReport`), `SourceEntries` (Jurnal tab for every document drawer), `account-picker.ts` (postable accounts: active, no children, no receivable/payable until F2), `print.ts` + `journal-print.ts` (print window) (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`); `contract.ts` `showDate` for dates in server messages.
   - `client.ts`: sidebar "Jurnal umum", "Daftar akun", "Saldo awal" under group Akuntansi; palette "Jurnal umum baru" (`shift+J`) and "Akun baru", and palette `search` (accounts, journals).
+- `src/features/contacts/` (F2 S1): `contract.ts` (`parseContact`, types, `CONTACT_KINDS`), `server.ts` (`listContacts`, `getContact`, `createContact`, `updateContact`, `setContactActive`, `deleteContact`, `searchContacts`; `USED` lists the tables that make a contact undeletable, F3/F4 extend it), `plugin.ts` (`contacts_0001_contacts`, RPC `contacts*`), API `GET|POST /api/contacts` (`?q=&kind=&status=&sort=&page=`), `GET|PUT|DELETE /api/contacts/:id`, `POST …/:id/active`, `GET /api/contacts/search?q=&kind=`. No `overdue` yet (needs F3 due dates), no `client.ts`.
 - Shared UI in `src/ui/` (README lists them).
 
 ## Good to know

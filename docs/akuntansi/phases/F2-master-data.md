@@ -2,7 +2,7 @@
 
 Goal: customers, vendors, items, and tax rates exist, can be imported by pasting, and have opening balances, so sales and purchases (F3, F4) only add documents.
 
-Status: not started. Needs F1.
+Status: in progress (S1 done). Needs F1.
 
 ## Data
 
@@ -37,7 +37,7 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 
 ## Steps
 
-- [ ] S1 contacts migration, RPC, tests (validation, deactivate when used, balances from entries).
+- [x] S1 contacts migration, RPC, tests (validation, deactivate when used, balances from entries).
 - [ ] S2 contacts UI (list, drawer, form, quick-create) and paste import.
 - [ ] S3 items, categories, units migration, RPC, tests; UI and paste import.
 - [ ] S4 tax rates, seed, settings page; `money.ts` inclusive/exclusive tax functions with tests.
@@ -53,3 +53,5 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 - AC-F2-04 Importing 1,000 contacts with one invalid email commits nothing and shows the row.
 
 ## Log
+
+- 2026-11-19: S1: `contacts` plugin (`contacts_0001_contacts`, unique name per kind and `pair_id` both ways); RPC `contactsList|Get|Create|Update|SetActive|Delete|Search` (create and update are two methods, not one `contactsSave`); API `/api/contacts`, `[id]`, `[id]/active`, `search`. Balance = receivable (customer) or payable (vendor) entries carrying the contact; `used` counts entries and journal lines (F3/F4 add their tables to `USED` in `server.ts`). Not yet: `overdue` (needs due dates from F3), import (S2). 8 tests (399 total).
