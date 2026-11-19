@@ -10,7 +10,7 @@ import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { FormSheet } from '@/ui/FormSheet'
 import { NumberInput } from '@/ui/NumberInput'
 import { RequestError, request } from '@/ui/shared'
-import { Field, useBooksState } from '@/features/ledger/app/ui'
+import { Field, formatDate, useBooksState } from '@/features/ledger/app/ui'
 import { CONTACT_KINDS, type Contact, type ContactHit, type ContactInput, type ContactKind } from '../contract'
 
 type Errors = Partial<Record<keyof ContactInput | 'form', string>>
@@ -26,10 +26,11 @@ const emptyForm = (target: ContactTarget): ContactInput => {
     return {
       kind: c.kind, displayName: c.display_name, companyName: c.company_name, personName: c.person_name, email: c.email, phone: c.phone, whatsapp: c.whatsapp, npwp: c.npwp,
       billingAddress: c.billing_address, shippingAddress: c.shipping_address, paymentTermsDays: c.payment_terms_days, currencyCode: c.currency_code, creditLimit: c.credit_limit, notes: c.notes, pairId: c.pair_id,
+      openingBalance: c.opening_balance || null,
     }
   }
   return { kind: target.kind, displayName: target.name ?? '', companyName: '', personName: '', email: '', phone: target.phone ?? '', whatsapp: '', npwp: '', billingAddress: '', shippingAddress: '',
-    paymentTermsDays: 0, currencyCode: null, creditLimit: null, notes: '', pairId: null }
+    paymentTermsDays: 0, currencyCode: null, creditLimit: null, notes: '', pairId: null, openingBalance: null }
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -79,7 +80,7 @@ export function ContactSheet({ target, onClose, onSaved }: { target: ContactTarg
     setBusy(true); setErrors({})
     try {
       const result = editing
-        ? await request<{ contact: Contact }>(`/api/contacts/${editing.id}`, 'PUT', { ...form, version: editing.version })
+        ? await request<{ contact: Contact }>(`/api/contacts/${editing.id}`, 'PUT', { ...form, openingBalance: form.openingBalance ?? 0, version: editing.version })
         : await request<{ contact: Contact }>('/api/contacts', 'POST', form)
       toast.success(editing ? 'Kontak disimpan.' : `${kind.label} ${result.contact.display_name} dibuat.`)
       onSaved?.(result.contact)
@@ -126,6 +127,14 @@ export function ContactSheet({ target, onClose, onSaved }: { target: ContactTarg
     <Section title="Pajak">
       <Field id="contact-npwp" label="NPWP" error={errors.npwp} hint="15 atau 16 angka; titik dan strip boleh.">
         {text('npwp', { maxLength: 24, inputMode: 'numeric' })}
+      </Field>
+    </Section>
+
+    <Section title="Saldo awal">
+      <Field id="contact-opening" label={form.kind === 'customer' ? 'Piutang awal (opsional)' : 'Utang awal (opsional)'} error={errors.openingBalance}
+        hint={`${form.kind === 'customer' ? 'Yang masih harus dibayar pelanggan ini' : 'Yang masih harus Anda bayar ke pemasok ini'}${books?.books ? ` per ${formatDate(books.books.books_start_date)}` : ''}. Dicatat di jurnal saldo awal.`}>
+        <NumberInput id="contact-opening" value={form.openingBalance ?? null} decimals={decimals} min={0} prefix={base} aria-invalid={!!errors.openingBalance}
+          onChange={(value) => edit({ openingBalance: value })} />
       </Field>
     </Section>
 

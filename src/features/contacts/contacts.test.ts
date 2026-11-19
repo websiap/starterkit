@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Account } from '@/features/ledger/contract'
-import { postEntries } from '@/features/ledger/posting'
+import { LedgerError, postEntries } from '@/features/ledger/posting'
 import type { Contact, ContactHit, ContactSummary } from './contract'
 
 const db = () => env.DB.get(env.DB.idFromName('main'))
@@ -195,5 +195,127 @@ describe('contacts import', () => {
     expect((await commit(rows('A'), 'staff')).status).toBe(400)
     expect((await commit([])).status).toBe(400)
     expect((await commit(Array.from({ length: 1001 }, (_, i) => rows(`N${i}`)[0]))).status).toBe(400)
+  })
+})
+
+describe('contacts and the books', () => {
+  const all = async () => (await (await call('/api/ledger/accounts', { cookie })).json<{ items: Account[] }>()).items
+  const income = async () => (await all()).find((a) => a.type === 'income')!
+  const opening = async () => (await call('/api/ledger/opening-balances', { cookie })).json<{ version: number | null; lines: { accountId: number; contactId: number | null; debit: number; credit: number }[]; contacts: { id: number; display_name: string; kind: string }[] }>()
+  const saveOpening = async (version: number | null, lines: unknown[]) => {
+    const response = await call('/api/ledger/opening-balances', { method: 'PUT', cookie, body: { version, lines } })
+    return { status: response.status, body: await response.json<{ error?: string; field?: string }>() }
+  }
+  const attempt = (entries: Parameters<typeof postEntries>[2]) => runInDurableObject(db(), (_, state) => {
+    try { postEntries(state.storage.sql, { type: 'journal', id: 77, date: '2026-11-10', currency: 'IDR', rate: '1' }, entries); return null } catch (error) { return error instanceof LedgerError ? { message: error.message, field: error.field } : String(error) }
+  })
+
+  it('R-LEDGER-3: receivable lines name a customer and payable lines a vendor', async () => {
+    const receivable = await account('receivable')
+    const payable = await account('payable')
+    const sales = await income()
+    const customer = (await create()).body.contact!
+    const vendor = (await create({ kind: 'vendor', displayName: 'CV Sumber' })).body.contact!
+    const credit = (contactId?: number | null) => ({ accountId: sales.id, debit: 0, credit: 100, contactId })
+    expect(await attempt([{ accountId: receivable.id, debit: 100, credit: 0 }, credit()])).toMatchObject({ field: 'entries.0.contactId', message: expect.stringContaining('pelanggan') })
+    expect(await attempt([{ accountId: receivable.id, debit: 100, credit: 0, contactId: vendor.id }, credit()])).toMatchObject({ field: 'entries.0.contactId', message: expect.stringContaining('hanya untuk pelanggan') })
+    expect(await attempt([{ accountId: receivable.id, debit: 100, credit: 0, contactId: 9999 }, credit()])).toMatchObject({ field: 'entries.0.contactId', message: 'Kontak tidak ditemukan.' })
+    expect(await attempt([credit(), { accountId: payable.id, debit: 100, credit: 0, contactId: customer.id }])).toMatchObject({ field: 'entries.1.contactId', message: expect.stringContaining('pemasok') })
+    expect(await attempt([credit(9999), { accountId: (await account('opening_equity')).id, debit: 100, credit: 0 }])).toMatchObject({ field: 'entries.0.contactId' })
+    expect(await attempt([{ accountId: receivable.id, debit: 100, credit: 0, contactId: customer.id }, credit()])).toBeNull()
+    expect(await attempt([{ accountId: payable.id, debit: 100, credit: 0, contactId: vendor.id }, credit(customer.id)])).toBeNull()
+  })
+
+  it('takes the opening balance with the contact form: a debit for a customer, a credit for a vendor, the rest on Ekuitas Saldo Awal', async () => {
+    const receivable = await account('receivable')
+    const payable = await account('payable')
+    const equity = await account('opening_equity')
+    const customer = await create({ openingBalance: 2_500_000 })
+    expect(customer.status).toBe(201)
+    expect(customer.body.contact).toMatchObject({ opening_balance: 2_500_000, balance: 2_500_000, used: 2 })
+    const vendor = await create({ kind: 'vendor', displayName: 'CV Sumber', openingBalance: 900_000 })
+    expect(vendor.body.contact).toMatchObject({ opening_balance: 900_000, balance: 900_000 })
+    const lines = (await opening()).lines
+    expect(lines).toEqual(expect.arrayContaining([
+      { accountId: receivable.id, contactId: customer.body.contact!.id, debit: 2_500_000, credit: 0 },
+      { accountId: payable.id, contactId: vendor.body.contact!.id, debit: 0, credit: 900_000 },
+    ]))
+    expect(lines.length).toBe(2)
+    expect((await all()).find((a) => a.id === equity.id)!.balance).toBe(-1_600_000)
+    expect((await opening()).contacts.map((c) => [c.display_name, c.kind])).toEqual([['CV Sumber', 'vendor'], ['Toko Maju', 'customer']])
+  })
+
+  it('changes and clears the opening balance on update, leaving it alone when the form sends none', async () => {
+    const { contact } = (await create({ openingBalance: 1_000 })).body
+    const form = (over: Record<string, unknown>) => ({ kind: 'customer', displayName: 'Toko Maju', version: contact!.version, ...over })
+    const same = await send(`/api/contacts/${contact!.id}`, 'PUT', form({}))
+    expect(same.body.contact).toMatchObject({ opening_balance: 1_000, version: 2 })
+    const more = await send(`/api/contacts/${contact!.id}`, 'PUT', form({ openingBalance: 4_000, version: 2 }))
+    expect(more.body.contact).toMatchObject({ opening_balance: 4_000, balance: 4_000 })
+    expect((await opening()).lines).toHaveLength(1)
+    const none = await send(`/api/contacts/${contact!.id}`, 'PUT', form({ openingBalance: 0, version: 3 }))
+    expect(none.body.contact).toMatchObject({ opening_balance: 0, balance: 0, used: 0 })
+    expect((await opening()).lines).toEqual([])
+    expect((await send(`/api/contacts/${contact!.id}`, 'PUT', form({ openingBalance: -1, version: 4 }))).body.field).toBe('openingBalance')
+  })
+
+  it('undoes the contact too when its opening balance is refused (locked start of the books)', async () => {
+    await call('/api/admin/ledger/lock-date', { method: 'PUT', cookie, body: { date: '2026-11-05', reason: '' } })
+    const refused = await create({ openingBalance: 1_000 })
+    expect(refused).toMatchObject({ status: 400, body: { field: 'openingBalance' } })
+    expect((await list()).total).toBe(0)
+    expect((await create()).status).toBe(201)
+  })
+
+  it('AC-F2-01: receivable and payable equal the sum of their contacts, from opening balances, entries, and import', async () => {
+    const receivable = await account('receivable')
+    const payable = await account('payable')
+    const sales = await income()
+    const cash = (await all()).find((a) => a.type === 'cash')!
+    const a = (await create({ displayName: 'Andi', openingBalance: 1_200_000 })).body.contact!
+    const b = (await create({ displayName: 'Budi' })).body.contact!
+    const v = (await create({ kind: 'vendor', displayName: 'CV Sumber', openingBalance: 300_000 })).body.contact!
+    await post(1, receivable.id, sales.id, 750_000, b.id, '2026-11-12')
+    await post(2, cash.id, receivable.id, 200_000, a.id, '2026-11-13')
+    await post(3, cash.id, payable.id, 50_000, v.id, '2026-11-14')
+    await call('/api/contacts/import/commit', { method: 'POST', cookie, body: { kind: 'customer', records: [{ name: 'Citra', opening: '90.000' }, { name: 'Dewi' }] } })
+    const customers = (await (await call('/api/customers?size=100', { cookie })).json<{ items: ContactSummary[] }>()).items
+    const vendors = (await (await call('/api/vendors?size=100', { cookie })).json<{ items: ContactSummary[] }>()).items
+    const sum = (rows: ContactSummary[]) => rows.reduce((total, row) => total + row.balance, 0)
+    const balances = await all()
+    expect(sum(customers)).toBe(1_200_000 - 200_000 + 750_000 + 90_000)
+    expect(balances.find((x) => x.id === receivable.id)!.balance).toBe(sum(customers))
+    expect(-balances.find((x) => x.id === payable.id)!.balance).toBe(sum(vendors))
+    expect(sum(vendors)).toBe(300_000 + 50_000)
+  })
+
+  it('takes contacts on the opening balance screen, with a customer or vendor on each receivable or payable line', async () => {
+    const receivable = await account('receivable')
+    const payable = await account('payable')
+    const one = (await create({ displayName: 'Andi' })).body.contact!
+    const two = (await create({ displayName: 'Budi' })).body.contact!
+    const vendor = (await create({ kind: 'vendor', displayName: 'CV Sumber' })).body.contact!
+    expect(await saveOpening(null, [{ accountId: receivable.id, debit: 10 }])).toMatchObject({ status: 400, body: { field: 'lines.0.contactId' } })
+    expect(await saveOpening(null, [{ accountId: receivable.id, contactId: vendor.id, debit: 10 }])).toMatchObject({ status: 400, body: { field: 'lines.0.contactId' } })
+    expect(await saveOpening(null, [{ accountId: receivable.id, contactId: one.id, debit: 10 }, { accountId: receivable.id, contactId: one.id, debit: 5 }])).toMatchObject({ status: 400, body: { field: 'lines.1.contactId' } })
+    const ok = await saveOpening(null, [{ accountId: receivable.id, contactId: one.id, debit: 10 }, { accountId: receivable.id, contactId: two.id, debit: 20 }, { accountId: payable.id, contactId: vendor.id, credit: 5 }])
+    expect(ok.status).toBe(200)
+    expect((await opening()).lines.map((l) => [l.contactId, l.debit, l.credit])).toEqual([[one.id, 10, 0], [two.id, 20, 0], [vendor.id, 0, 5]])
+    expect((await send(`/api/contacts/${one.id}`, 'DELETE')).status).toBe(400)
+  })
+
+  it('imports opening balances with the contacts, naming the row of a bad one, all or nothing', async () => {
+    const records = [{ name: 'Andi', opening: '1.500.000' }, { name: 'Budi', opening: 'banyak' }, { name: 'Citra', opening: '-5' }]
+    const preview = await (await call('/api/contacts/import/preview', { method: 'POST', cookie, body: { kind: 'customer', records } })).json<{ issues: { row: number; field?: string }[] }>()
+    expect(preview.issues.map((i) => [i.row, i.field])).toEqual([[1, 'opening'], [2, 'opening']])
+    expect((await call('/api/contacts/import/commit', { method: 'POST', cookie, body: { kind: 'customer', records } })).status).toBe(400)
+    expect((await list()).total).toBe(0)
+    expect((await opening()).lines).toEqual([])
+    const good = await call('/api/contacts/import/commit', { method: 'POST', cookie, body: { kind: 'customer', records: [records[0]] } })
+    expect(await good.json()).toEqual({ created: 1 })
+    expect((await opening()).lines).toHaveLength(1)
+    await call('/api/admin/ledger/lock-date', { method: 'PUT', cookie, body: { date: '2026-11-05', reason: '' } })
+    const locked = await (await call('/api/contacts/import/preview', { method: 'POST', cookie, body: { kind: 'customer', records: [{ name: 'Dewi', opening: '10' }, { name: 'Eka' }] } })).json<{ issues: { row: number; field?: string }[] }>()
+    expect(locked.issues.map((i) => [i.row, i.field])).toEqual([[0, 'opening']])
   })
 })

@@ -9,7 +9,7 @@ import { parseContactImport } from '@/features/contacts/contract'
 export const POST: Handler<Env> = async (c) => {
   const input = parseContactImport(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
-  const result = await database(c.env).contactsCommitImport(input.kind, input.records)
-  if ('error' in result) return c.json({ error: result.error, issues: result.issues }, result.status as ContentfulStatusCode)
+  const result = await database(c.env).contactsCommitImport(c.get('user').id, input.kind, input.records)
+  if ('error' in result) return c.json({ error: result.error, ...('issues' in result ? { issues: result.issues } : {}), ...('field' in result && result.field ? { field: result.field } : {}) }, result.status as ContentfulStatusCode)
   return c.json(result)
 }

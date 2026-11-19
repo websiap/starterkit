@@ -1,5 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { ContactImportRecord, ContactInput, ContactKind, ContactUpdate } from './contract'
+import { posting } from '@/features/ledger/posting'
 import * as contacts from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -40,13 +41,13 @@ const plugin = definePlugin({
   rpc: {
     contactsList: read(({ sql }: RpcContext, search: string, kind: ContactKind | null) => contacts.listContacts(sql, search, kind)),
     contactsGet: read(({ sql }: RpcContext, id: number) => contacts.getContact(sql, id)),
-    contactsCreate: write(({ sql }: RpcContext, input: ContactInput) => contacts.createContact(sql, input)),
-    contactsUpdate: write(({ sql }: RpcContext, id: number, input: ContactUpdate) => contacts.updateContact(sql, id, input)),
+    contactsCreate: write(({ sql, storage }: RpcContext, userId: number, input: ContactInput) => posting(storage, () => contacts.createContactWithOpening(sql, userId, input))),
+    contactsUpdate: write(({ sql, storage }: RpcContext, userId: number, id: number, input: ContactUpdate) => posting(storage, () => contacts.updateContactWithOpening(sql, userId, id, input))),
     contactsSetActive: write(({ sql }: RpcContext, id: number, active: boolean, confirmed: boolean) => contacts.setContactActive(sql, id, active, confirmed)),
     contactsDelete: write(({ sql }: RpcContext, id: number) => contacts.deleteContact(sql, id)),
     contactsEntries: read(({ sql }: RpcContext, id: number) => contacts.contactEntries(sql, id)),
     contactsPreviewImport: read(({ sql }: RpcContext, kind: ContactKind, records: ContactImportRecord[]) => contacts.previewContactsImport(sql, kind, records)),
-    contactsCommitImport: write(({ storage }: RpcContext, kind: ContactKind, records: ContactImportRecord[]) => contacts.commitContactsImport(storage, kind, records)),
+    contactsCommitImport: write(({ sql, storage }: RpcContext, userId: number, kind: ContactKind, records: ContactImportRecord[]) => posting(storage, () => contacts.commitContactsImport(sql, userId, kind, records))),
     contactsSearch: read(({ sql }: RpcContext, query: string, kind: string | null) => contacts.searchContacts(sql, query, kind)),
   },
 })

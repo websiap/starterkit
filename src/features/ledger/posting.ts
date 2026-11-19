@@ -1,6 +1,7 @@
 // The only code that writes `ledger_entries` (ADR 0002). Other plugins call postEntries/unpostEntries from their
 // server.ts inside one write method, wrapped in `posting(...)` so a refusal rolls back everything the method wrote.
 // Runs inside the Db Durable Object.
+import { accountType } from './account-types'
 import { isDate, showDate, type FieldError } from './contract'
 import { balanceInBase, parseRate } from './money'
 
@@ -59,7 +60,13 @@ function refuseLockedEntries(sql: SqlStorage, ref: SourceRef, lock: string | nul
 
 const amountOk = (value: number) => Number.isSafeInteger(value) && value >= 0
 
-type AccountRow = { id: number; active: number; children: number }
+type AccountRow = { id: number; type: string; active: number; children: number }
+
+/** Receivable and payable lines say whose they are (R-LEDGER-3): a customer on the first, a vendor on the second. */
+const CONTACT_ACCOUNTS: Record<string, { kind: string; who: string }> = {
+  'accounts-receivable': { kind: 'customer', who: 'pelanggan' },
+  'accounts-payable': { kind: 'vendor', who: 'pemasok' },
+}
 
 /**
  * Writes a source's entries, replacing any it had. Refuses (LedgerError, nothing written) a date before the books
@@ -88,11 +95,20 @@ export function postEntries(sql: SqlStorage, source: PostSource, entries: readon
   }
   const kept = lines.filter((line) => line.debit > 0 || line.credit > 0)
   for (const line of kept) {
-    const account = sql.exec<AccountRow>('SELECT id, active, EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id) AS children FROM accounts a WHERE id = ?', line.accountId).toArray()[0]
+    const account = sql.exec<AccountRow>('SELECT id, type, active, EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id) AS children FROM accounts a WHERE id = ?', line.accountId).toArray()[0]
     const field = `entries.${line.index}.accountId`
     if (!account) throw new LedgerError('Akun tidak ditemukan.', field)
     if (account.active !== 1) throw new LedgerError('Akun tidak aktif.', field)
     if (account.children) throw new LedgerError('Akun induk tidak bisa dipakai untuk transaksi; pilih sub-akunnya.', field)
+    const needs = CONTACT_ACCOUNTS[account.type]
+    const contactField = `entries.${line.index}.contactId`
+    if (line.contactId == null) {
+      if (needs) throw new LedgerError(`Baris akun ${accountType(account.type)!.label} wajib mencantumkan ${needs.who}.`, contactField)
+    } else {
+      const contact = sql.exec<{ kind: string }>('SELECT kind FROM contacts WHERE id = ?', line.contactId).toArray()[0]
+      if (!contact) throw new LedgerError('Kontak tidak ditemukan.', contactField)
+      if (needs && contact.kind !== needs.kind) throw new LedgerError(`Akun ${accountType(account.type)!.label} hanya untuk ${needs.who}.`, contactField)
+    }
   }
   const debit = kept.reduce((sum, line) => sum + line.debit, 0)
   const credit = kept.reduce((sum, line) => sum + line.credit, 0)

@@ -11,5 +11,5 @@ export const GET: Handler<Env> = async (c) => c.json(await database(c.env).conta
 export const POST: Handler<Env> = async (c) => {
   const input = parseContact(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
-  return reply(c, await database(c.env).contactsCreate(input), 201)
+  return reply(c, await database(c.env).contactsCreate(c.get('user').id, input), 201)
 }

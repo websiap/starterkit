@@ -36,6 +36,8 @@ export type Contact = ContactSummary & {
   used: number
   /** Date of the latest entry that mentions the contact. */
   last_activity: string | null
+  /** What the contact owed (customer) or was owed (vendor) when the books started, from the opening balance journal. */
+  opening_balance: number
   version: number
   created_at: string
   updated_at: string
@@ -58,6 +60,8 @@ export type ContactInput = {
   creditLimit: number | null
   notes: string
   pairId: number | null
+  /** The opening balance on the contact's receivable (customer) or payable (vendor) account, in the base currency's minor unit; null leaves it as it is. */
+  openingBalance?: number | null
 }
 export type ContactUpdate = ContactInput & { version: number }
 
@@ -103,10 +107,12 @@ export function parseContact(value: unknown): ContactInput | FieldError {
   if (limit !== null && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) return { error: 'Batas kredit tidak valid.', field: 'creditLimit' }
   const pairId = v.pairId ?? null
   if (pairId !== null && !positiveId(pairId)) return { error: 'Kontak pasangan tidak valid.', field: 'pairId' }
+  const opening = v.openingBalance ?? null
+  if (opening !== null && (typeof opening !== 'number' || !Number.isSafeInteger(opening) || opening < 0)) return { error: 'Saldo awal tidak valid.', field: 'openingBalance' }
   return {
     kind, displayName, companyName: text('companyName')!, personName: text('personName')!, email, phone, whatsapp, npwp,
     billingAddress: text('billingAddress')!, shippingAddress: text('shippingAddress')!, paymentTermsDays: terms,
-    currencyCode: currency as string | null, creditLimit: limit as number | null, notes: text('notes')!, pairId: pairId as number | null,
+    currencyCode: currency as string | null, creditLimit: limit as number | null, notes: text('notes')!, pairId: pairId as number | null, openingBalance: opening as number | null,
   }
 }
 
@@ -134,7 +140,7 @@ export type ContactEntry = {
 export type ContactEntries = { items: ContactEntry[]; total: number }
 
 /** One pasted contact: every cell as text. */
-export type ContactImportRecord = { name: string; company: string; email: string; phone: string; npwp: string; address: string; terms: string }
+export type ContactImportRecord = { name: string; company: string; email: string; phone: string; npwp: string; address: string; terms: string; opening: string }
 
 /** `{ kind, records: [...] }` of a contacts import: at most 1000 rows of text cells. */
 export function parseContactImport(value: unknown): { kind: ContactKind; records: ContactImportRecord[] } | FieldError {
@@ -147,7 +153,7 @@ export function parseContactImport(value: unknown): { kind: ContactKind; records
   for (const record of records) {
     if (!record || typeof record !== 'object' || Array.isArray(record)) return { error: 'Data tidak valid.' }
     const r = record as Record<string, unknown>
-    rows.push({ name: text(r.name), company: text(r.company), email: text(r.email), phone: text(r.phone), npwp: text(r.npwp), address: text(r.address), terms: text(r.terms) })
+    rows.push({ name: text(r.name), company: text(r.company), email: text(r.email), phone: text(r.phone), npwp: text(r.npwp), address: text(r.address), terms: text(r.terms), opening: text(r.opening) })
   }
   return { kind, records: rows }
 }

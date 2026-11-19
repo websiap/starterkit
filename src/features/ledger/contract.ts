@@ -212,9 +212,12 @@ export function parseJournal(value: unknown): JournalInput | FieldError {
 
 // ---- Opening balances ----
 
-export type OpeningLine = { accountId: number; debit: number; credit: number }
+/** `contactId` names the customer or vendor of a receivable or payable line (null on every other line). */
+export type OpeningLine = { accountId: number; contactId: number | null; debit: number; credit: number }
+/** A contact an opening balance line mentions, for showing its name. */
+export type OpeningContact = { id: number; display_name: string; kind: 'customer' | 'vendor' }
 /** The opening balance screen: every amount entered (not the balancing line), the date, and the journal's version. */
-export type OpeningBalances = { date: string; journalId: number | null; version: number | null; updated_at: string | null; equityAccountId: number | null; lines: OpeningLine[] }
+export type OpeningBalances = { date: string; journalId: number | null; version: number | null; updated_at: string | null; equityAccountId: number | null; lines: OpeningLine[]; contacts: OpeningContact[] }
 export type OpeningInput = { version: number | null; lines: OpeningLine[] }
 
 /** `{ version, lines }` of the opening balance screen (lines of zero are dropped). */
@@ -225,10 +228,11 @@ export function parseOpening(value: unknown): OpeningInput | FieldError {
   if (!Array.isArray(lines) || lines.length > 5000) return { error: 'Baris tidak valid.', field: 'lines' }
   const parsed: OpeningLine[] = []
   for (const [index, line] of lines.entries()) {
-    const { accountId, debit = 0, credit = 0 } = (line ?? {}) as Record<string, unknown>
+    const { accountId, contactId = null, debit = 0, credit = 0 } = (line ?? {}) as Record<string, unknown>
     if (!positiveId(accountId)) return { error: 'Akun tidak valid.', field: `lines.${index}.accountId` }
+    if (contactId !== null && !positiveId(contactId)) return { error: 'Kontak tidak valid.', field: `lines.${index}.contactId` }
     if (!amount(debit) || !amount(credit)) return { error: 'Nominal tidak valid.', field: `lines.${index}.debit` }
-    if ((debit as number) > 0 || (credit as number) > 0) parsed.push({ accountId: accountId as number, debit: debit as number, credit: credit as number })
+    if ((debit as number) > 0 || (credit as number) > 0) parsed.push({ accountId: accountId as number, contactId: contactId as number | null, debit: debit as number, credit: credit as number })
   }
   return { version: version as number | null, lines: parsed }
 }

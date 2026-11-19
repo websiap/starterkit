@@ -17,7 +17,7 @@ export const PUT: Handler<Env> = async (c) => {
   if (id === null) return invalidId(c)
   const input = parseContactUpdate(await jsonInput(c))
   if ('error' in input) return c.json(input, 400)
-  return reply(c, await database(c.env).contactsUpdate(id, input))
+  return reply(c, await database(c.env).contactsUpdate(c.get('user').id, id, input))
 }
 
 export const DELETE: Handler<Env> = async (c) => {

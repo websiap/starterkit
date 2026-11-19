@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, ClipboardPaste, Search } from 'lucide-react'
+import { AlertCircle, ClipboardPaste, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
+import { Combobox } from '@/ui/Combobox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
@@ -20,12 +21,20 @@ import { cn } from '@/ui/utils'
 import { accountType, ROOT_LABELS } from '../account-types'
 import { ROOT_ORDER } from '../account-tree'
 import type { Account, OpeningBalances as Opening, OpeningLine } from '../contract'
+import type { ContactHit } from '@/features/contacts/contract'
 import { formatDate, useMoney } from './ui'
 
 type Amounts = Map<number, { debit: number | null; credit: number | null }>
 
-/** Receivable and payable balances need contacts (F2); until then they are not on this screen. */
-const LATER = new Set(['accounts-receivable', 'accounts-payable'])
+/** Receivable and payable balances are kept per customer and vendor (R-LEDGER-3), in their own sections below the accounts. */
+const CONTACT_TYPES = new Set(['accounts-receivable', 'accounts-payable'])
+
+/** One customer's or vendor's balance on the system receivable or payable account. */
+type ContactRow = { contactId: number; accountId: number; name: string; kind: 'customer' | 'vendor'; debit: number | null; credit: number | null }
+const SIDES = [
+  { kind: 'customer' as const, systemKey: 'receivable', title: 'Piutang usaha per pelanggan', add: 'Tambah pelanggan…' },
+  { kind: 'vendor' as const, systemKey: 'payable', title: 'Hutang usaha per pemasok', add: 'Tambah pemasok…' },
+]
 
 const PASTE_FIELDS: ImportField[] = [
   { id: 'code', label: 'Kode', required: true, aliases: ['kode akun', 'no akun', 'akun'] },
@@ -46,30 +55,36 @@ export default function OpeningBalancesPage() {
 function OpeningForm({ opening, accounts }: { opening: Opening; accounts: Account[] }) {
   const { decimals, format } = useMoney()
   const mobile = useIsMobile()
-  const initial = useMemo<Amounts>(() => new Map(opening.lines.map((line) => [line.accountId, { debit: line.debit || null, credit: line.credit || null }])), [opening])
+  const initial = useMemo<Amounts>(() => new Map(opening.lines.filter((line) => line.contactId === null).map((line) => [line.accountId, { debit: line.debit || null, credit: line.credit || null }])), [opening])
   const [amounts, setAmounts] = useState<Amounts>(initial)
+  const [contactRows, setContactRows] = useState<ContactRow[]>(() => opening.lines.flatMap((line) => {
+    const contact = opening.contacts.find((c) => c.id === line.contactId)
+    return contact ? [{ contactId: contact.id, accountId: line.accountId, name: contact.display_name, kind: contact.kind, debit: line.debit || null, credit: line.credit || null }] : []
+  }))
   const [query, setQuery] = useState('')
   const [filledOnly, setFilledOnly] = useState(false)
   const [pasting, setPasting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [badAccount, setBadAccount] = useState<number | null>(null)
+  const [bad, setBad] = useState<string | null>(null)
 
-  const saved = new Set(opening.lines.map((line) => line.accountId))
-  const rows = accounts.filter((account) => saved.has(account.id) || (account.active && account.children === 0 && !LATER.has(account.type) && account.id !== opening.equityAccountId))
+  const saved = new Set(opening.lines.filter((line) => line.contactId === null).map((line) => line.accountId))
+  const rows = accounts.filter((account) => saved.has(account.id) || (account.active && account.children === 0 && !CONTACT_TYPES.has(account.type) && account.id !== opening.equityAccountId))
   const equity = accounts.find((account) => account.id === opening.equityAccountId)
-  const lines: OpeningLine[] = rows.flatMap((account) => {
+  const accountLines: OpeningLine[] = rows.flatMap((account) => {
     const value = amounts.get(account.id)
-    return value && (value.debit || value.credit) ? [{ accountId: account.id, debit: value.debit ?? 0, credit: value.credit ?? 0 }] : []
+    return value && (value.debit || value.credit) ? [{ accountId: account.id, contactId: null, debit: value.debit ?? 0, credit: value.credit ?? 0 }] : []
   })
+  const filledContacts = contactRows.filter((row) => row.debit || row.credit)
+  const lines: OpeningLine[] = [...accountLines, ...filledContacts.map((row) => ({ accountId: row.accountId, contactId: row.contactId, debit: row.debit ?? 0, credit: row.credit ?? 0 }))]
   const debit = lines.reduce((sum, line) => sum + line.debit, 0)
   const credit = lines.reduce((sum, line) => sum + line.credit, 0)
   const difference = debit - credit
-  const key = (list: OpeningLine[]) => JSON.stringify([...list].sort((a, b) => a.accountId - b.accountId))
+  const key = (list: OpeningLine[]) => JSON.stringify([...list].sort((a, b) => a.accountId - b.accountId || (a.contactId ?? 0) - (b.contactId ?? 0)))
   const dirty = key(lines) !== key(opening.lines)
 
   const words = query.trim().toLowerCase()
-  const shown = rows.filter((account) => (!words || `${account.code} ${account.name}`.toLowerCase().includes(words)) && (!filledOnly || lines.some((line) => line.accountId === account.id)))
+  const shown = rows.filter((account) => (!words || `${account.code} ${account.name}`.toLowerCase().includes(words)) && (!filledOnly || accountLines.some((line) => line.accountId === account.id)))
   const sections = ROOT_ORDER.map((root) => ({ root, rows: shown.filter((account) => accountType(account.type)?.root === root).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })) }))
     .filter((section) => section.rows.length > 0)
 
@@ -77,20 +92,33 @@ function OpeningForm({ opening, accounts }: { opening: Opening; accounts: Accoun
     const next = new Map(amounts)
     next.set(accountId, side === 'debit' ? { debit: value || null, credit: value ? null : next.get(accountId)?.credit ?? null } : { credit: value || null, debit: value ? null : next.get(accountId)?.debit ?? null })
     setAmounts(next)
-    if (badAccount === accountId) { setBadAccount(null); setError(null) }
+    if (bad === `a:${accountId}`) { setBad(null); setError(null) }
+  }
+
+  function setContact(contactId: number, side: 'debit' | 'credit', value: number | null) {
+    setContactRows(contactRows.map((row) => row.contactId !== contactId ? row
+      : side === 'debit' ? { ...row, debit: value || null, credit: value ? null : row.credit } : { ...row, credit: value || null, debit: value ? null : row.debit }))
+    if (bad === `c:${contactId}`) { setBad(null); setError(null) }
+  }
+
+  async function addContact(kind: 'customer' | 'vendor', accountId: number, hit: ContactHit) {
+    if (contactRows.some((row) => row.contactId === hit.id)) return toast.info(`${hit.label} sudah ada di daftar.`)
+    setContactRows([...contactRows, { contactId: hit.id, accountId, name: hit.label, kind, debit: null, credit: null }])
   }
 
   async function save() {
-    setBusy(true); setError(null); setBadAccount(null)
+    setBusy(true); setError(null); setBad(null)
     try {
       await request('/api/ledger/opening-balances', 'PUT', { version: opening.version, lines })
       toast.success('Saldo awal disimpan dan diposting.')
     } catch (problem) {
       const field = problem instanceof RequestError ? (problem.data as { field?: string }).field : undefined
       const index = field && /^lines\.(\d+)/.exec(field)
-      const account = index ? rows.find((row) => row.id === lines[Number(index[1])]?.accountId) : undefined
-      if (account) setBadAccount(account.id)
-      setError(`${account ? `${account.code} ${account.name}: ` : ''}${problem instanceof Error ? problem.message : 'Gagal menyimpan saldo awal.'}`)
+      const line = index ? lines[Number(index[1])] : undefined
+      const account = line && line.contactId === null ? rows.find((row) => row.id === line.accountId) : undefined
+      const contact = line && line.contactId !== null ? contactRows.find((row) => row.contactId === line.contactId) : undefined
+      setBad(account ? `a:${account.id}` : contact ? `c:${contact.contactId}` : null)
+      setError(`${account ? `${account.code} ${account.name}: ` : contact ? `${contact.name}: ` : ''}${problem instanceof Error ? problem.message : 'Gagal menyimpan saldo awal.'}`)
     } finally { setBusy(false) }
   }
 
@@ -158,7 +186,7 @@ function OpeningForm({ opening, accounts }: { opening: Opening; accounts: Accoun
         <div className="border-b bg-muted/50 px-3 py-2 text-sm font-semibold">{ROOT_LABELS[section.root]}</div>
         {section.rows.map((account) => {
           const value = amounts.get(account.id)
-          return <div key={account.id} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 border-b px-3 py-2 last:border-b-0 md:grid-cols-[8rem_1fr_10rem_10rem]', badAccount === account.id && 'bg-destructive/5 outline outline-1 -outline-offset-1 outline-destructive')}>
+          return <div key={account.id} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 border-b px-3 py-2 last:border-b-0 md:grid-cols-[8rem_1fr_10rem_10rem]', bad === `a:${account.id}` && 'bg-destructive/5 outline outline-1 -outline-offset-1 outline-destructive')}>
             <span className="col-span-2 text-sm md:col-span-1"><span className="font-mono text-xs text-muted-foreground">{account.code}</span><span className="md:hidden"> {account.name}</span></span>
             <span className="hidden text-sm md:block">{account.name}{!account.active && <span className="text-xs text-muted-foreground"> (nonaktif)</span>}</span>
             <NumberInput value={value?.debit ?? null} decimals={decimals} min={0} aria-label={`Debit ${account.name}`} inputClassName="text-right" placeholder={mobile ? 'Debit' : undefined}
@@ -169,7 +197,31 @@ function OpeningForm({ opening, accounts }: { opening: Opening; accounts: Accoun
         })}
       </Fragment>)}
     </div>
-    <p className="text-xs text-muted-foreground">Saldo piutang dan hutang per pelanggan/pemasok bisa diisi setelah fitur kontak tersedia.</p>
+
+    {SIDES.map((side) => {
+      const account = accounts.find((a) => a.system_key === side.systemKey)
+      if (!account) return null
+      const sideRows = contactRows.filter((row) => row.kind === side.kind)
+      const total = sideRows.reduce((sum, row) => sum + (side.kind === 'customer' ? (row.debit ?? 0) - (row.credit ?? 0) : (row.credit ?? 0) - (row.debit ?? 0)), 0)
+      return <section key={side.kind} className="rounded-lg border" aria-label={side.title}>
+        <div className="flex items-center justify-between gap-3 border-b bg-muted/50 px-3 py-2 text-sm font-semibold">
+          <span>{side.title} <span className="font-mono text-xs font-normal text-muted-foreground">{account.code}</span></span>
+          <span className="tabular-nums">{format(total)}</span>
+        </div>
+        {sideRows.map((row) => <div key={row.contactId} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:grid-cols-[1fr_10rem_10rem_2rem]', bad === `c:${row.contactId}` && 'bg-destructive/5 outline outline-1 -outline-offset-1 outline-destructive')}>
+          <span className="col-span-2 text-sm md:col-span-1">{row.name}</span>
+          <NumberInput value={row.debit} decimals={decimals} min={0} aria-label={`Debit ${row.name}`} inputClassName="text-right" placeholder={mobile ? 'Debit' : undefined} onChange={(next) => setContact(row.contactId, 'debit', next)} />
+          <NumberInput value={row.credit} decimals={decimals} min={0} aria-label={`Kredit ${row.name}`} inputClassName="text-right" placeholder={mobile ? 'Kredit' : undefined} onChange={(next) => setContact(row.contactId, 'credit', next)} />
+          <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-end" aria-label={`Hapus ${row.name}`} onClick={() => setContactRows(contactRows.filter((other) => other.contactId !== row.contactId))}><X /></Button>
+        </div>)}
+        <div className="px-3 py-2">
+          <Combobox value={null} placeholder={side.add} aria-label={side.add} className="max-w-sm" emptyText="Ketik nama untuk mencari."
+            search={async (query) => (await request<{ items: ContactHit[] }>(`/api/contacts/search?${new URLSearchParams({ q: query, kind: side.kind })}`)).items.map((hit) => ({ value: String(hit.id), label: hit.label, description: hit.description }))}
+            onChange={(option) => { if (option) void addContact(side.kind, account.id, { id: Number(option.value), kind: side.kind, label: option.label, description: '' }) }} />
+        </div>
+      </section>
+    })}
+    <p className="text-xs text-muted-foreground">Pelanggan dan pemasok yang belum ada bisa dibuat atau diimpor lengkap dengan saldo awalnya dari halaman Pelanggan dan Pemasok.</p>
 
     <PasteImport open={pasting} onOpenChange={setPasting} title="Tempel saldo awal" fields={PASTE_FIELDS}
       description="Tempel kode akun dengan debit dan kredit dari spreadsheet. Saldo akun yang ditempel menggantikan isian di layar."

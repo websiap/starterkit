@@ -2,7 +2,7 @@
 
 Goal: customers, vendors, items, and tax rates exist, can be imported by pasting, and have opening balances, so sales and purchases (F3, F4) only add documents.
 
-Status: in progress (S1 to S4 done). Needs F1.
+Status: in progress (S1 to S5 done). Needs F1.
 
 ## Data
 
@@ -41,7 +41,7 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 - [x] S2 contacts UI (list, drawer, form, quick-create) and paste import.
 - [x] S3 items, categories, units migration, RPC, tests; UI and paste import.
 - [x] S4 tax rates, seed, settings page; `money.ts` inclusive/exclusive tax functions with tests.
-- [ ] S5 contact opening balances (form and opening balance screen), tests that the receivable and payable accounts equal the sum of contacts' balances.
+- [x] S5 contact opening balances (form and opening balance screen), tests that the receivable and payable accounts equal the sum of contacts' balances.
 - [ ] S6 command palette search for contacts and items; shortcuts `shift+C` (customer), `shift+V` (vendor), `shift+T` (item; `shift+I` is kept for invoices in F3).
 - [ ] Manual pass in the browser, desktop and 360 px.
 
@@ -53,6 +53,8 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 - AC-F2-04 Importing 1,000 contacts with one invalid email commits nothing and shows the row.
 
 ## Log
+
+- 2026-11-19: S5: R-LEDGER-3 in `postEntries` (receivable lines need a customer, payable lines a vendor, any contact must exist; field `entries.N.contactId`). Opening lines carry `contactId` (duplicate = same account and contact); `GET /api/ledger/opening-balances` also returns the `contacts` they name. Contact form gets "Saldo awal" (`openingBalance`: debit on the system receivable for a customer, credit on payable for a vendor; send nothing to leave it, 0 to clear), saved with the contact in one `posting(...)`, so a refusal (locked start of the books) undoes the contact; import gets a "Saldo awal" column (one opening journal update for all rows, all or nothing). `Contact.opening_balance` added. RPC `contactsCreate`, `contactsUpdate`, `contactsCommitImport` now take `userId` first. Opening balance screen: sections "Piutang usaha per pelanggan" and "Hutang usaha per pemasok" with an add-contact picker (type to search), debit and credit per contact. Manual journals still cannot use receivable or payable accounts (picker hides them; the server refuses a line without contact). AC-F2-01 tested across opening balances, entries, and import. 7 tests (439 total). Checked in the browser.
 
 - 2026-11-19: S4: `money.ts` `taxExcluded`, `taxIncluded`, `taxGroups` (rounded once per rate, BigInt, half away from zero; AC-F2-03 with 111,000 at 11% and three lines that differ line by line). Tax rates: `GET /api/tax-rates` (every account; now with `used` and account names), admin-only writes `POST /api/admin/tax-rates`, `PUT|DELETE /api/admin/tax-rates/:id`, `POST …/:id/active`; RPC `itemsCreateTaxRate|UpdateTaxRate|SetTaxRateActive|DeleteTaxRate`. Rules: unique name and code, rate 0 to 100%, output account a liability and input account an asset (null = system PPN account), the account of the side a kind does not serve is dropped, one default which must be active and is lost on deactivation, a rate items use cannot be deleted nor narrowed away from the side they use. No `version` column: last save wins (admin-only settings). Page `/admin/taxes` ("Pajak" under Pengelolaan, not a Pengaturan sub-page). 6 tests plus 5 money tests (432 total). Checked in the browser.
 

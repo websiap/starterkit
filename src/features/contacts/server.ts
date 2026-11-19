@@ -1,15 +1,19 @@
 // Runs inside the Db Durable Object. Customers and vendors of the shared books.
 import type { ListPage } from '@/features/list/contract'
 import type { ImportIssue, Refusal } from '@/features/ledger/contract'
+import { parseNumber } from '@/ui/number'
+import { LedgerError } from '@/features/ledger/posting'
+import { openingBalances, saveOpeningBalances } from '@/features/ledger/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { parseContact, type Contact, type ContactEntries, type ContactEntry, type ContactHit, type ContactImportRecord, type ContactInput, type ContactKind, type ContactSummary, type ContactUpdate } from './contract'
 
 type ContactRow = Omit<Contact, 'active' | 'pair_name'> & { active: number; pair_name: string | null }
 
 // What the contact owes (customer, receivable accounts) or is owed (vendor, payable accounts), from the entries.
-const BALANCE = `coalesce((SELECT sum(CASE c.kind WHEN 'customer' THEN e.debit - e.credit ELSE e.credit - e.debit END)
+const balanceOf = (where = '1') => `coalesce((SELECT sum(CASE c.kind WHEN 'customer' THEN e.debit - e.credit ELSE e.credit - e.debit END)
     FROM ledger_entries e JOIN accounts a ON a.id = e.account_id
-    WHERE e.contact_id = c.id AND a.type = CASE c.kind WHEN 'customer' THEN 'accounts-receivable' ELSE 'accounts-payable' END), 0)`
+    WHERE e.contact_id = c.id AND ${where} AND a.type = CASE c.kind WHEN 'customer' THEN 'accounts-receivable' ELSE 'accounts-payable' END), 0)`
+const BALANCE = balanceOf()
 
 // Documents that mention a contact make it "used". Later plugins (sales, purchases) add their tables here.
 const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id))`
@@ -17,7 +21,7 @@ const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id)
 const SUMMARY = `SELECT c.id, c.kind, c.display_name, c.company_name, c.phone, c.email, c.active, ${BALANCE} AS balance FROM contacts c`
 const FULL = `SELECT c.id, c.kind, c.display_name, c.company_name, c.person_name, c.phone, c.whatsapp, c.email, c.npwp, c.billing_address, c.shipping_address,
     c.payment_terms_days, c.currency_code, c.credit_limit, c.notes, c.active, c.pair_id, p.display_name AS pair_name, c.version, c.created_at, c.updated_at,
-    ${BALANCE} AS balance, ${USED} AS used,
+    ${BALANCE} AS balance, ${balanceOf("e.source_type = 'opening'")} AS opening_balance, ${USED} AS used,
     (SELECT max(e.date) FROM ledger_entries e WHERE e.contact_id = c.id) AS last_activity
   FROM contacts c LEFT JOIN contacts p ON p.id = c.pair_id`
 
@@ -79,6 +83,48 @@ export function createContact(sql: SqlStorage, input: ContactInput): { contact: 
   return { contact: getContact(sql, id)! }
 }
 
+/**
+ * Sets the opening balance of contacts: each one's line on the opening balance journal (the system receivable account
+ * for a customer, payable for a vendor) is replaced, or removed for an amount of 0. Throws LedgerError (field
+ * `openingBalance`); run it inside `posting(...)`.
+ */
+export function setOpeningBalances(sql: SqlStorage, userId: number, changes: readonly { contactId: number; kind: ContactKind; amount: number }[]): void {
+  if (changes.length === 0) return
+  try {
+    const opening = openingBalances(sql)
+    if (!opening) throw new LedgerError('Pembukuan belum disiapkan.', undefined, 409)
+    const ids = new Set(changes.map((change) => change.contactId))
+    const lines = opening.lines.filter((line) => line.contactId === null || !ids.has(line.contactId))
+    for (const change of changes) {
+      if (change.amount === 0) continue
+      const key = change.kind === 'customer' ? 'receivable' : 'payable'
+      const account = sql.exec<{ id: number }>('SELECT id FROM accounts WHERE system_key = ?', key).toArray()[0]
+      if (!account) throw new LedgerError('Akun piutang atau hutang usaha tidak ditemukan.')
+      lines.push({ accountId: account.id, contactId: change.contactId, debit: change.kind === 'customer' ? change.amount : 0, credit: change.kind === 'customer' ? 0 : change.amount })
+    }
+    saveOpeningBalances(sql, userId, { version: opening.version, lines })
+  } catch (error) {
+    if (error instanceof LedgerError) throw new LedgerError(error.message, 'openingBalance', error.status)
+    throw error
+  }
+}
+
+/** Creates a contact and, when the form has an opening balance, posts it. Run inside `posting(...)`: a refusal of the balance undoes the contact. */
+export function createContactWithOpening(sql: SqlStorage, userId: number, input: ContactInput): { contact: Contact } | Refusal {
+  const result = createContact(sql, input)
+  if ('error' in result || !input.openingBalance) return result
+  setOpeningBalances(sql, userId, [{ contactId: result.contact.id, kind: result.contact.kind, amount: input.openingBalance }])
+  return { contact: getContact(sql, result.contact.id)! }
+}
+
+/** Saves a contact and, when the form's opening balance differs from the stored one, posts it. Run inside `posting(...)`. */
+export function updateContactWithOpening(sql: SqlStorage, userId: number, id: number, input: ContactUpdate): { contact: Contact } | Refusal {
+  const result = updateContact(sql, id, input)
+  if ('error' in result || input.openingBalance === null || input.openingBalance === undefined || input.openingBalance === result.contact.opening_balance) return result
+  setOpeningBalances(sql, userId, [{ contactId: id, kind: result.contact.kind, amount: input.openingBalance }])
+  return { contact: getContact(sql, id)! }
+}
+
 /** Saves a contact form. A stale `version` (someone else saved first) answers 409; the kind cannot change. */
 export function updateContact(sql: SqlStorage, id: number, input: ContactUpdate): { contact: Contact } | Refusal {
   const existing = getContact(sql, id)
@@ -131,20 +177,28 @@ export function contactEntries(sql: SqlStorage, id: number): ContactEntries | Re
 
 // ---- Paste import ----
 
-const IMPORT_FIELD: Record<string, string> = { displayName: 'name', companyName: 'company', email: 'email', phone: 'phone', npwp: 'npwp', billingAddress: 'address', paymentTermsDays: 'terms' }
+const IMPORT_FIELD: Record<string, string> = { displayName: 'name', companyName: 'company', email: 'email', phone: 'phone', npwp: 'npwp', billingAddress: 'address', paymentTermsDays: 'terms', openingBalance: 'opening' }
 
 /**
  * Checks pasted contacts one by one with the form's own rules, and against the existing names of that kind and each
  * other (names compare ignoring case). Only new contacts. A blank terms cell is 0 days.
  */
 function planContactsImport(sql: SqlStorage, kind: ContactKind, records: readonly ContactImportRecord[]): { issues: ImportIssue[]; inputs: ContactInput[] } {
+  const books = sql.exec<{ precision: number; locked: number }>(`SELECT c.precision, coalesce(b.lock_date >= b.books_start_date, 0) AS locked
+    FROM ledger_books b JOIN currencies c ON c.code = b.base_currency WHERE b.id = 1`).toArray()[0]
   const issues: ImportIssue[] = []
   const inputs: ContactInput[] = []
   const names = new Map(sql.exec<{ display_name: string }>('SELECT display_name FROM contacts WHERE kind = ?', kind).toArray().map((c) => [c.display_name.toLowerCase(), 0]))
   records.forEach((record, row) => {
     const terms = record.terms.trim()
     const days = terms === '' ? 0 : /^\d{1,3}$/.test(terms) ? Number(terms) : Number.NaN
-    const parsed = parseContact({ kind, displayName: record.name, companyName: record.company, email: record.email, phone: record.phone, npwp: record.npwp, billingAddress: record.address, paymentTermsDays: days })
+    const openingText = record.opening.trim()
+    const opening = openingText === '' ? { ok: true as const, value: null } : parseNumber(openingText, { decimals: books?.precision ?? 0 })
+    if (!opening.ok) return void issues.push({ row, field: 'opening', message: opening.error })
+    if (opening.value !== null && opening.value < 0) return void issues.push({ row, field: 'opening', message: 'Saldo awal tidak boleh negatif.' })
+    if (opening.value && !books) return void issues.push({ row, field: 'opening', message: 'Pembukuan belum disiapkan.' })
+    if (opening.value && books?.locked) return void issues.push({ row, field: 'opening', message: 'Tanggal mulai pembukuan sudah dikunci, saldo awal tidak bisa diubah.' })
+    const parsed = parseContact({ kind, displayName: record.name, companyName: record.company, email: record.email, phone: record.phone, npwp: record.npwp, billingAddress: record.address, paymentTermsDays: days, openingBalance: opening.value })
     if ('error' in parsed) {
       issues.push({ row, field: (parsed.field && IMPORT_FIELD[parsed.field]) || undefined, message: parsed.error })
       return
@@ -165,13 +219,18 @@ export function previewContactsImport(sql: SqlStorage, kind: ContactKind, record
   return { issues: planContactsImport(sql, kind, records).issues }
 }
 
-/** Adds every pasted contact, or none when any row has an issue (400 with the issues). */
-export function commitContactsImport(storage: DurableObjectStorage, kind: ContactKind, records: readonly ContactImportRecord[]): { created: number } | Refusal & { issues: ImportIssue[] } {
-  const sql = storage.sql
+/**
+ * Adds every pasted contact and their opening balances (one opening journal update for all), or none when any row has
+ * an issue (400 with the issues). Run inside `posting(...)`.
+ */
+export function commitContactsImport(sql: SqlStorage, userId: number, kind: ContactKind, records: readonly ContactImportRecord[]): { created: number } | Refusal & { issues: ImportIssue[] } {
   const { issues, inputs } = planContactsImport(sql, kind, records)
   if (issues.length) return { error: 'Perbaiki baris yang ditandai, lalu impor lagi.', status: 400, issues }
-  storage.transactionSync(() => {
-    for (const input of inputs) sql.exec(`INSERT INTO contacts (kind, ${COLUMNS}) VALUES (?, ${values(input).map(() => '?').join(', ')})`, input.kind, ...values(input))
-  })
+  const openings: { contactId: number; kind: ContactKind; amount: number }[] = []
+  for (const input of inputs) {
+    const { id } = sql.exec<{ id: number }>(`INSERT INTO contacts (kind, ${COLUMNS}) VALUES (?, ${values(input).map(() => '?').join(', ')}) RETURNING id`, input.kind, ...values(input)).one()
+    if (input.openingBalance) openings.push({ contactId: id, kind, amount: input.openingBalance })
+  }
+  setOpeningBalances(sql, userId, openings)
   return { created: inputs.length }
 }
