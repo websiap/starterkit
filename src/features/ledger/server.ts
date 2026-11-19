@@ -4,7 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type OpeningBalances, type OpeningInput, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -370,4 +370,80 @@ export function deleteJournal(sql: SqlStorage, id: number): { deleted: true } {
 export function sourceEntries(sql: SqlStorage, type: string, id: number): SourceEntry[] {
   return sql.exec<SourceEntry>(`SELECT e.line_no, e.date, e.account_id, a.code AS account_code, a.name AS account_name, e.debit, e.credit, e.memo
     FROM ledger_entries e JOIN accounts a ON a.id = e.account_id WHERE e.source_type = ? AND e.source_id = ? ORDER BY e.line_no`, type, id).toArray()
+}
+
+// ---- Opening balances ----
+
+type OpeningRow = { id: number; version: number; updated_at: string; date: string }
+const openingJournal = (sql: SqlStorage) => sql.exec<OpeningRow>("SELECT id, version, updated_at, date FROM journals WHERE kind = 'opening'").toArray()[0] ?? null
+const equityAccount = (sql: SqlStorage) => sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'opening_equity'").toArray()[0]?.id ?? null
+
+/** The amounts entered on the opening balance screen (every line but the balancing one on Ekuitas Saldo Awal). */
+export function openingBalances(sql: SqlStorage): OpeningBalances | null {
+  const books = getBooks(sql)
+  if (!books) return null
+  const journal = openingJournal(sql)
+  const equity = equityAccount(sql)
+  const lines = journal ? sql.exec<{ accountId: number; debit: number; credit: number; memo: string }>(
+    'SELECT account_id AS accountId, debit, credit, memo FROM journal_lines WHERE journal_id = ? ORDER BY line_no', journal.id).toArray() : []
+  return {
+    date: books.books_start_date, journalId: journal?.id ?? null, version: journal?.version ?? null, updated_at: journal?.updated_at ?? null, equityAccountId: equity,
+    lines: lines.filter((line) => !(line.accountId === equity && line.memo === OPENING_DIFFERENCE)).map(({ accountId, debit, credit }) => ({ accountId, debit, credit })),
+  }
+}
+
+const OPENING_DIFFERENCE = 'Selisih saldo awal'
+
+/**
+ * Saves the opening balances as the one opening journal, dated on the books start date and posted (source
+ * `opening`). The difference between debits and credits goes to Ekuitas Saldo Awal. No lines removes the journal.
+ * Throws LedgerError; run it inside `posting(...)`.
+ */
+export function saveOpeningBalances(sql: SqlStorage, userId: number, input: OpeningInput): OpeningBalances {
+  const books = getBooks(sql)
+  if (!books) throw new LedgerError(NOT_SET_UP.error, undefined, 409)
+  const stored = openingJournal(sql)
+  if (stored && input.version !== stored.version) throw new LedgerError('Saldo awal baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
+  if (books.lock_date && books.books_start_date <= books.lock_date) throw new LedgerError(`Tanggal mulai pembukuan sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  const equity = equityAccount(sql)
+  if (!equity) throw new LedgerError('Akun Ekuitas Saldo Awal tidak ditemukan.')
+
+  const seen = new Set<number>()
+  input.lines.forEach((line, index) => {
+    if (line.debit > 0 && line.credit > 0) throw new LedgerError('Isi debit atau kredit, tidak keduanya.', `lines.${index}.credit`)
+    if (line.accountId === equity) throw new LedgerError('Ekuitas Saldo Awal terisi otomatis dari selisih.', `lines.${index}.accountId`)
+    if (seen.has(line.accountId)) throw new LedgerError('Akun ini muncul dua kali.', `lines.${index}.accountId`)
+    seen.add(line.accountId)
+  })
+
+  const source = { type: 'opening', id: stored?.id ?? 0 }
+  if (input.lines.length === 0) {
+    if (stored) {
+      unpostEntries(sql, source)
+      sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', stored.id)
+      sql.exec('DELETE FROM journals WHERE id = ?', stored.id)
+    }
+    return openingBalances(sql)!
+  }
+
+  const difference = input.lines.reduce((sum, line) => sum + line.debit - line.credit, 0)
+  const lines = [...input.lines.map((line) => ({ ...line, memo: '' })),
+    ...(difference === 0 ? [] : [{ accountId: equity, debit: difference < 0 ? -difference : 0, credit: difference > 0 ? difference : 0, memo: OPENING_DIFFERENCE }])]
+  const total = lines.reduce((sum, line) => sum + line.debit, 0)
+  let id = stored?.id
+  if (stored) {
+    sql.exec(`UPDATE journals SET date = ?, total = ?, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`, books.books_start_date, total, userId, stored.id)
+  } else {
+    let number = 'SALDO-AWAL'
+    for (let n = 2; sql.exec('SELECT 1 FROM journals WHERE number = ?', number).toArray().length; n++) number = `SALDO-AWAL-${n}`
+    id = sql.exec<{ id: number }>(`INSERT INTO journals (number, kind, date, memo, currency_code, exchange_rate, status, total, created_by, updated_by)
+      VALUES (?, 'opening', ?, 'Saldo awal', ?, '1', 'posted', ?, ?, ?) RETURNING id`, number, books.books_start_date, books.base_currency, total, userId, userId).one().id
+  }
+  sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', id!)
+  lines.forEach((line, index) => sql.exec('INSERT INTO journal_lines (journal_id, line_no, account_id, debit, credit, memo) VALUES (?, ?, ?, ?, ?, ?)',
+    id!, index + 1, line.accountId, line.debit, line.credit, line.memo))
+  try {
+    postEntries(sql, { type: 'opening', id: id!, date: books.books_start_date, currency: books.base_currency, rate: '1' }, lines)
+  } catch (error) { throw renameEntryField(error) }
+  return openingBalances(sql)!
 }

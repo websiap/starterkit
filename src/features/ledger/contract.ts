@@ -208,3 +208,26 @@ export function parseJournal(value: unknown): JournalInput | FieldError {
   }
   return { number: number.trim(), date, reference: reference.trim(), memo: memo.trim(), status, lines: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
+
+// ---- Opening balances ----
+
+export type OpeningLine = { accountId: number; debit: number; credit: number }
+/** The opening balance screen: every amount entered (not the balancing line), the date, and the journal's version. */
+export type OpeningBalances = { date: string; journalId: number | null; version: number | null; updated_at: string | null; equityAccountId: number | null; lines: OpeningLine[] }
+export type OpeningInput = { version: number | null; lines: OpeningLine[] }
+
+/** `{ version, lines }` of the opening balance screen (lines of zero are dropped). */
+export function parseOpening(value: unknown): OpeningInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { version = null, lines } = value as Record<string, unknown>
+  if (version !== null && !positiveId(version)) return { error: 'Versi tidak valid.', field: 'version' }
+  if (!Array.isArray(lines) || lines.length > 5000) return { error: 'Baris tidak valid.', field: 'lines' }
+  const parsed: OpeningLine[] = []
+  for (const [index, line] of lines.entries()) {
+    const { accountId, debit = 0, credit = 0 } = (line ?? {}) as Record<string, unknown>
+    if (!positiveId(accountId)) return { error: 'Akun tidak valid.', field: `lines.${index}.accountId` }
+    if (!amount(debit) || !amount(credit)) return { error: 'Nominal tidak valid.', field: `lines.${index}.debit` }
+    if ((debit as number) > 0 || (credit as number) > 0) parsed.push({ accountId: accountId as number, debit: debit as number, credit: credit as number })
+  }
+  return { version: version as number | null, lines: parsed }
+}

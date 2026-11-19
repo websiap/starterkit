@@ -38,7 +38,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | Phase | File | Status | Needs `main` first |
 |---|---|---|---|
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
-| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | in progress (S5 next) | yes: nav groups (done, `1949133`) |
+| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | in progress (S6 next) | yes: nav groups (done, `1949133`) |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | not started | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
@@ -60,3 +60,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F1 S2: accounts RPC and API (`/api/ledger/accounts`, `[id]`, `[id]/active`, `[id]/entries`), `account-tree.ts`, `/app/accounts` (tree by root type, filters, copy, sheet form, drawer with entries), sidebar group Akuntansi, palette "Akun baru" (`?new=1`). 16 tests (361 total); checked in the browser at desktop and 360 px.
 - 2026-11-19: F1 S3: accounts paste import (`/api/ledger/account-import/preview|commit`, `AccountImport` with `PasteImport`, "Impor" on `/app/accounts`). New accounts only; parent codes from the chart or the paste in any order; issues per row and field; all or none in one transaction (AC-F1-07). 5 tests (366 total); checked in the browser.
 - 2026-11-19: F1 S4: journals (`ledger_0003_journals`: `journals`, `journal_lines`; numbers from `sequences`), `saveJournal`/`deleteJournal` inside `posting(...)`, lock and start-date checks on old and new dates, `/api/ledger/journals`, `/api/ledger/entries`; pages: list (`DataTable`, period), form (`LineEditor`, paste, quick-create account), drawer (lines, Jurnal tab via `SourceEntries`), duplicate, print window; `shift+J`. 8 tests (374 total); checked in the browser.
+- 2026-11-19: F1 S5: opening balances: the `kind = 'opening'` journal (number `SALDO-AWAL`), entries with `source_type = 'opening'`, the difference on Ekuitas Saldo Awal (line memo `Selisih saldo awal`), `GET|PUT /api/ledger/opening-balances` with version and lock checks; `/app/opening-balances` with live difference, search, filled-only, paste `code, debit, credit` (client side). Receivable/payable rows wait for F2. 5 tests (379 total); checked in the browser.
