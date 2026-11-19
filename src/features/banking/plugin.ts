@@ -2,6 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import { posting } from '@/features/ledger/posting'
 import * as categorize from './categorize'
 import type { BankTransactionInput } from './contract'
+import * as match from './match'
 import type { StatementRecord } from './statement-paste'
 import * as statements from './statements'
 import * as transactions from './transactions'
@@ -94,6 +95,10 @@ const plugin = definePlugin({
     bankingCategorizeLines: write(({ sql, storage }: RpcContext, userId: number, input: categorize.CategorizeInput) => posting(storage, () => categorize.categorizeLines(sql, userId, input))),
     bankingUncategorizeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.uncategorizeLine(sql, id))),
     bankingExcludeLines: write(({ sql, storage }: RpcContext, lineIds: number[]) => posting(storage, () => categorize.excludeLines(sql, lineIds))),
+    // A missing line throws LedgerError; `posting` turns it into a refusal (it writes nothing here).
+    bankingMatchCandidates: read(({ storage, sql }: RpcContext, lineId: number, query: string) => posting(storage, () => match.matchCandidates(sql, lineId, query))),
+    bankingMatchLine: write(({ sql, storage }: RpcContext, lineId: number, sourceType: string, sourceId: number) => posting(storage, () => match.matchLine(sql, lineId, sourceType, sourceId))),
+    bankingUnmatchLine: write(({ sql, storage }: RpcContext, lineId: number) => posting(storage, () => match.unmatchLine(sql, lineId))),
     bankingIncludeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.includeLine(sql, id))),
   },
 })

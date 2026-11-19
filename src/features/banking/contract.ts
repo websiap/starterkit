@@ -143,6 +143,25 @@ export type StatementSummary = Record<StatementStatus | 'all', number> & {
   books_balance: number | null
 }
 
+/**
+ * A source that can be matched to a statement line: its entries on the line's account add up to the line's amount and no
+ * other line of that account is linked to it. `suggested` is within MATCH_DAYS of the line's date; `mentioned` is when
+ * the line's description or reference holds the source's number.
+ */
+export type MatchCandidate = { source_type: string; source_id: number; number: string | null; date: string; memo: string; amount: number; days: number; suggested: boolean; mentioned: boolean }
+/** A contact whose name appears in the line's description: a customer for money in, a vendor for money out. */
+export type MatchContact = { id: number; name: string }
+export type MatchCandidates = { candidates: MatchCandidate[]; contact: MatchContact | null }
+export const MATCH_DAYS = 7
+
+/** `{ sourceType, sourceId }`: the source a line is matched to. */
+export function parseMatch(value: unknown): { sourceType: string; sourceId: number } | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { sourceType, sourceId } = value as Record<string, unknown>
+  if (typeof sourceType !== 'string' || !/^[a-z_]{1,40}$/.test(sourceType) || !positiveId(sourceId)) return { error: 'Pilih transaksi yang dicocokkan.', field: 'source' }
+  return { sourceType, sourceId }
+}
+
 const MAX_LINES_AT_ONCE = 200
 
 function parseLineIds(value: unknown): number[] | FieldError {

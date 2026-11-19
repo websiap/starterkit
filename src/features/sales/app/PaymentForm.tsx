@@ -20,6 +20,7 @@ import { QuickContactSheet } from '@/features/contacts/app/QuickContactSheet'
 import type { Contact, ContactHit } from '@/features/contacts/contract'
 import { accountOption } from '@/features/ledger/app/account-picker'
 import { BankFeeFields, useBankFee } from '@/features/ledger/app/BankFee'
+import { returnWithSource, type FormPrefill } from '@/features/ledger/app/form-prefill'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import type { Invoice, OpenItems, Payment } from '../contract'
@@ -40,7 +41,7 @@ const snapshot = (header: Header, customer: ComboboxOption | null, deposit: Comb
  * stays as credit the customer still has. Editing can move money between invoices (the payment's own allocations
  * count as available).
  */
-export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; invoice?: Invoice; contact?: Contact }) {
+export function PaymentForm({ payment, invoice, contact, prefill = {} }: { payment?: Payment; invoice?: Invoice; contact?: Contact; prefill?: FormPrefill }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: books } = useBooksState()
@@ -49,7 +50,7 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
   const bankFee = useBankFee(payment, accounts)
   const deposits = accounts.filter((account) => account.active && account.children === 0 && (account.type === 'cash' || account.type === 'bank'))
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
-  const defaultDeposit = deposits.find((account) => account.type === 'cash') ?? deposits[0]
+  const defaultDeposit = deposits.find((account) => account.id === prefill.accountId) ?? deposits.find((account) => account.type === 'cash') ?? deposits[0]
 
   const startCustomer: ComboboxOption | null = payment ? { value: String(payment.contact_id), label: payment.contact_name }
     : invoice ? { value: String(invoice.contact_id), label: invoice.contact_name } : contact ? { value: String(contact.id), label: contact.display_name } : null
@@ -57,15 +58,15 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
     : defaultDeposit ? accountOption(defaultDeposit) : null
   const startAllocations: Record<string, number | null> = payment ? Object.fromEntries(payment.allocations.map((a) => [keyOf(a.invoice_id), a.amount]))
     : invoice && invoice.status !== 'draft' && invoice.balance > 0 ? { [keyOf(invoice.id)]: invoice.balance } : {}
-  const initialHeader: Header = { number: payment?.number ?? '', date: payment?.date ?? books?.today ?? '', reference: payment?.reference ?? '', notes: payment?.notes ?? '' }
+  const initialHeader: Header = { number: payment?.number ?? '', date: payment?.date ?? prefill.date ?? books?.today ?? '', reference: payment?.reference ?? '', notes: payment?.notes ?? '' }
 
   const [header, setHeader] = useState<Header>(initialHeader)
   const [customer, setCustomer] = useState<ComboboxOption | null>(startCustomer)
   const [deposit, setDeposit] = useState<ComboboxOption | null>(startDeposit)
-  const [amount, setAmount] = useState<number | null>(payment?.amount ?? null)
-  const [amountTouched, setAmountTouched] = useState(!!payment)
+  const [amount, setAmount] = useState<number | null>(payment?.amount ?? prefill.amount ?? null)
+  const [amountTouched, setAmountTouched] = useState(!!payment || prefill.amount !== undefined)
   const [allocations, setAllocations] = useState<Record<string, number | null>>(startAllocations)
-  const [saved, setSaved] = useState(() => snapshot(initialHeader, startCustomer, startDeposit, payment?.amount ?? null, startAllocations, bankFee.key))
+  const [saved, setSaved] = useState(() => snapshot(initialHeader, startCustomer, startDeposit, payment?.amount ?? prefill.amount ?? null, startAllocations, bankFee.key))
   const [errors, setErrors] = useState<Errors>({})
   const [rowError, setRowError] = useState<{ key: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -140,7 +141,7 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
         bankFee.reset()
         setSaved(snapshot(fresh, null, deposit, null, {}))
         leave(() => navigate('/app/payments/new', { replace: true }))
-      } else leave(() => navigate(`/app/payments?view=${result.id}`))
+      } else leave(() => navigate(prefill.returnTo ? returnWithSource(prefill.returnTo, 'payment_received', result.id) : `/app/payments?view=${result.id}`))
     } catch (problem) {
       const message = problem instanceof Error ? problem.message : 'Gagal menyimpan pembayaran.'
       const field = problem instanceof RequestError ? (problem.data as { field?: string }).field : undefined
@@ -154,7 +155,7 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
     } finally { setBusy(false) }
   }
 
-  const actions: FormAction[] = [{ id: 'save', label: 'Simpan', primary: true }, { id: 'save-new', label: 'Simpan & buat baru' }]
+  const actions: FormAction[] = [{ id: 'save', label: 'Simpan', primary: true }, ...(prefill.returnTo ? [] : [{ id: 'save-new', label: 'Simpan & buat baru' }])]
   const rows = items ? [
     ...(items.opening.available > 0 || items.opening.allocated > 0 ? [{ key: OPENING, label: 'Saldo awal', sub: 'Piutang sebelum pembukuan dimulai', due: null as string | null, total: items.opening.available, available: items.opening.available }] : []),
     ...items.invoices.map((item) => ({ key: keyOf(item.id), label: item.number, sub: formatDate(item.date), due: item.due_date, total: item.total, available: item.available })),
@@ -164,7 +165,7 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
     <FormPage title={payment ? `Ubah ${payment.number}` : 'Pembayaran diterima baru'}
       description="Uang yang diterima dari pelanggan. Alokasikan ke faktur yang dibayar; sisanya tersimpan sebagai kredit pelanggan."
       back={{ to: '/app/payments', label: 'Pembayaran diterima' }} dirty={dirty} busy={busy} actions={actions}
-      onCancel={() => navigate(payment ? `/app/payments?view=${payment.id}` : '/app/payments')}
+      onCancel={() => navigate(prefill.returnTo ?? (payment ? `/app/payments?view=${payment.id}` : '/app/payments'))}
       onAction={(id, leave) => void save(id === 'save-new' ? 'new' : 'view', leave)}>
       {errors.form && <Alert variant="destructive"><AlertCircle /><AlertDescription>{errors.form}</AlertDescription></Alert>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

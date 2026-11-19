@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { ClipboardPaste, Eye, EyeOff, Layers, Tags, Trash2, Undo2, Unlink, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ClipboardPaste, Eye, EyeOff, HandCoins, Layers, Link2, Tags, Trash2, Undo2, Unlink, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -21,6 +21,7 @@ import { formatDate, sourceLink, useBooksState, useMoney } from '@/features/ledg
 import type { Account } from '@/features/ledger/contract'
 import { STATEMENT_STATUSES, STATUS_LABELS, type StatementLineRow, type StatementStatus, type StatementSummary } from '../contract'
 import { CategorizeSheet } from './CategorizeSheet'
+import { MatchSheet, paymentFromLine } from './MatchSheet'
 import { StatementPaste } from './StatementPaste'
 
 const FACET_IDS = ['status'] as const
@@ -37,6 +38,8 @@ export function StatementTab({ account }: { account: Account }) {
   const [removing, setRemoving] = useState<{ kind: 'line' | 'batch'; line: StatementLineRow } | null>(null)
   const [undoing, setUndoing] = useState<StatementLineRow | null>(null)
   const [categorizing, setCategorizing] = useState<StatementLineRow[] | null>(null)
+  const [matching, setMatching] = useState<StatementLineRow | null>(null)
+  useReturnedSource()
   // Only new lines can be chosen (to categorize or exclude several at once); kept across pages and filters.
   const [selected, setSelected] = useState<Map<number, StatementLineRow>>(new Map())
   const table = useDataTable<StatementLineRow>({ endpoint: `/api/bank-statements/account/${account.id}`, facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
@@ -79,7 +82,7 @@ export function StatementTab({ account }: { account: Account }) {
     } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mengecualikan.') }
   }
 
-  async function lineAction(line: StatementLineRow, action: 'include' | 'uncategorize', done: string) {
+  async function lineAction(line: StatementLineRow, action: 'include' | 'uncategorize' | 'unmatch', done: string) {
     try { await request(`/api/bank-statements/lines/${line.id}/${action}`, 'POST'); toast.success(done) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal.') }
   }
 
@@ -137,10 +140,13 @@ export function StatementTab({ account }: { account: Account }) {
     <DataTable table={table} columns={columns} rowKey={(line) => line.id} searchPlaceholder="Cari keterangan, referensi…" empty="Tidak ada baris mutasi di sini."
       actions={(line) => <RowActions label={`Aksi untuk baris ${formatDate(line.date)}`} actions={[
         ...(line.status === 'new' ? [
+          { label: 'Cocokkan', icon: Link2, onSelect: () => setMatching(line) },
           { label: 'Kategorikan', icon: Tags, onSelect: () => setCategorizing([line]) },
+          { label: line.amount > 0 ? 'Buat pembayaran diterima' : 'Buat pembayaran tagihan', icon: HandCoins, to: paymentFromLine(line, null) },
           { label: 'Kecualikan', icon: EyeOff, onSelect: () => void setAside([line]) },
         ] : []),
-        ...(line.status === 'new' && line.broken ? [{ label: 'Lepas tautan lama', icon: Unlink, onSelect: () => void lineAction(line, 'uncategorize', 'Tautan lama dilepas.') }] : []),
+        ...(line.status === 'new' && line.broken ? [{ label: 'Lepas tautan lama', icon: Unlink, onSelect: () => void lineAction(line, 'unmatch', 'Tautan lama dilepas.') }] : []),
+        ...(line.status === 'matched' ? [{ label: 'Lepas pencocokan', icon: Unlink, onSelect: () => void lineAction(line, 'unmatch', 'Pencocokan dilepas. Transaksinya tetap ada.') }] : []),
         ...(line.status === 'categorized' ? [{ label: 'Batalkan kategori', icon: Undo2, onSelect: () => setUndoing(line) }] : []),
         ...(line.status === 'excluded' ? [{ label: 'Ikutkan lagi', icon: Eye, onSelect: () => void lineAction(line, 'include', 'Baris diikutkan lagi.') }] : []),
       ]} danger={[
@@ -150,6 +156,7 @@ export function StatementTab({ account }: { account: Account }) {
     <StatementPaste accountId={account.id} accountName={account.name} open={pasting} onOpenChange={setPasting} />
     <CategorizeSheet lines={categorizing ?? []} open={categorizing !== null} onClose={() => setCategorizing(null)}
       onDone={() => { setCategorizing(null); setSelected(new Map()) }} />
+    <MatchSheet line={matching} onClose={() => setMatching(null)} onCategorize={(line) => { setMatching(null); setCategorizing([line]) }} />
     <ConfirmDialog open={undoing !== null} onOpenChange={(open) => { if (!open) setUndoing(null) }} destructive confirmLabel="Batalkan kategori"
       title="Batalkan kategori baris ini?" description={`Transaksi ${undoing?.source_number ?? ''} yang dibuat dari baris ini dihapus, dan baris kembali berstatus Baru.`}
       onConfirm={async () => { await request(`/api/bank-statements/lines/${undoing!.id}/uncategorize`, 'POST'); toast.success('Kategori dibatalkan.') }} />
@@ -158,4 +165,26 @@ export function StatementTab({ account }: { account: Account }) {
       description={removing?.kind === 'batch' ? 'Semua baris yang ditempel bersama baris ini ikut dihapus. Tidak bisa bila ada yang sudah dikategorikan atau dicocokkan. Pembukuan tidak berubah.' : 'Baris ini hilang dari daftar mutasi. Pembukuan tidak berubah.'}
       onConfirm={remove} />
   </div>
+}
+
+/**
+ * Back from a payment created from a line (`?match=<line>&source=<type>:<id>`, see `paymentFromLine`): matches the line
+ * to what was saved, says how it went, and takes the two parameters off the address.
+ */
+function useReturnedSource() {
+  const [params, setParams] = useSearchParams()
+  const done = useRef<string | null>(null)
+  const lineId = params.get('match')
+  const source = params.get('source')
+  useEffect(() => {
+    if (!lineId || done.current === `${lineId}/${source}`) return
+    done.current = `${lineId}/${source}`
+    const clear = () => setParams((current) => { const next = new URLSearchParams(current); next.delete('match'); next.delete('source'); return next }, { replace: true })
+    const found = source ? /^([a-z_]+):(\d+)$/.exec(source) : null
+    if (!found) return clear()
+    request(`/api/bank-statements/lines/${lineId}/match`, 'POST', { sourceType: found[1], sourceId: Number(found[2]) })
+      .then(() => toast.success('Pembayaran disimpan dan dicocokkan dengan mutasi.'))
+      .catch((problem: unknown) => toast.error(`Pembayaran tersimpan, tetapi belum dicocokkan: ${problem instanceof Error ? problem.message : 'gagal'}`))
+      .finally(clear)
+  }, [lineId, source, setParams])
 }

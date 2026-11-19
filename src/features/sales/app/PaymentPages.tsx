@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
-// The routes of the payment form: new (`?invoice=<id>` pays that invoice, `?contact=<id>` starts for a customer) and
+// The routes of the payment form: new (`?invoice=<id>` pays that invoice, `?contact=<id>` starts for a customer;
+// `?date=&account=&amount=&return=` fill those in and send the user back after saving, see `form-prefill.ts`) and
 // edit. They wait for the books, the accounts, and the document, so the form starts with its final values.
 import { useQuery } from '@tanstack/react-query'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState } from '@/ui/page'
 import type { Contact } from '@/features/contacts/contract'
+import { readPrefill } from '@/features/ledger/app/form-prefill'
 import { useBooksState } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import type { Invoice, Payment } from '../contract'
@@ -30,7 +32,7 @@ export function NewPayment() {
   const waiting = (isId(invoiceId) && invoice.isPending && !invoice.error) || (isId(contactId) && !isId(invoiceId) && contact.isPending && !contact.error)
   if (lookups.pending || waiting) return <Loading />
   if (invoice.error) return <EmptyState title="Faktur yang mau dibayar tidak ditemukan." description={invoice.error.message} />
-  return <PaymentForm key={`${invoiceId ?? ''}-${contactId ?? 'new'}`} invoice={invoice.data} contact={contact.data} />
+  return <PaymentForm key={`${invoiceId ?? ''}-${contactId ?? 'new'}-${params}`} invoice={invoice.data} contact={contact.data} prefill={readPrefill(params)} />
 }
 
 export function EditPayment() {
