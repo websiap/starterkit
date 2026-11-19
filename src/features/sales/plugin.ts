@@ -311,6 +311,13 @@ const plugin = definePlugin({
   );
   CREATE INDEX invoice_write_offs_invoice ON invoice_write_offs(invoice_id);`,
     },
+    {
+      // A bank fee on a payment received (F5 S5): the bank keeps `fee` of the amount, so the deposit account gets
+      // `amount - fee` and the fee account (an expense) `fee`; the receivable and the allocations still take the whole amount.
+      name: 'sales_0008_payment_fee',
+      sql: `ALTER TABLE payments_received ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0);
+  ALTER TABLE payments_received ADD COLUMN fee_account_id INTEGER REFERENCES accounts(id);`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),

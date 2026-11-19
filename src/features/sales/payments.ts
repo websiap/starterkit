@@ -4,7 +4,7 @@
 // `posting(...)`, so a refusal undoes the payment, its allocations, the invoices' new balances, and its number.
 import { accountType } from '@/features/ledger/account-types'
 import { NOT_SET_UP } from '@/features/ledger/contract'
-import { refuseDocumentDates } from '@/features/ledger/documents-server'
+import { refuseBankFee, refuseDocumentDates } from '@/features/ledger/documents-server'
 import { claimNumber } from '@/features/ledger/numbering'
 import { LedgerError, postEntries, unpostEntries } from '@/features/ledger/posting'
 import { getBooks } from '@/features/ledger/server'
@@ -46,8 +46,9 @@ export function listPayments(sql: SqlStorage, search: string, contactId: number 
 
 export function getPayment(sql: SqlStorage, id: number): Payment | null {
   const header = sql.exec<Omit<Payment, 'allocations'>>(`SELECT s.id, s.number, s.contact_id, s.contact_name, s.date, s.deposit_account_id, s.deposit_account_name, s.reference, s.amount, s.unapplied,
+      p.fee, p.fee_account_id, CASE WHEN fa.id IS NULL THEN NULL ELSE fa.code || ' ' || fa.name END AS fee_account_name,
       p.currency_code, p.exchange_rate, p.notes, p.version, p.created_at, cu.username AS created_by_name, p.updated_at, uu.username AS updated_by_name
-    FROM ${SUMMARY} s JOIN payments_received p ON p.id = s.id LEFT JOIN users cu ON cu.id = p.created_by LEFT JOIN users uu ON uu.id = p.updated_by WHERE s.id = ?`, id).toArray()[0]
+    FROM ${SUMMARY} s JOIN payments_received p ON p.id = s.id LEFT JOIN accounts fa ON fa.id = p.fee_account_id LEFT JOIN users cu ON cu.id = p.created_by LEFT JOIN users uu ON uu.id = p.updated_by WHERE s.id = ?`, id).toArray()[0]
   if (!header) return null
   const allocations = sql.exec<PaymentAllocation>(`SELECT a.invoice_id, i.number AS invoice_number, a.amount FROM payment_received_allocations a LEFT JOIN invoices i ON i.id = a.invoice_id
     WHERE a.payment_id = ? ORDER BY a.invoice_id IS NOT NULL, i.date, a.id`, id).toArray()
@@ -91,11 +92,12 @@ function revertAllocations(sql: SqlStorage, paymentId: number): void {
 
 type Stored = { id: number; number: string; contact_id: number; date: string; version: number }
 
-/** A refusal from posting names an entry; the first is the deposit account's, so the form's field is `depositAccountId`. */
+/** A refusal from posting names an entry; the first is the deposit account's (`depositAccountId`), the third the fee account's. */
 function fieldOf(error: unknown) {
   if (!(error instanceof LedgerError) || !error.field) return error
   const match = /^entries\.(\d+)\.accountId$/.exec(error.field)
-  return match && match[1] === '0' ? new LedgerError(error.message, 'depositAccountId', error.status) : error
+  const field = match?.[1] === '0' ? 'depositAccountId' : match?.[1] === '2' ? 'feeAccountId' : null
+  return field ? new LedgerError(error.message, field, error.status) : error
 }
 
 /**
@@ -127,6 +129,7 @@ export function savePayment(sql: SqlStorage, userId: number, input: PaymentInput
   })
   const allocated = input.allocations.reduce((sum, allocation) => sum + allocation.amount, 0)
   if (allocated > input.amount) throw new LedgerError(`Alokasi (${allocated}) melebihi jumlah pembayaran (${input.amount}).`, 'amount')
+  refuseBankFee(sql, input.fee, input.feeAccountId, input.amount)
 
   if (stored) revertAllocations(sql, stored.id)
   input.allocations.forEach((allocation, index) => {
@@ -147,11 +150,11 @@ export function savePayment(sql: SqlStorage, userId: number, input: PaymentInput
   const number = claimNumber(sql, 'payment_received', 'payments_received', input.number, stored ?? null)
   const unapplied = input.amount - allocated
   const paymentId = stored
-    ? (sql.exec(`UPDATE payments_received SET number = ?, contact_id = ?, date = ?, currency_code = ?, deposit_account_id = ?, amount = ?, unapplied = ?, reference = ?, notes = ?, updated_by = ?,
+    ? (sql.exec(`UPDATE payments_received SET number = ?, contact_id = ?, date = ?, currency_code = ?, deposit_account_id = ?, amount = ?, unapplied = ?, fee = ?, fee_account_id = ?, reference = ?, notes = ?, updated_by = ?,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`,
-      number, input.contactId, input.date, books.base_currency, input.depositAccountId, input.amount, unapplied, input.reference, input.notes, userId, stored.id), stored.id)
-    : sql.exec<{ id: number }>(`INSERT INTO payments_received (number, contact_id, date, currency_code, deposit_account_id, amount, unapplied, reference, notes, created_by, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, number, input.contactId, input.date, books.base_currency, input.depositAccountId, input.amount, unapplied, input.reference, input.notes, userId, userId).one().id
+      number, input.contactId, input.date, books.base_currency, input.depositAccountId, input.amount, unapplied, input.fee, input.feeAccountId, input.reference, input.notes, userId, stored.id), stored.id)
+    : sql.exec<{ id: number }>(`INSERT INTO payments_received (number, contact_id, date, currency_code, deposit_account_id, amount, unapplied, fee, fee_account_id, reference, notes, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, number, input.contactId, input.date, books.base_currency, input.depositAccountId, input.amount, unapplied, input.fee, input.feeAccountId, input.reference, input.notes, userId, userId).one().id
   for (const allocation of input.allocations) {
     sql.exec('INSERT INTO payment_received_allocations (payment_id, invoice_id, amount) VALUES (?, ?, ?)', paymentId, allocation.invoiceId, allocation.amount)
     if (allocation.invoiceId !== null) adjustInvoiceSettled(sql, allocation.invoiceId, 'paid_total', allocation.amount)
@@ -160,7 +163,7 @@ export function savePayment(sql: SqlStorage, userId: number, input: PaymentInput
   const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id
   try {
     postEntries(sql, { type: 'payment_received', id: paymentId, date: input.date, currency: books.base_currency, rate: '1' },
-      paymentEntries({ number, contactId: input.contactId, amount: input.amount, depositAccountId: input.depositAccountId, receivableAccountId: receivable }))
+      paymentEntries({ number, contactId: input.contactId, amount: input.amount, fee: input.fee, feeAccountId: input.feeAccountId, depositAccountId: input.depositAccountId, receivableAccountId: receivable }))
   } catch (error) { throw fieldOf(error) }
   return { payment: getPayment(sql, paymentId)! }
 }

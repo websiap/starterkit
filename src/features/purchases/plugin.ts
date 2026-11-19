@@ -228,6 +228,13 @@ const plugin = definePlugin({
     UNIQUE (expense_id, line_no)
   );`,
     },
+    {
+      // A bank fee on a payment made (F5 S5): the payment account pays `amount + fee`, the fee account (an expense)
+      // takes `fee`; the payable and the allocations take the amount.
+      name: 'purchases_0006_payment_fee',
+      sql: `ALTER TABLE payments_made ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0);
+  ALTER TABLE payments_made ADD COLUMN fee_account_id INTEGER REFERENCES accounts(id);`,
+    },
   ],
   rpc: {
     purchasesAccounts: read(({ sql }: RpcContext) => purchases.purchasesAccounts(sql)),

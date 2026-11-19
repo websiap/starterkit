@@ -42,7 +42,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | done | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
-| F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | refined, not started | no |
+| F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | in progress (S1 to S5 done) | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
@@ -99,3 +99,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F4 S6 done: AP aging, vendor balance summary, vendor statement, and overdue on vendors; 711 tests.
 - 2026-11-19: F4 S7 and the manual pass done: payables home cards, palette search over purchase documents, the home's first-steps card rewritten; F4 is done (714 tests).
 - 2026-11-19: code reviews of F4 and F3, fixes committed (726 tests). F5 refined with the user (steps S1 to S8).
+- 2026-11-20: F5 S1 to S5 done: cash and bank transactions, their pages, statement paste, categorize and exclude, and the bank fee on payments received and made; 773 tests.

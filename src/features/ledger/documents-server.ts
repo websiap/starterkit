@@ -1,6 +1,19 @@
 // Rules every dated document shares, on the server side (documents.ts is pure). Runs inside the Db Durable Object.
+import { accountType } from './account-types'
 import { showDate, type Books } from './contract'
 import { LedgerError } from './posting'
+
+/**
+ * Refuses a payment's bank fee that is not below the payment's amount, or whose account does not exist, is inactive,
+ * is a header, or is not an expense account. No fee (0) needs no account.
+ */
+export function refuseBankFee(sql: SqlStorage, fee: number, feeAccountId: number | null, amount: number): void {
+  if (fee === 0) return
+  if (fee >= amount) throw new LedgerError('Biaya bank harus lebih kecil dari jumlah pembayaran.', 'fee')
+  const row = sql.exec<{ type: string; active: number; children: number }>('SELECT a.type, a.active, (SELECT count(*) FROM accounts c WHERE c.parent_id = a.id) AS children FROM accounts a WHERE a.id = ?', feeAccountId ?? 0).toArray()[0]
+  if (!row) throw new LedgerError('Akun biaya bank tidak ditemukan.', 'feeAccountId')
+  if (!row.active || row.children > 0 || accountType(row.type)?.root !== 'expense') throw new LedgerError('Akun biaya bank harus akun beban yang aktif dan bukan akun induk.', 'feeAccountId')
+}
 
 /**
  * Refuses a date before the books start, or on or before the lock date, for the new date and the one stored

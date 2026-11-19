@@ -1,6 +1,6 @@
 // Shapes and validation shared by the purchases plugin's server, routes, and pages. Pure.
 import type { AgingAmounts, AgingBucket } from '@/features/ledger/aging'
-import { isDate, type FieldError } from '@/features/ledger/contract'
+import { isDate, parseBankFee, type FieldError } from '@/features/ledger/contract'
 import { DOCUMENT_MAX_LINES, parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The account a bill's document discount posts to. A null id means "not chosen": the fallback is used. */
@@ -143,6 +143,10 @@ export type PaymentMade = PaymentMadeSummary & {
   created_by_name: string | null
   updated_at: string
   updated_by_name: string | null
+  /** What the bank charged on this payment (0 for none), and the expense account it went to. */
+  fee: number
+  fee_account_id: number | null
+  fee_account_name: string | null
   allocations: PaymentMadeAllocation[]
 }
 
@@ -154,6 +158,9 @@ export type PaymentMadeInput = {
   amount: number
   reference: string
   notes: string
+  /** The bank's charge, 0 for none; `feeAccountId` is needed when there is one. */
+  fee: number
+  feeAccountId: number | null
   /** `billId` null is the vendor's opening balance. */
   allocations: { billId: number | null; amount: number }[]
   version?: number
@@ -189,13 +196,15 @@ export function parseBillAllocations(value: unknown): BillAllocationInput[] | Fi
 /** Validates a payment made form's shape. The vendor, accounts, bills, and the amounts against their balances are checked on the server. */
 export function parsePaymentMade(value: unknown): PaymentMadeInput | FieldError {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
-  const { number = '', contactId, date, paymentAccountId, amount, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
+  const { number = '', contactId, date, paymentAccountId, amount, fee, feeAccountId, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
   const numberText = text(number, 30)
   if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
   if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pemasok.', field: 'contactId' }
   if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
   if (typeof paymentAccountId !== 'number' || !Number.isSafeInteger(paymentAccountId) || paymentAccountId < 1) return { error: 'Pilih rekening pembayaran.', field: 'paymentAccountId' }
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pembayaran harus lebih dari nol.', field: 'amount' }
+  const bankFee = parseBankFee(fee, feeAccountId)
+  if ('error' in bankFee) return bankFee
   const referenceText = text(reference, 100)
   if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
   const notesText = text(notes, 1000)
@@ -203,7 +212,7 @@ export function parsePaymentMade(value: unknown): PaymentMadeInput | FieldError 
   if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
   const parsed = parseBillAllocations(allocations)
   if ('error' in parsed) return parsed
-  return { number: numberText, contactId, date, paymentAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
+  return { number: numberText, contactId, date, paymentAccountId, amount, ...bankFee, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
 
 // ---- Vendor credits ----

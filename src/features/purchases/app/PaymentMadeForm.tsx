@@ -19,19 +19,20 @@ import { cn } from '@/ui/utils'
 import { QuickContactSheet } from '@/features/contacts/app/QuickContactSheet'
 import type { Contact, ContactHit } from '@/features/contacts/contract'
 import { accountOption } from '@/features/ledger/app/account-picker'
+import { BankFeeFields, useBankFee } from '@/features/ledger/app/BankFee'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import type { Bill, OpenBills, PaymentMade } from '../contract'
 import type { PaymentMadeInput } from '../contract'
 
 type Header = { number: string; date: string; reference: string; notes: string }
-type Errors = Partial<Record<keyof Header | 'contactId' | 'paymentAccountId' | 'amount' | 'allocations' | 'form', string>>
+type Errors = Partial<Record<keyof Header | 'contactId' | 'paymentAccountId' | 'amount' | 'fee' | 'feeAccountId' | 'allocations' | 'form', string>>
 /** Allocation keys: `opening` or `inv:<id>`. */
 const OPENING = 'opening'
 const keyOf = (billId: number | null) => (billId === null ? OPENING : `inv:${billId}`)
 
-const snapshot = (header: Header, vendor: ComboboxOption | null, paidFrom: ComboboxOption | null, amount: number | null, allocations: Record<string, number | null>) =>
-  JSON.stringify([header, vendor?.value, paidFrom?.value, amount, Object.entries(allocations).filter(([, value]) => value).sort()])
+const snapshot = (header: Header, vendor: ComboboxOption | null, paidFrom: ComboboxOption | null, amount: number | null, allocations: Record<string, number | null>, fee = '') =>
+  JSON.stringify([fee, header, vendor?.value, paidFrom?.value, amount, Object.entries(allocations).filter(([, value]) => value).sort()])
 
 /**
  * The payment form page: new (`payment` undefined; `bill` prefills its vendor and allocates its balance;
@@ -45,6 +46,7 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
   const { data: books } = useBooksState()
   const { decimals, format } = useMoney()
   const accounts = useQuery<{ items: Account[] }>({ queryKey: ['/api/ledger/accounts'] }).data?.items ?? []
+  const bankFee = useBankFee(payment, accounts)
   const cashAccounts = accounts.filter((account) => account.active && account.children === 0 && (account.type === 'cash' || account.type === 'bank'))
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
   const defaultPaidFrom = cashAccounts.find((account) => account.type === 'cash') ?? cashAccounts[0]
@@ -63,7 +65,7 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
   const [amount, setAmount] = useState<number | null>(payment?.amount ?? null)
   const [amountTouched, setAmountTouched] = useState(!!payment)
   const [allocations, setAllocations] = useState<Record<string, number | null>>(startAllocations)
-  const [saved, setSaved] = useState(() => snapshot(initialHeader, startVendor, startPaidFrom, payment?.amount ?? null, startAllocations))
+  const [saved, setSaved] = useState(() => snapshot(initialHeader, startVendor, startPaidFrom, payment?.amount ?? null, startAllocations, bankFee.key))
   const [errors, setErrors] = useState<Errors>({})
   const [rowError, setRowError] = useState<{ key: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -75,7 +77,7 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
   const allocatedTotal = Object.values(allocations).reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const total = amountTouched ? (amount ?? 0) : allocatedTotal
   const credit = total - allocatedTotal
-  const dirty = snapshot(header, vendor, paidFrom, amountTouched ? amount : null, allocations) !== saved
+  const dirty = snapshot(header, vendor, paidFrom, amountTouched ? amount : null, allocations, bankFee.key) !== saved
   const fail = (field: keyof Errors, message: string) => setErrors({ [field]: message })
 
   function edit(changes: Partial<Header>) {
@@ -118,9 +120,11 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
     if (!paidFrom) return fail('paymentAccountId', 'Pilih rekening penerima.')
     if (total < 1) return fail('amount', 'Isi jumlah pembayaran, atau alokasikan ke tagihan.')
     if (allocatedTotal > total) return fail('amount', 'Alokasi melebihi jumlah pembayaran.')
+    if (bankFee.amount > 0 && bankFee.amount >= total) return fail('fee', 'Biaya bank harus lebih kecil dari jumlah pembayaran.')
+    if (bankFee.amount > 0 && !bankFee.account) return fail('feeAccountId', 'Pilih akun biaya bank.')
     const chosen = Object.entries(allocations).filter(([, value]) => value && value > 0)
     const input: PaymentMadeInput = {
-      ...header, contactId: Number(vendor.value), paymentAccountId: Number(paidFrom.value), amount: total, ...(payment ? { version: payment.version } : {}),
+      ...header, contactId: Number(vendor.value), paymentAccountId: Number(paidFrom.value), amount: total, ...bankFee.input, ...(payment ? { version: payment.version } : {}),
       allocations: chosen.map(([key, value]) => ({ billId: key === OPENING ? null : Number(key.slice(4)), amount: value! })),
     }
     setBusy(true); setErrors({}); setRowError(null)
@@ -133,6 +137,7 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
       if (after === 'new') {
         const fresh: Header = { number: '', date: header.date, reference: '', notes: '' }
         setHeader(fresh); setVendor(null); setAmount(null); setAmountTouched(false); setAllocations({})
+        bankFee.reset()
         setSaved(snapshot(fresh, null, paidFrom, null, {}))
         leave(() => navigate('/app/payments-made/new', { replace: true }))
       } else leave(() => navigate(`/app/payments-made?view=${result.id}`))
@@ -144,7 +149,7 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
         const key = chosen[Number(row[1])]?.[0]
         if (key) setRowError({ key, message })
         setErrors({ allocations: message })
-      } else if (field && ['number', 'date', 'reference', 'notes', 'contactId', 'paymentAccountId', 'amount'].includes(field)) setErrors({ [field]: message })
+      } else if (field && ['number', 'date', 'reference', 'notes', 'contactId', 'paymentAccountId', 'amount', 'fee', 'feeAccountId'].includes(field)) setErrors({ [field]: message })
       else setErrors({ form: message })
     } finally { setBusy(false) }
   }
@@ -187,6 +192,8 @@ export function PaymentMadeForm({ payment, bill, contact }: { payment?: PaymentM
         <Field id="payment-reference" label="Referensi (opsional)" error={errors.reference}>
           <Input id="payment-reference" value={header.reference} maxLength={100} placeholder="No. transfer, cek" onChange={(event) => edit({ reference: event.target.value })} />
         </Field>
+        <BankFeeFields state={bankFee} side="out" total={total} decimals={decimals} format={format} errors={errors}
+          onEdit={() => setErrors((current) => ({ ...current, fee: undefined, feeAccountId: undefined }))} />
       </div>
 
       <div className="space-y-2">

@@ -107,6 +107,27 @@ describe('recording a payment made', () => {
   })
 })
 
+describe('a bank fee (F5 S5)', () => {
+  it('settles the amount, takes the amount plus the fee from the bank, and puts the fee in its expense account', async () => {
+    const due = await bill(1_000_000)
+    const fee = accounts.find((a) => a.code === '6-10700')!
+    const { status, body } = await pay({ amount: 1_000_000, paymentAccountId: bank.id, fee: 6_500, feeAccountId: fee.id, allocations: [{ billId: due.id, amount: 1_000_000 }] })
+    expect(status, JSON.stringify(body)).toBe(201)
+    expect(body.payment).toMatchObject({ amount: 1_000_000, fee: 6_500, fee_account_id: fee.id })
+    expect((await entriesOf(body.payment!.id)).map((e) => [e.account_code, e.debit, e.credit])).toEqual([['2-10100', 1_000_000, 0], [bank.code, 0, 1_006_500], ['6-10700', 6_500, 0]])
+    expect(await getBill(due.id)).toMatchObject({ paid_total: 1_000_000, status: 'paid' })
+    expect(await balanceOf(vendor.id)).toBe(0)
+  })
+
+  it('refuses a fee not below the amount or without an expense account', async () => {
+    const fee = accounts.find((a) => a.code === '6-10700')!
+    expect(await pay({ amount: 5_000, fee: 5_000, feeAccountId: fee.id })).toMatchObject({ status: 400, body: { field: 'fee' } })
+    expect(await pay({ fee: 1_000 })).toMatchObject({ status: 400, body: { field: 'feeAccountId' } })
+    expect(await pay({ fee: 1_000, feeAccountId: cash.id })).toMatchObject({ status: 400, body: { field: 'feeAccountId' } })
+    expect((await send<ListPage<PaymentMadeSummary>>('/api/payments-made')).body.total).toBe(0)
+  })
+})
+
 describe('what a payment may be allocated to', () => {
   it('refuses an account that is not cash or bank, an inactive vendor, a customer, a draft bill, another vendor\'s bill, and too much', async () => {
     const due = await bill(100_000)

@@ -5,7 +5,7 @@ import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Contact } from '@/features/contacts/contract'
 import type { Account, JournalReport, SourceEntry } from '@/features/ledger/contract'
 import type { ListPage } from '@/features/list/contract'
-import type { Invoice, OpenItems, Payment, PaymentSummary } from './contract'
+import type { ArAging, Invoice, OpenItems, Payment, PaymentSummary } from './contract'
 import { invoiceStatus } from './invoices'
 
 type Body = { error?: string; field?: string; payment?: Payment; invoice?: Invoice; deleted?: boolean }
@@ -140,6 +140,45 @@ describe('recording a payment', () => {
   it('makes the customer undeletable', async () => {
     await pay()
     expect((await send(`/api/contacts/${customer.id}`, 'DELETE')).status).toBe(400)
+  })
+})
+
+describe('a bank fee (F5 S5)', () => {
+  it('settles the whole amount, puts the amount less the fee in the bank, and the fee in its expense account (AC-F5-05)', async () => {
+    const due = await invoice(1_000_000)
+    const fee = account('6-10700')
+    const { status, body } = await pay({ amount: 1_000_000, depositAccountId: bank.id, fee: 2_500, feeAccountId: fee.id, allocations: [{ invoiceId: due.id, amount: 1_000_000 }] })
+    expect(status, JSON.stringify(body)).toBe(201)
+    expect(body.payment).toMatchObject({ amount: 1_000_000, unapplied: 0, fee: 2_500, fee_account_id: fee.id, fee_account_name: '6-10700 Beban Administrasi Bank' })
+    expect((await entriesOf(body.payment!.id)).map((e) => [e.account_code, e.debit, e.credit])).toEqual([[bank.code, 997_500, 0], ['1-10100', 0, 1_000_000], ['6-10700', 2_500, 0]])
+    expect(await getInvoice(due.id)).toMatchObject({ paid_total: 1_000_000, status: 'paid' })
+    expect(await balanceOf(customer.id)).toBe(0)
+    expect((await send<ArAging>('/api/receivables/aging?date=2026-03-31')).body.total).toBe(0)
+  })
+
+  it('re-posts when the fee is changed or taken away, and keeps no account without a fee', async () => {
+    const fee = account('6-10700')
+    const first = (await pay({ amount: 50_000, fee: 1_000, feeAccountId: fee.id })).body.payment!
+    const changed = (await send(`/api/payments/${first.id}`, 'PUT', form({ amount: 50_000, fee: 6_500, feeAccountId: fee.id, version: 1 }))).body.payment!
+    expect((await entriesOf(first.id)).map((e) => [e.account_code, e.debit, e.credit])).toEqual([[cash.code, 43_500, 0], ['1-10100', 0, 50_000], ['6-10700', 6_500, 0]])
+    const none = (await send(`/api/payments/${first.id}`, 'PUT', form({ amount: 50_000, fee: 0, feeAccountId: fee.id, version: changed.version }))).body.payment!
+    expect(none).toMatchObject({ fee: 0, fee_account_id: null, fee_account_name: null })
+    expect((await entriesOf(first.id)).map((e) => [e.account_code, e.debit, e.credit])).toEqual([[cash.code, 50_000, 0], ['1-10100', 0, 50_000]])
+  })
+
+  it('refuses a fee not below the amount, without an account, or or to an account that is not an active expense', async () => {
+    const fee = account('6-10700')
+    expect(await pay({ amount: 10_000, fee: 10_000, feeAccountId: fee.id })).toMatchObject({ status: 400, body: { field: 'fee' } })
+    expect(await pay({ fee: -1, feeAccountId: fee.id })).toMatchObject({ status: 400, body: { field: 'fee' } })
+    expect(await pay({ fee: 1_000 })).toMatchObject({ status: 400, body: { field: 'feeAccountId', error: 'Pilih akun biaya bank.' } })
+    expect(await pay({ fee: 1_000, feeAccountId: service.id })).toMatchObject({ status: 400, body: { field: 'feeAccountId' } })
+    expect(await pay({ fee: 1_000, feeAccountId: 99_999 })).toMatchObject({ status: 400, body: { field: 'feeAccountId' } })
+    expect((await send<ListPage<PaymentSummary>>('/api/payments')).body.total).toBe(0)
+    const spare = (await send<{ account: Account }>('/api/ledger/accounts', 'POST', { code: '6-10701', name: 'Biaya Transfer', type: 'expense' })).body.account
+    expect((await pay({ fee: 1_000, feeAccountId: spare.id })).status).toBe(201)
+    expect(await inDb((sql) => sql.exec<{ n: number }>("SELECT count(*) AS n FROM ledger_entries WHERE source_type = 'payment_received'").one().n)).toBe(3)
+    expect((await send(`/api/ledger/accounts/${spare.id}/active`, 'POST', { active: false, confirm: true })).status).toBe(200)
+    expect(await pay({ fee: 1_000, feeAccountId: spare.id })).toMatchObject({ status: 400, body: { field: 'feeAccountId' } })
   })
 })
 

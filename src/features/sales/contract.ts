@@ -1,5 +1,5 @@
 // Shapes and validation shared by the sales plugin's server, routes, and pages. Pure.
-import { isDate, type FieldError } from '@/features/ledger/contract'
+import { isDate, parseBankFee, type FieldError } from '@/features/ledger/contract'
 import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotals, type DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The accounts sales documents post to besides each line's own. A null id means "not chosen": the fallback is used. */
@@ -158,6 +158,10 @@ export type Payment = PaymentSummary & {
   created_by_name: string | null
   updated_at: string
   updated_by_name: string | null
+  /** What the bank charged on this payment (0 for none), and the expense account it went to. */
+  fee: number
+  fee_account_id: number | null
+  fee_account_name: string | null
   allocations: PaymentAllocation[]
 }
 
@@ -169,6 +173,9 @@ export type PaymentInput = {
   amount: number
   reference: string
   notes: string
+  /** The bank's charge, 0 for none; `feeAccountId` is needed when there is one. */
+  fee: number
+  feeAccountId: number | null
   /** `invoiceId` null is the customer's opening balance. */
   allocations: { invoiceId: number | null; amount: number }[]
   version?: number
@@ -211,13 +218,15 @@ export function parseAllocations(value: unknown): AllocationInput[] | FieldError
 /** Validates a payment form's shape. The customer, accounts, invoices, and the amounts against their balances are checked on the server. */
 export function parsePayment(value: unknown): PaymentInput | FieldError {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
-  const { number = '', contactId, date, depositAccountId, amount, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
+  const { number = '', contactId, date, depositAccountId, amount, fee, feeAccountId, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
   const numberText = text(number, 30)
   if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
   if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pelanggan.', field: 'contactId' }
   if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
   if (typeof depositAccountId !== 'number' || !Number.isSafeInteger(depositAccountId) || depositAccountId < 1) return { error: 'Pilih rekening penerima.', field: 'depositAccountId' }
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pembayaran harus lebih dari nol.', field: 'amount' }
+  const bankFee = parseBankFee(fee, feeAccountId)
+  if ('error' in bankFee) return bankFee
   const referenceText = text(reference, 100)
   if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
   const notesText = text(notes, 1000)
@@ -225,7 +234,7 @@ export function parsePayment(value: unknown): PaymentInput | FieldError {
   if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
   const parsed = parseAllocations(allocations)
   if ('error' in parsed) return parsed
-  return { number: numberText, contactId, date, depositAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
+  return { number: numberText, contactId, date, depositAccountId, amount, ...bankFee, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
 
 // ---- Estimates ----

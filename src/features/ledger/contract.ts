@@ -142,6 +142,18 @@ export type ImportIssue = { row: number; field?: string; message: string }
 /** One pasted account: every cell as text. */
 export type AccountImportRecord = { code: string; name: string; type: string; parent: string; description: string }
 
+/** The template's Beban Administrasi Bank: the account a payment's bank fee goes to until the user picks another. */
+export const BANK_FEE_CODE = '6-10700'
+
+/** Validates a payment's optional bank fee: an amount (0 for none) and, when there is one, its account. Pure, shared by both payment forms' parsers. */
+export function parseBankFee(fee: unknown, feeAccountId: unknown): { fee: number; feeAccountId: number | null } | { error: string; field: string } {
+  const amount = fee ?? 0
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 0) return { error: 'Biaya bank tidak valid.', field: 'fee' }
+  if (amount === 0) return { fee: 0, feeAccountId: null }
+  if (typeof feeAccountId !== 'number' || !Number.isSafeInteger(feeAccountId) || feeAccountId < 1) return { error: 'Pilih akun biaya bank.', field: 'feeAccountId' }
+  return { fee: amount, feeAccountId }
+}
+
 export const IMPORT_MAX_ROWS = 1000
 
 /** `{ records: [...] }` of an accounts import: at most 1000 rows of text cells. */

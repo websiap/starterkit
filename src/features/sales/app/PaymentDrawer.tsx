@@ -43,6 +43,10 @@ export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <dl className="grid grid-cols-2 gap-x-4 text-sm">
               <dt className="text-muted-foreground">Dialokasikan</dt><dd className="text-right tabular-nums">{format(allocated)}</dd>
               <dt className={payment.unapplied > 0 ? 'font-medium' : 'text-muted-foreground'}>Kredit pelanggan</dt><dd className={`text-right tabular-nums ${payment.unapplied > 0 ? 'font-medium' : ''}`}>{format(payment.unapplied)}</dd>
+              {payment.fee > 0 && <>
+                <dt className="text-muted-foreground" title={payment.fee_account_name ?? undefined}>Biaya bank</dt><dd className="text-right tabular-nums">{format(payment.fee)}</dd>
+                <dt className="text-muted-foreground">Masuk ke rekening</dt><dd className="text-right tabular-nums">{format(payment.amount - payment.fee)}</dd>
+              </>}
             </dl>
           </div>
           <DetailList>
@@ -50,6 +54,7 @@ export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <DetailItem label="Referensi">{payment.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(payment.date)}</DetailItem>
             <DetailItem label="Mata uang">{payment.currency_code}</DetailItem>
+            {payment.fee > 0 && <DetailItem label="Akun biaya bank">{payment.fee_account_name}</DetailItem>}
           </DetailList>
           {payment.allocations.length > 0 ? <Table>
             <TableHeader><TableRow><TableHead>Dibayarkan untuk</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
