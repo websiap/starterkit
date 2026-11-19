@@ -16,9 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 is built** (below): search, a month of demo history, Laporan Kinerja, Aktivitas, item overrides, the
-  leader's week, and Quick create's free text. **Next task: the phase-4 manual pass** (re-seed, then both a leader
-  and a member, desktop and phone), then phase 5.
+- **Phase 4 is done**, manual pass included (below). **Next: phase 5** (open API, email, Web Push, PWA, installer;
+  SPEC "Phase 5"). Ask the user which integration comes first, and the open questions at the end of this file.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -33,8 +32,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   waits for the dev server's alarm to open its first round, then posts two answers, a comment, and a cheer. It
   refuses a database that has accounts: stop the server, move `.wrangler/state` aside, start, seed. Phase 4 turns it
   into the month of history the reports need.
-- The current `.wrangler/state` holds the phase-4 demo with a month of history (seeded 2026-11-19 08:21 WIB; the
-  phase-3 demo moved to `.wrangler/state-demo-fase3`). Older local databases were kept: `.wrangler/state-fase1`
+- The current `.wrangler/state` holds a fresh phase-4 demo (seeded 2026-11-19 10:01 WIB, migration 0006 applied).
+  Earlier ones: `.wrangler/state-demo-fase4-awal` (the first phase-4 demo, used while building), `.wrangler/state-demo-fase3`. Older local databases were kept: `.wrangler/state-fase1`
   (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
@@ -184,6 +183,20 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
+## Phase 4 manual pass (2026-11-19)
+
+- Fresh `bun run seed:demo`: Laporan Kinerja's team table (30 hari terakhir, as Rina) matched the seeder's printed
+  table for all ten people, counts and scores.
+- Checked: Aktivitas (check-in history over three weeks), Rina's and Mira's Beranda (team overdue, plan), the review
+  card and the Monday plan with `Date.now` faked in the browser, "Peran khusus" from the menus of a post, an event, a
+  check-in, and a doc (Mira), Budi on a phone (Beranda, Saya → Rapor saya, Aktivitas refused, Quick create from the
+  bottom +), the access dialog as Budi (Kontributor in Bu Sari by room override: may set roles) and Yusuf (Anggota:
+  read only).
+- Fixed during the pass: Super User and Administrator now lead every non-HQ room for the plan and team overdue (Rina
+  is only in HQ in the demo and saw nothing); Quick create opened from the + menu put the focus on the kind switch, so
+  typing went nowhere (now `onOpenAutoFocus` focuses the name box).
+- Demo artifact, not a bug: backdated check-in rounds are older than their check-in's creation (made today).
+
 ## Phase 4 so far: Quick create's free text
 
 - `quickparse.ts` (pure, rules in SPEC "Quick create"): `quickParse(text, { today, now, people, labels }, dismissed)`
@@ -281,13 +294,10 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Decided while doing it (write into SPEC with `reports.ts`): cards in archived rooms still count (history), archived
   cards do not.
 
-## Rest of phase 4 (suggested order)
+## Next (suggested order)
 
-1. Manual pass: `bun run seed:demo` on a fresh database, then as Rina/Mira (leaders) and Budi (member), on desktop
-   and phone width: Laporan (numbers against the seeder's table), Aktivitas, Peran khusus, Beranda's plan and team
-   overdue, Quick create's chips. Known untested in the browser: the Friday review card, "Peran khusus" in the menus
-   of posts, events, check-ins, and docs.
-2. Phase 5 (SPEC): open API, email, Web Push, PWA, installer.
+1. Phase 5 (SPEC "Phase 5"): open API, email (Cloudflare Email Sending), Web Push, PWA, installer manifest and the
+   release tag. Each is optional and behind a setting; confirm the order with the user.
 
 ## What the product is
 

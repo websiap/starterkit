@@ -153,11 +153,16 @@ export function roomOverview(storage: Storage, userId: number, roomId: number): 
 
 // ---- A leader's week (phase 4, SPEC "A leader's week") ----
 
-/** Rooms I am in (not HQ, not archived) where my role there is a leader's. */
+/**
+ * The rooms I lead (not HQ, not archived): those I am in where my role there is a leader's; for Super User and
+ * Administrator, every room (they see all, as in Laporan Kinerja).
+ */
 function ledRooms(sql: SqlStorage, person: Person): RoomScope[] {
   if (!can(person.role, 'report.others')) return []
-  return sql.exec<{ id: number }>(`SELECT r.id FROM rt_rooms r JOIN rt_room_members rm ON rm.room_id = r.id AND rm.user_id = ?
-      WHERE r.kind != 'hq' AND r.archived_at IS NULL ORDER BY r.sort, r.name COLLATE NOCASE`, person.id).toArray()
+  const all = can(person.role, 'room.seeAll')
+  return sql.exec<{ id: number }>(`SELECT r.id FROM rt_rooms r WHERE r.kind != 'hq' AND r.archived_at IS NULL
+      AND (?1 = 1 OR EXISTS (SELECT 1 FROM rt_room_members rm WHERE rm.room_id = r.id AND rm.user_id = ?2))
+      ORDER BY r.sort, r.name COLLATE NOCASE`, all ? 1 : 0, person.id).toArray()
     .map(row => roomScope(sql, person, row.id))
     .filter((room): room is RoomScope => !isFailure(room) && can(room.role, 'report.others'))
 }

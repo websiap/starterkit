@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 built; its manual pass (both roles, phone width) is still to do.
+Phase 4 done, manual pass included (2026-11-19). Next: phase 5.
 
 ## Phase 0: project and accounts
 
@@ -119,6 +119,9 @@ Phase 4 built; its manual pass (both roles, phone width) is still to do.
       kept by triggers (`ruangtim_0005_search`); top-bar box (`/`) and `/app/cari` with kind and room filters
 - [x] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
 - [x] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
+- [x] Manual pass: fresh `seed:demo`; Laporan's team table matched the seeder's numbers for all ten people; Rina,
+      Mira, Budi, Yusuf on desktop and phone (Aktivitas, Peran khusus on every item kind, Beranda's plan and review
+      with a simulated Monday and Friday, Quick create chips)
 - [x] `bun run seed:demo` with a month of demo data (dev-only backdate route, `dev.ts`); it prints the expected report values
 - [x] Report values checked by hand against the seeder's table (API and page, as Rina and Budi)
 

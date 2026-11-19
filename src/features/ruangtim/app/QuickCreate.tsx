@@ -2,7 +2,7 @@
 // Quick create (SPEC "Quick create"): + Buat, N, or the phone's +. Makes tasks and remembers the last room and list;
 // switches to announcements, events, and documents. The name is read as free text ("besok 17.00 @budi #RAB",
 // quickparse.ts): what it finds shows as chips that can be dismissed, and explicit fields win over it.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AtSign, CalendarDays, Clock, Hash, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -65,6 +65,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
+  const nameInput = useRef<HTMLInputElement>(null)
   const { data: board } = useBoard(open ? roomId : 0)
   const { data: room } = useRoom(open ? roomId : 0)
   const timeZone = me.company.timeZone
@@ -105,14 +106,15 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
   }
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="sm:max-w-lg">
+    {/* The name box gets the focus, whatever opened the dialog (the + menu would hand it to the kind switch). */}
+    <DialogContent className="sm:max-w-lg" onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus() }}>
       <DialogHeader><DialogTitle>Buat tugas</DialogTitle><DialogDescription>Tulis bebas, misalnya “besok 17.00 @budi #RAB”. Enter untuk menyimpan.</DialogDescription></DialogHeader>
       {onSwitch && <KindSwitch current="task" onSwitch={kind => { if (kind !== 'task') onSwitch(kind) }} />}
       {rooms.length === 0
         ? <p className="text-sm text-muted-foreground">Kamu belum ada di ruang mana pun.</p>
         : <form id="quick-create" onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
-            <Input value={name} onChange={event => setName(event.target.value)} maxLength={200} autoFocus placeholder="Kirim RAB ke Bu Sari besok 17.00 @budi" aria-label="Nama tugas" className="h-11 text-base" />
+            <Input ref={nameInput} value={name} onChange={event => setName(event.target.value)} maxLength={200} autoFocus placeholder="Kirim RAB ke Bu Sari besok 17.00 @budi" aria-label="Nama tugas" className="h-11 text-base" />
             {parsed.tokens.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Dibaca dari teks">
               {parsed.tokens.map(token => <Chip key={token.key} token={token} dismissed={dismissed.has(token.key)} onToggle={() => toggle(token.key)} />)}
               {parsed.name !== name.trim() && <span className="text-xs text-muted-foreground">Nama: “{parsed.name}”</span>}

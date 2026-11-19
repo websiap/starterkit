@@ -72,5 +72,9 @@ describe('team overdue on Beranda', () => {
     const feed = (await api<HomeFeed>(people.manager, '/api/ruangtim/home')).body
     expect(feed.teamOverdue.map(entry => [entry.name, entry.owners])).toEqual([['Telat Budi', ['Budi Anggota']]])
     expect((await api<HomeFeed>(people.member, '/api/ruangtim/home')).body.teamOverdue).toEqual([])
+    // Pengelolaan lead every room, even ones they are not in, and see secret cards.
+    const admin = (await api<HomeFeed>(people.admin, '/api/ruangtim/home')).body
+    expect(admin.teamOverdue.map(entry => entry.name).sort()).toEqual(['Telat Budi', 'Telat rahasia', 'Telat saya'])
+    expect((await api<WeekPlan>(people.admin, '/api/ruangtim/home/week')).body.rooms.map(entry => entry.name)).toEqual(['Proyek A'])
   })
 })
