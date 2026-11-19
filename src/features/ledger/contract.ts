@@ -14,7 +14,8 @@ export type Books = {
   setup_at: string
 }
 
-export type BooksState = { books: Books | null; currencies: Currency[]; today: string }
+/** `inUse`: the books have journals or entries, so the base currency and the start date can no longer change. */
+export type BooksState = { books: Books | null; currencies: Currency[]; today: string; inUse: boolean }
 
 export type SetupInput = {
   baseCurrency: string
@@ -275,3 +276,18 @@ export function parsePeriod(search: URLSearchParams): ReportPeriod | FieldError 
   if (Number(to.slice(0, 4)) - Number(from.slice(0, 4)) > 10) return { error: 'Periode maks. 10 tahun.', field: 'from' }
   return { from, to }
 }
+
+// ---- Books settings ----
+
+/** The books' facts an admin may change after setup (the base currency and start date only while nothing is recorded). */
+export type BooksUpdate = { baseCurrency: string; booksStartDate: string; fiscalStartMonth: number; timezone: string }
+
+export function parseBooksUpdate(value: unknown): BooksUpdate | FieldError {
+  const parsed = parseSetup({ ...(value && typeof value === 'object' ? value : {}), template: Object.keys(TEMPLATES)[0] })
+  if ('error' in parsed) return parsed
+  const { template: _, ...update } = parsed
+  return update
+}
+
+/** What the command palette finds as one types. */
+export type SearchHit = { kind: 'account' | 'journal'; id: number; label: string; description: string }

@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: in progress. S0 to S7 done; S8 next.
+Status: done (2026-11-19).
 
 ## Data (`ledger` plugin)
 
@@ -21,7 +21,7 @@ Status: in progress. S0 to S7 done; S8 next.
 
 ## RPC (prefix `ledger`)
 
-`ledgerAccounts(list)`, `ledgerAccount(id)` (with balance), `ledgerAccountEntries(id, { from, to, page, size })` (drawer, running balance), `ledgerCreateAccount`, `ledgerUpdateAccount`, `ledgerSetAccountActive(id, active, confirmed)` (409 with `confirm` for a balance), `ledgerDeleteAccount`, `ledgerPreviewAccountsImport`, `ledgerCommitAccountsImport`, `ledgerJournals(list)`, `ledgerJournal(id)`, `ledgerSaveJournal` (create or update, draft or posted), `ledgerDeleteJournal`, `ledgerOpeningBalances`, `ledgerSaveOpeningBalances`, `ledgerSetLockDate`, `ledgerSourceEntries(source)` (for every drawer's "Jurnal" tab), `ledgerJournalReport`, `ledgerGeneralLedger`, `ledgerTrialBalance`, `ledgerSearch(query)` (command palette).
+`ledgerAccounts(list)`, `ledgerAccount(id)` (with balance), `ledgerAccountEntries(id, { from, to, page, size })` (drawer, running balance), `ledgerCreateAccount`, `ledgerUpdateAccount`, `ledgerSetAccountActive(id, active, confirmed)` (409 with `confirm` for a balance), `ledgerDeleteAccount`, `ledgerPreviewAccountsImport`, `ledgerCommitAccountsImport`, `ledgerJournals(list)`, `ledgerJournal(id)`, `ledgerSaveJournal` (create or update, draft or posted), `ledgerDeleteJournal`, `ledgerOpeningBalances`, `ledgerSaveOpeningBalances`, `ledgerSetLockDate`, `ledgerSourceEntries(source)` (for every drawer's "Jurnal" tab), `ledgerJournalReport`, `ledgerGeneralLedger`, `ledgerTrialBalance`, `ledgerSearch(query)` (command palette), `ledgerUpdateBooks` (admin: base currency and start date only while nothing is recorded; fiscal month and time zone always; screen `/admin/books`).
 
 ## Screens
 
@@ -42,8 +42,8 @@ Status: in progress. S0 to S7 done; S8 next.
 - [x] S5 opening balances + tests (difference to opening equity, re-save replaces).
 - [x] S6 lock date (`ledger_0004`) + tests (every write path refuses locked dates: create, edit from or to a locked date, delete).
 - [x] S7 reports: journal, general ledger, trial balance + tests (totals equal; drill-down sums equal).
-- [ ] S8 base currency change refused once entries exist (AC-F0-06); `ledgerSearch`; sidebar and shortcuts (`shift+J` new journal).
-- [ ] Manual pass in the browser, desktop and 360 px.
+- [x] S8 base currency change refused once entries exist (AC-F0-06); `ledgerSearch`; sidebar and shortcuts (`shift+J` new journal).
+- [x] Manual pass in the browser, desktop and 360 px (the tool's narrowest viewport was 500 px; layouts checked for no page overflow).
 
 ## Acceptance criteria
 

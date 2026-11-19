@@ -4,7 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningInput, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningInput, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -18,10 +18,13 @@ export function listCurrencies(sql: SqlStorage): Currency[] {
     .map((row) => ({ ...row, active: row.active === 1 }))
 }
 
+/** Whether anything is recorded: a journal (even a draft, which keeps its currency) or an entry. */
+const booksInUse = (sql: SqlStorage) => sql.exec('SELECT 1 FROM journals UNION ALL SELECT 1 FROM ledger_entries LIMIT 1').toArray().length > 0
+
 /** What every page needs first: the books (null before setup), the currencies, and today in the books' time zone. */
 export function booksState(sql: SqlStorage, now = new Date()): BooksState {
   const books = getBooks(sql)
-  return { books, currencies: listCurrencies(sql), today: todayIn(books?.timezone ?? 'Asia/Jakarta', now) }
+  return { books, currencies: listCurrencies(sql), today: todayIn(books?.timezone ?? 'Asia/Jakarta', now), inUse: booksInUse(sql) }
 }
 
 /**
@@ -536,4 +539,40 @@ export function journalReport(sql: SqlStorage, period: ReportPeriod): JournalRep
     source.lines.push({ account_id: entry.account_id, code: entry.code, name: entry.name, debit: entry.debit, credit: entry.credit, memo: entry.memo })
   }
   return { ...period, sources }
+}
+
+// ---- Books settings ----
+
+/**
+ * Changes the books' facts (admin only, by its route). The base currency and the start date change only while
+ * nothing is recorded (AC-F0-06); the fiscal start month and the time zone at any time.
+ */
+export function updateBooks(sql: SqlStorage, input: BooksUpdate): BooksState | Refusal {
+  const books = getBooks(sql)
+  if (!books) return NOT_SET_UP
+  const inUse = booksInUse(sql)
+  if (input.baseCurrency !== books.base_currency) {
+    if (inUse) return { error: 'Mata uang dasar tidak bisa diganti karena sudah ada transaksi.', field: 'baseCurrency', status: 409 }
+    if (!sql.exec('SELECT 1 FROM currencies WHERE code = ?', input.baseCurrency).toArray().length) return { error: 'Mata uang tidak dikenal.', field: 'baseCurrency', status: 400 }
+  }
+  if (input.booksStartDate !== books.books_start_date && inUse) return { error: 'Tanggal mulai pembukuan tidak bisa diganti karena sudah ada transaksi.', field: 'booksStartDate', status: 409 }
+  sql.exec('UPDATE ledger_books SET base_currency = ?, books_start_date = ?, fiscal_start_month = ?, timezone = ? WHERE id = 1',
+    input.baseCurrency, input.booksStartDate, input.fiscalStartMonth, input.timezone)
+  sql.exec('UPDATE currencies SET active = 1 WHERE code = ?', input.baseCurrency)
+  return booksState(sql)
+}
+
+// ---- Command palette ----
+
+/** Accounts by code or name and journals by number or reference, a few of each. */
+export function searchLedger(sql: SqlStorage, query: string): SearchHit[] {
+  const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`
+  const accounts = sql.exec<{ id: number; code: string; name: string; type: string }>(
+    "SELECT id, code, name, type FROM accounts WHERE code LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' ORDER BY active DESC, code COLLATE NOCASE LIMIT 6", like, like).toArray()
+  const journals = sql.exec<{ id: number; number: string; date: string; reference: string; memo: string }>(
+    "SELECT id, number, date, reference, memo FROM journals WHERE kind = 'manual' AND (number LIKE ? ESCAPE '\\' OR reference LIKE ? ESCAPE '\\') ORDER BY date DESC, id DESC LIMIT 6", like, like).toArray()
+  return [
+    ...accounts.map((a) => ({ kind: 'account' as const, id: a.id, label: `${a.code} ${a.name}`, description: accountType(a.type)?.label ?? a.type })),
+    ...journals.map((j) => ({ kind: 'journal' as const, id: j.id, label: j.number, description: [showDate(j.date), j.reference || j.memo].filter(Boolean).join(' · ') })),
+  ]
 }

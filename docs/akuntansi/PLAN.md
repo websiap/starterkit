@@ -38,8 +38,8 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | Phase | File | Status | Needs `main` first |
 |---|---|---|---|
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
-| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | in progress (S8 next) | yes: nav groups (done, `1949133`) |
-| F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | not started | no |
+| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | done | yes: nav groups (done, `1949133`) |
+| F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | next | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | not started | no |
@@ -63,3 +63,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F1 S5: opening balances: the `kind = 'opening'` journal (number `SALDO-AWAL`), entries with `source_type = 'opening'`, the difference on Ekuitas Saldo Awal (line memo `Selisih saldo awal`), `GET|PUT /api/ledger/opening-balances` with version and lock checks; `/app/opening-balances` with live difference, search, filled-only, paste `code, debit, credit` (client side). Receivable/payable rows wait for F2. 5 tests (379 total); checked in the browser.
 - 2026-11-19: F1 S6: lock date: `ledger_0004_lock_history` (`lock_changes`), `GET|PUT /api/admin/ledger/lock-date` (admin by path; earlier or open needs a reason; no future date), `/admin/lock-date` screen with history; date messages now `5 Nov 2026` (`showDate`). 2 tests covering every write path (381 total); checked in the browser.
 - 2026-11-19: F1 S7: reports under sidebar group Laporan: Neraca saldo (opening, movements, closing per account, grouped by root, zero toggle; amounts open the general ledger), Buku besar (per account or one, running balance on the normal side, sources link to their pages), Jurnal (entries per source). `/api/ledger/reports/{trial-balance,general-ledger,journal}`; copy and print on each. 6 tests (387 total) incl. AC-F1-02 and AC-F1-06; checked in the browser.
+- 2026-11-19: F1 S8: `/admin/books` ("Pembukuan": base currency and start date only while no journal or entry exists, AC-F0-06; fiscal month and time zone any time), `BooksState.inUse`, palette search (`/api/ledger/search`: accounts by code/name, journals by number/reference). 2 tests (389 total). Manual pass done. F1 done; F2 is next.
