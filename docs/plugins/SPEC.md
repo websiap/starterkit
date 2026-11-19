@@ -27,7 +27,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`) and browser hooks (`start`, `session`, `offlineUser`, `logout`); slots (`header`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
@@ -46,7 +46,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 ```text
 src/features/<name>/
   plugin.ts            server manifest: migrations, Db RPC methods, hooks, filters (found automatically)
-  client.ts            browser manifest: sidebar entries, top-bar components (found automatically, optional)
+  client.ts            browser manifest: sidebar entries, top-bar components, palette commands (found automatically, optional)
   contract.ts          types and input parsing shared by routes and server
   server.ts            SQL and rules, runs inside the Durable Object (any number of files)
   settings.ts          admin-editable options (optional, docs/settings/SPEC.md)
@@ -139,7 +139,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `routes/app/notes/index.tsx` | `/app/notes` in the React SPA |
 | `routes/admin/users.tsx` | `/admin/users` |
 
-- `src/server/routes.ts` registers the server routes. Static paths come before parameter paths. `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
+- `src/server/routes.ts` registers the server routes. At each position in the path, a static segment comes before a parameter (`/a/:id/new` before `/a/:id/:x`). `src/ui/pages.ts` builds the SPA routes; each area ends with a 404 page.
 - The starter's access rules apply by path (README, "Access rules"): `/api/auth/*` is public, a plugin's `serverApi` prefix checks its own credentials, `/api/admin/**` is admin-only, any other `/api/**` needs a session. A plugin's new route is protected by default.
 - An API route file that exports `upload = { maxSize }` takes `multipart/form-data` writes instead of JSON, up to `maxSize` bytes instead of 512 KB (file uploads). The same Origin is still required; the route checks each file's type and size.
 - An API route file that exports `access = 'public'` needs no session: anonymous visitors call it (a donation form). The browser checks (same Origin, JSON body) still apply to its writes. Which file answers is decided as Hono decides (static paths first), so a public `[id].ts` never opens a private `new.ts` beside it. An `/api/admin` route cannot be public.
@@ -164,6 +164,8 @@ export default defineClient({
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
 - `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
+- `commands`: entries of the command palette (Ctrl/⌘+K, or the "Cari" box in the top bar) besides the sidebar pages, which it lists by itself: `{ id, area, label, keywords?, group?, icon?, role?, shortcut?, href | run }`. A `shortcut` (`shift+i`, `mod+j`; `mod` is ⌘ on a Mac, Ctrl elsewhere) runs the command from anywhere in the area outside text fields and dialogs; two commands of an area cannot share one (the page throws). `?` lists the shortcuts. Areas and roles follow the sidebar: with combined areas, admins get the `admin` commands too.
+- `search(query, area)`: records the palette finds as the user types (two characters or more, debounced), as `{ id, label, description?, group, href, icon? }`. Every client's search runs in parallel; one that fails is left out. `notes` is the example.
 - Hooks into the SPA (`src/ui/Shell.tsx`), run in the same order:
   - `start(area)`: once when an area's SPA starts (register a service worker, say).
   - `session(user, area)`: after `/api/auth/me` answered, before the redirects; `user` is null when signed out.
