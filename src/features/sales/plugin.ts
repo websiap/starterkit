@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { InvoiceInput, SalesAccountsInput } from './contract'
+import type { InvoiceInput, PaymentInput, SalesAccountsInput } from './contract'
 import { posting } from '@/features/ledger/posting'
 import * as invoices from './invoices'
+import * as payments from './payments'
 import * as sales from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -83,6 +84,39 @@ const plugin = definePlugin({
   );
   CREATE INDEX invoice_lines_item ON invoice_lines(item_id) WHERE item_id IS NOT NULL;`,
     },
+    {
+      // Payments received (F3 S4). A payment is posted at once; `unapplied` is what is left after its allocations (credit the
+      // customer still has). An allocation with a null invoice_id goes to the customer's opening balance.
+      name: 'sales_0003_payments',
+      sql: `CREATE TABLE payments_received (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER NOT NULL REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    deposit_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    unapplied INTEGER NOT NULL CHECK (unapplied >= 0 AND unapplied <= amount),
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX payments_received_contact ON payments_received(contact_id, date);
+  CREATE INDEX payments_received_date ON payments_received(date);
+  CREATE TABLE payment_received_allocations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_id INTEGER NOT NULL REFERENCES payments_received(id) ON DELETE CASCADE,
+    invoice_id INTEGER REFERENCES invoices(id),
+    amount INTEGER NOT NULL CHECK (amount > 0)
+  );
+  CREATE UNIQUE INDEX payment_received_allocations_target ON payment_received_allocations(payment_id, coalesce(invoice_id, 0));
+  CREATE INDEX payment_received_allocations_invoice ON payment_received_allocations(invoice_id) WHERE invoice_id IS NOT NULL;`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
@@ -91,6 +125,11 @@ const plugin = definePlugin({
     salesInvoiceCounts: read(({ sql }: RpcContext) => invoices.invoiceCounts(sql)),
     salesInvoice: read(({ sql }: RpcContext, id: number) => invoices.getInvoice(sql, id)),
     salesSaveInvoice: write(({ sql, storage }: RpcContext, userId: number, input: InvoiceInput, id?: number) => posting(storage, () => invoices.saveInvoice(sql, userId, input, id))),
+    salesPayments: read(({ sql }: RpcContext, search: string, contactId: number | null) => payments.listPayments(sql, search, contactId)),
+    salesPayment: read(({ sql }: RpcContext, id: number) => payments.getPayment(sql, id)),
+    salesOpenItems: read(({ sql }: RpcContext, contactId: number, paymentId: number) => payments.openItems(sql, contactId, paymentId)),
+    salesSavePayment: write(({ sql, storage }: RpcContext, userId: number, input: PaymentInput, id?: number) => posting(storage, () => payments.savePayment(sql, userId, input, id))),
+    salesDeletePayment: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => payments.deletePayment(sql, id))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

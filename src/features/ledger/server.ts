@@ -5,7 +5,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { claimNumber } from './numbering'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type OpeningLine, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -390,6 +390,21 @@ export function openingBalances(sql: SqlStorage): OpeningBalances | null {
 const OPENING_DIFFERENCE = 'Selisih saldo awal'
 
 /**
+ * A customer's opening balance cannot drop below what payments have been allocated to it (sales: a payment can
+ * settle the opening balance, F3). `lines` are the new opening lines; a customer left out has 0.
+ */
+function refuseBelowAllocated(sql: SqlStorage, lines: readonly OpeningLine[]): void {
+  const allocated = sql.exec<{ contact_id: number; name: string; amount: number }>(`SELECT p.contact_id, c.display_name AS name, sum(a.amount) AS amount
+    FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id JOIN contacts c ON c.id = p.contact_id WHERE a.invoice_id IS NULL GROUP BY p.contact_id`).toArray()
+  for (const row of allocated) {
+    const opening = lines.reduce((sum, line) => (line.contactId === row.contact_id ? sum + line.debit - line.credit : sum), 0)
+    if (opening >= row.amount) continue
+    const index = lines.findIndex((line) => line.contactId === row.contact_id)
+    throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah pembayarannya dulu.`, index >= 0 ? `lines.${index}.debit` : 'lines')
+  }
+}
+
+/**
  * Saves the opening balances as the one opening journal, dated on the books start date and posted (source
  * `opening`). The difference between debits and credits goes to Ekuitas Saldo Awal. No lines removes the journal.
  * Throws LedgerError; run it inside `posting(...)`.
@@ -411,6 +426,8 @@ export function saveOpeningBalances(sql: SqlStorage, userId: number, input: Open
     if (seen.has(key)) throw new LedgerError(line.contactId === null ? 'Akun ini muncul dua kali.' : 'Kontak ini muncul dua kali di akun yang sama.', `lines.${index}.${line.contactId === null ? 'accountId' : 'contactId'}`)
     seen.add(key)
   })
+
+  refuseBelowAllocated(sql, input.lines)
 
   const source = { type: 'opening', id: stored?.id ?? 0 }
   if (input.lines.length === 0) {
@@ -477,6 +494,7 @@ const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'journal' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'opening' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'invoice' THEN (SELECT v.number FROM invoices v WHERE v.id = e.source_id)
+  WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
 END`
 
 /**

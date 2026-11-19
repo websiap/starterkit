@@ -10,7 +10,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import { isDate } from '@/features/ledger/contract'
-import type { Invoice, InvoiceCounts, InvoiceInput, InvoiceLine, InvoiceStatus, InvoiceSummary } from './contract'
+import type { Invoice, InvoiceCounts, InvoiceInput, InvoiceLine, InvoicePayment, InvoiceStatus, InvoiceSummary } from './contract'
 import { invoiceEntries } from './invoice-entries'
 import { salesAccount } from './server'
 
@@ -63,7 +63,7 @@ export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
     FROM invoices i`, today, today).one()
 }
 
-type HeaderRow = Omit<Invoice, 'lines' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
+type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
 
 export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const books = getBooks(sql)
@@ -78,10 +78,12 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
       l.discount_rate, l.tax_rate_id, t.name AS tax_name, l.tax_rate, l.amount
     FROM invoice_lines l JOIN accounts a ON a.id = l.account_id LEFT JOIN items it ON it.id = l.item_id LEFT JOIN tax_rates t ON t.id = l.tax_rate_id
     WHERE l.invoice_id = ? ORDER BY l.line_no`, id).toArray()
+  const payments = sql.exec<InvoicePayment>(`SELECT p.id AS payment_id, p.number, p.date, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id
+    WHERE a.invoice_id = ? ORDER BY p.date DESC, p.id DESC`, id).toArray()
   const totals = documentTotals(lines.map((line) => ({ quantity: line.quantity, unitPrice: line.unit_price, discountRate: line.discount_rate, taxRate: line.tax_rate })),
     { inclusive: header.prices_include_tax === 1, discountKind: header.discount_kind, discountValue: header.discount_value, adjustment: header.adjustment })
   const { groups, netTotal, taxTotal, discountTotal, subtotal, total, adjustment } = totals
-  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, totals: { groups, netTotal, taxTotal, discountTotal, subtotal, total, adjustment } }
+  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, totals: { groups, netTotal, taxTotal, discountTotal, subtotal, total, adjustment } }
 }
 
 type Stored = { id: number; number: string; contact_id: number; date: string; status: InvoiceStatus; paid_total: number; credited_total: number; written_off_total: number; version: number }

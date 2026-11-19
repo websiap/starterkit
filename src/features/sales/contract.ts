@@ -90,6 +90,8 @@ export type Invoice = InvoiceSummary & {
   updated_at: string
   updated_by_name: string | null
   lines: InvoiceLine[]
+  /** The payments allocated to it, newest first. */
+  payments: InvoicePayment[]
   /** The totals block: tax per rate and the amounts around it, computed from the lines as saved. */
   totals: Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
 }
@@ -131,4 +133,89 @@ export function parseInvoice(value: unknown): InvoiceInput | FieldError {
   const body = parseDocumentBody(input)
   if ('error' in body) return body
   return { ...body, number: numberText, contactId, date, dueDate: dueDate || null, reference: referenceText, notes: notesText, terms: termsText, status, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+// ---- Payments received ----
+
+/** One row of the payments list. `unapplied` is what is left of the payment after its allocations: a credit the customer still has. */
+export type PaymentSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  deposit_account_id: number
+  deposit_account_name: string
+  reference: string
+  amount: number
+  unapplied: number
+}
+
+/** Where part of a payment went: an invoice, or (`invoice_id` null) the customer's opening balance. */
+export type PaymentAllocation = { invoice_id: number | null; invoice_number: string | null; amount: number }
+
+export type Payment = PaymentSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  allocations: PaymentAllocation[]
+}
+
+export type PaymentInput = {
+  number: string
+  contactId: number
+  date: string
+  depositAccountId: number
+  amount: number
+  reference: string
+  notes: string
+  /** `invoiceId` null is the customer's opening balance. */
+  allocations: { invoiceId: number | null; amount: number }[]
+  version?: number
+}
+
+/** What a customer owes that a payment can be allocated to: open invoices, the opening balance, and credit already unapplied. */
+export type OpenItems = {
+  invoices: { id: number; number: string; date: string; due_date: string; total: number; /** Left to pay now, plus what this payment already allocates to it. */ available: number; /** What this payment allocates to it now. */ allocated: number }[]
+  /** The opening balance still open, plus what this payment already allocates to it. */
+  opening: { available: number; allocated: number }
+  /** Unapplied credit from other payments of this customer. */
+  credit: number
+}
+
+/** An invoice's payments, newest first, for its drawer. */
+export type InvoicePayment = { payment_id: number; number: string; date: string; amount: number }
+
+const MAX_ALLOCATIONS = 500
+
+/** Validates a payment form's shape. The customer, accounts, invoices, and the amounts against their balances are checked on the server. */
+export function parsePayment(value: unknown): PaymentInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { number = '', contactId, date, depositAccountId, amount, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pelanggan.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof depositAccountId !== 'number' || !Number.isSafeInteger(depositAccountId) || depositAccountId < 1) return { error: 'Pilih rekening penerima.', field: 'depositAccountId' }
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pembayaran harus lebih dari nol.', field: 'amount' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  if (!Array.isArray(allocations) || allocations.length > MAX_ALLOCATIONS) return { error: `Maks. ${MAX_ALLOCATIONS} alokasi.`, field: 'allocations' }
+  const parsed: PaymentInput['allocations'] = []
+  for (const [index, allocation] of allocations.entries()) {
+    if (!allocation || typeof allocation !== 'object') return { error: 'Alokasi tidak valid.', field: `allocations.${index}` }
+    const { invoiceId = null, amount: part } = allocation as Record<string, unknown>
+    if (invoiceId !== null && (typeof invoiceId !== 'number' || !Number.isSafeInteger(invoiceId) || invoiceId < 1)) return { error: 'Faktur tidak valid.', field: `allocations.${index}.invoiceId` }
+    if (typeof part !== 'number' || !Number.isSafeInteger(part) || part < 1) return { error: 'Jumlah alokasi harus lebih dari nol.', field: `allocations.${index}.amount` }
+    parsed.push({ invoiceId: invoiceId as number | null, amount: part })
+  }
+  return { number: numberText, contactId, date, depositAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
