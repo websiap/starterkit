@@ -6,6 +6,8 @@ import type { Board } from './contract-tasks'
 import {
   adviceOf, blockersOf, chartOf, countsOf, periodOf, rate, ratingOf, scoreOf, statusOf, type Counts, type ReportCard,
 } from './reports'
+import { toCsv } from './app/reports/csv'
+import { presetRange } from './app/reports/periods'
 import { api, company, room, type Session } from './test-kit'
 
 const TZ = 'Asia/Jakarta'
@@ -31,6 +33,26 @@ describe('periodOf', () => {
     expect(WEEK.cutoff).toBe(WEEK.end)
     const running = periodOf('2026-11-02', '2026-11-08', TZ, on(4))
     expect(running.cutoff).toBe(on(4))
+  })
+})
+
+describe('presetRange', () => {
+  it('gives whole weeks from Monday, calendar months, and the last 30 days', () => {
+    const today = '2026-11-19' // a Thursday
+    expect(presetRange('minggu-ini', today)).toEqual({ from: '2026-11-16', to: '2026-11-22' })
+    expect(presetRange('minggu-lalu', today)).toEqual({ from: '2026-11-09', to: '2026-11-15' })
+    expect(presetRange('bulan-ini', today)).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(presetRange('bulan-lalu', today)).toEqual({ from: '2026-10-01', to: '2026-10-31' })
+    expect(presetRange('bulan-lalu', '2026-03-05')).toEqual({ from: '2026-02-01', to: '2026-02-28' })
+    expect(presetRange('30-hari', today)).toEqual({ from: '2026-10-21', to: '2026-11-19' })
+    expect(presetRange('minggu-ini', '2026-11-22')).toEqual({ from: '2026-11-16', to: '2026-11-22' }) // Sunday
+  })
+})
+
+describe('toCsv', () => {
+  it('quotes fields with commas, quotes, semicolons, or line breaks', () => {
+    expect(toCsv([['Tugas', 'Status'], ['Pesan granit, top table', 'Selesai'], ['Kata "rahasia"', null], ['a;b', 'baris\nbaru']]))
+      .toBe('Tugas,Status\r\n"Pesan granit, top table",Selesai\r\n"Kata ""rahasia""",\r\n"a;b","baris\nbaru"')
   })
 })
 

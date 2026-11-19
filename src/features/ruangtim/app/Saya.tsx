@@ -75,7 +75,9 @@ export default function Saya() {
       <Row to="/app/notifikasi" icon={Bell} label="Semua notifikasi" />
       <Row to="/app/tugas-saya" icon={CircleCheckBig} label="Tugas Saya" />
       <Row to="/app/jadwal" icon={Calendar} label="Jadwal Saya" />
-      {can(me.role, 'report.others') && <><Row to="/app/laporan" icon={BarChart3} label="Laporan Kinerja" /><Row to="/app/aktivitas" icon={Activity} label="Aktivitas" /></>}
+      {can(me.role, 'report.others')
+        ? <><Row to="/app/laporan" icon={BarChart3} label="Laporan Kinerja" /><Row to="/app/aktivitas" icon={Activity} label="Aktivitas" /></>
+        : <Row to="/app/laporan" icon={BarChart3} label="Rapor saya" />}
       <Row href="/password" icon={KeyRound} label="Ganti kata sandi" />
     </ul></Card>
     {can(me.role, 'members.manage') && <Card className="py-0"><ul className="divide-y">

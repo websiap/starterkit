@@ -16,9 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search, the month of demo history, and the report rules and API are done (below). **Next
-  task: the Laporan Kinerja pages** ("Rest of phase 4" below), then Aktivitas, item access overrides, leader rhythm,
-  quickparse.
+- **Phase 4 in progress.** Search, the month of demo history, and Laporan Kinerja (rules, API, page) are done
+  (below). **Next task: Aktivitas** ("Rest of phase 4" below), then item access overrides, leader rhythm, quickparse.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -198,9 +197,15 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Checked on the seeded demo as Rina, period = the last 30 days (today included): `/reports/team` matched the
   seeder's table after the seeder was changed to whole days (it had used now − 30×24 h, which counted one more
   Selesai for Budi). Re-seed to see the corrected table.
-- The UI is next: `/app/laporan` (Periode presets: Minggu ini, Minggu lalu, Bulan ini, Bulan lalu, 30 hari terakhir,
-  custom; Grafik Harian/Mingguan; Anggota; Ruang), team table, comparison of two people, Rapor saya (members: the
-  same page locked to themselves), CSV built in the browser. `app/ComingSoon` still serves `/app/laporan`.
+- Page `/app/laporan` (`app/reports/Laporan.tsx`): tabs Per orang / Tim / Bandingkan (leaders; members get "Rapor
+  saya", linked from Saya), every choice in the URL (`periode`, `dari`/`sampai` for "Pilih tanggal", `grafik=mingguan`,
+  `ruang`, `orang`, `banding`, `tampilan`, `status`, `urut`); a person the viewer may not see falls back to themselves.
+  Tiles filter the card table; Penghambat and rows open the card sheet in place (`?kartu=`, as Tugas Saya), ready for
+  "Tindak lanjuti". Two starter `BarChart`s (Selesai, Jadi terlambat; colored through `[&_rect]:fill-…`), container
+  queries (`@container`) so the summary and charts fit beside the sheet and in Bandingkan. `periods.ts` (presets,
+  tested), `csv.ts` (BOM, quoting, tested; plugin-local for now: move to `src/ui` on `main` if another usecase needs it).
+- Checked in the browser on the demo: Rina's team table and Budi's report match `/reports/team`; Bandingkan, the card
+  sheet from a row, and Budi on a phone (Rapor saya; a link to someone else's report shows his own).
 
 ## Phase 4 so far: a month of demo history
 
