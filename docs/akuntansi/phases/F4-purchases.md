@@ -2,47 +2,67 @@
 
 Goal: the buying side, mirroring F3: bills, paying them, vendor credits, and direct expenses, with payables aging.
 
-Status: outline. Refine with the user before starting. Needs F3 (shared document helpers and UI patterns).
+Status: refined with the user on 2026-11-19 (decisions marked **(decided)**); not started. Needs F3 (done): its shared document helpers, numbering, and UI patterns.
+
+## Decisions
+
+- **(decided)** The document discount of a bill goes to one chosen account, like F3: "Diskon pembelian", picked on `/admin/purchases` (fallback: the template's `5-10100` by code, else a 409 that says where to choose). The cost accounts of the lines stay whole and PPN Masukan is computed after the discount (the same `documentTotals`). The discount shows apart in reports.
+- **(decided)** No write-off of payables: a vendor that forgives a debt is recorded as a vendor credit. No `bill_write_offs` table.
+- **(decided)** Prints: a cash-out voucher for **payments made** and **expenses** (A4, logo and profile, signature boxes), plus a simple print of a bill for the files. No public link, no print of vendor credits for now. The bank-details block and terms of the sales print do not apply.
+- The vendor's opening balance is an allocatable row on the payment form, like F3 (`openingOpen` has a payable twin; the opening balance cannot be lowered below what was allocated).
+- A bill line may use an inventory item before F7: it posts to the item's cost account like any other, and F7's ADR 0004 changes inventory items to the inventory asset. Say so on the line (a hint), do not block it.
+- The vendor's own invoice number (`vendor_reference`) is unique per vendor, as a warning (the form asks to confirm), not an error. Stored per bill; the list and palette search it.
+- No purchase orders, no attachments, no public links, no withholding tax (PPh, F9), no recurring bills (F9).
 
 ## Data (`purchases` plugin)
 
 Headers and lines follow F3's shape (`ledger/documents.ts`).
-- `purchases_0001_bills`: `bills` (+ `due_date`, `paid_total`, `credited_total`, `vendor_reference` = the vendor's invoice number), `bill_lines` (account is the cost account of the item or any expense/asset account).
-- `purchases_0002_payments`: `payments_made`, `payment_made_allocations`.
-- `purchases_0003_vendor_credits`: `vendor_credits`, lines, allocations, refunds.
-- `purchases_0004_expenses`: `expenses(id, number, date, payment_account_id, contact_id NULL, currency_code, exchange_rate, prices_include_tax, total, reference, notes, version, ...)`, `expense_lines(account_id, description, amount, tax_rate_id)`.
+- `purchases_0001_settings`: `purchases_accounts(id = 1, discount_account_id)`, and the `sequences` rows for the four documents.
+- `purchases_0002_bills`: `bills` (+ `due_date`, `paid_total`, `credited_total`, `vendor_reference`, status `draft|unpaid|partial|paid`), `bill_lines` (account is the cost account of the item or any expense/asset account).
+- `purchases_0003_payments`: `payments_made` (+ `unapplied`), `payment_made_allocations` (a null `bill_id` is the opening balance).
+- `purchases_0004_vendor_credits`: `vendor_credits` (+ `applied_total`, `refunded_total`), lines, `vendor_credit_allocations` (with `date`, a null `bill_id` for the opening balance), `vendor_credit_refunds`.
+- `purchases_0005_expenses`: `expenses(id, number, date, payment_account_id, contact_id NULL, currency_code, exchange_rate, prices_include_tax, total, reference, notes, version, ...)`, `expense_lines(account_id, description, amount, tax_rate_id)`.
 
 ## Postings
 
 | Document | Debit | Credit |
 |---|---|---|
-| Bill | Line cost accounts (net); PPN Masukan per rate | Payable (contact) |
+| Bill | Line cost accounts (net); PPN Masukan per rate | Payable (contact); discount account (a credit) for the discount; adjustment to the rounding account |
 | Payment made | Payable (contact) | Payment account (cash or bank) |
 | Vendor credit | Payable (contact) | Line accounts; PPN Masukan (reversed) |
-| Vendor credit refund | Refund account | Payable (contact) |
+| Vendor credit refund | Payment account (cash or bank) | Payable (contact) |
 | Expense | Line accounts; PPN Masukan | Payment account |
+
+(A refund of a vendor credit is money coming back from the vendor: the cash or bank account is debited and the payable credited; the credit's own entry had debited the payable.)
 
 ## Rules
 
-Same invariants as F3 (balance ≥ 0, allocations within balances, edit/delete limits, lock date, version). The vendor's own invoice number is unique per vendor (warning, not error, on duplicates). Sequences: `TG-` bills, `BT-` payments made, `NKP-` vendor credits, `BY-` expenses.
+Same invariants as F3 (balance ≥ 0, allocations within balances, edit/delete limits, lock date, version, one `write(...)` method inside `posting(...)`). The payable counterparts of every F3 rule apply: no drafts for payments, deposit account must be an active cash or bank account, a bill with payments or credits cannot change vendor, become a draft, drop below what is settled, or be deleted; a credit with anything applied or refunded cannot go below it or change vendor. Sequences: `TG-` bills, `BT-` payments made, `NKP-` vendor credits, `BY-` expenses. A vendor that is also a customer is two contacts (F2): the payable entries carry the vendor's contact id.
 
 ## Screens
 
-Lists, drawers, and forms as in F3: **Pembelian → Tagihan / Pembayaran tagihan / Nota kredit pemasok / Pengeluaran**. Expense form is quick: date, paid from, payee (optional), lines (account, description, amount, tax); paste lines. Reports: **Umur hutang**, **Ringkasan saldo pemasok**. Home: payables card and "Tagihan jatuh tempo". Shortcuts: `shift+B` bill, `shift+X` expense, `shift+M` payment made.
+Lists, drawers, and forms as in F3: **Pembelian → Tagihan / Pembayaran tagihan / Nota kredit pemasok / Pengeluaran**. Expense form is quick: date, paid from, payee (optional), lines (account, description, amount, tax); paste lines. Reports (under Laporan): **Umur hutang**, **Ringkasan saldo pemasok**, and the vendor statement (**Rekening pemasok**), shaped like F3's (`useAsOfDate`, `ReportToolbar`, `ReportTable`; on a phone the total column goes first). Contacts' drawer for vendors: the statement button and `overdue` (what is owed on bills past due; the contacts' SQL gets a bills twin). Home: payables card and "Tagihan jatuh tempo" next to F3's receivables cards. Palette search by number, vendor name, and the vendor's own invoice number. Shortcuts: `shift+B` bill, `shift+X` expense, `shift+M` payment made.
 
 ## Steps
 
-- [ ] S1 bills (migration, posting, RPC, tests), UI.
-- [ ] S2 payments made (allocations, tests), UI.
-- [ ] S3 vendor credits (apply, refund), UI.
-- [ ] S4 expenses, UI, paste lines.
-- [ ] S5 AP aging, vendor balance summary, vendor statement; home cards; search; shortcuts.
-- [ ] Manual pass in the browser, desktop and 360 px.
+- [ ] S0 share, do not duplicate: move what both sides need out of `sales` into the ledger plugin (`sales/lines.ts` line handling, `sales/app/document-editor.tsx` lines/discount/totals editor, the print builder behind `invoicePrintHtml`, `shares`-free parts), so `purchases` never imports `sales`. Keep sales green (634 tests) and browser-check an invoice form after the move.
+- [ ] S1 `purchases` plugin: settings migration, `/admin/purchases` (discount account), sequences, `USED` in `contacts/server.ts`/`items/server.ts`, `SOURCE_NUMBER`, `sourceLink` for every purchase document as each lands.
+- [ ] S2 bills: migration, pure posting (`purchase-entries.ts`), `bills.ts` (list, get, save, delete), RPC, API, tests (postings, discount and tax, balance rule, version, lock, rollback, list filters, vendor reference warning); UI: list, drawer (Detail, Pembayaran, Jurnal), form, print.
+- [ ] S3 payments made: allocations (opening balance row included), posting, tests (partial, overpayment, edit changes allocations, delete restores bill balances); UI and voucher print.
+- [ ] S4 vendor credits: apply and refund, tests (extends `openingOpen` and `refuseBelowAllocated` for the payable side); UI.
+- [ ] S5 expenses: migration, posting with inclusive or exclusive tax, tests; UI with paste lines and voucher print.
+- [ ] S6 AP aging, vendor balance summary, vendor statement (`payablesAging` etc., rebuilt from document dates like F3's), `overdue` on vendors; tests that aging totals equal the payable balance at any date, opening balance included (a randomized mix like F3's).
+- [ ] S7 home cards, palette search, shortcuts; the home's "Langkah berikutnya" card (still says "Segera") is rewritten.
+- [ ] Manual pass in the browser (ego-browser), desktop and 360 px; print preview in Chrome and Safari by the user.
 
 ## Acceptance criteria
 
 - AC-F4-01 AP aging total = payable account balance = sum of vendor balances, at any date.
 - AC-F4-02 A bill's balance never goes below zero through any sequence of payments, credits, edits, and deletions.
 - AC-F4-03 An expense with inclusive PPN posts the tax to PPN Masukan and the net to its accounts, balanced.
+- AC-F4-04 A 10% document discount on a bill with two tax rates posts the discount account and a PPN Masukan computed on the discounted bases.
+- AC-F4-05 A vendor with an opening balance of 1.000.000 that is paid 400.000 against it shows 600.000 open, as a "Saldo awal" row in the aging and in the payment form; the payable account, the aging, and the vendor's balance stay equal.
+- AC-F4-06 A second bill with the same vendor invoice number for the same vendor asks for confirmation; it is saved only when confirmed.
 
 ## Log
+- 2026-11-19: refined with the user: discount to a chosen "Diskon pembelian" account, no write-off of payables, prints limited to vouchers for payments and expenses plus a simple bill print; steps S0 (share code out of `sales`) and S1 (settings) added; AC-F4-04 to 06.

@@ -40,8 +40,8 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
 | F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | done | yes: nav groups (done, `1949133`) |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | done | no |
-| F3 Sales | [F3-sales.md](./phases/F3-sales.md) | next (refined 2026-11-19) | no |
-| F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
+| F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
+| F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | next (refined 2026-11-19) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | not started | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
@@ -90,3 +90,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F3 S9 done: AR aging, customer balance summary, customer statement, and `overdue` on the contacts (631 tests).
 - 2026-11-19: F3 S10 done: home receivables cards with the overdue list, palette search over the five sales documents (634 tests).
 - 2026-11-19: F3 manual pass (desktop and 360 px, in the browser with ego-browser): fixes for narrow screens; the browser's own print dialog is still for the user.
+- 2026-11-19: F4 refined with the user (discount account, no payable write-offs, voucher prints); S0 extracts shared document code out of `sales`.
