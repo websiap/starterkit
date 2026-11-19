@@ -6,9 +6,12 @@
 // payment's or credit's leftover is what is not applied to something that already exists at the date. The mirror of
 // the receivables reports in `sales/receivables.ts`, without write-offs.
 import { agingBucket, AGING_BUCKETS, type AgingAmounts } from '@/features/ledger/aging'
-import type { ReportPeriod } from '@/features/ledger/contract'
-import { SOURCE_NUMBER } from '@/features/ledger/server'
-import type { AgingVendor, ApAging, PayablesLine, VendorBalances, VendorStatement } from './contract'
+import { showDate, type ReportPeriod } from '@/features/ledger/contract'
+import { getBooks, SOURCE_NUMBER } from '@/features/ledger/server'
+import { formatNumber } from '@/ui/number'
+import { todayIn } from '@/ui/period'
+import { billCounts } from './bills'
+import type { AgingVendor, ApAging, PayablesHome, PayablesLine, PurchasesHit, PurchasesHitKind, VendorBalances, VendorStatement } from './contract'
 
 const PAYABLE = "a.type = 'accounts-payable'"
 const emptyAmounts = (): AgingAmounts => ({ current: 0, d30: 0, d60: 0, d90: 0, over90: 0, credit: 0 })
@@ -96,4 +99,34 @@ export function vendorStatement(sql: SqlStorage, contactId: number, period: Repo
     ...period, vendor, opening, lines, closing: balance, open,
     increase: lines.reduce((sum, line) => sum + line.increase, 0), decrease: lines.reduce((sum, line) => sum + line.decrease, 0),
   }
+}
+
+/** The home page's payables: totals today and the oldest overdue bills. Null before the books are set up. */
+export function payablesHome(sql: SqlStorage): PayablesHome | null {
+  const books = getBooks(sql)
+  if (!books) return null
+  const today = todayIn(books.timezone)
+  const counts = billCounts(sql)
+  const overdue = sql.exec<PayablesHome['overdue'][number]>(`SELECT b.id, b.number, c.display_name AS contact_name, b.due_date, b.total - b.paid_total - b.credited_total AS balance
+    FROM bills b JOIN contacts c ON c.id = b.contact_id WHERE b.status IN ('unpaid', 'partial') AND b.due_date < ? ORDER BY b.due_date, b.id LIMIT 5`, today).toArray()
+  return { today, total: apAging(sql, today).total, openCount: counts.open, openBalance: counts.openBalance, overdueCount: counts.overdue, overdueBalance: counts.overdueBalance, overdue }
+}
+
+const SEARCH_LIMIT = 4
+/** Each kind's rows with `ref` (the vendor's own invoice or credit note number, or the reference) searched next to the number and the vendor's name. */
+const SEARCHED: { kind: PurchasesHitKind; sql: string }[] = [
+  { kind: 'bill', sql: "SELECT d.id, d.number, d.date, d.total, d.vendor_reference AS ref, c.display_name AS contact FROM bills d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'payment', sql: "SELECT d.id, d.number, d.date, d.amount AS total, d.reference AS ref, c.display_name AS contact FROM payments_made d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'vendor_credit', sql: "SELECT d.id, d.number, d.date, d.total, d.reference AS ref, c.display_name AS contact FROM vendor_credits d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'expense', sql: "SELECT d.id, d.number, d.date, d.total, d.reference AS ref, coalesce(c.display_name, '') AS contact FROM expenses d LEFT JOIN contacts c ON c.id = d.contact_id" },
+]
+
+/** Purchase documents for the command palette: by number, vendor's own number or reference, or vendor name, the latest few of each kind. */
+export function searchPurchases(sql: SqlStorage, query: string): PurchasesHit[] {
+  const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`
+  const books = getBooks(sql)
+  const decimals = books ? sql.exec<{ precision: number }>('SELECT precision FROM currencies WHERE code = ?', books.base_currency).toArray()[0]?.precision ?? 0 : 0
+  return SEARCHED.flatMap(({ kind, sql: select }) => sql.exec<{ id: number; number: string; date: string; total: number; ref: string; contact: string }>(
+    `${select} WHERE d.number LIKE ?1 ESCAPE '\\' OR d.${kind === 'bill' ? 'vendor_reference' : 'reference'} LIKE ?1 ESCAPE '\\' OR c.display_name LIKE ?1 ESCAPE '\\' ORDER BY d.date DESC, d.id DESC LIMIT ${SEARCH_LIMIT}`, like).toArray()
+    .map((row) => ({ kind, id: row.id, label: row.number, description: [row.contact, row.ref, showDate(row.date), formatNumber(row.total, { decimals })].filter(Boolean).join(' · ') })))
 }

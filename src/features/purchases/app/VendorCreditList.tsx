@@ -44,11 +44,11 @@ export default function VendorCreditList() {
     { id: 'number', header: 'Nomor', sortable: true, cell: (note) =>
       <button type="button" className="font-medium whitespace-nowrap hover:text-primary hover:underline" onClick={() => view.open(note.id)}>{note.number}</button> },
     { id: 'contact', header: 'Pemasok', sortable: true, cell: (note) => <div className="min-w-0">
-      <span className="block max-w-56 truncate">{note.contact_name}</span>
-      {note.reference && <span className="block max-w-56 truncate text-xs text-muted-foreground">{note.reference}</span>}
+      <span className="block max-w-28 truncate sm:max-w-56">{note.contact_name}</span>
+      {note.reference && <span className="block max-w-28 truncate text-xs text-muted-foreground sm:max-w-56">{note.reference}</span>}
     </div> },
     { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: (note) => <span className="whitespace-nowrap">{formatDate(note.date)}</span> },
-    { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: (note) => <span className="tabular-nums">{format(note.total)}</span> },
+    { id: 'total', header: 'Total', sortable: true, className: 'hidden text-right sm:table-cell', cell: (note) => <span className="tabular-nums">{format(note.total)}</span> },
     { id: 'balance', header: 'Sisa', sortable: true, className: 'text-right', cell: (note) =>
       note.balance > 0 ? <Badge variant="secondary" className="tabular-nums">{format(note.balance)}</Badge> : <span className="text-muted-foreground">—</span> },
   ]

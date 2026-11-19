@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Contact } from '@/features/contacts/contract'
 import type { Account } from '@/features/ledger/contract'
-import type { ApAging, Bill, VendorBalances, VendorStatement } from './contract'
+import type { ApAging, Bill, PayablesHome, PurchasesHit, VendorBalances, VendorStatement } from './contract'
 
 let cookie: string
 let supplies: Account
@@ -116,6 +116,49 @@ describe('overdue on the vendors', () => {
     expect(list.map((c) => [c.display_name, c.overdue])).toEqual([['Beta', 500_000], ['Alpha', 70_000]])
     await pay(alpha, 70_000, '2026-03-02', [{ billId: late.id, amount: 70_000 }])
     expect((await send<Contact>(`/api/contacts/${alpha.id}`)).body.overdue).toBe(0)
+  })
+})
+
+describe('home summary', () => {
+  it('gives the totals today and the five oldest overdue bills', async () => {
+    const alpha = await vendor('Alpha', { openingBalance: 50_000 })
+    const beta = await vendor('Beta')
+    const first = await bill(alpha, 100_000, '2026-02-01', '2026-02-10')
+    await bill(beta, 200_000, '2026-02-02', '2026-02-05')
+    for (let day = 11; day <= 15; day++) await bill(beta, 10_000, '2026-02-03', `2026-02-${day}`)
+    await bill(alpha, 70_000, '2026-02-04', '2099-01-01')
+    await pay(alpha, 40_000, '2026-03-01', [{ billId: first.id, amount: 40_000 }])
+    const { body } = await send<PayablesHome>('/api/payables/summary')
+    expect(body).toMatchObject({ total: 50_000 + 100_000 + 200_000 + 50_000 + 70_000 - 40_000, openCount: 8, openBalance: 100_000 - 40_000 + 200_000 + 50_000 + 70_000, overdueCount: 7, overdueBalance: 60_000 + 200_000 + 50_000 })
+    expect(body.overdue.map((row) => [row.contact_name, row.due_date, row.balance])).toEqual([['Beta', '2026-02-05', 200_000], ['Alpha', '2026-02-10', 60_000], ['Beta', '2026-02-11', 10_000], ['Beta', '2026-02-12', 10_000], ['Beta', '2026-02-13', 10_000]])
+    expect(body.total).toBe((await aging(body.today)).total)
+  })
+
+  it('needs a session', async () => {
+    expect((await call('/api/payables/summary', { method: 'GET' })).status).toBe(401)
+  })
+})
+
+describe('palette search', () => {
+  it('finds bills, payments made, vendor credits, and expenses by number, the vendor\'s own number, reference, or vendor name', async () => {
+    const who = await vendor('PT Sinar Terang')
+    const other = await vendor('CV Lain')
+    const made = await bill(who, 150_000, '2026-02-01')
+    const keyed = (await send<{ bill: Bill }>('/api/bills', 'POST', { contactId: who.id, date: '2026-02-02', vendorReference: 'FAK/2026/88', status: 'posted', lines: [{ accountId: supplies.id, description: 'Bahan', quantity: 1000, unitPrice: 20_000 }] })).body.bill
+    await bill(other, 20_000, '2026-02-03')
+    await pay(who, 30_000, '2026-02-10')
+    await credit(who, 10_000, '2026-02-11')
+    await send('/api/expenses', 'POST', { date: '2026-02-13', paymentAccountId: cash.id, reference: 'STRUK-77', contactId: who.id, lines: [{ accountId: supplies.id, description: 'Listrik', amount: 8_000 }] })
+    await send('/api/expenses', 'POST', { date: '2026-02-14', paymentAccountId: cash.id, reference: 'STRUK-77', lines: [{ accountId: supplies.id, description: 'Air', amount: 3_000 }] })
+    const find = async (q: string) => (await send<{ items: PurchasesHit[] }>(`/api/purchases/search?q=${encodeURIComponent(q)}`)).body.items
+    expect((await find(made.number)).map((hit) => [hit.kind, hit.label])).toEqual([['bill', made.number]])
+    expect((await find('fak/2026')).map((hit) => [hit.kind, hit.label])).toEqual([['bill', keyed.number]])
+    expect((await find('sinar')).map((hit) => hit.kind).sort()).toEqual(['bill', 'bill', 'expense', 'payment', 'vendor_credit'])
+    expect((await find('STRUK-77')).map((hit) => hit.kind)).toEqual(['expense', 'expense'])
+    expect((await find('fak/2026'))[0]!.description).toContain('PT Sinar Terang · FAK/2026/88')
+    expect(await find('zzz')).toEqual([])
+    expect((await send<{ items: PurchasesHit[] }>('/api/purchases/search')).body.items).toEqual([])
+    expect(await find('%')).toEqual([])
   })
 })
 

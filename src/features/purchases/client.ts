@@ -1,5 +1,14 @@
 import { CalendarClock, FileMinus, FilePlus2, FileSpreadsheet, HandCoins, Plus, ReceiptText, ShoppingBag, Truck } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { request } from '@/ui/shared'
+import type { PurchasesHit, PurchasesHitKind } from './contract'
+
+const HITS: Record<PurchasesHitKind, { group: string; path: string; icon: typeof FilePlus2 }> = {
+  bill: { group: 'Tagihan', path: '/app/bills', icon: FilePlus2 },
+  payment: { group: 'Pembayaran tagihan', path: '/app/payments-made', icon: HandCoins },
+  vendor_credit: { group: 'Nota kredit pemasok', path: '/app/vendor-credits', icon: FileMinus },
+  expense: { group: 'Pengeluaran', path: '/app/expenses', icon: ReceiptText },
+}
 
 export default defineClient({
   nav: [
@@ -18,4 +27,9 @@ export default defineClient({
     { id: 'purchases.payment.new', area: 'app', label: 'Pembayaran tagihan baru', group: 'Pembelian', keywords: ['pembayaran', 'bayar', 'payment', 'pemasok', 'lunasi'], shortcut: 'shift+m', icon: Plus, href: '/app/payments-made/new' },
     { id: 'purchases.bill.new', area: 'app', label: 'Tagihan pembelian baru', group: 'Pembelian', keywords: ['tagihan', 'bill', 'pembelian', 'pemasok', 'utang'], shortcut: 'shift+b', icon: Plus, href: '/app/bills/new' },
   ],
+  // Purchase documents by number, the vendor's own number or reference, or vendor name.
+  search: async (query) => {
+    const { items } = await request<{ items: PurchasesHit[] }>(`/api/purchases/search?${new URLSearchParams({ q: query })}`)
+    return items.map((hit) => ({ id: `${hit.kind}:${hit.id}`, label: hit.label, description: hit.description, group: HITS[hit.kind].group, href: `${HITS[hit.kind].path}?view=${hit.id}`, icon: HITS[hit.kind].icon }))
+  },
 })

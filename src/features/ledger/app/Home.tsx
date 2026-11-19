@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
-import { useOutletContext } from 'react-router-dom'
-import { BookOpen, CircleDashed, Landmark, ReceiptText, Users } from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { BookOpen, CircleDashed, FilePlus2, Landmark, ReceiptText, Users } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -9,18 +9,20 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { useSiteTitle } from '@/ui/site'
+import { PayablesCards } from '@/features/purchases/app/PayablesCards'
 import { ReceivablesCards } from '@/features/sales/app/ReceivablesCards'
 import { MONTHS, TIMEZONES, type BooksState } from '../contract'
 import { SetupWizard } from './SetupWizard'
 
 const longDate = (date: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 
-/** The first steps after setup; each phase turns its step into a link. */
+/** The first steps after setup, each a link to where it is done. A step without a page yet says so. */
 const NEXT_STEPS = [
-  { icon: BookOpen, title: 'Catat saldo awal', description: 'Saldo kas, bank, piutang, dan hutang per tanggal mulai pembukuan.' },
-  { icon: Users, title: 'Tambah pelanggan dan pemasok', description: 'Tempel daftar kontak dari spreadsheet sekaligus.' },
-  { icon: ReceiptText, title: 'Buat faktur pertama', description: 'Kirim tautan faktur lewat WhatsApp, terima pembayaran.' },
-  { icon: Landmark, title: 'Hubungkan kas dan bank', description: 'Tempel mutasi rekening, lalu kategorikan.' },
+  { icon: BookOpen, title: 'Catat saldo awal', description: 'Saldo kas, bank, piutang, dan hutang per tanggal mulai pembukuan.', to: '/app/opening-balances' },
+  { icon: Users, title: 'Tambah pelanggan dan pemasok', description: 'Tempel daftar kontak dari spreadsheet sekaligus.', to: '/app/customers' },
+  { icon: ReceiptText, title: 'Buat faktur pertama', description: 'Kirim tautan faktur lewat WhatsApp, terima pembayaran.', to: '/app/invoices/new' },
+  { icon: FilePlus2, title: 'Catat tagihan pemasok', description: 'Catat pembelian secara kredit, lalu bayar dari kas atau bank.', to: '/app/bills/new' },
+  { icon: Landmark, title: 'Hubungkan kas dan bank', description: 'Tempel mutasi rekening, lalu kategorikan.', to: null },
 ]
 
 /** /app: the setup wizard until the books exist (admins), then the home of the books. */
@@ -40,20 +42,26 @@ export default function Home() {
   return <div className="space-y-6">
     <PageHeader title={title} description={`Halo, ${user.username}. Hari ini ${longDate(data.today)}.`} />
     <ReceivablesCards />
+    <PayablesCards />
     <div className="grid gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader>
           <CardTitle>Langkah berikutnya</CardTitle>
-          <CardDescription>Fitur-fitur ini hadir bertahap.</CardDescription>
+          <CardDescription>Mulai dari yang sudah tersedia; fitur lain hadir bertahap.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          {NEXT_STEPS.map((item) => <div key={item.title} className="flex gap-3 rounded-lg border p-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted"><item.icon className="size-4 text-muted-foreground" /></div>
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{item.title}</span><Badge variant="secondary">Segera</Badge></div>
-              <p className="text-xs text-muted-foreground">{item.description}</p>
-            </div>
-          </div>)}
+          {NEXT_STEPS.map((item) => {
+            const body = <>
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted"><item.icon className="size-4 text-muted-foreground" /></div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{item.title}</span>{item.to === null && <Badge variant="secondary">Segera</Badge>}</div>
+                <p className="text-xs text-muted-foreground">{item.description}</p>
+              </div>
+            </>
+            return item.to === null
+              ? <div key={item.title} className="flex gap-3 rounded-lg border p-3 opacity-80">{body}</div>
+              : <Link key={item.title} to={item.to} className="flex gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50">{body}</Link>
+          })}
         </CardContent>
       </Card>
       <Card>

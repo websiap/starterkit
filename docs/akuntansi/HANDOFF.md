@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F3 S1 to S10 done, F2 done.
+Last updated: 2026-11-19, F4 done, F3 done, F2 done.
 
 ## Start here
 
@@ -14,15 +14,15 @@ Last updated: 2026-11-19, F3 S1 to S10 done, F2 done.
 
 ## Where the work stands
 
-- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 711 tests green.
+- **Done:** F0 to F4 (all steps; the manual passes of F3 and F4 are done except the browser's print dialog, which only the user can check). F3 is the `sales` plugin, F4 the `purchases` plugin (see their phase files). F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 714 tests green.
 - **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
 ## Next
 
-F3 Sales is done except one thing only the user can do: the browser's own print dialog and preview in Chrome and Safari (invoice, estimate, receipt, credit note, statement, reports). The lists of estimates, receipts, payments, and credit notes still scroll sideways a little at 360 px (the starter's `DataTable` has no stacked layout).
+F3 Sales and F4 Purchases are done except one thing only the user can do: the browser's own print dialog and preview in Chrome and Safari (invoice, estimate, receipt, credit note, bill, the cash-out vouchers for payments and expenses, and the reports). The manual passes were done with ego-browser (see each phase file's log). The lists still scroll sideways a little at 360 px (the starter's `DataTable` has no stacked layout): estimates, receipts, payments, credit notes, bills, payments made, and vendor credits, by 6 to 60 px, only in their last columns.
 
-F4 Purchases, [phases/F4-purchases.md](./phases/F4-purchases.md), is refined with the user (decisions marked **(decided)**). S0 to S6 are done (shared code out of `sales`, the `purchases` plugin and `/admin/purchases`, bills, payments made, vendor credits, expenses, and the payables reports with `overdue` on vendors): see the phase file's log for what exists and what the rules are. Next is S7: the home's payables cards (total owed and overdue from `billCounts` and `apAging` at today, and a "Tagihan jatuh tempo" list) next to F3's `ReceivablesCards` (`sales/app/ReceivablesCards.tsx`, rendered by the ledger's `Home`; add a `PayablesCards` the same way, `receivablesHome` in `sales/receivables.ts` is the model), palette search for the purchase documents (`search` in `purchases/client.ts`, `searchSales` is the model: bills by number, vendor, and the vendor's invoice number; payments made, vendor credits, and expenses by number, vendor, and reference), `GET /api/purchases/search`, and rewriting the home's "Langkah berikutnya" card in `ledger/app/Home.tsx` (it still says "Segera" for invoices and contacts). The shortcuts are done (`shift+B`, `shift+X`, `shift+M`). Then the F4 manual pass with ego-browser (desktop and 360 px for every purchase page and report; the cash-out vouchers and the bill print as rendered pages; `/admin/purchases`) and the user's own check of the browser print dialog.
+Next is F5 Cash and bank: [phases/F5-cash-bank.md](./phases/F5-cash-bank.md) is an outline. Re-read it and refine it with the user first (like F3 and F4: ask about the real decisions: bank statement paste columns and date formats, what "matching" a statement line to an existing payment or expense should do, bank rules, reconciliation, and whether the cash and bank accounts page comes first), then start. What it can reuse: `ledger/voucher-print.ts`, the paste import (`PasteImport`, `ui/paste`), the line editor, `posting`, the report shape in `ledger/app/report-ui.tsx`, `ledger/aging.ts`-style pure helpers, and the `shift+K`, `shift+N`, `shift+F` shortcuts listed in the phase. Remember to add each new document type to `USED` (`contacts/server.ts`), `SOURCE_NUMBER` (`ledger/server.ts`), `sourceLink` (`ledger/app/ui.tsx`), and the plugin's `search`.
 
 - Contact `balance` counts every entry, including invoices dated after today; the aging at today leaves those out (it is "as of" the date). Both equal the ledger at their own date.
 - Receivable/payable accounts are still hidden from `account-picker.ts` (`NEEDS_CONTACT`), so manual journals cannot use them: the server now refuses such a line without a contact (R-LEDGER-3). A contact column on journal lines is not built; F3/F4 documents post those lines with `contactId` themselves.

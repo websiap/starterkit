@@ -34,16 +34,18 @@ export default function PaymentMadeList() {
   const vendor = table.extra.contact ? items[0]?.contact_name ?? 'pemasok ini' : null
 
   const columns: Column<PaymentMadeSummary>[] = [
-    { id: 'number', header: 'Nomor', sortable: true, cell: (payment) =>
-      <button type="button" className="font-medium whitespace-nowrap hover:text-primary hover:underline" onClick={() => view.open(payment.id)}>{payment.number}</button> },
+    { id: 'number', header: 'Nomor', sortable: true, cell: (payment) => <div>
+      <button type="button" className="font-medium whitespace-nowrap hover:text-primary hover:underline" onClick={() => view.open(payment.id)}>{payment.number}</button>
+      {payment.unapplied > 0 && <div className="mt-1 text-xs text-muted-foreground sm:hidden">Kredit <span className="tabular-nums">{format(payment.unapplied)}</span></div>}
+    </div> },
     { id: 'contact', header: 'Pemasok', sortable: true, cell: (payment) => <div className="min-w-0">
-      <span className="block max-w-56 truncate">{payment.contact_name}</span>
-      {payment.reference && <span className="block max-w-56 truncate text-xs text-muted-foreground">{payment.reference}</span>}
+      <span className="block max-w-28 truncate sm:max-w-56">{payment.contact_name}</span>
+      {payment.reference && <span className="block max-w-28 truncate text-xs text-muted-foreground sm:max-w-56">{payment.reference}</span>}
     </div> },
     { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: (payment) => <span className="whitespace-nowrap">{formatDate(payment.date)}</span> },
     { id: 'paidFrom', header: 'Dibayar dari', className: 'hidden lg:table-cell', cell: (payment) => <span className="block max-w-48 truncate text-muted-foreground">{payment.payment_account_name}</span> },
     { id: 'amount', header: 'Jumlah', sortable: true, className: 'text-right', cell: (payment) => <span className="tabular-nums">{format(payment.amount)}</span> },
-    { id: 'unapplied', header: 'Kredit', sortable: true, className: 'text-right', cell: (payment) =>
+    { id: 'unapplied', header: 'Kredit', sortable: true, className: 'hidden text-right sm:table-cell', cell: (payment) =>
       payment.unapplied > 0 ? <Badge variant="secondary" className="tabular-nums">{format(payment.unapplied)}</Badge> : <span className="text-muted-foreground">—</span> },
   ]
 

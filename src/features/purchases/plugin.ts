@@ -256,6 +256,8 @@ const plugin = definePlugin({
     purchasesApAging: read(({ sql }: RpcContext, date: string) => payables.apAging(sql, date)),
     purchasesVendorBalances: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => payables.vendorBalances(sql, period, zero)),
     purchasesVendorStatement: read(({ sql }: RpcContext, contactId: number, period: ReportPeriod) => payables.vendorStatement(sql, contactId, period)),
+    purchasesPayablesHome: read(({ sql }: RpcContext) => payables.payablesHome(sql)),
+    purchasesSearch: read(({ sql }: RpcContext, query: string) => payables.searchPurchases(sql, query)),
     purchasesDeleteBill: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => bills.deleteBill(sql, id))),
   },
 })

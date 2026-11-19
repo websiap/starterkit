@@ -41,7 +41,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | done | yes: nav groups (done, `1949133`) |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | done | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
-| F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | next (refined 2026-11-19) | no |
+| F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | not started | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
@@ -97,3 +97,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F4 S4 done: vendor credits with applying to bills and the opening balance, and refunds; 687 tests.
 - 2026-11-19: F4 S5 done: expenses (paid at once, optional payee, paste lines, inclusive or exclusive tax) with a voucher; 701 tests.
 - 2026-11-19: F4 S6 done: AP aging, vendor balance summary, vendor statement, and overdue on vendors; 711 tests.
+- 2026-11-19: F4 S7 and the manual pass done: payables home cards, palette search over purchase documents, the home's first-steps card rewritten; F4 is done (714 tests).

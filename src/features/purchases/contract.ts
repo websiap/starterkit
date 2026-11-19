@@ -424,3 +424,22 @@ export type VendorStatement = {
   /** What makes up the closing balance (null when we owe nothing and have no credit). */
   open: AgingVendor | null
 }
+
+// ---- Home and palette (F4 S7) ----
+
+/** What the home page shows of the payables: today's totals and the bills most overdue. */
+export type PayablesHome = {
+  today: string
+  /** What we owe vendors today (the aging's total: credit we have with vendors is subtracted). */
+  total: number
+  openCount: number
+  openBalance: number
+  overdueCount: number
+  overdueBalance: number
+  /** The oldest overdue bills, a few. */
+  overdue: { id: number; number: string; contact_name: string; due_date: string; balance: number }[]
+}
+
+export type PurchasesHitKind = 'bill' | 'payment' | 'vendor_credit' | 'expense'
+/** A purchase document the command palette found. */
+export type PurchasesHit = { kind: PurchasesHitKind; id: number; label: string; description: string }
