@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F3 and F4 reviewed and fixed, F4 done, F3 done, F2 done.
+Last updated: 2026-11-19, F5 refined (next: S1); F3 and F4 reviewed and fixed.
 
 ## Start here
 
@@ -22,7 +22,7 @@ Last updated: 2026-11-19, F3 and F4 reviewed and fixed, F4 done, F3 done, F2 don
 
 F3 Sales and F4 Purchases are done except one thing only the user can do: the browser's own print dialog and preview in Chrome and Safari (invoice, estimate, receipt, credit note, bill, the cash-out vouchers for payments and expenses, and the reports). The manual passes were done with ego-browser (see each phase file's log). The lists still scroll sideways a little at 360 px (the starter's `DataTable` has no stacked layout): estimates, receipts, payments, credit notes, bills, payments made, and vendor credits, by 6 to 60 px, only in their last columns.
 
-Next is F5 Cash and bank: [phases/F5-cash-bank.md](./phases/F5-cash-bank.md) is an outline. Re-read it and refine it with the user first (like F3 and F4: ask about the real decisions: bank statement paste columns and date formats, what "matching" a statement line to an existing payment or expense should do, bank rules, reconciliation, and whether the cash and bank accounts page comes first), then start. What it can reuse: `ledger/voucher-print.ts`, the paste import (`PasteImport`, `ui/paste`), the line editor, `posting`, the report shape in `ledger/app/report-ui.tsx`, `ledger/aging.ts`-style pure helpers, and the `shift+K`, `shift+N`, `shift+F` shortcuts listed in the phase. Remember to add each new document type to `USED` (`contacts/server.ts`), `ACCOUNT_REFERENCES` (`ledger/server.ts`), `SOURCE_NUMBER` (`ledger/server.ts`), `sourceLink` (`ledger/app/ui.tsx`), and the plugin's `search`.
+Next is F5 Cash and bank, step **S1** (the `banking` plugin and the five transaction kinds): [phases/F5-cash-bank.md](./phases/F5-cash-bank.md) was refined with the user on 2026-11-19; its Decisions section is binding. Key design points: matching and reconciliation work on ledger sources (entries on the account, by `source_type`/`source_id`), checked when read, so F3/F4 need no banking hooks; the payment forms get a generic `?return=` parameter and a bank fee (S5). What it can reuse: `ledger/voucher-print.ts`, the paste import (`PasteImport`, `ui/paste`), `posting`, `refuseDocumentDates`, the report shape in `ledger/app/report-ui.tsx`. Remember to add each new document type to `USED` (`contacts/server.ts`), `ACCOUNT_REFERENCES` (`ledger/server.ts`), `SOURCE_NUMBER` (`ledger/server.ts`), `sourceLink` (`ledger/app/ui.tsx`), and the plugin's `search`.
 
 - Contact `balance` counts every entry, including invoices dated after today; the aging at today leaves those out (it is "as of" the date). Both equal the ledger at their own date.
 - Receivable/payable accounts are hidden from `account-picker.ts` (`NEEDS_CONTACT`), and `saveJournal` refuses them in any manual journal (drafts too), because the aging and open items are rebuilt from documents only. Receivables and payables move only through documents (F3/F4 post those lines with `contactId`) and the opening balance. If F5 or later needs an adjustment there, it must be a document the aging knows.
