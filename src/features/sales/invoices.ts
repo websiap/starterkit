@@ -10,7 +10,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import { isDate } from '@/features/ledger/contract'
-import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary } from './contract'
+import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary, InvoiceWriteOff } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
 import { salesEntries } from './sales-entries'
 import { INVOICE_LINES, lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines } from './lines'
@@ -36,7 +36,7 @@ export function adjustInvoiceSettled(sql: SqlStorage, invoiceId: number, column:
 const BALANCE = '(i.total - i.paid_total - i.credited_total - i.written_off_total)'
 
 /** The list is read from a view of the invoices with their balance and whether they are overdue today. */
-const summaryQuery = (today: string) => `(SELECT i.id, i.number, i.contact_id, c.display_name AS contact_name, i.date, i.due_date, i.reference, i.total,
+const summaryQuery = (today: string) => `(SELECT i.id, i.number, i.contact_id, c.display_name AS contact_name, i.date, i.due_date, i.reference, i.total, i.written_off_total,
     ${BALANCE} AS balance, i.status, CASE WHEN i.status IN ('unpaid', 'partial') AND i.due_date < '${today}' THEN 1 ELSE 0 END AS overdue, i.sent_at
   FROM invoices i JOIN contacts c ON c.id = i.contact_id)`
 
@@ -79,7 +79,7 @@ export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
     FROM invoices i`, today, today).one()
 }
 
-type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
+type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'write_offs' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
 
 export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const books = getBooks(sql)
@@ -95,7 +95,9 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
     WHERE a.invoice_id = ? ORDER BY p.date DESC, p.id DESC`, id).toArray()
   const credits = sql.exec<InvoiceCredit>(`SELECT n.id AS credit_note_id, n.number, a.date, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id
     WHERE a.invoice_id = ? ORDER BY a.date DESC, a.id DESC`, id).toArray()
-  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits,
+  const write_offs = sql.exec<InvoiceWriteOff>(`SELECT w.id, w.date, w.account_id, a.code || ' ' || a.name AS account_name, w.amount, w.memo FROM invoice_write_offs w JOIN accounts a ON a.id = w.account_id
+    WHERE w.invoice_id = ? ORDER BY w.date, w.id`, id).toArray()
+  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits, write_offs,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 

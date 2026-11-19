@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { documentTotals } from '@/features/ledger/documents'
-import { creditNoteEntries, refundEntries, salesEntries, type SalesEntryInput } from './sales-entries'
+import { creditNoteEntries, refundEntries, salesEntries, writeOffEntries, type SalesEntryInput } from './sales-entries'
 
 const RECEIVABLE = 1, DISCOUNT = 2, ROUNDING = 3, VAT = 4, SERVICE = 10, GOODS = 11
 const taxAccounts = new Map([[1100, { accountId: VAT, name: 'PPN 11%' }], [1200, { accountId: VAT, name: 'PPN 12%' }]])
@@ -99,5 +99,18 @@ describe('refundEntries', () => {
       { accountId: RECEIVABLE, debit: 30_000, credit: 0, contactId: 7, memo: 'Pengembalian NK-00001' },
       { accountId: 20, debit: 0, credit: 30_000, memo: 'Pengembalian NK-00001' },
     ])
+  })
+})
+
+describe('writeOffEntries', () => {
+  it('debits the expense account and credits the receivable for the customer', () => {
+    expect(writeOffEntries({ number: 'INV-00001', contactId: 7, amount: 30_000, accountId: 20, receivableId: RECEIVABLE, memo: '' })).toEqual([
+      { accountId: 20, debit: 30_000, credit: 0, memo: 'Penghapusan piutang INV-00001' },
+      { accountId: RECEIVABLE, debit: 0, credit: 30_000, contactId: 7, memo: 'Penghapusan piutang INV-00001' },
+    ])
+  })
+
+  it('puts the reason in the memo', () => {
+    expect(writeOffEntries({ number: 'INV-00001', contactId: 7, amount: 1, accountId: 20, receivableId: RECEIVABLE, memo: 'Bangkrut' })[0]!.memo).toBe('Penghapusan piutang INV-00001: Bangkrut')
   })
 })

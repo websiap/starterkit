@@ -39,6 +39,8 @@ export type InvoiceSummary = {
   due_date: string
   reference: string
   total: number
+  /** What was written off as a bad debt; with all of the total written off the invoice is shown as such. */
+  written_off_total: number
   /** `total - paid - credited - written off`, never below zero. */
   balance: number
   status: InvoiceStatus
@@ -99,6 +101,7 @@ export type Invoice = InvoiceSummary & {
   /** The payments allocated to it, newest first. */
   payments: InvoicePayment[]
   credits: InvoiceCredit[]
+  write_offs: InvoiceWriteOff[]
   /** The totals block: tax per rate and the amounts around it, computed from the lines as saved. */
   totals: DocumentTotalsBlock
 }
@@ -201,6 +204,8 @@ export type OpenItems = {
 
 /** An invoice's payments, newest first, for its drawer. */
 export type InvoicePayment = { payment_id: number; number: string; date: string; amount: number }
+/** A bad debt written off against an invoice: the receivable is cleared into an expense account. */
+export type InvoiceWriteOff = { id: number; date: string; account_id: number; account_name: string; amount: number; memo: string }
 /** The credit notes applied to an invoice, newest first. */
 export type InvoiceCredit = { credit_note_id: number; number: string; date: string; amount: number }
 
@@ -486,4 +491,20 @@ export function parseRefund(value: unknown): RefundInput | FieldError {
   const referenceText = text(reference, 100)
   if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
   return { date, accountId, amount, reference: referenceText }
+}
+
+// ---- Write-offs ----
+
+/** `accountId` null: the account chosen on the sales settings page. */
+export type WriteOffInput = { date: string; accountId: number | null; amount: number; memo: string }
+
+export function parseWriteOff(value: unknown): WriteOffInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { date, accountId = null, amount, memo = '' } = value as Record<string, unknown>
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (accountId !== null && (typeof accountId !== 'number' || !Number.isSafeInteger(accountId) || accountId < 1)) return { error: 'Akun tidak valid.', field: 'accountId' }
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah yang dihapus harus lebih dari nol.', field: 'amount' }
+  const memoText = text(memo, 200)
+  if (memoText === null) return { error: 'Keterangan maks. 200 karakter.', field: 'memo' }
+  return { date, accountId: accountId as number | null, amount, memo: memoText }
 }

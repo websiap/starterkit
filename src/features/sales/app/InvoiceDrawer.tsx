@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Copy, FileMinus, HandCoins, Pencil, Printer, Trash2 } from 'lucide-react'
+import { Ban, Copy, FileMinus, HandCoins, Pencil, Printer, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -12,9 +12,10 @@ import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
-import type { Invoice } from '../contract'
+import type { Invoice, InvoiceWriteOff } from '../contract'
 import { formatPercent, formatQuantity } from '../format'
 import { printInvoice } from './invoice-print'
+import { WriteOffSheet } from './WriteOffSheet'
 import { InvoiceStatusBadge } from './invoice-ui'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
@@ -24,6 +25,8 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
+  const [writingOff, setWritingOff] = useState(false)
+  const [removing, setRemoving] = useState<InvoiceWriteOff | null>(null)
   const { data, isPending, error, refetch } = useQuery<Invoice>({ queryKey: [`/api/invoices/${id}`], enabled: id !== null })
   const invoice = data && data.id === id ? data : undefined
   const draft = invoice?.status === 'draft'
@@ -42,7 +45,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
         <Button size="sm" variant="outline" asChild><Link to={`/app/invoices/${invoice.id}/edit`}><Pencil />Ubah</Link></Button>
         {!draft && invoice.balance > 0 && <Button size="sm" asChild><Link to={`/app/payments/new?invoice=${invoice.id}`}><HandCoins />Catat pembayaran</Link></Button>}
         <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
-        <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }, { label: 'Buat nota kredit', icon: FileMinus, to: `/app/credit-notes/new?invoice=${invoice.id}`, hidden: draft }]}
+        <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }, { label: 'Buat nota kredit', icon: FileMinus, to: `/app/credit-notes/new?invoice=${invoice.id}`, hidden: draft }, { label: 'Hapus piutang', icon: Ban, onSelect: () => setWritingOff(true), hidden: draft || invoice.balance === 0 }]}
           danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />
       </>}
       tabs={invoice ? [
@@ -102,8 +105,8 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <DetailItem label="Terakhir diubah">{stamp(invoice.updated_at, invoice.updated_by_name)}</DetailItem>
           </DetailList>
         </div> },
-        { id: 'payments', label: `Pembayaran${invoice.payments.length + invoice.credits.length ? ` (${invoice.payments.length + invoice.credits.length})` : ''}`, content: invoice.payments.length + invoice.credits.length === 0
-          ? <p className="py-6 text-center text-sm text-muted-foreground">{draft ? 'Faktur draf belum bisa dibayar.' : 'Belum ada pembayaran atau nota kredit untuk faktur ini.'}</p>
+        { id: 'payments', label: `Pembayaran${invoice.payments.length + invoice.credits.length + invoice.write_offs.length ? ` (${invoice.payments.length + invoice.credits.length + invoice.write_offs.length})` : ''}`, content: invoice.payments.length + invoice.credits.length + invoice.write_offs.length === 0
+          ? <p className="py-6 text-center text-sm text-muted-foreground">{draft ? 'Faktur draf belum bisa dibayar.' : 'Belum ada pembayaran, nota kredit, atau penghapusan untuk faktur ini.'}</p>
           : <div className="space-y-6">
             {invoice.payments.length > 0 && <Table>
               <TableHeader><TableRow><TableHead>Pembayaran</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
@@ -125,9 +128,24 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
                 </TableRow>)}
               </TableBody>
             </Table>}
+            {invoice.write_offs.length > 0 && <Table>
+              <TableHeader><TableRow><TableHead>Piutang dihapus</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead><TableHead className="w-10"><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
+              <TableBody>
+                {invoice.write_offs.map((writeOff) => <TableRow key={writeOff.id}>
+                  <TableCell>{writeOff.account_name}{writeOff.memo && <p className="text-xs text-muted-foreground">{writeOff.memo}</p>}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(writeOff.date)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{format(writeOff.amount)}</TableCell>
+                  <TableCell><Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Batalkan penghapusan ${format(writeOff.amount)}`} onClick={() => setRemoving(writeOff)}><X /></Button></TableCell>
+                </TableRow>)}
+              </TableBody>
+            </Table>}
           </div> },
         { id: 'entries', label: 'Jurnal', content: <SourceEntries type="invoice" id={invoice.id} draft={draft} /> },
       ] : undefined} />
+    {invoice && <WriteOffSheet invoice={invoice} open={writingOff} onClose={() => setWritingOff(false)} />}
+    <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Batalkan penghapusan" title="Batalkan penghapusan piutang?"
+      description="Entri jurnalnya ikut dihapus dan jumlahnya kembali menjadi sisa tagihan faktur."
+      onConfirm={async () => { await request(`/api/invoices/${invoice!.id}/write-offs/${removing!.id}`, 'DELETE'); toast.success('Penghapusan dibatalkan.') }} />
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus" title={`Hapus ${invoice?.number ?? ''}?`}
       description={draft ? 'Draf ini dihapus permanen.' : 'Entri jurnalnya ikut dihapus dan piutang pelanggan berkurang. Tindakan ini tidak bisa dibatalkan.'}
       onConfirm={async () => { await request(`/api/invoices/${invoice!.id}`, 'DELETE'); toast.success(`${invoice!.number} dihapus.`); onClose() }} />

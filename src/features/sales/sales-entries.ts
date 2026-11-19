@@ -64,3 +64,12 @@ export function refundEntries({ number, contactId, amount, accountId, receivable
     { accountId, debit: 0, credit: amount, memo: `Pengembalian ${number}` },
   ]
 }
+
+/** Writing off a bad debt: the expense account is debited and the customer's receivable credited. */
+export function writeOffEntries({ number, contactId, amount, accountId, receivableId, memo }: { number: string; contactId: number; amount: number; accountId: number; receivableId: number; memo: string }): PostEntry[] {
+  const text = memo ? `Penghapusan piutang ${number}: ${memo}` : `Penghapusan piutang ${number}`
+  return [
+    { accountId, debit: amount, credit: 0, memo: text },
+    { accountId: receivableId, debit: 0, credit: amount, contactId, memo: text },
+  ]
+}

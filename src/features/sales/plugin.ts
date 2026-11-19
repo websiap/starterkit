@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput } from './contract'
+import type { AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput, WriteOffInput } from './contract'
 import { posting } from '@/features/ledger/posting'
 import * as creditNotes from './credit-notes'
 import * as estimates from './estimates'
@@ -7,6 +7,7 @@ import * as invoices from './invoices'
 import * as payments from './payments'
 import * as receipts from './receipts'
 import * as sales from './server'
+import * as writeOffs from './write-offs'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 const DATE = (column: string) => `CHECK (${column} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]')`
@@ -291,6 +292,22 @@ const plugin = definePlugin({
   );
   CREATE INDEX credit_note_refunds_note ON credit_note_refunds(credit_note_id);`,
     },
+    {
+      // Write-offs of bad debts (F3 S7): one row per write-off, each with its own entries (source invoice_write_off).
+      // invoices.written_off_total is their sum, kept by the writes.
+      name: 'sales_0007_write_offs',
+      sql: `CREATE TABLE invoice_write_offs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    date TEXT NOT NULL ${DATE('date')},
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 200),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX invoice_write_offs_invoice ON invoice_write_offs(invoice_id);`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
@@ -321,6 +338,8 @@ const plugin = definePlugin({
     salesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: AllocationInput[]) => posting(storage, () => creditNotes.applyCreditNote(sql, id, allocations))),
     salesAddRefund: write(({ sql, storage }: RpcContext, userId: number, id: number, input: RefundInput) => posting(storage, () => creditNotes.addRefund(sql, userId, id, input))),
     salesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => creditNotes.deleteRefund(sql, id, refundId))),
+    salesAddWriteOff: write(({ sql, storage }: RpcContext, userId: number, invoiceId: number, input: WriteOffInput) => posting(storage, () => writeOffs.addWriteOff(sql, userId, invoiceId, input))),
+    salesDeleteWriteOff: write(({ sql, storage }: RpcContext, invoiceId: number, writeOffId: number) => posting(storage, () => writeOffs.deleteWriteOff(sql, invoiceId, writeOffId))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

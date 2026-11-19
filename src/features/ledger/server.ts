@@ -499,6 +499,7 @@ const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'sales_receipt' THEN (SELECT r.number FROM sales_receipts r WHERE r.id = e.source_id)
   WHEN 'credit_note' THEN (SELECT n.number FROM credit_notes n WHERE n.id = e.source_id)
   WHEN 'credit_note_refund' THEN (SELECT n.number FROM credit_note_refunds r JOIN credit_notes n ON n.id = r.credit_note_id WHERE r.id = e.source_id)
+  WHEN 'invoice_write_off' THEN (SELECT v.number FROM invoice_write_offs w JOIN invoices v ON v.id = w.invoice_id WHERE w.id = e.source_id)
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
 END`
 

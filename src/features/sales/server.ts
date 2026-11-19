@@ -51,3 +51,10 @@ export function salesAccount(sql: SqlStorage, kind: SalesAccountKind): number {
   if (id === null) throw new LedgerError(`Akun ${KINDS[kind].what} belum dipilih. Pilih di Pengelolaan → Penjualan.`, undefined, 409)
   return id
 }
+
+/** Refuses (LedgerError on `field`) an account that does not exist, is inactive, is a header, or is not of this kind (a write-off goes to an expense account). */
+export function assertSalesAccount(sql: SqlStorage, id: number, kind: SalesAccountKind, field: string): void {
+  const row = accountRow(sql, 'a.id', id)
+  if (!row) throw new LedgerError('Akun tidak ditemukan.', field, 404)
+  if (!eligible(row, KINDS[kind])) throw new LedgerError(`Pilih akun ${KINDS[kind].roots.includes('income') ? 'pendapatan atau beban' : 'beban'} yang aktif dan bukan akun induk.`, field)
+}
