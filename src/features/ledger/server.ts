@@ -162,6 +162,8 @@ const ACCOUNT_REFERENCES: readonly (readonly [table: string, column: string])[] 
   ['payments_made', 'payment_account_id'],
   ['expenses', 'payment_account_id'],
   ['vendor_credit_refunds', 'account_id'],
+  ['bank_transactions', 'account_id'],
+  ['bank_transactions', 'counter_account_id'],
 ]
 // One EXISTS per column (SQLite here allows only a few terms in a compound SELECT, so no UNION).
 const ACCOUNT_REFERENCED = `SELECT ${ACCOUNT_REFERENCES.map(([table, column]) => `EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ?1)`).join(' OR ')} AS used`
@@ -553,6 +555,7 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'expense' THEN (SELECT x.number FROM expenses x WHERE x.id = e.source_id)
   WHEN 'vendor_credit' THEN (SELECT n.number FROM vendor_credits n WHERE n.id = e.source_id)
   WHEN 'vendor_credit_refund' THEN (SELECT n.number FROM vendor_credit_refunds r JOIN vendor_credits n ON n.id = r.vendor_credit_id WHERE r.id = e.source_id)
+  WHEN 'bank_transaction' THEN (SELECT t.number FROM bank_transactions t WHERE t.id = e.source_id)
 END`
 
 /**

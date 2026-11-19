@@ -43,6 +43,7 @@ export function sourceLink(type: string, id: number): { label: string; href: str
     case 'vendor_credit_refund': return { label: 'Pengembalian nota kredit pemasok', href: null }
     case 'payment_made': return { label: 'Pembayaran tagihan', href: `/app/payments-made?view=${id}` }
     case 'payment_received': return { label: 'Pembayaran diterima', href: `/app/payments?view=${id}` }
+    case 'bank_transaction': return { label: 'Transaksi kas & bank', href: `/app/banking/transactions?view=${id}` }
     case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
     default: return { label: `${type} #${id}`, href: null }
   }

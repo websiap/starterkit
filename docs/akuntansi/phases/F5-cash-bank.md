@@ -2,7 +2,7 @@
 
 Goal: see every cash and bank account with its balance, record money movements that are not sales or purchases, bring in bank statements by pasting, and clear them by categorizing, matching, creating the missing document, or applying rules; then reconcile.
 
-Status: refined with the user on 2026-11-19 (decisions marked **(decided)**); not started. Needs F4 (done).
+Status: in progress (S1 done). Refined with the user on 2026-11-19 (decisions marked **(decided)**). Needs F4 (done).
 
 ## Decisions
 
@@ -19,7 +19,7 @@ Status: refined with the user on 2026-11-19 (decisions marked **(decided)**); no
 - Cash and bank accounts are ledger accounts of type `cash` or `bank`; this plugin adds screens and documents, not a second account list. One currency (the base currency) until F8.
 - No bank feeds or file upload (paste only), no cheque handling, no petty-cash vouchers beyond the print of a transaction.
 
-## Data (`banking` plugin, `after: ledger, contacts, sales, purchases`)
+## Data (`banking` plugin, `after: ledger, contacts`)
 
 - `banking_0001_transactions`: `bank_transactions(id, number, kind 'money_in'|'money_out'|'transfer'|'owner_contribution'|'owner_drawing', date, account_id, counter_account_id, contact_id NULL, amount > 0, currency_code, exchange_rate, reference, memo, created_by, created_at, updated_by, updated_at, version)`. For a transfer, `account_id` is where the money leaves and `counter_account_id` where it arrives. Sequence `KB-` (one for all kinds).
 - `banking_0002_statements`: `statement_lines(id, account_id, date, description, reference, amount (signed, + in), balance NULL, status 'new'|'categorized'|'matched'|'excluded', source_type NULL, source_id NULL, rule_id NULL, batch_id, created_at)`, `statement_batches(id, account_id, pasted_at, pasted_by, line_count, columns JSON)`. Index on `(account_id, date, amount)`; a duplicate is the same account, date, amount, and description (after trimming and folding spaces), flagged in the preview and skipped unless the user keeps it.
@@ -63,7 +63,7 @@ The fee account defaults to the template's `6-10700` Beban Administrasi Bank (by
 
 ## Steps
 
-- [ ] S1 `banking` plugin: migration `banking_0001_transactions`, sequence `KB-`, pure postings (`bank-entries.ts`), `transactions.ts` (list, get, save, delete), RPC, API, tests for the five kinds (postings, account rules, refusals, version, lock, rollback, list); `USED` (contacts), `ACCOUNT_REFERENCES`, `SOURCE_NUMBER`, `sourceLink`, search.
+- [x] S1 `banking` plugin: migration `banking_0001_transactions`, sequence `KB-`, pure postings (`bank-entries.ts`), `transactions.ts` (list, get, save, delete), RPC, API, tests for the five kinds (postings, account rules, refusals, version, lock, rollback, list); `USED` (contacts), `ACCOUNT_REFERENCES`, `SOURCE_NUMBER`, `sourceLink`, search.
 - [ ] S2 UI: Kas & Bank overview, account page with the Transaksi tab, transaction list, drawer, the five forms, voucher print, shortcuts, home card and the "Langkah berikutnya" link.
 - [ ] S3 statement paste: pure parser (`statement-paste.ts`: column guessing, dates, Indonesian amounts, `CR`/`DB`, duplicates) with tests from several bank layouts; preview and commit (`statement_batches`, `statement_lines`); the Mutasi bank tab with status tabs; delete a line or a batch.
 - [ ] S4 categorize (one line and several), uncategorize, exclude, include; tests (AC-F5-02).
@@ -86,3 +86,4 @@ The fee account defaults to the template's `6-10700` Beban Administrasi Bank (by
 ## Log
 
 - 2026-11-19: refined with the user: auto-detected paste columns with a mapping in the preview; create payments from a line; simple bank rules and reconciliation inside F5; one line to one transaction (a transfer once per account); a bank fee on payments received and made; five transaction kinds with their own forms. Matching and reconciliation work on ledger sources, checked when read, so F3/F4 need no banking hooks. Steps S1 to S8.
+- 2026-11-19: S1 done (736 tests). Plugin `banking` (`after: ledger, contacts`; it reads other plugins' sources only through the ledger, so it does not need `sales` or `purchases` before it; the fee migrations of S5 belong to those plugins). Migration `banking_0001_transactions` (`bank_transactions`, a check that the two accounts differ, sequence `KB-` labelled "Transaksi kas & bank"). `contract.ts` (`TRANSACTION_KINDS`, `KIND_LABELS`, `isIncoming`, `parseBankTransaction`, `BankAccountCard`, `BankingHit`), `bank-entries.ts` (pure `transactionEntries`: entry 0 is always the cash or bank account, entry 1 the counter account; the memo defaults to "<kind> <number>"), `transactions.ts` (`listTransactions` with `?kind=` and `account` on either side of a transfer, `getTransaction`, `saveTransaction`, `deleteTransaction`, `bankAccounts` (cash and bank accounts without sub-accounts, balance from every entry), `searchBanking`). Rules as built: the cash or bank side must be of type `cash` or `bank`; a transfer's other side too, and different; owner contribution and drawing need an equity account; money in and out refuse receivable, payable, cash, and bank counter accounts (with a message pointing to payments or to transfer); the contact is optional, any kind, active when newly chosen; the kind cannot change on edit; version, lock date, books start, and rollback of the row and its number on a posting refusal (posting's field is mapped to `accountId` or `counterAccountId`). RPC `bankingAccounts|bankingTransactions|bankingTransaction|bankingSaveTransaction|bankingDeleteTransaction|bankingSearch`; API `GET /api/banking/accounts`, `GET /api/banking/search?q=`, `GET|POST /api/bank-transactions`, `GET|PUT|DELETE /api/bank-transactions/:id`. Registered: `SOURCE_NUMBER`, `sourceLink` (`/app/banking/transactions?view=<id>`, built in S2), `ACCOUNT_REFERENCES`, contacts' `USED`, `SEQUENCE_LABELS`. Tests: `transactions.test.ts` (10).
