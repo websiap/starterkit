@@ -400,8 +400,9 @@ function refuseBelowAllocated(sql: SqlStorage, lines: readonly OpeningLine[]): v
         SELECT p.contact_id, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id WHERE a.invoice_id IS NULL
         UNION ALL SELECT n.contact_id, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id WHERE a.invoice_id IS NULL
       ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
-    { owed: (line) => line.credit - line.debit, field: 'credit', what: 'pembayarannya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+    { owed: (line) => line.credit - line.debit, field: 'credit', what: 'pembayaran atau nota kredit pemasoknya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
         SELECT p.contact_id, a.amount FROM payment_made_allocations a JOIN payments_made p ON p.id = a.payment_id WHERE a.bill_id IS NULL
+        UNION ALL SELECT n.contact_id, a.amount FROM vendor_credit_allocations a JOIN vendor_credits n ON n.id = a.vendor_credit_id WHERE a.bill_id IS NULL
       ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
   ]
   for (const side of sides) {
@@ -511,6 +512,8 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
   WHEN 'bill' THEN (SELECT b.number FROM bills b WHERE b.id = e.source_id)
   WHEN 'payment_made' THEN (SELECT r.number FROM payments_made r WHERE r.id = e.source_id)
+  WHEN 'vendor_credit' THEN (SELECT n.number FROM vendor_credits n WHERE n.id = e.source_id)
+  WHEN 'vendor_credit_refund' THEN (SELECT n.number FROM vendor_credit_refunds r JOIN vendor_credits n ON n.id = r.vendor_credit_id WHERE r.id = e.source_id)
 END`
 
 /**

@@ -58,14 +58,17 @@ export function getPayment(sql: SqlStorage, id: number): PaymentMade | null {
 /**
  * What a vendor's opening balance still has open: the opening balance (what we owed, from its entries on the payable
  * account) less what payments made have been allocated to it, leaving out the allocation of the payment being edited
- * (`except`), so an edit can keep it. Vendor credits (S4) will count here too.
+ * and vendor credits have been allocated to it, leaving out the allocation of the payment or vendor credit being edited
+ * (`except`), so an edit can keep it.
  */
-export function openingOpen(sql: SqlStorage, contactId: number, except: { payment?: number } = {}): number {
+export function openingOpen(sql: SqlStorage, contactId: number, except: { payment?: number; vendorCredit?: number } = {}): number {
   const opening = sql.exec<{ n: number }>(`SELECT coalesce(sum(e.credit - e.debit), 0) AS n FROM ledger_entries e JOIN accounts a ON a.id = e.account_id
     WHERE e.contact_id = ? AND e.source_type = 'opening' AND a.type = 'accounts-payable'`, contactId).one().n
   const paid = sql.exec<{ n: number }>(`SELECT coalesce(sum(a.amount), 0) AS n FROM payment_made_allocations a JOIN payments_made p ON p.id = a.payment_id
     WHERE a.bill_id IS NULL AND p.contact_id = ? AND p.id != ?`, contactId, except.payment ?? 0).one().n
-  return Math.max(0, opening - paid)
+  const credited = sql.exec<{ n: number }>(`SELECT coalesce(sum(a.amount), 0) AS n FROM vendor_credit_allocations a JOIN vendor_credits c ON c.id = a.vendor_credit_id
+    WHERE a.bill_id IS NULL AND c.contact_id = ? AND c.id != ?`, contactId, except.vendorCredit ?? 0).one().n
+  return Math.max(0, opening - paid - credited)
 }
 
 /** What a payment of this vendor can be allocated to (`paymentId`: the payment being edited, whose own allocations count as available). */

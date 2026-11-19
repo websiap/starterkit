@@ -205,3 +205,97 @@ export function parsePaymentMade(value: unknown): PaymentMadeInput | FieldError 
   if ('error' in parsed) return parsed
   return { number: numberText, contactId, date, paymentAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
+
+// ---- Vendor credits ----
+
+/** A vendor credit lowers what we owe a vendor. `balance` is what is left of it: `total - applied_total - refunded_total`. */
+export type VendorCreditSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  /** The vendor's own credit note number. */
+  reference: string
+  total: number
+  applied_total: number
+  refunded_total: number
+  balance: number
+}
+
+/** Where part of a vendor credit was applied: a bill, or (`bill_id` null) the vendor's opening balance. */
+export type VendorCreditAllocation = { bill_id: number | null; bill_number: string | null; amount: number; date: string }
+/** Money the vendor paid back for a credit. */
+export type VendorCreditRefund = { id: number; date: string; account_id: number; account_name: string; amount: number; reference: string }
+
+export type VendorCredit = VendorCreditSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  prices_include_tax: boolean
+  discount_kind: DiscountKind
+  discount_value: number
+  subtotal: number
+  discount_total: number
+  adjustment: number
+  tax_total: number
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: DocumentLine[]
+  totals: DocumentTotalsBlock
+  allocations: VendorCreditAllocation[]
+  refunds: VendorCreditRefund[]
+}
+
+export type VendorCreditInput = DocumentBody & {
+  number: string
+  contactId: number
+  date: string
+  reference: string
+  notes: string
+  version?: number
+}
+
+/** What a vendor credit can still be applied to, with the most it can apply (`limit`: its total less what was refunded). */
+export type CreditOpenBills = { bills: OpenBills['bills']; opening: OpenBills['opening']; limit: number }
+
+export type VendorRefundInput = { date: string; accountId: number; amount: number; reference: string }
+
+export function parseVendorCredit(value: unknown): VendorCreditInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const input = value as Record<string, unknown>
+  const { number = '', contactId, date, reference = '', notes = '', version } = input
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pemasok.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Nomor nota kredit pemasok maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const body = parseDocumentBody(input)
+  if ('error' in body) return body
+  return { ...body, number: numberText, contactId, date, reference: referenceText, notes: notesText, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+/** `{ allocations }`: the whole application of a vendor credit (an empty list takes it all back). */
+export function parseVendorCreditApplication(value: unknown): { allocations: BillAllocationInput[] } | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const parsed = parseBillAllocations((value as Record<string, unknown>).allocations ?? [])
+  return 'error' in parsed ? parsed : { allocations: parsed }
+}
+
+export function parseVendorRefund(value: unknown): VendorRefundInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { date, accountId, amount, reference = '' } = value as Record<string, unknown>
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof accountId !== 'number' || !Number.isSafeInteger(accountId) || accountId < 1) return { error: 'Pilih akun kas atau bank.', field: 'accountId' }
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pengembalian harus lebih dari nol.', field: 'amount' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  return { date, accountId, amount, reference: referenceText }
+}
