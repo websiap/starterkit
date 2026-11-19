@@ -1,4 +1,4 @@
-import { FileMinus, FilePlus2, HandCoins, Plus, ReceiptText, ShoppingBag } from 'lucide-react'
+import { CalendarClock, FileMinus, FilePlus2, FileSpreadsheet, HandCoins, Plus, ReceiptText, ShoppingBag, Truck } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
@@ -7,6 +7,9 @@ export default defineClient({
     { area: 'app', path: '/app/payments-made', label: 'Pembayaran tagihan', icon: HandCoins, order: 212, group: 'Pembelian' },
     { area: 'app', path: '/app/vendor-credits', label: 'Nota kredit pemasok', icon: FileMinus, order: 213, group: 'Pembelian' },
     { area: 'app', path: '/app/expenses', label: 'Pengeluaran', icon: ReceiptText, order: 214, group: 'Pembelian' },
+    { area: 'app', path: '/app/reports/ap-aging', label: 'Umur hutang', icon: CalendarClock, order: 340, group: 'Laporan' },
+    { area: 'app', path: '/app/reports/vendor-balances', label: 'Ringkasan saldo pemasok', icon: Truck, order: 341, group: 'Laporan' },
+    { area: 'app', path: '/app/reports/vendor-statement', label: 'Rekening pemasok', icon: FileSpreadsheet, order: 342, group: 'Laporan' },
     { area: 'admin', path: '/admin/purchases', label: 'Pembelian', icon: ShoppingBag, order: 88.5 },
   ],
   commands: [

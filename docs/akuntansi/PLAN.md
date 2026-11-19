@@ -96,3 +96,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F4 S3 done: payments made with allocations, the vendor's opening balance, credit left over, and the cash-out voucher; 677 tests.
 - 2026-11-19: F4 S4 done: vendor credits with applying to bills and the opening balance, and refunds; 687 tests.
 - 2026-11-19: F4 S5 done: expenses (paid at once, optional payee, paste lines, inclusive or exclusive tax) with a voucher; 701 tests.
+- 2026-11-19: F4 S6 done: AP aging, vendor balance summary, vendor statement, and overdue on vendors; 711 tests.

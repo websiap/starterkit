@@ -41,7 +41,7 @@ export function ContactDrawer({ id, onClose, onEdit, onToggle, onDelete, onOpenP
     status={contact && !contact.active && <Badge variant="outline">Nonaktif</Badge>}
     actions={contact && <>
       <Button size="sm" variant="outline" onClick={() => onEdit(contact)}><Pencil />Ubah</Button>
-      {contact.kind === 'customer' && <Button size="sm" variant="outline" asChild><Link to={`/app/reports/customer-statement?contact=${contact.id}`}><ScrollText />Rekening</Link></Button>}
+      <Button size="sm" variant="outline" asChild><Link to={`/app/reports/${contact.kind === 'customer' ? 'customer' : 'vendor'}-statement?contact=${contact.id}`}><ScrollText />Rekening</Link></Button>
       {whatsapp && <Button size="sm" variant="outline" asChild><a href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a></Button>}
       <RowActions label={`Aksi untuk ${contact.display_name}`} actions={[
         { label: contact.active ? 'Nonaktifkan' : 'Aktifkan', icon: contact.active ? Ban : CheckCircle2, onSelect: () => onToggle(contact) },

@@ -17,7 +17,7 @@ export type ContactSummary = {
   email: string
   active: boolean
   balance: number
-  /** The part of `balance` on invoices past their due date, still open today (customers; 0 for a vendor). */
+  /** The part of `balance` on invoices (customer) or bills (vendor) past their due date, still open today. */
   overdue: number
 }
 

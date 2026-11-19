@@ -1,4 +1,5 @@
 // Shapes and validation shared by the purchases plugin's server, routes, and pages. Pure.
+import type { AgingAmounts, AgingBucket } from '@/features/ledger/aging'
 import { isDate, type FieldError } from '@/features/ledger/contract'
 import { DOCUMENT_MAX_LINES, parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotalsBlock } from '@/features/ledger/documents'
 export type { DocumentLine, DocumentTotalsBlock } from '@/features/ledger/documents'
@@ -378,4 +379,48 @@ export function parseExpense(value: unknown): ExpenseInput | FieldError {
     parsed.push({ accountId, description: descriptionText, amount, taxRateId: taxRateId as number | null })
   }
   return { number: numberText, date, paymentAccountId, contactId: contactId as number | null, reference: referenceText, notes: notesText, pricesIncludeTax, lines: parsed, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+// ---- Payables reports (F4 S6) ----
+
+/**
+ * One thing we owe a vendor or are owed by it at the date: a bill's open balance, the opening balance still open (due
+ * date null, always in over90), or credit we have with the vendor and have not used (a payment's `unapplied`, a vendor
+ * credit's balance), which is negative and in the `credit` column.
+ */
+export type PayablesLine = {
+  kind: 'bill' | 'opening' | 'payment' | 'vendor_credit'
+  /** The document's id (null for the opening balance). */
+  id: number | null
+  number: string
+  date: string
+  due_date: string | null
+  bucket: AgingBucket | 'credit'
+  amount: number
+}
+export type AgingVendor = { contact_id: number; name: string; amounts: AgingAmounts; total: number; lines: PayablesLine[] }
+/** Umur hutang as of `date`. `total` equals the payable account's balance, and each vendor's total their balance (AC-F4-01). */
+export type ApAging = { date: string; vendors: AgingVendor[]; amounts: AgingAmounts; total: number }
+
+/** Ringkasan saldo pemasok: each vendor's payable before the period, what grew and shrank it, and what is left. */
+export type VendorBalances = {
+  from: string
+  to: string
+  rows: { contact_id: number; name: string; opening: number; increase: number; decrease: number; closing: number }[]
+}
+
+/** An entry on a vendor's payable: `increase` is what we owe more (a bill), `decrease` what we owe less (a payment, a credit). */
+export type VendorStatementLine = { date: string; source_type: string; source_id: number; number: string | null; memo: string; increase: number; decrease: number; balance: number }
+/** The vendor's payable over a period: every entry on it, with a running balance, and what is still open at the end. */
+export type VendorStatement = {
+  from: string
+  to: string
+  vendor: { id: number; name: string; address: string; phone: string; npwp: string }
+  opening: number
+  lines: VendorStatementLine[]
+  increase: number
+  decrease: number
+  closing: number
+  /** What makes up the closing balance (null when we owe nothing and have no credit). */
+  open: AgingVendor | null
 }

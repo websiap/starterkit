@@ -1,0 +1,67 @@
+/** @jsxImportSource react */
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '@/ui/components/button'
+import { Skeleton } from '@/ui/components/skeleton'
+import { EmptyState, PageHeader } from '@/ui/page'
+import { useIsMobile } from '@/ui/use-mobile'
+import { ReportTable, reportCells, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
+import { ReportToolbar, useAsOfDate } from '@/features/ledger/app/report-ui'
+import { formatDate, useMoney } from '@/features/ledger/app/ui'
+import { AGING_BUCKETS, AGING_LABELS } from '@/features/ledger/aging'
+import type { ApAging, PayablesLine } from '../contract'
+
+const COLUMNS: ReportColumn[] = [
+  ...AGING_BUCKETS.map((bucket): ReportColumn => ({ id: bucket, header: AGING_LABELS[bucket], width: '8.5rem' })),
+  { id: 'credit', header: <>Kredit di<br />pemasok</>, label: 'Kredit di pemasok', width: '8.5rem' },
+  { id: 'total', header: 'Total', width: '9rem' },
+]
+
+const LINE_PAGE: Record<PayablesLine['kind'], string> = { bill: '/app/bills', payment: '/app/payments-made', vendor_credit: '/app/vendor-credits', opening: '/app/opening-balances' }
+
+/** What the line is called in the report, and for copying. */
+function lineLabel(line: PayablesLine) {
+  switch (line.kind) {
+    case 'opening': return { text: 'Saldo awal', label: <span>Saldo awal</span> }
+    case 'bill': return { text: `${line.number} (jatuh tempo ${formatDate(line.due_date!)})`, label: <span>{line.number} <span className="text-xs text-muted-foreground">jatuh tempo {formatDate(line.due_date!)}</span></span> }
+    case 'payment': return { text: `Pembayaran ${line.number} (kredit)`, label: <span>Pembayaran {line.number} <span className="text-xs text-muted-foreground">kelebihan bayar, belum dialokasikan</span></span> }
+    case 'vendor_credit': return { text: `Nota kredit pemasok ${line.number} (kredit)`, label: <span>Nota kredit pemasok {line.number} <span className="text-xs text-muted-foreground">kredit belum dipakai</span></span> }
+  }
+}
+
+/** /app/reports/ap-aging: what we owe each vendor by age of the due date, as of a date; open a vendor for its documents. */
+export default function ApAgingReport() {
+  const navigate = useNavigate()
+  const { format } = useMoney()
+  const asOf = useAsOfDate()
+  // On a phone only the first amount column is in view: the total goes first.
+  const columns = useIsMobile() ? [COLUMNS.at(-1)!, ...COLUMNS.slice(0, -1)] : COLUMNS
+  const { data, isPending, error, refetch } = useQuery<ApAging>({ queryKey: [`/api/payables/aging?${asOf.query}`], placeholderData: (previous) => previous })
+
+  const rows: ReportRow[] = data?.vendors.length ? [
+    ...data.vendors.map((vendor): ReportRow => ({
+      id: `c:${vendor.contact_id}`, label: vendor.name, kind: 'group', collapsed: true, values: { ...vendor.amounts, total: vendor.total },
+      children: vendor.lines.map((line): ReportRow => ({
+        id: `${line.kind}:${line.id ?? `o${vendor.contact_id}`}`, ...lineLabel(line), values: { [line.bucket]: line.amount, total: line.amount },
+      })),
+    })),
+    { id: 'total', label: 'Total', kind: 'total', values: { ...data.amounts, total: data.total } },
+  ] : []
+  const show = (value: number) => value === 0 ? '' : format(value)
+  const statement = (contact: string) => `/app/reports/vendor-statement?contact=${contact}&from=${asOf.date.slice(0, 4)}-01-01&to=${asOf.date}`
+
+  function open(row: ReportRow) {
+    const [kind, id] = row.id.split(':') as [string, string]
+    if (kind === 'c') navigate(statement(id))
+    else if (kind in LINE_PAGE) navigate(kind === 'opening' ? LINE_PAGE.opening : `${LINE_PAGE[kind as PayablesLine['kind']]}?view=${id}`)
+  }
+
+  return <div className="space-y-6">
+    <PageHeader title="Umur hutang" description="Yang masih harus dibayar kepada setiap pemasok, dikelompokkan menurut lama lewat jatuh tempo. Buka pemasok untuk melihat tagihannya; klik angka untuk membuka dokumen." />
+    <ReportToolbar asOf={asOf} title="Umur hutang" numeric={(column) => column > 0} cells={() => reportCells(columns, rows, show, 'Pemasok')} />
+    {isPending && !data ? <Skeleton className="h-96 w-full" />
+      : error ? <EmptyState title="Gagal memuat umur hutang." description={error.message} action={<Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>} />
+      : <div className="w-0 min-w-full"><ReportTable columns={columns} rows={rows} format={show} labelHeader="Pemasok" empty="Tidak ada hutang pada tanggal ini." onCellClick={open} /></div>}
+    {data && data.vendors.length > 0 && <p className="text-xs text-muted-foreground">Total harus sama dengan saldo akun hutang usaha pada tanggal ini. Saldo awal pemasok dihitung di kolom di atas 90 hari; kredit di pemasok (kelebihan bayar, nota kredit pemasok) mengurangi total.</p>}
+  </div>
+}

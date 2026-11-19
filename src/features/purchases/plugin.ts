@@ -1,8 +1,10 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { ReportPeriod } from '@/features/ledger/contract'
 import { posting } from '@/features/ledger/posting'
 import * as bills from './bills'
 import * as expenses from './expenses'
 import type { BillAllocationInput, BillInput, ExpenseInput, PaymentMadeInput, PurchasesAccountsInput, VendorCreditInput, VendorRefundInput } from './contract'
+import * as payables from './payables'
 import * as payments from './payments'
 import * as purchases from './server'
 import * as vendorCredits from './vendor-credits'
@@ -251,6 +253,9 @@ const plugin = definePlugin({
     purchasesExpense: read(({ sql }: RpcContext, id: number) => expenses.getExpense(sql, id)),
     purchasesSaveExpense: write(({ sql, storage }: RpcContext, userId: number, input: ExpenseInput, id?: number) => posting(storage, () => expenses.saveExpense(sql, userId, input, id))),
     purchasesDeleteExpense: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => expenses.deleteExpense(sql, id))),
+    purchasesApAging: read(({ sql }: RpcContext, date: string) => payables.apAging(sql, date)),
+    purchasesVendorBalances: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => payables.vendorBalances(sql, period, zero)),
+    purchasesVendorStatement: read(({ sql }: RpcContext, contactId: number, period: ReportPeriod) => payables.vendorStatement(sql, contactId, period)),
     purchasesDeleteBill: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => bills.deleteBill(sql, id))),
   },
 })

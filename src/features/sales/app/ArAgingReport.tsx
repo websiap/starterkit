@@ -60,7 +60,7 @@ export default function ArAgingReport() {
     <ReportToolbar asOf={asOf} title="Umur piutang" numeric={(column) => column > 0} cells={() => reportCells(columns, rows, show, 'Pelanggan')} />
     {isPending && !data ? <Skeleton className="h-96 w-full" />
       : error ? <EmptyState title="Gagal memuat umur piutang." description={error.message} action={<Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>} />
-      : <ReportTable columns={columns} rows={rows} format={show} labelHeader="Pelanggan" empty="Tidak ada piutang pada tanggal ini." onCellClick={open} />}
+      : <div className="w-0 min-w-full"><ReportTable columns={columns} rows={rows} format={show} labelHeader="Pelanggan" empty="Tidak ada piutang pada tanggal ini." onCellClick={open} /></div>}
     {data && data.customers.length > 0 && <p className="text-xs text-muted-foreground">Total harus sama dengan saldo akun piutang usaha pada tanggal ini. Saldo awal pelanggan dihitung di kolom di atas 90 hari; kredit belum dialokasikan (pembayaran lebih, nota kredit) mengurangi total.</p>}
   </div>
 }

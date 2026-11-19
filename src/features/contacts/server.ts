@@ -19,9 +19,10 @@ const BALANCE = balanceOf()
 // Documents that mention a contact make it "used". Later plugins (sales, purchases) add their tables here.
 const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id) + (SELECT count(*) FROM sales_receipts k WHERE k.contact_id = c.id) + (SELECT count(*) FROM credit_notes n WHERE n.contact_id = c.id) + (SELECT count(*) FROM bills bl WHERE bl.contact_id = c.id) + (SELECT count(*) FROM payments_made pm WHERE pm.contact_id = c.id) + (SELECT count(*) FROM vendor_credits vc WHERE vc.contact_id = c.id) + (SELECT count(*) FROM expenses ex WHERE ex.contact_id = c.id))`
 
-// What a customer owes on invoices past their due date (open invoices only; a vendor has none until bills exist). `today` is a date from todayIn, never user text.
-const overdueOf = (today: string) => `coalesce((SELECT sum(i.total - i.paid_total - i.credited_total - i.written_off_total) FROM invoices i
-    WHERE i.contact_id = c.id AND c.kind = 'customer' AND i.status IN ('unpaid', 'partial') AND i.due_date < '${today}'), 0)`
+// What a customer owes us on invoices, or we owe a vendor on bills, past their due date (open ones only). `today` is a date from todayIn, never user text.
+const overdueOf = (today: string) => `coalesce(CASE c.kind
+    WHEN 'customer' THEN (SELECT sum(i.total - i.paid_total - i.credited_total - i.written_off_total) FROM invoices i WHERE i.contact_id = c.id AND i.status IN ('unpaid', 'partial') AND i.due_date < '${today}')
+    ELSE (SELECT sum(b.total - b.paid_total - b.credited_total) FROM bills b WHERE b.contact_id = c.id AND b.status IN ('unpaid', 'partial') AND b.due_date < '${today}') END, 0)`
 const todayOf = (sql: SqlStorage) => { const books = getBooks(sql); return books ? todayIn(books.timezone) : '0000-00-00' }
 
 const summary = (today: string) => `SELECT c.id, c.kind, c.display_name, c.company_name, c.phone, c.email, c.active, ${BALANCE} AS balance, ${overdueOf(today)} AS overdue FROM contacts c`
