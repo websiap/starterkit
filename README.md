@@ -107,6 +107,16 @@ src/
     ConfirmDialog.tsx        Ask before an action; async, stays open on error
     FormSheet.tsx            A form in a right-hand sheet that asks before discarding unsaved changes
     StatCard.tsx             KPI tile with the change against the previous period (change())
+    DetailDrawer.tsx         A record's detail in a right-hand drawer kept in the URL (useViewParam, ?view=<id>), tabs, J/K to step
+    FormPage.tsx             A full-page form with a sticky action bar (Simpan + menu, Simpan draf), Ctrl/⌘+Enter, unsaved guard
+    line-editor/             LineEditor: editable rows (journal lines, invoice items) with keyboard moves, paste, cards on a phone
+    Combobox.tsx             Searchable picker with async search and "+ Buat «text»"
+    NumberInput.tsx          Integer field shown in Indonesian notation (number.ts: formatNumber, parseNumber on scaled integers)
+    PeriodPicker.tsx         Date range with presets that follow a fiscal year (period.ts: presetRange, todayIn, formatRange)
+    ReportTable.tsx          Financial statement table: nested groups, totals, clickable amounts (reportCells for copying)
+    paste/                   parsePaste/toTsv (cells from Excel or Google Sheets) and PasteImport, an import by pasting
+    CopyTsv.tsx              "Salin": copies rows as tab-separated text that pastes into a sheet
+    command/                 Command palette (Ctrl/⌘+K), shortcuts, and `?` help, fed by `commands` and `search` in client.ts
     theme.ts  ThemeMenu.tsx  Light / dark / system theme (class on <html>, stored in localStorage)
     shared.ts                queryClient, request(), useUnsaved(), Workspace type
     site.ts                  Public settings embedded in the page (site title), updated live after an admin saves
@@ -186,7 +196,7 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 
 No CSS changes are needed: Tailwind scans `features/*/app/**/*.tsx` and `features/*/admin/**/*.tsx` (not other plugin folders, so a plugin's own components live under `app/` or `admin/`).
 
-Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable`, `RowActions`, `ConfirmDialog`, `EmptyState`, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
+Build pages from the shared pieces in `src/ui/` (see `NoteList.tsx`): `PageHeader`, `DataTable`, `RowActions`, `ConfirmDialog`, `EmptyState`, `FormSheet` for rich records and a dialog for small ones, `StatCard` for dashboards. For document-heavy apps: `DetailDrawer` to show a record from a list, `FormPage` with `LineEditor`, `Combobox`, and `NumberInput` for documents with lines, `PeriodPicker` and `ReportTable` for reports, `PasteImport` and `CopyTsv` to move data to and from spreadsheets. Badges have `success` and `warning` variants for statuses. A component another project could use goes to `src/ui/` on `main`; one that only fits a project stays in its plugin.
 
 To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src/ui/components`. Start each React file with `/** @jsxImportSource react */`, because the project default JSX runtime is Hono's (for SSR).
 
