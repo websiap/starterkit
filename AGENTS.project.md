@@ -2,7 +2,7 @@
 
 Small-business accounting (double-entry books, sales, purchases, banking, reports, inventory) on the starter. One deployment holds the books of one business; there is no multi-tenancy.
 
-Read in this order: this file, [docs/akuntansi/SPEC.md](docs/akuntansi/SPEC.md), [docs/akuntansi/PLAN.md](docs/akuntansi/PLAN.md), then the current phase file in `docs/akuntansi/phases/`. Decisions with their reasons: `docs/akuntansi/decisions/`.
+Read in this order: [docs/akuntansi/HANDOFF.md](docs/akuntansi/HANDOFF.md) (where the work stands), this file, [docs/akuntansi/SPEC.md](docs/akuntansi/SPEC.md), [docs/akuntansi/PLAN.md](docs/akuntansi/PLAN.md), then the current phase file in `docs/akuntansi/phases/`. Decisions with their reasons: `docs/akuntansi/decisions/`.
 
 ## Reference product
 
@@ -47,3 +47,4 @@ The UX target is Bigcapital (open source, NestJS + React). Its source is cached 
 - **Plugins of this project**: `ledger`, `contacts`, `items`, `sales`, `purchases`, `banking`, `reports`, `inventory`, `automation`. RPC methods are prefixed with the plugin name (`salesCreateInvoice`). Migrations start with the plugin name (`sales_0001_invoices`).
 - **Paste import, not file upload.** Every import reads text pasted from Excel or Google Sheets (tab-separated) through the shared `PasteImport` component.
 - Reusable UI (drawer, line editor, money input, report table, paste import, command palette) goes to `src/ui` on `main` first, then `bun run sync-main`.
+- **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/akuntansi/HANDOFF.md` (replace it, do not append) in the same commit as the work.

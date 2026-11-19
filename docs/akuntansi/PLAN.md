@@ -4,21 +4,11 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 
 ## How to resume
 
-1. Read `AGENTS.project.md`, SPEC.md, **Current state** below, then the phase marked "in progress" (or "next") and its first unchecked step.
+1. Read [HANDOFF.md](./HANDOFF.md) first (where the work stands, what is next), then `AGENTS.project.md`, SPEC.md, and the phase it names.
 2. `git log --oneline` shows the last finished step. Commits are prefixed with the plugin (`ledger:`, `sales:`) or `akuntansi:` for cross-cutting work and docs.
 3. Run `bun install && bun run check && bun run test && bun run build` before continuing. If one fails on a clean tree, fix that first.
 4. Add short notes under **Log** when a decision changes or something surprising happens.
-
-## Current state
-
-Updated 2026-11-19, after F0.
-
-- **Done:** F0. `main` at `c10b2bc` (pushed) has the shared UI; `usecase/akuntansi` has merged it (`sync-main`, 332 tests green). `usecase/akuntansi` itself is not pushed yet: ask before pushing.
-- **Next:** F1, step S0 (sidebar groups on `main`), then S1 (ledger entries and posting).
-- **What exists in this project:** `src/project/config.ts` (combined areas, `notes` off, `/app` served by `ledger`); the `ledger` plugin: `ledger_0001_books` (currencies, `ledger_books`, `accounts`, `sequences`), `money.ts` (+ tests), `account-types.ts`, `templates.ts`, `contract.ts`, `server.ts` (`booksState`, `setupBooks`), `settings.ts` (`business.*`), routes `GET /api/ledger/books` and `POST /api/admin/ledger/setup`, pages `app/Home.tsx` and `app/SetupWizard.tsx`.
-- **Shared UI to build on** (all in `src/ui/`, see README): `NumberInput` + `number.ts`, `Combobox`, `DetailDrawer` + `useViewParam`, `FormPage`, `line-editor/LineEditor`, `paste/PasteImport` + `paste/parse.ts`, `CopyTsv`, `ReportTable` + `reportCells`, `PeriodPicker` + `period.ts`, the command palette (`commands` and `search` in a plugin's `client.ts`), plus the older `PageHeader`, `DataTable`, `RowActions`, `ConfirmDialog`, `FormSheet`, `StatCard`, `BarChart`.
-- **Local dev:** `bun run dev` in this worktree. When another worktree's dev server runs too, pass a port: `bun run dev -- --port 5191 --strictPort`. A fresh local database asks for the first admin at `/setup`, then `/app` shows the setup wizard.
-- **Known:** `bun run check-branches` reports "identity FAILED" for `usecase/installer` and `usecase/qris-bridge`; both edit a docs file of `main` on their own branch (not caused by our changes).
+5. At the end of a session, or when work stops mid-step, rewrite HANDOFF.md in the same commit.
 
 ## Rules for every step
 
@@ -65,3 +55,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: Branch `usecase/akuntansi` and worktree created from `main` at `2a6d64e`. Spec, plan, phase files, and ADRs 0001 to 0003 written; nothing implemented.
 - 2026-11-19: F0 Part A (shared UI, command palette hooks) committed on local `main`, `check-branches` run; Part B (project setup, ledger plugin, setup wizard, home) committed here. Push of `main` and `sync-main` wait for the user.
 - 2026-11-19: `main` pushed (`c10b2bc`) with the user's approval and synced here (332 tests). F0 done; F1 is next.
+- 2026-11-19: Handoff moved to its own file, HANDOFF.md, rewritten at the end of every session.
