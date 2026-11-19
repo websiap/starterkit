@@ -61,7 +61,7 @@ export function ReportTable({ columns, rows, format, onCellClick, labelHeader = 
             aria-label={isOpen(row) ? 'Lipat' : 'Buka'} onClick={() => setOpen({ ...open, [row.id]: !isOpen(row) })}>
             {isOpen(row) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>}
-          {row.code && !options.total && <span className="text-muted-foreground tabular-nums">{row.code}</span>}
+          {row.code && !options.total && <span className="text-muted-foreground tabular-nums whitespace-nowrap">{row.code}</span>}
           <span className="truncate">{options.total ? `${totalPrefix} ${row.text ?? (typeof row.label === 'string' ? row.label : '')}` : row.label}</span>
         </span>
       </th>
