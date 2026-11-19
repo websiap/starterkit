@@ -1,5 +1,6 @@
 // Shapes and validation shared by the sales plugin's server, routes, and pages. Pure.
-import type { FieldError } from '@/features/ledger/contract'
+import { isDate, type FieldError } from '@/features/ledger/contract'
+import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentTotals } from '@/features/ledger/documents'
 
 /** The accounts sales documents post to besides each line's own. A null id means "not chosen": the fallback is used. */
 export type SalesAccounts = {
@@ -22,4 +23,109 @@ export function parseSalesAccounts(value: unknown): SalesAccountsInput | FieldEr
   if (discountAccountId !== null && !positiveId(discountAccountId)) return { error: 'Akun diskon tidak valid.', field: 'discountAccountId' }
   if (writeOffAccountId !== null && !positiveId(writeOffAccountId)) return { error: 'Akun penghapusan piutang tidak valid.', field: 'writeOffAccountId' }
   return { discountAccountId: discountAccountId as number | null, writeOffAccountId: writeOffAccountId as number | null }
+}
+
+// ---- Invoices ----
+
+/** `draft` has no entries. The others follow what has been paid, credited, and written off against the total. */
+export type InvoiceStatus = 'draft' | 'unpaid' | 'partial' | 'paid'
+
+export type InvoiceSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  due_date: string
+  reference: string
+  total: number
+  /** `total - paid - credited - written off`, never below zero. */
+  balance: number
+  status: InvoiceStatus
+  /** Unpaid or partly paid, and past the due date today. */
+  overdue: boolean
+  sent_at: string | null
+}
+
+export type InvoiceLine = {
+  line_no: number
+  item_id: number | null
+  item_name: string | null
+  description: string
+  account_id: number
+  account_code: string
+  account_name: string
+  quantity: number
+  unit_price: number
+  discount_rate: number
+  tax_rate_id: number | null
+  tax_name: string | null
+  /** The rate (hundredths of a percent) the line was saved with; later changes to the tax rate do not touch it. */
+  tax_rate: number
+  amount: number
+}
+
+export type Invoice = InvoiceSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  terms: string
+  prices_include_tax: boolean
+  discount_kind: DiscountKind
+  discount_value: number
+  subtotal: number
+  discount_total: number
+  adjustment: number
+  tax_total: number
+  paid_total: number
+  credited_total: number
+  written_off_total: number
+  estimate_id: number | null
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: InvoiceLine[]
+  /** The totals block: tax per rate and the amounts around it, computed from the lines as saved. */
+  totals: Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
+}
+
+/** What the invoice form sends. `posted` writes entries; `draft` does not. */
+export type InvoiceInput = DocumentBody & {
+  number: string
+  contactId: number
+  date: string
+  /** Empty: the date plus the customer's payment terms. */
+  dueDate: string | null
+  reference: string
+  notes: string
+  terms: string
+  status: 'draft' | 'posted'
+  version?: number
+}
+
+const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value) ? value.trim() : null)
+
+/** Validates an invoice form's shape. Existence of the customer, accounts, items, and tax rates, the totals, and dates are checked on the server. */
+export function parseInvoice(value: unknown): InvoiceInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const input = value as Record<string, unknown>
+  const { number = '', contactId, date, dueDate = null, reference = '', notes = '', terms = '', status, version } = input
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pelanggan.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (dueDate !== null && dueDate !== '' && !isDate(dueDate)) return { error: 'Tanggal jatuh tempo tidak valid.', field: 'dueDate' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  const termsText = text(terms, 1000)
+  if (termsText === null) return { error: 'Syarat maks. 1.000 karakter.', field: 'terms' }
+  if (status !== 'draft' && status !== 'posted') return { error: 'Status tidak valid.', field: 'status' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const body = parseDocumentBody(input)
+  if ('error' in body) return body
+  return { ...body, number: numberText, contactId, date, dueDate: dueDate || null, reference: referenceText, notes: notesText, terms: termsText, status, ...(version === undefined ? {} : { version: version as number }) }
 }

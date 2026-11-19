@@ -9,7 +9,7 @@ import { findItemKind, parseItem, type Category, type Item, type ItemHit, type I
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
 // Entries that mention an item make it "used". Later plugins (sales, purchases, inventory) add their tables here.
-const USED = `(SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id)`
+const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id))`
 
 const SUMMARY = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id`
