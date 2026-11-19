@@ -19,6 +19,8 @@ import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
 import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { COMBINED_AREAS, PROJECT, roleLabel } from '@/app.config'
+import { CommandPalette, PaletteButton } from '@/ui/command/CommandPalette'
+import { commandList, searchers } from '@/ui/command/commands'
 import { areaLayout, clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
@@ -35,6 +37,8 @@ const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/feature
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
 /** The enabled clients' hooks (start, session, offlineUser, logout), in order. */
 const clients = clientHooks(clientModules, PROJECT)
+/** The clients' `search` functions for the command palette. */
+const finders = searchers(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
 const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
 /** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
@@ -104,8 +108,9 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const title = useSiteTitle()
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
+  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user.role, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
-  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} /><Toaster /></>
+  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}<Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   const links = linksOf(area, data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
@@ -157,10 +162,14 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
         </BreadcrumbList></Breadcrumb>
         {/* Plugins' and the project's top-bar components (`header` in their client.ts); they render inside the router. */}
-        {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className={index === 0 ? 'ml-auto min-w-0' : 'min-w-0'}><Slot /></div>)}
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <PaletteButton />
+          {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className="min-w-0"><Slot /></div>)}
+        </div>
       </header>
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8">{outlet}</div>
     </SidebarInset>
+    {palette}
     <Toaster />
   </SidebarProvider>
 }
