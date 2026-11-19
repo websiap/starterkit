@@ -28,15 +28,15 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 - **Contracts**: hand-written `parseX(value: unknown)` like the starter's `notes/contract.ts`; shared money parsing in `ledger/money.ts` (pure, imported by both client and server).
 - **Lists** use the starter's `ListSpec`/`useDataTable` (`src/features/list/contract.ts`, `src/ui/data-table`).
 - **Account types** are a fixed list in `ledger/account-types.ts` (key, Indonesian label, root type, normal side, report section, allows currency), modelled on Bigcapital's 19 types. System accounts (receivable, payable, retained earnings, opening balance equity, exchange gain/loss, PPN output, PPN input, inventory, COGS, rounding) are rows with a `system_key` that cannot be deleted or change type.
-- **Settings vs tables**: profile and display options (business name, address, NPWP, phone, logo, print footer, timezone, fiscal year start, number formats) are `settings.ts` entries. Anything a rule depends on (base currency, books start date, lock date, sequences) is a table in `ledger`, changed through RPC methods.
-- **Areas**: `areas: 'combined'` in `src/project/config.ts`; the accounting sidebar groups are Beranda, Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan, Pengaturan.
+- **Settings vs tables**: profile and display options (address, NPWP, phone, email; later logo, print footer, number formats) are `settings.ts` entries; the business name is the starter's `site.title`. Anything a rule depends on (base currency, books start date, fiscal year start, time zone, lock date, sequences) is in `ledger` tables, changed through RPC methods.
+- **Areas**: `areas: 'combined'` and `replace: { '/app': 'ledger' }` in `src/project/config.ts`; `notes` disabled. The planned sidebar groups (Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan) need a `group` field on nav entries, added on `main` in F1.
 - **Worker name** `akuntansi`, Durable Object class exported as `AkuntansiDb` (`bun run init-project akuntansi`).
 
 ## Phases
 
 | Phase | File | Status | Needs `main` first |
 |---|---|---|---|
-| F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | not started | yes: shared UI |
+| F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | in progress (waiting for the push of main) | yes: shared UI |
 | F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | not started | maybe: report table polish |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | not started | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
@@ -52,3 +52,4 @@ A usable product for a service business exists after F3; for a trading business 
 ## Log
 
 - 2026-11-19: Branch `usecase/akuntansi` and worktree created from `main` at `2a6d64e`. Spec, plan, phase files, and ADRs 0001 to 0003 written; nothing implemented.
+- 2026-11-19: F0 Part A (shared UI, command palette hooks) committed on local `main`, `check-branches` run; Part B (project setup, ledger plugin, setup wizard, home) committed here. Push of `main` and `sync-main` wait for the user.

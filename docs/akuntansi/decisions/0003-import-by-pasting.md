@@ -10,9 +10,9 @@ Copying cells from Excel or Google Sheets puts tab-separated text on the clipboa
 
 ## Decision
 
-1. Every import starts with a paste box. A shared parser (`src/ui/paste/parse.ts` on `main`) turns the text into rows: tab-separated, quoted cells allowed, trailing empty rows dropped. A text with no tab but with semicolons or commas on every line is parsed as CSV, for users who paste a CSV file opened in a text editor.
+1. Every import starts with a paste box. A shared parser (`src/ui/paste/parse.ts` on `main`) turns the text into rows: tab-separated, quoted cells allowed, trailing empty rows dropped. A text with no tab but a semicolon on every line is parsed as semicolon CSV (what Indonesian Excel saves); never comma CSV, because the comma is the decimal separator here.
 2. The shared `PasteImport` component (on `main`) shows the steps: paste, map columns (guessed from header aliases each import declares), preview with validation per cell from the server, commit.
-3. Validation and commit run on the server: `<plugin>PreviewImport(rows, mapping)` (read) returns per-row errors; `<plugin>CommitImport(rows, mapping)` (write) re-validates and writes everything or nothing. Limit 1,000 rows per commit.
+3. The browser maps columns to fields, then validation and commit run on the server with the mapped records (field → cell text): `<plugin>PreviewImport(records)` (read) returns per-row, per-field errors; `<plugin>CommitImport(records)` (write) re-validates and writes everything or nothing. Limit 1,000 rows per commit.
 4. The same parser lets a user paste several rows into any line editor (journal lines, invoice lines).
 5. Lists and reports export the other way: "Salin" copies tab-separated text that pastes cleanly into a sheet.
 

@@ -2,7 +2,7 @@
 
 Goal: a project branch with its identity, the shared UI every later phase needs (built on `main`), and a setup wizard that creates the books. At the end, a new deployment asks for the business details once and shows an empty accounting app with its sidebar.
 
-Status: not started.
+Status: in progress. Part A committed on local `main` (not pushed); Part B done except the logo (moved to F3).
 
 ## Part A: shared UI on `main`
 
@@ -68,25 +68,25 @@ System accounts (`system_key` in brackets), both templates:
 ## Steps
 
 ### Part A (`main`)
-- [ ] `number.ts` + `NumberInput`
-- [ ] `Combobox`
-- [ ] `DetailDrawer`
-- [ ] `FormPage` + `useUnsavedChanges`
-- [ ] line editor
-- [ ] paste parser + `CopyTsv`
-- [ ] `PasteImport`
-- [ ] `ReportTable`
-- [ ] `PeriodPicker`
-- [ ] command palette, shortcuts, `commands`/`search` client hooks (+ SPEC and README)
-- [ ] `check-branches` green; user approves push; `sync-main` on `usecase/akuntansi`
+- [x] `number.ts` + `NumberInput`
+- [x] `Combobox`
+- [x] `DetailDrawer`
+- [x] `FormPage` + `useUnsavedChanges`
+- [x] line editor
+- [x] paste parser + `CopyTsv`
+- [x] `PasteImport`
+- [x] `ReportTable`
+- [x] `PeriodPicker`
+- [x] command palette, shortcuts, `commands`/`search` client hooks (+ SPEC and README)
+- [ ] `check-branches` green (done: every branch merges, typechecks, and tests; installer and qris-bridge fail the identity check for their own older edits of main's docs); user approves push; `sync-main` on `usecase/akuntansi`
 
 ### Part B (`usecase/akuntansi`)
-- [ ] B1 init-project and project config
-- [ ] B2 business profile settings and logo
-- [ ] B3 `ledger_0001_books`, `money.ts`, `account-types.ts`
-- [ ] B4 setup wizard (`ledgerSetup`, `ledgerBooks`)
-- [ ] B5 empty home
-- [ ] Manual pass in the browser, desktop and 360 px
+- [x] B1 init-project and project config
+- [x] B2 business profile settings (logo moved to F3, with printing)
+- [x] B3 `ledger_0001_books`, `money.ts`, `account-types.ts`
+- [x] B4 setup wizard (`ledgerSetup`, `ledgerBooks`)
+- [x] B5 empty home
+- [x] Manual pass in the browser: shared UI on a demo page (removed before commit), desktop and 360 px; the wizard on desktop
 
 ## Acceptance criteria
 
@@ -99,3 +99,8 @@ System accounts (`system_key` in brackets), both templates:
 - AC-F0-07 `money.ts`: conversion and rounding cases from ADR 0001 (IDR base with USD and JPY sources; three-way split that would be off by one) all balance.
 
 ## Log
+- 2026-11-19: `useUnsaved` blocked a drawer opening (`?view=`) on a dirty form: it now only guards a change of path (commit on main).
+- 2026-11-19: Time zone and fiscal year start month moved from settings to `ledger_books` (rules depend on them). The business name is the starter's `site.title`; the profile section is `business.*` (address, phone, email, NPWP).
+- 2026-11-19: `ledger/server.ts` has a copy of `todayIn` until `main` is synced; replace it with `@/ui/period` then.
+- 2026-11-19: The starter's sidebar has fixed groups (Menu, Pengelolaan). The planned groups (Penjualan, Pembelian, ...) need a `group` field on nav entries on `main`; do it in F1 when the first entries exist.
+- 2026-11-19: `PasteImport` sends mapped records (field → cell text) to `preview`/`commit`, not rows plus a mapping; ADR 0003 updated.
