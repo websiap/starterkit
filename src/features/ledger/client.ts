@@ -1,4 +1,4 @@
-import { BookOpen, BookText, Landmark, ListTree, Lock, Plus, Scale, ScrollText, Sigma } from 'lucide-react'
+import { BookOpen, BookText, Hash, Landmark, ListTree, Lock, Plus, Scale, ScrollText, Sigma } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { SearchHit } from './contract'
@@ -12,6 +12,7 @@ export default defineClient({
     { area: 'app', path: '/app/reports/journal', label: 'Jurnal', icon: ScrollText, order: 320, group: 'Laporan' },
     { area: 'admin', path: '/admin/books', label: 'Pembukuan', icon: Landmark, order: 84 },
     { area: 'admin', path: '/admin/lock-date', label: 'Tanggal kunci', icon: Lock, order: 85 },
+    { area: 'admin', path: '/admin/sequences', label: 'Penomoran', icon: Hash, order: 87 },
     { area: 'app', path: '/app/opening-balances', label: 'Saldo awal', icon: Scale, order: 120, group: 'Akuntansi' },
   ],
   commands: [

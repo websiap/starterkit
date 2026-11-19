@@ -1,6 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { AccountImportRecord, AccountInput, AccountUpdate, BooksUpdate, JournalInput, LockInput, OpeningInput, ReportPeriod, SetupInput } from './contract'
+import { listSequences, updateSequence } from './numbering'
 import { posting } from './posting'
+import type { SequenceInput } from './sequences'
 import * as ledger from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -169,6 +171,8 @@ const plugin = definePlugin({
     ledgerGeneralLedger: read(({ sql }: RpcContext, period: ReportPeriod, accountId: number | null) => ledger.generalLedger(sql, period, accountId)),
     ledgerJournalReport: read(({ sql }: RpcContext, period: ReportPeriod) => ledger.journalReport(sql, period)),
     ledgerUpdateBooks: write(({ sql }: RpcContext, input: BooksUpdate) => ledger.updateBooks(sql, input)),
+    ledgerSequences: read(({ sql }: RpcContext) => listSequences(sql)),
+    ledgerUpdateSequence: write(({ sql }: RpcContext, docType: string, input: SequenceInput) => updateSequence(sql, docType, input)),
     ledgerSearch: read(({ sql }: RpcContext, query: string) => ledger.searchLedger(sql, query)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },

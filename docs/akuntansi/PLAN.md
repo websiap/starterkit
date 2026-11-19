@@ -76,3 +76,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F2 S5: R-LEDGER-3, contact opening balances on the form, import, and opening balance screen (439 tests).
 - 2026-11-19: F2 S6: shortcuts shift+C, shift+V, shift+T; manual pass with ego-browser at desktop and 360 px. F2 done (439 tests); F3 is next.
 - 2026-11-19: F3 refined with the user; F3 S1 (document helpers, numbering) done (464 tests).
+- 2026-11-19: F3 S1b done: sequence settings page, `sales` plugin with the discount and write-off accounts page.
