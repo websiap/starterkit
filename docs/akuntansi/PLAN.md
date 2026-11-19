@@ -36,8 +36,8 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 
 | Phase | File | Status | Needs `main` first |
 |---|---|---|---|
-| F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | in progress (waiting for the push of main) | yes: shared UI |
-| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | not started | maybe: report table polish |
+| F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
+| F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | next | yes: nav groups |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | not started | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |

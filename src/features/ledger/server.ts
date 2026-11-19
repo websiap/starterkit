@@ -1,13 +1,7 @@
 // Runs inside the Db Durable Object. The books are shared by every signed-in account: there is no per-user ownership.
+import { todayIn } from '@/ui/period'
 import type { Books, BooksState, Currency, FieldError, SetupInput } from './contract'
 import { templateAccounts } from './templates'
-
-// TODO(sync-main): use todayIn from '@/ui/period' once main's shared UI is merged here.
-function todayIn(timeZone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
-  const get = (type: string) => parts.find((part) => part.type === type)!.value
-  return `${get('year')}-${get('month')}-${get('day')}`
-}
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
 

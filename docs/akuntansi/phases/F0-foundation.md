@@ -2,7 +2,7 @@
 
 Goal: a project branch with its identity, the shared UI every later phase needs (built on `main`), and a setup wizard that creates the books. At the end, a new deployment asks for the business details once and shows an empty accounting app with its sidebar.
 
-Status: in progress. Part A committed on local `main` (not pushed); Part B done except the logo (moved to F3).
+Status: done 2026-11-19. Part A pushed to `main` (c10b2bc) and synced here; logo moved to F3.
 
 ## Part A: shared UI on `main`
 
@@ -78,7 +78,7 @@ System accounts (`system_key` in brackets), both templates:
 - [x] `ReportTable`
 - [x] `PeriodPicker`
 - [x] command palette, shortcuts, `commands`/`search` client hooks (+ SPEC and README)
-- [ ] `check-branches` green (done: every branch merges, typechecks, and tests; installer and qris-bridge fail the identity check for their own older edits of main's docs); user approves push; `sync-main` on `usecase/akuntansi`
+- [x] `check-branches` green (done: every branch merges, typechecks, and tests; installer and qris-bridge fail the identity check for their own older edits of main's docs); pushed with the user's approval; `sync-main` green (332 tests)
 
 ### Part B (`usecase/akuntansi`)
 - [x] B1 init-project and project config
@@ -104,3 +104,4 @@ System accounts (`system_key` in brackets), both templates:
 - 2026-11-19: `ledger/server.ts` has a copy of `todayIn` until `main` is synced; replace it with `@/ui/period` then.
 - 2026-11-19: The starter's sidebar has fixed groups (Menu, Pengelolaan). The planned groups (Penjualan, Pembelian, ...) need a `group` field on nav entries on `main`; do it in F1 when the first entries exist.
 - 2026-11-19: `PasteImport` sends mapped records (field → cell text) to `preview`/`commit`, not rows plus a mapping; ADR 0003 updated.
+- 2026-11-19: `main` pushed and synced; `ledger/server.ts` now uses `todayIn` from `@/ui/period`.
