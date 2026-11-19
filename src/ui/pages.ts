@@ -9,9 +9,12 @@ import Missing from '@/ui/Missing'
 
 export type AreaName = 'app' | 'admin'
 
-/** One sidebar entry of a plugin. */
-export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number }
-export type NavItem = { path: string; label: string; icon: LucideIcon }
+/**
+ * One sidebar entry of a plugin. `group` is the heading it sits under (Penjualan, Laporan); entries without one go
+ * under "Menu" (in combined areas the /admin ones under "Pengelolaan").
+ */
+export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number; group?: string }
+export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
   id: string
@@ -120,7 +123,7 @@ export function navItems(area: AreaName, modules: ClientModules, project: Projec
     .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon }) => ({ path, label: rename[path] ?? label, icon }))
+    .map(({ path, label, icon, group }) => ({ path, label: rename[path] ?? label, icon, ...(group ? { group } : {}) }))
 }
 
 export type NavGroup = { label: string; items: NavItem[] }
@@ -145,15 +148,24 @@ export function areaLayout(area: AreaName, modules: ClientModules, project: Proj
 }
 
 /**
- * The sidebar of an area for a user with `role`. Separate areas: the area's entries under "Menu". Combined areas
- * (`project.areas`), on every page: the /app entries under "Menu", then for admins the /admin entries under
- * "Pengelolaan". An empty group is left out. Pure, for tests.
+ * The sidebar of an area for a user with `role`. Separate areas: the area's entries. Combined areas
+ * (`project.areas`), on every page: the /app entries, then for admins the /admin entries. Each entry sits under its
+ * `group`; one without a group under "Menu" (an /admin entry in combined areas under "Pengelolaan"). Groups come in
+ * the order of their first entry, and two groups with the same label are one. An empty group is left out. Pure, for
+ * tests.
  */
 export function navGroups(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavGroup[] {
-  const groups = project.areas === 'combined'
-    ? [{ label: 'Menu', items: navItems('app', modules, project) }, ...(role === 'admin' ? [{ label: 'Pengelolaan', items: navItems('admin', modules, project) }] : [])]
-    : [{ label: 'Menu', items: navItems(area, modules, project) }]
-  return groups.filter(group => group.items.length > 0)
+  const lists: [NavItem[], string][] = project.areas === 'combined'
+    ? [[navItems('app', modules, project), 'Menu'], ...(role === 'admin' ? [[navItems('admin', modules, project), 'Pengelolaan'] as [NavItem[], string]] : [])]
+    : [[navItems(area, modules, project), 'Menu']]
+  const groups = new Map<string, NavItem[]>()
+  for (const [items, fallback] of lists) {
+    for (const item of items) {
+      const label = item.group ?? fallback
+      groups.set(label, [...(groups.get(label) ?? []), item])
+    }
+  }
+  return [...groups].map(([label, items]) => ({ label, items }))
 }
 
 /** The components for the right end of an area's top bar. Pure, for tests. */

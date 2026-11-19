@@ -236,7 +236,7 @@ describe('pageRoutes and navItems', () => {
     expect(() => areaLayout('app', layouts, {})).toThrow(/Two clients replace the layout of \/app/)
   })
 
-  it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only', () => {
+  it('combined areas: one sidebar on every page, the admin entries under "Pengelolaan" for admins only; entries under their group', () => {
     const entry = (area: 'app' | 'admin', path: string): NavEntry => ({ area, path, label: path, icon: Home, order: 0 })
     const navModules = { '/src/features/a/client.ts': { default: { nav: [entry('app', '/app'), entry('admin', '/admin'), entry('admin', '/admin/users')] } } }
     const shape = (groups: ReturnType<typeof navGroups>) => groups.map(group => `${group.label}: ${group.items.map(i => i.path).join(' ')}`)
@@ -246,6 +246,23 @@ describe('pageRoutes and navItems', () => {
     expect(shape(navGroups('app', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
     expect(shape(navGroups('app', 'member', navModules, combined))).toEqual(['Menu: /app'])
     expect(shape(navGroups('app', 'admin', navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
+
+
+    const grouped = (area: 'app' | 'admin', path: string, order: number, group?: string): NavEntry => ({ area, path, label: path, icon: Home, order, ...(group ? { group } : {}) })
+    const groupModules = { '/src/features/a/client.ts': { default: { nav: [
+      grouped('app', '/app', 0),
+      grouped('app', '/app/invoices', 10, 'Penjualan'),
+      grouped('app', '/app/bills', 20, 'Pembelian'),
+      grouped('app', '/app/receipts', 11, 'Penjualan'),
+      grouped('app', '/app/notes', 30),
+      grouped('admin', '/admin/users', 10),
+      grouped('admin', '/admin/lock', 20, 'Pembelian'),
+    ] } } }
+    expect(shape(navGroups('app', 'member', groupModules, {}))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills'])
+    expect(shape(navGroups('admin', 'admin', groupModules, {}))).toEqual(['Menu: /admin/users', 'Pembelian: /admin/lock'])
+    expect(shape(navGroups('app', 'admin', groupModules, combined))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills /admin/lock', 'Pengelolaan: /admin/users'])
+    expect(shape(navGroups('app', 'member', groupModules, { nav: { order: ['/app/bills'] } }))).toEqual(['Pembelian: /app/bills', 'Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts'])
+    expect(navGroups('app', 'member', groupModules, {}).flatMap(group => group.items).find(item => item.path === '/app/invoices')?.group).toBe('Penjualan')
 
     const [A, B] = [() => null, () => null]
     const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
