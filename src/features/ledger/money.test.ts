@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { balanceInBase, divRound, lineAmount, parseRate, toBase } from './money'
+import { balanceInBase, divRound, lineAmount, parseRate, taxExcluded, taxGroups, taxIncluded, toBase } from './money'
 
 describe('divRound', () => {
   it('rounds half away from zero', () => {
@@ -84,5 +84,52 @@ describe('lineAmount', () => {
     expect(lineAmount(1500, 33333, 0)).toBe(50000) // 49.999,5 → 50.000
     expect(lineAmount(2000, 100000, 1000)).toBe(180000) // 10%
     expect(lineAmount(3000, 33333, 250)).toBe(97499) // 99.999 − 2.500 (2,5% of 99.999 = 2.499,975 → 2.500)
+  })
+})
+
+describe('tax', () => {
+  it('adds tax on an amount before tax, rounded half away from zero', () => {
+    expect(taxExcluded(100_000, 1100)).toBe(11_000)
+    expect(taxExcluded(4, 1100)).toBe(0)
+    expect(taxExcluded(5, 1100)).toBe(1) // 0.55
+    expect(taxExcluded(100, 0)).toBe(0)
+    expect(taxExcluded(-5, 1100)).toBe(-1)
+    expect(taxExcluded(9_000_000_000_000_000, 1200)).toBe(1_080_000_000_000_000)
+  })
+
+  it('extracts tax from an amount that includes it (AC-F2-03)', () => {
+    expect(taxIncluded(111_000, 1100)).toBe(11_000)
+    expect(111_000 - taxIncluded(111_000, 1100)).toBe(100_000)
+    expect(taxIncluded(112_000, 1200)).toBe(12_000)
+    expect(taxIncluded(1_000, 1100)).toBe(99) // 99.099
+    expect(taxIncluded(1_000, 0)).toBe(0)
+    expect(taxIncluded(-111_000, 1100)).toBe(-11_000)
+  })
+
+  it('rounds once per rate, not per line (AC-F2-03)', () => {
+    // Exclusive: 11% of 4 is 0.44 per line (0 each, 0 in all), but 11% of 12 is 1.32.
+    const lines = [{ amount: 4, rate: 1100 }, { amount: 4, rate: 1100 }, { amount: 4, rate: 1100 }]
+    expect(lines.reduce((sum, line) => sum + taxExcluded(line.amount, line.rate), 0)).toBe(0)
+    expect(taxGroups(lines, false)).toEqual({ groups: [{ rate: 1100, base: 12, tax: 1 }], net: 12, tax: 1, total: 13 })
+    // Inclusive: 11% inside 5 is 0.495 per line (0 each), but inside 15 it is 1.486.
+    const inclusive = [{ amount: 5, rate: 1100 }, { amount: 5, rate: 1100 }, { amount: 5, rate: 1100 }]
+    expect(inclusive.reduce((sum, line) => sum + taxIncluded(line.amount, line.rate), 0)).toBe(0)
+    expect(taxGroups(inclusive, true)).toEqual({ groups: [{ rate: 1100, base: 14, tax: 1 }], net: 14, tax: 1, total: 15 })
+  })
+
+  it('groups by rate, keeps untaxed lines, and orders groups by rate', () => {
+    const result = taxGroups([
+      { amount: 111_000, rate: 1100 }, { amount: 50_000, rate: 0 }, { amount: 112_000, rate: 1200 }, { amount: 222_000, rate: 1100 },
+    ], true)
+    expect(result.groups).toEqual([{ rate: 1100, base: 300_000, tax: 33_000 }, { rate: 1200, base: 100_000, tax: 12_000 }])
+    expect(result).toMatchObject({ net: 450_000, tax: 45_000, total: 495_000 })
+    expect(taxGroups([], false)).toEqual({ groups: [], net: 0, tax: 0, total: 0 })
+    expect(taxGroups([{ amount: 70_000, rate: 0 }], false)).toEqual({ groups: [], net: 70_000, tax: 0, total: 70_000 })
+  })
+
+  it('refuses a rate outside 0 to 100%', () => {
+    expect(() => taxExcluded(100, -1)).toThrow(RangeError)
+    expect(() => taxIncluded(100, 10_001)).toThrow(RangeError)
+    expect(() => taxExcluded(100, 11.5)).toThrow(RangeError)
   })
 })

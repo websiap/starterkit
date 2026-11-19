@@ -162,8 +162,82 @@ describe('categories and units', () => {
     expect((await send(`/api/units/${unused.id}`, 'DELETE')).body.deleted).toBe(true)
   })
 
-  it('lists the seeded tax rates', async () => {
-    expect((await taxes()).map((t) => [t.name, t.rate, t.kind])).toEqual([['PPN 12%', 1200, 'both'], ['PPN 11%', 1100, 'both'], ['Bebas PPN', 0, 'both']])
+})
+
+describe('tax rates', () => {
+  type TaxBody = { error?: string; field?: string; taxRate?: TaxRate; deleted?: boolean }
+  const sendTax = async (path: string, method: string, body?: unknown) => {
+    const response = await call(path, { method, cookie, ...(body === undefined ? {} : { body }) })
+    return { status: response.status, body: await response.json<TaxBody>() }
+  }
+  const form = (over: Record<string, unknown> = {}) => ({ name: 'PPN 1,1%', code: 'PPN1', rate: 110, kind: 'both', ...over })
+  const account = async (root: string) => (await accounts()).find((a) => a.children === 0 && a.active && !a.system_key && ({ liability: ['tax-payable', 'other-current-liability'], asset: ['other-current-asset'] } as Record<string, string[]>)[root]!.includes(a.type))!
+
+  it('lists the seeded tax rates, highest first, with their use', async () => {
+    expect((await taxes()).map((t) => [t.name, t.rate, t.kind, t.used, t.is_default])).toEqual([['PPN 12%', 1200, 'both', 0, false], ['PPN 11%', 1100, 'both', 0, false], ['Bebas PPN', 0, 'both', 0, false]])
+  })
+
+  it('lets only admins change rates', async () => {
+    const admin = cookie
+    cookie = await accountSession(admin, 'staf')
+    expect((await taxes()).length).toBe(3)
+    expect((await sendTax('/api/admin/tax-rates', 'POST', form())).status).toBe(403)
+    cookie = admin
+    expect((await sendTax('/api/admin/tax-rates', 'POST', form())).status).toBe(201)
+  })
+
+  it('creates and updates a rate, clearing the account of the side it does not serve', async () => {
+    const liability = await account('liability')
+    const asset = await account('asset')
+    const made = await sendTax('/api/admin/tax-rates', 'POST', form({ kind: 'output', outputAccountId: liability.id, inputAccountId: asset.id }))
+    expect(made.status).toBe(201)
+    expect(made.body.taxRate).toMatchObject({ name: 'PPN 1,1%', code: 'PPN1', rate: 110, kind: 'output', output_account_id: liability.id, input_account_id: null, active: true, is_default: false, used: 0 })
+    const id = made.body.taxRate!.id
+    expect((await sendTax(`/api/admin/tax-rates/${id}`, 'PUT', form({ rate: 250, kind: 'both', outputAccountId: liability.id, inputAccountId: asset.id }))).body.taxRate).toMatchObject({ rate: 250, kind: 'both', input_account_id: asset.id })
+    expect((await sendTax('/api/admin/tax-rates/9999', 'PUT', form())).status).toBe(404)
+  })
+
+  it('validates fields and accounts of the right root type', async () => {
+    const income = await byType('income')
+    const liability = await account('liability')
+    const asset = await account('asset')
+    const cases: [Record<string, unknown>, string][] = [
+      [{ name: ' ' }, 'name'], [{ code: 'a b' }, 'code'], [{ rate: 10_001 }, 'rate'], [{ rate: -1 }, 'rate'], [{ rate: 1.5 }, 'rate'], [{ kind: 'x' }, 'kind'],
+      [{ outputAccountId: income.id }, 'outputAccountId'], [{ outputAccountId: asset.id }, 'outputAccountId'], [{ inputAccountId: liability.id }, 'inputAccountId'], [{ outputAccountId: 9999 }, 'outputAccountId'],
+    ]
+    for (const [over, field] of cases) expect(await sendTax('/api/admin/tax-rates', 'POST', form(over)), field).toMatchObject({ status: expect.any(Number), body: { field } })
+    expect((await taxes()).length).toBe(3)
+  })
+
+  it('keeps names and codes unique ignoring case', async () => {
+    expect(await sendTax('/api/admin/tax-rates', 'POST', form({ name: 'ppn 11%' }))).toMatchObject({ status: 409, body: { field: 'name' } })
+    expect(await sendTax('/api/admin/tax-rates', 'POST', form({ code: 'ppn11' }))).toMatchObject({ status: 409, body: { field: 'code' } })
+  })
+
+  it('has at most one default, which must be active and goes when the rate is deactivated', async () => {
+    const [p12, p11] = await taxes()
+    expect((await sendTax(`/api/admin/tax-rates/${p11!.id}`, 'PUT', form({ name: p11!.name, code: p11!.code, rate: 1100, isDefault: true }))).body.taxRate?.is_default).toBe(true)
+    expect((await sendTax(`/api/admin/tax-rates/${p12!.id}`, 'PUT', form({ name: p12!.name, code: p12!.code, rate: 1200, isDefault: true }))).body.taxRate?.is_default).toBe(true)
+    expect((await taxes()).filter((t) => t.is_default).map((t) => t.code)).toEqual(['PPN12'])
+    expect((await sendTax(`/api/admin/tax-rates/${p12!.id}/active`, 'POST', { active: false })).body.taxRate).toMatchObject({ active: false, is_default: false })
+    expect(await sendTax(`/api/admin/tax-rates/${p12!.id}`, 'PUT', form({ name: p12!.name, code: p12!.code, rate: 1200, isDefault: true }))).toMatchObject({ status: 400, body: { field: 'isDefault' } })
+    expect((await sendTax(`/api/admin/tax-rates/${p12!.id}/active`, 'POST', { active: true })).body.taxRate?.active).toBe(true)
+    expect((await sendTax(`/api/admin/tax-rates/${p12!.id}/active`, 'POST', { active: 'x' })).status).toBe(400)
+    expect((await sendTax('/api/admin/tax-rates/9999/active', 'POST', { active: true })).status).toBe(404)
+  })
+
+  it('deletes an unused rate, deactivates a used one, and keeps the kind of a rate an item uses', async () => {
+    const [, p11] = await taxes()
+    const unused = (await sendTax('/api/admin/tax-rates', 'POST', form())).body.taxRate!
+    expect((await sendTax(`/api/admin/tax-rates/${unused.id}`, 'DELETE')).body.deleted).toBe(true)
+    expect((await sendTax(`/api/admin/tax-rates/${unused.id}`, 'DELETE')).status).toBe(404)
+
+    await create({ sellTaxId: p11!.id, sellable: true })
+    expect((await taxes()).find((t) => t.id === p11!.id)?.used).toBe(1)
+    expect(await sendTax(`/api/admin/tax-rates/${p11!.id}`, 'DELETE')).toMatchObject({ status: 400 })
+    expect(await sendTax(`/api/admin/tax-rates/${p11!.id}`, 'PUT', form({ name: p11!.name, code: p11!.code, rate: 1100, kind: 'input' }))).toMatchObject({ status: 400, body: { field: 'kind' } })
+    expect((await sendTax(`/api/admin/tax-rates/${p11!.id}`, 'PUT', form({ name: p11!.name, code: p11!.code, rate: 1100, kind: 'output' }))).status).toBe(200)
+    expect((await sendTax(`/api/admin/tax-rates/${p11!.id}/active`, 'POST', { active: false })).body.taxRate?.active).toBe(false)
   })
 })
 

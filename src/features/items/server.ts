@@ -4,7 +4,7 @@ import type { ImportIssue, Refusal } from '@/features/ledger/contract'
 import { accountType } from '@/features/ledger/account-types'
 import { parseNumber } from '@/ui/number'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import { findItemKind, parseItem, type Category, type Item, type ItemHit, type ItemImportRecord, type ItemInput, type ItemSummary, type ItemUpdate, type TaxRate, type Unit } from './contract'
+import { findItemKind, parseItem, type Category, type Item, type ItemHit, type ItemImportRecord, type ItemInput, type ItemSummary, type ItemUpdate, type TaxRate, type TaxRateInput, type Unit } from './contract'
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
@@ -216,12 +216,88 @@ export function deleteUnit(sql: SqlStorage, id: number): { deleted: true } | Ref
   return { deleted: true }
 }
 
-// ---- Tax rates (read here for the item forms; the rules and the settings page are F2 S4) ----
+// ---- Tax rates ----
 
 type TaxRow = Omit<TaxRate, 'active' | 'is_default'> & { active: number; is_default: number }
-export const listTaxRates = (sql: SqlStorage): TaxRate[] =>
-  sql.exec<TaxRow>('SELECT id, name, code, rate, kind, output_account_id, input_account_id, active, is_default FROM tax_rates ORDER BY rate DESC, name COLLATE NOCASE').toArray()
-    .map((row) => ({ ...row, active: row.active === 1, is_default: row.is_default === 1 }))
+const TAX = `SELECT t.id, t.name, t.code, t.rate, t.kind, t.output_account_id, t.input_account_id, t.active, t.is_default,
+    (SELECT count(*) FROM items i WHERE i.sell_tax_id = t.id OR i.purchase_tax_id = t.id) AS used,
+    oa.code || ' ' || oa.name AS output_account_name, ia.code || ' ' || ia.name AS input_account_name
+  FROM tax_rates t LEFT JOIN accounts oa ON oa.id = t.output_account_id LEFT JOIN accounts ia ON ia.id = t.input_account_id`
+const toTax = (row: TaxRow): TaxRate => ({ ...row, active: row.active === 1, is_default: row.is_default === 1 })
+const missingTax: Refusal = { error: 'Tarif pajak tidak ditemukan.', status: 404 }
+
+export const listTaxRates = (sql: SqlStorage): TaxRate[] => sql.exec<TaxRow>(`${TAX} ORDER BY t.rate DESC, t.name COLLATE NOCASE`).toArray().map(toTax)
+const getTaxRate = (sql: SqlStorage, id: number): TaxRate | null => { const row = sql.exec<TaxRow>(`${TAX} WHERE t.id = ?`, id).toArray()[0]; return row ? toTax(row) : null }
+
+/** Output tax (collected) goes to a liability account, input tax (paid) to an asset account; null is the system account. */
+function taxAccountRefusal(sql: SqlStorage, id: number | null, field: string, root: 'liability' | 'asset', keep: number | null): Refusal | null {
+  if (id === null) return null
+  const account = sql.exec<AccountRow>('SELECT a.type, a.active, (SELECT count(*) FROM accounts c WHERE c.parent_id = a.id) AS children FROM accounts a WHERE a.id = ?', id).toArray()[0]
+  if (!account) return { error: 'Akun tidak ditemukan.', field, status: 400 }
+  if (!account.active && id !== keep) return { error: 'Akun itu nonaktif.', field, status: 400 }
+  if (account.children > 0) return { error: 'Akun induk tidak bisa dipakai. Pilih sub-akunnya.', field, status: 400 }
+  if (accountType(account.type)?.root !== root) return { error: `Akun ${root === 'liability' ? 'pajak keluaran' : 'pajak masukan'} harus bertipe ${root === 'liability' ? 'liabilitas' : 'aset'}.`, field, status: 400 }
+  return null
+}
+
+/** The account of the side a rate does not serve is dropped. */
+const normalizedTax = (input: TaxRateInput): TaxRateInput => ({
+  ...input, outputAccountId: input.kind === 'input' ? null : input.outputAccountId, inputAccountId: input.kind === 'output' ? null : input.inputAccountId,
+})
+
+function taxRefusal(sql: SqlStorage, input: TaxRateInput, existing: TaxRate | null): Refusal | null {
+  const self = existing?.id ?? null
+  if (sql.exec('SELECT 1 FROM tax_rates WHERE name = ? COLLATE NOCASE AND id IS NOT ?', input.name, self).toArray().length) return { error: 'Nama sudah dipakai tarif lain.', field: 'name', status: 409 }
+  if (sql.exec('SELECT 1 FROM tax_rates WHERE code = ? COLLATE NOCASE AND id IS NOT ?', input.code, self).toArray().length) return { error: 'Kode sudah dipakai tarif lain.', field: 'code', status: 409 }
+  const refusal = taxAccountRefusal(sql, input.outputAccountId, 'outputAccountId', 'liability', existing?.output_account_id ?? null)
+    ?? taxAccountRefusal(sql, input.inputAccountId, 'inputAccountId', 'asset', existing?.input_account_id ?? null)
+  if (refusal) return refusal
+  if (existing && input.kind !== 'both') {
+    const side = input.kind === 'output' ? 'purchase_tax_id' : 'sell_tax_id'
+    if (sql.exec(`SELECT 1 FROM items WHERE ${side} = ?`, existing.id).toArray().length) return { error: `Tarif ini dipakai barang untuk ${input.kind === 'output' ? 'pembelian' : 'penjualan'}, jadi jenisnya tidak bisa dipersempit.`, field: 'kind', status: 400 }
+  }
+  if (input.isDefault && existing && !existing.active) return { error: 'Tarif nonaktif tidak bisa dijadikan bawaan.', field: 'isDefault', status: 400 }
+  return null
+}
+
+export function createTaxRate(sql: SqlStorage, raw: TaxRateInput): { taxRate: TaxRate } | Refusal {
+  const input = normalizedTax(raw)
+  const refusal = taxRefusal(sql, input, null)
+  if (refusal) return refusal
+  if (input.isDefault) sql.exec('UPDATE tax_rates SET is_default = 0')
+  const { id } = sql.exec<{ id: number }>('INSERT INTO tax_rates (name, code, rate, kind, output_account_id, input_account_id, is_default) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+    input.name, input.code, input.rate, input.kind, input.outputAccountId, input.inputAccountId, input.isDefault ? 1 : 0).one()
+  return { taxRate: getTaxRate(sql, id)! }
+}
+
+/** Saves a tax rate form. Setting the default clears it on the others. A rate already used keeps working: documents keep the rate they were made with. */
+export function updateTaxRate(sql: SqlStorage, id: number, raw: TaxRateInput): { taxRate: TaxRate } | Refusal {
+  const existing = getTaxRate(sql, id)
+  if (!existing) return missingTax
+  const input = normalizedTax(raw)
+  const refusal = taxRefusal(sql, input, existing)
+  if (refusal) return refusal
+  if (input.isDefault) sql.exec('UPDATE tax_rates SET is_default = 0')
+  sql.exec('UPDATE tax_rates SET name = ?, code = ?, rate = ?, kind = ?, output_account_id = ?, input_account_id = ?, is_default = ? WHERE id = ?',
+    input.name, input.code, input.rate, input.kind, input.outputAccountId, input.inputAccountId, input.isDefault ? 1 : 0, id)
+  return { taxRate: getTaxRate(sql, id)! }
+}
+
+/** Deactivating a rate also takes away its default mark. */
+export function setTaxRateActive(sql: SqlStorage, id: number, active: boolean): { taxRate: TaxRate } | Refusal {
+  if (!getTaxRate(sql, id)) return missingTax
+  sql.exec('UPDATE tax_rates SET active = ?, is_default = CASE WHEN ? = 0 THEN 0 ELSE is_default END WHERE id = ?', active ? 1 : 0, active ? 1 : 0, id)
+  return { taxRate: getTaxRate(sql, id)! }
+}
+
+/** Deletes a rate no item uses; a used one can only be deactivated. */
+export function deleteTaxRate(sql: SqlStorage, id: number): { deleted: true } | Refusal {
+  const rate = getTaxRate(sql, id)
+  if (!rate) return missingTax
+  if (rate.used > 0) return { error: 'Tarif yang sudah dipakai tidak bisa dihapus. Nonaktifkan saja.', status: 400 }
+  sql.exec('DELETE FROM tax_rates WHERE id = ?', id)
+  return { deleted: true }
+}
 
 // ---- Paste import ----
 

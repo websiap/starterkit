@@ -86,3 +86,50 @@ export function lineAmount(quantity: number, unitPrice: number, discountRate: nu
   const discount = divRound(gross * BigInt(discountRate), 10000n)
   return safe(gross - discount, 'Nominal baris')
 }
+
+// ---- Tax (rates in hundredths of a percent: 1100 is 11%) ----
+
+function checkTaxRate(rate: number): bigint {
+  if (!Number.isInteger(rate) || rate < 0 || rate > 10_000) throw new RangeError('Tarif pajak harus 0 sampai 100%.')
+  return BigInt(rate)
+}
+
+/** The tax on an amount before tax: `amount × rate`, rounded. */
+export function taxExcluded(amount: number, rate: number): number {
+  return safe(divRound(BigInt(amount) * checkTaxRate(rate), 10_000n), 'Pajak')
+}
+
+/** The tax inside an amount that includes it: `amount × rate / (100% + rate)`, rounded. The amount before tax is `amount - tax`. */
+export function taxIncluded(amount: number, rate: number): number {
+  const r = checkTaxRate(rate)
+  return safe(divRound(BigInt(amount) * r, 10_000n + r), 'Pajak')
+}
+
+export type TaxLine = { amount: number; rate: number }
+/** One rate's part of a document: the amount before tax and the tax on it. */
+export type TaxGroup = { rate: number; base: number; tax: number }
+export type TaxTotals = { groups: TaxGroup[]; /** Before tax. */ net: number; tax: number; /** Net plus tax. */ total: number }
+
+/**
+ * A document's tax: line amounts are added up per rate, and the tax is rounded once per rate (not per line), so a
+ * document of many small lines does not drift from the tax of their sum. `inclusive`: the amounts include their tax
+ * (`prices_include_tax`). Lines at 0% count in `net` and have no group; groups are ordered by rate.
+ */
+export function taxGroups(lines: readonly TaxLine[], inclusive: boolean): TaxTotals {
+  const sums = new Map<number, bigint>()
+  for (const line of lines) {
+    checkTaxRate(line.rate)
+    sums.set(line.rate, (sums.get(line.rate) ?? 0n) + BigInt(line.amount))
+  }
+  const groups: TaxGroup[] = []
+  let net = 0n
+  let tax = 0n
+  for (const [rate, sum] of [...sums].sort((a, b) => a[0] - b[0])) {
+    const taxHere = rate === 0 ? 0n : inclusive ? divRound(sum * BigInt(rate), 10_000n + BigInt(rate)) : divRound(sum * BigInt(rate), 10_000n)
+    const base = inclusive ? sum - taxHere : sum
+    net += base
+    tax += taxHere
+    if (rate > 0) groups.push({ rate, base: safe(base, 'Dasar pajak'), tax: safe(taxHere, 'Pajak') })
+  }
+  return { groups, net: safe(net, 'Subtotal'), tax: safe(tax, 'Pajak'), total: safe(net + tax, 'Total') }
+}

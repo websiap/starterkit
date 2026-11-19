@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { ItemImportRecord, ItemInput, ItemUpdate } from './contract'
+import type { ItemImportRecord, ItemInput, ItemUpdate, TaxRateInput } from './contract'
 import * as items from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -86,6 +86,10 @@ const plugin = definePlugin({
     itemsUpdateUnit: write(({ sql }: RpcContext, id: number, name: string) => items.updateUnit(sql, id, name)),
     itemsDeleteUnit: write(({ sql }: RpcContext, id: number) => items.deleteUnit(sql, id)),
     itemsTaxRates: read(({ sql }: RpcContext) => items.listTaxRates(sql)),
+    itemsCreateTaxRate: write(({ sql }: RpcContext, input: TaxRateInput) => items.createTaxRate(sql, input)),
+    itemsUpdateTaxRate: write(({ sql }: RpcContext, id: number, input: TaxRateInput) => items.updateTaxRate(sql, id, input)),
+    itemsSetTaxRateActive: write(({ sql }: RpcContext, id: number, active: boolean) => items.setTaxRateActive(sql, id, active)),
+    itemsDeleteTaxRate: write(({ sql }: RpcContext, id: number) => items.deleteTaxRate(sql, id)),
   },
 })
 export default plugin

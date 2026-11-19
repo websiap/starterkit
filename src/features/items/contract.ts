@@ -82,6 +82,38 @@ export type TaxRate = {
   input_account_id: number | null
   active: boolean
   is_default: boolean
+  /** Items that use the rate: above 0, it can be deactivated but not deleted. */
+  used: number
+  output_account_name: string | null
+  input_account_name: string | null
+}
+
+export type TaxRateInput = {
+  name: string
+  code: string
+  /** Hundredths of a percent. */
+  rate: number
+  kind: TaxRate['kind']
+  outputAccountId: number | null
+  inputAccountId: number | null
+  isDefault: boolean
+}
+
+/** Validates a tax rate form. Names, codes, accounts, and use are checked on the server. */
+export function parseTaxRate(value: unknown): TaxRateInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const v = value as Record<string, unknown>
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (name.length < 1 || name.length > 60) return { error: 'Nama wajib, maks. 60 karakter.', field: 'name' }
+  const code = typeof v.code === 'string' ? v.code.trim() : ''
+  if (!/^[\w.\-]{1,20}$/.test(code)) return { error: 'Kode 1–20 karakter: huruf, angka, titik, strip.', field: 'code' }
+  if (typeof v.rate !== 'number' || !Number.isInteger(v.rate) || v.rate < 0 || v.rate > 10_000) return { error: 'Tarif harus 0 sampai 100%.', field: 'rate' }
+  if (v.kind !== 'output' && v.kind !== 'input' && v.kind !== 'both') return { error: 'Pilih jenis tarif.', field: 'kind' }
+  for (const key of ['outputAccountId', 'inputAccountId']) {
+    if (v[key] !== undefined && v[key] !== null && !positiveId(v[key])) return { error: 'Akun tidak valid.', field: key }
+  }
+  if (v.isDefault !== undefined && typeof v.isDefault !== 'boolean') return { error: 'Data tidak valid.', field: 'isDefault' }
+  return { name, code, rate: v.rate, kind: v.kind, outputAccountId: (v.outputAccountId ?? null) as number | null, inputAccountId: (v.inputAccountId ?? null) as number | null, isDefault: v.isDefault === true }
 }
 
 const positiveId = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
