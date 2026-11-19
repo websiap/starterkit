@@ -4,7 +4,8 @@
 // leaders edit it, cancel or bring back an occurrence, make it secret or public (with confirmation), and archive it.
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, Bell, CalendarX2, ChevronLeft, Clock, Lock, LockOpen, MapPin, MoreHorizontal, Pencil, Repeat, RotateCcw, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, Bell, CalendarX2, ChevronLeft, Clock, Lock, LockOpen, MapPin, MoreHorizontal, Pencil, Repeat, RotateCcw, Users, ShieldCheck } from 'lucide-react'
+import { ItemAccessDialog } from '../ItemAccess'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -46,6 +47,7 @@ function Event({ eventId, at, room, me }: { eventId: number; at: number | null; 
   const { data: event, error } = useEvent(eventId, at)
   const [editing, setEditing] = useState(false)
   const [secretChange, setSecretChange] = useState(false)
+  const [access, setAccess] = useState(false)
   useEffect(() => { quietPost(`${eventPath(eventId)}/read`) }, [eventId])
   if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!event) return <div className="h-40" role="status" aria-label="Memuat" />
@@ -72,6 +74,7 @@ function Event({ eventId, at, room, me }: { eventId: number; at: number | null; 
             {occurrence && (occurrence.cancelled
               ? <DropdownMenuItem onSelect={() => change({ cancel: { at: occurrence.start, cancelled: false } }, 'Jadwal ini berlaku lagi.')}><RotateCcw />Batalkan pembatalan</DropdownMenuItem>
               : <DropdownMenuItem onSelect={() => change({ cancel: { at: occurrence.start, cancelled: true } }, repeating ? 'Kejadian ini dibatalkan. Jadwal lain tetap.' : 'Jadwal dibatalkan.')}><CalendarX2 />{repeating ? 'Batalkan kejadian ini' : 'Batalkan'}</DropdownMenuItem>)}
+            <DropdownMenuItem onSelect={() => setAccess(true)}><ShieldCheck />Peran khusus</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setSecretChange(true)}>{event.secret ? <><LockOpen />Jadikan publik</> : <><Lock />Rahasiakan</>}</DropdownMenuItem>
             <DropdownMenuSeparator />
             {event.archived
@@ -112,6 +115,7 @@ function Event({ eventId, at, room, me }: { eventId: number; at: number | null; 
     </Section>}
     {occurrence && <EventComments event={event} at={repeating ? occurrence.start : null} people={people} />}
     {editing && <Suspense fallback={null}><EventDialog me={me} open onOpenChange={setEditing} event={event} /></Suspense>}
+    <ItemAccessDialog type="event" id={event.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={event.secret ? 'Jadikan jadwal publik?' : 'Rahasiakan jadwal?'}
       effect={event.secret ? `Semua anggota ${room.name} akan bisa melihat jadwal ini.` : `Jadwal ini hanya akan terlihat oleh ${event.participants.length} pesertanya, pembuatnya, dan Administrator.`}
       action={event.secret ? 'Jadikan publik' : 'Rahasiakan jadwal'}

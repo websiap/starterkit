@@ -2,6 +2,7 @@
 // Durable Object; checks and writes share one transaction.
 import { can } from './access'
 import { logActivity } from './activity'
+import { keepCardAccessIn } from './item-access'
 import { CARD_SUMMARY_COLUMNS, cardSummaryOf, insertCard, listRow, positionIn, setCardLabels, setCardMembers } from './boards'
 import { cheersFor } from './cheers'
 import type { Failure, Ok } from './contract'
@@ -280,6 +281,7 @@ export function moveCard(storage: Storage, userId: number, cardId: number, move:
       sql.exec('UPDATE rt_cards SET room_id = ?, board_id = ? WHERE id = ?', list.room_id, list.board_id, cardId)
       setCardLabels(sql, cardId, list.board_id, plan.keepLabels)
       setCardMembers(sql, cardId, plan.keepMembers, person.id, at)
+      keepCardAccessIn(sql, cardId, list.room_id)
       sql.exec(`DELETE FROM rt_checklist_item_members WHERE item_id IN (SELECT id FROM rt_checklist_items WHERE card_id = ?)
         AND user_id NOT IN (${plan.keepMembers.length ? plan.keepMembers.map(() => '?').join(', ') : 'NULL'})`, cardId, ...plan.keepMembers)
       sql.exec("UPDATE rt_comments SET room_id = ? WHERE target_type = 'card' AND target_id = ?", list.room_id, cardId)

@@ -2,7 +2,7 @@
 // A card's sheet (SPEC "Card sheet"): beside the board on wide screens (the board stays visible and clickable; ↑/↓
 // open the neighbouring cards), full screen on phones. Its status menu moves the card without drag and drop.
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Plus, Repeat, UserPlus, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Copy, Eye, Lock, LockOpen, MoreHorizontal, MoveRight, Plus, Repeat, ShieldCheck, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -26,6 +26,7 @@ import { RichEditor, RichView } from '../RichText'
 import { act, cardKey, commentsKey, fileUrl, useBoard, useCard, useComments, useRoom } from '../tasks'
 import { CopyDialog, MoveDialog } from './CardActions'
 import { RepeatDialog } from './RepeatDialog'
+import { ItemAccessDialog } from '../ItemAccess'
 import { describeRule } from '../../recurrence'
 import { dateTimeFormat } from '../format'
 import { PeoplePicker } from '../pickers'
@@ -102,6 +103,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
   const [copying, setCopying] = useState(false)
   const [secretAsk, setSecretAsk] = useState(false)
   const [repeating, setRepeating] = useState(false)
+  const [access, setAccess] = useState(false)
   useEffect(() => markSeen(cardId), [cardId])
 
   useEffect(() => {
@@ -198,7 +200,8 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
         </Field>
         <Field label="Akses">{card.secret
           ? <span className="flex items-center gap-1.5"><Lock className="size-4" />Rahasia: {card.members.length} anggota tugas dan Administrator</span>
-          : <span className="text-muted-foreground">Semua anggota {card.roomName}</span>}</Field>
+          : <span className="text-muted-foreground">Semua anggota {card.roomName}</span>}
+          <Button variant="ghost" size="sm" className="ml-1 h-7 px-1.5 text-muted-foreground" onClick={() => setAccess(true)}><ShieldCheck className="size-4" />Peran khusus</Button></Field>
       </div>
 
       <Section title="Catatan"><Description key={card.id} card={card} canEdit={canEdit} people={people} /></Section>
@@ -230,6 +233,7 @@ export default function CardSheet({ cardId, me, onClose, onOpen, neighbours }: {
     <MoveDialog card={card} me={me} open={moving} onOpenChange={setMoving} />
     <CopyDialog card={card} me={me} open={copying} onOpenChange={setCopying} onCopied={onOpen} />
     <RepeatDialog card={card} board={board} me={me} open={repeating} onOpenChange={setRepeating} />
+    <ItemAccessDialog type="card" id={card.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretAsk} onOpenChange={setSecretAsk}
       title={card.secret ? 'Jadikan tugas ini publik?' : 'Rahasiakan tugas ini?'}
       effect={card.secret

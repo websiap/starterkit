@@ -83,6 +83,19 @@ company role (rt_members.role)
 `effectiveRole(userId, room, item?)` returns the innermost value that is set. `owner` and `admin` are never lowered
 by an override (they keep full access everywhere); an override can raise or lower the three other roles.
 
+**Item overrides** (phase 4): one person's role on one card, post, event, check-in, or doc ("Akses" in the card sheet
+and in the item's menu).
+
+- They change what the person may **do** with that item (edit, archive, move a card, delete others' comments and
+  answers on it, manage its files), never what they **see**: seeing still needs the room, and a secret item still
+  needs being on it. Search, Aktivitas, reports, and notifications are therefore unchanged by them.
+- Set by someone whose effective role on the item allows managing room members (Kontributor and up), with the same
+  limits as room roles: never themselves, never Super User or Administrator, never a role above their own, never
+  someone currently above them. Only for members of the item's room; "Ikuti peran ruang" removes the override.
+- Dropped when the person leaves the room, and for people not in the target room when a card moves to another room.
+  Copies (Salin, Ulangi) never carry them. Each change is an activity line ("mengubah akses Budi di tugas *Denah*
+  menjadi Kontributor").
+
 ### Permission matrix (effective role in a room or on an item)
 
 | Action | owner/admin | manager | contributor | member |
@@ -609,7 +622,8 @@ copied (see phase 5). What this means in practice:
   person sets ("Cuti sampai Senin").
 - `rt_invitations(id, token_hash UNIQUE, email, role, room_ids JSON, invited_by, created_at, expires_at,
   accepted_at, revoked_at)`.
-- `rt_item_access(item_type, item_id, user_id, role, PK(item_type, item_id, user_id))`.
+- `rt_item_access(item_type CHECK(card|post|event|checkin|doc), item_id, user_id, role CHECK(manager|contributor|member),
+  set_by, set_at, PK(item_type, item_id, user_id))` (migration `ruangtim_0006_item_access`).
 - `rt_user_prefs(user_id PK, prefs JSON)`: favorite rooms, recently opened rooms (last 5), last Quick create room
   and list, text size, tips seen, dismissed setup checklist, notification settings.
 

@@ -1,7 +1,8 @@
 // Who sees what, read in the same synchronous block as the write that depends on it: a room and my role in it, a card
 // and what I may do with it. Anything I cannot see answers like a missing one (404). Runs inside the Durable Object.
-import { can, canSeeItem, canSeeRoom, effectiveRole, isOverrideRole, type CompanyRole } from './access'
+import { can, canSeeItem, canSeeRoom, effectiveRole, isCompanyAdmin, isOverrideRole, type CompanyRole, type OverrideRole } from './access'
 import type { Failure, RoomKind } from './contract'
+import type { AccessItem } from './contract-access'
 import { personOf, type Person } from './person'
 import { changed, forget, pendingMark } from './realtime'
 
@@ -59,6 +60,23 @@ export function writableRoom(sql: SqlStorage, person: Person, roomId: number): R
   return room.archived ? archivedRoom : room
 }
 
+
+/** The override of `userId` on an item, if any. */
+export const itemOverride = (sql: SqlStorage, type: AccessItem, id: number, userId: number): OverrideRole | null => {
+  const role = sql.exec<{ role: string }>('SELECT role FROM rt_item_access WHERE item_type = ? AND item_id = ? AND user_id = ?', type, id, userId).toArray()[0]?.role
+  return isOverrideRole(role) ? role : null
+}
+
+/**
+ * The room as seen from one item: `role` becomes my role on the item when it has an override for me (never for Super
+ * User and Administrator). Item scopes use it, so every check on the item (edit, move, others' comments) follows it.
+ */
+export function itemRoom(sql: SqlStorage, person: Person, room: RoomScope, type: AccessItem, id: number): RoomScope {
+  if (isCompanyAdmin(person.role)) return room
+  const role = itemOverride(sql, type, id, person.id)
+  return role ? { ...room, role } : room
+}
+
 export type CardRow = {
   id: number; room_id: number; board_id: number; list_id: number; name: string; secret: number; created_by: number | null
   archived_at: number | null; complete_type: string; start_at: number | null; due_at: number | null; cover_file_id: number | null
@@ -86,8 +104,9 @@ export function cardScope(sql: SqlStorage, person: Person, cardId: number): Card
   const card = sql.exec<CardRow>(`SELECT id, room_id, board_id, list_id, name, secret, created_by, archived_at, complete_type, start_at, due_at, cover_file_id
     FROM rt_cards WHERE id = ?`, cardId).toArray()[0]
   if (!card) return cardNotFound
-  const room = roomScope(sql, person, card.room_id)
-  if (isFailure(room)) return cardNotFound
+  const visible = roomScope(sql, person, card.room_id)
+  if (isFailure(visible)) return cardNotFound
+  const room = itemRoom(sql, person, visible, 'card', card.id)
   const onCard = isCardMember(sql, card.id, person.id)
   if (!canSeeItem(person.role, true, { secret: card.secret === 1, member: onCard })) return cardNotFound
   const own = card.created_by === person.id

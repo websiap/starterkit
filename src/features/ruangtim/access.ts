@@ -144,6 +144,16 @@ export function canSetRoomRole(actor: { id: number; role: CompanyRole }, target:
   return roleRank(target.current) <= ceiling && roleRank(next ?? target.company) <= ceiling
 }
 
+/**
+ * Whether `actor` (their role on the item) may set `target`'s role on one item to `next` (null: back to their room
+ * role). The same limits as room roles (`canSetRoomRole`), judged against the role the target would end up with.
+ */
+export function canSetItemRole(actor: { id: number; role: CompanyRole }, target: { id: number; company: CompanyRole; roomRole: CompanyRole; current: CompanyRole }, next: OverrideRole | null): boolean {
+  if (!can(actor.role, 'room.members') || actor.id === target.id || isCompanyAdmin(target.company)) return false
+  const ceiling = roleRank(actor.role)
+  return roleRank(target.current) <= ceiling && roleRank(next ?? target.roomRole) <= ceiling
+}
+
 /** Whether `actor` may take `target` out of a room: anyone may leave; others need `room.members` and a role not above theirs. */
 export function canRemoveFromRoom(actor: { id: number; role: CompanyRole }, target: { id: number; current: CompanyRole }): boolean {
   if (actor.id === target.id) return true

@@ -181,6 +181,10 @@ export function describeActivity(action: string, summary: Summary, person: (id: 
     case 'room.member.remove': return say(`mengeluarkan ${who} dari ruang ini`, '', null)
     case 'room.member.leave': return say('keluar dari ruang ini', '', null)
     case 'room.member.role': return say(`mengubah peran ${who} di ruang ini menjadi ${isOverrideRole(summary.role) ? ROLE_LABELS[summary.role] : 'sesuai peran perusahaan'}`, '', null)
+    case 'card.access': case 'post.access': case 'event.access': case 'checkin.access': case 'doc.access': {
+      const noun = { card: 'tugas', post: 'pengumuman', event: 'jadwal', checkin: 'pertanyaan rutin', doc: 'dokumen' }[action.split('.')[0] as 'card']
+      return say(`mengubah akses ${who} di ${noun}`, isOverrideRole(summary.role) ? `menjadi ${ROLE_LABELS[summary.role]}` : 'kembali ke peran ruang')
+    }
     default: return say(action)
   }
 }

@@ -16,8 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, and Aktivitas are done (below).
-  **Next task: item-level access overrides** ("Rest of phase 4" below), then leader rhythm, quickparse.
+- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, Aktivitas, and item overrides are
+  done (below). **Next task: leader rhythm on Beranda**, then `quickparse.ts` ("Rest of phase 4" below).
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -183,6 +183,22 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
+## Phase 4 so far: item overrides
+
+- SPEC "Item overrides" (under "Three layers"): a role for one person on one card, post, event, check-in, or doc.
+  Decided: it changes what they may **do**, never what they **see**, so search, Aktivitas, reports, and notifications
+  needed no change (the handoff's earlier note about `visibleCardSql` no longer applies).
+- Migration `ruangtim_0006_item_access` (`rt_item_access`, WITHOUT ROWID, PK type/id/user). `scope.ts` `itemRoom`
+  returns the room with `role` replaced by the item override; `cardScope` and `postScope`/`docScope`/`eventScope`/
+  `checkinScope` (targets.ts) use it, so every existing check on the item (edit, move, others' comments and answers,
+  files) follows it without further edits.
+- `item-access.ts`: `itemAccess` (room members who see the item, their room role, override, effective role, and
+  `choices` I may set), `setItemAccess` (activity `<type>.access`), `dropRoomItemAccess` (rooms.ts, when someone
+  leaves), `keepCardAccessIn` (cards.ts, cross-room move). Rule: `canSetItemRole` in access.ts (room-role limits,
+  judged against the role the person ends up with). Types: `contract-access.ts` (`AccessItem` lives there).
+- Route `GET/PUT /api/ruangtim/access/:type/:id`. UI: `app/ItemAccess.tsx` dialog; "Peran khusus" next to Akses in
+  the card sheet and in the menus of posts, events, check-ins, docs. Tests: `item-access.test.ts`.
+
 ## Phase 4 so far: Aktivitas
 
 - `contract-activity.ts` (pure): features (action prefixes), query parsing (cursor `before=<at>-<id>`), and
@@ -242,11 +258,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Rest of phase 4 (suggested order)
 
-1. Item-level access overrides (`rt_item_access`, migration `ruangtim_0006_...`) and their UI. Search and Aktivitas
-   already check access per row through `targetScope`, and reports through `visibleCardSql`, so overrides must live
-   in the scopes and in that SQL condition.
-2. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows: the report already opens cards in the
-   sheet), `quickparse.ts` with chips in Quick create.
+1. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows: the report already opens cards in the
+   sheet), then `quickparse.ts` with chips in Quick create.
 
 ## What the product is
 

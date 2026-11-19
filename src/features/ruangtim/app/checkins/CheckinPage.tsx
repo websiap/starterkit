@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, ChevronLeft, Clock, Lock, LockOpen, MessageSquare, MoreHorizontal, Pause, Pencil, Play, Trash2, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronLeft, Clock, Lock, LockOpen, MessageSquare, MoreHorizontal, Pause, Pencil, Play, Trash2, Users, ShieldCheck } from 'lucide-react'
+import { ItemAccessDialog } from '../ItemAccess'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -116,6 +117,7 @@ function Checkin({ checkinId, room, me }: { checkinId: number; room: Room; me: M
   const { data: more } = useQuery<CheckinDetail>({ queryKey: [`${checkinKey(checkinId)}?before=${older}`], enabled: older !== null })
   const [editing, setEditing] = useState(false)
   const [secretChange, setSecretChange] = useState(false)
+  const [access, setAccess] = useState(false)
   useEffect(() => { quietPost(`${checkinKey(checkinId)}/read`) }, [checkinId])
   if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!detail) return <div className="h-40" role="status" aria-label="Memuat" />
@@ -144,6 +146,7 @@ function Checkin({ checkinId, room, me }: { checkinId: number; room: Room; me: M
             {detail.paused
               ? <DropdownMenuItem onSelect={() => change({ paused: false }, 'Pertanyaan dilanjutkan.')}><Play />Lanjutkan</DropdownMenuItem>
               : <DropdownMenuItem onSelect={() => change({ paused: true }, 'Pertanyaan dijeda. Tidak ada putaran baru sampai dilanjutkan.')}><Pause />Jeda</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => setAccess(true)}><ShieldCheck />Peran khusus</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setSecretChange(true)}>{detail.secret ? <><LockOpen />Jadikan publik</> : <><Lock />Rahasiakan</>}</DropdownMenuItem>
             <DropdownMenuSeparator />
             {detail.archived
@@ -159,6 +162,7 @@ function Checkin({ checkinId, room, me }: { checkinId: number; room: Room; me: M
     {rounds.map((round, index) => <RoundView key={round.id} round={round} detail={detail} room={room} me={me} people={people} latest={index === 0} />)}
     {hasMore && <div className="flex justify-center"><Button variant="outline" onClick={() => setOlder(rounds[rounds.length - 1]!.id)}>Putaran sebelumnya</Button></div>}
     <CheckinDialog me={me} open={editing} onOpenChange={setEditing} roomId={room.id} checkin={detail} />
+    <ItemAccessDialog type="checkin" id={detail.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={detail.secret ? 'Jadikan pertanyaan publik?' : 'Rahasiakan pertanyaan?'}
       effect={detail.secret ? `Semua anggota ${room.name} akan bisa melihat pertanyaan dan jawabannya.` : `Pertanyaan dan jawabannya hanya akan terlihat oleh ${detail.recipients} penerimanya, pembuatnya, dan Administrator.`}
       action={detail.secret ? 'Jadikan publik' : 'Rahasiakan pertanyaan'}

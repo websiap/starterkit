@@ -3,7 +3,8 @@
 // attachments, then the shared footer (Cheers · Komentar · Dilihat oleh). Versions can be viewed and restored.
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ChevronRight, History, Lock, LockOpen, MoreHorizontal, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, History, Lock, LockOpen, MoreHorizontal, Pencil, ShieldCheck } from 'lucide-react'
+import { ItemAccessDialog } from '../ItemAccess'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -76,6 +77,7 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState(false)
   const [secretChange, setSecretChange] = useState(false)
+  const [access, setAccess] = useState(false)
   const commentsPath = `${docKey(docId)}/comments`
   const { data: comments = [] } = useCommentsOf(commentsPath)
   useEffect(() => { quietPost(`${docKey(docId)}/seen`) }, [docId])
@@ -126,6 +128,7 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => setHistory(true)}><History />Riwayat versi</DropdownMenuItem>
               {doc.allowed.edit && <>
+                <DropdownMenuItem onSelect={() => setAccess(true)}><ShieldCheck />Peran khusus</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setSecretChange(true)}>{doc.secret ? <><LockOpen />Jadikan publik</> : <><Lock />Rahasiakan</>}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 {doc.archived
@@ -149,6 +152,7 @@ function Doc({ docId, room, me }: { docId: number; room: Room; me: Me }) {
       <Comments path={commentsPath} comments={comments} people={people} canComment={doc.allowed.comment} empty="Belum ada komentar. Beri masukan di sini." />
     </Section>
     <Versions doc={doc} me={me} open={history} onOpenChange={setHistory} onRestore={version => void save({ title: version.title, body: version.body })} />
+    <ItemAccessDialog type="doc" id={doc.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={doc.secret ? 'Jadikan dokumen publik?' : 'Rahasiakan dokumen?'}
       effect={doc.secret ? `Semua anggota ${room.name} akan bisa melihat dokumen ini.` : 'Dokumen ini hanya akan terlihat oleh pembuatnya dan Administrator.'}
       action={doc.secret ? 'Jadikan publik' : 'Rahasiakan dokumen'}

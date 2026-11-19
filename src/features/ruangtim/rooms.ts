@@ -2,6 +2,7 @@
 // Runs inside the Durable Object.
 import { can, canRemoveFromRoom, canSeeRoom, canSetRoomRole, effectiveRole, isCompanyAdmin, isOverrideRole, type CompanyRole, type OverrideRole } from './access'
 import { logActivity } from './activity'
+import { dropRoomItemAccess } from './item-access'
 import { createRoomConversation, roomConversationId } from './chat'
 import { notify } from './notifications'
 import { createBoard, insertCard, setCardLabels, setCardMembers } from './boards'
@@ -225,6 +226,7 @@ export function removeRoomMember(storage: Storage, userId: number, roomId: numbe
     if (!canRemoveFromRoom({ id: person.id, role: room.role }, { id: targetId, current })) return forbidden
     const at = Date.now()
     storage.sql.exec('DELETE FROM rt_room_members WHERE room_id = ? AND user_id = ?', roomId, targetId)
+    dropRoomItemAccess(storage.sql, roomId, targetId)
     logActivity(storage.sql, { roomId, actorId: person.id, action: targetId === person.id ? 'room.member.leave' : 'room.member.remove', targetType: 'room', targetId: roomId, summary: { userId: targetId } }, at)
     return { success: true }
   })

@@ -3,7 +3,8 @@
 // it read. Its author and room leaders edit, finish, archive, and make it secret or public (with confirmation).
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, CheckCircle2, ChevronLeft, Lock, LockOpen, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react'
+import { Archive, ArchiveRestore, CheckCircle2, ChevronLeft, Lock, LockOpen, MoreHorizontal, Pencil, RotateCcw, ShieldCheck } from 'lucide-react'
+import { ItemAccessDialog } from '../ItemAccess'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -42,6 +43,7 @@ function Post({ postId, room, me }: { postId: number; room: Room; me: Me }) {
   const { data: post, error } = usePost(postId)
   const [editing, setEditing] = useState(false)
   const [secretChange, setSecretChange] = useState(false)
+  const [access, setAccess] = useState(false)
   useEffect(() => { quietPost(`${postKey(postId)}/read`) }, [postId])
   if (error) return <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>
   if (!post) return <div className="h-40" role="status" aria-label="Memuat" />
@@ -66,6 +68,7 @@ function Post({ postId, room, me }: { postId: number; room: Room; me: Me }) {
             {post.closed
               ? <DropdownMenuItem onSelect={() => change({ closed: false }, 'Pengumuman aktif lagi.')}><RotateCcw />Aktifkan lagi</DropdownMenuItem>
               : <DropdownMenuItem onSelect={() => change({ closed: true }, 'Pengumuman ditandai selesai.')}><CheckCircle2 />Tandai selesai</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => setAccess(true)}><ShieldCheck />Peran khusus</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setSecretChange(true)}>{post.secret ? <><LockOpen />Jadikan publik</> : <><Lock />Rahasiakan</>}</DropdownMenuItem>
             <DropdownMenuSeparator />
             {post.archived
@@ -86,6 +89,7 @@ function Post({ postId, room, me }: { postId: number; room: Room; me: Me }) {
     </div>
     <PostComments post={post} people={people} />
     {editing && <Suspense fallback={null}><PostDialog me={me} open onOpenChange={setEditing} post={post} /></Suspense>}
+    <ItemAccessDialog type="post" id={post.id} open={access} onOpenChange={setAccess} />
     <SensitiveDialog open={secretChange} onOpenChange={setSecretChange} title={post.secret ? 'Jadikan pengumuman publik?' : 'Rahasiakan pengumuman?'}
       effect={post.secret ? `Semua anggota ${room.name} akan bisa melihat pengumuman ini.` : `Pengumuman ini hanya akan terlihat oleh ${post.recipients} penerimanya, pembuatnya, dan Administrator.`}
       action={post.secret ? 'Jadikan publik' : 'Rahasiakan pengumuman'}

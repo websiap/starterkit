@@ -5,7 +5,7 @@ import { can, canSeeItem, canSeeRoom } from './access'
 import type { Failure, Feature } from './contract'
 import type { Person } from './person'
 import type { ItemRef, RoomWhat } from './realtime'
-import { cardScope, isFailure, roomScope, type RoomScope } from './scope'
+import { cardScope, isFailure, itemRoom, roomScope, type RoomScope } from './scope'
 
 export type TargetType = 'card' | 'checklist_item' | 'post' | 'doc' | 'message' | 'comment' | 'file' | 'event' | 'checkin' | 'checkin_answer'
 
@@ -67,8 +67,9 @@ export type PostRow = {
 export function postScope(sql: SqlStorage, person: Person, postId: number): (TargetScope & { post: PostRow; recipient: boolean }) | Failure {
   const post = sql.exec<PostRow>('SELECT id, room_id, title, secret, created_by, closes_at, closed_at, archived_at FROM rt_posts WHERE id = ?', postId).toArray()[0]
   if (!post) return postNotFound
-  const room = roomScope(sql, person, post.room_id)
-  if (isFailure(room)) return postNotFound
+  const visible = roomScope(sql, person, post.room_id)
+  if (isFailure(visible)) return postNotFound
+  const room = itemRoom(sql, person, visible, 'post', postId)
   const own = post.created_by === person.id
   const recipient = sql.exec('SELECT 1 FROM rt_post_recipients WHERE post_id = ? AND user_id = ?', postId, person.id).toArray().length > 0
   if (!canSeeItem(person.role, true, { secret: post.secret === 1, member: recipient || own })) return postNotFound
@@ -86,8 +87,9 @@ export type DocRow = { id: number; room_id: number; folder_id: number | null; ti
 export function docScope(sql: SqlStorage, person: Person, docId: number): (TargetScope & { doc: DocRow }) | Failure {
   const doc = sql.exec<DocRow>('SELECT id, room_id, folder_id, title, secret, created_by, archived_at FROM rt_docs WHERE id = ?', docId).toArray()[0]
   if (!doc) return docNotFound
-  const room = roomScope(sql, person, doc.room_id)
-  if (isFailure(room)) return docNotFound
+  const visible = roomScope(sql, person, doc.room_id)
+  if (isFailure(visible)) return docNotFound
+  const room = itemRoom(sql, person, visible, 'doc', docId)
   const own = doc.created_by === person.id
   if (!canSeeItem(person.role, true, { secret: doc.secret === 1, member: own })) return docNotFound
   return {
@@ -118,8 +120,9 @@ export const EVENT_COLUMNS = 'id, room_id, title, starts_at, ends_at, all_day, r
 export function eventScope(sql: SqlStorage, person: Person, eventId: number): (TargetScope & { event: EventRow; participant: boolean }) | Failure {
   const event = sql.exec<EventRow>(`SELECT ${EVENT_COLUMNS} FROM rt_events WHERE id = ?`, eventId).toArray()[0]
   if (!event) return eventNotFound
-  const room = roomScope(sql, person, event.room_id)
-  if (isFailure(room)) return eventNotFound
+  const visible = roomScope(sql, person, event.room_id)
+  if (isFailure(visible)) return eventNotFound
+  const room = itemRoom(sql, person, visible, 'event', eventId)
   const own = event.created_by === person.id
   const participant = sql.exec('SELECT 1 FROM rt_event_participants WHERE event_id = ? AND user_id = ?', eventId, person.id).toArray().length > 0
   if (!canSeeItem(person.role, true, { secret: event.secret === 1, member: participant || own })) return eventNotFound
@@ -139,8 +142,9 @@ export const CHECKIN_COLUMNS = 'id, room_id, question, days, time, secret, pause
 export function checkinScope(sql: SqlStorage, person: Person, checkinId: number): (TargetScope & { checkin: CheckinRow; recipient: boolean }) | Failure {
   const checkin = sql.exec<CheckinRow>(`SELECT ${CHECKIN_COLUMNS} FROM rt_checkins WHERE id = ?`, checkinId).toArray()[0]
   if (!checkin) return checkinNotFound
-  const room = roomScope(sql, person, checkin.room_id)
-  if (isFailure(room)) return checkinNotFound
+  const visible = roomScope(sql, person, checkin.room_id)
+  if (isFailure(visible)) return checkinNotFound
+  const room = itemRoom(sql, person, visible, 'checkin', checkinId)
   const own = checkin.created_by === person.id
   const recipient = sql.exec('SELECT 1 FROM rt_checkin_recipients WHERE checkin_id = ? AND user_id = ?', checkinId, person.id).toArray().length > 0
   if (!canSeeItem(person.role, true, { secret: checkin.secret === 1, member: recipient || own })) return checkinNotFound

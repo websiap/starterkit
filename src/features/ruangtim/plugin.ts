@@ -10,6 +10,7 @@ import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerI
 import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
 import type { ReportQuery } from './contract-reports'
 import type { ActivityQuery } from './contract-activity'
+import type { AccessItem } from './contract-access'
 import type { CheckinChange, CheckinInput, EventChange, EventInput, RecurrenceInput } from './contract-schedule'
 import type { RichText } from './richtext'
 import * as activity from './activity'
@@ -25,6 +26,7 @@ import * as events from './events'
 import * as files from './files'
 import * as home from './home'
 import * as invitations from './invitations'
+import * as itemAccess from './item-access'
 import * as jobs from './jobs'
 import * as members from './members'
 import * as dev from './dev'
@@ -534,6 +536,20 @@ const plugin = definePlugin({
     },
     // Phase 4: the search index (FTS5, kept by triggers; search-schema.ts).
     { name: 'ruangtim_0005_search', sql: SEARCH_MIGRATION },
+    {
+      // Phase 4: one person's role on one item (SPEC "Item overrides").
+      name: 'ruangtim_0006_item_access',
+      sql: `CREATE TABLE rt_item_access (
+    item_type TEXT NOT NULL CHECK(item_type IN ('card', 'post', 'event', 'checkin', 'doc')),
+    item_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK(role IN ('manager', 'contributor', 'member')),
+    set_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    set_at INTEGER NOT NULL,
+    PRIMARY KEY (item_type, item_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX rt_item_access_user ON rt_item_access(user_id);`,
+    },
   ],
   rowlessTables: ['rt_jobs'],
   rpc: {
@@ -656,6 +672,10 @@ const plugin = definePlugin({
     ruangtimReportOptions: read(({ storage }: RpcContext, userId: number) => reportData.reportOptions(storage, userId)),
     ruangtimPersonReport: read(({ storage }: RpcContext, userId: number, targetId: number | null, query: ReportQuery) => reportData.personReport(storage, userId, targetId, query)),
     ruangtimTeamReport: read(({ storage }: RpcContext, userId: number, query: ReportQuery) => reportData.teamReport(storage, userId, query)),
+
+    // Item overrides
+    ruangtimItemAccess: read(({ storage }: RpcContext, userId: number, type: AccessItem, id: number) => itemAccess.itemAccess(storage, userId, type, id)),
+    ruangtimSetItemAccess: write(({ storage }: RpcContext, userId: number, type: AccessItem, id: number, targetId: number, role: OverrideRole | null) => itemAccess.setItemAccess(storage, userId, type, id, targetId, role)),
 
     // Aktivitas
     ruangtimActivityOptions: read(({ storage }: RpcContext, userId: number) => activity.activityOptions(storage, userId)),
