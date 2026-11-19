@@ -8,7 +8,7 @@ Last updated: 2026-11-19, end of F0.
 
 ## Start here
 
-1. Work in the worktree `/Users/fadlee/Projects/fullstack-hono-react-cf-akuntansi` (branch `usecase/akuntansi`). Changes to the starter go to `/Users/fadlee/Projects/fullstack-hono-react-cf-main` (branch `main`) first.
+1. Work on branch `usecase/akuntansi` (on the first computer: worktree `../fullstack-hono-react-cf-akuntansi`, next to the `main` worktree `../fullstack-hono-react-cf-main`). Changes to the starter go to `main` first.
 2. Read `AGENTS.project.md`, this file, then the phase file named under **Next**.
 3. Check the tree is clean and green: `git status`, `bun install && bun run check && bun run test`.
 
