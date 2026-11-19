@@ -1,7 +1,7 @@
 // Invoices: the rules and SQL. Runs inside the Db Durable Object. A write that posts is one method with no `await`,
 // run inside `posting(...)` (ledger/posting.ts) so a refusal rolls back the invoice, its lines, and its number too.
 import { addDays } from '@/features/ledger/documents'
-import { refuseDocumentDates } from '@/features/ledger/documents-server'
+import { refuseDateAfterFirst, refuseDocumentDates } from '@/features/ledger/documents-server'
 import { claimNumber } from '@/features/ledger/numbering'
 import { LedgerError, postEntries, unpostEntries } from '@/features/ledger/posting'
 import { getBooks } from '@/features/ledger/server'
@@ -12,7 +12,7 @@ import { todayIn } from '@/ui/period'
 import { isDate } from '@/features/ledger/contract'
 import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary, InvoiceWriteOff } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
-import { salesEntries } from './sales-entries'
+import { documentEntries } from '@/features/ledger/document-entries'
 import { INVOICE_LINES, resolveLines, taxAccountsOf } from './lines'
 import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { salesAccount } from './server'
@@ -120,6 +120,7 @@ export function saveInvoice(sql: SqlStorage, userId: number, input: InvoiceInput
   if (id !== undefined && !stored) throw missing()
   if (stored && input.version !== stored.version) throw new LedgerError('Faktur ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   refuseDocumentDates(books, input.date, stored?.date, 'Faktur')
+  if (stored?.written_off_total) refuseDateAfterFirst(sql, 'invoice_write_offs', 'invoice_id', stored.id, input.date, 'Tanggal faktur tidak boleh setelah penghapusannya')
 
   const contact = sql.exec<{ kind: string; active: number; payment_terms_days: number }>('SELECT kind, active, payment_terms_days FROM contacts WHERE id = ?', input.contactId).toArray()[0]
   if (!contact || contact.kind !== 'customer') throw new LedgerError('Pelanggan tidak ditemukan.', 'contactId')
@@ -155,7 +156,7 @@ export function saveInvoice(sql: SqlStorage, userId: number, input: InvoiceInput
   if (input.status === 'posted') {
     const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id
     const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
-    const entries = salesEntries({ label: 'Faktur', number, contactId: input.contactId, totals, lines, taxAccounts,
+    const entries = documentEntries({ label: 'Faktur', number, contactId: input.contactId, totals, lines, taxAccounts,
       accounts: { debit: receivable, discount: totals.discountTotal > 0 ? salesAccount(sql, 'discount') : null, rounding } })
     try {
       postEntries(sql, { ...source, date: input.date, currency: books.base_currency, rate: '1' }, entries)

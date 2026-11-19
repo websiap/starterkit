@@ -4,7 +4,8 @@ import type { Contact } from '@/features/contacts/contract'
 import { printHtml } from '@/features/ledger/app/print'
 import type { BusinessProfile } from '@/features/ledger/profile'
 import type { CreditNote, Estimate, Invoice, Receipt } from '../contract'
-import { creditNotePrintHtml, estimatePrintHtml, invoicePrintHtml, invoicePrintTitle, receiptPrintHtml, type PrintFormat } from '../invoice-print'
+import { creditNotePrintHtml, estimatePrintHtml, invoicePrintHtml, invoicePrintTitle, receiptPrintHtml } from '../invoice-print'
+import type { PrintFormat } from '@/features/ledger/document-print'
 
 /** The business profile and the customer's address, tax number, and phone (none for a receipt without a customer). */
 async function printData(queryClient: QueryClient, contactId: number | null) {

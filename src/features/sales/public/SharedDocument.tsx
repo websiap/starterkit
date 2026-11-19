@@ -1,5 +1,5 @@
 import { formatNumber } from '@/ui/number'
-import { estimatePrintHtml, invoicePrintHtml, invoicePrintTitle } from '@/features/sales/invoice-print'
+import { customerOwes, estimatePrintHtml, invoicePrintHtml, invoicePrintTitle } from '@/features/sales/invoice-print'
 import type { PublicDocument } from '@/features/sales/contract'
 
 const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -23,7 +23,7 @@ export function SharedDocument({ document }: { document: PublicDocument }) {
   const { profile, customer } = document
   const body = document.kind === 'invoice' ? invoicePrintHtml({ invoice: document.invoice, profile, customer }, fmt) : estimatePrintHtml({ estimate: document.estimate, profile, customer }, fmt)
   const title = invoicePrintTitle(document.kind === 'invoice' ? document.invoice : document.estimate, profile.name)
-  const owed = document.kind === 'invoice' && document.invoice.status !== 'paid' && document.invoice.balance > 0 ? document.invoice : null
+  const owed = document.kind === 'invoice' && customerOwes(document.invoice) > 0 ? document.invoice : null
   return <>
     {/* The page's own <title> (the site's) comes first in <head>, so the browser would use that: set the document's here. The JSON is made safe for a script. */}
     <script dangerouslySetInnerHTML={{ __html: `document.title=${JSON.stringify(title).replace(/</g, '\\u003c')}` }} />
@@ -31,7 +31,7 @@ export function SharedDocument({ document }: { document: PublicDocument }) {
     <style dangerouslySetInnerHTML={{ __html: STYLE }} />
     <div class="shared">
       <div class="bar">
-        <span>{owed ? <>Sisa tagihan <strong>{fmt.money(owed.balance)}</strong>, jatuh tempo {fmt.date(owed.due_date)}</> : document.kind === 'estimate' ? <>Penawaran berlaku sampai <strong>{fmt.date(document.estimate.expiry_date)}</strong></> : null}</span>
+        <span>{owed ? <>Sisa tagihan <strong>{fmt.money(customerOwes(owed))}</strong>, jatuh tempo {fmt.date(owed.due_date)}</> : document.kind === 'estimate' ? <>Penawaran berlaku sampai <strong>{fmt.date(document.estimate.expiry_date)}</strong></> : null}</span>
         <button type="button" onclick="window.print()">Cetak atau simpan PDF</button>
       </div>
       <div class="sheet" dangerouslySetInnerHTML={{ __html: body }} />

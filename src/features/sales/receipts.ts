@@ -13,7 +13,7 @@ import type { Receipt, ReceiptInput, ReceiptSummary } from './contract'
 import { RECEIPT_LINES, resolveLines, taxAccountsOf } from './lines'
 import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { salesAccount } from './server'
-import { salesEntries } from './sales-entries'
+import { documentEntries } from '@/features/ledger/document-entries'
 
 const missing = () => new LedgerError('Kuitansi tidak ditemukan.', undefined, 404)
 
@@ -93,7 +93,7 @@ export function saveReceipt(sql: SqlStorage, userId: number, input: ReceiptInput
   writeLines(sql, RECEIPT_LINES, receiptId, lines, totals)
 
   const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
-  const entries = salesEntries({ label: 'Kuitansi', number, contactId: null, totals, lines, taxAccounts,
+  const entries = documentEntries({ label: 'Kuitansi', number, contactId: null, totals, lines, taxAccounts,
     accounts: { debit: input.depositAccountId, discount: totals.discountTotal > 0 ? salesAccount(sql, 'discount') : null, rounding } })
   try {
     postEntries(sql, { type: 'sales_receipt', id: receiptId, date: input.date, currency: books.base_currency, rate: '1' }, entries)

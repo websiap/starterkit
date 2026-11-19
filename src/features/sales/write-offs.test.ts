@@ -208,3 +208,14 @@ describe('any sequence of payments and write-offs', () => {
     expect(writeOffs.length + payments.length).toBeGreaterThan(0)
   })
 })
+
+describe('the invoice date and its write-offs', () => {
+  it('refuses moving the invoice after its first write-off, and allows an earlier date', async () => {
+    const due = await invoice()
+    expect((await writeOff(due.id, { date: '2026-03-01' })).status).toBe(201)
+    const current = await getInvoice(due.id)
+    const move = (date: string) => send(`/api/invoices/${due.id}`, 'PUT', { contactId: customer.id, date, status: 'posted', version: current.version, lines: [{ accountId: service.id, description: 'Jasa', quantity: 1000, unitPrice: 100_000 }] })
+    expect(await move('2026-03-02')).toMatchObject({ status: 400, body: { field: 'date' } })
+    expect((await move('2026-03-01')).status).toBe(200)
+  })
+})

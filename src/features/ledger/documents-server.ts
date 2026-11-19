@@ -41,8 +41,11 @@ export function refuseRefundBefore(creditDate: string, date: string): void {
   if (date < creditDate) throw new LedgerError(`Tanggal pengembalian tidak boleh sebelum tanggal nota kredit (${showDate(creditDate)}).`, 'date')
 }
 
-/** Refuses moving a credit's date after its first refund. */
-export function refuseCreditDateAfterRefunds(sql: SqlStorage, table: string, key: string, id: number, date: string): void {
+/**
+ * Refuses moving a document's date after the first row that hangs off it (a credit's refund, an invoice's write-off):
+ * an aging "as of" a date between them would miss that row. `table` and `key` are code constants; `message` starts the error.
+ */
+export function refuseDateAfterFirst(sql: SqlStorage, table: string, key: string, id: number, date: string, message: string): void {
   const first = sql.exec<{ date: string | null }>(`SELECT min(date) AS date FROM ${table} WHERE ${key} = ?`, id).one().date
-  if (first && date > first) throw new LedgerError(`Tanggal nota kredit tidak boleh setelah pengembaliannya (${showDate(first)}).`, 'date')
+  if (first && date > first) throw new LedgerError(`${message} (${showDate(first)}).`, 'date')
 }

@@ -4,7 +4,7 @@
 // nothing) and what is still left can be refunded in cash or bank (a refund is its own entry).
 import { accountType } from '@/features/ledger/account-types'
 import { NOT_SET_UP, isDate } from '@/features/ledger/contract'
-import { refuseCreditDateAfterRefunds, refuseDocumentDates, refuseLockedAllocations, refuseRefundBefore } from '@/features/ledger/documents-server'
+import { refuseDateAfterFirst, refuseDocumentDates, refuseLockedAllocations, refuseRefundBefore } from '@/features/ledger/documents-server'
 import { claimNumber } from '@/features/ledger/numbering'
 import { LedgerError, postEntries, unpostEntries } from '@/features/ledger/posting'
 import { getBooks } from '@/features/ledger/server'
@@ -81,7 +81,7 @@ export function saveVendorCredit(sql: SqlStorage, userId: number, input: VendorC
   if (id !== undefined && !stored) throw missing()
   if (stored && input.version !== stored.version) throw new LedgerError('Nota kredit ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   refuseDocumentDates(books, input.date, stored?.date, 'Nota kredit pemasok')
-  if (stored) refuseCreditDateAfterRefunds(sql, 'vendor_credit_refunds', 'vendor_credit_id', stored.id, input.date)
+  if (stored) refuseDateAfterFirst(sql, 'vendor_credit_refunds', 'vendor_credit_id', stored.id, input.date, 'Tanggal nota kredit tidak boleh setelah pengembaliannya')
 
   const contact = sql.exec<{ kind: string; active: number }>('SELECT kind, active FROM contacts WHERE id = ?', input.contactId).toArray()[0]
   if (!contact || contact.kind !== 'vendor') throw new LedgerError('Pemasok tidak ditemukan.', 'contactId')

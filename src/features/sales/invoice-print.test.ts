@@ -40,8 +40,17 @@ describe('invoicePrintHtml', () => {
   })
 
   it('shows what was settled and what is left, for a partly paid invoice', () => {
-    const out = html({ status: 'partial', paid_total: 40_000, credited_total: 10_000, written_off_total: 1_000, balance: 60_000 })
-    for (const text of ['Dibayar', '−Rp 40.000', 'Dikreditkan', 'Dihapus', 'Sisa tagihan', 'Rp 60.000']) expect(out, text).toContain(text)
+    const out = html({ status: 'partial', paid_total: 40_000, credited_total: 10_000, balance: 61_000 })
+    for (const text of ['Dibayar', '−Rp 40.000', 'Dikreditkan', 'Sisa tagihan', 'Rp 61.000']) expect(out, text).toContain(text)
+  })
+
+  it('never shows a write-off: the customer still owes it, and a written-off invoice is not stamped paid', () => {
+    const partly = html({ status: 'partial', paid_total: 40_000, written_off_total: 11_000, balance: 60_000 })
+    expect(partly).not.toContain('Dihapus')
+    expect(partly).toContain('Rp 71.000')
+    const whole = html({ status: 'paid', written_off_total: 111_000, balance: 0 })
+    expect(whole).not.toContain('LUNAS')
+    expect(whole).not.toContain('Dihapus')
   })
 
   it('shows a discount, an adjustment, and the tax base', () => {

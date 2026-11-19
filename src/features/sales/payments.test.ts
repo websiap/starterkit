@@ -246,6 +246,15 @@ describe('the customer\'s opening balance', () => {
     expect((await send('/api/ledger/opening-balances', 'PUT', { version: opening.version, lines: [] })).status).toBe(200)
   })
 
+  it('counts only the receivable lines of the customer against what was paid', async () => {
+    const owner = await withOpening(1_000_000)
+    await pay({ contactId: owner.id, amount: 400_000, allocations: [{ invoiceId: null, amount: 400_000 }] })
+    const opening = (await send<{ version: number; lines: { accountId: number; contactId: number | null; debit: number; credit: number }[] }>('/api/ledger/opening-balances')).body
+    // A line of the same customer on another account does not lower the receivable opening balance.
+    const lines = [...opening.lines, { accountId: cash.id, contactId: owner.id, debit: 0, credit: 700_000 }]
+    expect((await send('/api/ledger/opening-balances', 'PUT', { version: opening.version, lines })).status).toBe(200)
+  })
+
   it('is not open for a customer that has none, and is kept when a payment is edited', async () => {
     expect(await pay({ amount: 10, allocations: [{ invoiceId: null, amount: 10 }] })).toMatchObject({ body: { field: 'allocations.0.amount', error: 'Pelanggan ini tidak punya saldo awal yang masih terbuka.' } })
     const owner = await withOpening(500_000)

@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { documentTotals } from '@/features/ledger/documents'
-import { creditNoteEntries, refundEntries, salesEntries, writeOffEntries, type SalesEntryInput } from './sales-entries'
+import { documentEntries, type DocumentEntryInput } from '@/features/ledger/document-entries'
+import { creditNoteEntries, refundEntries, writeOffEntries } from './sales-entries'
 
 const RECEIVABLE = 1, DISCOUNT = 2, ROUNDING = 3, VAT = 4, SERVICE = 10, GOODS = 11
 const taxAccounts = new Map([[1100, { accountId: VAT, name: 'PPN 11%' }], [1200, { accountId: VAT, name: 'PPN 12%' }]])
 const accounts = { debit: RECEIVABLE, discount: DISCOUNT, rounding: ROUNDING }
 
-function build(lines: { account: number; amount: number; rate: number }[], options: Parameters<typeof documentTotals>[1], over: Partial<SalesEntryInput> = {}) {
+function build(lines: { account: number; amount: number; rate: number }[], options: Parameters<typeof documentTotals>[1], over: Partial<DocumentEntryInput> = {}) {
   const totals = documentTotals(lines.map((line) => ({ quantity: 1000, unitPrice: line.amount, discountRate: 0, taxRate: line.rate })), options)
-  return { totals, entries: salesEntries({ label: 'Faktur', number: 'INV-00001', contactId: 7, totals, lines: lines.map((line, index) => ({ accountId: line.account, description: `Baris ${index + 1}` })), taxAccounts, accounts, ...over }) }
+  return { totals, entries: documentEntries({ label: 'Faktur', number: 'INV-00001', contactId: 7, totals, lines: lines.map((line, index) => ({ accountId: line.account, description: `Baris ${index + 1}` })), taxAccounts, accounts, ...over }) }
 }
 const sum = (entries: { debit: number; credit: number }[], side: 'debit' | 'credit') => entries.reduce((total, entry) => total + entry[side], 0)
 const options = (over: Partial<Parameters<typeof documentTotals>[1]> = {}) => ({ inclusive: false, discountKind: 'percent' as const, discountValue: 0, adjustment: 0, ...over })
 
-describe('salesEntries', () => {
+describe('documentEntries (sales side)', () => {
   it('debits the receivable with the total, for the customer, and credits income and tax', () => {
     const { entries } = build([{ account: SERVICE, amount: 100_000, rate: 1100 }, { account: GOODS, amount: 50_000, rate: 0 }], options())
     expect(entries).toEqual([
@@ -77,14 +78,14 @@ describe('salesEntries', () => {
 })
 
 describe('creditNoteEntries', () => {
-  const input = (over: Partial<SalesEntryInput> = {}) => {
+  const input = (over: Partial<DocumentEntryInput> = {}) => {
     const totals = documentTotals([{ quantity: 1000, unitPrice: 111_000, discountRate: 0, taxRate: 1100 }, { quantity: 1000, unitPrice: 50_000, discountRate: 0, taxRate: 0 }], options({ inclusive: true, discountValue: 1000, adjustment: 5 }))
-    return { totals, input: { number: 'NK-00001', contactId: 7, totals, lines: [{ accountId: SERVICE, description: 'A' }, { accountId: GOODS, description: 'B' }], taxAccounts, accounts, ...over } as Omit<SalesEntryInput, 'label'> }
+    return { totals, input: { number: 'NK-00001', contactId: 7, totals, lines: [{ accountId: SERVICE, description: 'A' }, { accountId: GOODS, description: 'B' }], taxAccounts, accounts, ...over } as Omit<DocumentEntryInput, 'label'> }
   }
 
   it('is the sale with every side swapped: the receivable is credited, income, tax, and discount are debited', () => {
     const { totals, input: nota } = input()
-    const sale = salesEntries({ label: 'Faktur', ...nota })
+    const sale = documentEntries({ label: 'Faktur', ...nota })
     const credit = creditNoteEntries(nota)
     expect(credit.map((e) => [e.accountId, e.debit, e.credit])).toEqual(sale.map((e) => [e.accountId, e.credit, e.debit]))
     expect(credit[0]).toMatchObject({ accountId: RECEIVABLE, debit: 0, credit: totals.total, contactId: 7, memo: 'Nota kredit NK-00001' })

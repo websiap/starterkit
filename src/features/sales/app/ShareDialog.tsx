@@ -23,13 +23,14 @@ const API: Record<ShareKind, string> = { invoice: 'invoices', estimate: 'estimat
  * "Bagikan": the public link of an invoice or estimate (made when the dialog opens, the same one each time), to copy or
  * send by WhatsApp, and the ways to end it: a new link (the old one stops working) or stopping sharing.
  */
-export function ShareDialog({ kind, id, number, contactId, contactName, total, open, onClose }: {
+export function ShareDialog({ kind, id, number, contactId, contactName, amount, open, onClose }: {
   kind: ShareKind
   id: number
   number: string
   contactId: number
   contactName: string
-  total: number
+  /** An invoice's amount still owed (`customerOwes`), an estimate's total. */
+  amount: number
   open: boolean
   onClose: () => void
 }) {
@@ -49,7 +50,7 @@ export function ShareDialog({ kind, id, number, contactId, contactName, total, o
 
   const link = token ? `${location.origin}${SHARE_PATH[kind]}/${token}` : ''
   const label = `${kind === 'invoice' ? 'Faktur' : 'Penawaran'} ${number}`
-  const message = `Halo ${contactName}, berikut ${label}${profile?.name ? ` dari ${profile.name}` : ''} sebesar ${format(total)}: ${link}`
+  const message = `Halo ${contactName}, berikut ${label}${profile?.name ? ` dari ${profile.name}` : ''} ${kind === 'invoice' ? 'dengan sisa tagihan' : 'sebesar'} ${format(amount)}: ${link}`
   const whatsapp = contact ? whatsappLink(contact.whatsapp || contact.phone) : null
   const whatsappUrl = `${whatsapp ?? 'https://wa.me/'}?text=${encodeURIComponent(message)}`
 

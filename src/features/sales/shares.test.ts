@@ -114,6 +114,17 @@ describe('the public page', () => {
     for (const text of ['Dibayar', '40.000', 'Sisa tagihan', '60.000']) expect(html, text).toContain(text)
   })
 
+  it('never shows a write-off: what is owed still counts it', async () => {
+    const due = await invoice()
+    const expense = (await send<{ items: Account[] }>('/api/ledger/accounts')).body.items.find((a) => a.type === 'expense')!
+    expect((await send(`/api/invoices/${due.id}/write-offs`, 'POST', { date: '2026-03-01', amount: 30_000, accountId: expense.id, memo: '' })).status).toBe(201)
+    const token = (await share('invoices', due.id)).body.token!
+    const html = await (await page(`/i/${token}`)).text()
+    expect(html).not.toContain('Dihapus')
+    expect(html).toContain('100.000')
+    expect(html).not.toContain('70.000')
+  })
+
   it('escapes what people typed, so a name cannot add markup', async () => {
     const evil = await newCustomer('<script>alert(1)</script>')
     const due = await invoice({ notes: '"><img src=x onerror=alert(2)>' }, evil)

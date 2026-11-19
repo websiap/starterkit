@@ -4,29 +4,34 @@ import type { BusinessProfile } from '@/features/ledger/profile'
 import { documentPrintHtml, type PrintFormat, type PrintParty, type PrintSpec } from '@/features/ledger/document-print'
 import type { CreditNote, Estimate, Invoice, Receipt } from './contract'
 
-export { documentPrintHtml, type PrintFormat, type PrintSpec }
-export type PrintCustomer = PrintParty
+
+/**
+ * What the customer is still asked to pay: the balance with write-offs added back. A write-off is the business's own
+ * judgement that the debt is bad; the customer still owes it, so nothing the customer sees (print, public page,
+ * WhatsApp message) mentions it.
+ */
+export const customerOwes = (invoice: Pick<Invoice, 'balance' | 'written_off_total'>) => invoice.balance + invoice.written_off_total
 
 /** The invoice as HTML for a print window or a page. */
-export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invoice; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
-  const settled = invoice.paid_total + invoice.credited_total + invoice.written_off_total
+export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invoice; profile: BusinessProfile; customer: PrintParty }, fmt: PrintFormat): string {
+  const settled = invoice.paid_total + invoice.credited_total
+  const owes = customerOwes(invoice)
   const money = (value: number) => fmt.money(value)
   const after: PrintSpec['after'] = invoice.status !== 'draft' && settled > 0 ? [
     ...(invoice.paid_total > 0 ? [['Dibayar', `−${money(invoice.paid_total)}`, ''] as [string, string, string]] : []),
     ...(invoice.credited_total > 0 ? [['Dikreditkan', `−${money(invoice.credited_total)}`, ''] as [string, string, string]] : []),
-    ...(invoice.written_off_total > 0 ? [['Dihapus', `−${money(invoice.written_off_total)}`, ''] as [string, string, string]] : []),
-    ['Sisa tagihan', money(invoice.balance), 'due'],
+    ['Sisa tagihan', money(owes), 'due'],
   ] : []
   return documentPrintHtml({
-    title: 'FAKTUR', partyLabel: 'Ditagihkan kepada', number: invoice.number, stamp: invoice.status === 'draft' ? 'DRAF' : invoice.status === 'paid' ? 'LUNAS' : '', customerName: invoice.contact_name,
+    title: 'FAKTUR', partyLabel: 'Ditagihkan kepada', number: invoice.number, stamp: invoice.status === 'draft' ? 'DRAF' : owes === 0 ? 'LUNAS' : '', customerName: invoice.contact_name,
     dates: [['Tanggal', fmt.date(invoice.date)], ['Jatuh tempo', fmt.date(invoice.due_date)]], reference: invoice.reference, currency: invoice.currency_code,
     lines: invoice.lines, totals: invoice.totals, discountKind: invoice.discount_kind, discountValue: invoice.discount_value, notes: invoice.notes, terms: invoice.terms,
-    after, showBank: invoice.status !== 'paid',
+    after, showBank: owes > 0,
   }, { profile, customer }, fmt)
 }
 
 /** The estimate as HTML for a print window or a page. */
-export function estimatePrintHtml({ estimate, profile, customer }: { estimate: Estimate; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+export function estimatePrintHtml({ estimate, profile, customer }: { estimate: Estimate; profile: BusinessProfile; customer: PrintParty }, fmt: PrintFormat): string {
   return documentPrintHtml({
     title: 'PENAWARAN', partyLabel: 'Untuk', number: estimate.number, stamp: estimate.status === 'draft' ? 'DRAF' : '', customerName: estimate.contact_name,
     dates: [['Tanggal', fmt.date(estimate.date)], ['Berlaku sampai', fmt.date(estimate.expiry_date)]], reference: estimate.reference, currency: estimate.currency_code,
@@ -36,7 +41,7 @@ export function estimatePrintHtml({ estimate, profile, customer }: { estimate: E
 }
 
 /** The receipt as HTML for a print window or a page. A receipt without a customer says "Pelanggan umum". */
-export function receiptPrintHtml({ receipt, profile, customer }: { receipt: Receipt; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+export function receiptPrintHtml({ receipt, profile, customer }: { receipt: Receipt; profile: BusinessProfile; customer: PrintParty }, fmt: PrintFormat): string {
   return documentPrintHtml({
     title: 'KUITANSI', partyLabel: 'Diterima dari', number: receipt.number, stamp: 'LUNAS', customerName: receipt.contact_name ?? 'Pelanggan umum',
     dates: [['Tanggal', fmt.date(receipt.date)], ['Diterima di', receipt.deposit_account_name]], reference: receipt.reference, currency: receipt.currency_code,
@@ -46,7 +51,7 @@ export function receiptPrintHtml({ receipt, profile, customer }: { receipt: Rece
 }
 
 /** The credit note as HTML for a print window or a page, with what was applied and refunded and what is left. */
-export function creditNotePrintHtml({ creditNote, profile, customer }: { creditNote: CreditNote; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+export function creditNotePrintHtml({ creditNote, profile, customer }: { creditNote: CreditNote; profile: BusinessProfile; customer: PrintParty }, fmt: PrintFormat): string {
   const money = (value: number) => fmt.money(value)
   const after: PrintSpec['after'] = creditNote.applied_total > 0 || creditNote.refunded_total > 0 ? [
     ...(creditNote.applied_total > 0 ? [['Diterapkan ke faktur', `−${money(creditNote.applied_total)}`, ''] as [string, string, string]] : []),

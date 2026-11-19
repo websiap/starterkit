@@ -127,3 +127,17 @@ describe('journals', () => {
     expect((await list('?from=2026-11-05&to=2026-11-10')).items.map((j) => j.reference)).toEqual(['BKM-2'])
   })
 })
+
+describe('receivables and payables', () => {
+  it('refuses a receivable or payable account in a manual journal, even as a draft', async () => {
+    const list = (await (await call('/api/ledger/accounts', { cookie })).json<{ items: Account[] }>()).items
+    for (const type of ['accounts-receivable', 'accounts-payable']) {
+      const account = list.find((a) => a.type === type)!
+      for (const status of ['posted', 'draft']) {
+        const result = await send('/api/ledger/journals', 'POST', form({ status, lines: [line(cash, 1000, 0), line(account, 0, 1000)] }))
+        expect(result, `${type} ${status}`).toMatchObject({ status: 400, body: { field: 'lines.1.accountId' } })
+      }
+    }
+    expect(await journalCount()).toBe(0)
+  })
+})

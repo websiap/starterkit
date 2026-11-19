@@ -40,11 +40,8 @@ const isEmpty = (row: Row) => !row.description && !row.amount
 const lineSnapshot = (rows: Row[]) => rows.filter((row) => !isEmpty(row)).map((row) => [row.account?.value, row.description, row.amount, row.tax?.id])
 const snapshot = (header: Header, paidFrom: ComboboxOption | null, payee: ComboboxOption | null, inclusive: boolean, rows: Row[]) => JSON.stringify([header, paidFrom?.value, payee?.value, inclusive, lineSnapshot(rows)])
 
-/** What a new expense starts from when it duplicates another. */
-export type ExpenseCopy = Expense
-
 /** The expense form page: new (`copy` prefills a duplicate, `payee` a vendor) or edit. "Simpan" posts at once. */
-export function ExpenseForm({ expense, copy, payee: payeeContact }: { expense?: Expense; copy?: ExpenseCopy; payee?: { id: number; display_name: string } }) {
+export function ExpenseForm({ expense, copy, payee: payeeContact }: { expense?: Expense; copy?: Expense; payee?: { id: number; display_name: string } }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: books } = useBooksState()

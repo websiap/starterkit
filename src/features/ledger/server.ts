@@ -352,7 +352,12 @@ export function saveJournal(sql: SqlStorage, userId: number, input: JournalInput
   input.lines.forEach((line, index) => {
     if (line.debit === 0 && line.credit === 0) throw new LedgerError('Isi debit atau kredit.', `lines.${index}.debit`)
     if (line.debit > 0 && line.credit > 0) throw new LedgerError('Satu baris hanya boleh berisi debit atau kredit.', `lines.${index}.credit`)
-    if (!sql.exec('SELECT 1 FROM accounts WHERE id = ?', line.accountId).toArray().length) throw new LedgerError('Akun tidak ditemukan.', `lines.${index}.accountId`)
+    const account = sql.exec<{ type: string }>('SELECT type FROM accounts WHERE id = ?', line.accountId).toArray()[0]
+    if (!account) throw new LedgerError('Akun tidak ditemukan.', `lines.${index}.accountId`)
+    // The aging and the open items are rebuilt from documents only, so receivables and payables move through documents.
+    if (account.type === 'accounts-receivable' || account.type === 'accounts-payable') {
+      throw new LedgerError(`Akun ${account.type === 'accounts-receivable' ? 'piutang' : 'utang'} tidak bisa dipakai di jurnal umum. Pakai faktur, tagihan, pembayaran, atau nota kredit.`, `lines.${index}.accountId`)
+    }
   })
   const debit = input.lines.reduce((sum, line) => sum + line.debit, 0)
   const credit = input.lines.reduce((sum, line) => sum + line.credit, 0)
@@ -425,21 +430,24 @@ const OPENING_DIFFERENCE = 'Selisih saldo awal'
  */
 function refuseBelowAllocated(sql: SqlStorage, lines: readonly OpeningLine[]): void {
   // A customer's opening balance is a debit on the receivable, a vendor's a credit on the payable.
-  const sides: { sql: string; owed: (line: OpeningLine) => number; field: 'debit' | 'credit'; what: string }[] = [
-    { owed: (line) => line.debit - line.credit, field: 'debit', what: 'pembayaran atau nota kreditnya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+  // Only lines on that account count, as in `openingOpen` and the aging.
+  const types = new Map(sql.exec<{ id: number; type: string }>('SELECT id, type FROM accounts').toArray().map((row) => [row.id, row.type]))
+  const sides: { sql: string; type: string; owed: (line: OpeningLine) => number; field: 'debit' | 'credit'; what: string }[] = [
+    { type: 'accounts-receivable', owed: (line) => line.debit - line.credit, field: 'debit', what: 'pembayaran atau nota kreditnya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
         SELECT p.contact_id, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id WHERE a.invoice_id IS NULL
         UNION ALL SELECT n.contact_id, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id WHERE a.invoice_id IS NULL
       ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
-    { owed: (line) => line.credit - line.debit, field: 'credit', what: 'pembayaran atau nota kredit pemasoknya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+    { type: 'accounts-payable', owed: (line) => line.credit - line.debit, field: 'credit', what: 'pembayaran atau nota kredit pemasoknya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
         SELECT p.contact_id, a.amount FROM payment_made_allocations a JOIN payments_made p ON p.id = a.payment_id WHERE a.bill_id IS NULL
         UNION ALL SELECT n.contact_id, a.amount FROM vendor_credit_allocations a JOIN vendor_credits n ON n.id = a.vendor_credit_id WHERE a.bill_id IS NULL
       ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
   ]
   for (const side of sides) {
     for (const row of sql.exec<{ contact_id: number; name: string; amount: number }>(side.sql).toArray()) {
-      const opening = lines.reduce((sum, line) => (line.contactId === row.contact_id ? sum + side.owed(line) : sum), 0)
+      const own = (line: OpeningLine) => line.contactId === row.contact_id && types.get(line.accountId) === side.type
+      const opening = lines.reduce((sum, line) => (own(line) ? sum + side.owed(line) : sum), 0)
       if (opening >= row.amount) continue
-      const index = lines.findIndex((line) => line.contactId === row.contact_id)
+      const index = lines.findIndex(own)
       throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah ${side.what} dulu.`, index >= 0 ? `lines.${index}.${side.field}` : 'lines')
     }
   }

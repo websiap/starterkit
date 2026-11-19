@@ -112,7 +112,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
         </DetailList>
       </div>}
     </DetailDrawer>
-    {estimate && <ShareDialog kind="estimate" id={estimate.id} number={estimate.number} contactId={estimate.contact_id} contactName={estimate.contact_name} total={estimate.total} open={sharing} onClose={() => setSharing(false)} />}
+    {estimate && <ShareDialog kind="estimate" id={estimate.id} number={estimate.number} contactId={estimate.contact_id} contactName={estimate.contact_name} amount={estimate.total} open={sharing} onClose={() => setSharing(false)} />}
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus" title={`Hapus ${estimate?.number ?? ''}?`}
       description="Penawaran ini dihapus permanen. Tidak ada jurnal yang terpengaruh."
       onConfirm={async () => { await request(`/api/estimates/${estimate!.id}`, 'DELETE'); toast.success(`${estimate!.number} dihapus.`); onClose() }} />

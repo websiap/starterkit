@@ -15,6 +15,7 @@ import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Invoice, InvoiceWriteOff } from '../contract'
 import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { printInvoice } from './invoice-print'
+import { customerOwes } from '../invoice-print'
 import { ShareDialog } from './ShareDialog'
 import { WriteOffSheet } from './WriteOffSheet'
 import { InvoiceStatusBadge } from './invoice-ui'
@@ -146,7 +147,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
           </div> },
         { id: 'entries', label: 'Jurnal', content: <SourceEntries type="invoice" id={invoice.id} draft={draft} /> },
       ] : undefined} />
-    {invoice && !draft && <ShareDialog kind="invoice" id={invoice.id} number={invoice.number} contactId={invoice.contact_id} contactName={invoice.contact_name} total={invoice.total} open={sharing} onClose={() => setSharing(false)} />}
+    {invoice && !draft && <ShareDialog kind="invoice" id={invoice.id} number={invoice.number} contactId={invoice.contact_id} contactName={invoice.contact_name} amount={customerOwes(invoice)} open={sharing} onClose={() => setSharing(false)} />}
     {invoice && <WriteOffSheet invoice={invoice} open={writingOff} onClose={() => setWritingOff(false)} />}
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Batalkan penghapusan" title="Batalkan penghapusan piutang?"
       description="Entri jurnalnya ikut dihapus dan jumlahnya kembali menjadi sisa tagihan faktur."
