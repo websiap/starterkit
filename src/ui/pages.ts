@@ -12,6 +12,25 @@ export type AreaName = 'app' | 'admin'
 /** One sidebar entry of a plugin. */
 export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number }
 export type NavItem = { path: string; label: string; icon: LucideIcon }
+/** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
+export type Command = {
+  id: string
+  area: AreaName
+  label: string
+  /** Heading in the palette (default "Perintah"). */
+  group?: string
+  /** Other words that find it ("invoice" for "Faktur baru"). */
+  keywords?: string[]
+  /** `shift+i`, `mod+j` (mod is ⌘ on a Mac, Ctrl elsewhere), `alt+n`. */
+  shortcut?: string
+  icon?: LucideIcon
+  /** Only for users with this role. */
+  role?: string
+  href?: string
+  run?: () => void
+}
+/** A record found by a client's `search`. */
+export type SearchResult = { id: string; label: string; description?: string; group: string; href: string; icon?: LucideIcon }
 /** A page outside the SPA (a public guide, say), listed under "Bantuan" in an area's sidebar and opened in a new tab. */
 export type NavLink = { area: AreaName; href: string; label: string; icon: LucideIcon }
 
@@ -23,6 +42,13 @@ export type NavLink = { area: AreaName; href: string; label: string; icon: Lucid
  */
 export type ClientPlugin = {
   nav?: NavEntry[]
+  /**
+   * Entries of the command palette (Ctrl/⌘+K) beside the sidebar pages, which it lists by itself: "Faktur baru",
+   * say. A `shortcut` (`shift+i`) also runs it from anywhere in the area; two commands of an area cannot share one.
+   */
+  commands?: Command[]
+  /** Records the palette finds as the user types (documents by number, contacts). Called debounced; keep it fast. */
+  search?: (query: string, area: AreaName) => Promise<SearchResult[]>
   header?: Partial<Record<AreaName, ComponentType>>
   links?: NavLink[]
   /**
