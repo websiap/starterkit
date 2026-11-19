@@ -89,6 +89,9 @@ export type Invoice = InvoiceSummary & {
   paid_total: number
   credited_total: number
   written_off_total: number
+  /** Whether a public link is live (S8), and when it was last opened. */
+  shared: boolean
+  viewed_at: string | null
   estimate_id: number | null
   /** The number of the estimate it was made from. */
   estimate_number: string | null
@@ -284,6 +287,8 @@ export type Estimate = EstimateSummary & {
   adjustment: number
   tax_total: number
   sent_at: string | null
+  shared: boolean
+  viewed_at: string | null
   converted_invoice_number: string | null
   version: number
   created_at: string
@@ -508,3 +513,20 @@ export function parseWriteOff(value: unknown): WriteOffInput | FieldError {
   if (memoText === null) return { error: 'Keterangan maks. 200 karakter.', field: 'memo' }
   return { date, accountId: accountId as number | null, amount, memo: memoText }
 }
+
+// ---- Public links ----
+
+export type ShareKind = 'invoice' | 'estimate'
+/** What the share endpoints answer: the token of the live link (null once sharing was stopped). The link is `/i/<token>` for an invoice, `/q/<token>` for an estimate. */
+export type ShareState = { token: string | null }
+export const SHARE_PATH: Record<ShareKind, string> = { invoice: '/i', estimate: '/q' }
+/** What a token looks like: 32 random bytes in base64url. */
+export const SHARE_TOKEN = /^[A-Za-z0-9_-]{43}$/
+
+/** A shared document as the public page shows it: only this document, the business, and the customer's address. */
+export type PublicDocument = {
+  profile: import('@/features/ledger/profile').BusinessProfile
+  customer: { address: string; npwp: string; phone: string }
+  /** The base currency's decimals, for formatting amounts. */
+  decimals: number
+} & ({ kind: 'invoice'; invoice: Invoice } | { kind: 'estimate'; estimate: Estimate })

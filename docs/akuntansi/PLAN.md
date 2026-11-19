@@ -86,3 +86,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F3 S5b done: sales receipts (posted to cash or bank, walk-in customer).
 - 2026-11-19: F3 S6 done: credit notes (apply to invoices and the opening balance, refund to cash or bank).
 - 2026-11-19: F3 S7 done: write-offs of bad debts (partial, repeatable, removable).
+- 2026-11-19: F3 S8 done: public links for invoices and estimates (token, revoke, WhatsApp, copy).

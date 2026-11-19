@@ -79,7 +79,7 @@ export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
     FROM invoices i`, today, today).one()
 }
 
-type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'write_offs' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
+type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'write_offs' | 'totals' | 'overdue' | 'prices_include_tax' | 'shared'> & { overdue: number; prices_include_tax: number; shared: number }
 
 export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const books = getBooks(sql)
@@ -87,7 +87,7 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const header = sql.exec<HeaderRow>(`SELECT i.id, i.number, i.contact_id, c.display_name AS contact_name, i.date, i.due_date, i.reference, i.total, ${BALANCE} AS balance, i.status,
       CASE WHEN i.status IN ('unpaid', 'partial') AND i.due_date < ? THEN 1 ELSE 0 END AS overdue, i.sent_at, i.currency_code, i.exchange_rate, i.notes, i.terms,
       i.prices_include_tax, i.discount_kind, i.discount_value, i.subtotal, i.discount_total, i.adjustment, i.tax_total, i.paid_total, i.credited_total, i.written_off_total,
-      i.estimate_id, e.number AS estimate_number, i.version, i.created_at, cu.username AS created_by_name, i.updated_at, uu.username AS updated_by_name
+      i.viewed_at, i.share_token IS NOT NULL AS shared, i.estimate_id, e.number AS estimate_number, i.version, i.created_at, cu.username AS created_by_name, i.updated_at, uu.username AS updated_by_name
     FROM invoices i JOIN contacts c ON c.id = i.contact_id LEFT JOIN estimates e ON e.id = i.estimate_id LEFT JOIN users cu ON cu.id = i.created_by LEFT JOIN users uu ON uu.id = i.updated_by WHERE i.id = ?`, today, id).toArray()[0]
   if (!header) return null
   const lines = readLines(sql, INVOICE_LINES, id)
@@ -97,7 +97,7 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
     WHERE a.invoice_id = ? ORDER BY a.date DESC, a.id DESC`, id).toArray()
   const write_offs = sql.exec<InvoiceWriteOff>(`SELECT w.id, w.date, w.account_id, a.code || ' ' || a.name AS account_name, w.amount, w.memo FROM invoice_write_offs w JOIN accounts a ON a.id = w.account_id
     WHERE w.invoice_id = ? ORDER BY w.date, w.id`, id).toArray()
-  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits, write_offs,
+  return { ...header, overdue: header.overdue === 1, shared: header.shared === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits, write_offs,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 

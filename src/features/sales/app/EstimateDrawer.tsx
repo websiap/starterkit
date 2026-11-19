@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Copy, FileText, Pencil, Printer, Send, Trash2, Undo2, XCircle } from 'lucide-react'
+import { CheckCircle2, Copy, FileText, Pencil, Printer, Send, Share2, Trash2, Undo2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -15,6 +15,7 @@ import type { Estimate, EstimateStatus } from '../contract'
 import { formatPercent, formatQuantity } from '../format'
 import { EstimateStatusBadge } from './estimate-ui'
 import { printEstimate } from './invoice-print'
+import { ShareDialog } from './ShareDialog'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
@@ -23,6 +24,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const { data, isPending, error, refetch } = useQuery<Estimate>({ queryKey: [`/api/estimates/${id}`], enabled: id !== null })
   const estimate = data && data.id === id ? data : undefined
   const converted = estimate?.status === 'converted'
@@ -44,6 +46,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
         {!converted && <Button size="sm" asChild><Link to={`/app/invoices/new?estimate=${estimate.id}`}><FileText />Jadikan faktur</Link></Button>}
         {!converted && <Button size="sm" variant="outline" asChild><Link to={`/app/estimates/${estimate.id}/edit`}><Pencil />Ubah</Link></Button>}
         <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
+        <Button size="sm" variant="outline" onClick={() => setSharing(true)}><Share2 />Bagikan</Button>
         <RowActions label={`Aksi untuk ${estimate.number}`} actions={[
           { label: 'Tandai terkirim', icon: Send, onSelect: () => void mark('sent', `${estimate.number} ditandai terkirim.`), hidden: converted || estimate.status === 'sent' },
           { label: 'Tandai diterima', icon: CheckCircle2, onSelect: () => void mark('accepted', `${estimate.number} ditandai diterima.`), hidden: converted || estimate.status === 'accepted' },
@@ -70,6 +73,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
           <DetailItem label="Referensi">{estimate.reference || '—'}</DetailItem>
           <DetailItem label="Tanggal">{formatDate(estimate.date)}</DetailItem>
           <DetailItem label="Dikirim">{estimate.sent_at ? stamp(estimate.sent_at, null) : '—'}</DetailItem>
+          {estimate.shared && <DetailItem label="Tautan publik">{estimate.viewed_at ? `Dibuka ${stamp(estimate.viewed_at, null)}` : 'Dibagikan, belum dibuka'}</DetailItem>}
           <DetailItem label="Harga">{estimate.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>
           <DetailItem label="Mata uang">{estimate.currency_code}</DetailItem>
         </DetailList>
@@ -108,6 +112,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
         </DetailList>
       </div>}
     </DetailDrawer>
+    {estimate && <ShareDialog kind="estimate" id={estimate.id} number={estimate.number} contactId={estimate.contact_id} contactName={estimate.contact_name} total={estimate.total} open={sharing} onClose={() => setSharing(false)} />}
     <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus" title={`Hapus ${estimate?.number ?? ''}?`}
       description="Penawaran ini dihapus permanen. Tidak ada jurnal yang terpengaruh."
       onConfirm={async () => { await request(`/api/estimates/${estimate!.id}`, 'DELETE'); toast.success(`${estimate!.number} dihapus.`); onClose() }} />

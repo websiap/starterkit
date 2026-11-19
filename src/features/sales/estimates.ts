@@ -43,20 +43,20 @@ export function listEstimates(sql: SqlStorage, search: string, contactId: number
   return { total: page.total, items: page.items.map((row) => ({ ...row, expired: row.expired === 1 })) }
 }
 
-type HeaderRow = Omit<Estimate, 'lines' | 'totals' | 'expired' | 'prices_include_tax'> & { expired: number; prices_include_tax: number }
+type HeaderRow = Omit<Estimate, 'lines' | 'totals' | 'expired' | 'prices_include_tax' | 'shared'> & { expired: number; prices_include_tax: number; shared: number }
 
 export function getEstimate(sql: SqlStorage, id: number): Estimate | null {
   const books = getBooks(sql)
   const today = books ? todayIn(books.timezone) : '0000-00-00'
   const header = sql.exec<HeaderRow>(`SELECT e.id, e.number, e.contact_id, c.display_name AS contact_name, e.date, e.expiry_date, e.reference, e.total, e.status,
-      CASE WHEN e.status IN ('draft', 'sent') AND e.expiry_date < ? THEN 1 ELSE 0 END AS expired, e.converted_invoice_id, i.number AS converted_invoice_number, e.sent_at,
+      CASE WHEN e.status IN ('draft', 'sent') AND e.expiry_date < ? THEN 1 ELSE 0 END AS expired, e.converted_invoice_id, i.number AS converted_invoice_number, e.sent_at, e.viewed_at, e.share_token IS NOT NULL AS shared,
       e.currency_code, e.exchange_rate, e.notes, e.terms, e.prices_include_tax, e.discount_kind, e.discount_value, e.subtotal, e.discount_total, e.adjustment, e.tax_total,
       e.version, e.created_at, cu.username AS created_by_name, e.updated_at, uu.username AS updated_by_name
     FROM estimates e JOIN contacts c ON c.id = e.contact_id LEFT JOIN invoices i ON i.id = e.converted_invoice_id
       LEFT JOIN users cu ON cu.id = e.created_by LEFT JOIN users uu ON uu.id = e.updated_by WHERE e.id = ?`, today, id).toArray()[0]
   if (!header) return null
   const lines = readLines(sql, ESTIMATE_LINES, id)
-  return { ...header, expired: header.expired === 1, prices_include_tax: header.prices_include_tax === 1, lines,
+  return { ...header, expired: header.expired === 1, shared: header.shared === 1, prices_include_tax: header.prices_include_tax === 1, lines,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 

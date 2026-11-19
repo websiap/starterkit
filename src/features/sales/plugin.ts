@@ -1,11 +1,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput, WriteOffInput } from './contract'
+import type { ShareKind, AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput, WriteOffInput } from './contract'
 import { posting } from '@/features/ledger/posting'
 import * as creditNotes from './credit-notes'
 import * as estimates from './estimates'
 import * as invoices from './invoices'
 import * as payments from './payments'
 import * as receipts from './receipts'
+import * as shares from './shares'
 import * as sales from './server'
 import * as writeOffs from './write-offs'
 
@@ -340,6 +341,9 @@ const plugin = definePlugin({
     salesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => creditNotes.deleteRefund(sql, id, refundId))),
     salesAddWriteOff: write(({ sql, storage }: RpcContext, userId: number, invoiceId: number, input: WriteOffInput) => posting(storage, () => writeOffs.addWriteOff(sql, userId, invoiceId, input))),
     salesDeleteWriteOff: write(({ sql, storage }: RpcContext, invoiceId: number, writeOffId: number) => posting(storage, () => writeOffs.deleteWriteOff(sql, invoiceId, writeOffId))),
+    salesShare: write(({ sql, storage }: RpcContext, kind: ShareKind, id: number, mode: 'get' | 'renew' | 'stop') => posting(storage, () => shares.shareDocument(sql, kind, id, mode))),
+    // Opening a shared page marks when it was viewed, so it writes.
+    salesPublicDocument: write(({ sql }: RpcContext, kind: ShareKind, token: string) => shares.publicDocument(sql, kind, token)),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Ban, Copy, FileMinus, HandCoins, Pencil, Printer, Trash2, X } from 'lucide-react'
+import { Ban, Copy, FileMinus, HandCoins, Pencil, Printer, Share2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -15,6 +15,7 @@ import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Invoice, InvoiceWriteOff } from '../contract'
 import { formatPercent, formatQuantity } from '../format'
 import { printInvoice } from './invoice-print'
+import { ShareDialog } from './ShareDialog'
 import { WriteOffSheet } from './WriteOffSheet'
 import { InvoiceStatusBadge } from './invoice-ui'
 
@@ -26,6 +27,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
   const [writingOff, setWritingOff] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [removing, setRemoving] = useState<InvoiceWriteOff | null>(null)
   const { data, isPending, error, refetch } = useQuery<Invoice>({ queryKey: [`/api/invoices/${id}`], enabled: id !== null })
   const invoice = data && data.id === id ? data : undefined
@@ -45,6 +47,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
         <Button size="sm" variant="outline" asChild><Link to={`/app/invoices/${invoice.id}/edit`}><Pencil />Ubah</Link></Button>
         {!draft && invoice.balance > 0 && <Button size="sm" asChild><Link to={`/app/payments/new?invoice=${invoice.id}`}><HandCoins />Catat pembayaran</Link></Button>}
         <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
+        {!draft && <Button size="sm" variant="outline" onClick={() => setSharing(true)}><Share2 />Bagikan</Button>}
         <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }, { label: 'Buat nota kredit', icon: FileMinus, to: `/app/credit-notes/new?invoice=${invoice.id}`, hidden: draft }, { label: 'Hapus piutang', icon: Ban, onSelect: () => setWritingOff(true), hidden: draft || invoice.balance === 0 }]}
           danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />
       </>}
@@ -70,6 +73,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <DetailItem label="Jatuh tempo"><span className={invoice.overdue ? 'text-destructive' : undefined}>{formatDate(invoice.due_date)}</span></DetailItem>
             <DetailItem label="Harga">{invoice.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>
             <DetailItem label="Mata uang">{invoice.currency_code}</DetailItem>
+            {invoice.shared && <DetailItem label="Tautan publik">{invoice.viewed_at ? `Dibuka ${stamp(invoice.viewed_at, null)}` : 'Dibagikan, belum dibuka'}</DetailItem>}
           </DetailList>
           <Table>
             <TableHeader><TableRow>
@@ -142,6 +146,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
           </div> },
         { id: 'entries', label: 'Jurnal', content: <SourceEntries type="invoice" id={invoice.id} draft={draft} /> },
       ] : undefined} />
+    {invoice && !draft && <ShareDialog kind="invoice" id={invoice.id} number={invoice.number} contactId={invoice.contact_id} contactName={invoice.contact_name} total={invoice.total} open={sharing} onClose={() => setSharing(false)} />}
     {invoice && <WriteOffSheet invoice={invoice} open={writingOff} onClose={() => setWritingOff(false)} />}
     <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Batalkan penghapusan" title="Batalkan penghapusan piutang?"
       description="Entri jurnalnya ikut dihapus dan jumlahnya kembali menjadi sisa tagihan faktur."
