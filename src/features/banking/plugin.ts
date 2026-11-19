@@ -1,6 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
 import type { BankTransactionInput } from './contract'
+import type { StatementRecord } from './statement-paste'
+import * as statements from './statements'
 import * as transactions from './transactions'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -40,6 +42,40 @@ const plugin = definePlugin({
   CREATE INDEX bank_transactions_date ON bank_transactions(date);
   INSERT INTO sequences (doc_type, prefix, next_number, padding) VALUES ('bank_transaction', 'KB-', 1, 5);`,
     },
+    {
+      // Pasted bank statements (F5 S3). A batch is one paste; its lines are stored oldest first. `amount` is signed (+ in,
+      // − out). `description_key` (lower case, spaces folded) finds a line pasted twice. `source_type`/`source_id` link a
+      // categorized or matched line to the ledger source it stands for (S4, S6); `rule_id` the rule that categorized it (S7).
+      name: 'banking_0002_statements',
+      sql: `CREATE TABLE statement_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    line_count INTEGER NOT NULL CHECK (line_count > 0),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE TABLE statement_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    batch_id INTEGER NOT NULL REFERENCES statement_batches(id),
+    date TEXT NOT NULL ${DATE('date')},
+    description TEXT NOT NULL CHECK (length(description) BETWEEN 1 AND 500),
+    description_key TEXT NOT NULL,
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    amount INTEGER NOT NULL CHECK (amount != 0),
+    balance INTEGER,
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'categorized', 'matched', 'excluded')),
+    source_type TEXT,
+    source_id INTEGER,
+    rule_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    CHECK ((status IN ('categorized', 'matched')) = (source_type IS NOT NULL AND source_id IS NOT NULL))
+  );
+  CREATE INDEX statement_lines_account ON statement_lines(account_id, status, date);
+  CREATE INDEX statement_lines_same ON statement_lines(account_id, date, amount);
+  CREATE INDEX statement_lines_batch ON statement_lines(batch_id);
+  CREATE INDEX statement_lines_source ON statement_lines(source_type, source_id) WHERE source_type IS NOT NULL;`,
+    },
   ],
   rpc: {
     bankingAccounts: read(({ sql }: RpcContext) => transactions.bankAccounts(sql)),
@@ -48,6 +84,12 @@ const plugin = definePlugin({
     bankingSaveTransaction: write(({ sql, storage }: RpcContext, userId: number, input: BankTransactionInput, id?: number) => posting(storage, () => transactions.saveTransaction(sql, userId, input, id))),
     bankingDeleteTransaction: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => transactions.deleteTransaction(sql, id))),
     bankingSearch: read(({ sql }: RpcContext, query: string) => transactions.searchBanking(sql, query)),
+    bankingStatementLines: read(({ sql }: RpcContext, accountId: number, search: string) => statements.listStatementLines(sql, accountId, search)),
+    bankingStatementSummary: read(({ sql }: RpcContext, accountId: number) => statements.statementSummary(sql, accountId)),
+    bankingPreviewStatement: read(({ sql }: RpcContext, accountId: number, records: StatementRecord[]) => statements.previewStatement(sql, accountId, records)),
+    bankingCommitStatement: write(({ storage }: RpcContext, userId: number, accountId: number, records: StatementRecord[]) => statements.commitStatement(storage, userId, accountId, records)),
+    bankingDeleteStatementLine: write(({ sql }: RpcContext, id: number) => statements.deleteStatementLine(sql, id)),
+    bankingDeleteStatementBatch: write(({ sql }: RpcContext, batchId: number) => statements.deleteStatementBatch(sql, batchId)),
   },
 })
 export default plugin

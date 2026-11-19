@@ -97,8 +97,45 @@ export type BankAccountCard = {
   type: 'cash' | 'bank'
   active: boolean
   balance: number
+  /** Statement lines still to categorize, match, or exclude. */
+  new_lines: number
+  /** The balance on the latest pasted line that has one, and its date; null without such a line. */
+  statement_balance: number | null
+  statement_date: string | null
 }
 
 // ---- Search ----
 
 export type BankingHit = { kind: 'bank_transaction'; id: number; label: string; description: string }
+
+// ---- Bank statements ----
+
+export const STATEMENT_STATUSES = ['new', 'categorized', 'matched', 'excluded'] as const
+export type StatementStatus = typeof STATEMENT_STATUSES[number]
+
+export const STATUS_LABELS: Record<StatementStatus, string> = { new: 'Baru', categorized: 'Dikategorikan', matched: 'Dicocokkan', excluded: 'Dikecualikan' }
+
+/** One pasted line of a bank statement. `amount` is signed: + money in, − money out. */
+export type StatementLineRow = {
+  id: number
+  account_id: number
+  batch_id: number
+  date: string
+  description: string
+  reference: string
+  amount: number
+  balance: number | null
+  status: StatementStatus
+  source_type: string | null
+  source_id: number | null
+  source_number: string | null
+  rule_id: number | null
+}
+
+/** The status tabs' counts of one account's statement, the balance of its latest line that has one, and the books' balance on that date. */
+export type StatementSummary = Record<StatementStatus | 'all', number> & {
+  balance: number | null
+  balance_date: string | null
+  /** The account's balance in the books on `balance_date` (all entries dated on or before it), to compare with `balance`. */
+  books_balance: number | null
+}

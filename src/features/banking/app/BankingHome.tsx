@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, Landmark, List } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, ClipboardPaste, Landmark, List } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
-import { useMoney } from '@/features/ledger/app/ui'
+import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { BankAccountCard, TransactionKind } from '../contract'
 import { NewTransactionMenu, useNewTransaction } from './new-transaction'
 import { TransactionSheet } from './TransactionSheet'
@@ -56,11 +56,14 @@ export default function BankingHome() {
             <CardContent>
               <p className="text-xs text-muted-foreground">Saldo di pembukuan</p>
               <p className={`text-2xl font-semibold tabular-nums ${account.balance < 0 ? 'text-destructive' : ''}`}>{format(account.balance)}</p>
+              {account.statement_balance !== null && <p className="mt-1 text-xs text-muted-foreground">Menurut mutasi {formatDate(account.statement_date!)}: <span className="tabular-nums">{format(account.statement_balance)}</span></p>}
+              {account.new_lines > 0 && <Link to={`/app/banking/${account.id}?tab=statement&status=new`} className="mt-1 block text-xs font-medium text-primary underline-offset-2 hover:underline">{account.new_lines} mutasi belum diproses</Link>}
             </CardContent>
             {account.active && <CardFooter className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => start('money_in', account.id)}><ArrowDownLeft />Masuk</Button>
               <Button size="sm" variant="outline" onClick={() => start('money_out', account.id)}><ArrowUpRight />Keluar</Button>
               <Button size="sm" variant="outline" onClick={() => start('transfer', account.id)}><ArrowLeftRight />Transfer</Button>
+              <Button size="sm" variant="outline" asChild><Link to={`/app/banking/${account.id}?tab=statement`}><ClipboardPaste />Mutasi</Link></Button>
             </CardFooter>}
           </Card>)}
         </div>

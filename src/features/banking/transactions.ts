@@ -128,10 +128,13 @@ export function deleteTransaction(sql: SqlStorage, id: number): { deleted: true 
   return { deleted: true }
 }
 
-/** Every cash and bank account with its balance today (all entries), active ones first, then by code. */
+/** Every cash and bank account with its balance (all entries) and its statement's state, active ones first, then by code. */
 export function bankAccounts(sql: SqlStorage): BankAccountCard[] {
   return sql.exec<Omit<BankAccountCard, 'active'> & { active: number }>(`SELECT a.id, a.code, a.name, a.type, a.active,
-      coalesce((SELECT sum(e.debit - e.credit) FROM ledger_entries e WHERE e.account_id = a.id), 0) AS balance
+      coalesce((SELECT sum(e.debit - e.credit) FROM ledger_entries e WHERE e.account_id = a.id), 0) AS balance,
+      (SELECT count(*) FROM statement_lines s WHERE s.account_id = a.id AND s.status = 'new') AS new_lines,
+      (SELECT s.balance FROM statement_lines s WHERE s.account_id = a.id AND s.balance IS NOT NULL ORDER BY s.date DESC, s.id DESC LIMIT 1) AS statement_balance,
+      (SELECT s.date FROM statement_lines s WHERE s.account_id = a.id AND s.balance IS NOT NULL ORDER BY s.date DESC, s.id DESC LIMIT 1) AS statement_date
     FROM accounts a WHERE a.type IN ('cash', 'bank') AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id)
     ORDER BY a.active DESC, a.code`).toArray().map((row) => ({ ...row, active: row.active === 1 }))
 }
