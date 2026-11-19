@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: not started. Needs F0.
+Status: next. F0 is done.
 
 ## Data (`ledger` plugin)
 
@@ -34,6 +34,7 @@ Status: not started. Needs F0.
 
 ## Steps
 
+- [ ] S0 (`main` first) sidebar groups: nav entries get an optional `group` (label) so a project can show Penjualan, Pembelian, Kas & Bank, Akuntansi, Barang, Laporan as separate sidebar groups; entries without one stay under "Menu"; combined areas keep "Pengelolaan" for admin entries. Pure function changes in `src/ui/pages.ts` (`navGroups`) with tests in `tests/plugins.test.ts`, SPEC/README notes, `check-branches`, ask before pushing, then `sync-main` here.
 - [ ] S1 `ledger_0002_entries`, `posting.ts` with unit tests (balanced, unbalanced, inactive account, header account, locked, before start, conversion with rate `'1'`, rounding).
 - [ ] S2 accounts RPC + tests (rules above), accounts page, drawer, sheet form.
 - [ ] S3 accounts paste import (`code, name, type, parent code, description`), type names accepted in Indonesian and as keys.
