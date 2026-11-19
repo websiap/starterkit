@@ -30,7 +30,8 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
 
 export function useUnsaved(dirty: boolean, busy: boolean) {
   const bypass = useRef(false)
-  const blocker = useBlocker(() => !bypass.current && (dirty || busy))
+  // Only leaving the page loses the form: a change of the query (a drawer's ?view=, a tab) does not.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !bypass.current && (dirty || busy) && currentLocation.pathname !== nextLocation.pathname)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (!busy && window.confirm('Perubahan belum disimpan. Abaikan perubahan?')) blocker.proceed()
