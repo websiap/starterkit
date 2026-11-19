@@ -38,6 +38,7 @@ export function sourceLink(type: string, id: number): { label: string; href: str
     case 'credit_note_refund': return { label: 'Pengembalian nota kredit', href: null }
     case 'invoice_write_off': return { label: 'Penghapusan piutang', href: null }
     case 'bill': return { label: 'Tagihan pembelian', href: `/app/bills?view=${id}` }
+    case 'expense': return { label: 'Pengeluaran', href: `/app/expenses?view=${id}` }
     case 'vendor_credit': return { label: 'Nota kredit pemasok', href: `/app/vendor-credits?view=${id}` }
     case 'vendor_credit_refund': return { label: 'Pengembalian nota kredit pemasok', href: null }
     case 'payment_made': return { label: 'Pembayaran tagihan', href: `/app/payments-made?view=${id}` }

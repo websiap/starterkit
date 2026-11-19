@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
 import * as bills from './bills'
-import type { BillAllocationInput, BillInput, PaymentMadeInput, PurchasesAccountsInput, VendorCreditInput, VendorRefundInput } from './contract'
+import * as expenses from './expenses'
+import type { BillAllocationInput, BillInput, ExpenseInput, PaymentMadeInput, PurchasesAccountsInput, VendorCreditInput, VendorRefundInput } from './contract'
 import * as payments from './payments'
 import * as purchases from './server'
 import * as vendorCredits from './vendor-credits'
@@ -182,6 +183,49 @@ const plugin = definePlugin({
   );
   CREATE INDEX vendor_credit_refunds_credit ON vendor_credit_refunds(vendor_credit_id);`,
     },
+    {
+      // Expenses (F4 S5): paid at once from a cash or bank account, with an optional payee (a vendor) and several lines.
+      // A line keeps the same columns as the other documents' lines (a quantity of one at the amount typed) so the
+      // shared totals and line code apply.
+      name: 'purchases_0005_expenses',
+      sql: `CREATE TABLE expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    payment_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    prices_include_tax INTEGER NOT NULL DEFAULT 0 CHECK (prices_include_tax IN (0, 1)),
+    subtotal INTEGER NOT NULL,
+    tax_total INTEGER NOT NULL CHECK (tax_total >= 0),
+    total INTEGER NOT NULL CHECK (total >= 0),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX expenses_contact ON expenses(contact_id, date) WHERE contact_id IS NOT NULL;
+  CREATE INDEX expenses_date ON expenses(date);
+  CREATE TABLE expense_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    line_no INTEGER NOT NULL,
+    item_id INTEGER REFERENCES items(id),
+    description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+    discount_rate INTEGER NOT NULL DEFAULT 0 CHECK (discount_rate BETWEEN 0 AND 10000),
+    tax_rate_id INTEGER REFERENCES tax_rates(id),
+    tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000),
+    amount INTEGER NOT NULL,
+    UNIQUE (expense_id, line_no)
+  );`,
+    },
   ],
   rpc: {
     purchasesAccounts: read(({ sql }: RpcContext) => purchases.purchasesAccounts(sql)),
@@ -203,6 +247,10 @@ const plugin = definePlugin({
     purchasesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: BillAllocationInput[]) => posting(storage, () => vendorCredits.applyVendorCredit(sql, id, allocations))),
     purchasesAddRefund: write(({ sql, storage }: RpcContext, userId: number, id: number, input: VendorRefundInput) => posting(storage, () => vendorCredits.addRefund(sql, userId, id, input))),
     purchasesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => vendorCredits.deleteRefund(sql, id, refundId))),
+    purchasesExpenses: read(({ sql }: RpcContext, search: string, contactId: number | null) => expenses.listExpenses(sql, search, contactId)),
+    purchasesExpense: read(({ sql }: RpcContext, id: number) => expenses.getExpense(sql, id)),
+    purchasesSaveExpense: write(({ sql, storage }: RpcContext, userId: number, input: ExpenseInput, id?: number) => posting(storage, () => expenses.saveExpense(sql, userId, input, id))),
+    purchasesDeleteExpense: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => expenses.deleteExpense(sql, id))),
     purchasesDeleteBill: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => bills.deleteBill(sql, id))),
   },
 })

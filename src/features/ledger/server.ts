@@ -512,6 +512,7 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
   WHEN 'bill' THEN (SELECT b.number FROM bills b WHERE b.id = e.source_id)
   WHEN 'payment_made' THEN (SELECT r.number FROM payments_made r WHERE r.id = e.source_id)
+  WHEN 'expense' THEN (SELECT x.number FROM expenses x WHERE x.id = e.source_id)
   WHEN 'vendor_credit' THEN (SELECT n.number FROM vendor_credits n WHERE n.id = e.source_id)
   WHEN 'vendor_credit_refund' THEN (SELECT n.number FROM vendor_credit_refunds r JOIN vendor_credits n ON n.id = r.vendor_credit_id WHERE r.id = e.source_id)
 END`

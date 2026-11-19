@@ -1,6 +1,6 @@
 // Shapes and validation shared by the purchases plugin's server, routes, and pages. Pure.
 import { isDate, type FieldError } from '@/features/ledger/contract'
-import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotalsBlock } from '@/features/ledger/documents'
+import { DOCUMENT_MAX_LINES, parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotalsBlock } from '@/features/ledger/documents'
 export type { DocumentLine, DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The account a bill's document discount posts to. A null id means "not chosen": the fallback is used. */
@@ -298,4 +298,84 @@ export function parseVendorRefund(value: unknown): VendorRefundInput | FieldErro
   const referenceText = text(reference, 100)
   if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
   return { date, accountId, amount, reference: referenceText }
+}
+
+// ---- Expenses ----
+
+/** One row of the expenses list. An expense is paid at once from a cash or bank account; nothing is owed afterwards. */
+export type ExpenseSummary = {
+  id: number
+  number: string
+  /** The payee, when one is named (a vendor). */
+  contact_id: number | null
+  contact_name: string | null
+  date: string
+  payment_account_id: number
+  payment_account_name: string
+  reference: string
+  total: number
+}
+
+export type Expense = ExpenseSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  prices_include_tax: boolean
+  subtotal: number
+  tax_total: number
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  /** The lines as saved: `amount` is what was typed (with the tax inside when prices include tax). */
+  lines: DocumentLine[]
+  totals: DocumentTotalsBlock
+}
+
+/** A line of the expense form: where it goes, what it was for, how much, and the tax on it. */
+export type ExpenseLineInput = { accountId: number; description: string; amount: number; taxRateId: number | null }
+
+export type ExpenseInput = {
+  number: string
+  date: string
+  paymentAccountId: number
+  contactId: number | null
+  reference: string
+  notes: string
+  pricesIncludeTax: boolean
+  lines: ExpenseLineInput[]
+  version?: number
+}
+
+/** Validates an expense form's shape. The accounts, the payee, the tax rates, the totals, and the dates are checked on the server. */
+export function parseExpense(value: unknown): ExpenseInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { number = '', date, paymentAccountId, contactId = null, reference = '', notes = '', pricesIncludeTax = false, lines, version } = value as Record<string, unknown>
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof paymentAccountId !== 'number' || !Number.isSafeInteger(paymentAccountId) || paymentAccountId < 1) return { error: 'Pilih rekening pembayaran.', field: 'paymentAccountId' }
+  if (contactId !== null && (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1)) return { error: 'Penerima tidak valid.', field: 'contactId' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  if (typeof pricesIncludeTax !== 'boolean') return { error: 'Data tidak valid.', field: 'pricesIncludeTax' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  if (!Array.isArray(lines) || lines.length === 0) return { error: 'Isi minimal satu baris.', field: 'lines' }
+  if (lines.length > DOCUMENT_MAX_LINES) return { error: `Maks. ${DOCUMENT_MAX_LINES} baris.`, field: 'lines' }
+  const parsed: ExpenseLineInput[] = []
+  for (const [index, line] of lines.entries()) {
+    const at = `lines.${index}`
+    if (!line || typeof line !== 'object') return { error: 'Baris tidak valid.', field: at }
+    const { accountId, description = '', amount, taxRateId = null } = line as Record<string, unknown>
+    if (typeof accountId !== 'number' || !Number.isSafeInteger(accountId) || accountId < 1) return { error: 'Pilih akun.', field: `${at}.accountId` }
+    const descriptionText = text(description, 500)
+    if (descriptionText === null) return { error: 'Uraian maks. 500 karakter.', field: `${at}.description` }
+    if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah harus lebih dari nol.', field: `${at}.amount` }
+    if (taxRateId !== null && (typeof taxRateId !== 'number' || !Number.isSafeInteger(taxRateId) || taxRateId < 1)) return { error: 'Tarif pajak tidak valid.', field: `${at}.taxRateId` }
+    parsed.push({ accountId, description: descriptionText, amount, taxRateId: taxRateId as number | null })
+  }
+  return { number: numberText, date, paymentAccountId, contactId: contactId as number | null, reference: referenceText, notes: notesText, pricesIncludeTax, lines: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }

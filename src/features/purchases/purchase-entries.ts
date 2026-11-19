@@ -27,3 +27,12 @@ export function vendorRefundEntries({ number, contactId, amount, accountId, paya
     { accountId: payableId, debit: 0, credit: amount, contactId, memo: `Pengembalian ${number}` },
   ]
 }
+
+/**
+ * The entries of an expense, paid at once: Debit each line's cost and the tax per rate (PPN Masukan); credit the cash
+ * or bank account for the total. A bill's entries with the payment account in place of the payable, and no contact
+ * (nothing is owed). `accounts.debit` is the payment account.
+ */
+export function expenseEntries(input: Omit<BillEntryInput, 'contactId'>): DocumentEntry[] {
+  return swapSides(documentEntries({ ...input, contactId: null, label: 'Pengeluaran' }))
+}
