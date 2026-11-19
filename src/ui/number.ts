@@ -61,3 +61,18 @@ export function parseNumber(text: string, { decimals = 0 }: { decimals?: number 
   const value = Number(scaled)
   return { ok: true, value: value === 0 ? 0 : value }
 }
+
+/**
+ * Regroups thousands in text as it is typed (`1234` → `1.234`, `1.2345` → `12.345`), keeping a minus sign and the
+ * decimals after the comma as typed (a trailing comma stays, so `1.234,` can be continued). Text with anything
+ * else in it (`Rp`, parentheses, letters), or a comma where no decimals are allowed, comes back unchanged for
+ * parseNumber to judge.
+ */
+export function groupAsTyped(text: string, { decimals = 0 }: { decimals?: number } = {}): string {
+  if (!/^-?[\d.]*(,\d*)?$/.test(text)) return text
+  const comma = text.indexOf(',')
+  if (comma >= 0 && decimals === 0) return text
+  const sign = text.startsWith('-') ? '-' : ''
+  const whole = (comma >= 0 ? text.slice(0, comma) : text).replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${comma >= 0 ? text.slice(comma) : ''}`
+}
