@@ -8,6 +8,7 @@ const declaration = defineSettings({
     { id: 'ruangtim-company', title: 'Perusahaan', description: 'Zona waktu dipakai untuk tenggat, jadwal, dan pengingat.', order: 10 },
     { id: 'ruangtim-invitations', title: 'Undangan', description: 'Tautan undangan yang dibagikan lewat WhatsApp atau disalin.', order: 20 },
     { id: 'ruangtim-files', title: 'Berkas', order: 30 },
+    { id: 'ruangtim-activity', title: 'Aktivitas', order: 40 },
   ],
   settings: {
     'ruangtim.timeZone': {
@@ -21,6 +22,10 @@ const declaration = defineSettings({
     'ruangtim.maxUploadMb': {
       section: 'ruangtim-files', type: 'number', label: 'Ukuran berkas maksimum (MB)', default: 25, min: 1, max: 95, integer: true,
       description: 'Per berkas. Paling besar 95 MB (batas ukuran permintaan Cloudflare Workers).',
+    },
+    'ruangtim.activityDays': {
+      section: 'ruangtim-activity', type: 'number', label: 'Simpan aktivitas (hari)', default: 365, min: 30, max: 3650, integer: true,
+      description: 'Catatan di halaman Aktivitas yang lebih lama dari ini dihapus setiap hari.',
     },
   },
 })

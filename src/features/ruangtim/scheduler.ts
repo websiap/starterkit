@@ -3,6 +3,7 @@
 // recurring card's attachments, purging deleted files) happens between steps, outside the lock. A failure retries
 // after 1, 5, then 30 minutes, then records the error and skips to the next scheduled run. Never runs inside a
 // `write(...)` method. Runs inside the Durable Object.
+import { activityDays } from './activity'
 import type { RpcContext } from '@/server/plugin'
 import { clockNow } from './clock'
 import { COMM_LIMITS } from './contract-comm'
@@ -71,9 +72,10 @@ function closePost(sql: SqlStorage, postId: number, now: number): null {
   return null
 }
 
-/** The `retention_sweep` job: old notifications and document versions. Daily. */
+/** The `retention_sweep` job: old notifications, document versions, and activity rows. Daily. */
 function sweep(sql: SqlStorage, now: number): number {
   sql.exec('DELETE FROM rt_notifications WHERE created_at < ?', now - NOTIFICATION_DAYS * DAY)
+  sql.exec('DELETE FROM rt_activity WHERE created_at < ?', now - activityDays(sql) * DAY)
   sql.exec('DELETE FROM rt_doc_versions WHERE saved_at < ?', now - COMM_LIMITS.versionDays * DAY)
   return now + DAY
 }

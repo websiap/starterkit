@@ -16,8 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search, the month of demo history, and Laporan Kinerja (rules, API, page) are done
-  (below). **Next task: Aktivitas** ("Rest of phase 4" below), then item access overrides, leader rhythm, quickparse.
+- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, and Aktivitas are done (below).
+  **Next task: item-level access overrides** ("Rest of phase 4" below), then leader rhythm, quickparse.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -183,6 +183,21 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
+## Phase 4 so far: Aktivitas
+
+- `contract-activity.ts` (pure): features (action prefixes), query parsing (cursor `before=<at>-<id>`), and
+  `describeActivity` (one sentence per action: verb, object, rest). A new action needs a case there, or it shows its
+  raw name.
+- `activity.ts`: `activityFeed` reads `rt_activity` newest first by `created_at, id` (ordering by id alone put the
+  backdated demo history on top), in batches of 200, checking each row with `targetScope` of its item (`itemOf`:
+  checklist → its card, file → what it was on, deleted files included) until 50 lines or 2000 rows scanned.
+  `activityOptions` (people, rooms). Leaders only (403 otherwise). Setting `ruangtim.activityDays`; `sweep` in
+  scheduler.ts deletes older rows.
+- Routes `GET /api/ruangtim/activity` and `/activity/options`; page `app/Aktivitas.tsx` (filters in the URL:
+  `periode`, `dari`/`sampai`, `fitur`, `ruang`, `orang`; `useInfiniteQuery`). Tests: `activity.test.ts`.
+- Checked in the browser on the demo as Rina: today's lines, "Minggu lalu" + Tugas spread over the week, a card
+  opening in the sheet, and the second page.
+
 ## Phase 4 so far: report rules and API
 
 - SPEC "Laporan Kinerja" now defines everything precisely (which cards, statuses judged at the cut-off = period end or
@@ -227,15 +242,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Rest of phase 4 (suggested order)
 
-1. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
-   `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV). SPEC "Laporan
-   Kinerja" has the formula to define (our own; Cicle does not publish theirs): write it into SPEC first.
-2. Aktivitas page with filters over `rt_activity` (phase 3 added `event.*`, `checkin.*`, `card.repeat*`); an activity
-   retention setting swept by `retention_sweep` (scheduler.ts `sweep`).
-3. Item-level access overrides (`rt_item_access`, migration `ruangtim_0006_...`) and their UI. Search already checks
-   access per hit through `targetScope`, so overrides only need to live in the scopes.
-4. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows), `quickparse.ts` with chips in Quick
-   create.
+1. Item-level access overrides (`rt_item_access`, migration `ruangtim_0006_...`) and their UI. Search and Aktivitas
+   already check access per row through `targetScope`, and reports through `visibleCardSql`, so overrides must live
+   in the scopes and in that SQL condition.
+2. Leader rhythm on Beranda (Mondays, Fridays; Tindak lanjuti from report rows: the report already opens cards in the
+   sheet), `quickparse.ts` with chips in Quick create.
 
 ## What the product is
 

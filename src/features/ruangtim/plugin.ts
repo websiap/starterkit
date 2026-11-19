@@ -9,8 +9,10 @@ import type { CompanyInput, InvitationInput, MemberChange, PrefsChange, ProfileI
 import type { CardChange, CardCopy, CardInput, CardMove, ChecklistChange, CheerInput, CommentInput, FileTarget, ItemChange, LabelInput, ListChange, ListInput, RoomChange, RoomInput, TemplateId, WorkStyle } from './contract-tasks'
 import type { DocChange, DocInput, FolderChange, FolderInput, MessageFileInput, MessageInput, MessageTaskInput, PostChange, PostInput } from './contract-comm'
 import type { ReportQuery } from './contract-reports'
+import type { ActivityQuery } from './contract-activity'
 import type { CheckinChange, CheckinInput, EventChange, EventInput, RecurrenceInput } from './contract-schedule'
 import type { RichText } from './richtext'
+import * as activity from './activity'
 import * as boards from './boards'
 import * as cards from './cards'
 import * as chat from './chat'
@@ -654,6 +656,10 @@ const plugin = definePlugin({
     ruangtimReportOptions: read(({ storage }: RpcContext, userId: number) => reportData.reportOptions(storage, userId)),
     ruangtimPersonReport: read(({ storage }: RpcContext, userId: number, targetId: number | null, query: ReportQuery) => reportData.personReport(storage, userId, targetId, query)),
     ruangtimTeamReport: read(({ storage }: RpcContext, userId: number, query: ReportQuery) => reportData.teamReport(storage, userId, query)),
+
+    // Aktivitas
+    ruangtimActivityOptions: read(({ storage }: RpcContext, userId: number) => activity.activityOptions(storage, userId)),
+    ruangtimActivity: read(({ storage }: RpcContext, userId: number, query: ActivityQuery) => activity.activityFeed(storage, userId, query)),
 
     // Notifications and Beranda
     ruangtimNotifications: read(({ storage }: RpcContext, userId: number, unreadOnly: boolean, before: number | null) => notifications.listNotifications(storage, userId, unreadOnly, before)),

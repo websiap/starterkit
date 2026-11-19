@@ -521,6 +521,16 @@ Tanpa tenggat; filters by room and label. Checklist items assigned to the user a
 A feed of what happened: "Budi memindahkan *Denah* dari Dikerjakan ke Selesai", "Rina mengomentari…", "Sari bergabung
 ke Ruang Finance". Filters: feature, room, person, period. Each line links to its item. Kept for 365 days (setting).
 
+- For leaders (Super User, Administrator, Manager), like the sidebar group it sits in. A line shows when the viewer
+  sees its room and may open its item (the same check as opening it: secret cards, posts, docs, events, check-ins);
+  Pengelolaan sees every room's lines. Lines of a checklist that was deleted show only to Pengelolaan (its card is
+  unknown). Files of direct chats never appear.
+- Newest first by time, grouped by day; 50 lines a page ("Muat lebih banyak"). Features: Tugas (cards, lists,
+  labels, checklists, templates), Komentar, Pengumuman, Dokumen & File, Jadwal, Pertanyaan, Ruang & anggota.
+- The sentence comes from the action and the names its row kept (`contract-activity.ts`), so it reads well after
+  renames and deletions. A card opens in the sheet beside the feed.
+- Setting `ruangtim.activityDays` (default 365, 30–3650); the daily `retention_sweep` deletes older lines.
+
 ### Notifications
 
 Bell menu with tabs **Semua / Belum dibaca**, "Tandai semua dibaca", and a page `/app/notifikasi`. A notification
