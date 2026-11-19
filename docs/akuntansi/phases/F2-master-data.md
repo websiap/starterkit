@@ -2,7 +2,7 @@
 
 Goal: customers, vendors, items, and tax rates exist, can be imported by pasting, and have opening balances, so sales and purchases (F3, F4) only add documents.
 
-Status: in progress (S1, S2 done). Needs F1.
+Status: in progress (S1 to S3 done). Needs F1.
 
 ## Data
 
@@ -39,7 +39,7 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 
 - [x] S1 contacts migration, RPC, tests (validation, deactivate when used, balances from entries).
 - [x] S2 contacts UI (list, drawer, form, quick-create) and paste import.
-- [ ] S3 items, categories, units migration, RPC, tests; UI and paste import.
+- [x] S3 items, categories, units migration, RPC, tests; UI and paste import.
 - [ ] S4 tax rates, seed, settings page; `money.ts` inclusive/exclusive tax functions with tests.
 - [ ] S5 contact opening balances (form and opening balance screen), tests that the receivable and payable accounts equal the sum of contacts' balances.
 - [ ] S6 command palette search for contacts and items; shortcuts `shift+C` (customer), `shift+V` (vendor), `shift+T` (item; `shift+I` is kept for invoices in F3).
@@ -53,6 +53,8 @@ Documents (F3, F4) store `prices_include_tax` per document: when true, line amou
 - AC-F2-04 Importing 1,000 contacts with one invalid email commits nothing and shows the row.
 
 ## Log
+
+- 2026-11-19: S3: `items` plugin (`items_0001_items`: `item_categories`, `units` seeded, `tax_rates` seeded with PPN 11%, PPN 12%, Bebas PPN and null accounts meaning the system PPN accounts, `items`; unique names and codes ignoring case). RPC `items*` (create and update are two methods; categories and units each list, create, update, delete), API `/api/items` (+ `[id]`, `[id]/active`, `search?purpose=sell|buy`, `import/preview|commit`), `/api/item-categories`, `/api/units`, `GET /api/tax-rates`. Rules: inventory kind refused until F7; sellable needs an income account, purchasable an expense, COGS, or asset one (never receivable or payable, headers, inactive); tax kind must suit the side; a used item switches only between service and non-inventory; cleared fields for the side not used. Pages `/app/items` (list, drawer, `ItemSheet` as a sheet, not a page, `QuickItemSheet` for pickers), `/app/items/categories`, `/app/items/units` (`NamedList`), sidebar group Barang, palette "Barang atau jasa baru" and item search. Import columns kode, nama, jenis, kategori (created if new), satuan (must exist), harga jual, akun penjualan, harga beli, akun pembelian, pajak; accounts default to the first income account and to cost of goods sold. S4 still owns tax rate rules, screen, and `money.ts` tax functions. 14 tests (421 total). Checked in the browser at desktop and 360 px.
 
 - 2026-11-19: S2: `/app/customers` and `/app/vendors` (`ContactList`: DataTable on `/api/customers|vendors`, drawer with Detail and Jurnal tabs, WhatsApp link, pair link), `ContactSheet` (Profil, Alamat, Pajak, Pembayaran; "Juga pemasok/pelanggan" pair picker), `QuickContactSheet` (name and phone, for pickers in F3/F4), paste import (`/api/contacts/import/preview|commit`, `ContactImport`; columns nama, perusahaan, email, telepon, NPWP, alamat, termin; saldo awal joins in S5), `GET /api/contacts/:id/entries`. Sidebar groups Penjualan and Pemasok, palette "Pelanggan baru", "Pemasok baru" and contact search already in (S6 adds the shortcuts). AC-F2-04 tested with 1,000 rows. `main`: `NumberInput` now groups thousands while typing (`groupAsTyped`), asked by the user. 407 tests. Checked in the browser at desktop and 360 px.
 
