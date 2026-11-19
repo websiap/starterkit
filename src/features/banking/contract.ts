@@ -314,3 +314,52 @@ export function parseActive(value: unknown): boolean | FieldError {
   const active = value && typeof value === 'object' ? (value as Record<string, unknown>).active : undefined
   return typeof active === 'boolean' ? active : { error: 'Data tidak valid.', field: 'active' }
 }
+
+// ---- Reconciliation ----
+
+/** A source with entries on the account that a reconciliation may clear: its total on the account up to the statement date. `matched`: a statement line of the account is linked to it. */
+export type ReconcileItem = { source_type: string; source_id: number; number: string | null; date: string; memo: string; amount: number; matched: boolean }
+/** What a reconciliation to a date can clear, and where the last one left off (null for the first). */
+export type ReconcilePlan = { previous: { date: string; balance: number } | null; items: ReconcileItem[] }
+
+export type ReconciliationRow = {
+  id: number
+  account_id: number
+  statement_date: string
+  statement_balance: number
+  previous_balance: number
+  /** What the items add up to; always the statement balance less the previous one. */
+  cleared: number
+  item_count: number
+  /** Items whose amount on the account is not what it was when they were cleared (edited, moved, or deleted since). */
+  changed: number
+  done_at: string
+  done_by_name: string | null
+  /** The newest of the account's reconciliations: the only one that can be undone. */
+  latest: boolean
+}
+/** An item as it was cleared (`number`, `date`, `amount`), with what its source posts to the account now. */
+export type ReconciliationItem = { source_type: string; source_id: number; number: string | null; date: string; memo: string; amount: number; current_amount: number; changed: boolean }
+export type ReconciliationDetail = ReconciliationRow & { items: ReconciliationItem[] }
+
+export type ReconcileInput = { accountId: number; statementDate: string; statementBalance: number; items: { sourceType: string; sourceId: number }[] }
+
+const MAX_RECONCILE_ITEMS = 2000
+
+/** The body of `POST /api/reconciliations`. */
+export function parseReconcile(value: unknown): ReconcileInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { accountId, statementDate, statementBalance, items } = value as Record<string, unknown>
+  if (!positiveId(accountId)) return { error: 'Pilih akun kas atau bank.', field: 'accountId' }
+  if (!isDate(statementDate)) return { error: 'Tanggal mutasi tidak valid.', field: 'statementDate' }
+  if (typeof statementBalance !== 'number' || !Number.isSafeInteger(statementBalance)) return { error: 'Isi saldo akhir menurut mutasi.', field: 'statementBalance' }
+  if (!Array.isArray(items) || items.length === 0) return { error: 'Pilih minimal satu transaksi.', field: 'items' }
+  if (items.length > MAX_RECONCILE_ITEMS) return { error: `Paling banyak ${MAX_RECONCILE_ITEMS} transaksi sekaligus.`, field: 'items' }
+  const parsed: ReconcileInput['items'] = []
+  for (const item of items) {
+    const { sourceType, sourceId } = (item ?? {}) as Record<string, unknown>
+    if (typeof sourceType !== 'string' || !/^[a-z_]{1,40}$/.test(sourceType) || !positiveId(sourceId)) return { error: 'Transaksi tidak valid.', field: 'items' }
+    parsed.push({ sourceType, sourceId })
+  }
+  return { accountId, statementDate, statementBalance, items: parsed }
+}

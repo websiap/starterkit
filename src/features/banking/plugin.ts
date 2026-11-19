@@ -2,8 +2,9 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import { posting } from '@/features/ledger/posting'
 import * as rules from './bank-rules'
 import * as categorize from './categorize'
-import type { BankRuleInput, BankTransactionInput } from './contract'
+import type { BankRuleInput, BankTransactionInput, ReconcileInput } from './contract'
 import * as match from './match'
+import * as reconciliation from './reconciliation'
 import type { StatementRecord } from './statement-paste'
 import * as statements from './statements'
 import * as transactions from './transactions'
@@ -101,6 +102,35 @@ const plugin = definePlugin({
   );
   CREATE INDEX bank_rules_position ON bank_rules(position);`,
     },
+    {
+      // Reconciliations (F5 S8): a finished comparison of one account's books with its statement up to a date. Nothing is
+      // stored until it is finished (the ticking is the form's). `reconciled_items.amount` is the source's total on the
+      // account up to `statement_date` when it was cleared, to see a later change; `number`, `date`, and `memo` are what
+      // it looked like then, so an item whose source was deleted since can still be shown. `previous_balance` is the balance of the
+      // reconciliation before it (0 for the first).
+      name: 'banking_0004_reconciliations',
+      sql: `CREATE TABLE reconciliations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    statement_date TEXT NOT NULL ${DATE('statement_date')},
+    statement_balance INTEGER NOT NULL,
+    previous_balance INTEGER NOT NULL,
+    done_at TEXT NOT NULL DEFAULT ${NOW},
+    done_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE INDEX reconciliations_account ON reconciliations(account_id, statement_date);
+  CREATE TABLE reconciled_items (
+    reconciliation_id INTEGER NOT NULL REFERENCES reconciliations(id) ON DELETE CASCADE,
+    source_type TEXT NOT NULL,
+    source_id INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    number TEXT,
+    date TEXT NOT NULL,
+    memo TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (reconciliation_id, source_type, source_id)
+  );
+  CREATE INDEX reconciled_items_source ON reconciled_items(source_type, source_id);`,
+    },
   ],
   rpc: {
     bankingAccounts: read(({ sql }: RpcContext) => transactions.bankAccounts(sql)),
@@ -129,6 +159,11 @@ const plugin = definePlugin({
     bankingSetRuleActive: write(({ sql, storage }: RpcContext, id: number, active: boolean) => posting(storage, () => rules.setRuleActive(sql, id, active))),
     bankingPreviewRule: read(({ sql }: RpcContext, input: Pick<BankRuleInput, 'accountId' | 'direction' | 'match' | 'conditions'>) => rules.previewRule(sql, input)),
     bankingApplyRules: write(({ storage }: RpcContext, userId: number, accountId: number) => posting(storage, () => rules.applyRules(storage, userId, { accountId }, false))),
+    bankingReconcilePlan: read(({ storage, sql }: RpcContext, accountId: number, date: string) => posting(storage, () => reconciliation.reconcilePlan(sql, accountId, date))),
+    bankingReconciliations: read(({ sql }: RpcContext, accountId: number) => ({ items: reconciliation.listReconciliations(sql, accountId) })),
+    bankingReconciliation: read(({ sql }: RpcContext, id: number) => reconciliation.getReconciliation(sql, id)),
+    bankingFinishReconciliation: write(({ sql, storage }: RpcContext, userId: number, input: ReconcileInput) => posting(storage, () => reconciliation.finishReconciliation(sql, userId, input))),
+    bankingUndoReconciliation: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => reconciliation.undoReconciliation(sql, id))),
     bankingIncludeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.includeLine(sql, id))),
   },
 })

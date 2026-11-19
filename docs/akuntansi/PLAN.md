@@ -42,7 +42,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | done | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
-| F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | in progress (S1 to S7 done) | no |
+| F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | in progress (S1 to S8 done) | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
@@ -102,3 +102,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F5 S1 to S5 done: cash and bank transactions, their pages, statement paste, categorize and exclude, and the bank fee on payments received and made; 773 tests.
 - 2026-11-20: F5 S6 done: matching statement lines to ledger sources and creating a payment from a line; 780 tests.
 - 2026-11-20: F5 S7 done: bank rules (conditions, order, auto-apply on paste, apply on demand, preview); 798 tests.
+- 2026-11-20: F5 S8 done: reconciliation (plan, tick, finish at zero, changed items, undo for the admin); 807 tests.

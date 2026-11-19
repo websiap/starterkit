@@ -13,6 +13,7 @@ import { useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import type { BankAccountCard } from '../contract'
 import { NewTransactionMenu, useNewTransaction } from './new-transaction'
+import { ReconcileTab } from './ReconcileTab'
 import { StatementTab } from './StatementTab'
 import { TransactionSheet } from './TransactionSheet'
 
@@ -23,7 +24,7 @@ export default function BankAccountPage() {
   const { format } = useMoney()
   const creating = useNewTransaction()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'statement' ? 'statement' : 'entries'
+  const tab = params.get('tab') === 'statement' ? 'statement' : params.get('tab') === 'reconcile' ? 'reconcile' : 'entries'
   const { data: account, isPending, error } = useQuery<Account>({ queryKey: [`/api/ledger/accounts/${accountId}`], enabled: accountId !== null, retry: false })
   const card = useQuery<{ items: BankAccountCard[] }>({ queryKey: ['/api/banking/accounts'] }).data?.items.find((candidate) => candidate.id === accountId)
   if (accountId === null || (error && !account) || (account && account.type !== 'cash' && account.type !== 'bank')) return <Missing />
@@ -41,9 +42,11 @@ export default function BankAccountPage() {
       <TabsList>
         <TabsTrigger value="entries">Transaksi</TabsTrigger>
         <TabsTrigger value="statement">Mutasi bank{card?.new_lines ? <Badge className="ml-1 h-5 px-1.5">{card.new_lines}</Badge> : null}</TabsTrigger>
+        <TabsTrigger value="reconcile">Rekonsiliasi</TabsTrigger>
       </TabsList>
       <TabsContent value="entries" className="pt-2"><AccountEntriesTab account={account} /></TabsContent>
       <TabsContent value="statement" className="pt-2"><StatementTab account={account} /></TabsContent>
+      <TabsContent value="reconcile" className="pt-2"><ReconcileTab account={account} /></TabsContent>
     </Tabs>
     <TransactionSheet kind={creating.kind ?? 'money_in'} accountId={account.id} open={creating.kind !== null} onClose={creating.close} />
   </div>
