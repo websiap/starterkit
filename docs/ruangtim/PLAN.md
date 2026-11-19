@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 done, manual pass included (2026-11-19). Next: phase 5.
+Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; email waits (the user's call).
 
 ## Phase 0: project and accounts
 
@@ -130,11 +130,12 @@ Phase 4 done, manual pass included (2026-11-19). Next: phase 5.
 - [ ] Open API: keys (company and user), scopes, hashing, rate limit tiers, endpoints, docs page
 - [ ] Email through Cloudflare Email Sending: invitations, digest, check-in rounds, outbox, unsubscribe
 - [ ] Web Push: VAPID settings, service worker, RFC 8291 encryption, quiet hours
-- [ ] PWA: install, offline read of the last board and chats
+- [x] PWA: install (dynamic manifest, company logo and short name), offline read of the last boards and chats;
+      checked in a production preview (offline reload of a board and a chat, an offline send refused, logout clears)
 - [ ] `src/project/installer.json`, release tag `ruangtim/v1.0.0`
 - [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
 
 ## Open questions
 
-- Should Administrators be able to read direct messages for compliance? The spec says no.
-- Email provider for phase 5: Cloudflare Email Sending (preferred) or an external API.
+- Should Administrators be able to read direct messages for compliance? Answered 2026-11-19: no, they stay private.
+- Email provider for phase 5: Cloudflare Email Sending (preferred) or an external API. Not now (2026-11-19).

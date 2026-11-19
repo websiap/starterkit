@@ -16,8 +16,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 is done**, manual pass included (below). **Next: phase 5** (open API, email, Web Push, PWA, installer;
-  SPEC "Phase 5"). Ask the user which integration comes first, and the open questions at the end of this file.
+- **Phase 4 is done**, manual pass included (below). **Phase 5: PWA is done** (below; uncommitted until the user asks).
+  The user chose PWA first; email is postponed ("ini belum dulu"); direct messages stay private. Next: ask which of
+  open API, Web Push, or the installer manifest comes next.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -38,6 +39,28 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
   a short scroll; the room's tab bar does not scroll the active tab into view (Jadwal and Pertanyaan sit off screen).
+
+## Phase 5: PWA (2026-11-19)
+
+- Details in SPEC "Phase 5" (PWA). Files: `public/sw.js`, `public/icons/` (default icon, SVG sources and PNGs made
+  with `rsvg-convert`), `src/project/head.tsx`, `logo.ts`, `app/offline.ts` + `offline-keys.ts`,
+  `app/AppIdentity.tsx`, `admin/AppPage.tsx` (`/admin/aplikasi`), routes `manifest.webmanifest.tsx`,
+  `public/logo/[file].tsx`, `api/admin/ruangtim/logo/{upload,index}.ts`. Tests: `app-install.test.ts`.
+- The user asked for the manifest to be dynamic (name and icon set by an admin) and for the limits to be explained
+  where they are edited: they expect it to be set once during setup, before sharing with the team
+  (`APP_IDENTITY_NOTE`, also on the company name in Pengaturan and on Beranda's company form).
+- A route file that exports `upload` takes only multipart writes, DELETE included: that is why the logo's upload
+  and removal are two files.
+- Testing offline needs a production build (the worker registers only then). To keep the dev database, build and
+  preview with a throwaway copy of `vite.config.ts` whose `cloudflare()` gets `persistState: { path:
+  '.wrangler/state-pwa' }` (deleted afterwards). `seed:demo` stops at the backdate step there (dev-only route), after
+  people and rooms. CDP's "Offline" emulation leaves `navigator.onLine` true: that is how the "server unreachable"
+  path (`keepDataWhenOffline`, banner) was found and fixed.
+- Checked in the browser: the logo upload and short name on `/admin/aplikasi` (manifest and `/logo/*` follow; the
+  test logo was removed again from the demo database); in the preview, Mira's board and room chat reloaded offline
+  with the banner, an offline send kept the text and showed the Indonesian error, logging out emptied IndexedDB and
+  the shell cache. Not checked in a browser: Beranda's new setup step, and installing on a real phone.
+- The dev server that was on 5173 stopped during this work; one runs on 5180 now.
 
 ## Phase 4 so far: search
 
@@ -296,8 +319,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Next (suggested order)
 
-1. Phase 5 (SPEC "Phase 5"): open API, email (Cloudflare Email Sending), Web Push, PWA, installer manifest and the
-   release tag. Each is optional and behind a setting; confirm the order with the user.
+1. Phase 5 (SPEC "Phase 5"): open API, Web Push, installer manifest and the release tag; email later (the user's
+   call). Each is optional and behind a setting; confirm the order with the user. Try installing on a real phone.
 
 ## What the product is
 
@@ -349,8 +372,8 @@ Decided by us in the spec (the user saw them in summaries and did not object; st
 
 ## Open questions (ask the user)
 
-1. Should Administrators be able to read direct messages (compliance)? The spec says no.
-2. Phase 5 email provider: Cloudflare Email Sending (preferred) or an external API.
+1. Answered 2026-11-19: Administrators do not read direct messages.
+2. Phase 5 email provider: postponed by the user (2026-11-19).
 3. R2 must be enabled on the user's Cloudflare account before the first deploy (as for `usecase/event`).
 
 ## Patterns to copy from other branches (read them with `git show <branch>:<path>`)

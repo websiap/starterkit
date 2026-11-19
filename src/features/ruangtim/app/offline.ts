@@ -1,0 +1,211 @@
+// Offline reading (SPEC "Phase 5", PWA). The service worker (public/sw.js) keeps the /app shell and its assets; this
+// file keeps the signed-in user and a copy of a few API answers in IndexedDB, so the app opens without a connection
+// and shows the last opened boards and chats. Writes always need the connection: nothing is queued. One user's copy
+// at a time: another account, an ended session, logging out, or the setting turned off deletes it.
+import type { AuthUser } from '@/features/auth/contract'
+import { queryClient } from '@/ui/shared'
+import { getPublicSettings } from '@/ui/site'
+import { evicted, groupOf } from './offline-keys'
+
+const DATABASE = 'ruangtim-offline'
+const CACHE_PREFIX = 'ruangtim-shell-'
+const ENTRIES = 'entries'
+const META = 'meta'
+
+type Entry = { key: string; userId: number; group: string; data: unknown; at: number }
+
+export const offlineEnabled = () => getPublicSettings()['ruangtim.offline'] !== false
+
+let opened: Promise<IDBDatabase> | null = null
+function open(): Promise<IDBDatabase> {
+  opened ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE, 1)
+    request.onupgradeneeded = () => {
+      const entries = request.result.createObjectStore(ENTRIES, { keyPath: 'key' })
+      entries.createIndex('group', 'group')
+      request.result.createObjectStore(META)
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => { opened = null; reject(request.error) }
+  })
+  return opened
+}
+
+const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+  request.onsuccess = () => resolve(request.result)
+  request.onerror = () => reject(request.error)
+})
+
+async function run<T>(mode: IDBTransactionMode, work: (entries: IDBObjectStore, meta: IDBObjectStore) => Promise<T>): Promise<T> {
+  const transaction = (await open()).transaction([ENTRIES, META], mode)
+  const finished = new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error)
+  })
+  const result = await work(transaction.objectStore(ENTRIES), transaction.objectStore(META))
+  await finished
+  return result
+}
+
+const storedUser = () => run('readonly', async (_, meta) => (await done(meta.get('user'))) as AuthUser | undefined)
+
+/** Deletes the offline copy and the cached shell (logout, another account, the setting turned off). */
+export async function forgetOffline(): Promise<void> {
+  persistFor = null
+  if ('indexedDB' in globalThis) {
+    await run('readwrite', async (entries, meta) => { entries.clear(); meta.clear() }).catch(() => {})
+  }
+  if ('serviceWorker' in navigator) {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    if (registration?.active) await message(registration.active, { type: 'RUANGTIM_CLEAR_SHELL' }).catch(() => {})
+  }
+  if ('caches' in globalThis) {
+    await Promise.all((await caches.keys()).filter(key => key.startsWith(CACHE_PREFIX)).map(key => caches.delete(key)))
+  }
+}
+
+// --- Keeping answers -----------------------------------------------------------------------------------------------
+
+let persistFor: number | null = null
+
+async function save(userId: number, key: string, data: unknown, at: number) {
+  const rule = groupOf(key)
+  if (!rule) return
+  await run('readwrite', async (entries) => {
+    entries.put({ key, userId, group: rule.group, data, at } satisfies Entry)
+    const same = (await done(entries.index('group').getAll(rule.group))) as Entry[]
+    for (const old of evicted(same, key, rule.max)) entries.delete(old)
+  })
+}
+
+// --- A connection that fails ----------------------------------------------------------------------------------------
+
+// Answers served from the cache after a network failure: not copied again, and they mark the connection as down.
+const stale = new WeakSet<object>()
+let down = false
+const downListeners = new Set<() => void>()
+function setDown(value: boolean) {
+  if (down === value) return
+  down = value
+  for (const listener of downListeners) listener()
+}
+export const subscribeDown = (listener: () => void) => { downListeners.add(listener); return () => { downListeners.delete(listener) } }
+/** True after a request failed for the network and until one succeeds (the browser may still say it is online). */
+export const isDown = () => down
+
+/**
+ * A refetch that fails for the network keeps what the page already shows (the offline copy or the last answer)
+ * instead of turning into an error page: the default query function answers the cached data then. Other errors (a
+ * 403, a 404) still fail. Writes are not affected: they fail with `translateNetworkErrors`'s message.
+ */
+export function keepDataWhenOffline(): void {
+  const defaults = queryClient.getDefaultOptions()
+  const fetchQuery = defaults.queries?.queryFn
+  if (typeof fetchQuery !== 'function') return
+  queryClient.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, queryFn: async (context) => {
+    try {
+      const data = await fetchQuery(context)
+      setDown(false)
+      return data
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error
+      setDown(true)
+      const cached = queryClient.getQueryData(context.queryKey)
+      if (cached === undefined) throw error
+      if (typeof cached === 'object' && cached !== null) stale.add(cached)
+      return cached
+    }
+  } } })
+}
+
+// Every successful fetch of a kept kind is copied (setQueryData calls are `manual` and skipped: the next fetch saves).
+queryClient.getQueryCache().subscribe((event) => {
+  if (persistFor === null || event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return
+  const data = event.query.state.data
+  if (typeof data === 'object' && data !== null && stale.has(data)) return
+  const key = event.query.queryKey[0]
+  if (typeof key !== 'string' || !groupOf(key)) return
+  const userId = persistFor
+  void save(userId, key, event.query.state.data, event.query.state.dataUpdatedAt).catch(() => {})
+})
+
+// --- Hooks (client.ts) ---------------------------------------------------------------------------------------------
+
+/** After `/api/auth/me` answered: keep this user's copy, or delete it when the session ended or the user changed. */
+export async function rememberSession(user: AuthUser | null): Promise<void> {
+  if (!('indexedDB' in globalThis)) return
+  if (!user || user.must_change_password || !offlineEnabled()) {
+    if (!offlineEnabled() || await storedUser().catch(() => undefined)) await forgetOffline()
+    return
+  }
+  const before = await storedUser().catch(() => undefined)
+  if (before && before.id !== user.id) await forgetOffline()
+  await run('readwrite', async (_, meta) => { meta.put(user, 'user') })
+  persistFor = user.id
+}
+
+/** No connection at start: the stored user, with the kept answers put back into the query cache. */
+export async function offlineSession(): Promise<AuthUser | null> {
+  if (!('indexedDB' in globalThis) || !offlineEnabled()) return null
+  const user = await storedUser().catch(() => undefined)
+  if (!user) return null
+  const entries = await run('readonly', async (store) => (await done(store.getAll())) as Entry[])
+  for (const entry of entries) {
+    if (entry.userId === user.id) queryClient.setQueryData([entry.key], entry.data, { updatedAt: entry.at })
+  }
+  persistFor = user.id // the connection may come back: later fetches refresh the copy
+  return user
+}
+
+// --- Service worker ------------------------------------------------------------------------------------------------
+
+async function message(worker: ServiceWorker, body: object): Promise<void> {
+  const channel = new MessageChannel()
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+  const timer = setTimeout(() => reject(new Error('timeout')), 20_000)
+  channel.port1.onmessage = event => event.data?.ok ? resolve() : reject(new Error('refused'))
+  worker.postMessage(body, [channel.port2])
+  try { await promise } finally { clearTimeout(timer); channel.port1.close() }
+}
+
+/** Registers the worker (production builds only: never cache Vite's development modules) and stores the shell. */
+export async function startOffline(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return
+  if (!offlineEnabled()) {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    await forgetOffline()
+    await registration?.unregister()
+    return
+  }
+  if (!import.meta.env.PROD) return
+  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  const ready = await navigator.serviceWorker.ready
+  const worker = ready.active ?? registration.active
+  if (!worker) return
+  const assets = new Set<string>([
+    ...performance.getEntriesByType('resource').map(entry => entry.name),
+    ...Array.from(document.querySelectorAll<HTMLScriptElement>('script[src]')).map(script => script.src),
+    ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"],link[rel="modulepreload"]')).map(link => link.href),
+  ])
+  await message(worker, { type: 'RUANGTIM_WARM_SHELL', assets: [...assets] })
+}
+
+/**
+ * A failed connection shows as "Failed to fetch" in every error toast: API calls get an Indonesian message instead.
+ * Still a TypeError, which is how the starter's session check recognises a network failure.
+ */
+export function translateNetworkErrors(): void {
+  const original = window.fetch.bind(window)
+  window.fetch = async (input, init) => {
+    try { return await original(input, init) }
+    catch (error) {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      const api = url.startsWith('/api/') || url.startsWith(`${location.origin}/api/`)
+      if (!api || !(error instanceof TypeError)) throw error
+      throw new TypeError(navigator.onLine
+        ? 'Server tidak bisa dihubungi. Periksa koneksi lalu coba lagi.'
+        : 'Kamu sedang offline. Sambungkan internet lalu coba lagi.')
+    }
+  }
+}

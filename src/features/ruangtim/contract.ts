@@ -24,6 +24,18 @@ export const ROOM_KIND_LABELS: Record<RoomKind, string> = { hq: 'HQ', team: 'Tim
 export const FEATURES = ['summary', 'tasks', 'chat', 'posts', 'events', 'checkins', 'docs'] as const
 export type Feature = (typeof FEATURES)[number]
 
+/**
+ * Shown wherever the company name, the short name, or the logo is edited: they become the installed app's name and
+ * icon, which phones do not refresh reliably (Android after days, iOS never). Meant to be set once, before sharing.
+ */
+export const APP_IDENTITY_NOTE = 'Nama dan logo ini menjadi nama dan ikon aplikasi saat Ruang Tim dipasang di HP atau komputer. Atur sekali saat persiapan, sebelum tim mulai memasang aplikasinya: di Android perubahan baru muncul setelah beberapa hari, dan di iPhone/iPad aplikasi yang sudah terpasang tidak ikut berubah (harus dipasang ulang).'
+
+/** The logo's PNG sizes, made in the browser from the uploaded image: `any` icons (transparent), `maskable` and
+ * `apple` (on the chosen background, inside the safe zone). Stored in R2 as `company/logo-<name>.png`. */
+export const LOGO_SIZES = { 'icon-192': 192, 'icon-512': 512, 'maskable-512': 512, 'apple-180': 180 } as const
+export type LogoName = keyof typeof LOGO_SIZES
+export const isLogoName = (value: string): value is LogoName => Object.hasOwn(LOGO_SIZES, value)
+
 /** Time zones offered for the company (Indonesia's three). */
 export const TIME_ZONES = [
   { value: 'Asia/Jakarta', label: 'WIB (Asia/Jakarta)' },

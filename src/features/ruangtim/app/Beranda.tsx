@@ -6,7 +6,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, CircleCheckBig, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Plus, Reply, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, AtSign, BarChart3, Building2, CalendarClock, CalendarDays, CalendarPlus, CalendarRange, CheckCheck, CheckCircle2, Circle, CircleCheckBig, ImageUp, LayoutGrid, Mail, Megaphone, MessageCircleQuestion, PartyPopper, Plus, Reply, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
@@ -17,7 +17,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { EmptyState } from '@/ui/page'
 import { request } from '@/ui/shared'
-import { updatePublicSettings } from '@/ui/site'
+import { getPublicSettings, updatePublicSettings } from '@/ui/site'
 import { cn } from '@/ui/utils'
 import { can } from '../access'
 import { TIME_ZONES, type Me } from '../contract'
@@ -25,6 +25,7 @@ import type { ConversationSummary, HomeInvite, HomeMention, HomePost, HomeRound,
 import type { EventOccurrence } from '../contract-schedule'
 import { TEMPLATES, WORK_STYLES, type MyWork, type WorkStyle } from '../contract-tasks'
 import { richFromText } from '../richtext'
+import { AppIdentity } from './AppIdentity'
 import { DueBadge } from './board/CardTile'
 import { useHome } from './comm'
 import { dayKey, greeting } from './format'
@@ -59,6 +60,7 @@ function CompanyForm({ me, onDone }: { me: Me; onDone: () => void }) {
         <SelectContent>{TIME_ZONES.map(zone => <SelectItem key={zone.value} value={zone.value}>{zone.label}</SelectItem>)}</SelectContent></Select>
     </div>
     <Button type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+    <p className="text-xs text-muted-foreground sm:col-span-3">Nama ini juga menjadi nama aplikasi saat Ruang Tim dipasang di HP. Atur sebelum mengundang tim: aplikasi yang sudah terpasang tidak selalu ikut berubah.</p>
   </form>
 }
 
@@ -91,27 +93,31 @@ function WorkStylesForm({ onDone }: { onDone: () => void }) {
 function SetupChecklist({ me }: { me: Me }) {
   const save = usePrefs()
   const hasRooms = me.rooms.some(room => room.kind !== 'hq')
-  const [step, setStep] = useState<'company' | 'styles' | null>(!me.company.configured ? 'company' : !hasRooms ? 'styles' : null)
+  const [step, setStep] = useState<'company' | 'app' | 'styles' | null>(!me.company.configured ? 'company' : !hasRooms ? 'styles' : null)
+  const hasLogo = (getPublicSettings()['ruangtim.logo'] ?? 0) !== 0
   const [inviting, setInviting] = useState(false)
   const steps = [
     { done: me.company.configured, label: 'Isi nama perusahaan dan zona waktu' },
+    { done: hasLogo, label: 'Pasang logo untuk ikon aplikasi (boleh dilewati)' },
     { done: hasRooms, label: 'Pilih cara kerja tim' },
     { done: me.company.people > 1, label: 'Undang tim' },
   ]
   return <Card className="relative">
     <Button variant="ghost" size="icon" className="absolute top-3 right-3" aria-label="Tutup daftar persiapan" onClick={() => void save({ setupDismissed: true })}><X /></Button>
-    <CardHeader className="pr-14"><CardTitle>Siapkan ruang kerja</CardTitle><CardDescription>Tiga langkah singkat. Semuanya bisa diubah nanti.</CardDescription></CardHeader>
+    <CardHeader className="pr-14"><CardTitle>Siapkan ruang kerja</CardTitle><CardDescription>Beberapa langkah singkat. Isi logo sebelum mengundang tim.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
       <ol className="space-y-2">{steps.map(item => <li key={item.label} className="flex items-center gap-2 text-sm">
         {item.done ? <CheckCircle2 className="size-4 text-success" /> : <Circle className="size-4 text-muted-foreground" />}
         <span className={item.done ? 'text-muted-foreground line-through' : ''}>{item.label}</span>
       </li>)}</ol>
-      {step === 'company' && <CompanyForm me={me} onDone={() => setStep(hasRooms ? null : 'styles')} />}
+      {step === 'company' && <CompanyForm me={me} onDone={() => setStep('app')} />}
+      {step === 'app' && <AppIdentity onDone={() => setStep(hasRooms ? null : 'styles')} />}
       {step === 'styles' && <WorkStylesForm onDone={() => setStep(null)} />}
       {step === null && <div className="flex flex-wrap gap-2">
         <Button onClick={() => setInviting(true)}><UserPlus />Undang tim</Button>
         {!hasRooms && <Button variant="outline" onClick={() => setStep('styles')}><LayoutGrid />Pilih cara kerja tim</Button>}
         <Button variant="outline" onClick={() => setStep('company')}><Building2 />Ubah profil perusahaan</Button>
+        <Button variant="outline" onClick={() => setStep('app')}><ImageUp />Logo & aplikasi</Button>
       </div>}
     </CardContent>
     <InviteDialog me={me} open={inviting} onOpenChange={setInviting} />

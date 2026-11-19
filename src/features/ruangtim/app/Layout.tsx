@@ -2,9 +2,9 @@
 // The /app layout (`layout` in client.ts): a sidebar that lists rooms (favorites and recently opened), a bottom
 // navigation on phones, and the top bar with search, notifications, and + Buat. Pengelolaan's pages (/admin) keep the
 // starter's layout; links to them load the other bundle.
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Star, SunMoon, User, UserPlus } from 'lucide-react'
+import { Activity, BarChart3, Calendar, ChevronsUpDown, CircleCheckBig, CloudOff, FileText, Home, KeyRound, LayoutGrid, LogOut, Mail, Megaphone, Plus, Star, SunMoon, User, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AreaLayoutProps } from '@/ui/pages'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -21,6 +21,7 @@ import { InviteDialog } from './InviteDialog'
 import { NotificationBell } from './Notifications'
 import { useLive, useLiveStatus, type LiveStatus } from './live'
 import { useMe } from './me'
+import { isDown, offlineEnabled, subscribeDown } from './offline'
 import { QuickCreate } from './QuickCreate'
 import { SearchBox } from './Search'
 import { roomHref } from './RoomWorkspace'
@@ -207,6 +208,25 @@ function TopBar({ me, logout, onCreate }: { me: Me; logout: () => Promise<boolea
   </header>
 }
 
+const subscribeNetwork = (listener: () => void) => {
+  window.addEventListener('online', listener)
+  window.addEventListener('offline', listener)
+  return () => { window.removeEventListener('online', listener); window.removeEventListener('offline', listener) }
+}
+
+/** Without a connection: what is shown is the last copy, and changes wait for the connection (nothing is queued). */
+function OfflineBanner() {
+  const online = useSyncExternalStore(subscribeNetwork, () => navigator.onLine)
+  const down = useSyncExternalStore(subscribeDown, isDown)
+  if (online && !down) return null
+  return <div role="status" className="flex items-start gap-2 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+    <CloudOff className="mt-0.5 size-4 shrink-0" />
+    <span>{online ? 'Server tidak bisa dihubungi.' : 'Kamu sedang offline.'} {offlineEnabled()
+      ? 'Yang tampil adalah salinan terakhir di perangkat ini; perubahan baru bisa dikirim setelah tersambung lagi.'
+      : 'Perubahan baru bisa dikirim setelah tersambung lagi.'}</span>
+  </div>
+}
+
 export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   const { data: me, error } = useMe()
   const [creating, setCreating] = useState<Creating>(null)
@@ -225,13 +245,14 @@ export default function Layout({ groups, logout, outlet }: AreaLayoutProps) {
   }, [])
   const close = (open: boolean) => { if (!open) setCreating(null) }
 
-  if (error) return <main className="mx-auto max-w-xl px-5 py-20"><Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert></main>
+  if (error && !me) return <main className="mx-auto max-w-xl px-5 py-20"><Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert></main>
   if (!me) return <div className="spa-loading" role="status"><span>Memuat…</span></div>
   const admin = groups.find(group => group.label === 'Pengelolaan')
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <DesktopSidebar me={me} admin={admin} logout={logout} />
     <SidebarInset className="min-w-0">
       <TopBar me={me} logout={logout} onCreate={setCreating} />
+      <OfflineBanner />
       <div className={cn('w-full min-w-0 max-w-[1440px] p-4 pb-24 md:p-8 md:pb-12')}>{outlet}</div>
     </SidebarInset>
     <BottomNav me={me} onCreate={setCreating} />

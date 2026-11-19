@@ -889,8 +889,29 @@ update of `docs/ruangtim/PLAN.md` and `HANDOFF.md`.
   `rt_outbox` with retries; unsubscribe link per kind.
 - **Web Push**: VAPID keys as settings (generated), service worker registered in the `start` hook, RFC 8291 payload
   encryption with Web Crypto, quiet hours, per-device subscriptions.
-- **PWA**: installable app, offline read of the last opened board and chats (pattern of `catatbareng`'s offline
-  mode), writes require a connection.
+- **PWA** (built 2026-11-19): installable app, offline read of the last opened board and chats (pattern of
+  `catatbareng`'s offline mode), writes require a connection.
+  - The manifest is dynamic (`/manifest.webmanifest`, `logo.ts` `manifestOf`): `name` = the company name
+    (`site.title`), `short_name` = setting `ruangtim.appShortName` (≤ 12, empty = the company name), icons = the
+    company logo or the default icons in `public/icons/`. `src/project/head.tsx` links it and sets the apple icon,
+    title, and theme color.
+  - Logo: Pengelolaan > Logo & aplikasi (`/admin/aplikasi`) and a setup step on Beranda (`app/AppIdentity.tsx`). The
+    browser draws four PNGs (`LOGO_SIZES`: transparent 192/512, maskable 512 and apple 180 on a chosen background
+    inside the safe zone); `POST /api/admin/ruangtim/logo/upload` checks each is a PNG of its size, stores
+    `company/logo-<name>.png` in R2, and records the version (upload time) in the hidden public setting
+    `ruangtim.logo`; `DELETE /api/admin/ruangtim/logo` goes back to the default. Served publicly at
+    `/logo/<name>.png?v=<version>` (immutable cache). Not in backups (R2, like files).
+  - Installed apps do not refresh name and icon reliably (Android after days, iOS never): every place that edits
+    them shows `APP_IDENTITY_NOTE` ("set once, before sharing with the team").
+  - Service worker `public/sw.js`: the `/app` shell (only a page with the `ruangtim-shell` marker, network first) and
+    hashed assets (cache first, kept as they load). Never API answers. Registered in production builds only.
+  - `app/offline.ts`: one user's copy in IndexedDB (`ruangtim-offline`): the user, and the answers in
+    `offline-keys.ts` (me, people, home, rooms, conversations, Tugas Saya; the last 8 rooms, 3 boards, 10 chats).
+    Starting without a connection uses the stored user (`offlineUser`) and puts the answers back into the query
+    cache. A refetch that fails for the network keeps the shown data (`keepDataWhenOffline`); a banner says the
+    copy is shown. Writes fail with an Indonesian message (`translateNetworkErrors`); nothing is queued.
+  - Logging out, another account, an ended session, or setting `ruangtim.offline` off deletes the copy and the
+    cached shell (off also unregisters the worker).
 - Release tag and installer listing (`src/project/installer.json`).
 - **Done when**: an n8n workflow creates a card from a form through the API, an invited person receives the email,
   and a phone with the app closed receives a push for a mention.

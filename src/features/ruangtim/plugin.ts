@@ -558,6 +558,7 @@ const plugin = definePlugin({
     ruangtimUpdateProfile: write(({ storage }: RpcContext, userId: number, input: ProfileInput) => members.updateProfile(storage, userId, input)),
     ruangtimUpdatePrefs: write(({ storage }: RpcContext, userId: number, change: PrefsChange) => members.updatePrefs(storage, userId, change)),
     ruangtimPeople: read(({ storage }: RpcContext, userId: number) => members.people(storage, userId)),
+    ruangtimSetLogo: write(({ storage }: RpcContext, userId: number, version: number) => members.setLogo(storage, userId, version)),
     ruangtimSetupCompany: write(({ storage }: RpcContext, userId: number, input: CompanyInput) => members.setupCompany(storage, userId, input)),
 
     // Rooms

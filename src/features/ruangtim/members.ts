@@ -139,6 +139,18 @@ export function setupCompany(storage: Storage, userId: number, input: CompanyInp
   })
 }
 
+/** Records the logo's version (its upload time) after the route stored its PNGs in R2; 0 removes it. */
+export function setLogo(storage: Storage, userId: number, version: number): Ok | Failure {
+  return storage.transactionSync(() => {
+    const person = personOf(storage.sql, userId)
+    if ('error' in person) return person
+    if (!can(person.role, 'company.settings')) return forbidden
+    storage.sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('ruangtim.logo', ?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, JSON.stringify(version), NOW_ISO(), userId)
+    return { success: true }
+  })
+}
+
 // ---- Anggota ----
 
 /** One row per person; `rooms` counts rooms besides HQ. */
