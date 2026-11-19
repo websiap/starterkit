@@ -132,7 +132,8 @@ Phase 4 done, manual pass included (2026-11-19). Phase 5: PWA done; email waits 
 - [ ] Web Push: VAPID settings, service worker, RFC 8291 encryption, quiet hours
 - [x] PWA: install (dynamic manifest, company logo and short name), offline read of the last boards and chats;
       checked in a production preview (offline reload of a board and a chat, an offline send refused, logout clears)
-- [ ] `src/project/installer.json`, release tag `ruangtim/v1.0.0`
+- [x] `src/project/installer.json`, release tag `ruangtim/v0.1.0` (2026-11-19, phases 0–4 and the PWA; the user chose
+      0.1.0). A later tag follows the open API and Web Push
 - [ ] Manual pass: n8n creates a card through the API; invitation email arrives; push for a mention
 
 ## Open questions

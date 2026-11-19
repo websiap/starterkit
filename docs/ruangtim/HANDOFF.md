@@ -16,7 +16,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 is done**, manual pass included (below). **Phase 5: PWA is done** (below; uncommitted until the user asks).
+- **Release `ruangtim/v0.1.0`** (2026-11-19, asked by the user): phases 0–4 and the PWA; `src/project/installer.json`
+  lists it in the installer's catalog. R2 must still be enabled on the account that installs it.
+- **Phase 4 is done**, manual pass included (below). **Phase 5: PWA is done** (below, `a675ca0`).
   The user chose PWA first; email is postponed ("ini belum dulu"); direct messages stay private. Next: ask which of
   open API, Web Push, or the installer manifest comes next.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
@@ -24,7 +26,7 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
   (`docs/decisions/0002-web-installer.md`, `docs/plugins/SPEC.md`), unrelated. A `main` worktree for starter changes:
   `/Users/fadlee/Projects/fullstack-hono-react-cf-main`.
-- `usecase/ruangtim` is pushed and tracks `origin/usecase/ruangtim` (last: `ecb939b`, search).
+- `usecase/ruangtim` is pushed and tracks `origin/usecase/ruangtim`.
 - **Demo data: `bun run seed:demo [base-url]`** (`src/features/ruangtim/seed/demo.mjs`, default
   http://localhost:5173) fills an EMPTY dev database through the HTTP API: "CV Karya Bangun Nusantara" with ten people
   in every role (`<name>@karyabangun.test`, password `Demo-2026!`, one open invitation), rooms, cards in every stage,
