@@ -59,7 +59,7 @@ Estimates post nothing. Applying a payment or a credit note to an invoice posts 
 
 ## Steps
 
-- [ ] S1 shared document helpers in `ledger/documents.ts` (totals from lines with `money.ts`, discount split across tax rates, line validation, number assignment from `sequences`) with unit tests; `purchases` uses them too, so they do not live in `sales`.
+- [x] S1 shared document helpers: `ledger/documents.ts` (`documentTotals`, `splitProportional`, `addDays`, `parseDocumentLines`, `parseDocumentBody`) and `ledger/numbering.ts` (`nextNumber`, `claimNumber`), with tests (464 green); `purchases` uses them too, so they do not live in `sales`.
 - [ ] S1b sequence settings page `/admin/sequences` (R-NUM-2) and the `/admin/sales` accounts page (discount, write-off); tests that a typed number must be unique per type.
 - [ ] S2 invoices: migration, posting function (pure, tested), RPC (save draft/posted, edit, delete, list with status), tests (postings, document discount and tax, balance rule, version, lock).
 - [ ] S3a invoice list and drawer (status tabs, totals footer, Detail and Jurnal tabs).
@@ -89,3 +89,4 @@ Estimates post nothing. Applying a payment or a credit note to an invoice posts 
 
 ## Log
 - 2026-11-19: refined with the user: opening balance as an allocatable row, document discount to a chosen account with tax after discount, write-offs in their own table, public link for estimates too, logo and bank details in the profile, email moved to F9; steps S1b and S3a-c added.
+- 2026-11-19: S1 done. `documentTotals` returns per-line `nets` (income before tax and before the document discount, so postings are: Dr receivable `total`, Dr discount `discountTotal`, Cr income `nets`, Cr tax per group, adjustment on the rounding account); a randomized test checks that this balances. Number assignment moved out of `ledger/server.ts` into `numbering.ts`; `saveJournal` uses `claimNumber`.

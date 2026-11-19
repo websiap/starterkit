@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F3 refined with the user (docs only, not committed), F2 done.
+Last updated: 2026-11-19, F3 S1 done (document helpers), F2 done.
 
 ## Start here
 
@@ -14,13 +14,13 @@ Last updated: 2026-11-19, F3 refined with the user (docs only, not committed), F
 
 ## Where the work stands
 
-- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 439 tests green.
+- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 464 tests green.
 - **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
-- **Uncommitted or half-done work:** the F3 refinement in `phases/F3-sales.md`, `PLAN.md`, and `phases/F9-extensions.md` (docs only). Commit it, then start S1.
+- **Uncommitted or half-done work:** none.
 
 ## Next
 
-F3 Sales, [phases/F3-sales.md](./phases/F3-sales.md), already refined with the user (decisions marked **(decided)**: opening balance as an allocatable row, discount account in `/admin/sales`, write-offs in their own table, public link for estimates and invoices, logo and bank details in the profile, email moved to F9). Start at S1 (`ledger/documents.ts`), then S1b. Open points F2 leaves for F3: documents post receivable lines with `contactId` themselves; `USED` in `contacts/server.ts` and `items/server.ts` must learn the new document tables (a contact or item used by a document cannot be deleted); `SOURCE_NUMBER` in `ledger/server.ts` and `sourceLink` in `ledger/app/ui.tsx` learn each source type; `taxGroups` in `money.ts` is the tax math (rounded once per rate, `prices_include_tax`); the default tax rate (`is_default`) preselects in new documents; contacts' `overdue` needs the due dates; `QuickContactSheet` and `QuickItemSheet` are the pickers' create sheets; `shift+I` is kept for invoices.
+F3 Sales, [phases/F3-sales.md](./phases/F3-sales.md), already refined with the user (decisions marked **(decided)**: opening balance as an allocatable row, discount account in `/admin/sales`, write-offs in their own table, public link for estimates and invoices, logo and bank details in the profile, email moved to F9). S1 is done; next is S1b (`/admin/sequences` and `/admin/sales` pages), then S2 (invoices). Open points F2 leaves for F3: documents post receivable lines with `contactId` themselves; `USED` in `contacts/server.ts` and `items/server.ts` must learn the new document tables (a contact or item used by a document cannot be deleted); `SOURCE_NUMBER` in `ledger/server.ts` and `sourceLink` in `ledger/app/ui.tsx` learn each source type; `taxGroups` in `money.ts` is the tax math (rounded once per rate, `prices_include_tax`); the default tax rate (`is_default`) preselects in new documents; contacts' `overdue` needs the due dates; `QuickContactSheet` and `QuickItemSheet` are the pickers' create sheets; `shift+I` is kept for invoices.
 
 - Receivable/payable accounts are still hidden from `account-picker.ts` (`NEEDS_CONTACT`), so manual journals cannot use them: the server now refuses such a line without a contact (R-LEDGER-3). A contact column on journal lines is not built; F3/F4 documents post those lines with `contactId` themselves.
 - Production (manufacturing) is noted in PLAN.md under "Later", as a phase after F7; F7's ADR 0004 must leave room for it.
@@ -32,8 +32,9 @@ F3 Sales, [phases/F3-sales.md](./phases/F3-sales.md), already refined with the u
 - `src/features/ledger/`:
   - migrations `ledger_0001_books`, `ledger_0002_entries`; `posting.ts` (`postEntries`, `unpostEntries`, `posting(storage, run)`); `money.ts`; `account-types.ts`; `templates.ts`.
   - `server.ts`: `booksState`, `setupBooks`, and the accounts (`listAccounts`, `getAccount`, `createAccount`, `updateAccount`, `setAccountActive`, `deleteAccount`, `accountEntries`). Refusals are `Refusal` (`contract.ts`: `error`, `field`, `status`, `confirm`); routes answer them with `reply()` from `http.ts`.
+  - `documents.ts` (pure, F3 S1): `documentTotals(lines, { inclusive, discountKind, discountValue, adjustment })` gives `amounts`, `nets` (per-line income before tax and before the document discount), `subtotal`, `discountTotal`, `groups`, `netTotal`, `taxTotal`, `total`; the discount is split across tax rates before tax. Also `splitProportional`, `addDays`, `parseDocumentLines`, `parseDocumentBody`. An invoice posts Dr receivable `total`, Dr discount account `discountTotal`, Cr income `nets`, Cr tax per group, adjustment to the rounding account. `numbering.ts`: `nextNumber`, `claimNumber(sql, docType, table, typed, stored)` for any numbered document (journals use it).
   - `account-tree.ts` (pure): `accountSections` (tree by root type, subtotals on the normal side, filter keeps ancestors), `normalBalance`, `descendantIds`.
-  - Journals: `listJournals`, `getJournal`, `saveJournal`, `deleteJournal` (throw LedgerError; the RPC wraps them in `posting`), `sourceEntries`, `nextNumber(sql, docType, table)` for any numbered document.
+  - Journals: `listJournals`, `getJournal`, `saveJournal`, `deleteJournal` (throw LedgerError; the RPC wraps them in `posting`), `sourceEntries`, 
   - Opening balances: `openingBalances`, `saveOpeningBalances` (one `kind = 'opening'` journal, source `opening`, the balancing line on `opening_equity` with memo `Selisih saldo awal`).
   - Lock date: `lockState`, `setLockDate` (history in `lock_changes`).
   - Books settings: `updateBooks`, `booksInUse`; palette: `searchLedger`.

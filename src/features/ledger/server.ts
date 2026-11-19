@@ -2,6 +2,7 @@
 import { todayIn } from '@/ui/period'
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { claimNumber } from './numbering'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
 import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
@@ -291,16 +292,6 @@ export function getJournal(sql: SqlStorage, id: number): Journal | null {
   return { ...header, lines }
 }
 
-/** The next number of a document sequence (`JU-00001`), skipping numbers already taken, and advances it. */
-function nextNumber(sql: SqlStorage, docType: string, table: string): string {
-  const sequence = sql.exec<{ prefix: string; next_number: number; padding: number }>('SELECT prefix, next_number, padding FROM sequences WHERE doc_type = ?', docType).one()
-  let at = sequence.next_number
-  const format = (n: number) => `${sequence.prefix}${String(n).padStart(sequence.padding, '0')}`
-  while (sql.exec(`SELECT 1 FROM ${table} WHERE number = ?`, format(at)).toArray().length) at++
-  sql.exec('UPDATE sequences SET next_number = ? WHERE doc_type = ?', at + 1, docType)
-  return format(at)
-}
-
 const renameEntryField = (error: unknown) => {
   if (error instanceof LedgerError && error.field?.startsWith('entries.')) return new LedgerError(error.message, error.field.replace(/^entries\./, 'lines.'), error.status)
   return error
@@ -337,9 +328,7 @@ export function saveJournal(sql: SqlStorage, userId: number, input: JournalInput
   const credit = input.lines.reduce((sum, line) => sum + line.credit, 0)
   if (input.status === 'posted' && input.lines.length < 2) throw new LedgerError('Jurnal minimal dua baris.', 'lines')
   if (input.status === 'posted' && debit !== credit) throw new LedgerError(`Debit dan kredit belum seimbang (selisih ${Math.abs(debit - credit)}). Simpan sebagai draf atau seimbangkan dulu.`, 'lines')
-  if (input.number && sql.exec('SELECT 1 FROM journals WHERE number = ? AND id != ?', input.number, id ?? 0).toArray().length) throw new LedgerError(`Nomor ${input.number} sudah dipakai.`, 'number')
-
-  const number = input.number || stored?.number || nextNumber(sql, 'journal', 'journals')
+  const number = claimNumber(sql, 'journal', 'journals', input.number, stored || null)
   const journalId = stored
     ? (sql.exec(`UPDATE journals SET number = ?, date = ?, reference = ?, memo = ?, status = ?, total = ?, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`,
       number, input.date, input.reference, input.memo, input.status, debit, userId, stored.id), stored.id)
