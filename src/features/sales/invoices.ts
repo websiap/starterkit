@@ -9,7 +9,8 @@ import { NOT_SET_UP } from '@/features/ledger/contract'
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
-import type { Invoice, InvoiceInput, InvoiceLine, InvoiceStatus, InvoiceSummary } from './contract'
+import { isDate } from '@/features/ledger/contract'
+import type { Invoice, InvoiceCounts, InvoiceInput, InvoiceLine, InvoiceStatus, InvoiceSummary } from './contract'
 import { invoiceEntries } from './invoice-entries'
 import { salesAccount } from './server'
 
@@ -35,13 +36,31 @@ const INVOICE_LIST: ListSpec = {
 
 type SummaryRow = Omit<InvoiceSummary, 'overdue'> & { overdue: number }
 
-/** Invoices, one page: `?q=&status=&due=&sort=&page=&size=`; `contactId` limits it to one customer. */
+/** Invoices, one page: `?q=&status=&due=&from=&to=&sort=&page=&size=`; `contactId` limits it to one customer. `from` and `to` bound the invoice date. */
 export function listInvoices(sql: SqlStorage, search: string, contactId: number | null = null): ListPage<InvoiceSummary> {
   const books = getBooks(sql)
   if (!books) return { items: [], total: 0 }
-  const page = listPage<SummaryRow>(sql, summaryQuery(todayIn(books.timezone)), '*', INVOICE_LIST, parseListQuery(new URLSearchParams(search), INVOICE_LIST),
-    contactId === null ? undefined : { where: 'contact_id = ?', params: [contactId] })
+  const params = new URLSearchParams(search)
+  const where: string[] = []
+  const values: SqlStorageValue[] = []
+  if (contactId !== null) { where.push('contact_id = ?'); values.push(contactId) }
+  const from = params.get('from')
+  const to = params.get('to')
+  if (isDate(from)) { where.push('date >= ?'); values.push(from) }
+  if (isDate(to)) { where.push('date <= ?'); values.push(to) }
+  const page = listPage<SummaryRow>(sql, summaryQuery(todayIn(books.timezone)), '*', INVOICE_LIST, parseListQuery(params, INVOICE_LIST), where.length ? { where: where.join(' AND '), params: values } : undefined)
   return { total: page.total, items: page.items.map((row) => ({ ...row, overdue: row.overdue === 1 })) }
+}
+
+/** How many invoices are in each tab of the list, and what is open and overdue (balances), over all invoices. */
+export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
+  const books = getBooks(sql)
+  const today = books ? todayIn(books.timezone) : '0000-00-00'
+  const open = "i.status IN ('unpaid', 'partial')"
+  return sql.exec<InvoiceCounts>(`SELECT count(*) AS "all", coalesce(sum(i.status = 'draft'), 0) AS draft, coalesce(sum(${open}), 0) AS open,
+      coalesce(sum(${open} AND i.due_date < ?), 0) AS overdue, coalesce(sum(i.status = 'paid'), 0) AS paid,
+      coalesce(sum(CASE WHEN ${open} THEN ${BALANCE} END), 0) AS openBalance, coalesce(sum(CASE WHEN ${open} AND i.due_date < ? THEN ${BALANCE} END), 0) AS overdueBalance
+    FROM invoices i`, today, today).one()
 }
 
 type HeaderRow = Omit<Invoice, 'lines' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }

@@ -47,6 +47,9 @@ export type InvoiceSummary = {
   sent_at: string | null
 }
 
+/** What the invoice list's tabs and header show, over every invoice (not just the filtered page). Balances in the base currency. */
+export type InvoiceCounts = { all: number; draft: number; open: number; overdue: number; paid: number; openBalance: number; overdueBalance: number }
+
 export type InvoiceLine = {
   line_no: number
   item_id: number | null

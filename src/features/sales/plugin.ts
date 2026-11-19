@@ -88,6 +88,7 @@ const plugin = definePlugin({
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
     salesSaveAccounts: write(({ sql }: RpcContext, input: SalesAccountsInput) => sales.saveSalesAccounts(sql, input)),
     salesInvoices: read(({ sql }: RpcContext, search: string, contactId: number | null) => invoices.listInvoices(sql, search, contactId)),
+    salesInvoiceCounts: read(({ sql }: RpcContext) => invoices.invoiceCounts(sql)),
     salesInvoice: read(({ sql }: RpcContext, id: number) => invoices.getInvoice(sql, id)),
     salesSaveInvoice: write(({ sql, storage }: RpcContext, userId: number, input: InvoiceInput, id?: number) => posting(storage, () => invoices.saveInvoice(sql, userId, input, id))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),

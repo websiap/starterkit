@@ -1,0 +1,104 @@
+/** @jsxImportSource react */
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { DetailDrawer, DetailItem, DetailList } from '@/ui/DetailDrawer'
+import { RowActions } from '@/ui/RowActions'
+import { request } from '@/ui/shared'
+import { SourceEntries } from '@/features/ledger/app/SourceEntries'
+import { formatDate, useMoney } from '@/features/ledger/app/ui'
+import type { Invoice } from '../contract'
+import { formatPercent, formatQuantity, InvoiceStatusBadge } from './invoice-ui'
+
+const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
+
+/** One invoice: what is owed and settled, its lines and totals, and the entries it posted. */
+export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const { format } = useMoney()
+  const [deleting, setDeleting] = useState(false)
+  const { data, isPending, error, refetch } = useQuery<Invoice>({ queryKey: [`/api/invoices/${id}`], enabled: id !== null })
+  const invoice = data && data.id === id ? data : undefined
+  const draft = invoice?.status === 'draft'
+  const settled = invoice ? invoice.paid_total + invoice.credited_total + invoice.written_off_total : 0
+
+  return <>
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+      loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
+      title={invoice?.number ?? ''} status={invoice && <InvoiceStatusBadge invoice={invoice} />}
+      subtitle={invoice ? `${invoice.contact_name} · ${formatDate(invoice.date)}` : undefined}
+      actions={invoice && <RowActions label={`Aksi untuk ${invoice.number}`} actions={[]}
+        danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />}
+      tabs={invoice ? [
+        { id: 'detail', label: 'Detail', content: <div className="space-y-6">
+          {!draft && <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Sisa tagihan</p>
+              <p className="text-2xl font-semibold tabular-nums">{format(invoice.balance)}</p>
+              <p className="text-xs text-muted-foreground">dari total {format(invoice.total)}</p>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 text-sm">
+              <dt className="text-muted-foreground">Dibayar</dt><dd className="text-right tabular-nums">{format(invoice.paid_total)}</dd>
+              <dt className="text-muted-foreground">Dikreditkan</dt><dd className="text-right tabular-nums">{format(invoice.credited_total)}</dd>
+              <dt className="text-muted-foreground">Dihapus</dt><dd className="text-right tabular-nums">{format(invoice.written_off_total)}</dd>
+            </dl>
+          </div>}
+          <DetailList>
+            <DetailItem label="Pelanggan"><Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${invoice.contact_id}`}>{invoice.contact_name}</Link></DetailItem>
+            <DetailItem label="Referensi">{invoice.reference || '—'}</DetailItem>
+            <DetailItem label="Tanggal">{formatDate(invoice.date)}</DetailItem>
+            <DetailItem label="Jatuh tempo"><span className={invoice.overdue ? 'text-destructive' : undefined}>{formatDate(invoice.due_date)}</span></DetailItem>
+            <DetailItem label="Harga">{invoice.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>
+            <DetailItem label="Mata uang">{invoice.currency_code}</DetailItem>
+          </DetailList>
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead>Uraian</TableHead><TableHead className="text-right">Jml</TableHead><TableHead className="hidden text-right sm:table-cell">Harga</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Pajak</TableHead><TableHead className="text-right">Jumlah</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {invoice.lines.map((line) => <TableRow key={line.line_no}>
+                <TableCell className="min-w-40">
+                  {line.item_name ?? line.description ?? '—'}
+                  {line.item_name && line.description && line.description !== line.item_name && <p className="text-xs text-muted-foreground">{line.description}</p>}
+                  <p className="text-xs text-muted-foreground"><span className="font-mono">{line.account_code}</span> {line.account_name}{line.discount_rate > 0 && ` · diskon ${formatPercent(line.discount_rate)}`}</p>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatQuantity(line.quantity)}</TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">{format(line.unit_price)}</TableCell>
+                <TableCell className="hidden text-right sm:table-cell">{line.tax_rate > 0 ? formatPercent(line.tax_rate) : '—'}</TableCell>
+                <TableCell className="text-right tabular-nums">{format(line.amount)}</TableCell>
+              </TableRow>)}
+            </TableBody>
+            <TableFooter>
+              <TotalRow label="Subtotal" value={format(invoice.totals.subtotal)} />
+              {invoice.totals.discountTotal > 0 && <TotalRow label={`Diskon${invoice.discount_kind === 'percent' ? ` (${formatPercent(invoice.discount_value)})` : ''}`} value={`−${format(invoice.totals.discountTotal)}`} />}
+              {invoice.totals.groups.length > 0 && <TotalRow label="Dasar pengenaan pajak" value={format(invoice.totals.netTotal)} />}
+              {invoice.totals.groups.map((group) => <TotalRow key={group.rate} label={`Pajak ${formatPercent(group.rate)}`} value={format(group.tax)} />)}
+              {invoice.totals.adjustment !== 0 && <TotalRow label="Penyesuaian" value={format(invoice.totals.adjustment)} />}
+              <TotalRow label="Total" value={format(invoice.totals.total)} strong />
+            </TableFooter>
+          </Table>
+          <DetailList>
+            <DetailItem label="Catatan" wide><span className="whitespace-pre-line">{invoice.notes || '—'}</span></DetailItem>
+            <DetailItem label="Syarat dan ketentuan" wide><span className="whitespace-pre-line">{invoice.terms || '—'}</span></DetailItem>
+            <DetailItem label="Dibuat">{stamp(invoice.created_at, invoice.created_by_name)}</DetailItem>
+            <DetailItem label="Terakhir diubah">{stamp(invoice.updated_at, invoice.updated_by_name)}</DetailItem>
+          </DetailList>
+        </div> },
+        { id: 'entries', label: 'Jurnal', content: <SourceEntries type="invoice" id={invoice.id} draft={draft} /> },
+      ] : undefined} />
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus" title={`Hapus ${invoice?.number ?? ''}?`}
+      description={draft ? 'Draf ini dihapus permanen.' : 'Entri jurnalnya ikut dihapus dan piutang pelanggan berkurang. Tindakan ini tidak bisa dibatalkan.'}
+      onConfirm={async () => { await request(`/api/invoices/${invoice!.id}`, 'DELETE'); toast.success(`${invoice!.number} dihapus.`); onClose() }} />
+  </>
+}
+
+function TotalRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return <TableRow className={strong ? 'font-semibold' : undefined}>
+    <TableCell colSpan={4} className="text-right">{label}</TableCell>
+    <TableCell className="text-right tabular-nums">{value}</TableCell>
+  </TableRow>
+}

@@ -6,7 +6,7 @@ import type { Account, JournalReport, SourceEntry } from '@/features/ledger/cont
 import type { ListPage } from '@/features/list/contract'
 import type { TaxRate } from '@/features/items/contract'
 import type { Contact } from '@/features/contacts/contract'
-import type { Invoice, InvoiceSummary } from './contract'
+import type { Invoice, InvoiceCounts, InvoiceSummary } from './contract'
 
 type Body = { error?: string; field?: string; invoice?: Invoice; deleted?: boolean }
 
@@ -276,6 +276,31 @@ describe('listing', () => {
     expect((await list(`?contact=${other.id}`)).items.map((i) => i.number)).toEqual(['INV-00002'])
     expect((await list('?sort=balance')).items.map((i) => i.number)[0]).toBe('INV-00003')
     expect((await list('')).items.find((i) => i.id === old.id)).toMatchObject({ contact_name: 'PT Maju Jaya', due_date: '2026-01-06' })
+  })
+
+  it('limits the list to a date range', async () => {
+    await create({ date: '2026-01-05' })
+    await create({ date: '2026-02-10' })
+    await create({ date: '2026-03-15' })
+    const numbers = async (query: string) => (await send<ListPage<InvoiceSummary>>(`/api/invoices${query}`)).body.items.map((i) => i.number).sort()
+    expect(await numbers('?from=2026-02-01&to=2026-02-28')).toEqual(['INV-00002'])
+    expect(await numbers('?from=2026-02-10')).toEqual(['INV-00002', 'INV-00003'])
+    expect(await numbers('?to=2026-02-10')).toEqual(['INV-00001', 'INV-00002'])
+    expect(await numbers('?from=nonsense')).toHaveLength(3)
+  })
+
+  it('counts the tabs and totals what is open and overdue, over all invoices', async () => {
+    const counts = async () => (await send<InvoiceCounts>('/api/invoices/summary')).body
+    expect(await counts()).toEqual({ all: 0, draft: 0, open: 0, overdue: 0, paid: 0, openBalance: 0, overdueBalance: 0 })
+    const late = (await create({ date: '2026-01-05', dueDate: '2026-01-06' })).body.invoice!
+    await create({ date: '2026-01-06', dueDate: '2999-01-01', lines: [line({ unitPrice: 30_000 })] })
+    const paid = (await create({ date: '2026-01-07' })).body.invoice!
+    await create({ status: 'draft' })
+    await settle(late.id, 'paid_total', 25_000)
+    await inDb((sql) => sql.exec("UPDATE invoices SET status = 'partial' WHERE id = ?", late.id))
+    await settle(paid.id, 'paid_total', 100_000)
+    await inDb((sql) => sql.exec("UPDATE invoices SET status = 'paid' WHERE id = ?", paid.id))
+    expect(await counts()).toEqual({ all: 4, draft: 1, open: 2, overdue: 1, paid: 1, openBalance: 75_000 + 30_000, overdueBalance: 75_000 })
   })
 
   it('answers 404 for a missing invoice and 400 for a bad id', async () => {

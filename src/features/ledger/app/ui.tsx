@@ -32,6 +32,7 @@ export const formatDate = (date: string) => longDate.format(new Date(`${date}T00
 export function sourceLink(type: string, id: number): { label: string; href: string | null } {
   switch (type) {
     case 'journal': return { label: 'Jurnal umum', href: `/app/journals?view=${id}` }
+    case 'invoice': return { label: 'Faktur penjualan', href: `/app/invoices?view=${id}` }
     case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
     default: return { label: `${type} #${id}`, href: null }
   }
