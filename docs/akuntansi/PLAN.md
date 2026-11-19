@@ -40,7 +40,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
 | F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | done | yes: nav groups (done, `1949133`) |
 | F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | done | no |
-| F3 Sales | [F3-sales.md](./phases/F3-sales.md) | next | maybe: public share token helper, email |
+| F3 Sales | [F3-sales.md](./phases/F3-sales.md) | next (refined 2026-11-19) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | not started | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |

@@ -16,7 +16,7 @@ Status: outline. Each item is refined into its own section with steps before it 
 | QRIS payment link | `sales` | "Bayar" on the public invoice page through a QRIS provider (pattern from `usecase/qris-bridge`); a confirmed payment creates a payment received automatically. |
 | AI assistant | new plugin | Chat that answers questions from the reports (read-only RPC tools) and drafts documents (invoice, expense, journal) for the user to review and save. Model and keys through settings secrets. |
 | Attachments | each document plugin | Attach receipts or PDFs to documents (R2), shown in the drawer. |
-| Email with PDF | `sales` | Server-side PDF through Cloudflare Browser Rendering, attached to emails, if the user wants more than the link. |
+| Email with PDF | `sales` | Send the share link (moved here from F3) through Cloudflare Email Sending, and optionally a server-side PDF through Cloudflare Browser Rendering attached to the email. |
 
 ## Acceptance criteria (draft)
 
