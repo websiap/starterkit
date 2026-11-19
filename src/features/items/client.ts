@@ -11,7 +11,7 @@ export default defineClient({
     { area: 'admin', path: '/admin/taxes', label: 'Pajak', icon: Percent, order: 86 },
   ],
   commands: [
-    { id: 'items.item.new', area: 'app', label: 'Barang atau jasa baru', group: 'Barang', keywords: ['barang', 'jasa', 'produk', 'item', 'layanan'], icon: Plus, href: '/app/items?new=1' },
+    { id: 'items.item.new', area: 'app', label: 'Barang atau jasa baru', group: 'Barang', keywords: ['barang', 'jasa', 'produk', 'item', 'layanan'], shortcut: 'shift+t', icon: Plus, href: '/app/items?new=1' },
   ],
   // Items by name or code.
   search: async (query) => {

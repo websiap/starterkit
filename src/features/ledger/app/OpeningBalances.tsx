@@ -209,10 +209,13 @@ function OpeningForm({ opening, accounts }: { opening: Opening; accounts: Accoun
           <span className="tabular-nums">{format(total)}</span>
         </div>
         {sideRows.map((row) => <div key={row.contactId} className={cn('grid grid-cols-2 items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:grid-cols-[1fr_10rem_10rem_2rem]', bad === `c:${row.contactId}` && 'bg-destructive/5 outline outline-1 -outline-offset-1 outline-destructive')}>
-          <span className="col-span-2 text-sm md:col-span-1">{row.name}</span>
+          <span className="col-span-2 flex items-center justify-between gap-2 text-sm md:col-span-1">
+            {row.name}
+            <Button type="button" variant="ghost" size="icon" className="size-8 md:hidden" aria-label={`Hapus ${row.name}`} onClick={() => setContactRows(contactRows.filter((other) => other.contactId !== row.contactId))}><X /></Button>
+          </span>
           <NumberInput value={row.debit} decimals={decimals} min={0} aria-label={`Debit ${row.name}`} inputClassName="text-right" placeholder={mobile ? 'Debit' : undefined} onChange={(next) => setContact(row.contactId, 'debit', next)} />
           <NumberInput value={row.credit} decimals={decimals} min={0} aria-label={`Kredit ${row.name}`} inputClassName="text-right" placeholder={mobile ? 'Kredit' : undefined} onChange={(next) => setContact(row.contactId, 'credit', next)} />
-          <Button type="button" variant="ghost" size="icon" className="size-8 justify-self-end" aria-label={`Hapus ${row.name}`} onClick={() => setContactRows(contactRows.filter((other) => other.contactId !== row.contactId))}><X /></Button>
+          <Button type="button" variant="ghost" size="icon" className="hidden size-8 justify-self-end md:inline-flex" aria-label={`Hapus ${row.name}`} onClick={() => setContactRows(contactRows.filter((other) => other.contactId !== row.contactId))}><X /></Button>
         </div>)}
         <div className="px-3 py-2">
           <Combobox value={null} placeholder={side.add} aria-label={side.add} className="max-w-sm" emptyText="Ketik nama untuk mencari."

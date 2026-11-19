@@ -9,8 +9,8 @@ export default defineClient({
     { area: 'app', path: '/app/vendors', label: 'Pemasok', icon: Truck, order: 210, group: 'Pembelian' },
   ],
   commands: [
-    { id: 'contacts.customer.new', area: 'app', label: 'Pelanggan baru', group: 'Penjualan', keywords: ['pelanggan', 'customer', 'kontak', 'klien'], icon: Plus, href: '/app/customers?new=1' },
-    { id: 'contacts.vendor.new', area: 'app', label: 'Pemasok baru', group: 'Pembelian', keywords: ['pemasok', 'vendor', 'supplier', 'kontak'], icon: Plus, href: '/app/vendors?new=1' },
+    { id: 'contacts.customer.new', area: 'app', label: 'Pelanggan baru', group: 'Penjualan', keywords: ['pelanggan', 'customer', 'kontak', 'klien'], shortcut: 'shift+c', icon: Plus, href: '/app/customers?new=1' },
+    { id: 'contacts.vendor.new', area: 'app', label: 'Pemasok baru', group: 'Pembelian', keywords: ['pemasok', 'vendor', 'supplier', 'kontak'], shortcut: 'shift+v', icon: Plus, href: '/app/vendors?new=1' },
   ],
   // Customers and vendors by name, company, phone, or email.
   search: async (query) => {

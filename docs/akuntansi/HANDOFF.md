@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F2 S5 done (contact opening balances, R-LEDGER-3).
+Last updated: 2026-11-19, end of F2 (master data), manual pass done.
 
 ## Start here
 
@@ -14,13 +14,13 @@ Last updated: 2026-11-19, F2 S5 done (contact opening balances, R-LEDGER-3).
 
 ## Where the work stands
 
-- **Done:** F0 and F1 (all steps, manual pass); F2 S1 to S5 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 439 tests green.
+- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 439 tests green.
 - **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
 ## Next
 
-F2 S6, [phases/F2-master-data.md](./phases/F2-master-data.md): palette search for contacts and items is already in (each plugin's `client.ts`), so what is left is the shortcuts `shift+C` (customer), `shift+V` (vendor), `shift+T` (item; `shift+I` stays for invoices in F3) on the existing "new" commands, then the phase's manual pass in the browser at desktop and 360 px, a code review of F2, and moving to F3 (read its file and refine with the user first). Details: S6 only adds the shortcuts now (palette entries and search for contacts exist). What F1 left for F2:
+F3 Sales, [phases/F3-sales.md](./phases/F3-sales.md): read it first and refine it with the user before building (fields, screens). Open points F2 leaves for F3: documents post receivable lines with `contactId` themselves; `USED` in `contacts/server.ts` and `items/server.ts` must learn the new document tables (a contact or item used by a document cannot be deleted); `SOURCE_NUMBER` in `ledger/server.ts` and `sourceLink` in `ledger/app/ui.tsx` learn each source type; `taxGroups` in `money.ts` is the tax math (rounded once per rate, `prices_include_tax`); the default tax rate (`is_default`) preselects in new documents; contacts' `overdue` needs the due dates; `QuickContactSheet` and `QuickItemSheet` are the pickers' create sheets; `shift+I` is kept for invoices.
 
 - Receivable/payable accounts are still hidden from `account-picker.ts` (`NEEDS_CONTACT`), so manual journals cannot use them: the server now refuses such a line without a contact (R-LEDGER-3). A contact column on journal lines is not built; F3/F4 documents post those lines with `contactId` themselves.
 - Production (manufacturing) is noted in PLAN.md under "Later", as a phase after F7; F7's ADR 0004 must leave room for it.
@@ -56,6 +56,7 @@ F2 S6, [phases/F2-master-data.md](./phases/F2-master-data.md): palette search fo
 - **LineEditor paste:** a paste of one cell goes into the input as usual; only several cells or lines reach `onPasteRows`. To test it from `eval`, dispatch a `ClipboardEvent('paste')` with a `DataTransfer` on a cell's button or input (`[data-cell="row:col"]`).
 - **zsh:** never name a shell variable `path` (it is tied to `PATH`).
 - **Scratch dev database:** a config outside the repo needs absolute imports of `@cloudflare/vite-plugin/dist/index.mjs`, `vite/dist/node/index.js`, `vite-ssr-components/dist/plugin/index.js`, `@tailwindcss/vite/dist/index.mjs`, plus `define: buildDefine()` from `scripts/lib/build-info.ts`, `root`, the `@` alias, and `cloudflare({ persistState })`.
+- **ego-browser works too** (`ego-browser skill` prints its guide; ask the user before using the skill): `page.keyboard.insertText` into a paste dialog's textarea, `page.fill`/`click` by `css=#id`, `page.cdp("Emulation.setDeviceMetricsOverride", ...)` for 360 px (the override ends with the script), `page.evaluate` for DOM reads. `click` may fail with "not visible in the viewport" inside a sheet: `scrollIntoView` first.
 - **Browser checks:** `chrome-devtools-axi` works; `fill` on two fields in a row often drops the second (use `fillform` or one fill per snapshot), and the first click on a sheet's submit sometimes does nothing. After `emulate --viewport` screenshots fail until `stop`/`start` (which loses cookies; log in again with `fetch('/api/auth/login')`, then `resize 360 780`). `fill` on `PasteImport`'s textarea sets the text but not React's state: in `eval`, set `t.value = 'x'`, then the prototype `value` setter with the text, then dispatch `input`. A `beforeunload` dialog during Vite reloads: `chrome-devtools-axi dialog accept`.
 - **check-branches:** all 12 projects were green at `5d6c9f2`.
 - **Bigcapital** (the UX reference) is cached at `~/.opensrc/repos/github.com/bigcapitalhq/bigcapital/develop`. AGPL: read it, never copy from it.
