@@ -1,7 +1,7 @@
 // Runs inside the Db Durable Object. The books are shared by every signed-in account: there is no per-user ownership.
 import { todayIn } from '@/ui/period'
-import { accountType } from './account-types'
-import { NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountUpdate, type Books, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { accountType, findAccountType } from './account-types'
+import { NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -155,4 +155,100 @@ export function accountEntries(sql: SqlStorage, id: number, query: { from: strin
       FROM ledger_entries WHERE account_id = ? AND date BETWEEN ? AND ?
     ) ORDER BY date, id LIMIT ? OFFSET ?`, opening, id, from, to, query.size, (query.page - 1) * query.size).toArray()
   return { opening, closing: opening + movement, items, total, page: query.page, size: query.size }
+}
+
+// ---- Accounts paste import ----
+
+const CODE = /^[\w.\-/]{1,20}$/
+type PlannedAccount = { row: number; code: string; name: string; type: string; description: string; parentId: number | null; parentRow: number | null }
+
+/**
+ * Checks pasted accounts against each other and the chart. Only new accounts: a code already in the chart is an
+ * issue. A parent code names an account of the chart or another pasted row (any order). The plan lists the rows
+ * parents first.
+ */
+function planAccountsImport(sql: SqlStorage, records: readonly AccountImportRecord[]): { issues: ImportIssue[]; plan: PlannedAccount[] } {
+  const issues: ImportIssue[] = []
+  const flag = (row: number, field: string, message: string) => { if (!issues.some((issue) => issue.row === row && issue.field === field)) issues.push({ row, field, message }) }
+  const rows = records.map((record, row) => ({ row, code: record.code.trim(), name: record.name.trim(), typeText: record.type.trim(), parent: record.parent.trim(), description: record.description.trim() }))
+  const existing = new Map(sql.exec<{ id: number; code: string; type: string; parent_id: number | null; entries: number }>(
+    'SELECT a.id, a.code, a.type, a.parent_id, EXISTS (SELECT 1 FROM ledger_entries e WHERE e.account_id = a.id) AS entries FROM accounts a').toArray()
+    .map((account) => [account.code.toLowerCase(), account]))
+  const pasted = new Map<string, number>()
+
+  const types = rows.map((row) => findAccountType(row.typeText))
+  for (const row of rows) {
+    if (!CODE.test(row.code)) flag(row.row, 'code', 'Kode 1–20 karakter: huruf, angka, titik, strip, garis miring.')
+    else if (existing.has(row.code.toLowerCase())) flag(row.row, 'code', `Kode ${row.code} sudah ada di daftar akun.`)
+    else if (pasted.has(row.code.toLowerCase())) flag(row.row, 'code', `Kode ${row.code} dobel dengan baris ${pasted.get(row.code.toLowerCase())! + 1} tempelan.`)
+    else pasted.set(row.code.toLowerCase(), row.row)
+    if (row.name.length < 1 || row.name.length > 120) flag(row.row, 'name', 'Nama wajib, maks. 120 karakter.')
+    if (!types[row.row]) flag(row.row, 'type', `Tipe "${row.typeText}" tidak dikenal. Contoh: Kas, Bank, Piutang Usaha, Beban.`)
+    if (row.description.length > 500) flag(row.row, 'description', 'Keterangan maks. 500 karakter.')
+  }
+
+  const plan: PlannedAccount[] = rows.map((row) => ({ row: row.row, code: row.code, name: row.name, type: types[row.row]?.key ?? '', description: row.description, parentId: null, parentRow: null }))
+  for (const row of rows) {
+    if (!row.parent) continue
+    const key = row.parent.toLowerCase()
+    const root = types[row.row]?.root
+    if (key === row.code.toLowerCase()) { flag(row.row, 'parent', 'Akun induk tidak boleh akun itu sendiri.'); continue }
+    const parentRow = pasted.get(key)
+    const parentAccount = existing.get(key)
+    if (parentRow !== undefined) {
+      if (root && types[parentRow] && types[parentRow]!.root !== root) flag(row.row, 'parent', `Induk ${row.parent} beda kelompok.`)
+      plan[row.row]!.parentRow = parentRow
+    } else if (parentAccount) {
+      if (root && accountType(parentAccount.type)?.root !== root) flag(row.row, 'parent', `Induk ${row.parent} beda kelompok.`)
+      else if (parentAccount.entries) flag(row.row, 'parent', `Akun ${row.parent} sudah punya transaksi, jadi tidak bisa menjadi induk.`)
+      plan[row.row]!.parentId = parentAccount.id
+    } else flag(row.row, 'parent', `Akun induk ${row.parent} tidak ditemukan.`)
+  }
+  for (const item of plan) {
+    const seen = new Set<number>()
+    for (let at: number | null = item.row; at !== null; at = plan[at]!.parentRow) {
+      if (seen.has(at)) { flag(item.row, 'parent', 'Induk saling merujuk (berputar).'); break }
+      seen.add(at)
+    }
+  }
+
+  const taken = new Set(sql.exec<{ parent_id: number | null; name: string }>('SELECT parent_id, name FROM accounts').toArray().map((a) => `db:${a.parent_id ?? 'top'}:${a.name.toLowerCase()}`))
+  for (const item of plan) {
+    if (!item.name) continue
+    const key = item.parentRow !== null ? `row:${item.parentRow}:${item.name.toLowerCase()}` : `db:${item.parentId ?? 'top'}:${item.name.toLowerCase()}`
+    if (taken.has(key)) flag(item.row, 'name', `Nama ${item.name} sudah dipakai di bawah induk yang sama.`)
+    taken.add(key)
+  }
+
+  const ordered: PlannedAccount[] = []
+  const placed = new Set<number>()
+  const place = (item: PlannedAccount, depth = 0) => {
+    if (placed.has(item.row) || depth > plan.length) return
+    if (item.parentRow !== null) place(plan[item.parentRow]!, depth + 1)
+    placed.add(item.row)
+    ordered.push(item)
+  }
+  plan.forEach((item) => place(item))
+  return { issues: issues.sort((a, b) => a.row - b.row), plan: ordered }
+}
+
+export function previewAccountsImport(sql: SqlStorage, records: readonly AccountImportRecord[]): { issues: ImportIssue[] } {
+  return { issues: planAccountsImport(sql, records).issues }
+}
+
+/** Adds every pasted account, or none when any row has an issue (400 with the issues). */
+export function commitAccountsImport(storage: DurableObjectStorage, records: readonly AccountImportRecord[]): { created: number } | Refusal & { issues: ImportIssue[] } {
+  const sql = storage.sql
+  if (!getBooks(sql)) return { ...NOT_SET_UP, issues: [] }
+  const { issues, plan } = planAccountsImport(sql, records)
+  if (issues.length) return { error: 'Perbaiki baris yang ditandai, lalu impor lagi.', status: 400, issues }
+  storage.transactionSync(() => {
+    const ids = new Map<number, number>()
+    for (const item of plan) {
+      const parentId = item.parentRow !== null ? ids.get(item.parentRow)! : item.parentId
+      ids.set(item.row, sql.exec<{ id: number }>('INSERT INTO accounts (code, name, type, parent_id, description) VALUES (?, ?, ?, ?, ?) RETURNING id',
+        item.code, item.name, item.type, parentId, item.description).one().id)
+    }
+  })
+  return { created: plan.length }
 }

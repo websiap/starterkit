@@ -135,3 +135,25 @@ export function parseEntriesQuery(search: URLSearchParams): { from: string | nul
   if (!Number.isSafeInteger(size) || size < 1 || size > 200) return { error: 'Ukuran halaman 1–200.', field: 'size' }
   return { from, to, page, size }
 }
+
+/** A problem in a pasted row (its index in the records sent), on one field or the whole row. */
+export type ImportIssue = { row: number; field?: string; message: string }
+/** One pasted account: every cell as text. */
+export type AccountImportRecord = { code: string; name: string; type: string; parent: string; description: string }
+
+export const IMPORT_MAX_ROWS = 1000
+
+/** `{ records: [...] }` of an accounts import: at most 1000 rows of text cells. */
+export function parseAccountImport(value: unknown): AccountImportRecord[] | FieldError {
+  const records = value && typeof value === 'object' ? (value as { records?: unknown }).records : undefined
+  if (!Array.isArray(records) || records.length === 0) return { error: 'Tidak ada baris untuk diimpor.' }
+  if (records.length > IMPORT_MAX_ROWS) return { error: `Paling banyak ${IMPORT_MAX_ROWS} baris sekali impor.` }
+  const text = (cell: unknown) => typeof cell === 'string' ? cell : cell === undefined || cell === null ? '' : String(cell)
+  const rows: AccountImportRecord[] = []
+  for (const record of records) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return { error: 'Data tidak valid.' }
+    const { code, name, type, parent, description } = record as Record<string, unknown>
+    rows.push({ code: text(code), name: text(name), type: text(type), parent: text(parent), description: text(description) })
+  }
+  return rows
+}

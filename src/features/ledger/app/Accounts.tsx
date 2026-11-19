@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Ban, CheckCircle2, Eye, ListTree, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Ban, CheckCircle2, ClipboardPaste, Eye, ListTree, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
@@ -20,6 +20,7 @@ import { ACCOUNT_TYPES, accountType, ROOT_LABELS } from '../account-types'
 import { accountSections, normalBalance, ROOT_ORDER } from '../account-tree'
 import type { Account } from '../contract'
 import { AccountDrawer } from './AccountDrawer'
+import { AccountImport } from './AccountImport'
 import { AccountSheet, type AccountTarget } from './AccountSheet'
 import { deleteBlocker, useAccountActions } from './account-actions'
 import { useMoney } from './ui'
@@ -35,6 +36,7 @@ export default function Accounts() {
   const [type, setType] = useState(ALL)
   const [showInactive, setShowInactive] = useState(false)
   const [target, setTarget] = useState<AccountTarget | null>(null)
+  const [importing, setImporting] = useState(false)
   const view = useViewParam()
   const viewId = view.id && /^\d+$/.test(view.id) ? Number(view.id) : null
   const actions = useAccountActions((account) => { if (viewId === account.id) view.close() })
@@ -64,6 +66,7 @@ export default function Accounts() {
     <PageHeader title="Daftar akun" description="Akun-akun tempat transaksi dicatat, dikelompokkan untuk neraca dan laba rugi."
       actions={<>
         <CopyTsv rows={tsv} />
+        <Button variant="outline" size="sm" onClick={() => setImporting(true)}><ClipboardPaste />Impor</Button>
         <Button onClick={() => setTarget({})}><Plus />Akun baru</Button>
       </>} />
 
@@ -150,6 +153,7 @@ export default function Accounts() {
       onToggle={(account) => void actions.toggle(account)} onDelete={actions.remove}
       onPrevious={at > 0 ? () => view.open(order[at - 1]!) : undefined}
       onNext={at >= 0 && at < order.length - 1 ? () => view.open(order[at + 1]!) : undefined} />
+    <AccountImport open={importing} onOpenChange={setImporting} />
     {actions.dialogs}
   </div>
 }

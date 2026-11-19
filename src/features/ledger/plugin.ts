@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AccountInput, AccountUpdate, SetupInput } from './contract'
+import type { AccountImportRecord, AccountInput, AccountUpdate, SetupInput } from './contract'
 import * as ledger from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -104,6 +104,8 @@ const plugin = definePlugin({
     ledgerCreateAccount: write(({ sql }: RpcContext, input: AccountInput) => ledger.createAccount(sql, input)),
     ledgerUpdateAccount: write(({ sql }: RpcContext, id: number, input: AccountUpdate) => ledger.updateAccount(sql, id, input)),
     ledgerSetAccountActive: write(({ sql }: RpcContext, id: number, active: boolean, confirmed: boolean) => ledger.setAccountActive(sql, id, active, confirmed)),
+    ledgerPreviewAccountsImport: read(({ sql }: RpcContext, records: AccountImportRecord[]) => ledger.previewAccountsImport(sql, records)),
+    ledgerCommitAccountsImport: write(({ storage }: RpcContext, records: AccountImportRecord[]) => ledger.commitAccountsImport(storage, records)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },
 })
