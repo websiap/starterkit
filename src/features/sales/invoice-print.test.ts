@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BusinessProfile } from '@/features/ledger/profile'
-import type { Invoice } from './contract'
-import { invoicePrintHtml, invoicePrintTitle } from './invoice-print'
+import type { Estimate, Invoice } from './contract'
+import { estimatePrintHtml, invoicePrintHtml, invoicePrintTitle } from './invoice-print'
 
 const profile: BusinessProfile = { name: 'PT Maju Bersama', address: 'Jl. Merdeka 1\nBandung', phone: '022-123', email: 'info@maju.test', npwp: '01.234.567.8-901.000', bank: 'BCA 123456 a.n. PT Maju', footer: 'Terima kasih', logo: '' }
 const customer = { address: 'Jl. Sudirman 5', npwp: '', phone: '0812-555' }
@@ -11,7 +11,7 @@ function invoice(over: Partial<Invoice> = {}): Invoice {
   return {
     id: 1, number: 'INV-00001', contact_id: 3, contact_name: 'PT Pelanggan', date: '2026-02-10', due_date: '2026-02-24', reference: 'PO-77', total: 111_000, balance: 111_000, status: 'unpaid', overdue: false, sent_at: null,
     currency_code: 'IDR', exchange_rate: '1', notes: 'Mohon dibayar tepat waktu', terms: 'Bayar 14 hari', prices_include_tax: false, discount_kind: 'percent', discount_value: 0, subtotal: 100_000, discount_total: 0, adjustment: 0, tax_total: 11_000,
-    paid_total: 0, credited_total: 0, written_off_total: 0, estimate_id: null, payments: [], version: 1, created_at: '', created_by_name: null, updated_at: '', updated_by_name: null,
+    paid_total: 0, credited_total: 0, written_off_total: 0, estimate_id: null, estimate_number: null, payments: [], version: 1, created_at: '', created_by_name: null, updated_at: '', updated_by_name: null,
     lines: [{ line_no: 1, item_id: null, item_name: null, description: 'Jasa konsultasi', account_id: 4, account_code: '4-10000', account_name: 'Pendapatan Jasa', quantity: 1500, unit_price: 66_667, discount_rate: 0, tax_rate_id: 1, tax_name: 'PPN 11%', tax_rate: 1100, amount: 100_000 }],
     totals: { groups: [{ rate: 1100, base: 100_000, tax: 11_000 }], netTotal: 100_000, taxTotal: 11_000, discountTotal: 0, subtotal: 100_000, total: 111_000, adjustment: 0 },
     ...over,
@@ -54,6 +54,29 @@ describe('invoicePrintHtml', () => {
     expect(out).not.toMatch(/<script>|<b>PT|<i>x|<img src=x/)
     expect(out).not.toContain('"onerror="alert(3)')
     expect(out).toContain('&lt;script&gt;')
+  })
+})
+
+describe('estimatePrintHtml', () => {
+  const estimate = (over: Partial<Estimate> = {}): Estimate => {
+    const base = invoice()
+    return {
+      id: 1, number: 'PN-00001', contact_id: 3, contact_name: 'PT Pelanggan', date: '2026-02-10', expiry_date: '2026-03-12', reference: 'RFQ-1', total: 111_000, status: 'sent', expired: false, converted_invoice_id: null,
+      currency_code: 'IDR', exchange_rate: '1', notes: 'Berlaku 30 hari', terms: '', prices_include_tax: false, discount_kind: 'percent', discount_value: 0, subtotal: 100_000, discount_total: 0, adjustment: 0, tax_total: 11_000,
+      sent_at: null, converted_invoice_number: null, version: 1, created_at: '', created_by_name: null, updated_at: '', updated_by_name: null, lines: base.lines, totals: base.totals, ...over,
+    }
+  }
+  const out = (over: Partial<Estimate> = {}) => estimatePrintHtml({ estimate: estimate(over), profile, customer }, fmt)
+
+  it('is titled Penawaran, shows how long it is valid, and has no payment details', () => {
+    const html = out()
+    for (const text of ['PENAWARAN', 'PN-00001', 'Untuk', 'Berlaku sampai', '2026-03-12', 'PT Pelanggan', 'Jasa konsultasi', 'Rp 111.000', 'Berlaku 30 hari']) expect(html, text).toContain(text)
+    for (const text of ['FAKTUR', 'Jatuh tempo', 'Pembayaran ke', 'Sisa tagihan', 'LUNAS']) expect(html, text).not.toContain(text)
+  })
+
+  it('marks a draft', () => {
+    expect(out({ status: 'draft' })).toContain('DRAF')
+    expect(out({ status: 'accepted' })).not.toContain('DRAF')
   })
 })
 

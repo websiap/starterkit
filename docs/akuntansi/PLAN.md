@@ -82,3 +82,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F3 S3b done: invoice form page (browser-checked).
 - 2026-11-19: F3 S3c done: invoice print view, logo and bank details.
 - 2026-11-19: F3 S4 done: payments received (allocation, opening balance row, credit, UI; randomized consistency test).
+- 2026-11-19: F3 S5a done: estimates with conversion to invoice; shared line and editor code extracted.

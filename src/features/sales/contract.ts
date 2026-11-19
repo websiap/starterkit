@@ -50,7 +50,11 @@ export type InvoiceSummary = {
 /** What the invoice list's tabs and header show, over every invoice (not just the filtered page). Balances in the base currency. */
 export type InvoiceCounts = { all: number; draft: number; open: number; overdue: number; paid: number; openBalance: number; overdueBalance: number }
 
-export type InvoiceLine = {
+/** The totals block of a stored document: tax per rate and the amounts around it. */
+export type DocumentTotalsBlock = Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
+
+/** A line of an invoice, estimate, or sales receipt. */
+export type DocumentLine = {
   line_no: number
   item_id: number | null
   item_name: string | null
@@ -84,16 +88,18 @@ export type Invoice = InvoiceSummary & {
   credited_total: number
   written_off_total: number
   estimate_id: number | null
+  /** The number of the estimate it was made from. */
+  estimate_number: string | null
   version: number
   created_at: string
   created_by_name: string | null
   updated_at: string
   updated_by_name: string | null
-  lines: InvoiceLine[]
+  lines: DocumentLine[]
   /** The payments allocated to it, newest first. */
   payments: InvoicePayment[]
   /** The totals block: tax per rate and the amounts around it, computed from the lines as saved. */
-  totals: Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
+  totals: DocumentTotalsBlock
 }
 
 /** What the invoice form sends. `posted` writes entries; `draft` does not. */
@@ -107,6 +113,8 @@ export type InvoiceInput = DocumentBody & {
   notes: string
   terms: string
   status: 'draft' | 'posted'
+  /** A new invoice made from this estimate: the estimate becomes `converted` in the same write. Ignored when updating. */
+  estimateId?: number
   version?: number
 }
 
@@ -132,7 +140,9 @@ export function parseInvoice(value: unknown): InvoiceInput | FieldError {
   if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
   const body = parseDocumentBody(input)
   if ('error' in body) return body
-  return { ...body, number: numberText, contactId, date, dueDate: dueDate || null, reference: referenceText, notes: notesText, terms: termsText, status, ...(version === undefined ? {} : { version: version as number }) }
+  const { estimateId } = input
+  if (estimateId !== undefined && (typeof estimateId !== 'number' || !Number.isSafeInteger(estimateId) || estimateId < 1)) return { error: 'Penawaran tidak valid.', field: 'estimateId' }
+  return { ...body, number: numberText, contactId, date, dueDate: dueDate || null, reference: referenceText, notes: notesText, terms: termsText, status, ...(estimateId === undefined ? {} : { estimateId: estimateId as number }), ...(version === undefined ? {} : { version: version as number }) }
 }
 
 // ---- Payments received ----
@@ -218,4 +228,85 @@ export function parsePayment(value: unknown): PaymentInput | FieldError {
     parsed.push({ invoiceId: invoiceId as number | null, amount: part })
   }
   return { number: numberText, contactId, date, depositAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
+}
+
+// ---- Estimates ----
+
+export type EstimateStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'converted'
+export const ESTIMATE_STATUSES: Record<EstimateStatus, string> = { draft: 'Draf', sent: 'Terkirim', accepted: 'Diterima', rejected: 'Ditolak', converted: 'Dijadikan faktur' }
+/** What a person can set by hand; `converted` comes only from making an invoice of the estimate. */
+export const SETTABLE_ESTIMATE_STATUSES = ['draft', 'sent', 'accepted', 'rejected'] as const
+/** How many days an estimate is valid when no expiry date is typed. */
+export const ESTIMATE_VALID_DAYS = 30
+
+export type EstimateSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  expiry_date: string
+  reference: string
+  total: number
+  status: EstimateStatus
+  /** Not yet accepted, rejected, or converted, and past its expiry date today. */
+  expired: boolean
+  converted_invoice_id: number | null
+}
+
+export type Estimate = EstimateSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  terms: string
+  prices_include_tax: boolean
+  discount_kind: DiscountKind
+  discount_value: number
+  subtotal: number
+  discount_total: number
+  adjustment: number
+  tax_total: number
+  sent_at: string | null
+  converted_invoice_number: string | null
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: DocumentLine[]
+  totals: DocumentTotalsBlock
+}
+
+/** What the estimate form sends. Saving never changes the status (a new estimate is a draft); `setEstimateStatus` does. */
+export type EstimateInput = DocumentBody & {
+  number: string
+  contactId: number
+  date: string
+  /** Empty: the date plus 30 days. */
+  expiryDate: string | null
+  reference: string
+  notes: string
+  terms: string
+  version?: number
+}
+
+export function parseEstimate(value: unknown): EstimateInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const input = value as Record<string, unknown>
+  const { number = '', contactId, date, expiryDate = null, reference = '', notes = '', terms = '', version } = input
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pelanggan.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (expiryDate !== null && expiryDate !== '' && !isDate(expiryDate)) return { error: 'Tanggal kedaluwarsa tidak valid.', field: 'expiryDate' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  const termsText = text(terms, 1000)
+  if (termsText === null) return { error: 'Syarat maks. 1.000 karakter.', field: 'terms' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const body = parseDocumentBody(input)
+  if ('error' in body) return body
+  return { ...body, number: numberText, contactId, date, expiryDate: expiryDate || null, reference: referenceText, notes: notesText, terms: termsText, ...(version === undefined ? {} : { version: version as number }) }
 }

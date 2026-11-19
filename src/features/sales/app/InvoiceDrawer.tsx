@@ -62,6 +62,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
           <DetailList>
             <DetailItem label="Pelanggan"><Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${invoice.contact_id}`}>{invoice.contact_name}</Link></DetailItem>
             <DetailItem label="Referensi">{invoice.reference || '—'}</DetailItem>
+            {invoice.estimate_id !== null && <DetailItem label="Dari penawaran"><Link className="underline-offset-2 hover:underline" to={`/app/estimates?view=${invoice.estimate_id}`}>{invoice.estimate_number ?? 'Lihat penawaran'}</Link></DetailItem>}
             <DetailItem label="Tanggal">{formatDate(invoice.date)}</DetailItem>
             <DetailItem label="Jatuh tempo"><span className={invoice.overdue ? 'text-destructive' : undefined}>{formatDate(invoice.due_date)}</span></DetailItem>
             <DetailItem label="Harga">{invoice.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>

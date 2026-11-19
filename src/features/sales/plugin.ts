@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { InvoiceInput, PaymentInput, SalesAccountsInput } from './contract'
+import type { EstimateInput, InvoiceInput, PaymentInput, SalesAccountsInput } from './contract'
 import { posting } from '@/features/ledger/posting'
+import * as estimates from './estimates'
 import * as invoices from './invoices'
 import * as payments from './payments'
 import * as sales from './server'
@@ -117,6 +118,60 @@ const plugin = definePlugin({
   CREATE UNIQUE INDEX payment_received_allocations_target ON payment_received_allocations(payment_id, coalesce(invoice_id, 0));
   CREATE INDEX payment_received_allocations_invoice ON payment_received_allocations(invoice_id) WHERE invoice_id IS NOT NULL;`,
     },
+    {
+      // Estimates (F3 S5). They post nothing. `converted_invoice_id` has no foreign key (the invoice may be deleted, which
+      // reopens the estimate); the invoice keeps `estimate_id` the same way. `share_token` and `viewed_at` are for the public link.
+      name: 'sales_0004_estimates',
+      sql: `CREATE TABLE estimates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER NOT NULL REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    expiry_date TEXT NOT NULL ${DATE('expiry_date')},
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    terms TEXT NOT NULL DEFAULT '' CHECK (length(terms) <= 1000),
+    prices_include_tax INTEGER NOT NULL DEFAULT 0 CHECK (prices_include_tax IN (0, 1)),
+    discount_kind TEXT NOT NULL DEFAULT 'percent' CHECK (discount_kind IN ('percent', 'amount')),
+    discount_value INTEGER NOT NULL DEFAULT 0 CHECK (discount_value >= 0),
+    subtotal INTEGER NOT NULL,
+    discount_total INTEGER NOT NULL CHECK (discount_total >= 0),
+    adjustment INTEGER NOT NULL DEFAULT 0,
+    tax_total INTEGER NOT NULL CHECK (tax_total >= 0),
+    total INTEGER NOT NULL CHECK (total >= 0),
+    status TEXT NOT NULL CHECK (status IN ('draft', 'sent', 'accepted', 'rejected', 'converted')),
+    converted_invoice_id INTEGER,
+    sent_at TEXT,
+    share_token TEXT UNIQUE,
+    viewed_at TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX estimates_contact ON estimates(contact_id, date);
+  CREATE INDEX estimates_date ON estimates(date);
+  CREATE INDEX estimates_converted ON estimates(converted_invoice_id) WHERE converted_invoice_id IS NOT NULL;
+  CREATE TABLE estimate_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    estimate_id INTEGER NOT NULL REFERENCES estimates(id) ON DELETE CASCADE,
+    line_no INTEGER NOT NULL,
+    item_id INTEGER REFERENCES items(id),
+    description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+    discount_rate INTEGER NOT NULL DEFAULT 0 CHECK (discount_rate BETWEEN 0 AND 10000),
+    tax_rate_id INTEGER REFERENCES tax_rates(id),
+    tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000),
+    amount INTEGER NOT NULL,
+    UNIQUE (estimate_id, line_no)
+  );
+  CREATE INDEX estimate_lines_item ON estimate_lines(item_id) WHERE item_id IS NOT NULL;`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),
@@ -130,6 +185,11 @@ const plugin = definePlugin({
     salesOpenItems: read(({ sql }: RpcContext, contactId: number, paymentId: number) => payments.openItems(sql, contactId, paymentId)),
     salesSavePayment: write(({ sql, storage }: RpcContext, userId: number, input: PaymentInput, id?: number) => posting(storage, () => payments.savePayment(sql, userId, input, id))),
     salesDeletePayment: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => payments.deletePayment(sql, id))),
+    salesEstimates: read(({ sql }: RpcContext, search: string, contactId: number | null) => estimates.listEstimates(sql, search, contactId)),
+    salesEstimate: read(({ sql }: RpcContext, id: number) => estimates.getEstimate(sql, id)),
+    salesSaveEstimate: write(({ sql, storage }: RpcContext, userId: number, input: EstimateInput, id?: number) => posting(storage, () => estimates.saveEstimate(sql, userId, input, id))),
+    salesSetEstimateStatus: write(({ sql, storage }: RpcContext, id: number, status: string) => posting(storage, () => estimates.setEstimateStatus(sql, id, status))),
+    salesDeleteEstimate: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => estimates.deleteEstimate(sql, id))),
     salesDeleteInvoice: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => invoices.deleteInvoice(sql, id))),
   },
 })

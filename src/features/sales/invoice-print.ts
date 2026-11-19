@@ -2,7 +2,8 @@
 // print window of the app and the public page (S8) show the same document. Every value is escaped.
 import type { BusinessProfile } from '@/features/ledger/profile'
 import { escapeHtml as e } from '@/features/ledger/app/print'
-import type { Invoice } from './contract'
+import type { DiscountKind } from '@/features/ledger/documents'
+import type { DocumentLine, DocumentTotalsBlock, Estimate, Invoice } from './contract'
 import { formatPercent, formatQuantity } from './format'
 
 export type PrintCustomer = { address: string; npwp: string; phone: string }
@@ -27,37 +28,53 @@ const STYLE = `
 .inv .totals .due{font-weight:700}
 .inv footer{margin-top:28px;padding-top:8px;border-top:1px solid #ddd;text-align:center;color:#555;font-size:11px}`
 
-/** The invoice as HTML for a print window or a page: a `<style>` and the document. */
-export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invoice; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+/** What the printed document shows: the same layout for an invoice, an estimate, and (S5) a receipt. */
+export type PrintSpec = {
+  title: string
+  number: string
+  /** A word stamped under the number: DRAF, LUNAS. */
+  stamp: string
+  customerName: string
+  /** Label and date pairs under the customer: Tanggal, Jatuh tempo. */
+  dates: [string, string][]
+  reference: string
+  currency: string
+  lines: readonly DocumentLine[]
+  totals: DocumentTotalsBlock
+  discountKind: DiscountKind
+  discountValue: number
+  notes: string
+  terms: string
+  /** Rows after the total, as `[label, formatted value, class]` (what was paid, what is left). */
+  after: [string, string, string][]
+  /** Whether the bank details show (an unpaid invoice, an estimate). */
+  showBank: boolean
+}
+
+/** The document as HTML for a print window or a page: a `<style>` and the document. */
+export function documentPrintHtml(spec: PrintSpec, { profile, customer }: { profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
   const money = (value: number) => e(fmt.money(value))
-  const settled = invoice.paid_total + invoice.credited_total + invoice.written_off_total
-  const stamp = invoice.status === 'draft' ? 'DRAF' : invoice.status === 'paid' ? 'LUNAS' : ''
   const contact = [profile.phone, profile.email].filter(Boolean).join(' · ')
-  const rows = invoice.lines.map((line, index) => `<tr><td>${index + 1}</td>
+  const rows = spec.lines.map((line, index) => `<tr><td>${index + 1}</td>
     <td>${e(line.item_name ?? line.description)}${line.item_name && line.description && line.description !== line.item_name ? `<div class="muted">${e(line.description)}</div>` : ''}</td>
     <td class="n">${e(formatQuantity(line.quantity))}</td><td class="n">${money(line.unit_price)}</td>
     <td class="n">${line.discount_rate > 0 ? e(formatPercent(line.discount_rate)) : ''}</td><td class="n">${line.tax_rate > 0 ? e(formatPercent(line.tax_rate)) : ''}</td>
     <td class="n">${money(line.amount)}</td></tr>`).join('')
-  const totals = invoice.totals
+  const totals = spec.totals
   const row = (label: string, value: string, cls = '') => `<div${cls ? ` class="${cls}"` : ''}><span>${e(label)}</span><span class="n">${value}</span></div>`
   const totalRows = [
     row('Subtotal', money(totals.subtotal)),
-    totals.discountTotal > 0 ? row(`Diskon${invoice.discount_kind === 'percent' ? ` (${formatPercent(invoice.discount_value)})` : ''}`, `−${money(totals.discountTotal)}`) : '',
+    totals.discountTotal > 0 ? row(`Diskon${spec.discountKind === 'percent' ? ` (${formatPercent(spec.discountValue)})` : ''}`, `−${money(totals.discountTotal)}`) : '',
     totals.groups.length > 0 ? row('Dasar pengenaan pajak', money(totals.netTotal)) : '',
     ...totals.groups.map((group) => row(`Pajak ${formatPercent(group.rate)}`, money(group.tax))),
     totals.adjustment !== 0 ? row('Penyesuaian', money(totals.adjustment)) : '',
     row('Total', money(totals.total), 'grand'),
-    invoice.status !== 'draft' && settled > 0 ? [
-      invoice.paid_total > 0 ? row('Dibayar', `−${money(invoice.paid_total)}`) : '',
-      invoice.credited_total > 0 ? row('Dikreditkan', `−${money(invoice.credited_total)}`) : '',
-      invoice.written_off_total > 0 ? row('Dihapus', `−${money(invoice.written_off_total)}`) : '',
-      row('Sisa tagihan', money(invoice.balance), 'due'),
-    ].join('') : '',
+    ...spec.after.map(([label, value, cls]) => row(label, e(value), cls)),
   ].join('')
   const side = [
-    invoice.notes ? `<p><span class="label">Catatan</span><br><span class="pre">${e(invoice.notes)}</span></p>` : '',
-    invoice.terms ? `<p><span class="label">Syarat dan ketentuan</span><br><span class="pre">${e(invoice.terms)}</span></p>` : '',
-    profile.bank && invoice.status !== 'paid' ? `<p><span class="label">Pembayaran ke</span><br><span class="pre">${e(profile.bank)}</span></p>` : '',
+    spec.notes ? `<p><span class="label">Catatan</span><br><span class="pre">${e(spec.notes)}</span></p>` : '',
+    spec.terms ? `<p><span class="label">Syarat dan ketentuan</span><br><span class="pre">${e(spec.terms)}</span></p>` : '',
+    profile.bank && spec.showBank ? `<p><span class="label">Pembayaran ke</span><br><span class="pre">${e(profile.bank)}</span></p>` : '',
   ].join('')
   return `<style>${STYLE}</style><div class="inv">
     <div class="top">
@@ -67,15 +84,15 @@ export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invo
         ${contact ? `<div class="muted">${e(contact)}</div>` : ''}
         ${profile.npwp ? `<div class="muted">NPWP ${e(profile.npwp)}</div>` : ''}
       </div></div>
-      <div class="title"><h1>FAKTUR</h1><div class="no">${e(invoice.number)}</div>${stamp ? `<div class="stamp">${stamp}</div>` : ''}</div>
+      <div class="title"><h1>${e(spec.title)}</h1><div class="no">${e(spec.number)}</div>${spec.stamp ? `<div class="stamp">${e(spec.stamp)}</div>` : ''}</div>
     </div>
     <div class="meta">
-      <div><div class="label">Ditagihkan kepada</div><strong>${e(invoice.contact_name)}</strong>
+      <div><div class="label">${e(spec.title === 'KUITANSI' ? 'Diterima dari' : spec.title === 'PENAWARAN' ? 'Untuk' : 'Ditagihkan kepada')}</div><strong>${e(spec.customerName)}</strong>
         ${customer.address ? `<div class="pre muted">${e(customer.address)}</div>` : ''}
         ${customer.npwp ? `<div class="muted">NPWP ${e(customer.npwp)}</div>` : ''}
         ${customer.phone ? `<div class="muted">${e(customer.phone)}</div>` : ''}</div>
-      <dl><dt>Tanggal</dt><dd>${e(fmt.date(invoice.date))}</dd><dt>Jatuh tempo</dt><dd>${e(fmt.date(invoice.due_date))}</dd>
-        ${invoice.reference ? `<dt>Referensi</dt><dd>${e(invoice.reference)}</dd>` : ''}<dt>Mata uang</dt><dd>${e(invoice.currency_code)}</dd></dl>
+      <dl>${spec.dates.map(([label, value]) => `<dt>${e(label)}</dt><dd>${e(value)}</dd>`).join('')}
+        ${spec.reference ? `<dt>Referensi</dt><dd>${e(spec.reference)}</dd>` : ''}<dt>Mata uang</dt><dd>${e(spec.currency)}</dd></dl>
     </div>
     <table><thead><tr><th style="width:2rem">#</th><th>Uraian</th><th class="n">Jml</th><th class="n">Harga</th><th class="n">Diskon</th><th class="n">Pajak</th><th class="n">Jumlah</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="bottom"><div class="side">${side}</div><div class="totals">${totalRows}</div></div>
@@ -83,5 +100,33 @@ export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invo
   </div>`
 }
 
+/** The invoice as HTML for a print window or a page. */
+export function invoicePrintHtml({ invoice, profile, customer }: { invoice: Invoice; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+  const settled = invoice.paid_total + invoice.credited_total + invoice.written_off_total
+  const money = (value: number) => fmt.money(value)
+  const after: PrintSpec['after'] = invoice.status !== 'draft' && settled > 0 ? [
+    ...(invoice.paid_total > 0 ? [['Dibayar', `−${money(invoice.paid_total)}`, ''] as [string, string, string]] : []),
+    ...(invoice.credited_total > 0 ? [['Dikreditkan', `−${money(invoice.credited_total)}`, ''] as [string, string, string]] : []),
+    ...(invoice.written_off_total > 0 ? [['Dihapus', `−${money(invoice.written_off_total)}`, ''] as [string, string, string]] : []),
+    ['Sisa tagihan', money(invoice.balance), 'due'],
+  ] : []
+  return documentPrintHtml({
+    title: 'FAKTUR', number: invoice.number, stamp: invoice.status === 'draft' ? 'DRAF' : invoice.status === 'paid' ? 'LUNAS' : '', customerName: invoice.contact_name,
+    dates: [['Tanggal', fmt.date(invoice.date)], ['Jatuh tempo', fmt.date(invoice.due_date)]], reference: invoice.reference, currency: invoice.currency_code,
+    lines: invoice.lines, totals: invoice.totals, discountKind: invoice.discount_kind, discountValue: invoice.discount_value, notes: invoice.notes, terms: invoice.terms,
+    after, showBank: invoice.status !== 'paid',
+  }, { profile, customer }, fmt)
+}
+
+/** The estimate as HTML for a print window or a page. */
+export function estimatePrintHtml({ estimate, profile, customer }: { estimate: Estimate; profile: BusinessProfile; customer: PrintCustomer }, fmt: PrintFormat): string {
+  return documentPrintHtml({
+    title: 'PENAWARAN', number: estimate.number, stamp: estimate.status === 'draft' ? 'DRAF' : '', customerName: estimate.contact_name,
+    dates: [['Tanggal', fmt.date(estimate.date)], ['Berlaku sampai', fmt.date(estimate.expiry_date)]], reference: estimate.reference, currency: estimate.currency_code,
+    lines: estimate.lines, totals: estimate.totals, discountKind: estimate.discount_kind, discountValue: estimate.discount_value, notes: estimate.notes, terms: estimate.terms,
+    after: [], showBank: false,
+  }, { profile, customer }, fmt)
+}
+
 /** The title of the print window and the file name a browser offers when saving as PDF. */
-export const invoicePrintTitle = (invoice: Pick<Invoice, 'number' | 'contact_name'>, business: string) => `${invoice.number} ${invoice.contact_name} ${business}`
+export const invoicePrintTitle = (document: { number: string; contact_name: string }, business: string) => `${document.number} ${document.contact_name} ${business}`
