@@ -15,7 +15,7 @@ import type { Contact, ContactHit } from '@/features/contacts/contract'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import { addDays } from '@/features/ledger/documents'
 import type { Invoice, InvoiceInput } from '../contract'
-import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor, type EditorSource } from './document-editor'
+import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor, type EditorSource } from '@/features/items/app/document-editor'
 import { printInvoice } from './invoice-print'
 import { InvoiceStatusBadge } from './invoice-ui'
 

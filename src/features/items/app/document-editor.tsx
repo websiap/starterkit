@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
-// The lines, tax mode, document discount, adjustment, and totals of a sales document form, shared by the invoice,
-// estimate, and sales receipt forms (their headers differ, this part does not). The totals are a preview computed
-// with the server's own rules (`documentTotals`); the server recomputes them when saving.
+// The lines, tax mode, document discount, adjustment, and totals of a document form, shared by the sales forms
+// (invoice, estimate, receipt, credit note) and the purchase forms (bill, vendor credit, expense): their headers
+// differ, this part does not. `side` says which: what the item picker offers, the default and offered accounts, and
+// which tax rates apply. The totals are a preview computed with the server's own rules (`documentTotals`); the
+// server recomputes them when saving.
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Input } from '@/ui/components/input'
@@ -13,14 +15,14 @@ import { LineEditor, type LineColumn, type LineRow } from '@/ui/line-editor/Line
 import { NumberInput } from '@/ui/NumberInput'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
-import { QuickItemSheet } from '@/features/items/app/QuickItemSheet'
-import { useItemLookups } from '@/features/items/app/item-lookups'
-import type { Item, ItemHit } from '@/features/items/contract'
 import { accountOption } from '@/features/ledger/app/account-picker'
 import { useMoney } from '@/features/ledger/app/ui'
-import { documentTotals, type DiscountKind, type DocLineInput, type DocumentTotals } from '@/features/ledger/documents'
-import type { DocumentLine } from '../contract'
-import { formatPercent } from '../format'
+import { formatPercent } from '@/features/ledger/document-format'
+import { documentTotals, type DiscountKind, type DocLineInput, type DocumentLine, type DocumentTotals } from '@/features/ledger/documents'
+import type { Side } from '../document-lines'
+import type { Item, ItemHit } from '../contract'
+import { QuickItemSheet } from './QuickItemSheet'
+import { useItemLookups } from './item-lookups'
 
 type Tax = { id: number; name: string; rate: number }
 type Row = LineRow & { item: ComboboxOption | null; description: string; account: ComboboxOption | null; quantity: number | null; unitPrice: number | null; discountRate: number | null; tax: Tax | null }
@@ -39,20 +41,29 @@ function accountFromName(id: number, text: string | null): ComboboxOption | null
   return { value: String(id), label: name.join(' ') || code, hint: code }
 }
 
-export function useDocumentEditor(source?: EditorSource) {
+/** What differs between the sides: wording, the accounts a line may use, the tax rates that apply, and the item's own fields. */
+const SIDES = {
+  sell: { account: 'Akun pendapatan', rootType: 'income', refusedTax: 'input', purpose: 'sell' },
+  buy: { account: 'Akun biaya', rootType: 'expense', refusedTax: 'output', purpose: 'buy' },
+} as const
+
+export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
   const { decimals, format } = useMoney()
   const lookups = useItemLookups()
-  const defaultTax = lookups.taxes.find((tax) => tax.is_default && tax.active && tax.kind !== 'input')
-  const taxOptions = lookups.taxes.filter((tax) => tax.active && tax.kind !== 'input')
+  const kind = SIDES[side]
+  const defaultAccount = side === 'sell' ? lookups.defaultSell : lookups.defaultCost
+  const accountChoices = side === 'sell' ? lookups.income : lookups.cost
+  const defaultTax = lookups.taxes.find((tax) => tax.is_default && tax.active && tax.kind !== kind.refusedTax)
+  const taxOptions = lookups.taxes.filter((tax) => tax.active && tax.kind !== kind.refusedTax)
 
   const makeRow = (): Row => ({
     key: `row-${++nextKey}`, item: null, description: '', quantity: 1000, unitPrice: null, discountRate: null,
-    account: lookups.defaultSell ? accountOption(lookups.defaultSell) : null,
+    account: defaultAccount ? accountOption(defaultAccount) : null,
     tax: defaultTax ? { id: defaultTax.id, name: defaultTax.name, rate: defaultTax.rate } : null,
   })
   const rowsOf = (from: EditorSource | undefined): Row[] => from ? from.lines.map((line) => ({
     key: `row-${++nextKey}`, item: line.item_id ? { value: String(line.item_id), label: line.item_name ?? line.description } : null, description: line.description,
-    account: accountOption({ id: line.account_id, code: line.account_code, name: line.account_name, type: 'income' }), quantity: line.quantity, unitPrice: line.unit_price,
+    account: accountOption({ id: line.account_id, code: line.account_code, name: line.account_name, type: kind.rootType }), quantity: line.quantity, unitPrice: line.unit_price,
     discountRate: line.discount_rate || null, tax: line.tax_rate_id ? { id: line.tax_rate_id, name: line.tax_name ?? '', rate: line.tax_rate } : null,
   })) : []
 
@@ -90,10 +101,13 @@ export function useDocumentEditor(source?: EditorSource) {
   }
 
   function fillFromItem(key: string, item: Item) {
-    const tax = item.sell_tax_id ? lookups.taxes.find((candidate) => candidate.id === item.sell_tax_id) : undefined
+    const own = side === 'sell'
+      ? { tax: item.sell_tax_id, description: item.sell_description, price: item.sell_price, account: item.sell_account_id, accountName: item.sell_account_name }
+      : { tax: item.purchase_tax_id, description: item.purchase_description, price: item.cost_price, account: item.cost_account_id, accountName: item.cost_account_name }
+    const tax = own.tax ? lookups.taxes.find((candidate) => candidate.id === own.tax) : undefined
     patchRow(key, {
-      item: { value: String(item.id), label: item.name }, description: item.sell_description || item.name, unitPrice: item.sell_price,
-      ...(item.sell_account_id ? { account: accountFromName(item.sell_account_id, item.sell_account_name) } : {}),
+      item: { value: String(item.id), label: item.name }, description: own.description || item.name, unitPrice: own.price,
+      ...(own.account ? { account: accountFromName(own.account, own.accountName) } : {}),
       ...(tax ? { tax: { id: tax.id, name: tax.name, rate: tax.rate } } : {}),
     })
   }
@@ -105,10 +119,10 @@ export function useDocumentEditor(source?: EditorSource) {
   }
 
   const searchItems = async (q: string): Promise<ComboboxOption[]> =>
-    (await request<{ items: ItemHit[] }>(`/api/items/search?${new URLSearchParams({ q, purpose: 'sell' })}`)).items.map((hit) => ({ value: String(hit.id), label: hit.label, description: hit.description, hint: format(hit.sell_price) }))
+    (await request<{ items: ItemHit[] }>(`/api/items/search?${new URLSearchParams({ q, purpose: kind.purpose })}`)).items.map((hit) => ({ value: String(hit.id), label: hit.label, description: hit.description, hint: format(side === 'sell' ? hit.sell_price : hit.cost_price) }))
   const searchAccounts = async (q: string): Promise<ComboboxOption[]> => {
     const words = q.trim().toLowerCase()
-    return lookups.income.filter((account) => !words || `${account.code} ${account.name}`.toLowerCase().includes(words)).slice(0, 60).map(accountOption)
+    return accountChoices.filter((account) => !words || `${account.code} ${account.name}`.toLowerCase().includes(words)).slice(0, 60).map(accountOption)
   }
   const searchTaxes = async (q: string): Promise<ComboboxOption[]> => {
     const words = q.trim().toLowerCase()
@@ -121,8 +135,8 @@ export function useDocumentEditor(source?: EditorSource) {
         createLabel="Buat barang" onCreate={(text) => new Promise<ComboboxOption | null>((resolve) => { pendingItem.current = resolve; setCreatingItem(text) })} /> },
     { id: 'description', header: 'Uraian', width: 'minmax(12rem, 1.6fr)', wideOnCard: true, cell: (row, update) =>
       <Input value={row.description} maxLength={500} aria-label="Uraian" onChange={(event) => update({ description: event.target.value })} /> },
-    { id: 'account', header: 'Akun pendapatan', width: 'minmax(11rem, 1.3fr)', wideOnCard: true, cell: (row, update) =>
-      <Combobox value={row.account} onChange={(account) => update({ account })} search={searchAccounts} placeholder="Pilih akun" aria-label="Akun pendapatan" invalid={lineErrors.has(row.key) && !row.account} /> },
+    { id: 'account', header: kind.account, width: 'minmax(11rem, 1.3fr)', wideOnCard: true, cell: (row, update) =>
+      <Combobox value={row.account} onChange={(account) => update({ account })} search={searchAccounts} placeholder="Pilih akun" aria-label={kind.account} invalid={lineErrors.has(row.key) && !row.account} /> },
     { id: 'quantity', header: 'Jml', width: '6rem', align: 'right', cell: (row, update) =>
       <NumberInput value={row.quantity} decimals={3} trimZeros min={1} aria-label="Jumlah" onChange={(quantity) => update({ quantity })} /> },
     { id: 'unitPrice', header: 'Harga', width: '9rem', align: 'right', cell: (row, update) =>
@@ -152,7 +166,7 @@ export function useDocumentEditor(source?: EditorSource) {
       const missing = filled.filter((row) => !row.account)
       if (missing.length) {
         setLineErrors(new Map(missing.map((row) => [row.key, 'Pilih akun.'])))
-        setFieldErrors({ lines: 'Pilih akun pendapatan di baris yang ditandai.' })
+        setFieldErrors({ lines: `Pilih ${kind.account.toLowerCase()} di baris yang ditandai.` })
         return { error: 'account' }
       }
       return {

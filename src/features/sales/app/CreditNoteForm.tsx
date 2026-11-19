@@ -14,7 +14,7 @@ import { QuickContactSheet } from '@/features/contacts/app/QuickContactSheet'
 import type { Contact, ContactHit } from '@/features/contacts/contract'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { CreditNote, CreditNoteInput } from '../contract'
-import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor, type EditorSource } from './document-editor'
+import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor, type EditorSource } from '@/features/items/app/document-editor'
 import { printCreditNote } from './invoice-print'
 
 type Header = { number: string; date: string; reference: string; notes: string; terms: string }

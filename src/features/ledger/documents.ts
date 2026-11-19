@@ -9,6 +9,28 @@ export const DOCUMENT_MAX_LINES = 500
 export type DiscountKind = 'percent' | 'amount'
 /** A line as the form sends it. The server resolves `taxRateId` to a rate (hundredths of a percent) for the totals. */
 export type DocLineInput = { itemId: number | null; description: string; accountId: number; quantity: number; unitPrice: number; discountRate: number; taxRateId: number | null }
+/** The totals block of a stored document: tax per rate and the amounts around it. */
+export type DocumentTotalsBlock = Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
+
+/** A line of a stored document (invoice, estimate, receipt, credit note, bill, ...) with its account, item, and tax names. */
+export type DocumentLine = {
+  line_no: number
+  item_id: number | null
+  item_name: string | null
+  description: string
+  account_id: number
+  account_code: string
+  account_name: string
+  quantity: number
+  unit_price: number
+  discount_rate: number
+  tax_rate_id: number | null
+  tax_name: string | null
+  /** The rate (hundredths of a percent) the line was saved with; later changes to the tax rate do not touch it. */
+  tax_rate: number
+  amount: number
+}
+
 /** What a document's totals need of a line: `taxRate` is 0 for a line without tax. */
 export type TotalsLine = { quantity: number; unitPrice: number; discountRate: number; taxRate: number }
 export type TotalsOptions = {

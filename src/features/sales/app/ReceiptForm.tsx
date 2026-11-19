@@ -16,7 +16,7 @@ import { accountOption } from '@/features/ledger/app/account-picker'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
 import type { Receipt, ReceiptInput } from '../contract'
-import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor } from './document-editor'
+import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor } from '@/features/items/app/document-editor'
 import { printReceipt } from './invoice-print'
 
 type Header = { number: string; date: string; reference: string; notes: string; terms: string }

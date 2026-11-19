@@ -15,7 +15,7 @@ import type { Contact, ContactHit } from '@/features/contacts/contract'
 import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import { addDays } from '@/features/ledger/documents'
 import { ESTIMATE_VALID_DAYS, type Estimate, type EstimateInput } from '../contract'
-import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor } from './document-editor'
+import { DocumentDialogs, InclusiveSwitch, LinesSection, TotalsPanel, useDocumentEditor } from '@/features/items/app/document-editor'
 import { EstimateStatusBadge } from './estimate-ui'
 import { printEstimate } from './invoice-print'
 

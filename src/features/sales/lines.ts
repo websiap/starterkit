@@ -1,97 +1,16 @@
-// What invoices, estimates, and sales receipts share below their headers: checking the lines against the master
-// data, the tax accounts, the totals, and reading and writing the line tables. Runs inside the Db Durable Object.
-import { documentTotals, type DocLineInput, type DocumentBody, type DocumentTotals } from '@/features/ledger/documents'
-import { LedgerError } from '@/features/ledger/posting'
-import type { DocumentLine } from './contract'
+// The line handling of the sales documents: the shared code (`items/document-lines.ts`) on the selling side, and the
+// sales documents' line tables.
+import type { DocLineInput } from '@/features/ledger/documents'
+import { resolveLines as resolve, taxAccountsOf as taxAccounts, type LineTable, type ResolvedLine } from '@/features/items/document-lines'
 
-/** The line table of a document type and the column that points at its header. */
-export type LineTable = { table: string; key: string }
+export { lineFieldOf, readLines, storedTotals, totalsOf, writeLines, type LineTable, type ResolvedLine } from '@/features/items/document-lines'
+
 export const INVOICE_LINES: LineTable = { table: 'invoice_lines', key: 'invoice_id' }
 export const ESTIMATE_LINES: LineTable = { table: 'estimate_lines', key: 'estimate_id' }
 export const RECEIPT_LINES: LineTable = { table: 'sales_receipt_lines', key: 'receipt_id' }
 export const CREDIT_NOTE_LINES: LineTable = { table: 'credit_note_lines', key: 'credit_note_id' }
 
-export type ResolvedLine = DocLineInput & { taxRate: number }
-
-/**
- * Checks each line's item, account, and tax rate and gives the rate each line is saved with (hundredths of a percent).
- * An inactive item or tax rate is refused unless the document (`docId`) already has it.
- */
-export function resolveLines(sql: SqlStorage, lines: readonly DocLineInput[], from: LineTable, docId: number | undefined): ResolvedLine[] {
-  const had = (column: 'item_id' | 'tax_rate_id', value: number) => docId !== undefined && sql.exec(`SELECT 1 FROM ${from.table} WHERE ${from.key} = ? AND ${column} = ?`, docId, value).toArray().length > 0
-  return lines.map((line, index) => {
-    const at = `lines.${index}`
-    if (!sql.exec('SELECT 1 FROM accounts WHERE id = ?', line.accountId).toArray().length) throw new LedgerError('Akun tidak ditemukan.', `${at}.accountId`)
-    if (line.itemId !== null) {
-      const item = sql.exec<{ active: number; sellable: number }>('SELECT active, sellable FROM items WHERE id = ?', line.itemId).toArray()[0]
-      if (!item) throw new LedgerError('Barang tidak ditemukan.', `${at}.itemId`)
-      if ((!item.active || !item.sellable) && !had('item_id', line.itemId)) throw new LedgerError('Barang itu nonaktif atau tidak dijual.', `${at}.itemId`)
-    }
-    let taxRate = 0
-    if (line.taxRateId !== null) {
-      const tax = sql.exec<{ rate: number; kind: string; active: number }>('SELECT rate, kind, active FROM tax_rates WHERE id = ?', line.taxRateId).toArray()[0]
-      if (!tax) throw new LedgerError('Tarif pajak tidak ditemukan.', `${at}.taxRateId`)
-      if (tax.kind === 'input') throw new LedgerError('Tarif pajak itu hanya untuk pembelian.', `${at}.taxRateId`)
-      if (!tax.active && !had('tax_rate_id', line.taxRateId)) throw new LedgerError('Tarif pajak itu nonaktif.', `${at}.taxRateId`)
-      taxRate = tax.rate
-    }
-    return { ...line, taxRate }
-  })
-}
-
-/** Each charged rate's account and name: the tax rate's output account, else the system PPN Keluaran. One account per rate. */
-export function taxAccountsOf(sql: SqlStorage, lines: readonly ResolvedLine[]): Map<number, { accountId: number; name: string }> {
-  const vatOut = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'vat_out'").one().id
-  const result = new Map<number, { accountId: number; name: string }>()
-  lines.forEach((line, index) => {
-    if (line.taxRateId === null || line.taxRate === 0) return
-    const tax = sql.exec<{ name: string; output_account_id: number | null }>('SELECT name, output_account_id FROM tax_rates WHERE id = ?', line.taxRateId).one()
-    const accountId = tax.output_account_id ?? vatOut
-    const known = result.get(line.taxRate)
-    if (known && known.accountId !== accountId) throw new LedgerError('Tarif pajak dengan persentase yang sama harus memakai akun pajak yang sama.', `lines.${index}.taxRateId`)
-    if (!known) result.set(line.taxRate, { accountId, name: tax.name })
-  })
-  return result
-}
-
-/** The totals of a form's lines, with the form's field named in a refusal. */
-export function totalsOf(lines: readonly ResolvedLine[], body: Pick<DocumentBody, 'pricesIncludeTax' | 'discountKind' | 'discountValue' | 'adjustment'>): DocumentTotals {
-  try {
-    return documentTotals(lines, { inclusive: body.pricesIncludeTax, discountKind: body.discountKind, discountValue: body.discountValue, adjustment: body.adjustment })
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-    throw new LedgerError(error.message, /^Diskon/.test(error.message) ? 'discountValue' : /^(Total|Penyesuaian)/.test(error.message) ? 'adjustment' : 'lines')
-  }
-}
-
-/** A refusal from posting names an entry; for an income entry, the form's field is that line's. */
-export function lineFieldOf(error: unknown, lineOfEntry: readonly (number | null)[]) {
-  if (!(error instanceof LedgerError) || !error.field) return error
-  const match = /^entries\.(\d+)\.(.+)$/.exec(error.field)
-  if (!match) return error
-  const line = lineOfEntry[Number(match[1])]
-  return line === null || line === undefined ? error : new LedgerError(error.message, `lines.${line}.${match[2]}`, error.status)
-}
-
-/** Replaces a document's lines. `totals.amounts` are each line's amount. */
-export function writeLines(sql: SqlStorage, to: LineTable, docId: number, lines: readonly ResolvedLine[], totals: DocumentTotals): void {
-  sql.exec(`DELETE FROM ${to.table} WHERE ${to.key} = ?`, docId)
-  lines.forEach((line, index) => sql.exec(`INSERT INTO ${to.table} (${to.key}, line_no, item_id, description, account_id, quantity, unit_price, discount_rate, tax_rate_id, tax_rate, amount)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, docId, index + 1, line.itemId, line.description, line.accountId, line.quantity, line.unitPrice, line.discountRate, line.taxRateId, line.taxRate, totals.amounts[index]!))
-}
-
-/** A document's lines with their accounts, items, and tax names, in order. */
-export function readLines(sql: SqlStorage, from: LineTable, docId: number): DocumentLine[] {
-  return sql.exec<DocumentLine>(`SELECT l.line_no, l.item_id, it.name AS item_name, l.description, l.account_id, a.code AS account_code, a.name AS account_name, l.quantity, l.unit_price,
-      l.discount_rate, l.tax_rate_id, t.name AS tax_name, l.tax_rate, l.amount
-    FROM ${from.table} l JOIN accounts a ON a.id = l.account_id LEFT JOIN items it ON it.id = l.item_id LEFT JOIN tax_rates t ON t.id = l.tax_rate_id
-    WHERE l.${from.key} = ? ORDER BY l.line_no`, docId).toArray()
-}
-
-/** The totals block of a stored document, computed from its lines as saved. */
-export function storedTotals(lines: readonly DocumentLine[], header: { prices_include_tax: boolean; discount_kind: DocumentBody['discountKind']; discount_value: number; adjustment: number }) {
-  const { groups, netTotal, taxTotal, discountTotal, subtotal, total, adjustment } = documentTotals(
-    lines.map((line) => ({ quantity: line.quantity, unitPrice: line.unit_price, discountRate: line.discount_rate, taxRate: line.tax_rate })),
-    { inclusive: header.prices_include_tax, discountKind: header.discount_kind, discountValue: header.discount_value, adjustment: header.adjustment })
-  return { groups, netTotal, taxTotal, discountTotal, subtotal, total, adjustment }
-}
+/** Checks each line's item (it must be sellable), account, and tax rate (not an input-only one); see `items/document-lines.ts`. */
+export const resolveLines = (sql: SqlStorage, lines: readonly DocLineInput[], from: LineTable, docId: number | undefined): ResolvedLine[] => resolve(sql, lines, from, docId, 'sell')
+/** Each charged rate's account (the output account, else PPN Keluaran). */
+export const taxAccountsOf = (sql: SqlStorage, lines: readonly ResolvedLine[]) => taxAccounts(sql, lines, 'sell')

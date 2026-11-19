@@ -1,6 +1,7 @@
 // Shapes and validation shared by the sales plugin's server, routes, and pages. Pure.
 import { isDate, type FieldError } from '@/features/ledger/contract'
-import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentTotals } from '@/features/ledger/documents'
+import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotals, type DocumentTotalsBlock } from '@/features/ledger/documents'
+export type { DocumentLine, DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The accounts sales documents post to besides each line's own. A null id means "not chosen": the fallback is used. */
 export type SalesAccounts = {
@@ -51,28 +52,6 @@ export type InvoiceSummary = {
 
 /** What the invoice list's tabs and header show, over every invoice (not just the filtered page). Balances in the base currency. */
 export type InvoiceCounts = { all: number; draft: number; open: number; overdue: number; paid: number; openBalance: number; overdueBalance: number }
-
-/** The totals block of a stored document: tax per rate and the amounts around it. */
-export type DocumentTotalsBlock = Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
-
-/** A line of an invoice, estimate, or sales receipt. */
-export type DocumentLine = {
-  line_no: number
-  item_id: number | null
-  item_name: string | null
-  description: string
-  account_id: number
-  account_code: string
-  account_name: string
-  quantity: number
-  unit_price: number
-  discount_rate: number
-  tax_rate_id: number | null
-  tax_name: string | null
-  /** The rate (hundredths of a percent) the line was saved with; later changes to the tax rate do not touch it. */
-  tax_rate: number
-  amount: number
-}
 
 export type Invoice = InvoiceSummary & {
   currency_code: string
