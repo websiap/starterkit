@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Contact } from '@/features/contacts/contract'
 import type { Account } from '@/features/ledger/contract'
-import { agingBucket, type ArAging, type CustomerBalances, type CustomerStatement, type Invoice, type ReceivablesHome, type SalesHit } from './contract'
+import { type ArAging, type CustomerBalances, type CustomerStatement, type Invoice, type ReceivablesHome, type SalesHit } from './contract'
+import { agingBucket } from '@/features/ledger/aging'
 
 let cookie: string
 let service: Account

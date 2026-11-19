@@ -1,7 +1,6 @@
 // Shapes and validation shared by the sales plugin's server, routes, and pages. Pure.
 import { isDate, type FieldError } from '@/features/ledger/contract'
 import { parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotals, type DocumentTotalsBlock } from '@/features/ledger/documents'
-export type { DocumentLine, DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The accounts sales documents post to besides each line's own. A null id means "not chosen": the fallback is used. */
 export type SalesAccounts = {
@@ -460,10 +459,12 @@ export function parseCreditNote(value: unknown): CreditNoteInput | FieldError {
 }
 
 /** `{ allocations }`: the whole application of a credit note (an empty list takes it all back). */
-export function parseCreditApplication(value: unknown): { allocations: AllocationInput[] } | FieldError {
+export function parseCreditApplication(value: unknown): { allocations: AllocationInput[]; version?: number } | FieldError {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const version = (value as Record<string, unknown>).version
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
   const parsed = parseAllocations((value as Record<string, unknown>).allocations ?? [])
-  return 'error' in parsed ? parsed : { allocations: parsed }
+  return 'error' in parsed ? parsed : { allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
 
 export function parseRefund(value: unknown): RefundInput | FieldError {
@@ -512,7 +513,6 @@ export type PublicDocument = {
 
 // ---- Receivables reports (F3 S9) ----
 
-export { AGING_BUCKETS, AGING_LABELS, agingBucket, type AgingAmounts, type AgingBucket } from '@/features/ledger/aging'
 import type { AgingAmounts, AgingBucket } from '@/features/ledger/aging'
 
 /**

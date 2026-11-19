@@ -246,7 +246,7 @@ const plugin = definePlugin({
     purchasesCreditOpen: read(({ sql }: RpcContext, id: number) => vendorCredits.creditOpenBills(sql, id)),
     purchasesSaveVendorCredit: write(({ sql, storage }: RpcContext, userId: number, input: VendorCreditInput, id?: number) => posting(storage, () => vendorCredits.saveVendorCredit(sql, userId, input, id))),
     purchasesDeleteVendorCredit: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => vendorCredits.deleteVendorCredit(sql, id))),
-    purchasesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: BillAllocationInput[]) => posting(storage, () => vendorCredits.applyVendorCredit(sql, id, allocations))),
+    purchasesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: BillAllocationInput[], version?: number) => posting(storage, () => vendorCredits.applyVendorCredit(sql, id, allocations, version))),
     purchasesAddRefund: write(({ sql, storage }: RpcContext, userId: number, id: number, input: VendorRefundInput) => posting(storage, () => vendorCredits.addRefund(sql, userId, id, input))),
     purchasesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => vendorCredits.deleteRefund(sql, id, refundId))),
     purchasesExpenses: read(({ sql }: RpcContext, search: string, contactId: number | null) => expenses.listExpenses(sql, search, contactId)),

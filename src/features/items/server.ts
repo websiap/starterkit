@@ -9,7 +9,7 @@ import { findItemKind, parseItem, type Category, type Item, type ItemHit, type I
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
 // Entries that mention an item make it "used". Later plugins (sales, purchases, inventory) add their tables here.
-const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id) + (SELECT count(*) FROM estimate_lines q WHERE q.item_id = i.id) + (SELECT count(*) FROM sales_receipt_lines k WHERE k.item_id = i.id) + (SELECT count(*) FROM credit_note_lines n WHERE n.item_id = i.id) + (SELECT count(*) FROM bill_lines bl WHERE bl.item_id = i.id) + (SELECT count(*) FROM vendor_credit_lines vl WHERE vl.item_id = i.id))`
+const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id) + (SELECT count(*) FROM estimate_lines q WHERE q.item_id = i.id) + (SELECT count(*) FROM sales_receipt_lines k WHERE k.item_id = i.id) + (SELECT count(*) FROM credit_note_lines n WHERE n.item_id = i.id) + (SELECT count(*) FROM bill_lines bl WHERE bl.item_id = i.id) + (SELECT count(*) FROM vendor_credit_lines vl WHERE vl.item_id = i.id) + (SELECT count(*) FROM expense_lines xl WHERE xl.item_id = i.id))`
 
 const SUMMARY = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id`
@@ -220,7 +220,8 @@ export function deleteUnit(sql: SqlStorage, id: number): { deleted: true } | Ref
 
 type TaxRow = Omit<TaxRate, 'active' | 'is_default'> & { active: number; is_default: number }
 const TAX = `SELECT t.id, t.name, t.code, t.rate, t.kind, t.output_account_id, t.input_account_id, t.active, t.is_default,
-    (SELECT count(*) FROM items i WHERE i.sell_tax_id = t.id OR i.purchase_tax_id = t.id) AS used,
+    (SELECT count(*) FROM items i WHERE i.sell_tax_id = t.id OR i.purchase_tax_id = t.id)
+      + (SELECT count(*) FROM invoice_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM estimate_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM sales_receipt_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM credit_note_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM bill_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM vendor_credit_lines l WHERE l.tax_rate_id = t.id) + (SELECT count(*) FROM expense_lines l WHERE l.tax_rate_id = t.id) AS used,
     oa.code || ' ' || oa.name AS output_account_name, ia.code || ' ' || ia.name AS input_account_name
   FROM tax_rates t LEFT JOIN accounts oa ON oa.id = t.output_account_id LEFT JOIN accounts ia ON ia.id = t.input_account_id`
 const toTax = (row: TaxRow): TaxRate => ({ ...row, active: row.active === 1, is_default: row.is_default === 1 })

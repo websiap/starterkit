@@ -13,7 +13,7 @@ import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Bill } from '../contract'
-import { formatPercent, formatQuantity } from '../format'
+import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { printBill } from './bill-print'
 import { BillStatusBadge } from './bill-ui'
 

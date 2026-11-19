@@ -10,7 +10,8 @@ import { request } from '@/ui/shared'
 import type { ContactHit } from '@/features/contacts/contract'
 import { ReportToolbar, useReportPeriod } from '@/features/ledger/app/report-ui'
 import { formatDate, sourceLink, useMoney } from '@/features/ledger/app/ui'
-import { AGING_LABELS, type CustomerStatement } from '../contract'
+import { type CustomerStatement } from '../contract'
+import { AGING_LABELS } from '@/features/ledger/aging'
 
 const searchCustomers = async (q: string): Promise<ComboboxOption[]> =>
   (await request<{ items: ContactHit[] }>(`/api/contacts/search?${new URLSearchParams({ q, kind: 'customer' })}`)).items.map((hit) => ({ value: String(hit.id), label: hit.label, description: hit.description }))

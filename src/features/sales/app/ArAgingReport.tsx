@@ -8,7 +8,8 @@ import { useIsMobile } from '@/ui/use-mobile'
 import { ReportTable, reportCells, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
 import { ReportToolbar, useAsOfDate } from '@/features/ledger/app/report-ui'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
-import { AGING_BUCKETS, AGING_LABELS, type AgingLine, type ArAging } from '../contract'
+import { type AgingLine, type ArAging } from '../contract'
+import { AGING_BUCKETS, AGING_LABELS } from '@/features/ledger/aging'
 
 const COLUMNS: ReportColumn[] = [
   ...AGING_BUCKETS.map((bucket): ReportColumn => ({ id: bucket, header: AGING_LABELS[bucket], width: '8.5rem' })),

@@ -235,3 +235,19 @@ describe('the list', () => {
     expect((await send<BillCounts>('/api/bills/summary')).body).toEqual({ all: 4, draft: 1, open: 2, overdue: 1, paid: 1, openBalance: 170_000, overdueBalance: 100_000 })
   })
 })
+
+describe('what a bill line keeps in use', () => {
+  it('keeps an account and a tax rate on a draft bill line from being deleted until the bill is gone', async () => {
+    const created = await send<{ account: Account }>('/api/ledger/accounts', 'POST', { code: '6-19999', name: 'Beban Lain Sementara', type: supplies.type })
+    expect(created.status).toBe(201)
+    const spare = created.body.account
+    const rate = (await send<{ taxRate: TaxRate }>('/api/admin/tax-rates', 'POST', { name: 'Masukan Sementara', code: 'MS', rate: 500, kind: 'input' })).body.taxRate
+    const draft = (await create({ status: 'draft', lines: [line({ accountId: spare.id, taxRateId: rate.id })] })).body.bill!
+    expect((await send<{ items: TaxRate[] }>('/api/tax-rates')).body.items.find((t) => t.id === rate.id)?.used).toBe(1)
+    expect((await send(`/api/ledger/accounts/${spare.id}`, 'DELETE')).status).toBe(400)
+    expect((await send(`/api/admin/tax-rates/${rate.id}`, 'DELETE')).status).toBe(400)
+    expect((await send(`/api/bills/${draft.id}`, 'DELETE')).status).toBe(200)
+    expect((await send(`/api/admin/tax-rates/${rate.id}`, 'DELETE')).status).toBe(200)
+    expect((await send(`/api/ledger/accounts/${spare.id}`, 'DELETE')).status).toBe(200)
+  })
+})

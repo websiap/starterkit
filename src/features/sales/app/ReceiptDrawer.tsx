@@ -14,7 +14,7 @@ import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Receipt } from '../contract'
-import { formatPercent, formatQuantity } from '../format'
+import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { printReceipt } from './invoice-print'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`

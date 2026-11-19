@@ -338,7 +338,7 @@ const plugin = definePlugin({
     salesCreditOpen: read(({ sql }: RpcContext, id: number) => creditNotes.creditOpenItems(sql, id)),
     salesSaveCreditNote: write(({ sql, storage }: RpcContext, userId: number, input: CreditNoteInput, id?: number) => posting(storage, () => creditNotes.saveCreditNote(sql, userId, input, id))),
     salesDeleteCreditNote: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => creditNotes.deleteCreditNote(sql, id))),
-    salesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: AllocationInput[]) => posting(storage, () => creditNotes.applyCreditNote(sql, id, allocations))),
+    salesApplyCredit: write(({ sql, storage }: RpcContext, id: number, allocations: AllocationInput[], version?: number) => posting(storage, () => creditNotes.applyCreditNote(sql, id, allocations, version))),
     salesAddRefund: write(({ sql, storage }: RpcContext, userId: number, id: number, input: RefundInput) => posting(storage, () => creditNotes.addRefund(sql, userId, id, input))),
     salesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => creditNotes.deleteRefund(sql, id, refundId))),
     salesAddWriteOff: write(({ sql, storage }: RpcContext, userId: number, invoiceId: number, input: WriteOffInput) => posting(storage, () => writeOffs.addWriteOff(sql, userId, invoiceId, input))),

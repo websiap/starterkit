@@ -9,7 +9,8 @@ import { getBooks, SOURCE_NUMBER } from '@/features/ledger/server'
 import { formatNumber } from '@/ui/number'
 import { todayIn } from '@/ui/period'
 import { invoiceCounts } from './invoices'
-import { agingBucket, AGING_BUCKETS, type AgingAmounts, type AgingCustomer, type AgingLine, type ArAging, type CustomerBalances, type CustomerStatement, type ReceivablesHome, type SalesHit, type SalesHitKind, type StatementLine } from './contract'
+import { type AgingCustomer, type AgingLine, type ArAging, type CustomerBalances, type CustomerStatement, type ReceivablesHome, type SalesHit, type SalesHitKind, type StatementLine } from './contract'
+import { agingBucket, AGING_BUCKETS, type AgingAmounts } from '@/features/ledger/aging'
 
 const RECEIVABLE = "a.type = 'accounts-receivable'"
 const emptyAmounts = (): AgingAmounts => ({ current: 0, d30: 0, d60: 0, d90: 0, over90: 0, credit: 0 })

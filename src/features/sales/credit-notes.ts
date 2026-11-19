@@ -4,7 +4,7 @@
 // nothing) and what is still left can be refunded in cash or bank (a refund is its own entry).
 import { accountType } from '@/features/ledger/account-types'
 import { NOT_SET_UP, isDate } from '@/features/ledger/contract'
-import { refuseDocumentDates } from '@/features/ledger/documents-server'
+import { refuseCreditDateAfterRefunds, refuseDocumentDates, refuseLockedAllocations, refuseRefundBefore } from '@/features/ledger/documents-server'
 import { claimNumber } from '@/features/ledger/numbering'
 import { LedgerError, postEntries, unpostEntries } from '@/features/ledger/posting'
 import { getBooks } from '@/features/ledger/server'
@@ -13,7 +13,8 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import type { AllocationInput, CreditNote, CreditNoteAllocation, CreditNoteInput, CreditNoteRefund, CreditNoteSummary, CreditOpenItems, RefundInput } from './contract'
 import { adjustInvoiceSettled } from './invoices'
-import { CREDIT_NOTE_LINES, lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines } from './lines'
+import { CREDIT_NOTE_LINES, resolveLines, taxAccountsOf } from './lines'
+import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { openingOpen } from './payments'
 import { creditNoteEntries, refundEntries } from './sales-entries'
 import { salesAccount } from './server'
@@ -79,6 +80,7 @@ export function saveCreditNote(sql: SqlStorage, userId: number, input: CreditNot
   if (id !== undefined && !stored) throw missing()
   if (stored && input.version !== stored.version) throw new LedgerError('Nota kredit ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   refuseDocumentDates(books, input.date, stored?.date, 'Nota kredit')
+  if (stored) refuseCreditDateAfterRefunds(sql, 'credit_note_refunds', 'credit_note_id', stored.id, input.date)
 
   const contact = sql.exec<{ kind: string; active: number }>('SELECT kind, active FROM contacts WHERE id = ?', input.contactId).toArray()[0]
   if (!contact || contact.kind !== 'customer') throw new LedgerError('Pelanggan tidak ditemukan.', 'contactId')
@@ -145,10 +147,11 @@ export function creditOpenItems(sql: SqlStorage, id: number): CreditOpenItems | 
  * a duplicate target, a draft or another customer's invoice, an amount above an invoice's balance (or the opening balance still
  * open), and a total above what is left of the credit note after its refunds.
  */
-export function applyCreditNote(sql: SqlStorage, id: number, allocations: readonly AllocationInput[]): { creditNote: CreditNote } {
+export function applyCreditNote(sql: SqlStorage, id: number, allocations: readonly AllocationInput[], version?: number): { creditNote: CreditNote } {
   const books = getBooks(sql)
   const stored = storedNote(sql, id)
   if (!books || !stored) throw missing()
+  if (version !== undefined && version !== stored.version) throw new LedgerError('Nota kredit ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   const today = todayIn(books.timezone)
   const seen = new Set<number | null>()
   allocations.forEach((allocation, index) => {
@@ -160,6 +163,8 @@ export function applyCreditNote(sql: SqlStorage, id: number, allocations: readon
   if (applied > limit) throw new LedgerError(`Penerapan (${applied}) melebihi sisa nota kredit (${limit}).`, 'allocations')
 
   const old = new Map(sql.exec<{ invoice_id: number | null; amount: number; date: string }>('SELECT invoice_id, amount, date FROM credit_note_allocations WHERE credit_note_id = ?', id).toArray().map((row) => [row.invoice_id, row]))
+  refuseLockedAllocations(books, today, old, allocations.map((allocation) => ({ key: allocation.invoiceId, amount: allocation.amount })),
+    (target) => target === null ? 'saldo awal' : sql.exec<{ number: string | null }>('SELECT number FROM invoices WHERE id = ?', target).toArray()[0]?.number ?? 'dokumen')
   for (const row of old.values()) if (row.invoice_id !== null) adjustInvoiceSettled(sql, row.invoice_id, 'credited_total', -row.amount)
   sql.exec('DELETE FROM credit_note_allocations WHERE credit_note_id = ?', id)
 
@@ -191,6 +196,7 @@ export function addRefund(sql: SqlStorage, userId: number, id: number, input: Re
   const stored = storedNote(sql, id)
   if (!stored) throw missing()
   refuseDocumentDates(books, input.date, undefined, 'Pengembalian')
+  refuseRefundBefore(stored.date, input.date)
   const balance = stored.total - stored.applied_total - stored.refunded_total
   if (input.amount > balance) throw new LedgerError(balance === 0 ? 'Nota kredit ini sudah habis dipakai.' : `Pengembalian melebihi sisa nota kredit (${balance}).`, 'amount')
   const account = sql.exec<{ type: string }>('SELECT type FROM accounts WHERE id = ?', input.accountId).toArray()[0]

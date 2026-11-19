@@ -13,7 +13,8 @@ import { isDate } from '@/features/ledger/contract'
 import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary, InvoiceWriteOff } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
 import { salesEntries } from './sales-entries'
-import { INVOICE_LINES, lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines } from './lines'
+import { INVOICE_LINES, resolveLines, taxAccountsOf } from './lines'
+import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { salesAccount } from './server'
 
 /** The status of a posted invoice: paid when nothing is left (a total of zero counts), partial when something was settled. */

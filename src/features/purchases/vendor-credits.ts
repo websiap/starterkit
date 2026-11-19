@@ -4,7 +4,7 @@
 // nothing) and what is still left can be refunded in cash or bank (a refund is its own entry).
 import { accountType } from '@/features/ledger/account-types'
 import { NOT_SET_UP, isDate } from '@/features/ledger/contract'
-import { refuseDocumentDates } from '@/features/ledger/documents-server'
+import { refuseCreditDateAfterRefunds, refuseDocumentDates, refuseLockedAllocations, refuseRefundBefore } from '@/features/ledger/documents-server'
 import { claimNumber } from '@/features/ledger/numbering'
 import { LedgerError, postEntries, unpostEntries } from '@/features/ledger/posting'
 import { getBooks } from '@/features/ledger/server'
@@ -81,6 +81,7 @@ export function saveVendorCredit(sql: SqlStorage, userId: number, input: VendorC
   if (id !== undefined && !stored) throw missing()
   if (stored && input.version !== stored.version) throw new LedgerError('Nota kredit ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   refuseDocumentDates(books, input.date, stored?.date, 'Nota kredit pemasok')
+  if (stored) refuseCreditDateAfterRefunds(sql, 'vendor_credit_refunds', 'vendor_credit_id', stored.id, input.date)
 
   const contact = sql.exec<{ kind: string; active: number }>('SELECT kind, active FROM contacts WHERE id = ?', input.contactId).toArray()[0]
   if (!contact || contact.kind !== 'vendor') throw new LedgerError('Pemasok tidak ditemukan.', 'contactId')
@@ -147,10 +148,11 @@ export function creditOpenBills(sql: SqlStorage, id: number): CreditOpenBills | 
  * a duplicate target, a draft or another vendor's bill, an amount above an bill's balance (or the opening balance still
  * open), and a total above what is left of the credit note after its refunds.
  */
-export function applyVendorCredit(sql: SqlStorage, id: number, allocations: readonly BillAllocationInput[]): { vendorCredit: VendorCredit } {
+export function applyVendorCredit(sql: SqlStorage, id: number, allocations: readonly BillAllocationInput[], version?: number): { vendorCredit: VendorCredit } {
   const books = getBooks(sql)
   const stored = storedCredit(sql, id)
   if (!books || !stored) throw missing()
+  if (version !== undefined && version !== stored.version) throw new LedgerError('Nota kredit ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   const today = todayIn(books.timezone)
   const seen = new Set<number | null>()
   allocations.forEach((allocation, index) => {
@@ -162,6 +164,8 @@ export function applyVendorCredit(sql: SqlStorage, id: number, allocations: read
   if (applied > limit) throw new LedgerError(`Penerapan (${applied}) melebihi sisa nota kredit (${limit}).`, 'allocations')
 
   const old = new Map(sql.exec<{ bill_id: number | null; amount: number; date: string }>('SELECT bill_id, amount, date FROM vendor_credit_allocations WHERE vendor_credit_id = ?', id).toArray().map((row) => [row.bill_id, row]))
+  refuseLockedAllocations(books, today, old, allocations.map((allocation) => ({ key: allocation.billId, amount: allocation.amount })),
+    (target) => target === null ? 'saldo awal' : sql.exec<{ number: string | null }>('SELECT number FROM bills WHERE id = ?', target).toArray()[0]?.number ?? 'dokumen')
   for (const row of old.values()) if (row.bill_id !== null) adjustBillSettled(sql, row.bill_id, 'credited_total', -row.amount)
   sql.exec('DELETE FROM vendor_credit_allocations WHERE vendor_credit_id = ?', id)
 
@@ -193,6 +197,7 @@ export function addRefund(sql: SqlStorage, userId: number, id: number, input: Ve
   const stored = storedCredit(sql, id)
   if (!stored) throw missing()
   refuseDocumentDates(books, input.date, undefined, 'Pengembalian')
+  refuseRefundBefore(stored.date, input.date)
   const balance = stored.total - stored.applied_total - stored.refunded_total
   if (input.amount > balance) throw new LedgerError(balance === 0 ? 'Nota kredit ini sudah habis dipakai.' : `Pengembalian melebihi sisa nota kredit (${balance}).`, 'amount')
   const account = sql.exec<{ type: string }>('SELECT type FROM accounts WHERE id = ?', input.accountId).toArray()[0]

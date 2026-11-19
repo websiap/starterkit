@@ -297,3 +297,37 @@ describe('everything stays consistent', () => {
     expect(notes.size + payments.size).toBeGreaterThan(0)
   })
 })
+
+describe('dates, the lock date, and a stale application', () => {
+  it('refuses a refund dated before the vendor credit, and moving the credit after its refund', async () => {
+    const note = await credit({ date: '2026-03-01' })
+    expect(await refund(note.id, { date: '2026-02-28' })).toMatchObject({ status: 400, body: { field: 'date' } })
+    expect((await refund(note.id, { date: '2026-03-01' })).status).toBe(201)
+    const current = await getCredit(note.id)
+    expect(await send(`/api/vendor-credits/${note.id}`, 'PUT', form({ date: '2026-03-02', version: current.version }))).toMatchObject({ status: 400, body: { field: 'date' } })
+    expect((await send(`/api/vendor-credits/${note.id}`, 'PUT', form({ date: '2026-02-20', version: current.version }))).status).toBe(200)
+  })
+
+  it('keeps an application dated on or before the lock date as it is, and allows the rest', async () => {
+    const note = await credit()
+    const one = await bill(40_000)
+    const two = await bill(40_000)
+    await apply(note.id, { billId: one.id, amount: 30_000 })
+    await inDb((sql) => sql.exec("UPDATE vendor_credit_allocations SET date = '2026-02-21' WHERE vendor_credit_id = ?", note.id))
+    expect((await send('/api/admin/ledger/lock-date', 'PUT', { date: '2026-02-28', reason: '' })).status).toBe(200)
+    expect(await apply(note.id, { billId: one.id, amount: 20_000 })).toMatchObject({ status: 400, body: { field: 'allocations.0.amount' } })
+    expect(await apply(note.id)).toMatchObject({ status: 400, body: { field: 'allocations' } })
+    expect(await getBill(one.id)).toMatchObject({ credited_total: 30_000 })
+    const kept = (await apply(note.id, { billId: one.id, amount: 30_000 }, { billId: two.id, amount: 10_000 })).body.vendorCredit!
+    expect(kept.allocations.map((a) => [a.bill_id, a.amount, a.date === '2026-02-21'])).toEqual([[one.id, 30_000, true], [two.id, 10_000, false]])
+  })
+
+  it('refuses an application sent with an old version', async () => {
+    const note = await credit()
+    const due = await bill(50_000)
+    const put = (version: number, amount: number) => send(`/api/vendor-credits/${note.id}/apply`, 'PUT', { version, allocations: [{ billId: due.id, amount }] })
+    expect((await put(note.version, 10_000)).status).toBe(200)
+    expect(await put(note.version, 20_000)).toMatchObject({ status: 409 })
+    expect(await getBill(due.id)).toMatchObject({ credited_total: 10_000 })
+  })
+})

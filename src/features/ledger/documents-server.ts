@@ -11,3 +11,38 @@ export function refuseDocumentDates(books: Pick<Books, 'lock_date' | 'books_star
   if (books.lock_date && date <= books.lock_date) throw new LedgerError(`Tanggal ${showDate(date)} sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
   if (date < books.books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${showDate(books.books_start_date)}).`, 'date')
 }
+
+/**
+ * Refuses replacing a credit's allocations (`old` by target, `next` in the order sent) when that would remove or change
+ * one dated on or before the lock date, or add or change one while today itself is locked (a new or changed allocation
+ * is dated today). `label` names a target in the message ("TG-00003", "saldo awal").
+ */
+export function refuseLockedAllocations<K>(books: Pick<Books, 'lock_date'>, today: string, old: ReadonlyMap<K, { amount: number; date: string }>,
+  next: readonly { key: K; amount: number }[], label: (key: K) => string): void {
+  const lock = books.lock_date
+  if (!lock) return
+  const sent = new Map(next.map((item, index) => [item.key, { amount: item.amount, index }]))
+  for (const [key, row] of old) {
+    if (row.date > lock) continue
+    const kept = sent.get(key)
+    if (!kept || kept.amount !== row.amount) {
+      throw new LedgerError(`Penerapan ke ${label(key)} bertanggal ${showDate(row.date)} sudah dikunci (tanggal kunci ${showDate(lock)}).`, kept ? `allocations.${kept.index}.amount` : 'allocations')
+    }
+  }
+  if (today > lock) return
+  next.forEach((item, index) => {
+    const before = old.get(item.key)
+    if (!before || before.amount !== item.amount) throw new LedgerError(`Hari ini (${showDate(today)}) sudah dikunci (tanggal kunci ${showDate(lock)}).`, `allocations.${index}.amount`)
+  })
+}
+
+/** Refuses a refund dated before the credit it pays back: an aging "as of" a date between them would miss the refund. */
+export function refuseRefundBefore(creditDate: string, date: string): void {
+  if (date < creditDate) throw new LedgerError(`Tanggal pengembalian tidak boleh sebelum tanggal nota kredit (${showDate(creditDate)}).`, 'date')
+}
+
+/** Refuses moving a credit's date after its first refund. */
+export function refuseCreditDateAfterRefunds(sql: SqlStorage, table: string, key: string, id: number, date: string): void {
+  const first = sql.exec<{ date: string | null }>(`SELECT min(date) AS date FROM ${table} WHERE ${key} = ?`, id).one().date
+  if (first && date > first) throw new LedgerError(`Tanggal nota kredit tidak boleh setelah pengembaliannya (${showDate(first)}).`, 'date')
+}

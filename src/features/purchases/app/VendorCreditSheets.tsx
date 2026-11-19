@@ -53,7 +53,7 @@ export function ApplyCreditSheet({ note, open, onClose }: { note: VendorCredit; 
     const chosen = Object.entries(allocations).filter(([, value]) => value && value > 0)
     setBusy(true); setError(null)
     try {
-      await request(`/api/vendor-credits/${note.id}/apply`, 'PUT', { allocations: chosen.map(([key, value]) => ({ billId: key === OPENING ? null : Number(key.slice(4)), amount: value })) })
+      await request(`/api/vendor-credits/${note.id}/apply`, 'PUT', { version: note.version, allocations: chosen.map(([key, value]) => ({ billId: key === OPENING ? null : Number(key.slice(4)), amount: value })) })
       await queryClient.invalidateQueries({ queryKey: [`/api/vendor-credits/${note.id}/open`] })
       toast.success(chosen.length ? `${note.number} diterapkan.` : `Penerapan ${note.number} dilepas.`)
       onClose()

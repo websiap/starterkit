@@ -3,8 +3,6 @@
 import type { DocLineInput } from '@/features/ledger/documents'
 import { resolveLines as resolve, taxAccountsOf as taxAccounts, type LineTable, type ResolvedLine } from '@/features/items/document-lines'
 
-export { lineFieldOf, readLines, storedTotals, totalsOf, writeLines, type LineTable, type ResolvedLine } from '@/features/items/document-lines'
-
 export const INVOICE_LINES: LineTable = { table: 'invoice_lines', key: 'invoice_id' }
 export const ESTIMATE_LINES: LineTable = { table: 'estimate_lines', key: 'estimate_id' }
 export const RECEIPT_LINES: LineTable = { table: 'sales_receipt_lines', key: 'receipt_id' }

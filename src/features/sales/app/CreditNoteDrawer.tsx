@@ -14,7 +14,7 @@ import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { CreditNote, CreditNoteRefund } from '../contract'
-import { formatPercent, formatQuantity } from '../format'
+import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { ApplyCreditSheet, RefundSheet } from './CreditNoteSheets'
 import { printCreditNote } from './invoice-print'
 

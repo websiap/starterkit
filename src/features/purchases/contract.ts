@@ -2,7 +2,6 @@
 import type { AgingAmounts, AgingBucket } from '@/features/ledger/aging'
 import { isDate, type FieldError } from '@/features/ledger/contract'
 import { DOCUMENT_MAX_LINES, parseDocumentBody, type DiscountKind, type DocumentBody, type DocumentLine, type DocumentTotalsBlock } from '@/features/ledger/documents'
-export type { DocumentLine, DocumentTotalsBlock } from '@/features/ledger/documents'
 
 /** The account a bill's document discount posts to. A null id means "not chosen": the fallback is used. */
 export type PurchasesAccounts = {
@@ -284,10 +283,12 @@ export function parseVendorCredit(value: unknown): VendorCreditInput | FieldErro
 }
 
 /** `{ allocations }`: the whole application of a vendor credit (an empty list takes it all back). */
-export function parseVendorCreditApplication(value: unknown): { allocations: BillAllocationInput[] } | FieldError {
+export function parseVendorCreditApplication(value: unknown): { allocations: BillAllocationInput[]; version?: number } | FieldError {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const version = (value as Record<string, unknown>).version
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
   const parsed = parseBillAllocations((value as Record<string, unknown>).allocations ?? [])
-  return 'error' in parsed ? parsed : { allocations: parsed }
+  return 'error' in parsed ? parsed : { allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
 }
 
 export function parseVendorRefund(value: unknown): VendorRefundInput | FieldError {

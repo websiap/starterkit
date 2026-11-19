@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F4 done, F3 done, F2 done.
+Last updated: 2026-11-19, F4 reviewed and fixed, F4 done, F3 done, F2 done.
 
 ## Start here
 
@@ -14,7 +14,7 @@ Last updated: 2026-11-19, F4 done, F3 done, F2 done.
 
 ## Where the work stands
 
-- **Done:** F0 to F4 (all steps; the manual passes of F3 and F4 are done except the browser's print dialog, which only the user can check). F3 is the `sales` plugin, F4 the `purchases` plugin (see their phase files). F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 714 tests green.
+- **Done:** F0 to F4 (all steps; the manual passes of F3 and F4 are done except the browser's print dialog, which only the user can check). F3 is the `sales` plugin, F4 the `purchases` plugin (see their phase files). F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. After F4: a code review and its fixes (see F4's log). 721 tests green.
 - **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
@@ -22,12 +22,15 @@ Last updated: 2026-11-19, F4 done, F3 done, F2 done.
 
 F3 Sales and F4 Purchases are done except one thing only the user can do: the browser's own print dialog and preview in Chrome and Safari (invoice, estimate, receipt, credit note, bill, the cash-out vouchers for payments and expenses, and the reports). The manual passes were done with ego-browser (see each phase file's log). The lists still scroll sideways a little at 360 px (the starter's `DataTable` has no stacked layout): estimates, receipts, payments, credit notes, bills, payments made, and vendor credits, by 6 to 60 px, only in their last columns.
 
-Next is F5 Cash and bank: [phases/F5-cash-bank.md](./phases/F5-cash-bank.md) is an outline. Re-read it and refine it with the user first (like F3 and F4: ask about the real decisions: bank statement paste columns and date formats, what "matching" a statement line to an existing payment or expense should do, bank rules, reconciliation, and whether the cash and bank accounts page comes first), then start. What it can reuse: `ledger/voucher-print.ts`, the paste import (`PasteImport`, `ui/paste`), the line editor, `posting`, the report shape in `ledger/app/report-ui.tsx`, `ledger/aging.ts`-style pure helpers, and the `shift+K`, `shift+N`, `shift+F` shortcuts listed in the phase. Remember to add each new document type to `USED` (`contacts/server.ts`), `SOURCE_NUMBER` (`ledger/server.ts`), `sourceLink` (`ledger/app/ui.tsx`), and the plugin's `search`.
+Next is F5 Cash and bank: [phases/F5-cash-bank.md](./phases/F5-cash-bank.md) is an outline. Re-read it and refine it with the user first (like F3 and F4: ask about the real decisions: bank statement paste columns and date formats, what "matching" a statement line to an existing payment or expense should do, bank rules, reconciliation, and whether the cash and bank accounts page comes first), then start. What it can reuse: `ledger/voucher-print.ts`, the paste import (`PasteImport`, `ui/paste`), the line editor, `posting`, the report shape in `ledger/app/report-ui.tsx`, `ledger/aging.ts`-style pure helpers, and the `shift+K`, `shift+N`, `shift+F` shortcuts listed in the phase. Remember to add each new document type to `USED` (`contacts/server.ts`), `ACCOUNT_REFERENCES` (`ledger/server.ts`), `SOURCE_NUMBER` (`ledger/server.ts`), `sourceLink` (`ledger/app/ui.tsx`), and the plugin's `search`.
 
 - Contact `balance` counts every entry, including invoices dated after today; the aging at today leaves those out (it is "as of" the date). Both equal the ledger at their own date.
 - Receivable/payable accounts are still hidden from `account-picker.ts` (`NEEDS_CONTACT`), so manual journals cannot use them: the server now refuses such a line without a contact (R-LEDGER-3). A contact column on journal lines is not built; F3/F4 documents post those lines with `contactId` themselves.
 - Production (manufacturing) is noted in PLAN.md under "Later", as a phase after F7; F7's ADR 0004 must leave room for it.
 - `SOURCE_NUMBER` in `server.ts` and `sourceLink` in `app/ui.tsx` learn each new source type.
+- A new table with a column pointing at `accounts`, `tax_rates`, or `items` must be added to `ACCOUNT_REFERENCES` (`ledger/server.ts`), the tax rate `used` count (`items/server.ts` `TAX`), or the item `USED` list, or deleting the account, rate, or item fails on the foreign key.
+- Allocations of a credit (credit notes, vendor credits) follow the lock date through `refuseLockedAllocations`; refunds go through `refuseRefundBefore`. F5's matching should reuse them.
+- This SQLite refuses long compound SELECTs (`UNION ALL` of about 7+ terms fails with "too many terms in compound SELECT"): use one subquery or `EXISTS` per table.
 
 ## What exists
 

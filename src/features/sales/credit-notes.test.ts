@@ -397,3 +397,32 @@ describe('any sequence of invoices, payments, and credit notes', () => {
     expect(notes.size + payments.size).toBeGreaterThan(0)
   })
 })
+
+describe('dates, the lock date, and a stale application', () => {
+  it('refuses a refund dated before the credit note, and moving the note after its refund', async () => {
+    const credit = await note({ date: '2026-03-01' })
+    expect(await refund(credit.id, { date: '2026-02-28' })).toMatchObject({ status: 400, body: { field: 'date' } })
+    expect((await refund(credit.id, { date: '2026-03-01' })).status).toBe(201)
+    const current = await getNote(credit.id)
+    expect(await send(`/api/credit-notes/${credit.id}`, 'PUT', form({ date: '2026-03-02', version: current.version }))).toMatchObject({ status: 400, body: { field: 'date' } })
+  })
+
+  it('keeps an application dated on or before the lock date as it is', async () => {
+    const credit = await note()
+    const due = await invoice(40_000)
+    await apply(credit.id, { invoiceId: due.id, amount: 30_000 })
+    await inDb((sql) => sql.exec("UPDATE credit_note_allocations SET date = '2026-02-21' WHERE credit_note_id = ?", credit.id))
+    expect((await send('/api/admin/ledger/lock-date', 'PUT', { date: '2026-02-28', reason: '' })).status).toBe(200)
+    expect(await apply(credit.id, { invoiceId: due.id, amount: 20_000 })).toMatchObject({ status: 400, body: { field: 'allocations.0.amount' } })
+    expect(await apply(credit.id)).toMatchObject({ status: 400, body: { field: 'allocations' } })
+    expect(await getInvoice(due.id)).toMatchObject({ credited_total: 30_000 })
+  })
+
+  it('refuses an application sent with an old version', async () => {
+    const credit = await note()
+    const due = await invoice(50_000)
+    const put = (version: number, amount: number) => send(`/api/credit-notes/${credit.id}/apply`, 'PUT', { version, allocations: [{ invoiceId: due.id, amount }] })
+    expect((await put(credit.version, 10_000)).status).toBe(200)
+    expect(await put(credit.version, 20_000)).toMatchObject({ status: 409 })
+  })
+})

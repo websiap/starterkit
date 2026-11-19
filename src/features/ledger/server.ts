@@ -138,13 +138,43 @@ export function setAccountActive(sql: SqlStorage, id: number, active: boolean, c
   return { account: getAccount(sql, id)! }
 }
 
-/** Deletes an account that is not a system account and has no entries and no sub-accounts. */
+// Every column outside ledger_entries that points at an account (drafts, items, tax rates). Plugin settings that
+// clear themselves (ON DELETE SET NULL) are left out. Later plugins extend it.
+const ACCOUNT_REFERENCES: readonly (readonly [table: string, column: string])[] = [
+  ['journal_lines', 'account_id'],
+  ['items', 'sell_account_id'],
+  ['items', 'cost_account_id'],
+  ['items', 'inventory_account_id'],
+  ['items', 'cogs_account_id'],
+  ['tax_rates', 'output_account_id'],
+  ['tax_rates', 'input_account_id'],
+  ['invoice_lines', 'account_id'],
+  ['estimate_lines', 'account_id'],
+  ['sales_receipt_lines', 'account_id'],
+  ['credit_note_lines', 'account_id'],
+  ['payments_received', 'deposit_account_id'],
+  ['sales_receipts', 'deposit_account_id'],
+  ['credit_note_refunds', 'account_id'],
+  ['invoice_write_offs', 'account_id'],
+  ['bill_lines', 'account_id'],
+  ['vendor_credit_lines', 'account_id'],
+  ['expense_lines', 'account_id'],
+  ['payments_made', 'payment_account_id'],
+  ['expenses', 'payment_account_id'],
+  ['vendor_credit_refunds', 'account_id'],
+]
+// One EXISTS per column (SQLite here allows only a few terms in a compound SELECT, so no UNION).
+const ACCOUNT_REFERENCED = `SELECT ${ACCOUNT_REFERENCES.map(([table, column]) => `EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ?1)`).join(' OR ')} AS used`
+const accountReferenced = (sql: SqlStorage, id: number) => sql.exec<{ used: number }>(ACCOUNT_REFERENCED, id).one().used === 1
+
+/** Deletes an account that is not a system account and has no entries, no sub-accounts, and nothing else pointing at it. */
 export function deleteAccount(sql: SqlStorage, id: number): { deleted: true } | Refusal {
   const account = getAccount(sql, id)
   if (!account) return missingAccount
   if (account.system_key) return { error: 'Akun sistem tidak bisa dihapus.', status: 400 }
   if (account.entries > 0) return { error: 'Akun yang sudah punya transaksi tidak bisa dihapus. Nonaktifkan saja.', status: 400 }
   if (account.children > 0) return { error: 'Hapus atau pindahkan sub-akunnya terlebih dahulu.', status: 400 }
+  if (accountReferenced(sql, id)) return { error: 'Akun ini masih dipakai di dokumen, barang, atau tarif pajak. Nonaktifkan saja.', status: 400 }
   sql.exec('DELETE FROM accounts WHERE id = ?', id)
   return { deleted: true }
 }
