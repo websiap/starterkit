@@ -160,7 +160,7 @@ export default defineClient({
 })
 ```
 
-- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90.
+- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
 - `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
@@ -202,7 +202,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | `testing.ts` | replacements for the account helpers of the shared tests (`addAccount`, `accountSession`, `MULTIPLE_ADMINS`) |
 | `env.d.ts` | the project's bindings and secrets, added to `Cloudflare.Env` |
 
-`areas: 'combined'` is for an app whose users should not see an admin side. `/app` and `/admin` keep their URLs, bundles, and access rules (the server lets only admins into `/admin` and `/api/admin`), but every page shows one sidebar: the `/app` entries under "Menu", then the `/admin` entries under "Pengelolaan", for admins only. The account menu has no link to the other area, the logo and the first admin's setup lead to `/app`, and the top bar of an admin page shows the `/app` components before its own. Moving between an `/app` page and an `/admin` page loads the other bundle (a full page load). Plugins need no change.
+`areas: 'combined'` is for an app whose users should not see an admin side. `/app` and `/admin` keep their URLs, bundles, and access rules (the server lets only admins into `/admin` and `/api/admin`), but every page shows one sidebar: the `/app` entries under "Menu", then the `/admin` entries under "Pengelolaan", for admins only (an entry with a `group` sits under that heading instead). The account menu has no link to the other area, the logo and the first admin's setup lead to `/app`, and the top bar of an admin page shows the `/app` components before its own. Moving between an `/app` page and an `/admin` page loads the other bundle (a full page load). Plugins need no change.
 
 `login: 'email'` signs accounts in by email: the login, setup, signup, and users screens ask for one, and `AuthUser.username` carries it (the account menu, the backup header, and the settings' "changed by" show it). Each account still has a username, random, that nobody types. The project's plugin adds the `email` column (`TEXT COLLATE NOCASE`, unique) in a migration that runs `after: ['auth']`; the starter's tables stay the same on every project.
 
