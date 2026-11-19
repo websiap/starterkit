@@ -15,7 +15,7 @@ Last updated: 2026-11-19, F2 S3 done (items, categories, units).
 ## Where the work stands
 
 - **Done:** F0 and F1 (all steps, manual pass); F2 S1 to S3 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 421 tests green.
-- **Pushed:** `main` is on origin at `fefe3cb`; local `main` is ahead by `5d6c9f2` (`NumberInput` groups thousands while typing, merged here). Push it with the user's go-ahead after `bun run check-branches` on `main`. `usecase/akuntansi` commits are local until pushed.
+- **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
 ## Next
@@ -54,9 +54,8 @@ F2 S4, [phases/F2-master-data.md](./phases/F2-master-data.md): tax rates (RPC, r
 - **Local test logins:** the scratch databases used for browser checks have the admin `pemilik` / `uji-coba-lokal-123` (scratch folders are lost on reboot; any new one: `POST /api/auth/register`).
 - **Local dev:** `bun run dev`. When another worktree's dev server is running, give a port: `bun run dev -- --port 5191 --strictPort`. The worktree's own local database already has an admin from F0 whose password is not recorded. For a throwaway database, run Vite with a config outside the repo that imports the plugins by absolute path and sets `cloudflare({ persistState: { path: '<scratch>/state' } })`, started with `bunx vite --configLoader native --config <file>.mts`; then `POST /api/auth/register` and `POST /api/admin/ledger/setup` from the page.
 - **LineEditor paste:** a paste of one cell goes into the input as usual; only several cells or lines reach `onPasteRows`. To test it from `eval`, dispatch a `ClipboardEvent('paste')` with a `DataTransfer` on a cell's button or input (`[data-cell="row:col"]`).
-- **`init-project --check` fails while local `main` is ahead of origin:** it compares with `origin/main`, so the `NumberInput` commit (`5d6c9f2`) shows as an edit of starter files until `main` is pushed.
 - **zsh:** never name a shell variable `path` (it is tied to `PATH`).
 - **Scratch dev database:** a config outside the repo needs absolute imports of `@cloudflare/vite-plugin/dist/index.mjs`, `vite/dist/node/index.js`, `vite-ssr-components/dist/plugin/index.js`, `@tailwindcss/vite/dist/index.mjs`, plus `define: buildDefine()` from `scripts/lib/build-info.ts`, `root`, the `@` alias, and `cloudflare({ persistState })`.
 - **Browser checks:** `chrome-devtools-axi` works; `fill` on two fields in a row often drops the second (use `fillform` or one fill per snapshot), and the first click on a sheet's submit sometimes does nothing. After `emulate --viewport` screenshots fail until `stop`/`start` (which loses cookies; log in again with `fetch('/api/auth/login')`, then `resize 360 780`). `fill` on `PasteImport`'s textarea sets the text but not React's state: in `eval`, set `t.value = 'x'`, then the prototype `value` setter with the text, then dispatch `input`. A `beforeunload` dialog during Vite reloads: `chrome-devtools-axi dialog accept`.
-- **check-branches:** all 12 projects were green at `1949133`.
+- **check-branches:** all 12 projects were green at `5d6c9f2`.
 - **Bigcapital** (the UX reference) is cached at `~/.opensrc/repos/github.com/bigcapitalhq/bigcapital/develop`. AGPL: read it, never copy from it.
