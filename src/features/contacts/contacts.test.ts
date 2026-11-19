@@ -139,4 +139,61 @@ describe('contacts', () => {
     expect((await (await call('/api/contacts/search?q=and&kind=vendor', { cookie })).json<{ items: ContactHit[] }>()).items.map((h) => h.label)).toEqual(['Andika Supply'])
     expect((await hits('')).length).toBe(0)
   })
+
+  it('lists customers and vendors apart and shows a contact\'s entries', async () => {
+    const receivable = await account('receivable')
+    const income = (await (await call('/api/ledger/accounts', { cookie })).json<{ items: Account[] }>()).items.find((a) => a.type === 'income')!
+    const customer = (await create()).body.contact!
+    await create({ kind: 'vendor', displayName: 'CV Sumber' })
+    expect((await (await call('/api/customers', { cookie })).json<{ items: ContactSummary[] }>()).items.map((c) => c.display_name)).toEqual(['Toko Maju'])
+    expect((await (await call('/api/vendors?q=sumber', { cookie })).json<{ items: ContactSummary[] }>()).items.map((c) => c.display_name)).toEqual(['CV Sumber'])
+    expect((await (await call('/api/vendors?q=maju', { cookie })).json<{ total: number }>()).total).toBe(0)
+    await post(1, receivable.id, income.id, 300_000, customer.id, '2026-11-03')
+    await post(2, receivable.id, income.id, 100_000, customer.id, '2026-11-09')
+    const entries = await (await call(`/api/contacts/${customer.id}/entries`, { cookie })).json<{ items: { date: string; debit: number; credit: number; account_code: string }[]; total: number }>()
+    expect(entries.total).toBe(4)
+    expect(entries.items.map((e) => e.date)).toEqual(['2026-11-09', '2026-11-09', '2026-11-03', '2026-11-03'])
+    expect((await call('/api/contacts/9999/entries', { cookie })).status).toBe(404)
+  })
+})
+
+describe('contacts import', () => {
+  const rows = (...names: string[]) => names.map((name) => ({ name, company: '', email: '', phone: '', npwp: '', address: '', terms: '' }))
+  const preview = async (records: unknown[], kind = 'customer') => (await call('/api/contacts/import/preview', { method: 'POST', cookie, body: { kind, records } })).json<{ issues: { row: number; field?: string; message: string }[] }>()
+  const commit = (records: unknown[], kind = 'customer') => call('/api/contacts/import/commit', { method: 'POST', cookie, body: { kind, records } })
+
+  it('adds every valid row and reads blank terms as 0 days', async () => {
+    const records = [{ ...rows('Budi')[0]!, email: 'budi@x.test', phone: '0812 111 222', terms: '14', npwp: '01.234.567.8-901.000' }, ...rows('Sari')]
+    expect((await preview(records)).issues).toEqual([])
+    const response = await commit(records)
+    expect(await response.json()).toEqual({ created: 2 })
+    expect((await list('?sort=name')).items.map((c) => c.display_name)).toEqual(['Budi', 'Sari'])
+    const budi = (await list('?q=budi')).items[0]!
+    expect(await (await call(`/api/contacts/${budi.id}`, { cookie })).json()).toMatchObject({ payment_terms_days: 14, npwp: '012345678901000', kind: 'customer' })
+  })
+
+  it('commits nothing when one of 1,000 rows has a bad email, and names the row (AC-F2-04)', async () => {
+    const records = Array.from({ length: 1000 }, (_, i) => ({ ...rows(`Kontak ${i}`)[0]!, email: i === 640 ? 'rusak' : `k${i}@x.test` }))
+    const result = await preview(records)
+    expect(result.issues).toEqual([{ row: 640, field: 'email', message: 'Format email tidak valid.' }])
+    const response = await commit(records)
+    expect(response.status).toBe(400)
+    expect((await response.json<{ issues: unknown[] }>()).issues).toHaveLength(1)
+    expect((await list()).total).toBe(0)
+  })
+
+  it('flags taken and repeated names, bad terms, and too many rows', async () => {
+    await create({ displayName: 'Ada' })
+    const records = [...rows('ada', 'Baru', 'BARU'), { ...rows('Termin')[0]!, terms: 'dua minggu' }]
+    expect((await preview(records)).issues).toEqual([
+      { row: 0, field: 'name', message: 'ada sudah ada di daftar.' },
+      { row: 2, field: 'name', message: 'BARU dobel dengan baris 2 tempelan.' },
+      { row: 3, field: 'terms', message: 'Termin pembayaran 0–365 hari.' },
+    ])
+    // The same name is free under the other kind.
+    expect((await preview(rows('Ada'), 'vendor')).issues).toEqual([])
+    expect((await commit(rows('A'), 'staff')).status).toBe(400)
+    expect((await commit([])).status).toBe(400)
+    expect((await commit(Array.from({ length: 1001 }, (_, i) => rows(`N${i}`)[0]))).status).toBe(400)
+  })
 })

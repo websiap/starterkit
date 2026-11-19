@@ -6,7 +6,7 @@ import { reply } from '@/features/ledger/http'
 import { parseContact } from '@/features/contacts/contract'
 
 /** Contacts: `?q=&kind=&status=&sort=&page=&size=`. */
-export const GET: Handler<Env> = async (c) => c.json(await database(c.env).contactsList(new URL(c.req.url).search))
+export const GET: Handler<Env> = async (c) => c.json(await database(c.env).contactsList(new URL(c.req.url).search, null))
 
 export const POST: Handler<Env> = async (c) => {
   const input = parseContact(await jsonInput(c))

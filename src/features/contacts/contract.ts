@@ -1,5 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
-import type { FieldError } from '@/features/ledger/contract'
+import { IMPORT_MAX_ROWS, type FieldError } from '@/features/ledger/contract'
 
 export type ContactKind = 'customer' | 'vendor'
 export const CONTACT_KINDS: Record<ContactKind, { label: string; plural: string }> = {
@@ -116,4 +116,38 @@ export function parseContactUpdate(value: unknown): ContactUpdate | FieldError {
   const { version } = value as Record<string, unknown>
   if (!positiveId(version)) return { error: 'Versi tidak valid.', field: 'version' }
   return { ...input, version: version as number }
+}
+
+/** One entry that mentions a contact: its date, source, account, and amounts (base currency). */
+export type ContactEntry = {
+  id: number
+  date: string
+  source_type: string
+  source_id: number
+  memo: string
+  account_code: string
+  account_name: string
+  debit: number
+  credit: number
+}
+/** The latest entries of a contact (newest first) and how many there are in all. */
+export type ContactEntries = { items: ContactEntry[]; total: number }
+
+/** One pasted contact: every cell as text. */
+export type ContactImportRecord = { name: string; company: string; email: string; phone: string; npwp: string; address: string; terms: string }
+
+/** `{ kind, records: [...] }` of a contacts import: at most 1000 rows of text cells. */
+export function parseContactImport(value: unknown): { kind: ContactKind; records: ContactImportRecord[] } | FieldError {
+  const { kind, records } = (value && typeof value === 'object' ? value : {}) as { kind?: unknown; records?: unknown }
+  if (kind !== 'customer' && kind !== 'vendor') return { error: 'Pilih jenis kontak.', field: 'kind' }
+  if (!Array.isArray(records) || records.length === 0) return { error: 'Tidak ada baris untuk diimpor.' }
+  if (records.length > IMPORT_MAX_ROWS) return { error: `Paling banyak ${IMPORT_MAX_ROWS} baris sekali impor.` }
+  const text = (cell: unknown) => typeof cell === 'string' ? cell : cell === undefined || cell === null ? '' : String(cell)
+  const rows: ContactImportRecord[] = []
+  for (const record of records) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return { error: 'Data tidak valid.' }
+    const r = record as Record<string, unknown>
+    rows.push({ name: text(r.name), company: text(r.company), email: text(r.email), phone: text(r.phone), npwp: text(r.npwp), address: text(r.address), terms: text(r.terms) })
+  }
+  return { kind, records: rows }
 }

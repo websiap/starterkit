@@ -39,7 +39,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 |---|---|---|---|
 | F0 Foundation | [F0-foundation.md](./phases/F0-foundation.md) | done | yes: shared UI |
 | F1 General ledger | [F1-general-ledger.md](./phases/F1-general-ledger.md) | done | yes: nav groups (done, `1949133`) |
-| F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | in progress (S1 done) | no |
+| F2 Master data | [F2-master-data.md](./phases/F2-master-data.md) | in progress (S1, S2 done) | no |
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | not started | maybe: public share token helper, email |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | not started | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | not started | no |
@@ -70,3 +70,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F1 S8: `/admin/books` ("Pembukuan": base currency and start date only while no journal or entry exists, AC-F0-06; fiscal month and time zone any time), `BooksState.inUse`, palette search (`/api/ledger/search`: accounts by code/name, journals by number/reference). 2 tests (389 total). Manual pass done. F1 done; F2 is next.
 - 2026-11-19: Chart of accounts template "Manufaktur" (materials, work in progress, finished goods on the system inventory account, production costs); templates may rename a system account by its code. 2 tests (391 total); wizard shows three templates. Production features noted under "Later" as a phase after F7.
 - 2026-11-19: `ReportTable` keeps an account code on one line (`main` `fefe3cb`, synced). F2 S1: contacts plugin, RPC, API, 8 tests (399 total); UI is S2.
+- 2026-11-19: F2 S2: contacts pages, form, drawer, quick-create, paste import (407 tests). `main` `5d6c9f2` (NumberInput groups thousands while typing) merged here; not pushed.

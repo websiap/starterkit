@@ -1,8 +1,8 @@
 // Runs inside the Db Durable Object. Customers and vendors of the shared books.
 import type { ListPage } from '@/features/list/contract'
-import type { Refusal } from '@/features/ledger/contract'
+import type { ImportIssue, Refusal } from '@/features/ledger/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
-import type { Contact, ContactHit, ContactInput, ContactSummary, ContactUpdate } from './contract'
+import { parseContact, type Contact, type ContactEntries, type ContactEntry, type ContactHit, type ContactImportRecord, type ContactInput, type ContactKind, type ContactSummary, type ContactUpdate } from './contract'
 
 type ContactRow = Omit<Contact, 'active' | 'pair_name'> & { active: number; pair_name: string | null }
 
@@ -34,9 +34,10 @@ const CONTACT_LIST: ListSpec = {
   },
 }
 
-/** Contacts, one page: `?q=&kind=&status=&sort=&page=&size=`. */
-export function listContacts(sql: SqlStorage, search: string): ListPage<ContactSummary> {
-  const page = listPage<Omit<ContactSummary, 'active'> & { active: number }>(sql, `(${SUMMARY})`, '*', CONTACT_LIST, parseListQuery(new URLSearchParams(search), CONTACT_LIST))
+/** Contacts, one page: `?q=&kind=&status=&sort=&page=&size=`. `kind` fixes the kind (the customers and vendors pages). */
+export function listContacts(sql: SqlStorage, search: string, kind: ContactKind | null = null): ListPage<ContactSummary> {
+  const page = listPage<Omit<ContactSummary, 'active'> & { active: number }>(sql, `(${SUMMARY})`, '*', CONTACT_LIST, parseListQuery(new URLSearchParams(search), CONTACT_LIST),
+    kind ? { where: 'kind = ?', params: [kind] } : undefined)
   return { total: page.total, items: page.items.map((row) => ({ ...row, active: row.active === 1 })) }
 }
 
@@ -117,4 +118,60 @@ export function searchContacts(sql: SqlStorage, query: string, kind: string | nu
      WHERE (display_name LIKE ?1 ESCAPE '\\' OR company_name LIKE ?1 ESCAPE '\\' OR phone LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\') AND (?2 IS NULL OR kind = ?2)
      ORDER BY active DESC, display_name COLLATE NOCASE LIMIT 8`, like, kind).toArray()
     .map((row) => ({ id: row.id, kind: row.kind, label: row.display_name, description: [row.kind === 'customer' ? 'Pelanggan' : 'Pemasok', row.company_name, row.phone, row.active ? '' : 'nonaktif'].filter(Boolean).join(' · ') }))
+}
+
+/** The newest entries that mention a contact (up to 100), with their account and source. */
+export function contactEntries(sql: SqlStorage, id: number): ContactEntries | Refusal {
+  if (!sql.exec('SELECT 1 FROM contacts WHERE id = ?', id).toArray().length) return missing
+  const items = sql.exec<ContactEntry>(`SELECT e.id, e.date, e.source_type, e.source_id, e.memo, a.code AS account_code, a.name AS account_name, e.debit, e.credit
+    FROM ledger_entries e JOIN accounts a ON a.id = e.account_id WHERE e.contact_id = ? ORDER BY e.date DESC, e.id DESC LIMIT 100`, id).toArray()
+  const { total } = sql.exec<{ total: number }>('SELECT count(*) AS total FROM ledger_entries WHERE contact_id = ?', id).one()
+  return { items, total }
+}
+
+// ---- Paste import ----
+
+const IMPORT_FIELD: Record<string, string> = { displayName: 'name', companyName: 'company', email: 'email', phone: 'phone', npwp: 'npwp', billingAddress: 'address', paymentTermsDays: 'terms' }
+
+/**
+ * Checks pasted contacts one by one with the form's own rules, and against the existing names of that kind and each
+ * other (names compare ignoring case). Only new contacts. A blank terms cell is 0 days.
+ */
+function planContactsImport(sql: SqlStorage, kind: ContactKind, records: readonly ContactImportRecord[]): { issues: ImportIssue[]; inputs: ContactInput[] } {
+  const issues: ImportIssue[] = []
+  const inputs: ContactInput[] = []
+  const names = new Map(sql.exec<{ display_name: string }>('SELECT display_name FROM contacts WHERE kind = ?', kind).toArray().map((c) => [c.display_name.toLowerCase(), 0]))
+  records.forEach((record, row) => {
+    const terms = record.terms.trim()
+    const days = terms === '' ? 0 : /^\d{1,3}$/.test(terms) ? Number(terms) : Number.NaN
+    const parsed = parseContact({ kind, displayName: record.name, companyName: record.company, email: record.email, phone: record.phone, npwp: record.npwp, billingAddress: record.address, paymentTermsDays: days })
+    if ('error' in parsed) {
+      issues.push({ row, field: (parsed.field && IMPORT_FIELD[parsed.field]) || undefined, message: parsed.error })
+      return
+    }
+    const key = parsed.displayName.toLowerCase()
+    if (names.has(key)) {
+      const first = names.get(key)!
+      issues.push({ row, field: 'name', message: first === 0 ? `${parsed.displayName} sudah ada di daftar.` : `${parsed.displayName} dobel dengan baris ${first} tempelan.` })
+      return
+    }
+    names.set(key, row + 1)
+    inputs.push(parsed)
+  })
+  return { issues, inputs }
+}
+
+export function previewContactsImport(sql: SqlStorage, kind: ContactKind, records: readonly ContactImportRecord[]): { issues: ImportIssue[] } {
+  return { issues: planContactsImport(sql, kind, records).issues }
+}
+
+/** Adds every pasted contact, or none when any row has an issue (400 with the issues). */
+export function commitContactsImport(storage: DurableObjectStorage, kind: ContactKind, records: readonly ContactImportRecord[]): { created: number } | Refusal & { issues: ImportIssue[] } {
+  const sql = storage.sql
+  const { issues, inputs } = planContactsImport(sql, kind, records)
+  if (issues.length) return { error: 'Perbaiki baris yang ditandai, lalu impor lagi.', status: 400, issues }
+  storage.transactionSync(() => {
+    for (const input of inputs) sql.exec(`INSERT INTO contacts (kind, ${COLUMNS}) VALUES (?, ${values(input).map(() => '?').join(', ')})`, input.kind, ...values(input))
+  })
+  return { created: inputs.length }
 }
