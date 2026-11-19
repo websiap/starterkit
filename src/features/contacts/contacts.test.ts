@@ -138,6 +138,8 @@ describe('contacts', () => {
     expect((await hits('%')).length).toBe(0)
     expect((await (await call('/api/contacts/search?q=and&kind=vendor', { cookie })).json<{ items: ContactHit[] }>()).items.map((h) => h.label)).toEqual(['Andika Supply'])
     expect((await hits('')).length).toBe(0)
+    // A picker that has just opened asks for one kind with nothing typed: it gets the first few, the palette gets none.
+    expect((await (await call('/api/contacts/search?q=&kind=customer', { cookie })).json<{ items: ContactHit[] }>()).items.map((h) => h.label)).toEqual(['Andi', 'Andri Lama'])
   })
 
   it('lists customers and vendors apart and shows a contact\'s entries', async () => {

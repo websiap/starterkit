@@ -129,6 +129,8 @@ describe('items', () => {
     expect((await hits('q=kopi&purpose=buy')).map((h) => [h.label, h.cost_price])).toEqual([['Kopi Bubuk', 9_000]])
     expect((await hits('q=%25')).length).toBe(0)
     expect((await hits('q=')).length).toBe(0)
+    // A picker that has just opened asks for a purpose with nothing typed: it gets the first few, the palette gets none.
+    expect((await hits('q=&purpose=sell')).map((h) => h.label)).toEqual(['Kopi'])
   })
 })
 

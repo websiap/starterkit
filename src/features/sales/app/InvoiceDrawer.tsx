@@ -2,8 +2,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { Copy, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { DetailDrawer, DetailItem, DetailList } from '@/ui/DetailDrawer'
@@ -30,8 +31,11 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={invoice?.number ?? ''} status={invoice && <InvoiceStatusBadge invoice={invoice} />}
       subtitle={invoice ? `${invoice.contact_name} · ${formatDate(invoice.date)}` : undefined}
-      actions={invoice && <RowActions label={`Aksi untuk ${invoice.number}`} actions={[]}
-        danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />}
+      actions={invoice && <>
+        <Button size="sm" variant="outline" asChild><Link to={`/app/invoices/${invoice.id}/edit`}><Pencil />Ubah</Link></Button>
+        <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }]}
+          danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />
+      </>}
       tabs={invoice ? [
         { id: 'detail', label: 'Detail', content: <div className="space-y-6">
           {!draft && <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2">

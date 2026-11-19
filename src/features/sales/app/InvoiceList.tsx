@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
-import { Eye, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Copy, Eye, Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { CopyTsv } from '@/ui/CopyTsv'
@@ -67,7 +68,10 @@ export default function InvoiceList() {
 
   return <div className="space-y-6">
     <PageHeader title="Faktur penjualan" description="Penjualan secara kredit: menambah piutang pelanggan sampai dibayar."
-      actions={<CopyTsv rows={tsv} />} />
+      actions={<>
+        <CopyTsv rows={tsv} />
+        <Button asChild><Link to={table.extra.contact ? `/app/invoices/new?contact=${table.extra.contact}` : '/app/invoices/new'}><Plus />Faktur baru</Link></Button>
+      </>} />
     <div className="grid gap-3 sm:grid-cols-2">
       <StatCard label="Belum dibayar" value={counts ? format(counts.openBalance) : '—'} loading={!counts} hint={counts ? `${counts.open} faktur` : undefined} />
       <StatCard label="Jatuh tempo" value={counts ? format(counts.overdueBalance) : '—'} loading={!counts} hint={counts ? `${counts.overdue} faktur` : undefined} className={counts && counts.overdue > 0 ? 'border-destructive/40' : undefined} />
@@ -87,8 +91,12 @@ export default function InvoiceList() {
       {customer && <Button variant="secondary" size="sm" onClick={() => table.setExtra({ contact: '' })}>Pelanggan: {customer}<X /></Button>}
     </div>
     <DataTable table={table} columns={columns} rowKey={(invoice) => invoice.id} searchPlaceholder="Cari nomor, pelanggan, referensi…"
-      empty="Belum ada faktur penjualan."
-      actions={(invoice) => <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Lihat', icon: Eye, onSelect: () => view.open(invoice.id) }]} />} />
+      empty="Belum ada faktur penjualan. Buat faktur pertama untuk pelanggan Anda."
+      actions={(invoice) => <RowActions label={`Aksi untuk ${invoice.number}`} actions={[
+        { label: 'Lihat', icon: Eye, onSelect: () => view.open(invoice.id) },
+        { label: 'Ubah', icon: Pencil, to: `/app/invoices/${invoice.id}/edit` },
+        { label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` },
+      ]} />} />
     <InvoiceDrawer id={viewId} onClose={view.close}
       onPrevious={at > 0 ? () => view.open(items[at - 1]!.id) : undefined}
       onNext={at >= 0 && at < items.length - 1 ? () => view.open(items[at + 1]!.id) : undefined} />
