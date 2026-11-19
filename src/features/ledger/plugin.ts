@@ -1,6 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { AccountImportRecord, AccountInput, AccountUpdate, BooksUpdate, JournalInput, LockInput, OpeningInput, ReportPeriod, SetupInput } from './contract'
 import { listSequences, updateSequence } from './numbering'
+import type { LogoInput } from './profile'
+import * as profile from './profile-server'
 import { posting } from './posting'
 import type { SequenceInput } from './sequences'
 import * as ledger from './server'
@@ -146,6 +148,16 @@ const plugin = definePlugin({
     reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 500)
   );`,
     },
+    {
+      // The business logo printed on documents: one small image as a data URL (validated in profile.ts).
+      name: 'ledger_0005_logo',
+      sql: `CREATE TABLE business_logo (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data_url TEXT NOT NULL CHECK (length(data_url) <= 150000),
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );`,
+    },
   ],
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),
@@ -173,6 +185,8 @@ const plugin = definePlugin({
     ledgerUpdateBooks: write(({ sql }: RpcContext, input: BooksUpdate) => ledger.updateBooks(sql, input)),
     ledgerSequences: read(({ sql }: RpcContext) => listSequences(sql)),
     ledgerUpdateSequence: write(({ sql }: RpcContext, docType: string, input: SequenceInput) => updateSequence(sql, docType, input)),
+    ledgerProfile: read(({ sql }: RpcContext) => profile.businessProfile(sql)),
+    ledgerSetLogo: write(({ sql }: RpcContext, userId: number, input: LogoInput) => profile.setLogo(sql, userId, input)),
     ledgerSearch: read(({ sql }: RpcContext, query: string) => ledger.searchLedger(sql, query)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Copy, Pencil, Trash2 } from 'lucide-react'
+import { Copy, Pencil, Printer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -13,18 +13,25 @@ import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Invoice } from '../contract'
-import { formatPercent, formatQuantity, InvoiceStatusBadge } from './invoice-ui'
+import { formatPercent, formatQuantity } from '../format'
+import { printInvoice } from './invoice-print'
+import { InvoiceStatusBadge } from './invoice-ui'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One invoice: what is owed and settled, its lines and totals, and the entries it posted. */
 export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
   const { format } = useMoney()
+  const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
   const { data, isPending, error, refetch } = useQuery<Invoice>({ queryKey: [`/api/invoices/${id}`], enabled: id !== null })
   const invoice = data && data.id === id ? data : undefined
   const draft = invoice?.status === 'draft'
   const settled = invoice ? invoice.paid_total + invoice.credited_total + invoice.written_off_total : 0
+
+  async function print() {
+    try { if (invoice) await printInvoice(queryClient, invoice, { money: format, date: formatDate }) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mencetak.') }
+  }
 
   return <>
     <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
@@ -33,6 +40,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
       subtitle={invoice ? `${invoice.contact_name} · ${formatDate(invoice.date)}` : undefined}
       actions={invoice && <>
         <Button size="sm" variant="outline" asChild><Link to={`/app/invoices/${invoice.id}/edit`}><Pencil />Ubah</Link></Button>
+        <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
         <RowActions label={`Aksi untuk ${invoice.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/invoices/new?from=${invoice.id}` }]}
           danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />
       </>}

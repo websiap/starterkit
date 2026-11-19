@@ -38,6 +38,22 @@ const declaration = defineSettings({
       maxLength: 25,
       validate: (value) => !value || [15, 16].includes(value.replace(/\D/g, '').length) ? null : 'NPWP harus 15 atau 16 digit.',
     },
+    'business.bank': {
+      section: 'business',
+      type: 'textarea',
+      label: 'Rekening bank',
+      description: 'Dicetak di faktur supaya pelanggan tahu ke mana membayar. Satu rekening per baris: bank, nomor, atas nama.',
+      default: '',
+      maxLength: 500,
+    },
+    'business.footer': {
+      section: 'business',
+      type: 'text',
+      label: 'Catatan kaki dokumen',
+      description: 'Satu baris di bagian bawah dokumen cetak, misalnya ucapan terima kasih.',
+      default: '',
+      maxLength: 200,
+    },
   },
 })
 export default declaration

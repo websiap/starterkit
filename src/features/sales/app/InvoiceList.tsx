@@ -16,7 +16,8 @@ import { StatCard } from '@/ui/StatCard'
 import { formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { InvoiceCounts, InvoiceSummary } from '../contract'
 import { InvoiceDrawer } from './InvoiceDrawer'
-import { InvoiceStatusBadge, invoiceStatusText } from './invoice-ui'
+import { invoiceStatusText } from '../format'
+import { InvoiceStatusBadge } from './invoice-ui'
 
 const FACET_IDS = ['status', 'due'] as const
 const EXTRA = ['from', 'to', 'contact'] as const

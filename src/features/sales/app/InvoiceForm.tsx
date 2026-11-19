@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,10 +22,12 @@ import { QuickItemSheet } from '@/features/items/app/QuickItemSheet'
 import { useItemLookups } from '@/features/items/app/item-lookups'
 import type { Item, ItemHit, TaxRate } from '@/features/items/contract'
 import { accountOption } from '@/features/ledger/app/account-picker'
-import { Field, useBooksState, useMoney } from '@/features/ledger/app/ui'
+import { Field, formatDate, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import { addDays, documentTotals, type DiscountKind, type DocumentTotals } from '@/features/ledger/documents'
 import type { Invoice, InvoiceInput } from '../contract'
-import { InvoiceStatusBadge, formatPercent } from './invoice-ui'
+import { formatPercent } from '../format'
+import { printInvoice } from './invoice-print'
+import { InvoiceStatusBadge } from './invoice-ui'
 
 type Tax = { id: number; name: string; rate: number }
 type Row = LineRow & { item: ComboboxOption | null; description: string; account: ComboboxOption | null; quantity: number | null; unitPrice: number | null; discountRate: number | null; tax: Tax | null }
@@ -50,6 +53,7 @@ function accountFromName(id: number, text: string | null): ComboboxOption | null
  */
 export function InvoiceForm({ invoice, copy, contact }: { invoice?: Invoice; copy?: Invoice; contact?: Contact }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { data: books } = useBooksState()
   const { decimals, format } = useMoney()
   const lookups = useItemLookups()
@@ -191,7 +195,7 @@ export function InvoiceForm({ invoice, copy, contact }: { invoice?: Invoice; cop
     } },
   ]
 
-  async function save(status: 'draft' | 'posted', after: 'view' | 'new', leave: (go: () => void) => void) {
+  async function save(status: 'draft' | 'posted', after: 'view' | 'new' | 'print', leave: (go: () => void) => void) {
     if (!customer) { setErrors({ contactId: 'Pilih pelanggan.' }); return }
     if (filled.length === 0) { setErrors({ lines: 'Isi minimal satu baris.' }); return }
     const missing = filled.filter((row) => !row.account)
@@ -211,6 +215,9 @@ export function InvoiceForm({ invoice, copy, contact }: { invoice?: Invoice; cop
         ? await request<{ invoice: Invoice }>(`/api/invoices/${invoice.id}`, 'PUT', input)
         : await request<{ invoice: Invoice }>('/api/invoices', 'POST', input)
       toast.success(`${result.number} ${status === 'posted' ? 'disimpan' : 'disimpan sebagai draf'}.`)
+      if (after === 'print') {
+        try { await printInvoice(queryClient, result, { money: format, date: formatDate }) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mencetak.') }
+      }
       if (after === 'new') {
         const fresh: Header = { number: '', date: header.date, dueDate: addDays(header.date, 0), reference: '', notes: '', terms: '' }
         setHeader(fresh); setCustomer(null); setTermsDays(0); setDueTouched(false); setInclusive(false); setDiscountKind('percent'); setDiscountValue(null); setAdjustment(null); setRows([])
@@ -235,6 +242,7 @@ export function InvoiceForm({ invoice, copy, contact }: { invoice?: Invoice; cop
     { id: 'post', label: 'Simpan', primary: true },
     { id: 'draft', label: postedAlready ? 'Jadikan draf' : 'Simpan draf', secondary: true, disabled: postedAlready && !!invoice && invoice.paid_total + invoice.credited_total + invoice.written_off_total > 0 },
     { id: 'post-new', label: 'Simpan & buat baru' },
+    { id: 'post-print', label: 'Simpan & cetak' },
   ]
 
   return <>
@@ -243,7 +251,7 @@ export function InvoiceForm({ invoice, copy, contact }: { invoice?: Invoice; cop
       back={{ to: '/app/invoices', label: 'Faktur' }} dirty={dirty} busy={busy} actions={actions}
       status={invoice && <InvoiceStatusBadge invoice={invoice} />}
       onCancel={() => navigate(invoice ? `/app/invoices?view=${invoice.id}` : '/app/invoices')}
-      onAction={(id, leave) => void save(id === 'draft' ? 'draft' : 'posted', id === 'post-new' ? 'new' : 'view', leave)}>
+      onAction={(id, leave) => void save(id === 'draft' ? 'draft' : 'posted', id === 'post-new' ? 'new' : id === 'post-print' ? 'print' : 'view', leave)}>
       {errors.form && <Alert variant="destructive"><AlertCircle /><AlertDescription>{errors.form}</AlertDescription></Alert>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
