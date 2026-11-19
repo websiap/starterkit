@@ -16,8 +16,9 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search, the month of demo history, Laporan Kinerja, Aktivitas, item overrides, and the
-  leader's week are done (below). **Next task: `quickparse.ts`** ("Rest of phase 4" below), the last of phase 4.
+- **Phase 4 is built** (below): search, a month of demo history, Laporan Kinerja, Aktivitas, item overrides, the
+  leader's week, and Quick create's free text. **Next task: the phase-4 manual pass** (re-seed, then both a leader
+  and a member, desktop and phone), then phase 5.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -183,6 +184,17 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
+## Phase 4 so far: Quick create's free text
+
+- `quickparse.ts` (pure, rules in SPEC "Quick create"): `quickParse(text, { today, now, people, labels }, dismissed)`
+  answers tokens (date, time, member, label; each with a `key` for dismissing), the cleaned name, `due`, `memberIds`,
+  and labels (new ones with `id` null). Tests: `quickparse.test.ts`.
+- `app/QuickCreate.tsx`: parses as you type (the room's members and the board's labels), `Chip`s with dismiss/restore,
+  "Nama: …" preview; on saving, new labels are created (gray) before the card, members are merged with the picker's,
+  and the Tenggat field wins over the text.
+- Checked in the browser as Mira: "Kirim RAB ke Bu Sari besok 17.00 @koko #RAB #Darurat" made the card with the
+  cleaned name, due tomorrow 17.00 WIB, Koko, and two new labels (the test card was archived and the labels deleted).
+
 ## Phase 4 so far: a leader's week
 
 - `home.ts`: `ledRooms` (non-HQ rooms I am in where my effective role passes `report.others`), `teamOverdue` (in
@@ -271,8 +283,11 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 
 ## Rest of phase 4 (suggested order)
 
-1. `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create (SPEC "Quick
-   create"). Then the phase-4 manual pass and phase 5.
+1. Manual pass: `bun run seed:demo` on a fresh database, then as Rina/Mira (leaders) and Budi (member), on desktop
+   and phone width: Laporan (numbers against the seeder's table), Aktivitas, Peran khusus, Beranda's plan and team
+   overdue, Quick create's chips. Known untested in the browser: the Friday review card, "Peran khusus" in the menus
+   of posts, events, check-ins, and docs.
+2. Phase 5 (SPEC): open API, email, Web Push, PWA, installer.
 
 ## What the product is
 

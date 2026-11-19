@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// Quick create (SPEC "Quick create"): + Buat, N, or the phone's +. Makes tasks with explicit fields and remembers the
-// last room and list; switches to announcements, events, and documents. Parsing of free text ("besok 17.00 @budi")
-// comes in phase 4.
-import { useEffect, useState, type FormEvent } from 'react'
+// Quick create (SPEC "Quick create"): + Buat, N, or the phone's +. Makes tasks and remembers the last room and list;
+// switches to announcements, events, and documents. The name is read as free text ("besok 17.00 @budi #RAB",
+// quickparse.ts): what it finds shows as chips that can be dismissed, and explicit fields win over it.
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { AtSign, CalendarDays, Clock, Hash, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
@@ -11,10 +12,12 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { can } from '../access'
+import { quickParse, type QuickToken } from '../quickparse'
+import { cn } from '@/ui/utils'
 import type { Me } from '../contract'
 import { PeoplePicker } from './pickers'
 import { Avatars } from './board/CardTile'
-import { fromInputValue } from './format'
+import { dayKey, fromInputValue, toInputValue } from './format'
 import { usePrefs } from './me'
 import { act, useBoard, useRoom } from './tasks'
 
@@ -22,6 +25,24 @@ import { act, useBoard, useRoom } from './tasks'
 export const roomsFor = (me: Me) => me.rooms.filter(room => !room.archived && (room.member || can(me.role, 'room.seeAll')))
 
 type Kind = 'task' | 'post' | 'event' | 'doc'
+
+const CHIP_DAY = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+/** One part of the free text: what it sets, and a button to dismiss (or bring back) it. */
+function Chip({ token, dismissed, onToggle }: { token: QuickToken; dismissed: boolean; onToggle: () => void }) {
+  const unclear = token.kind === 'member' && token.person === null
+  const [Icon, text] = token.kind === 'date' ? [CalendarDays, CHIP_DAY.format(Date.parse(`${token.day}T00:00:00Z`))]
+    : token.kind === 'time' ? [Clock, token.time.replace(':', '.')]
+    : token.kind === 'member' ? [AtSign, token.person?.fullName ?? (token.matches ? `${token.text}: ${token.matches} orang cocok, pilih di Anggota` : `${token.text} tidak ada di ruang ini`)]
+    : [Hash, token.id === null ? `${token.name} (label baru)` : token.name]
+  return <span className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs', unclear ? 'border-dashed text-muted-foreground'
+    : dismissed ? 'text-muted-foreground line-through' : 'border-primary/40 bg-primary/10')}>
+    <Icon className="size-3.5" />{text}
+    {!unclear && <button type="button" className="rounded-sm opacity-70 hover:opacity-100" aria-label={dismissed ? `Pakai lagi ${token.text}` : `Abaikan ${token.text}`} onClick={onToggle}>
+      {dismissed ? <span className="px-0.5 no-underline">↺</span> : <X className="size-3" />}
+    </button>}
+  </span>
+}
 
 /** Quick create's kinds: tasks here; announcements, events, and documents open their own dialogs. */
 export function KindSwitch({ current, onSwitch }: { current: Kind; onSwitch: (kind: Kind) => void }) {
@@ -43,10 +64,18 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
   const [members, setMembers] = useState<number[]>([])
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
   const { data: board } = useBoard(open ? roomId : 0)
   const { data: room } = useRoom(open ? roomId : 0)
+  const timeZone = me.company.timeZone
+  const people = room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? []
+  const parsed = useMemo(() => {
+    const now = Date.now()
+    return quickParse(name, { today: dayKey(now, timeZone), now: toInputValue(now, timeZone).slice(11), people, labels: board?.labels ?? [] }, dismissed)
+  }, [name, timeZone, room, board, dismissed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (key: string) => setDismissed(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
 
-  useEffect(() => { if (open) { setName(''); setRoomId(initialRoom); setMembers(memberIds ?? []); setDue(''); setListId(null) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setName(''); setRoomId(initialRoom); setMembers(memberIds ?? []); setDue(''); setListId(null); setDismissed(new Set()) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   // The remembered list when it is in this room, otherwise the first list of type "Biasa".
   useEffect(() => {
     if (!board) return
@@ -57,10 +86,17 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!listId || !name.trim()) return
+    const cardName = parsed.name || name.trim()
+    if (!listId || !cardName) return
     setBusy(true)
-    const dueAt = due ? fromInputValue(due, me.company.timeZone) : null
-    const created = await act<{ id: number }>('/api/ruangtim/cards', 'POST', { listId, name, memberIds: members, dueAt })
+    // The explicit field wins over a date in the text; a day without a time is due at 17.00.
+    const dueAt = due ? fromInputValue(due, timeZone) : parsed.due ? fromInputValue(`${parsed.due.day}T${parsed.due.time ?? '17:00'}`, timeZone) : null
+    const labelIds: number[] = []
+    for (const label of parsed.labels) {
+      const id = label.id ?? (await act<{ id: number }>(`/api/ruangtim/rooms/${roomId}/labels`, 'POST', { name: label.name, color: 'gray' }))?.id
+      if (id) labelIds.push(id)
+    }
+    const created = await act<{ id: number }>('/api/ruangtim/cards', 'POST', { listId, name: cardName, memberIds: [...new Set([...members, ...parsed.memberIds])], dueAt, labelIds })
     setBusy(false)
     if (!created) return
     void save({ lastCreate: { roomId, listId } }).catch(() => {})
@@ -68,15 +104,21 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
     toast.success('Tugas dibuat.', { action: { label: 'Buka', onClick: () => navigate(`/app/ruang/${roomId}/tugas?kartu=${created.id}`) } })
   }
 
-  const people = room?.members.map(member => ({ id: member.id, fullName: member.fullName })) ?? []
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-lg">
-      <DialogHeader><DialogTitle>Buat tugas</DialogTitle><DialogDescription>Enter untuk menyimpan. Ruang dan list terakhir diingat.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Buat tugas</DialogTitle><DialogDescription>Tulis bebas, misalnya “besok 17.00 @budi #RAB”. Enter untuk menyimpan.</DialogDescription></DialogHeader>
       {onSwitch && <KindSwitch current="task" onSwitch={kind => { if (kind !== 'task') onSwitch(kind) }} />}
       {rooms.length === 0
         ? <p className="text-sm text-muted-foreground">Kamu belum ada di ruang mana pun.</p>
         : <form id="quick-create" onSubmit={submit} className="space-y-4">
-          <Input value={name} onChange={event => setName(event.target.value)} maxLength={200} autoFocus placeholder="Kirim RAB ke Bu Sari" aria-label="Nama tugas" className="h-11 text-base" />
+          <div className="space-y-2">
+            <Input value={name} onChange={event => setName(event.target.value)} maxLength={200} autoFocus placeholder="Kirim RAB ke Bu Sari besok 17.00 @budi" aria-label="Nama tugas" className="h-11 text-base" />
+            {parsed.tokens.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Dibaca dari teks">
+              {parsed.tokens.map(token => <Chip key={token.key} token={token} dismissed={dismissed.has(token.key)} onToggle={() => toggle(token.key)} />)}
+              {parsed.name !== name.trim() && <span className="text-xs text-muted-foreground">Nama: “{parsed.name}”</span>}
+              {due && parsed.due && <span className="text-xs text-muted-foreground">Tenggat memakai kolom Tenggat di bawah.</span>}
+            </div>}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="qc-room">Ruang</Label>
               <Select value={String(roomId)} onValueChange={value => { setRoomId(Number(value)); setListId(null); setMembers([]) }}>
@@ -101,7 +143,7 @@ export function QuickCreate({ me, open, onOpenChange, roomId: preferredRoom, mem
             </div>
           </div>
         </form>}
-      <DialogFooter><Button type="submit" form="quick-create" disabled={!name.trim() || !listId || busy}>{busy ? 'Membuat…' : 'Buat tugas'}</Button></DialogFooter>
+      <DialogFooter><Button type="submit" form="quick-create" disabled={!(parsed.name || name.trim()) || !listId || busy}>{busy ? 'Membuat…' : 'Buat tugas'}</Button></DialogFooter>
     </DialogContent>
   </Dialog>
 }

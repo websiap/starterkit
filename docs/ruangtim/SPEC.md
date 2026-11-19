@@ -254,6 +254,20 @@ Phase 1 ships the dialog with explicit fields. Phase 4 adds parsing of the free 
 unit-tested): Indonesian dates and times ("besok", "lusa", "Jumat", "25 Des", "17.00"), `@name` → members,
 `#label` → labels; parsed parts are shown as chips that can be removed before saving.
 
+Rules (built in phase 4, `quickparse.ts`):
+
+- Dates: "hari ini", "besok", "lusa"; a weekday ("Jumat", "jum'at", "hari Kamis": the next one, today included;
+  "Rabu depan": in next week); "minggu depan" (next week's Monday; "minggu ini/lalu" is not a date); "25 Des",
+  "3 Januari", "17 agustus 2027" (a passed date without a year means next year); "tgl 25" (this month, or next once
+  passed); "25/12", "1/2/27". Only the first date counts; later ones stay in the name.
+- Times: "17.00", "17:00", "pukul 14.30", "jam 9", "jam 3 sore", "7 malam", "1 siang". "jam 1" to "jam 6" without a
+  part of the day mean the afternoon (working hours). A time alone means today, or tomorrow once it has passed; a
+  day alone is due at 17.00. The Tenggat field, when filled, wins.
+- `@word`: the room member whose first name is the word, or whose name has a word starting with it; two or more
+  matches (or none) leave the word in the name and say so on a dashed chip. `#word` (`_` for spaces): the board's
+  label of that name, or a new gray label created on saving.
+- A dismissed chip keeps its words in the name and sets nothing; it can be brought back.
+
 ### A member's morning (phone)
 
 ```

@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 in progress: everything but `quickparse.ts` done.
+Phase 4 built; its manual pass (both roles, phone width) is still to do.
 
 ## Phase 0: project and accounts
 
@@ -118,7 +118,7 @@ Phase 4 in progress: everything but `quickparse.ts` done.
 - [x] Search spike (FTS5 works in DO SQLite; backups needed a `main` fix: shadow tables skipped, rowid kept); index
       kept by triggers (`ruangtim_0005_search`); top-bar box (`/`) and `/app/cari` with kind and room filters
 - [x] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
-- [ ] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
+- [x] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
 - [x] `bun run seed:demo` with a month of demo data (dev-only backdate route, `dev.ts`); it prints the expected report values
 - [x] Report values checked by hand against the seeder's table (API and page, as Rina and Budi)
 
