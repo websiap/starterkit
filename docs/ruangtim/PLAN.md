@@ -5,7 +5,7 @@ pass (`bun run check`, `bun run test`). Each phase ends with a note in `HANDOFF.
 decided, what is next).
 
 Status: phase 0 done 2026-11-18; phase 1 done 2026-11-19; phase 2 done 2026-11-19; phase 3 done 2026-11-19 (see HANDOFF.md).
-Phase 4 in progress: search done.
+Phase 4 in progress: search and the month of demo data done.
 
 ## Phase 0: project and accounts
 
@@ -119,7 +119,8 @@ Phase 4 in progress: search done.
       kept by triggers (`ruangtim_0005_search`); top-bar box (`/`) and `/app/cari` with kind and room filters
 - [ ] Leader rhythm: Rencana minggu ini (Mondays), Tinjau minggu ini (Fridays), Tindak lanjuti from report rows
 - [ ] `quickparse.ts` (Indonesian dates and times, `@name`, `#label`) with unit tests; chips in Quick create
-- [ ] `bun run seed:demo` with a month of demo data (the seeder exists since phase 2; extend it); report values checked by hand
+- [x] `bun run seed:demo` with a month of demo data (dev-only backdate route, `dev.ts`); it prints the expected report values
+- [ ] Report values checked by hand against the seeder's table (with Laporan Kinerja)
 
 ## Phase 5: integrations
 

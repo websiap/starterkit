@@ -24,6 +24,7 @@ import * as home from './home'
 import * as invitations from './invitations'
 import * as jobs from './jobs'
 import * as members from './members'
+import * as dev from './dev'
 import * as notifications from './notifications'
 import * as posts from './posts'
 import * as realtime from './realtime'
@@ -668,6 +669,9 @@ const plugin = definePlugin({
     ruangtimResendInvitation: write(({ storage }: RpcContext, userId: number, origin: string, id: number) => invitations.resendInvitation(storage, userId, origin, id)),
     ruangtimPreviewInvitation: read(({ storage }: RpcContext, token: string) => invitations.previewInvitation(storage, token, APP_NAME)),
     ruangtimAcceptInvitation: write(({ storage, env }: RpcContext, token: string, fullName: unknown, password: unknown) => invitations.acceptInvitation(storage, env.AUTH_PEPPER, token, fullName, password)),
+
+    // Development only (dev.ts: 404 outside `bun run dev` and tests)
+    ruangtimDevBackdate: write(({ storage }: RpcContext, userId: number, input: dev.BackdateInput) => dev.backdate(storage, userId, input)),
   },
   // Live updates: pings are answered by the runtime; the socket handlers only read (realtime.ts).
   init: ({ state }) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),

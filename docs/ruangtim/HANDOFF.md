@@ -16,8 +16,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   touch it from this branch, and never use a bare `git stash` (the stash is shared between worktrees). The user asks
   for commits and pushes explicitly.
 - Port 5173 is often taken by the `event` dev server; run this one with `bunx vite --port 5180 --strictPort`.
-- **Phase 4 in progress.** Search is done (below). **Next task: "Next task: backdating seeded data" below**, then
-  `reports.ts` and Laporan Kinerja, Aktivitas, item access overrides, leader rhythm, quickparse.
+- **Phase 4 in progress.** Search and the month of demo history are done (below). **Next task: `reports.ts` and
+  Laporan Kinerja** ("Rest of phase 4" below), then Aktivitas, item access overrides, leader rhythm, quickparse.
 - **`main` got two commits for this branch, pushed** (`b33919c`, `2a6d64e`: backups skip FTS5 shadow tables and keep
   virtual tables' rowids), merged here. `check-branches` passed merge, check, and tests on every `usecase/*` branch;
   `installer` and `qris-bridge` fail only the identity step because they already edit a doc from main
@@ -32,7 +32,8 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
   waits for the dev server's alarm to open its first round, then posts two answers, a comment, and a cheer. It
   refuses a database that has accounts: stop the server, move `.wrangler/state` aside, start, seed. Phase 4 turns it
   into the month of history the reports need.
-- The current `.wrangler/state` holds the phase-3 demo (migration 0005 applied, so the search index is filled). Older local databases were kept: `.wrangler/state-fase1`
+- The current `.wrangler/state` holds the phase-4 demo with a month of history (seeded 2026-11-19 08:21 WIB; the
+  phase-3 demo moved to `.wrangler/state-demo-fase3`). Older local databases were kept: `.wrangler/state-fase1`
   (phase 1 case study), `.wrangler/state-uji-fase2` (rina/mira/budi@uji.test, `Uji-Fase2-2026`), and
   `.wrangler/state-demo-fase2` (the phase-2 demo).
 - Known rough edges: on phones the room chat sits below the room header (and the welcome tip), so the composer needs
@@ -182,33 +183,25 @@ Notes for the next session. Read with `AGENTS.md`, `AGENTS.project.md`, `docs/ru
 - Placeholder pages ("Segera hadir"): Tugas Saya, Pesan, Jadwal Saya, Laporan, Aktivitas, and the room's tabs.
 - Deferred: `head.tsx` + `theme.css` (the starter's green theme stays until a visual direction is chosen).
 
-## Next task: backdating seeded data (dev only), then a month of demo history
+## Phase 4 so far: a month of demo history
 
-Decided with the user (2026-11-19): **option (a)**, a route that exists only in development, so `bun run seed:demo`
-can build a month of history for Laporan Kinerja. Reports must be checked against hand-computed values (SPEC phase 4
-"Done when"), which needs cards finished on time, late, and still open across past weeks.
+- Dev-only route `POST /api/admin/ruangtim/dev/backdate` (`dev.ts`, RPC `ruangtimDevBackdate`, a `write`): sets the
+  times of a card's move rows (the first is its creation; `created_at`, `moved_at`, `complete_set_at` follow, and the
+  activity and notifications with the same time and actor move along), ticked checklist items, comments, and adds past
+  check-in rounds with plain-text answers. Answers 404 when `import.meta.env.DEV` is false (route and RPC; the code
+  stays in the production bundle but is inert), to anyone but Super User/Administrator, and 409 once the company's
+  oldest member joined more than a day ago. Past rounds must be newer than the check-in's existing rounds (rounds are
+  read in id order), so the seeder adds them right after creating the check-ins. Tests: `dev.test.ts`.
+- `seed/demo.mjs`: every card goes into `history`; `timesOf` spreads its moves from `since` to `moved` (defaults
+  from the due date; `late: n` finishes n days after it, `now: true` leaves it as made, used for the recurring
+  templates); 25 more cards over the last 34 days (`PAST`: on time, late, open, cancelled); three weeks of daily
+  check-in rounds and two weeks of the field check-in. It prints the expected Laporan Kinerja numbers for the last 30
+  days per person (SPEC statuses; a card counts for its members, else its creator; Batal/Ditolak not scored). The
+  printed table was checked against SQL on the seeded database: identical.
+- Decided while doing it (write into SPEC with `reports.ts`): cards in archived rooms still count (history), archived
+  cards do not.
 
-Proposed design (check against AGENTS.md before building; nothing here is committed yet):
-
-- **Guard**: `import.meta.env.DEV` (Vite: true under `bun run dev` and Vitest, false in `bun run build`, so the code is
-  dropped from production). The route answers 404 when false. Also require an admin session (starter role `admin`),
-  and refuse unless the company was created less than a day ago or a `DEMO` marker exists, so a dev database with real
-  work is not rewritten by accident. Starter has no dev flag today; do not add one to `main` unless a real need shows.
-- **Route**: `POST /api/admin/ruangtim/dev/backdate` (under `/api/admin`: admins only) with
-  `{ shifts: [{ type, id, days, fields? }] }` or a simpler `{ card: id, createdDaysAgo, moves: [{ toListId, daysAgo }],
-  doneDaysAgo }` shape. Keep it to what reports read: `rt_cards.created_at`, `complete_set_at`, `due_at`, `moved_at`,
-  `rt_card_moves.at` (rewrite the move history of a card in order), `rt_checklist_items.completed_at`,
-  `rt_comments.created_at`, `rt_activity.created_at`, check-in rounds/answers (`opens_at`, `created_at`), messages.
-- **RPC**: one `write(...)` method, e.g. `ruangtimDevBackdate`, in a `dev.ts` server file; it must also run `ensureJobs`
-  logic untouched and leave `rt_search` alone (titles do not change). Classify it as a write (backup-lock test).
-- **Seeder**: after creating the company as now, call the route to spread cards over the last 4–5 weeks: per person a
-  mix of done on time, done late, overdue open, open not due; some checklist items; daily check-in rounds with answers
-  on most weekdays (insert rounds via the route, since the scheduler only opens rounds at real times). Print a small
-  table of the expected numbers per person so the report can be checked by hand.
-- **Tests**: the route is 404 when `import.meta.env.DEV` is false (stub it, or test the guard function), refuses
-  non-admins (403/404), and moves the dates it is told to, nothing else.
-
-## After that (rest of phase 4, suggested order)
+## Rest of phase 4 (suggested order)
 
 1. `reports.ts` (pure classification and score, unit tests) over `rt_cards.complete_type`/`complete_set_at`,
    `rt_card_moves`, due dates; Laporan Kinerja pages (person, team, comparison, Rapor saya, CSV). SPEC "Laporan

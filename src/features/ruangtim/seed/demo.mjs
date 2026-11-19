@@ -3,6 +3,11 @@
 // comments with mentions, chats, direct messages, announcements, documents, files, events, check-ins (one opens its
 // first round two minutes after seeding), and recurring cards.
 //
+// A month of history: the API stamps everything "now", so after creating the cards the seeder moves them back in time
+// through a development-only route (POST /api/admin/ruangtim/dev/backdate, dev.ts): when each card was created and
+// moved, when checklist items were ticked and comments written, and past check-in rounds with answers. It ends by
+// printing the numbers Laporan Kinerja should show for the last 30 days, to check the report by hand.
+//
 // Everything goes through the HTTP API of a running dev server, as people would do it: access rules, activity,
 // notifications, and card move history are filled in by the app itself. Run it against an EMPTY database:
 //
@@ -160,17 +165,23 @@ async function room(owner, name, kind, template, description, members) {
   const { id } = await api(owner, '/api/ruangtim/rooms', 'POST', { name, kind, template, description, memberIds: ids(...members) })
   const board = await api(owner, `/api/ruangtim/rooms/${id}/board`)
   const lists = Object.fromEntries(board.lists.map(list => [list.name, list.id]))
+  const types = Object.fromEntries(board.lists.map(list => [list.name, list.completeType]))
   const info = await api(owner, `/api/ruangtim/rooms/${id}`)
-  return { id, lists, labels: {}, conversationId: info.conversationId, owner }
+  return { id, lists, types, labels: {}, conversationId: info.conversationId, owner }
 }
 
 async function labels(target, entries) {
   for (const [name, color] of entries) target.labels[name] = (await api(target.owner, `/api/ruangtim/rooms/${target.id}/labels`, 'POST', { name, color })).id
 }
 
+/** Every card made, for the backdate call and the expected report numbers. */
+const history = []
+
 /**
  * A card: created by `by` in the first list, then moved stage by stage to `list` (so the move history is real).
  * `checklist`: [name, [[item, assignee?, done?, dueDays?]]]; `comments`: [[who, text, replyToPrevious?]].
+ * History (see `timesOf`): `since` is the day it was created, `moved` the day of its last move, `late` the days after
+ * its due date it was finished (negative: early; default -1), `now: true` keeps it as made today.
  */
 async function card(target, spec) {
   const by = p(spec.by)
@@ -183,6 +194,7 @@ async function card(target, spec) {
   if (spec.labels) change.labelIds = spec.labels.map(label => target.labels[label])
   if (spec.workload) change.workload = { value: spec.workload[0], unit: spec.workload[1] }
   if (Object.keys(change).length) await api(by, `/api/ruangtim/cards/${id}`, 'PATCH', change)
+  const ticked = []
   for (const [name, items] of spec.checklists ?? []) {
     const checklist = await api(by, `/api/ruangtim/cards/${id}/checklists`, 'POST', { name })
     for (const [itemName, assignee, done, dueDays] of items) {
@@ -191,7 +203,10 @@ async function card(target, spec) {
       if (assignee) itemChange.memberIds = ids(assignee)
       if (dueDays !== undefined) itemChange.dueAt = at(dueDays)
       if (Object.keys(itemChange).length) await api(by, `/api/ruangtim/checklist-items/${item.id}`, 'PATCH', itemChange)
-      if (done) await api(assignee ? p(assignee) : by, `/api/ruangtim/checklist-items/${item.id}`, 'PATCH', { completed: true })
+      if (done) {
+        await api(assignee ? p(assignee) : by, `/api/ruangtim/checklist-items/${item.id}`, 'PATCH', { completed: true })
+        ticked.push(item.id)
+      }
     }
   }
   // Move through the board up to the target list, by whoever is working on it.
@@ -204,15 +219,107 @@ async function card(target, spec) {
     await api(mover, `/api/ruangtim/cards/${id}/move`, 'POST', { listId: target.lists[listNames[index]], index: null })
   }
   let last = null
+  const comments = []
   for (const [who, text, reply] of spec.comments ?? []) {
     const created = await api(p(who), `/api/ruangtim/cards/${id}/comments`, 'POST', { content: doc(text), parentId: reply ? last : null })
     if (!reply) last = created.id
+    comments.push(created.id)
   }
   for (const [who, emoji] of spec.cheers ?? []) await api(p(who), '/api/ruangtim/cheers', 'POST', { targetType: 'card', targetId: id, content: emoji })
   for (const who of spec.seenBy ?? []) await api(p(who), `/api/ruangtim/cards/${id}/seen`, 'POST', {})
   if (spec.image) await upload(by, 'card', id, spec.image, 'image/png', PNG)
   if (spec.secret) await api(by, `/api/ruangtim/cards/${id}`, 'PATCH', { secret: true })
+  const types = [listNames[0], ...path.filter(index => index > 0).map(index => listNames[index])].map(name => target.types[name])
+  history.push({
+    id, spec, types, ticked, comments, dueAt: change.dueAt ?? null,
+    owners: spec.members?.length ? ids(...spec.members) : [by.id],
+  })
   return id
+}
+
+// ---- History ----
+
+const NOW = Date.now()
+const HOUR = 3_600_000
+const past = time => Math.min(time, NOW - 2 * 60_000)
+
+/** The card's move times (the first is its creation), spread from `since` to `moved`; null to leave it as made. */
+function timesOf(entry) {
+  const { spec, id } = entry
+  if (spec.now) return null
+  const dueDay = spec.due === undefined ? undefined : [].concat(spec.due)[0]
+  const type = entry.types.at(-1)
+  const since = spec.since ?? Math.min(dueDay ?? 0, 0) - 5 - (id % 4)
+  let moved = spec.moved
+  if (moved === undefined) {
+    if (type === 'done') moved = (dueDay ?? since + 3) + (spec.late ?? -1)
+    else if (type === 'blocked') moved = since + 1
+    else moved = since + Math.max(1, Math.round(-since / 2))
+  }
+  moved = Math.max(since, Math.min(moved, 0))
+  const last = past(at(moved, 15, id % 50))
+  const created = Math.min(past(at(since, 9, id % 50)), last - (entry.types.length > 1 ? HOUR : 0))
+  const count = entry.types.length
+  return Array.from({ length: count }, (_, index) => count === 1 ? created : Math.round(created + (last - created) * index / (count - 1)))
+}
+
+/** Moves every card's history back (dev route) and answers the expected Laporan Kinerja numbers per person. */
+async function backdateCards() {
+  const cards = []
+  const items = []
+  const comments = []
+  for (const entry of history) {
+    const times = timesOf(entry)
+    entry.times = times ?? [NOW]
+    if (!times) continue
+    cards.push({ id: entry.id, at: times })
+    const [created, last] = [times[0], times.at(-1)]
+    entry.ticked.forEach((item, index) => items.push({ id: item, completedAt: Math.round(created + (last - created) * (index + 1) / (entry.ticked.length + 1)) }))
+    const end = NOW - 5 * 60_000
+    entry.comments.forEach((comment, index) => comments.push({ id: comment, createdAt: Math.round(last + (end - last) * (index + 1) / (entry.comments.length + 1)) }))
+  }
+  await api(p('rina'), '/api/admin/ruangtim/dev/backdate', 'POST', { cards, items, comments })
+  return cards.length
+}
+
+/**
+ * The numbers Laporan Kinerja should show for the last 30 days (SPEC "Laporan Kinerja"): a card counts for its members
+ * (or its creator when it has none); Selesai = finished within the period; Terlambat / Dikerjakan / Belum = not
+ * finished, due before the end / due later / no due date; cancelled (Batal, Ditolak) is listed but not scored.
+ */
+function expectedReport() {
+  const from = NOW - 30 * 86_400_000
+  const rows = new Map()
+  for (const entry of history) {
+    const type = entry.types.at(-1)
+    // When it entered its final kind of list (complete_set_at).
+    let setAt = null
+    entry.types.forEach((kind, index) => { if (index === 0 || kind !== entry.types[index - 1]) setAt = kind === 'todo' ? null : entry.times[index] })
+    for (const owner of entry.owners) {
+      const row = rows.get(owner) ?? { S: 0, T: 0, D: 0, B: 0, X: 0, late: 0 }
+      rows.set(owner, row)
+      if (type === 'blocked') row.X++
+      else if (type === 'done') {
+        if (setAt >= from && setAt <= NOW) { row.S++; if (entry.dueAt !== null && setAt > entry.dueAt) row.late++ }
+      } else if (entry.dueAt === null) row.B++
+      else if (entry.dueAt < NOW) row.T++
+      else row.D++
+    }
+  }
+  return rows
+}
+
+function printReport(rows) {
+  console.log('\nLaporan Kinerja yang diharapkan, 30 hari terakhir (sebelum salinan tugas berulang dibuat penjadwal):')
+  console.log(`  ${'Nama'.padEnd(16)} Selesai Terlambat Dikerjakan Belum Batal  Skor  Penilaian  (selesai lewat tenggat)`)
+  for (const [name] of PEOPLE) {
+    const row = rows.get(people[name].id)
+    if (!row) continue
+    const total = row.S + row.T + row.D + row.B
+    const score = (3 * row.S + row.D - 2 * row.T) / Math.max(1, total)
+    const rating = total < 3 ? 'Belum cukup data' : score >= 1.5 ? 'Bagus' : score >= 0.5 ? 'Cukup' : 'Kurang'
+    console.log(`  ${name.padEnd(16)} ${String(row.S).padStart(7)} ${String(row.T).padStart(9)} ${String(row.D).padStart(10)} ${String(row.B).padStart(5)} ${String(row.X).padStart(5)} ${score.toFixed(2).padStart(5)}  ${rating.padEnd(10)} ${row.late}`)
+  }
 }
 
 // ---- Chats, announcements, documents ----
@@ -278,7 +385,7 @@ async function main() {
     image: 'foto-dapur-eksisting.png', cheers: [['mira', '👍']],
   })
   await card(sari, {
-    name: 'Gambar kerja kitchen set', by: 'mira', members: ['sinta'], list: 'Selesai', labels: ['Dapur'], due: [-12], workload: [3, 'day'],
+    name: 'Gambar kerja kitchen set', by: 'mira', members: ['sinta'], list: 'Selesai', labels: ['Dapur'], due: [-12], workload: [3, 'day'], late: 2,
     note: ['Kitchen set L, HPL putih doff, top table granit hitam. Tinggi meja 85 cm sesuai permintaan Bu Sari.'],
     comments: [['sinta', 'Revisi ke-2 sudah dikirim ke klien dan disetujui.'], ['koko', 'Mantap, langsung saya hitung kebutuhan materialnya.']],
     cheers: [['mira', '🎉'], ['koko', '👏']],
@@ -344,7 +451,7 @@ async function main() {
     name: 'Template gambar kerja standar', by: 'mira', members: ['sinta', 'dewi'], list: 'Dikerjakan', labels: ['Gambar kerja'], due: [10],
     checklists: [['Isi template', [['Kop & legenda', 'dewi', true], ['Detail kitchen set', 'sinta', false], ['Detail plafon', 'dewi', false]]]],
   })
-  await card(desain, { name: 'Portofolio proyek 2026 untuk website', by: 'mira', members: ['lestari'], list: 'Selesai', due: [-5] })
+  await card(desain, { name: 'Portofolio proyek 2026 untuk website', by: 'mira', members: ['lestari'], list: 'Selesai', due: [-5], late: 2 })
   await card(desain, { name: 'Coba plugin render baru', by: 'dewi', list: 'Batal', direct: true })
 
   // ---- Keuangan & Pengadaan: approvals ----
@@ -361,7 +468,48 @@ async function main() {
   // ---- Kafe Kopi Senja: finished ----
   await card(kafe, { name: 'Bar counter kayu jati', by: 'mira', members: ['sinta'], list: 'Selesai', labels: ['Bar'], due: [-40] })
   await card(kafe, { name: 'Kursi & meja area outdoor', by: 'mira', members: ['budi'], list: 'Selesai', labels: ['Area duduk'], due: [-35] })
-  console.log('  kartu, ceklis, komentar')
+
+  // ---- The past month: finished on time, late, still open, cancelled ----
+  // [room, name, member, created (days ago), due (days ago or null), outcome: days after the due date it was finished
+  // (negative: early), 'open' (in the second list), or 'batal' (cancelled)]
+  const PAST = [
+    [desain, 'Moodboard rumah Pak Hadi', 'lestari', -33, -27, -1],
+    [desain, 'Render ruang tamu Pak Hadi', 'dewi', -31, -24, 2],
+    [desain, 'Gambar kerja lemari built-in', 'sinta', -29, -22, -2],
+    [desain, 'Revisi denah kafe Kemang', 'sinta', -20, -15, 4],
+    [desain, 'Katalog material HPL 2026', 'lestari', -18, -12, 0],
+    [desain, 'Render kamar anak Bu Sari', 'dewi', -16, -9, -1],
+    [desain, 'Detail plafon drop ceiling', 'dewi', -14, -6, 'open'],
+    [desain, 'Presentasi konsep kafe Kemang', 'lestari', -10, -3, 'open'],
+    [desain, 'Arsip gambar proyek 2025', 'sinta', -25, null, 'open'],
+    [desain, 'Survei referensi lampu gantung', 'dewi', -22, -18, 'batal'],
+    [sari, 'Bongkar plafon ruang keluarga', 'budi', -26, -21, 1],
+    [sari, 'Pasang rangka kitchen set', 'yusuf', -19, -13, 3],
+    [sari, 'Instalasi pipa air bersih dapur', 'yusuf', -24, -17, -1],
+    [sari, 'Pengecoran meja beton dapur', 'budi', -15, -10, 5],
+    [sari, 'Belanja material minggu kedua', 'koko', -23, -19, 0],
+    [sari, 'Cek ulang ukuran jendela', 'koko', -12, -7, 'open'],
+    [sinar, 'Bongkar partisi lama lantai 7', 'budi', -34, -28, -2],
+    [sinar, 'Pengukuran ulang area kerja', 'dewi', -30, -26, 1],
+    [sinar, 'Kurasi sampel karpet', 'lestari', -21, -14, 6],
+    [sinar, 'Gambar MEP revisi 1', 'koko', -27, -20, 2],
+    [sinar, 'Mock-up meja kerja', 'lestari', -9, -4, 'open'],
+    [keuangan, 'Reimburse tol survei Sinar Jaya – Yusuf', 'yusuf', -28, -25, -1],
+    [keuangan, 'Pembelian gerinda besar', 'budi', -20, -16, 2],
+    [keuangan, 'Kasbon proyek Sinar Jaya', 'koko', -17, -14, -1],
+    [keuangan, 'Rekap biaya proyek bulan lalu', 'ade', -32, -26, 1],
+  ]
+  for (const [target, name, member, since, due, outcome] of PAST) {
+    const names = Object.keys(target.lists)
+    const list = outcome === 'open' ? names[1] : outcome === 'batal' ? names.find(n => target.types[n] === 'blocked') : names.find(n => target.types[n] === 'done')
+    await card(target, {
+      name, by: target === sinar || target === keuangan ? 'fajar' : 'mira', members: [member], list, since, direct: outcome === 'batal',
+      ...(due === null ? {} : { due: [due, 17] }), ...(typeof outcome === 'number' ? { late: outcome } : {}),
+      mover: target === keuangan ? 'fajar' : member,
+    })
+  }
+  const backdated = await backdateCards()
+  console.log(`  kartu, ceklis, komentar (${history.length} kartu, ${backdated} dimundurkan sampai 34 hari)`)
 
   // ---- Chats ----
   const sariChat = await chat(sari.conversationId, [
@@ -479,17 +627,42 @@ async function main() {
   const wib = new Date(Date.now() + TZ_OFFSET_HOURS * 3_600_000 + 2 * 60_000)
   const soon = `${String(wib.getUTCHours()).padStart(2, '0')}:${String(wib.getUTCMinutes()).padStart(2, '0')}`
   const daily = (await api(p('mira'), '/api/ruangtim/checkins', 'POST', { roomId: desain.id, question: 'Apa yang kamu kerjakan hari ini?', days: [...new Set([0, 1, 2, 3, 4, weekdayOf(0)])], time: soon })).id
-  await api(p('mira'), '/api/ruangtim/checkins', 'POST', { roomId: sari.id, question: 'Ada kendala di lapangan hari ini?', days: [0, 1, 2, 3, 4, 5], time: '16:00', recipientIds: ids('koko', 'budi', 'yusuf') })
+  const field = (await api(p('mira'), '/api/ruangtim/checkins', 'POST', { roomId: sari.id, question: 'Ada kendala di lapangan hari ini?', days: [0, 1, 2, 3, 4, 5], time: '16:00', recipientIds: ids('koko', 'budi', 'yusuf') })).id
+  // Three weeks of past rounds, before the scheduler opens the first real one (rounds are read in id order).
+  const [hour, minute] = soon.split(':').map(Number)
+  const pastRounds = (checkinId, days, time, firstDay, answerers, texts) => {
+    const rounds = []
+    for (let day = firstDay; day <= -1; day++) {
+      if (!days.includes(weekdayOf(day))) continue
+      const opensAt = at(day, ...time)
+      const answers = answerers.flatMap((short, index) => (day * 7 + index * 3) % 5 === 0 ? [] // some days someone does not answer
+        : [{ userId: p(short).id, text: texts[(-day + index * 4) % texts.length], createdAt: opensAt + (15 + index * 40) * 60_000 }])
+      rounds.push({ checkinId, opensAt, answers })
+    }
+    return rounds
+  }
+  const rounds = [
+    ...pastRounds(daily, [...new Set([0, 1, 2, 3, 4, weekdayOf(0)])], [hour, minute], -21, ['sinta', 'dewi', 'lestari'], [
+      'Gambar kerja kitchen set, lalu revisi denah sesuai catatan klien.', 'Render 3D ruang keluarga Bu Sari.', 'Moodboard kafe Kemang dan cari referensi lampu.',
+      'Detail plafon drop ceiling untuk Sinar Jaya.', 'Rapat review desain, lalu rapikan file gambar kerja.', 'Survei material HPL di showroom.',
+      'Revisi render lobby sesuai masukan Pak Hendra.', 'Update template gambar kerja standar.',
+    ]),
+    ...pastRounds(field, [0, 1, 2, 3, 4, 5], [16, 0], -14, ['koko', 'budi', 'yusuf'], [
+      'Aman, tidak ada kendala.', 'Material granit telat datang, pemasangan mundur besok.', 'Hujan deras siang, pekerjaan luar berhenti 2 jam.',
+      'Tukang keramik kurang satu orang.', 'Listrik rumah sempat padam, sudah normal lagi.', 'Aman. Bongkar keramik sesuai jadwal.',
+    ]),
+  ]
+  const added = await api(p('rina'), '/api/admin/ruangtim/dev/backdate', 'POST', { rounds })
   await api(p('fajar'), '/api/ruangtim/checkins', 'POST', { roomId: keuangan.id, question: 'Berapa total pengeluaran proyek minggu ini?', days: [4], time: '15:00', recipientIds: ids('ade', 'yusuf') })
 
   // ---- Ulangi ----
-  const kas = await card(keuangan, { name: 'Rekap kas kecil', by: 'fajar', members: ['yusuf'], labels: ['Reimburse'], note: ['Cocokkan saldo kas kecil dengan nota minggu ini.'],
+  const kas = await card(keuangan, { name: 'Rekap kas kecil', by: 'fajar', members: ['yusuf'], labels: ['Reimburse'], now: true, note: ['Cocokkan saldo kas kecil dengan nota minggu ini.'],
     checklists: [['Langkah', [['Kumpulkan nota', 'yusuf'], ['Hitung saldo', 'yusuf'], ['Foto buku kas', 'yusuf']]]] })
   const copy = { labels: true, members: true, checklists: true, items: true, itemMembers: true, attachments: false }
   await api(p('fajar'), `/api/ruangtim/cards/${kas}/recurrence`, 'PUT', { listId: keuangan.lists[Object.keys(keuangan.lists)[0]], rule: { frequency: 'weekly', days: [4], time: '08:00', start: dayKeyOf(0), end: null, suffix: 'date', copy } })
-  const laporan = await card(sari, { name: 'Laporan harian lapangan', by: 'mira', members: ['budi'], note: ['Foto progres, jumlah tukang, material masuk.'] })
+  const laporan = await card(sari, { name: 'Laporan harian lapangan', by: 'mira', members: ['budi'], now: true, note: ['Foto progres, jumlah tukang, material masuk.'] })
   await api(p('mira'), `/api/ruangtim/cards/${laporan}/recurrence`, 'PUT', { listId: sari.lists[Object.keys(sari.lists)[0]], rule: { frequency: 'daily', time: '17:00', start: dayKeyOf(0), end: null, suffix: 'date', copy } })
-  console.log('  pertanyaan rutin dan tugas berulang')
+  console.log(`  pertanyaan rutin (${added.rounds} putaran lampau, ${added.answers} jawaban) dan tugas berulang`)
 
   // The finished project goes to the archive.
   await api(p('mira'), `/api/ruangtim/rooms/${kafe.id}`, 'PATCH', { archived: true })
@@ -508,6 +681,9 @@ async function main() {
     await api(p('mira'), '/api/ruangtim/cheers', 'POST', { targetType: 'checkin_answer', targetId: sinta, content: '👍' })
     console.log(' 2 jawaban')
   } else console.log(' belum terbuka (alarm Durable Object tidak berjalan?)')
+
+  printReport(expectedReport())
+  console.log(`  (dihitung pada ${new Date(NOW).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB; "Terlambat" bertambah saat tenggat lewat)`)
 
   console.log('\nSelesai. Masuk dengan salah satu akun ini (kata sandi semua: Demo-2026!):')
   for (const [name, short, role] of PEOPLE) console.log(`  ${`${short}@${DOMAIN}`.padEnd(26)} ${role.padEnd(12)} ${name}`)
