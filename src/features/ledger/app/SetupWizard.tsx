@@ -147,7 +147,7 @@ export function SetupWizard({ state }: { state: BooksState }) {
         </div>}
 
         {step === 2 && <div className="space-y-4">
-          <div role="radiogroup" aria-label="Daftar akun awal" className="grid gap-3 sm:grid-cols-2">
+          <div role="radiogroup" aria-label="Daftar akun awal" className="grid gap-3 sm:grid-cols-3">
             {(Object.keys(TEMPLATES) as TemplateKey[]).map((key) => <button key={key} type="button" role="radio" aria-checked={setup.template === key}
               onClick={() => setSetup({ ...setup, template: key })}
               className={cn('rounded-lg border p-4 text-left transition-colors hover:bg-muted/50', setup.template === key && 'border-primary ring-1 ring-primary')}>

@@ -40,13 +40,13 @@ Built in the `main` worktree, one commit per component, each with a demo in the 
    1. Usaha: name, NPWP (optional), address, timezone.
    2. Mata uang dasar: picker (default IDR), with the warning that it cannot be changed after the first transaction.
    3. Periode: fiscal year start month, books start date (default: first day of the current month).
-   4. Daftar akun: template "Jasa" or "Dagang" (the account lists below), with a preview; system accounts are always created.
+   4. Daftar akun: template "Jasa", "Dagang", or "Manufaktur" (the account lists below), with a preview; system accounts are always created.
    5. Ringkasan → "Mulai". One write (`ledgerSetup`) creates everything or nothing.
 8. Empty home (`/app`): greeting, the business name, and "start here" cards (record opening balances, add customers, create the first invoice) that later phases fill in.
 
 ### Chart of accounts templates
 
-System accounts (`system_key` in brackets), both templates:
+System accounts (`system_key` in brackets), every template:
 
 | Code | Name | Type |
 |---|---|---|
@@ -64,6 +64,8 @@ System accounts (`system_key` in brackets), both templates:
 "Jasa" adds: 1-10001 Kas, 1-10002 Bank, 1-10400 Biaya Dibayar di Muka, 1-20000 Peralatan, 1-20100 Akumulasi Penyusutan Peralatan, 2-10300 Pendapatan Diterima di Muka, 2-10400 Hutang Lain-lain, 3-10000 Modal Pemilik, 3-10100 Prive, 4-10000 Pendapatan Jasa, 4-10200 Diskon Penjualan, 4-20000 Pendapatan Lain-lain, 6-10000 Beban Gaji, 6-10100 Beban Sewa, 6-10200 Beban Listrik dan Air, 6-10300 Beban Telepon dan Internet, 6-10400 Beban Transportasi, 6-10500 Beban Perlengkapan, 6-10600 Beban Pemasaran, 6-10700 Beban Administrasi Bank, 6-10800 Beban Penyusutan, 6-10900 Beban Piutang Tak Tertagih, 7-10200 Beban Lain-lain.
 
 "Dagang" adds the same plus: 4-10100 Penjualan Barang, 5-10100 Diskon Pembelian, 5-10200 Penyesuaian Persediaan, 6-11000 Beban Pengiriman.
+
+"Manufaktur" (added 2026-11-19, after F1) adds all of "Dagang" plus: 1-10510 Persediaan Bahan Baku, 1-10520 Persediaan Bahan Penolong, 1-10530 Persediaan Barang Dalam Proses, 1-20200 Mesin dan Peralatan Produksi, 1-20300 Akumulasi Penyusutan Mesin, 5-20000 Biaya Bahan Baku, 5-20100 Biaya Tenaga Kerja Langsung, 5-20200 Biaya Overhead Pabrik, 5-20300 Beban Penyusutan Mesin Produksi, 5-20400 Beban Pemeliharaan Mesin; and names the system account 1-10500 "Persediaan Barang Jadi" (a template account with a system account's code only renames it). Production itself is recorded with manual journals until the production phase (PLAN.md).
 
 ## Steps
 

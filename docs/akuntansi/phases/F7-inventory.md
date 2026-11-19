@@ -2,7 +2,7 @@
 
 Goal: trading businesses track stock quantity and value with average cost; every sale posts its cost of goods sold; adjustments and valuation reports keep the inventory account honest.
 
-Status: outline. Refine with the user before starting, and write ADR 0004 (cost recomputation) first. Needs F3 and F4.
+Status: outline. Refine with the user before starting, and write ADR 0004 (cost recomputation) first. Needs F3 and F4. ADR 0004 must leave room for the production phase planned after F7 (PLAN.md, "Later"): production orders add movements out of materials and into finished goods in one write.
 
 ## Data (`inventory` plugin)
 

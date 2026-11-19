@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, end of F1.
+Last updated: 2026-11-19, end of F1, plus the Manufaktur template.
 
 ## Start here
 
@@ -14,7 +14,7 @@ Last updated: 2026-11-19, end of F1.
 
 ## Where the work stands
 
-- **Done:** F0 and F1 (all steps, manual pass). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). 389 tests green.
+- **Done:** F0 and F1 (all steps, manual pass). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 391 tests green.
 - **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits since the S0 sync are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
@@ -23,6 +23,7 @@ Last updated: 2026-11-19, end of F1.
 F2, [phases/F2-master-data.md](./phases/F2-master-data.md): read its steps first. What F1 left for F2:
 
 - Receivable/payable accounts are hidden from `account-picker.ts` (`NEEDS_CONTACT`) and from the opening balance screen (`LATER` in `OpeningBalances.tsx`); with contacts, journal lines on them need a contact (R-LEDGER-3: check in `postEntries`), and opening balances get contact rows.
+- Production (manufacturing) is noted in PLAN.md under "Later", as a phase after F7; F7's ADR 0004 must leave room for it.
 - `SOURCE_NUMBER` in `server.ts` and `sourceLink` in `app/ui.tsx` learn each new source type.
 
 Possible fix on `main` (ask first): `ReportTable` lets an account code wrap at its hyphen in a narrow label column (`3-` / `30000`); `whitespace-nowrap` on the code span would fix it.
@@ -50,6 +51,7 @@ Possible fix on `main` (ask first): `ReportTable` lets an account code wrap at i
 - **Waiting for F2 (contacts):** receivable/payable accounts are left out of the journal picker and the opening balance screen.
 - **Posting rules not yet enforced:** receivable/payable lines need a contact (R-LEDGER-3) from F2; an account's own `currency_code` against the source currency in F8.
 - **Write methods are not transactions by themselves:** a thrown error after a `sql.exec` leaves that write in place. Wrap anything that posts in `posting(...)`.
+- **Local test logins:** the scratch databases used for browser checks have the admin `pemilik` / `uji-coba-lokal-123` (scratch folders are lost on reboot; any new one: `POST /api/auth/register`).
 - **Local dev:** `bun run dev`. When another worktree's dev server is running, give a port: `bun run dev -- --port 5191 --strictPort`. The worktree's own local database already has an admin from F0 whose password is not recorded. For a throwaway database, run Vite with a config outside the repo that imports the plugins by absolute path and sets `cloudflare({ persistState: { path: '<scratch>/state' } })`, started with `bunx vite --configLoader native --config <file>.mts`; then `POST /api/auth/register` and `POST /api/admin/ledger/setup` from the page.
 - **LineEditor paste:** a paste of one cell goes into the input as usual; only several cells or lines reach `onPasteRows`. To test it from `eval`, dispatch a `ClipboardEvent('paste')` with a `DataTransfer` on a cell's button or input (`[data-cell="row:col"]`).
 - **Browser checks:** `chrome-devtools-axi` works; `fill` on two fields in a row often drops the second (use `fillform` or one fill per snapshot), and the first click on a sheet's submit sometimes does nothing. After `emulate --viewport` screenshots fail until `stop`/`start` (which loses cookies; log in again with `fetch('/api/auth/login')`, then `resize 360 780`). `fill` on `PasteImport`'s textarea sets the text but not React's state: in `eval`, set `t.value = 'x'`, then the prototype `value` setter with the text, then dispatch `input`. A `beforeunload` dialog during Vite reloads: `chrome-devtools-axi dialog accept`.

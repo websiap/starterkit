@@ -21,6 +21,18 @@ describe('templates', () => {
   })
 })
 
+describe('manufacturing template', () => {
+  it('names the system inventory account for finished goods and adds materials, work in progress, and production costs', () => {
+    const accounts = templateAccounts('manufaktur')
+    expect(accounts.find((a) => a.code === '1-10500')).toEqual({ code: '1-10500', name: 'Persediaan Barang Jadi', type: 'inventory', systemKey: 'inventory' })
+    expect(accounts.filter((a) => a.type === 'inventory').map((a) => a.name)).toEqual(['Persediaan Barang Jadi', 'Persediaan Bahan Baku', 'Persediaan Bahan Penolong', 'Persediaan Barang Dalam Proses'])
+    expect(accounts.filter((a) => a.code.startsWith('5-2')).length).toBe(5)
+    // Every trading account is there too.
+    for (const account of templateAccounts('dagang')) expect(accounts.some((a) => a.code === account.code), account.code).toBe(true)
+    expect(templateAccounts('dagang').find((a) => a.code === '1-10500')?.name).toBe('Persediaan Barang')
+  })
+})
+
 describe('ledger setup', () => {
   it('reports no books before setup, with the currencies and today', async () => {
     const { cookie } = await bootstrapAdmin()
@@ -52,6 +64,14 @@ describe('ledger setup', () => {
     const again = await call('/api/admin/ledger/setup', { method: 'POST', cookie, body: { ...answers, template: 'jasa' } })
     expect(again.status).toBe(409)
     expect(await count('accounts')).toBe(templateAccounts('dagang').length)
+  })
+
+  it('sets up a manufacturer with the renamed system inventory account', async () => {
+    const { cookie } = await bootstrapAdmin()
+    expect((await call('/api/admin/ledger/setup', { method: 'POST', cookie, body: { ...answers, template: 'manufaktur' } })).status).toBe(201)
+    expect(await count('accounts')).toBe(templateAccounts('manufaktur').length)
+    const inventory = await runInDurableObject(db(), (_, state) => state.storage.sql.exec<{ code: string; name: string }>("SELECT code, name FROM accounts WHERE system_key = 'inventory'").one())
+    expect(inventory).toEqual({ code: '1-10500', name: 'Persediaan Barang Jadi' })
   })
 
   it('refuses invalid answers with the field, writing nothing', async () => {

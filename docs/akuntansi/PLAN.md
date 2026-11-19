@@ -50,6 +50,10 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 
 A usable product for a service business exists after F3; for a trading business after F7. F4 to F6 can be reordered if the user needs one sooner; F7 needs F3 and F4; F8 needs F5.
 
+## Later (not planned yet)
+
+- **Production (manufacturing)**, a phase after F7: bills of materials (recipes) per finished good, production orders that consume raw materials and produce finished goods at average cost, work in progress, direct labour and overhead absorbed into the cost of goods made, and a cost of goods manufactured report. Needs F7's stock movements and average cost; ADR 0004 (cost recomputation) must leave room for production movements (in for finished goods, out for materials, in the same write). Until then the "Manufaktur" chart of accounts template lets a producer keep books with manual journals. Asked by the user on 2026-11-19.
+
 ## Log
 
 - 2026-11-19: Branch `usecase/akuntansi` and worktree created from `main` at `2a6d64e`. Spec, plan, phase files, and ADRs 0001 to 0003 written; nothing implemented.
@@ -64,3 +68,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F1 S6: lock date: `ledger_0004_lock_history` (`lock_changes`), `GET|PUT /api/admin/ledger/lock-date` (admin by path; earlier or open needs a reason; no future date), `/admin/lock-date` screen with history; date messages now `5 Nov 2026` (`showDate`). 2 tests covering every write path (381 total); checked in the browser.
 - 2026-11-19: F1 S7: reports under sidebar group Laporan: Neraca saldo (opening, movements, closing per account, grouped by root, zero toggle; amounts open the general ledger), Buku besar (per account or one, running balance on the normal side, sources link to their pages), Jurnal (entries per source). `/api/ledger/reports/{trial-balance,general-ledger,journal}`; copy and print on each. 6 tests (387 total) incl. AC-F1-02 and AC-F1-06; checked in the browser.
 - 2026-11-19: F1 S8: `/admin/books` ("Pembukuan": base currency and start date only while no journal or entry exists, AC-F0-06; fiscal month and time zone any time), `BooksState.inUse`, palette search (`/api/ledger/search`: accounts by code/name, journals by number/reference). 2 tests (389 total). Manual pass done. F1 done; F2 is next.
+- 2026-11-19: Chart of accounts template "Manufaktur" (materials, work in progress, finished goods on the system inventory account, production costs); templates may rename a system account by its code. 2 tests (391 total); wizard shows three templates. Production features noted under "Later" as a phase after F7.

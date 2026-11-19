@@ -54,14 +54,41 @@ const TRADING: TemplateAccount[] = [
   { code: '6-11000', name: 'Beban Pengiriman', type: 'expense' },
 ]
 
+/**
+ * Production: raw materials through work in progress to finished goods, with the costs of making them. Moving value
+ * between these accounts is done with manual journals until production features exist (see PLAN.md, after F7).
+ */
+const MANUFACTURING: TemplateAccount[] = [
+  ...TRADING,
+  // Same code as the system inventory account: a manufacturer's goods for sale are its finished goods.
+  { code: '1-10500', name: 'Persediaan Barang Jadi', type: 'inventory' },
+  { code: '1-10510', name: 'Persediaan Bahan Baku', type: 'inventory' },
+  { code: '1-10520', name: 'Persediaan Bahan Penolong', type: 'inventory' },
+  { code: '1-10530', name: 'Persediaan Barang Dalam Proses', type: 'inventory' },
+  { code: '1-20200', name: 'Mesin dan Peralatan Produksi', type: 'fixed-asset' },
+  { code: '1-20300', name: 'Akumulasi Penyusutan Mesin', type: 'fixed-asset' },
+  { code: '5-20000', name: 'Biaya Bahan Baku', type: 'cost-of-goods-sold' },
+  { code: '5-20100', name: 'Biaya Tenaga Kerja Langsung', type: 'cost-of-goods-sold' },
+  { code: '5-20200', name: 'Biaya Overhead Pabrik', type: 'cost-of-goods-sold' },
+  { code: '5-20300', name: 'Beban Penyusutan Mesin Produksi', type: 'cost-of-goods-sold' },
+  { code: '5-20400', name: 'Beban Pemeliharaan Mesin', type: 'cost-of-goods-sold' },
+]
+
 export const TEMPLATES = {
   jasa: { label: 'Jasa', description: 'Untuk usaha yang menjual layanan: konsultan, agensi, bengkel, salon.', accounts: SERVICE },
   dagang: { label: 'Dagang', description: 'Untuk usaha yang membeli dan menjual barang: toko, grosir, distributor.', accounts: TRADING },
+  manufaktur: { label: 'Manufaktur', description: 'Untuk usaha yang mengolah bahan baku menjadi barang jadi: konveksi, makanan, mebel, percetakan.', accounts: MANUFACTURING },
 } as const satisfies Record<string, { label: string; description: string; accounts: TemplateAccount[] }>
 
 export type TemplateKey = keyof typeof TEMPLATES
 
-/** Every account a new book gets with a template, system accounts included, ordered by code. */
+/**
+ * Every account a new book gets with a template, system accounts included, ordered by code. A template account with
+ * a system account's code only renames it (its type and system key stay).
+ */
 export function templateAccounts(template: TemplateKey): TemplateAccount[] {
-  return [...SYSTEM_ACCOUNTS, ...TEMPLATES[template].accounts].sort((a, b) => a.code.localeCompare(b.code))
+  const own = TEMPLATES[template].accounts
+  const renamed = SYSTEM_ACCOUNTS.map((system) => ({ ...system, name: own.find((account) => account.code === system.code)?.name ?? system.name }))
+  const systemCodes = new Set(SYSTEM_ACCOUNTS.map((account) => account.code))
+  return [...renamed, ...own.filter((account) => !systemCodes.has(account.code))].sort((a, b) => a.code.localeCompare(b.code))
 }
