@@ -71,7 +71,7 @@ export function AccountDrawer({ id, accounts, onClose, onEdit, onAddChild, onTog
     ] : undefined} />
 }
 
-function AccountEntriesTab({ account }: { account: Account }) {
+export function AccountEntriesTab({ account }: { account: Account }) {
   const { format } = useMoney()
   const { data: books } = useBooksState()
   const today = books?.today
@@ -91,36 +91,41 @@ function AccountEntriesTab({ account }: { account: Account }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Tanggal</TableHead>
+            <TableHead className="hidden sm:table-cell">Tanggal</TableHead>
             <TableHead>Sumber</TableHead>
-            <TableHead className="text-right">Debit</TableHead>
-            <TableHead className="text-right">Kredit</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">Debit</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">Kredit</TableHead>
+            <TableHead className="text-right sm:hidden">Mutasi</TableHead>
             <TableHead className="text-right">Saldo</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {page === 1 && <TableRow className="text-muted-foreground">
-            <TableCell colSpan={4}>Saldo awal periode</TableCell>
+            <TableCell colSpan={4} className="hidden sm:table-cell">Saldo awal periode</TableCell>
+            <TableCell colSpan={2} className="sm:hidden">Saldo awal periode</TableCell>
             <TableCell className="text-right tabular-nums">{shown(data.opening)}</TableCell>
           </TableRow>}
           {data.items.map((entry) => {
             const source = sourceLink(entry.source_type, entry.source_id)
             return <TableRow key={entry.id}>
-              <TableCell className="whitespace-nowrap">{formatDate(entry.date)}</TableCell>
-              <TableCell className="min-w-40">
+              <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatDate(entry.date)}</TableCell>
+              <TableCell className="max-w-36 whitespace-normal sm:max-w-none sm:min-w-40">
+                <span className="block text-xs whitespace-nowrap text-muted-foreground sm:hidden">{formatDate(entry.date)}</span>
                 {source.href ? <Link className="underline-offset-2 hover:underline" to={source.href}>{source.label}</Link> : source.label}
-                {entry.memo && <p className="text-xs text-muted-foreground">{entry.memo}</p>}
+                {entry.memo && <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-none">{entry.memo}</p>}
               </TableCell>
-              <TableCell className="text-right tabular-nums">{entry.debit ? format(entry.debit) : ''}</TableCell>
-              <TableCell className="text-right tabular-nums">{entry.credit ? format(entry.credit) : ''}</TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell">{entry.debit ? format(entry.debit) : ''}</TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell">{entry.credit ? format(entry.credit) : ''}</TableCell>
+              <TableCell className="text-right tabular-nums sm:hidden">{shown(entry.debit - entry.credit)}</TableCell>
               <TableCell className="text-right tabular-nums">{shown(entry.balance)}</TableCell>
             </TableRow>
           })}
-          {data.items.length === 0 && <TableRow><TableCell colSpan={5} className="py-6 text-center text-muted-foreground">Tidak ada transaksi di periode ini.</TableCell></TableRow>}
+          {data.items.length === 0 && <TableRow><TableCell colSpan={6} className="py-6 text-center text-muted-foreground">Tidak ada transaksi di periode ini.</TableCell></TableRow>}
         </TableBody>
         {page === pages && <TableFooter>
           <TableRow>
-            <TableCell colSpan={4}>Saldo akhir periode</TableCell>
+            <TableCell colSpan={4} className="hidden sm:table-cell">Saldo akhir periode</TableCell>
+            <TableCell colSpan={2} className="sm:hidden">Saldo akhir periode</TableCell>
             <TableCell className="text-right tabular-nums">{shown(data.closing)}</TableCell>
           </TableRow>
         </TableFooter>}

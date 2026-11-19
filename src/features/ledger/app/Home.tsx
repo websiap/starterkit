@@ -9,6 +9,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { useSiteTitle } from '@/ui/site'
+import { BankingCards } from '@/features/banking/app/BankingCards'
 import { PayablesCards } from '@/features/purchases/app/PayablesCards'
 import { ReceivablesCards } from '@/features/sales/app/ReceivablesCards'
 import { MONTHS, TIMEZONES, type BooksState } from '../contract'
@@ -22,7 +23,7 @@ const NEXT_STEPS = [
   { icon: Users, title: 'Tambah pelanggan dan pemasok', description: 'Tempel daftar kontak dari spreadsheet sekaligus.', to: '/app/customers' },
   { icon: ReceiptText, title: 'Buat faktur pertama', description: 'Kirim tautan faktur lewat WhatsApp, terima pembayaran.', to: '/app/invoices/new' },
   { icon: FilePlus2, title: 'Catat tagihan pemasok', description: 'Catat pembelian secara kredit, lalu bayar dari kas atau bank.', to: '/app/bills/new' },
-  { icon: Landmark, title: 'Hubungkan kas dan bank', description: 'Tempel mutasi rekening, lalu kategorikan.', to: null },
+  { icon: Landmark, title: 'Kelola kas dan bank', description: 'Lihat saldo, catat uang masuk, uang keluar, dan transfer.', to: '/app/banking' },
 ]
 
 /** /app: the setup wizard until the books exist (admins), then the home of the books. */
@@ -43,6 +44,7 @@ export default function Home() {
     <PageHeader title={title} description={`Halo, ${user.username}. Hari ini ${longDate(data.today)}.`} />
     <ReceivablesCards />
     <PayablesCards />
+    <BankingCards />
     <div className="grid gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader>
