@@ -166,6 +166,8 @@ const ACCOUNT_REFERENCES: readonly (readonly [table: string, column: string])[] 
   ['vendor_credit_refunds', 'account_id'],
   ['bank_transactions', 'account_id'],
   ['bank_transactions', 'counter_account_id'],
+  ['bank_rules', 'account_id'],
+  ['bank_rules', 'counter_account_id'],
 ]
 // One EXISTS per column (SQLite here allows only a few terms in a compound SELECT, so no UNION).
 const ACCOUNT_REFERENCED = `SELECT ${ACCOUNT_REFERENCES.map(([table, column]) => `EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ?1)`).join(' OR ')} AS used`

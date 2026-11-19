@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
+import * as rules from './bank-rules'
 import * as categorize from './categorize'
-import type { BankTransactionInput } from './contract'
+import type { BankRuleInput, BankTransactionInput } from './contract'
 import * as match from './match'
 import type { StatementRecord } from './statement-paste'
 import * as statements from './statements'
@@ -78,6 +79,28 @@ const plugin = definePlugin({
   CREATE INDEX statement_lines_batch ON statement_lines(batch_id);
   CREATE INDEX statement_lines_source ON statement_lines(source_type, source_id) WHERE source_type IS NOT NULL;`,
     },
+    {
+      // Bank rules (F5 S7): conditions on a statement line (kept as JSON, read by rules.ts) and the account the rule
+      // categorizes it to. `position` is the order they run in; the first rule that fits a line wins. `account_id` null reads
+      // every account's statement. A rule only categorizes (it never matches a line to a document).
+      name: 'banking_0003_rules',
+      sql: `CREATE TABLE bank_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+    position INTEGER NOT NULL,
+    account_id INTEGER REFERENCES accounts(id),
+    direction TEXT NOT NULL CHECK (direction IN ('in', 'out', 'any')),
+    match TEXT NOT NULL CHECK (match IN ('all', 'any')),
+    conditions TEXT NOT NULL CHECK (json_valid(conditions)),
+    counter_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    contact_id INTEGER REFERENCES contacts(id),
+    memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 500),
+    auto_apply INTEGER NOT NULL DEFAULT 0 CHECK (auto_apply IN (0, 1)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX bank_rules_position ON bank_rules(position);`,
+    },
   ],
   rpc: {
     bankingAccounts: read(({ sql }: RpcContext) => transactions.bankAccounts(sql)),
@@ -99,6 +122,13 @@ const plugin = definePlugin({
     bankingMatchCandidates: read(({ storage, sql }: RpcContext, lineId: number, query: string) => posting(storage, () => match.matchCandidates(sql, lineId, query))),
     bankingMatchLine: write(({ sql, storage }: RpcContext, lineId: number, sourceType: string, sourceId: number) => posting(storage, () => match.matchLine(sql, lineId, sourceType, sourceId))),
     bankingUnmatchLine: write(({ sql, storage }: RpcContext, lineId: number) => posting(storage, () => match.unmatchLine(sql, lineId))),
+    bankingRules: read(({ sql }: RpcContext) => ({ items: rules.listRules(sql) })),
+    bankingSaveRule: write(({ sql, storage }: RpcContext, input: BankRuleInput, id?: number) => posting(storage, () => rules.saveRule(sql, input, id))),
+    bankingDeleteRule: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => rules.deleteRule(sql, id))),
+    bankingMoveRule: write(({ sql, storage }: RpcContext, id: number, direction: 'up' | 'down') => posting(storage, () => rules.moveRule(sql, id, direction))),
+    bankingSetRuleActive: write(({ sql, storage }: RpcContext, id: number, active: boolean) => posting(storage, () => rules.setRuleActive(sql, id, active))),
+    bankingPreviewRule: read(({ sql }: RpcContext, input: Pick<BankRuleInput, 'accountId' | 'direction' | 'match' | 'conditions'>) => rules.previewRule(sql, input)),
+    bankingApplyRules: write(({ storage }: RpcContext, userId: number, accountId: number) => posting(storage, () => rules.applyRules(storage, userId, { accountId }, false))),
     bankingIncludeLine: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => categorize.includeLine(sql, id))),
   },
 })

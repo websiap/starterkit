@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Landmark, List, PiggyBank } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Landmark, List, PiggyBank, Wand2 } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { BankingHit } from './contract'
@@ -7,6 +7,7 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app/banking', label: 'Kas & Bank', icon: Landmark, order: 221, group: 'Kas & Bank' },
     { area: 'app', path: '/app/banking/transactions', label: 'Transaksi kas & bank', icon: List, order: 222, group: 'Kas & Bank' },
+    { area: 'app', path: '/app/banking/rules', label: 'Aturan bank', icon: Wand2, order: 223, group: 'Kas & Bank' },
   ],
   commands: [
     { id: 'banking.owner_drawing.new', area: 'app', label: 'Prive', group: 'Kas & Bank', keywords: ['prive', 'ambil', 'pemilik', 'drawing'], icon: HandCoins, href: '/app/banking/transactions?new=owner_drawing' },

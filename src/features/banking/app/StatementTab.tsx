@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ClipboardPaste, Eye, EyeOff, HandCoins, Layers, Link2, Tags, Trash2, Undo2, Unlink, X } from 'lucide-react'
+import { ClipboardPaste, Eye, EyeOff, HandCoins, Layers, Link2, Tags, Trash2, Undo2, Unlink, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -19,7 +19,7 @@ import { request } from '@/ui/shared'
 import { StatCard } from '@/ui/StatCard'
 import { formatDate, sourceLink, useBooksState, useMoney } from '@/features/ledger/app/ui'
 import type { Account } from '@/features/ledger/contract'
-import { STATEMENT_STATUSES, STATUS_LABELS, type StatementLineRow, type StatementStatus, type StatementSummary } from '../contract'
+import { STATEMENT_STATUSES, STATUS_LABELS, type BankRule, type RuleApplied, type StatementLineRow, type StatementStatus, type StatementSummary } from '../contract'
 import { CategorizeSheet } from './CategorizeSheet'
 import { MatchSheet, paymentFromLine } from './MatchSheet'
 import { StatementPaste } from './StatementPaste'
@@ -44,6 +44,9 @@ export function StatementTab({ account }: { account: Account }) {
   const [selected, setSelected] = useState<Map<number, StatementLineRow>>(new Map())
   const table = useDataTable<StatementLineRow>({ endpoint: `/api/bank-statements/account/${account.id}`, facets: FACET_IDS, defaultSort: '-date', extra: EXTRA })
   const summary = useQuery<StatementSummary>({ queryKey: [`/api/bank-statements/summary?account=${account.id}`] }).data
+  const rules = useQuery<{ items: BankRule[] }>({ queryKey: ['/api/bank-rules'] }).data?.items
+  const [applying, setApplying] = useState(false)
+  const usableRules = rules?.filter((rule) => rule.active && (rule.account_id === null || rule.account_id === account.id)).length ?? 0
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
   const fiscal = books?.books?.fiscal_start_month ?? 1
   const period = table.extra.from && table.extra.to ? { from: table.extra.from, to: table.extra.to } : null
@@ -66,6 +69,7 @@ export function StatementTab({ account }: { account: Account }) {
           <Badge variant={STATUS_VARIANT[line.status]} className="md:hidden">{STATUS_LABELS[line.status]}</Badge>
           {line.broken && <span className="text-amber-700 dark:text-amber-400">Transaksinya berubah atau dihapus:</span>}
           {source && (source.href ? <Link className="text-muted-foreground underline-offset-2 hover:underline" to={source.href}>{line.source_number ?? source.label}</Link> : <span className="text-muted-foreground">{line.source_number ?? source.label}</span>)}
+          {line.status === 'categorized' && line.rule_name && <span className="inline-flex items-center gap-0.5 text-muted-foreground"><Wand2 className="size-3" />{line.rule_name}</span>}
         </span>
       </div>
     } },
@@ -80,6 +84,17 @@ export function StatementTab({ account }: { account: Account }) {
       toast.success(`${excluded} baris dikecualikan.`)
       setSelected(new Map())
     } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mengecualikan.') }
+  }
+
+  async function applyRules() {
+    setApplying(true)
+    try {
+      const { categorized, skipped, reasons } = await request<RuleApplied>(`/api/bank-statements/apply-rules?account=${account.id}`, 'POST')
+      if (categorized > 0) toast.success(`${categorized} baris dikategorikan oleh aturan.`)
+      else if (skipped === 0) toast.info('Tidak ada baris Baru yang cocok dengan aturan.')
+      if (skipped > 0) toast.warning(`${skipped} baris cocok dengan aturan tetapi tidak bisa dicatat: ${reasons.join(' ')}`)
+      setSelected(new Map())
+    } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal menerapkan aturan.') } finally { setApplying(false) }
   }
 
   async function lineAction(line: StatementLineRow, action: 'include' | 'uncategorize' | 'unmatch', done: string) {
@@ -122,7 +137,11 @@ export function StatementTab({ account }: { account: Account }) {
           </TabsTrigger>)}
         </TabsList>
       </Tabs>
-      {account.active && <Button onClick={() => setPasting(true)}><ClipboardPaste />Tempel mutasi</Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        {account.active && usableRules > 0 && (summary?.new ?? 0) > 0 && <Button variant="outline" disabled={applying} onClick={() => void applyRules()}><Wand2 />Terapkan aturan</Button>}
+        <Button variant="ghost" asChild><Link to="/app/banking/rules">Aturan bank</Link></Button>
+        {account.active && <Button onClick={() => setPasting(true)}><ClipboardPaste />Tempel mutasi</Button>}
+      </div>
     </div>
     <div className="flex flex-wrap items-center gap-2">
       <PeriodPicker value={period ?? presetRange('this_month', today, fiscal)} today={today} fiscalStartMonth={fiscal} onChange={(range) => table.setExtra({ from: range.from, to: range.to })} />

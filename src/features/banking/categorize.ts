@@ -6,7 +6,7 @@ import { LedgerError } from '@/features/ledger/posting'
 import { EFFECTIVE_STATUS } from './statement-sql'
 import { deleteTransaction, saveTransaction } from './transactions'
 
-export type CategorizeInput = { lineIds: number[]; counterAccountId: number; contactId: number | null; memo: string }
+export type CategorizeInput = { lineIds: number[]; counterAccountId: number; contactId: number | null; memo: string; ruleId?: number }
 
 type LineState = { id: number; account_id: number; date: string; description: string; reference: string; amount: number; status: string; stored: string; source_type: string | null; source_id: number | null }
 
@@ -21,7 +21,7 @@ export function lineState(sql: SqlStorage, id: number): LineState {
 const describe = (line: LineState) => `${showDate(line.date)} ${line.description.length > 40 ? `${line.description.slice(0, 40)}…` : line.description}`
 
 /**
- * Categorizes new lines into one counter account: each becomes a money-in (+) or money-out (−) transaction on its own
+ * Categorizes new lines into one counter account (`ruleId`: the bank rule that chose it): each becomes a money-in (+) or money-out (−) transaction on its own
  * date, account, and amount, with `memo` (else the line's description) and the line's reference, and is linked to it.
  * Every line or none (throws LedgerError; run inside `posting(...)`). A line whose earlier link broke is linked anew.
  */
@@ -43,7 +43,7 @@ export function categorizeLines(sql: SqlStorage, userId: number, input: Categori
       }
       throw error
     }
-    sql.exec("UPDATE statement_lines SET status = 'categorized', source_type = 'bank_transaction', source_id = ?, rule_id = NULL WHERE id = ?", saved, id)
+    sql.exec("UPDATE statement_lines SET status = 'categorized', source_type = 'bank_transaction', source_id = ?, rule_id = ? WHERE id = ?", saved, input.ruleId ?? null, id)
   }
   return { categorized: ids.length }
 }

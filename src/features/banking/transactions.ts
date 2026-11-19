@@ -70,12 +70,16 @@ function refuseAccounts(sql: SqlStorage, input: BankTransactionInput): void {
     if (accountType(counter)?.root !== 'equity') throw new LedgerError(`${KIND_LABELS[input.kind]} harus memakai akun ekuitas.`, 'counterAccountId')
     return
   }
-  if (NOT_A_COUNTER.includes(counter)) {
-    const why = counter === 'accounts-receivable' || counter === 'accounts-payable'
-      ? `Akun ${accountType(counter)!.label.toLowerCase()} tidak bisa dipakai di sini. Pakai pembayaran diterima atau pembayaran tagihan.`
-      : 'Pindah uang antar akun kas atau bank memakai transfer.'
-    throw new LedgerError(why, 'counterAccountId')
-  }
+  refuseMoneyCounter(counter)
+}
+
+/** Refuses a counter account type that plain money in or out cannot use (also what a bank rule may categorize to). */
+export function refuseMoneyCounter(counterType: string): void {
+  if (!NOT_A_COUNTER.includes(counterType)) return
+  const why = counterType === 'accounts-receivable' || counterType === 'accounts-payable'
+    ? `Akun ${accountType(counterType)!.label.toLowerCase()} tidak bisa dipakai di sini. Pakai pembayaran diterima atau pembayaran tagihan.`
+    : 'Pindah uang antar akun kas atau bank memakai transfer.'
+  throw new LedgerError(why, 'counterAccountId')
 }
 
 /**

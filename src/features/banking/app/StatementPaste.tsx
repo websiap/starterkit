@@ -15,5 +15,8 @@ export function StatementPaste({ accountId, accountName, open, onOpenChange }: {
     title={`Tempel mutasi ${accountName}`}
     description="Salin baris mutasi dari internet banking atau spreadsheet, termasuk baris judul kolomnya, lalu tempel di sini. Kolom dikenali dari judulnya; periksa di langkah berikutnya. Baris yang sudah pernah ditempel ditandai dan perlu dilewati."
     preview={async (records: ImportRecord[]) => (await request<{ issues: ImportIssue[] }>(`/api/bank-statements/preview?account=${accountId}`, 'POST', { records })).issues}
-    commit={async (records: ImportRecord[]) => `${(await request<{ added: number }>(`/api/bank-statements/commit?account=${accountId}`, 'POST', { records })).added} baris mutasi ditambahkan.`} />
+    commit={async (records: ImportRecord[]) => {
+      const { added, categorized, skipped } = await request<{ added: number; categorized: number; skipped: number }>(`/api/bank-statements/commit?account=${accountId}`, 'POST', { records })
+      return `${added} baris mutasi ditambahkan${categorized ? `, ${categorized} dikategorikan otomatis oleh aturan` : ''}${skipped ? `, ${skipped} cocok dengan aturan tetapi tidak bisa dicatat (tetap Baru)` : ''}.`
+    }} />
 }

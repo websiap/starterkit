@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, ClipboardPaste, Landmark, List } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, ClipboardPaste, Landmark, List, Wand2 } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
@@ -34,6 +34,7 @@ export default function BankingHome() {
   return <div className="space-y-6">
     <PageHeader title="Kas & Bank" description="Saldo setiap akun kas dan bank, dan uang yang keluar masuk di luar penjualan dan pembelian."
       actions={<>
+        <Button variant="outline" asChild><Link to="/app/banking/rules"><Wand2 />Aturan bank</Link></Button>
         <Button variant="outline" asChild><Link to="/app/banking/transactions"><List />Semua transaksi</Link></Button>
         <NewTransactionMenu onPick={(kind) => start(kind)} />
       </>} />

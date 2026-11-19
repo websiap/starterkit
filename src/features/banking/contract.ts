@@ -133,6 +133,8 @@ export type StatementLineRow = {
   source_id: number | null
   source_number: string | null
   rule_id: number | null
+  /** The bank rule that categorized the line, while that rule exists. */
+  rule_name: string | null
 }
 
 /** The status tabs' counts of one account's statement, the balance of its latest line that has one, and the books' balance on that date. */
@@ -189,4 +191,126 @@ export function parseLineSelection(value: unknown): { lineIds: number[] } | Fiel
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
   const ids = parseLineIds((value as Record<string, unknown>).lineIds)
   return 'error' in ids ? ids : { lineIds: ids }
+}
+
+// ---- Bank rules ----
+
+export const RULE_DIRECTIONS = ['in', 'out', 'any'] as const
+export type RuleDirection = typeof RULE_DIRECTIONS[number]
+export const DIRECTION_LABELS: Record<RuleDirection, string> = { in: 'Uang masuk', out: 'Uang keluar', any: 'Masuk atau keluar' }
+
+export const RULE_MATCHES = ['all', 'any'] as const
+export type RuleMatch = typeof RULE_MATCHES[number]
+
+export const TEXT_FIELDS = ['description', 'reference'] as const
+export const TEXT_OPS = ['contains', 'equals', 'starts'] as const
+export const AMOUNT_OPS = ['equals', 'gt', 'lt', 'between'] as const
+export const FIELD_LABELS = { description: 'Keterangan', reference: 'Referensi', amount: 'Jumlah' } as const
+export const OP_LABELS = { contains: 'mengandung', equals: 'sama dengan', starts: 'diawali', gt: 'lebih dari', lt: 'kurang dari', between: 'antara' } as const
+
+/** A text condition ignores case and repeated spaces. */
+export type TextCondition = { field: typeof TEXT_FIELDS[number]; op: typeof TEXT_OPS[number]; value: string }
+/** An amount condition reads the line's amount without its sign (the rule's direction says which way the money goes); `gt` and `lt` exclude the value, `between` includes both ends. */
+export type AmountCondition = { field: 'amount'; op: typeof AMOUNT_OPS[number]; value: number; value2: number | null }
+export type RuleCondition = TextCondition | AmountCondition
+
+export const MAX_CONDITIONS = 10
+
+export type BankRuleInput = {
+  name: string
+  /** The cash or bank account whose statement the rule reads; null for every account. */
+  accountId: number | null
+  direction: RuleDirection
+  match: RuleMatch
+  conditions: RuleCondition[]
+  counterAccountId: number
+  contactId: number | null
+  memo: string
+  autoApply: boolean
+  active: boolean
+}
+
+export type BankRule = {
+  id: number
+  name: string
+  position: number
+  account_id: number | null
+  account_name: string | null
+  direction: RuleDirection
+  match: RuleMatch
+  conditions: RuleCondition[]
+  counter_account_id: number
+  counter_account_name: string
+  contact_id: number | null
+  contact_name: string | null
+  memo: string
+  auto_apply: boolean
+  active: boolean
+  /** Statement lines categorized by this rule that still stand. */
+  applied: number
+}
+
+function parseCondition(value: unknown, index: number): RuleCondition | FieldError {
+  const field = `conditions.${index}`
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Syarat tidak valid.', field }
+  const { field: name, op, value: operand, value2 = null } = value as Record<string, unknown>
+  if (name === 'amount') {
+    if (typeof op !== 'string' || !(AMOUNT_OPS as readonly string[]).includes(op)) return { error: 'Pilih perbandingan jumlah.', field }
+    if (typeof operand !== 'number' || !Number.isSafeInteger(operand) || operand < 0) return { error: 'Isi jumlah (angka, tidak negatif).', field }
+    if (op === 'between') {
+      if (typeof value2 !== 'number' || !Number.isSafeInteger(value2) || value2 < operand) return { error: 'Batas atas harus diisi dan tidak kurang dari batas bawah.', field }
+    }
+    return { field: 'amount', op: op as AmountCondition['op'], value: operand, value2: op === 'between' ? value2 as number : null }
+  }
+  if (typeof name !== 'string' || !(TEXT_FIELDS as readonly string[]).includes(name)) return { error: 'Pilih bagian mutasi yang dibaca.', field }
+  if (typeof op !== 'string' || !(TEXT_OPS as readonly string[]).includes(op)) return { error: 'Pilih perbandingan teks.', field }
+  const text = typeof operand === 'string' ? operand.trim() : ''
+  if (!text || text.length > 200 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) return { error: 'Isi teks pembanding (maks. 200 karakter).', field }
+  return { field: name as TextCondition['field'], op: op as TextCondition['op'], value: text }
+}
+
+/** The body of `POST /api/bank-rules`, `PUT /api/bank-rules/:id`, and `POST /api/bank-rules/preview` (a preview needs neither name nor counter account). */
+export function parseBankRule(value: unknown, { preview = false }: { preview?: boolean } = {}): BankRuleInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { name = '', accountId = null, direction = 'any', match = 'all', conditions, counterAccountId, contactId = null, memo = '', autoApply = false, active = true } = value as Record<string, unknown>
+  const nameText = text(name, 100)
+  if (nameText === null) return { error: 'Nama aturan maks. 100 karakter.', field: 'name' }
+  if (!nameText && !preview) return { error: 'Nama aturan wajib diisi.', field: 'name' }
+  if (accountId !== null && !positiveId(accountId)) return { error: 'Akun tidak valid.', field: 'accountId' }
+  if (typeof direction !== 'string' || !(RULE_DIRECTIONS as readonly string[]).includes(direction)) return { error: 'Arah uang tidak valid.', field: 'direction' }
+  if (typeof match !== 'string' || !(RULE_MATCHES as readonly string[]).includes(match)) return { error: 'Pilih semua syarat atau salah satu.', field: 'match' }
+  if (!Array.isArray(conditions) || conditions.length === 0) return { error: 'Tambahkan minimal satu syarat.', field: 'conditions' }
+  if (conditions.length > MAX_CONDITIONS) return { error: `Paling banyak ${MAX_CONDITIONS} syarat.`, field: 'conditions' }
+  const parsed: RuleCondition[] = []
+  for (const [index, condition] of conditions.entries()) {
+    const result = parseCondition(condition, index)
+    if ('error' in result) return result
+    parsed.push(result)
+  }
+  if (!preview && !positiveId(counterAccountId)) return { error: 'Pilih akun tujuan.', field: 'counterAccountId' }
+  if (contactId !== null && !positiveId(contactId)) return { error: 'Kontak tidak valid.', field: 'contactId' }
+  const memoText = text(memo, 500)
+  if (memoText === null) return { error: 'Keterangan maks. 500 karakter.', field: 'memo' }
+  if (typeof autoApply !== 'boolean' || typeof active !== 'boolean') return { error: 'Data tidak valid.' }
+  return {
+    name: nameText, accountId: accountId as number | null, direction: direction as RuleDirection, match: match as RuleMatch, conditions: parsed,
+    counterAccountId: positiveId(counterAccountId) ? counterAccountId : 0, contactId: contactId as number | null, memo: memoText, autoApply, active,
+  }
+}
+
+/** What a rule's conditions would catch among the new statement lines: how many, and the first few. */
+export type RulePreview = { total: number; lines: { id: number; account_id: number; account_name: string; date: string; description: string; amount: number }[] }
+/** What applying rules did: lines categorized, lines whose rule matched but could not post, and why (a few distinct reasons). */
+export type RuleApplied = { categorized: number; skipped: number; reasons: string[] }
+
+/** `{ direction: 'up' | 'down' }`. */
+export function parseMove(value: unknown): 'up' | 'down' | FieldError {
+  const direction = value && typeof value === 'object' ? (value as Record<string, unknown>).direction : undefined
+  return direction === 'up' || direction === 'down' ? direction : { error: 'Arah tidak valid.', field: 'direction' }
+}
+
+/** `{ active }`. */
+export function parseActive(value: unknown): boolean | FieldError {
+  const active = value && typeof value === 'object' ? (value as Record<string, unknown>).active : undefined
+  return typeof active === 'boolean' ? active : { error: 'Data tidak valid.', field: 'active' }
 }

@@ -8,6 +8,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ImportIssue } from '@/ui/paste/mapping'
 import { todayIn } from '@/ui/period'
 import { STATEMENT_STATUSES, type StatementLineRow, type StatementSummary } from './contract'
+import { applyRules } from './bank-rules'
 import { descriptionKey, readStatementRecord, type StatementLine, type StatementRecord } from './statement-paste'
 import { EFFECTIVE_STATUS } from './statement-sql'
 
@@ -59,7 +60,7 @@ export function previewStatement(sql: SqlStorage, accountId: number, records: re
 }
 
 /** Saves a paste as one batch, oldest line first (a statement printed newest first is turned around), or nothing when any row has a problem. */
-export function commitStatement(storage: DurableObjectStorage, userId: number, accountId: number, records: readonly StatementRecord[]): { added: number; batchId: number } | Refusal & { issues: ImportIssue[] } {
+export function commitStatement(storage: DurableObjectStorage, userId: number, accountId: number, records: readonly StatementRecord[]): { added: number; batchId: number; categorized: number; skipped: number } | Refusal & { issues: ImportIssue[] } {
   const sql = storage.sql
   const plan = planStatement(sql, accountId, records)
   if ('error' in plan) return { ...plan, issues: [] }
@@ -71,13 +72,15 @@ export function commitStatement(storage: DurableObjectStorage, userId: number, a
       sql.exec('INSERT INTO statement_lines (account_id, batch_id, date, description, description_key, reference, amount, balance) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         accountId, batchId, line.date, line.description, descriptionKey(line.description), line.reference, line.amount, line.balance)
     }
-    return { added: lines.length, batchId }
+    // Rules marked "terapkan otomatis" categorize what they fit; a line one cannot post stays new.
+    const { categorized, skipped } = applyRules(storage, userId, { accountId, batchId }, true)
+    return { added: lines.length, batchId, categorized, skipped }
   })
 }
 
 // The line is aliased `e` because SOURCE_NUMBER and EFFECTIVE_STATUS read it so. `broken` is a link whose source changed.
 const LINES = `(SELECT e.id, e.account_id, e.batch_id, e.date, e.description, e.reference, e.amount, e.balance, ${EFFECTIVE_STATUS} AS status,
-    e.status IN ('categorized', 'matched') AND ${EFFECTIVE_STATUS} = 'new' AS broken, e.source_type, e.source_id, e.rule_id, ${SOURCE_NUMBER} AS source_number
+    e.status IN ('categorized', 'matched') AND ${EFFECTIVE_STATUS} = 'new' AS broken, e.source_type, e.source_id, e.rule_id, (SELECT r.name FROM bank_rules r WHERE r.id = e.rule_id) AS rule_name, ${SOURCE_NUMBER} AS source_number
   FROM statement_lines e)`
 
 const LINE_LIST: ListSpec = {
