@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Ban, CheckCircle2, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { Ban, CheckCircle2, MessageCircle, Pencil, ScrollText, Trash2 } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -41,6 +41,7 @@ export function ContactDrawer({ id, onClose, onEdit, onToggle, onDelete, onOpenP
     status={contact && !contact.active && <Badge variant="outline">Nonaktif</Badge>}
     actions={contact && <>
       <Button size="sm" variant="outline" onClick={() => onEdit(contact)}><Pencil />Ubah</Button>
+      {contact.kind === 'customer' && <Button size="sm" variant="outline" asChild><Link to={`/app/reports/customer-statement?contact=${contact.id}`}><ScrollText />Rekening</Link></Button>}
       {whatsapp && <Button size="sm" variant="outline" asChild><a href={whatsapp} target="_blank" rel="noreferrer"><MessageCircle />WhatsApp</a></Button>}
       <RowActions label={`Aksi untuk ${contact.display_name}`} actions={[
         { label: contact.active ? 'Nonaktifkan' : 'Aktifkan', icon: contact.active ? Ban : CheckCircle2, onSelect: () => onToggle(contact) },
@@ -51,6 +52,7 @@ export function ContactDrawer({ id, onClose, onEdit, onToggle, onDelete, onOpenP
         <div className="rounded-lg border p-4">
           <p className="text-xs text-muted-foreground">{owed}</p>
           <p className="text-2xl font-semibold tabular-nums">{format(contact.balance)}</p>
+          {contact.overdue > 0 && <p className="text-sm text-destructive"><span className="tabular-nums">{format(contact.overdue)}</span> sudah lewat jatuh tempo</p>}
           <p className="text-xs text-muted-foreground">
             {contact.last_activity ? `Transaksi terakhir ${formatDate(contact.last_activity)}` : 'Belum ada transaksi'}
             {contact.credit_limit !== null && ` · batas kredit ${format(contact.credit_limit)}`}

@@ -3,7 +3,8 @@ import type { ListPage } from '@/features/list/contract'
 import type { ImportIssue, Refusal } from '@/features/ledger/contract'
 import { parseNumber } from '@/ui/number'
 import { LedgerError } from '@/features/ledger/posting'
-import { openingBalances, saveOpeningBalances } from '@/features/ledger/server'
+import { getBooks, openingBalances, saveOpeningBalances } from '@/features/ledger/server'
+import { todayIn } from '@/ui/period'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { parseContact, type Contact, type ContactEntries, type ContactEntry, type ContactHit, type ContactImportRecord, type ContactInput, type ContactKind, type ContactSummary, type ContactUpdate } from './contract'
 
@@ -18,10 +19,15 @@ const BALANCE = balanceOf()
 // Documents that mention a contact make it "used". Later plugins (sales, purchases) add their tables here.
 const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.contact_id = c.id) + (SELECT count(*) FROM journal_lines l WHERE l.contact_id = c.id) + (SELECT count(*) FROM invoices v WHERE v.contact_id = c.id) + (SELECT count(*) FROM payments_received r WHERE r.contact_id = c.id) + (SELECT count(*) FROM estimates q WHERE q.contact_id = c.id) + (SELECT count(*) FROM sales_receipts k WHERE k.contact_id = c.id) + (SELECT count(*) FROM credit_notes n WHERE n.contact_id = c.id))`
 
-const SUMMARY = `SELECT c.id, c.kind, c.display_name, c.company_name, c.phone, c.email, c.active, ${BALANCE} AS balance FROM contacts c`
-const FULL = `SELECT c.id, c.kind, c.display_name, c.company_name, c.person_name, c.phone, c.whatsapp, c.email, c.npwp, c.billing_address, c.shipping_address,
+// What a customer owes on invoices past their due date (open invoices only; a vendor has none until bills exist). `today` is a date from todayIn, never user text.
+const overdueOf = (today: string) => `coalesce((SELECT sum(i.total - i.paid_total - i.credited_total - i.written_off_total) FROM invoices i
+    WHERE i.contact_id = c.id AND c.kind = 'customer' AND i.status IN ('unpaid', 'partial') AND i.due_date < '${today}'), 0)`
+const todayOf = (sql: SqlStorage) => { const books = getBooks(sql); return books ? todayIn(books.timezone) : '0000-00-00' }
+
+const summary = (today: string) => `SELECT c.id, c.kind, c.display_name, c.company_name, c.phone, c.email, c.active, ${BALANCE} AS balance, ${overdueOf(today)} AS overdue FROM contacts c`
+const full = (today: string) => `SELECT c.id, c.kind, c.display_name, c.company_name, c.person_name, c.phone, c.whatsapp, c.email, c.npwp, c.billing_address, c.shipping_address,
     c.payment_terms_days, c.currency_code, c.credit_limit, c.notes, c.active, c.pair_id, p.display_name AS pair_name, c.version, c.created_at, c.updated_at,
-    ${BALANCE} AS balance, ${balanceOf("e.source_type = 'opening'")} AS opening_balance, ${USED} AS used,
+    ${BALANCE} AS balance, ${overdueOf(today)} AS overdue, ${balanceOf("e.source_type = 'opening'")} AS opening_balance, ${USED} AS used,
     (SELECT max(e.date) FROM ledger_entries e WHERE e.contact_id = c.id) AS last_activity
   FROM contacts c LEFT JOIN contacts p ON p.id = c.pair_id`
 
@@ -30,7 +36,7 @@ const missing: Refusal = { error: 'Kontak tidak ditemukan.', status: 404 }
 
 const CONTACT_LIST: ListSpec = {
   search: "display_name || ' ' || company_name || ' ' || phone || ' ' || email",
-  sort: { name: 'display_name COLLATE NOCASE', balance: 'balance' },
+  sort: { name: 'display_name COLLATE NOCASE', balance: 'balance', overdue: 'overdue' },
   defaultSort: 'name',
   facets: {
     kind: { column: 'kind', values: { customer: 'customer', vendor: 'vendor' } },
@@ -40,13 +46,13 @@ const CONTACT_LIST: ListSpec = {
 
 /** Contacts, one page: `?q=&kind=&status=&sort=&page=&size=`. `kind` fixes the kind (the customers and vendors pages). */
 export function listContacts(sql: SqlStorage, search: string, kind: ContactKind | null = null): ListPage<ContactSummary> {
-  const page = listPage<Omit<ContactSummary, 'active'> & { active: number }>(sql, `(${SUMMARY})`, '*', CONTACT_LIST, parseListQuery(new URLSearchParams(search), CONTACT_LIST),
+  const page = listPage<Omit<ContactSummary, 'active'> & { active: number }>(sql, `(${summary(todayOf(sql))})`, '*', CONTACT_LIST, parseListQuery(new URLSearchParams(search), CONTACT_LIST),
     kind ? { where: 'kind = ?', params: [kind] } : undefined)
   return { total: page.total, items: page.items.map((row) => ({ ...row, active: row.active === 1 })) }
 }
 
 export function getContact(sql: SqlStorage, id: number): Contact | null {
-  const row = sql.exec<ContactRow>(`${FULL} WHERE c.id = ?`, id).toArray()[0]
+  const row = sql.exec<ContactRow>(`${full(todayOf(sql))} WHERE c.id = ?`, id).toArray()[0]
   return row ? toContact(row) : null
 }
 

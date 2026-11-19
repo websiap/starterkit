@@ -1,10 +1,12 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { ReportPeriod } from '@/features/ledger/contract'
 import type { ShareKind, AllocationInput, CreditNoteInput, EstimateInput, InvoiceInput, PaymentInput, ReceiptInput, RefundInput, SalesAccountsInput, WriteOffInput } from './contract'
 import { posting } from '@/features/ledger/posting'
 import * as creditNotes from './credit-notes'
 import * as estimates from './estimates'
 import * as invoices from './invoices'
 import * as payments from './payments'
+import * as receivables from './receivables'
 import * as receipts from './receipts'
 import * as shares from './shares'
 import * as sales from './server'
@@ -341,6 +343,9 @@ const plugin = definePlugin({
     salesDeleteRefund: write(({ sql, storage }: RpcContext, id: number, refundId: number) => posting(storage, () => creditNotes.deleteRefund(sql, id, refundId))),
     salesAddWriteOff: write(({ sql, storage }: RpcContext, userId: number, invoiceId: number, input: WriteOffInput) => posting(storage, () => writeOffs.addWriteOff(sql, userId, invoiceId, input))),
     salesDeleteWriteOff: write(({ sql, storage }: RpcContext, invoiceId: number, writeOffId: number) => posting(storage, () => writeOffs.deleteWriteOff(sql, invoiceId, writeOffId))),
+    salesArAging: read(({ sql }: RpcContext, date: string) => receivables.arAging(sql, date)),
+    salesCustomerBalances: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => receivables.customerBalances(sql, period, zero)),
+    salesCustomerStatement: read(({ sql }: RpcContext, contactId: number, period: ReportPeriod) => receivables.customerStatement(sql, contactId, period)),
     salesShare: write(({ sql, storage }: RpcContext, kind: ShareKind, id: number, mode: 'get' | 'renew' | 'stop') => posting(storage, () => shares.shareDocument(sql, kind, id, mode))),
     // Opening a shared page marks when it was viewed, so it writes.
     salesPublicDocument: write(({ sql }: RpcContext, kind: ShareKind, token: string) => shares.publicDocument(sql, kind, token)),

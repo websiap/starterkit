@@ -492,7 +492,7 @@ export function setLockDate(sql: SqlStorage, userId: number, input: LockInput, t
 // ---- Reports ----
 
 /** The document number of an entry's source, for sources whose number lives in `journals`. Other plugins add theirs. */
-const SOURCE_NUMBER = `CASE e.source_type
+export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'journal' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'opening' THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id)
   WHEN 'invoice' THEN (SELECT v.number FROM invoices v WHERE v.id = e.source_id)

@@ -62,10 +62,12 @@ export function ContactList({ kind }: { kind: ContactKind }) {
     { id: 'phone', header: 'Telepon', className: 'hidden md:table-cell', cell: (contact) => contact.phone || <span className="text-muted-foreground">—</span> },
     { id: 'email', header: 'Email', className: 'hidden lg:table-cell', cell: (contact) => contact.email || <span className="text-muted-foreground">—</span> },
     { id: 'balance', header: copy.balance, sortable: true, className: 'text-right', cell: (contact) => <span className="tabular-nums">{format(contact.balance)}</span> },
+    ...(kind === 'customer' ? [{ id: 'overdue', header: 'Jatuh tempo', sortable: true, className: 'hidden text-right sm:table-cell', cell: (contact: ContactSummary) => contact.overdue > 0
+      ? <span className="tabular-nums text-destructive" title="Sisa faktur yang sudah lewat jatuh tempo">{format(contact.overdue)}</span> : <span className="text-muted-foreground">—</span> }] : []),
   ]
 
-  const tsv = () => [['Nama', 'Perusahaan', 'Telepon', 'Email', copy.balance, 'Status'],
-    ...items.map((contact) => [contact.display_name, contact.company_name, contact.phone, contact.email, contact.balance, contact.active ? 'Aktif' : 'Nonaktif'])]
+  const tsv = () => [['Nama', 'Perusahaan', 'Telepon', 'Email', copy.balance, ...(kind === 'customer' ? ['Jatuh tempo'] : []), 'Status'],
+    ...items.map((contact) => [contact.display_name, contact.company_name, contact.phone, contact.email, contact.balance, ...(kind === 'customer' ? [contact.overdue] : []), contact.active ? 'Aktif' : 'Nonaktif'])]
 
   return <div className="space-y-6">
     <PageHeader title={copy.title} description={copy.description}

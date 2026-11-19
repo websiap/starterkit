@@ -530,3 +530,58 @@ export type PublicDocument = {
   /** The base currency's decimals, for formatting amounts. */
   decimals: number
 } & ({ kind: 'invoice'; invoice: Invoice } | { kind: 'estimate'; estimate: Estimate })
+
+// ---- Receivables reports (F3 S9) ----
+
+/** The age of what is owed, by due date, as of a date: not yet due, then days past due. */
+export const AGING_BUCKETS = ['current', 'd30', 'd60', 'd90', 'over90'] as const
+export type AgingBucket = typeof AGING_BUCKETS[number]
+export const AGING_LABELS: Record<AgingBucket, string> = { current: 'Belum jatuh tempo', d30: '1–30 hari', d60: '31–60 hari', d90: '61–90 hari', over90: 'Lebih dari 90 hari' }
+
+/** The bucket of an amount due on `dueDate`, seen from `asOf`. Due today is not yet late. */
+export function agingBucket(dueDate: string, asOf: string): AgingBucket {
+  const late = Math.round((Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000)
+  return late <= 0 ? 'current' : late <= 30 ? 'd30' : late <= 60 ? 'd60' : late <= 90 ? 'd90' : 'over90'
+}
+
+/**
+ * One thing a customer owes or is owed at the date: an invoice's open balance, the opening balance still open (due
+ * date null, always in over90), or credit not yet applied (a payment's `unapplied`, a credit note's balance), which
+ * is negative and in the `credit` column.
+ */
+export type AgingLine = {
+  kind: 'invoice' | 'opening' | 'payment' | 'credit_note'
+  /** The document's id (null for the opening balance). */
+  id: number | null
+  number: string
+  date: string
+  due_date: string | null
+  bucket: AgingBucket | 'credit'
+  amount: number
+}
+export type AgingAmounts = Record<AgingBucket | 'credit', number>
+export type AgingCustomer = { contact_id: number; name: string; amounts: AgingAmounts; total: number; lines: AgingLine[] }
+/** Umur piutang as of `date`. `total` equals the receivable account's balance, and each customer's total their balance (AC-F3-05). */
+export type ArAging = { date: string; customers: AgingCustomer[]; amounts: AgingAmounts; total: number }
+
+/** Ringkasan saldo pelanggan: each customer's receivable before the period, its debits and credits, and what is left. */
+export type CustomerBalances = {
+  from: string
+  to: string
+  rows: { contact_id: number; name: string; opening: number; debit: number; credit: number; closing: number }[]
+}
+
+export type StatementLine = { date: string; source_type: string; source_id: number; number: string | null; memo: string; debit: number; credit: number; balance: number }
+/** The customer's receivable over a period: every entry on it, with a running balance, and what is still open at the end. */
+export type CustomerStatement = {
+  from: string
+  to: string
+  customer: { id: number; name: string; address: string; phone: string; npwp: string }
+  opening: number
+  lines: StatementLine[]
+  debit: number
+  credit: number
+  closing: number
+  /** What makes up the closing balance (null when the customer owes nothing and has no credit). */
+  open: AgingCustomer | null
+}
