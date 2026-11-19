@@ -1,7 +1,10 @@
 // Runs inside the Db Durable Object. The books are shared by every signed-in account: there is no per-user ownership.
 import { todayIn } from '@/ui/period'
+import type { ListPage } from '@/features/list/contract'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -251,4 +254,120 @@ export function commitAccountsImport(storage: DurableObjectStorage, records: rea
     }
   })
   return { created: plan.length }
+}
+
+// ---- Journals ----
+
+const JOURNAL_LIST: ListSpec = {
+  search: "number || ' ' || reference || ' ' || memo",
+  sort: { date: 'date', number: 'number COLLATE NOCASE', total: 'total' },
+  defaultSort: '-date',
+  facets: { status: { column: 'status', values: { draft: 'draft', posted: 'posted' } } },
+}
+
+/** Manual journals, one page: `?q=&status=&sort=&page=&size=&from=&to=` (the opening journal is not listed). */
+export function listJournals(sql: SqlStorage, search: string): ListPage<JournalSummary> {
+  const params = new URLSearchParams(search)
+  const where = ["kind = 'manual'"]
+  const values: string[] = []
+  const from = params.get('from')
+  const to = params.get('to')
+  if (isDate(from)) { where.push('date >= ?'); values.push(from) }
+  if (isDate(to)) { where.push('date <= ?'); values.push(to) }
+  return listPage<JournalSummary>(sql, 'journals', 'id, number, date, reference, memo, status, total, currency_code', JOURNAL_LIST,
+    parseListQuery(params, JOURNAL_LIST), { where: where.join(' AND '), params: values })
+}
+
+export function getJournal(sql: SqlStorage, id: number): Journal | null {
+  const header = sql.exec<Omit<Journal, 'lines'>>(`SELECT j.id, j.number, j.kind, j.date, j.reference, j.memo, j.status, j.total, j.currency_code, j.exchange_rate, j.version,
+      j.created_at, c.username AS created_by_name, j.updated_at, u.username AS updated_by_name
+    FROM journals j LEFT JOIN users c ON c.id = j.created_by LEFT JOIN users u ON u.id = j.updated_by WHERE j.id = ?`, id).toArray()[0]
+  if (!header) return null
+  const lines = sql.exec<JournalLine>(`SELECT l.line_no, l.account_id, a.code AS account_code, a.name AS account_name, l.debit, l.credit, l.memo
+    FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.journal_id = ? ORDER BY l.line_no`, id).toArray()
+  return { ...header, lines }
+}
+
+/** The next number of a document sequence (`JU-00001`), skipping numbers already taken, and advances it. */
+function nextNumber(sql: SqlStorage, docType: string, table: string): string {
+  const sequence = sql.exec<{ prefix: string; next_number: number; padding: number }>('SELECT prefix, next_number, padding FROM sequences WHERE doc_type = ?', docType).one()
+  let at = sequence.next_number
+  const format = (n: number) => `${sequence.prefix}${String(n).padStart(sequence.padding, '0')}`
+  while (sql.exec(`SELECT 1 FROM ${table} WHERE number = ?`, format(at)).toArray().length) at++
+  sql.exec('UPDATE sequences SET next_number = ? WHERE doc_type = ?', at + 1, docType)
+  return format(at)
+}
+
+const renameEntryField = (error: unknown) => {
+  if (error instanceof LedgerError && error.field?.startsWith('entries.')) return new LedgerError(error.message, error.field.replace(/^entries\./, 'lines.'), error.status)
+  return error
+}
+
+/** Refuses a date before the books start, or on or before the lock date (the new date and the one stored). */
+function refuseJournalDates(books: Books, date: string, stored?: string) {
+  if (books.lock_date && stored && stored <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${stored} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  if (books.lock_date && date <= books.lock_date) throw new LedgerError(`Tanggal ${date} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  if (date < books.books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${books.books_start_date}).`, 'date')
+}
+
+type StoredJournal = { id: number; kind: string; date: string; number: string; version: number }
+
+/**
+ * Creates (`id` undefined) or updates a manual journal, as a draft (lines only) or posted (lines and entries).
+ * Throws LedgerError; run it inside `posting(...)` so a refusal writes nothing. A draft may be unbalanced; a posted
+ * journal needs two lines or more and equal debits and credits. Saving a posted journal as a draft removes its entries.
+ */
+export function saveJournal(sql: SqlStorage, userId: number, input: JournalInput, id?: number): { journal: Journal } {
+  const books = getBooks(sql)
+  if (!books) throw new LedgerError(NOT_SET_UP.error, undefined, 409)
+  const stored = id === undefined ? null : sql.exec<StoredJournal>('SELECT id, kind, date, number, version FROM journals WHERE id = ?', id).toArray()[0]
+  if (id !== undefined && (!stored || stored.kind !== 'manual')) throw new LedgerError('Jurnal tidak ditemukan.', undefined, 404)
+  if (stored && input.version !== stored.version) throw new LedgerError('Jurnal ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
+  refuseJournalDates(books, input.date, stored?.date)
+
+  input.lines.forEach((line, index) => {
+    if (line.debit === 0 && line.credit === 0) throw new LedgerError('Isi debit atau kredit.', `lines.${index}.debit`)
+    if (line.debit > 0 && line.credit > 0) throw new LedgerError('Satu baris hanya boleh berisi debit atau kredit.', `lines.${index}.credit`)
+    if (!sql.exec('SELECT 1 FROM accounts WHERE id = ?', line.accountId).toArray().length) throw new LedgerError('Akun tidak ditemukan.', `lines.${index}.accountId`)
+  })
+  const debit = input.lines.reduce((sum, line) => sum + line.debit, 0)
+  const credit = input.lines.reduce((sum, line) => sum + line.credit, 0)
+  if (input.status === 'posted' && input.lines.length < 2) throw new LedgerError('Jurnal minimal dua baris.', 'lines')
+  if (input.status === 'posted' && debit !== credit) throw new LedgerError(`Debit dan kredit belum seimbang (selisih ${Math.abs(debit - credit)}). Simpan sebagai draf atau seimbangkan dulu.`, 'lines')
+  if (input.number && sql.exec('SELECT 1 FROM journals WHERE number = ? AND id != ?', input.number, id ?? 0).toArray().length) throw new LedgerError(`Nomor ${input.number} sudah dipakai.`, 'number')
+
+  const number = input.number || stored?.number || nextNumber(sql, 'journal', 'journals')
+  const journalId = stored
+    ? (sql.exec(`UPDATE journals SET number = ?, date = ?, reference = ?, memo = ?, status = ?, total = ?, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`,
+      number, input.date, input.reference, input.memo, input.status, debit, userId, stored.id), stored.id)
+    : sql.exec<{ id: number }>(`INSERT INTO journals (number, date, reference, memo, currency_code, exchange_rate, status, total, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, '1', ?, ?, ?, ?) RETURNING id`, number, input.date, input.reference, input.memo, books.base_currency, input.status, debit, userId, userId).one().id
+  sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', journalId)
+  input.lines.forEach((line, index) => sql.exec('INSERT INTO journal_lines (journal_id, line_no, account_id, debit, credit, memo) VALUES (?, ?, ?, ?, ?, ?)',
+    journalId, index + 1, line.accountId, line.debit, line.credit, line.memo))
+
+  const source = { type: 'journal', id: journalId }
+  try {
+    if (input.status === 'posted') postEntries(sql, { ...source, date: input.date, currency: books.base_currency, rate: '1' }, input.lines)
+    else unpostEntries(sql, source)
+  } catch (error) { throw renameEntryField(error) }
+  return { journal: getJournal(sql, journalId)! }
+}
+
+/** Deletes a manual journal and its entries. Throws LedgerError (404, or locked). */
+export function deleteJournal(sql: SqlStorage, id: number): { deleted: true } {
+  const books = getBooks(sql)
+  const stored = sql.exec<StoredJournal>('SELECT id, kind, date, number, version FROM journals WHERE id = ?', id).toArray()[0]
+  if (!books || !stored || stored.kind !== 'manual') throw new LedgerError('Jurnal tidak ditemukan.', undefined, 404)
+  if (books.lock_date && stored.date <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${stored.date} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  unpostEntries(sql, { type: 'journal', id })
+  sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', id)
+  sql.exec('DELETE FROM journals WHERE id = ?', id)
+  return { deleted: true }
+}
+
+/** The entries a source posted, with their accounts, in line order. */
+export function sourceEntries(sql: SqlStorage, type: string, id: number): SourceEntry[] {
+  return sql.exec<SourceEntry>(`SELECT e.line_no, e.date, e.account_id, a.code AS account_code, a.name AS account_name, e.debit, e.credit, e.memo
+    FROM ledger_entries e JOIN accounts a ON a.id = e.account_id WHERE e.source_type = ? AND e.source_id = ? ORDER BY e.line_no`, type, id).toArray()
 }

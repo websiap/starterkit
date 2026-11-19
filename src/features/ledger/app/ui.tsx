@@ -31,7 +31,7 @@ export const formatDate = (date: string) => longDate.format(new Date(`${date}T00
 /** What posted an entry, and where to open it (null until that document's page exists). */
 export function sourceLink(type: string, id: number): { label: string; href: string | null } {
   switch (type) {
-    case 'journal': return { label: `Jurnal umum #${id}`, href: null }
+    case 'journal': return { label: 'Jurnal umum', href: `/app/journals?view=${id}` }
     case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
     default: return { label: `${type} #${id}`, href: null }
   }

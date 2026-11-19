@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F1 after S3.
+Last updated: 2026-11-19, F1 after S4.
 
 ## Start here
 
@@ -14,7 +14,7 @@ Last updated: 2026-11-19, F1 after S3.
 
 ## Where the work stands
 
-- **Done:** F0; F1 S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import). 366 tests green.
+- **Done:** F0; F1 S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals). 374 tests green.
 - **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits since the S0 sync are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
@@ -22,7 +22,8 @@ Last updated: 2026-11-19, F1 after S3.
 
 F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
 
-1. **S4:** journals (`ledger_0003`): RPC + tests (draft, post, edit posted re-posts, delete unposts, version conflict, lock), list, form page with `LineEditor`, drawer, print. Posting writes go through `posting(storage, ...)`. When the journal drawer exists, give `sourceLink('journal', id)` in `ledger/app/ui.tsx` its href (`/app/journals?view=<id>`).
+1. **S5:** opening balances (`/app/opening-balances`): the journal with `kind = 'opening'` (unique index already in `ledger_0003`), dated on the books start date, one row per postable account with debit/credit, the difference posted to the `opening_equity` system account and shown live; paste `code, debit, credit`; re-saving replaces it (re-post). Its entries use `source_type = 'opening'` (`sourceLink` already maps it). Tests: AC-F1-05.
+2. **S6:** lock date screen (`ledger_0004_lock_history`); journals already refuse locked dates, add the screen, history, and the admin-only RPC.
 
 ## What exists
 
@@ -31,10 +32,11 @@ F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
   - migrations `ledger_0001_books`, `ledger_0002_entries`; `posting.ts` (`postEntries`, `unpostEntries`, `posting(storage, run)`); `money.ts`; `account-types.ts`; `templates.ts`.
   - `server.ts`: `booksState`, `setupBooks`, and the accounts (`listAccounts`, `getAccount`, `createAccount`, `updateAccount`, `setAccountActive`, `deleteAccount`, `accountEntries`). Refusals are `Refusal` (`contract.ts`: `error`, `field`, `status`, `confirm`); routes answer them with `reply()` from `http.ts`.
   - `account-tree.ts` (pure): `accountSections` (tree by root type, subtotals on the normal side, filter keeps ancestors), `normalBalance`, `descendantIds`.
+  - Journals: `listJournals`, `getJournal`, `saveJournal`, `deleteJournal` (throw LedgerError; the RPC wraps them in `posting`), `sourceEntries`, `nextNumber(sql, docType, table)` for any numbered document.
   - Import: `planAccountsImport` in `server.ts` (preview = read, commit = write in `transactionSync`); `app/AccountImport.tsx`.
-  - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`, `POST /api/ledger/account-import/preview`, `POST /api/ledger/account-import/commit`.
-  - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx` (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`).
-  - `client.ts`: sidebar "Daftar akun" under group Akuntansi; palette "Akun baru".
+  - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`, `POST /api/ledger/account-import/preview`, `POST /api/ledger/account-import/commit`, `GET|POST /api/ledger/journals`, `GET|PUT|DELETE /api/ledger/journals/:id`, `GET /api/ledger/entries?type=&id=`.
+  - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx`, `JournalList` (`/app/journals`), `JournalPages` + `JournalForm` (`/new`, `?from=<id>` duplicate, `/:id/edit`), `JournalDrawer`, `SourceEntries` (Jurnal tab for every document drawer), `account-picker.ts` (postable accounts: active, no children, no receivable/payable until F2), `print.ts` + `journal-print.ts` (print window) (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`).
+  - `client.ts`: sidebar "Jurnal umum" and "Daftar akun" under group Akuntansi; palette "Jurnal umum baru" (`shift+J`) and "Akun baru".
 - Shared UI in `src/ui/` (README lists them).
 
 ## Good to know
@@ -42,6 +44,7 @@ F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
 - **Posting rules not yet enforced:** receivable/payable lines need a contact (R-LEDGER-3) from F2; an account's own `currency_code` against the source currency in F8.
 - **Write methods are not transactions by themselves:** a thrown error after a `sql.exec` leaves that write in place. Wrap anything that posts in `posting(...)`.
 - **Local dev:** `bun run dev`. When another worktree's dev server is running, give a port: `bun run dev -- --port 5191 --strictPort`. The worktree's own local database already has an admin from F0 whose password is not recorded. For a throwaway database, run Vite with a config outside the repo that imports the plugins by absolute path and sets `cloudflare({ persistState: { path: '<scratch>/state' } })`, started with `bunx vite --configLoader native --config <file>.mts`; then `POST /api/auth/register` and `POST /api/admin/ledger/setup` from the page.
+- **LineEditor paste:** a paste of one cell goes into the input as usual; only several cells or lines reach `onPasteRows`. To test it from `eval`, dispatch a `ClipboardEvent('paste')` with a `DataTransfer` on a cell's button or input (`[data-cell="row:col"]`).
 - **Browser checks:** `chrome-devtools-axi` works; `fill` on two fields in a row often drops the second (use `fillform` or one fill per snapshot), and the first click on a sheet's submit sometimes does nothing. After `emulate --viewport` screenshots fail until `stop`/`start` (which loses cookies; log in again with `fetch('/api/auth/login')`, then `resize 360 780`). `fill` on `PasteImport`'s textarea sets the text but not React's state: in `eval`, set `t.value = 'x'`, then the prototype `value` setter with the text, then dispatch `input`. A `beforeunload` dialog during Vite reloads: `chrome-devtools-axi dialog accept`.
 - **check-branches:** all 12 projects were green at `1949133`.
 - **Bigcapital** (the UX reference) is cached at `~/.opensrc/repos/github.com/bigcapitalhq/bigcapital/develop`. AGPL: read it, never copy from it.

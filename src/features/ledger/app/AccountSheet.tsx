@@ -18,7 +18,7 @@ type Form = AccountInput
 type Errors = Partial<Record<keyof Form | 'form', string>>
 
 /** What the sheet edits: an account, or a new one (optionally under a parent, of a type). */
-export type AccountTarget = { account: Account } | { parentId?: number | null; type?: string }
+export type AccountTarget = { account: Account } | { parentId?: number | null; type?: string; name?: string }
 
 const emptyForm = (target: AccountTarget, accounts: readonly Account[]): Form => {
   if ('account' in target) {
@@ -26,7 +26,7 @@ const emptyForm = (target: AccountTarget, accounts: readonly Account[]): Form =>
     return { code, name, type, parentId: parent_id, description }
   }
   const parent = accounts.find((account) => account.id === target.parentId)
-  return { code: '', name: '', type: target.type ?? parent?.type ?? 'expense', parentId: parent?.id ?? null, description: '' }
+  return { code: '', name: target.name ?? '', type: target.type ?? parent?.type ?? 'expense', parentId: parent?.id ?? null, description: '' }
 }
 
 const optionOf = (account: Account): ComboboxOption => ({ value: String(account.id), label: account.name, hint: account.code })

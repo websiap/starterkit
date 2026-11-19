@@ -157,3 +157,54 @@ export function parseAccountImport(value: unknown): AccountImportRecord[] | Fiel
   }
   return rows
 }
+
+// ---- Journals ----
+
+export type JournalStatus = 'draft' | 'posted'
+export type JournalLineInput = { accountId: number; debit: number; credit: number; memo: string }
+/** A journal form. `number` '' takes the next number of the sequence. `version` is required on update. */
+export type JournalInput = { number: string; date: string; reference: string; memo: string; status: JournalStatus; lines: JournalLineInput[]; version?: number }
+
+export type JournalSummary = { id: number; number: string; date: string; reference: string; memo: string; status: JournalStatus; total: number; currency_code: string }
+export type JournalLine = { line_no: number; account_id: number; account_code: string; account_name: string; debit: number; credit: number; memo: string }
+export type Journal = JournalSummary & {
+  kind: 'manual' | 'opening'
+  exchange_rate: string
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: JournalLine[]
+}
+
+/** One posted entry of a source, for the "Jurnal" tab of every drawer. Amounts in the base currency. */
+export type SourceEntry = { line_no: number; date: string; account_id: number; account_code: string; account_name: string; debit: number; credit: number; memo: string }
+
+export const JOURNAL_MAX_LINES = 500
+const amount = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+/** Validates a journal form's shape. Balance, accounts, dates, and the lock are checked on the server. */
+export function parseJournal(value: unknown): JournalInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { number = '', date, reference = '', memo = '', status, lines, version } = value as Record<string, unknown>
+  if (typeof number !== 'string' || number.trim().length > 30 || /[\u0000-\u001f]/.test(number)) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof reference !== 'string' || reference.length > 100) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  if (typeof memo !== 'string' || memo.length > 1000) return { error: 'Keterangan maks. 1.000 karakter.', field: 'memo' }
+  if (status !== 'draft' && status !== 'posted') return { error: 'Status tidak valid.', field: 'status' }
+  if (version !== undefined && !positiveId(version)) return { error: 'Versi tidak valid.', field: 'version' }
+  if (!Array.isArray(lines) || lines.length === 0) return { error: 'Isi minimal satu baris.', field: 'lines' }
+  if (lines.length > JOURNAL_MAX_LINES) return { error: `Maks. ${JOURNAL_MAX_LINES} baris.`, field: 'lines' }
+  const parsed: JournalLineInput[] = []
+  for (const [index, line] of lines.entries()) {
+    if (!line || typeof line !== 'object') return { error: 'Baris tidak valid.', field: `lines.${index}` }
+    const { accountId, debit = 0, credit = 0, memo: lineMemo = '' } = line as Record<string, unknown>
+    if (!positiveId(accountId)) return { error: 'Pilih akun.', field: `lines.${index}.accountId` }
+    if (!amount(debit)) return { error: 'Debit tidak valid.', field: `lines.${index}.debit` }
+    if (!amount(credit)) return { error: 'Kredit tidak valid.', field: `lines.${index}.credit` }
+    if (typeof lineMemo !== 'string' || lineMemo.length > 500) return { error: 'Keterangan baris maks. 500 karakter.', field: `lines.${index}.memo` }
+    parsed.push({ accountId: accountId as number, debit: debit as number, credit: credit as number, memo: lineMemo.trim() })
+  }
+  return { number: number.trim(), date, reference: reference.trim(), memo: memo.trim(), status, lines: parsed, ...(version === undefined ? {} : { version: version as number }) }
+}

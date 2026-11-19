@@ -1,5 +1,6 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AccountImportRecord, AccountInput, AccountUpdate, SetupInput } from './contract'
+import type { AccountImportRecord, AccountInput, AccountUpdate, JournalInput, SetupInput } from './contract'
+import { posting } from './posting'
 import * as ledger from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -94,6 +95,43 @@ const plugin = definePlugin({
   CREATE INDEX ledger_entries_contact ON ledger_entries(contact_id, date);
   CREATE INDEX ledger_entries_date ON ledger_entries(date);`,
     },
+    {
+      // Manual journals and the opening balance journal (kind 'opening', one per books). total is the debit total in
+      // the journal's currency. A draft has lines and no entries.
+      name: 'ledger_0003_journals',
+      sql: `CREATE TABLE journals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(number) BETWEEN 1 AND 30),
+    kind TEXT NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual', 'opening')),
+    date TEXT NOT NULL ${DATE('date')},
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 1000),
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    status TEXT NOT NULL CHECK (status IN ('draft', 'posted')),
+    total INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE UNIQUE INDEX journals_opening ON journals(kind) WHERE kind = 'opening';
+  CREATE INDEX journals_date ON journals(date);
+  CREATE TABLE journal_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    journal_id INTEGER NOT NULL REFERENCES journals(id) ON DELETE CASCADE,
+    line_no INTEGER NOT NULL,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    contact_id INTEGER,
+    debit INTEGER NOT NULL DEFAULT 0,
+    credit INTEGER NOT NULL DEFAULT 0,
+    memo TEXT NOT NULL DEFAULT '' CHECK (length(memo) <= 500),
+    CHECK (debit >= 0 AND credit >= 0 AND (debit = 0 OR credit = 0)),
+    UNIQUE (journal_id, line_no)
+  );
+  CREATE INDEX journal_lines_account ON journal_lines(account_id);`,
+    },
   ],
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),
@@ -106,6 +144,11 @@ const plugin = definePlugin({
     ledgerSetAccountActive: write(({ sql }: RpcContext, id: number, active: boolean, confirmed: boolean) => ledger.setAccountActive(sql, id, active, confirmed)),
     ledgerPreviewAccountsImport: read(({ sql }: RpcContext, records: AccountImportRecord[]) => ledger.previewAccountsImport(sql, records)),
     ledgerCommitAccountsImport: write(({ storage }: RpcContext, records: AccountImportRecord[]) => ledger.commitAccountsImport(storage, records)),
+    ledgerJournals: read(({ sql }: RpcContext, search: string) => ledger.listJournals(sql, search)),
+    ledgerJournal: read(({ sql }: RpcContext, id: number) => ledger.getJournal(sql, id)),
+    ledgerSaveJournal: write(({ sql, storage }: RpcContext, userId: number, input: JournalInput, id?: number) => posting(storage, () => ledger.saveJournal(sql, userId, input, id))),
+    ledgerDeleteJournal: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => ledger.deleteJournal(sql, id))),
+    ledgerSourceEntries: read(({ sql }: RpcContext, type: string, id: number) => ledger.sourceEntries(sql, type, id)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },
 })
