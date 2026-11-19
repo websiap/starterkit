@@ -1,0 +1,55 @@
+# F2 Master data
+
+Goal: customers, vendors, items, and tax rates exist, can be imported by pasting, and have opening balances, so sales and purchases (F3, F4) only add documents.
+
+Status: not started. Needs F1.
+
+## Data
+
+`contacts` plugin, `contacts_0001_contacts`:
+- `contacts(id, kind 'customer'|'vendor', display_name, company_name, person_name, email, phone, whatsapp, npwp, billing_address, shipping_address, payment_terms_days, currency_code NULL, credit_limit NULL, notes, active, created_at, updated_at, version)`. A business that is both customer and vendor is two contacts (Bigcapital does the same); a link field `pair_id` lets the drawer show both.
+- Opening balance per contact: rows on the opening journal with the receivable or payable account and the contact (R-LEDGER-3), entered on the contact form or the opening balance screen.
+
+`items` plugin, `items_0001_items`:
+- `item_categories(id, name UNIQUE, active)`, `units(id, name UNIQUE)` seeded with pcs, unit, jam, hari, bulan, kg, liter, meter, paket.
+- `items(id, kind 'service'|'non_inventory'|'inventory', code UNIQUE NULL, name, category_id, unit_id, sellable, purchasable, sell_price, sell_account_id, sell_tax_id, sell_description, cost_price, cost_account_id, purchase_tax_id, purchase_description, inventory_account_id, cogs_account_id, reorder_point, active, created_at, updated_at, version)`. `inventory` is accepted only from F7; the column and checks exist now.
+- `tax_rates(id, name, code, rate (hundredths of %), kind 'output'|'input'|'both', output_account_id, input_account_id, active, is_default)`. Seed: "PPN 11%" and "PPN 12%" (kind both, `vat_out`/`vat_in`), "Bebas PPN" (0%).
+
+Documents (F3, F4) store `prices_include_tax` per document: when true, line amounts include tax and the tax is extracted per rate (`tax = round(amount × rate / (10000 + rate))`).
+
+## Rules
+
+- Contact display name required, unique per kind; email and phone formats checked; deactivate instead of delete when used by any document.
+- Item: name required; a sellable item needs a sell account of an income type; a purchasable one needs a cost account of an expense, COGS, or asset type; kind cannot change once the item is used (except service ↔ non-inventory).
+- Tax rate: rate 0 to 100%, accounts of the right root type; used rates can be deactivated, not deleted.
+
+## RPC
+
+`contactsList`, `contactsGet` (with receivable or payable balance, overdue, last activity), `contactsSave`, `contactsDelete`, `contactsPreviewImport`, `contactsCommitImport`, `contactsSearch`; `itemsList`, `itemsGet`, `itemsSave`, `itemsDelete`, `itemsPreviewImport`, `itemsCommitImport`, `itemsSearch`, `itemsCategories*`, `itemsUnits*`, `itemsTaxRates*`.
+
+## Screens
+
+- **Penjualan → Pelanggan**, **Pembelian → Pemasok**: list (name, phone, balance, overdue), drawer (profile, balance, tabs: Transaksi, Jurnal; actions: new invoice/bill for this contact once F3/F4 exist, WhatsApp, edit), form sheet with sections (Profil, Alamat, Pajak, Pembayaran, Saldo awal). Quick-create sheet (name, phone) for pickers.
+- **Barang → Barang & jasa**: list with kind, code, price, cost, category; drawer with prices, accounts, and (from F3) sales/purchases history; form page with Penjualan and Pembelian sections (enabled by checkboxes). Quick-create sheet for pickers. **Kategori** and **Satuan** pages (simple lists).
+- **Pengaturan → Pajak**: tax rates list and form; default rate for new documents.
+- Paste import for contacts (`nama, perusahaan, email, telepon, NPWP, alamat, termin, saldo awal`) and items (`kode, nama, jenis, kategori, satuan, harga jual, akun penjualan, harga beli, akun pembelian, pajak`).
+- Opening balance screen (F1) gains receivable and payable rows per contact.
+
+## Steps
+
+- [ ] S1 contacts migration, RPC, tests (validation, deactivate when used, balances from entries).
+- [ ] S2 contacts UI (list, drawer, form, quick-create) and paste import.
+- [ ] S3 items, categories, units migration, RPC, tests; UI and paste import.
+- [ ] S4 tax rates, seed, settings page; `money.ts` inclusive/exclusive tax functions with tests.
+- [ ] S5 contact opening balances (form and opening balance screen), tests that the receivable and payable accounts equal the sum of contacts' balances.
+- [ ] S6 command palette search for contacts and items; shortcuts `shift+C` (customer), `shift+V` (vendor), `shift+T` (item; `shift+I` is kept for invoices in F3).
+- [ ] Manual pass in the browser, desktop and 360 px.
+
+## Acceptance criteria
+
+- AC-F2-01 Receivable and payable account balances always equal the sum of their contacts' balances.
+- AC-F2-02 A contact or item used by a posted document cannot be deleted; deactivated ones are hidden from pickers but stay on old documents.
+- AC-F2-03 Inclusive tax: 111,000 at 11% splits into 100,000 + 11,000; per-rate rounding is tested with three lines that would round differently line by line.
+- AC-F2-04 Importing 1,000 contacts with one invalid email commits nothing and shows the row.
+
+## Log
