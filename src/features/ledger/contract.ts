@@ -250,3 +250,28 @@ export function parseLock(value: unknown): LockInput | FieldError {
 const SHORT_DATE = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 /** `2026-11-05` → `5 Nov 2026`, for messages. */
 export const showDate = (date: string) => SHORT_DATE.format(new Date(`${date}T00:00:00Z`))
+
+// ---- Reports ----
+
+export type ReportPeriod = { from: string; to: string }
+/** One account of the trial balance: balance before the period, movements in it, balance at its end (debits minus credits). */
+export type TrialBalanceRow = { account_id: number; code: string; name: string; type: string; parent_id: number | null; active: boolean; opening: number; debit: number; credit: number; closing: number }
+export type TrialBalance = ReportPeriod & { rows: TrialBalanceRow[] }
+
+export type LedgerLine = { id: number; date: string; source_type: string; source_id: number; number: string | null; memo: string; debit: number; credit: number; balance: number }
+export type LedgerAccount = { account_id: number; code: string; name: string; type: string; opening: number; debit: number; credit: number; closing: number; lines: LedgerLine[] }
+export type GeneralLedger = ReportPeriod & { accounts: LedgerAccount[] }
+
+export type JournalReportSource = { source_type: string; source_id: number; date: string; number: string | null; memo: string; lines: { account_id: number; code: string; name: string; debit: number; credit: number; memo: string }[] }
+export type JournalReport = ReportPeriod & { sources: JournalReportSource[] }
+
+/** `?from=&to=` of a report: both required, from ≤ to, at most ten years. */
+export function parsePeriod(search: URLSearchParams): ReportPeriod | FieldError {
+  const from = search.get('from')
+  const to = search.get('to')
+  if (!isDate(from)) return { error: 'Tanggal awal tidak valid.', field: 'from' }
+  if (!isDate(to)) return { error: 'Tanggal akhir tidak valid.', field: 'to' }
+  if (from > to) return { error: 'Tanggal awal setelah tanggal akhir.', field: 'from' }
+  if (Number(to.slice(0, 4)) - Number(from.slice(0, 4)) > 10) return { error: 'Periode maks. 10 tahun.', field: 'from' }
+  return { from, to }
+}

@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: in progress. S0 to S6 done; S7 next.
+Status: in progress. S0 to S7 done; S8 next.
 
 ## Data (`ledger` plugin)
 
@@ -41,7 +41,7 @@ Status: in progress. S0 to S6 done; S7 next.
 - [x] S4 journals (`ledger_0003`): RPC + tests (draft, post, edit posted re-posts, delete unposts, version conflict, lock), list, form, drawer, print.
 - [x] S5 opening balances + tests (difference to opening equity, re-save replaces).
 - [x] S6 lock date (`ledger_0004`) + tests (every write path refuses locked dates: create, edit from or to a locked date, delete).
-- [ ] S7 reports: journal, general ledger, trial balance + tests (totals equal; drill-down sums equal).
+- [x] S7 reports: journal, general ledger, trial balance + tests (totals equal; drill-down sums equal).
 - [ ] S8 base currency change refused once entries exist (AC-F0-06); `ledgerSearch`; sidebar and shortcuts (`shift+J` new journal).
 - [ ] Manual pass in the browser, desktop and 360 px.
 

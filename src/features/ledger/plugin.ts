@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AccountImportRecord, AccountInput, AccountUpdate, JournalInput, LockInput, OpeningInput, SetupInput } from './contract'
+import type { AccountImportRecord, AccountInput, AccountUpdate, JournalInput, LockInput, OpeningInput, ReportPeriod, SetupInput } from './contract'
 import { posting } from './posting'
 import * as ledger from './server'
 
@@ -165,6 +165,9 @@ const plugin = definePlugin({
     ledgerSaveOpeningBalances: write(({ sql, storage }: RpcContext, userId: number, input: OpeningInput) => posting(storage, () => ledger.saveOpeningBalances(sql, userId, input))),
     ledgerLockState: read(({ sql }: RpcContext) => ledger.lockState(sql)),
     ledgerSetLockDate: write(({ sql }: RpcContext, userId: number, input: LockInput, today: string) => ledger.setLockDate(sql, userId, input, today)),
+    ledgerTrialBalance: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => ledger.trialBalance(sql, period, zero)),
+    ledgerGeneralLedger: read(({ sql }: RpcContext, period: ReportPeriod, accountId: number | null) => ledger.generalLedger(sql, period, accountId)),
+    ledgerJournalReport: read(({ sql }: RpcContext, period: ReportPeriod) => ledger.journalReport(sql, period)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },
 })

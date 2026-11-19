@@ -4,7 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningInput, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningInput, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -472,4 +472,68 @@ export function setLockDate(sql: SqlStorage, userId: number, input: LockInput, t
   sql.exec(`UPDATE ledger_books SET lock_date = ?, lock_changed_by = ?, lock_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 1`, input.date, userId)
   sql.exec('INSERT INTO lock_changes (old_date, new_date, changed_by, reason) VALUES (?, ?, ?, ?)', books.lock_date, input.date, userId, input.reason)
   return lockState(sql)!
+}
+
+// ---- Reports ----
+
+/** The document number of an entry's source, for sources whose number lives in `journals`. Other plugins add theirs. */
+const SOURCE_NUMBER = `CASE WHEN e.source_type IN ('journal', 'opening') THEN (SELECT j.number FROM journals j WHERE j.id = e.source_id) END`
+
+/**
+ * Every account with its balance before `from`, its debits and credits from `from` to `to`, and its balance at `to`.
+ * Accounts with nothing at all are left out unless `zero`.
+ */
+export function trialBalance(sql: SqlStorage, period: ReportPeriod, zero = false): TrialBalance {
+  const rows = sql.exec<Omit<TrialBalance['rows'][number], 'active'> & { active: number }>(`SELECT a.id AS account_id, a.code, a.name, a.type, a.parent_id, a.active,
+      coalesce(sum(CASE WHEN e.date < ? THEN e.debit - e.credit END), 0) AS opening,
+      coalesce(sum(CASE WHEN e.date >= ? THEN e.debit END), 0) AS debit,
+      coalesce(sum(CASE WHEN e.date >= ? THEN e.credit END), 0) AS credit,
+      coalesce(sum(e.debit - e.credit), 0) AS closing
+    FROM accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id AND e.date <= ?
+    GROUP BY a.id ORDER BY a.code COLLATE NOCASE`, period.from, period.from, period.from, period.to).toArray()
+    .map((row) => ({ ...row, active: row.active === 1 }))
+  return { ...period, rows: zero ? rows : rows.filter((row) => row.opening !== 0 || row.debit !== 0 || row.credit !== 0 || row.closing !== 0) }
+}
+
+/** Per account (or the one `accountId`): the balance before `from`, every entry to `to` with running balances, the closing balance. */
+export function generalLedger(sql: SqlStorage, period: ReportPeriod, accountId: number | null): GeneralLedger {
+  const balances = trialBalance(sql, period).rows.filter((row) => accountId === null || row.account_id === accountId)
+  const wanted = accountId === null ? null : getAccount(sql, accountId)
+  if (accountId !== null && balances.length === 0 && wanted) {
+    balances.push({ account_id: wanted.id, code: wanted.code, name: wanted.name, type: wanted.type, parent_id: wanted.parent_id, active: wanted.active, opening: 0, debit: 0, credit: 0, closing: 0 })
+  }
+  const lines = sql.exec<GeneralLedger['accounts'][number]['lines'][number] & { account_id: number }>(`SELECT e.id, e.account_id, e.date, e.source_type, e.source_id, ${SOURCE_NUMBER} AS number, e.memo, e.debit, e.credit, 0 AS balance
+    FROM ledger_entries e WHERE e.date BETWEEN ? AND ? ${accountId === null ? '' : 'AND e.account_id = ?'} ORDER BY e.account_id, e.date, e.id`,
+  ...[period.from, period.to, ...(accountId === null ? [] : [accountId])]).toArray()
+  const byAccount = new Map<number, typeof lines>()
+  for (const line of lines) byAccount.set(line.account_id, [...(byAccount.get(line.account_id) ?? []), line])
+  return {
+    ...period,
+    accounts: balances.map((row) => {
+      let running = row.opening
+      return {
+        account_id: row.account_id, code: row.code, name: row.name, type: row.type, opening: row.opening, debit: row.debit, credit: row.credit, closing: row.closing,
+        lines: (byAccount.get(row.account_id) ?? []).map(({ account_id: _, ...line }) => ({ ...line, balance: (running += line.debit - line.credit) })),
+      }
+    }),
+  }
+}
+
+/** Every source with entries in the period, by date, with its entries and their accounts. */
+export function journalReport(sql: SqlStorage, period: ReportPeriod): JournalReport {
+  const entries = sql.exec<{ source_type: string; source_id: number; date: string; number: string | null; account_id: number; code: string; name: string; debit: number; credit: number; memo: string }>(
+    `SELECT e.source_type, e.source_id, e.date, ${SOURCE_NUMBER} AS number, e.account_id, a.code, a.name, e.debit, e.credit, e.memo
+    FROM ledger_entries e JOIN accounts a ON a.id = e.account_id WHERE e.date BETWEEN ? AND ? ORDER BY e.date, e.source_type, e.source_id, e.line_no`, period.from, period.to).toArray()
+  const sources: JournalReport['sources'] = []
+  for (const entry of entries) {
+    let source = sources.at(-1)
+    if (!source || source.source_type !== entry.source_type || source.source_id !== entry.source_id) {
+      const memo = entry.source_type === 'journal' || entry.source_type === 'opening'
+        ? sql.exec<{ memo: string }>('SELECT memo FROM journals WHERE id = ?', entry.source_id).toArray()[0]?.memo ?? '' : ''
+      source = { source_type: entry.source_type, source_id: entry.source_id, date: entry.date, number: entry.number, memo, lines: [] }
+      sources.push(source)
+    }
+    source.lines.push({ account_id: entry.account_id, code: entry.code, name: entry.name, debit: entry.debit, credit: entry.credit, memo: entry.memo })
+  }
+  return { ...period, sources }
 }
