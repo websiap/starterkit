@@ -1,7 +1,7 @@
 // The only code that writes `ledger_entries` (ADR 0002). Other plugins call postEntries/unpostEntries from their
 // server.ts inside one write method, wrapped in `posting(...)` so a refusal rolls back everything the method wrote.
 // Runs inside the Db Durable Object.
-import { isDate, type FieldError } from './contract'
+import { isDate, showDate, type FieldError } from './contract'
 import { balanceInBase, parseRate } from './money'
 
 /** The document that produces entries. `currency` and `rate` are the document's; `rate` is `'1'` in the base currency. */
@@ -54,7 +54,7 @@ const isLocked = (date: string, lock: string | null) => lock !== null && date <=
 /** Refuses when the source already has entries dated on or before the lock date. */
 function refuseLockedEntries(sql: SqlStorage, ref: SourceRef, lock: string | null) {
   const oldest = sql.exec<{ date: string | null }>('SELECT min(date) AS date FROM ledger_entries WHERE source_type = ? AND source_id = ?', ref.type, ref.id).one().date
-  if (oldest && isLocked(oldest, lock)) throw new LedgerError(`Transaksi bertanggal ${oldest} sudah dikunci (tanggal kunci ${lock}).`, 'date')
+  if (oldest && isLocked(oldest, lock)) throw new LedgerError(`Transaksi bertanggal ${showDate(oldest)} sudah dikunci (tanggal kunci ${showDate(lock!)}).`, 'date')
 }
 
 const amountOk = (value: number) => Number.isSafeInteger(value) && value >= 0
@@ -70,8 +70,8 @@ type AccountRow = { id: number; active: number; children: number }
 export function postEntries(sql: SqlStorage, source: PostSource, entries: readonly PostEntry[]): void {
   const { base_currency, books_start_date, lock_date, base_precision } = books(sql)
   if (!isDate(source.date)) throw new LedgerError('Tanggal tidak valid.', 'date')
-  if (source.date < books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${books_start_date}).`, 'date')
-  if (isLocked(source.date, lock_date)) throw new LedgerError(`Tanggal ${source.date} sudah dikunci (tanggal kunci ${lock_date}).`, 'date')
+  if (source.date < books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${showDate(books_start_date)}).`, 'date')
+  if (isLocked(source.date, lock_date)) throw new LedgerError(`Tanggal ${showDate(source.date)} sudah dikunci (tanggal kunci ${showDate(lock_date!)}).`, 'date')
   refuseLockedEntries(sql, source, lock_date)
 
   const currency = sql.exec<{ precision: number }>('SELECT precision FROM currencies WHERE code = ?', source.currency).toArray()[0]

@@ -231,3 +231,22 @@ export function parseOpening(value: unknown): OpeningInput | FieldError {
   }
   return { version: version as number | null, lines: parsed }
 }
+
+// ---- Lock date ----
+
+export type LockChange = { id: number; old_date: string | null; new_date: string | null; changed_at: string; changed_by_name: string | null; reason: string }
+export type LockState = { lock_date: string | null; books_start_date: string; history: LockChange[] }
+/** A new lock date (null opens every period) and, when it moves earlier, why. */
+export type LockInput = { date: string | null; reason: string }
+
+export function parseLock(value: unknown): LockInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { date = null, reason = '' } = value as Record<string, unknown>
+  if (date !== null && !isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof reason !== 'string' || reason.trim().length > 500) return { error: 'Alasan maks. 500 karakter.', field: 'reason' }
+  return { date: date as string | null, reason: reason.trim() }
+}
+
+const SHORT_DATE = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** `2026-11-05` → `5 Nov 2026`, for messages. */
+export const showDate = (date: string) => SHORT_DATE.format(new Date(`${date}T00:00:00Z`))

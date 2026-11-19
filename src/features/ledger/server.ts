@@ -4,7 +4,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type OpeningBalances, type OpeningInput, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningInput, type SourceEntry, type BooksState, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -305,9 +305,9 @@ const renameEntryField = (error: unknown) => {
 
 /** Refuses a date before the books start, or on or before the lock date (the new date and the one stored). */
 function refuseJournalDates(books: Books, date: string, stored?: string) {
-  if (books.lock_date && stored && stored <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${stored} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
-  if (books.lock_date && date <= books.lock_date) throw new LedgerError(`Tanggal ${date} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
-  if (date < books.books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${books.books_start_date}).`, 'date')
+  if (books.lock_date && stored && stored <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${showDate(stored)} sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
+  if (books.lock_date && date <= books.lock_date) throw new LedgerError(`Tanggal ${showDate(date)} sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
+  if (date < books.books_start_date) throw new LedgerError(`Tanggal sebelum tanggal mulai pembukuan (${showDate(books.books_start_date)}).`, 'date')
 }
 
 type StoredJournal = { id: number; kind: string; date: string; number: string; version: number }
@@ -359,7 +359,7 @@ export function deleteJournal(sql: SqlStorage, id: number): { deleted: true } {
   const books = getBooks(sql)
   const stored = sql.exec<StoredJournal>('SELECT id, kind, date, number, version FROM journals WHERE id = ?', id).toArray()[0]
   if (!books || !stored || stored.kind !== 'manual') throw new LedgerError('Jurnal tidak ditemukan.', undefined, 404)
-  if (books.lock_date && stored.date <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${stored.date} sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  if (books.lock_date && stored.date <= books.lock_date) throw new LedgerError(`Jurnal bertanggal ${showDate(stored.date)} sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
   unpostEntries(sql, { type: 'journal', id })
   sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', id)
   sql.exec('DELETE FROM journals WHERE id = ?', id)
@@ -404,7 +404,7 @@ export function saveOpeningBalances(sql: SqlStorage, userId: number, input: Open
   if (!books) throw new LedgerError(NOT_SET_UP.error, undefined, 409)
   const stored = openingJournal(sql)
   if (stored && input.version !== stored.version) throw new LedgerError('Saldo awal baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
-  if (books.lock_date && books.books_start_date <= books.lock_date) throw new LedgerError(`Tanggal mulai pembukuan sudah dikunci (tanggal kunci ${books.lock_date}).`, 'date')
+  if (books.lock_date && books.books_start_date <= books.lock_date) throw new LedgerError(`Tanggal mulai pembukuan sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
   const equity = equityAccount(sql)
   if (!equity) throw new LedgerError('Akun Ekuitas Saldo Awal tidak ditemukan.')
 
@@ -446,4 +446,30 @@ export function saveOpeningBalances(sql: SqlStorage, userId: number, input: Open
     postEntries(sql, { type: 'opening', id: id!, date: books.books_start_date, currency: books.base_currency, rate: '1' }, lines)
   } catch (error) { throw renameEntryField(error) }
   return openingBalances(sql)!
+}
+
+// ---- Lock date ----
+
+export function lockState(sql: SqlStorage): LockState | null {
+  const books = getBooks(sql)
+  if (!books) return null
+  const history = sql.exec<LockState['history'][number]>(`SELECT l.id, l.old_date, l.new_date, l.changed_at, u.username AS changed_by_name, l.reason
+    FROM lock_changes l LEFT JOIN users u ON u.id = l.changed_by ORDER BY l.id DESC LIMIT 100`).toArray()
+  return { lock_date: books.lock_date, books_start_date: books.books_start_date, history }
+}
+
+/**
+ * Changes the lock date (admin only, by its route). Nothing dated on or before it can be created, changed, or
+ * deleted. Moving it earlier or removing it needs a reason. A date after `today` (the books' time zone) is refused.
+ */
+export function setLockDate(sql: SqlStorage, userId: number, input: LockInput, today: string): LockState | Refusal {
+  const books = getBooks(sql)
+  if (!books) return NOT_SET_UP
+  if (input.date === books.lock_date) return { error: 'Tanggal kunci tidak berubah.', field: 'date', status: 400 }
+  if (input.date && input.date > today) return { error: 'Tanggal kunci tidak boleh setelah hari ini.', field: 'date', status: 400 }
+  const earlier = books.lock_date !== null && (input.date === null || input.date < books.lock_date)
+  if (earlier && !input.reason) return { error: 'Tulis alasan membuka periode yang sudah dikunci.', field: 'reason', status: 400 }
+  sql.exec(`UPDATE ledger_books SET lock_date = ?, lock_changed_by = ?, lock_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 1`, input.date, userId)
+  sql.exec('INSERT INTO lock_changes (old_date, new_date, changed_by, reason) VALUES (?, ?, ?, ?)', books.lock_date, input.date, userId, input.reason)
+  return lockState(sql)!
 }

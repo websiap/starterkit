@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AccountImportRecord, AccountInput, AccountUpdate, JournalInput, OpeningInput, SetupInput } from './contract'
+import type { AccountImportRecord, AccountInput, AccountUpdate, JournalInput, LockInput, OpeningInput, SetupInput } from './contract'
 import { posting } from './posting'
 import * as ledger from './server'
 
@@ -132,6 +132,18 @@ const plugin = definePlugin({
   );
   CREATE INDEX journal_lines_account ON journal_lines(account_id);`,
     },
+    {
+      // Every change of the lock date, with who, when, and (when it moved earlier) why.
+      name: 'ledger_0004_lock_history',
+      sql: `CREATE TABLE lock_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    old_date TEXT ${DATE('old_date')},
+    new_date TEXT ${DATE('new_date')},
+    changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    changed_at TEXT NOT NULL DEFAULT ${NOW},
+    reason TEXT NOT NULL DEFAULT '' CHECK (length(reason) <= 500)
+  );`,
+    },
   ],
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),
@@ -151,6 +163,8 @@ const plugin = definePlugin({
     ledgerSourceEntries: read(({ sql }: RpcContext, type: string, id: number) => ledger.sourceEntries(sql, type, id)),
     ledgerOpeningBalances: read(({ sql }: RpcContext) => ledger.openingBalances(sql)),
     ledgerSaveOpeningBalances: write(({ sql, storage }: RpcContext, userId: number, input: OpeningInput) => posting(storage, () => ledger.saveOpeningBalances(sql, userId, input))),
+    ledgerLockState: read(({ sql }: RpcContext) => ledger.lockState(sql)),
+    ledgerSetLockDate: write(({ sql }: RpcContext, userId: number, input: LockInput, today: string) => ledger.setLockDate(sql, userId, input, today)),
     ledgerDeleteAccount: write(({ sql }: RpcContext, id: number) => ledger.deleteAccount(sql, id)),
   },
 })

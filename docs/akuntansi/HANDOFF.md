@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-19, F1 after S5.
+Last updated: 2026-11-19, F1 after S6.
 
 ## Start here
 
@@ -14,7 +14,7 @@ Last updated: 2026-11-19, F1 after S5.
 
 ## Where the work stands
 
-- **Done:** F0; F1 S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances). 379 tests green.
+- **Done:** F0; F1 S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date). 381 tests green.
 - **Pushed:** `main` is on origin at `1949133`. `usecase/akuntansi` commits since the S0 sync are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
@@ -22,8 +22,8 @@ Last updated: 2026-11-19, F1 after S5.
 
 F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
 
-1. **S6:** lock date (`ledger_0004_lock_history`: `lock_changes`). Journals, opening balances, and posting already refuse locked dates; add the admin-only RPC `ledgerSetLockDate` (moving it earlier needs a reason), the screen under Pengaturan (current date, change form, history), and tests that every write path refuses (create, edit from or to a locked date, delete, opening balances).
-2. **S7:** reports: journal, general ledger, trial balance.
+1. **S7:** reports under a new sidebar group `Laporan`: Jurnal (entries by source, period), Buku besar (per account: opening balance, entries, running balance, closing), Neraca saldo (debit/credit per account at a date, totals equal). Every amount drills down: trial balance → general ledger for that account and period → source drawer (`sourceLink`). Use `ReportTable`, `PeriodPicker`, `CopyTsv`. Tests: totals equal; AC-F1-06 (GL closing = TB balance); AC-F1-02 (TB before/after an edit differs by the change).
+2. **S8:** base currency refused once entries exist (AC-F0-06), `ledgerSearch` for the palette (accounts by code/name, journals by number).
 
 ## What exists
 
@@ -34,9 +34,10 @@ F1, [phases/F1-general-ledger.md](./phases/F1-general-ledger.md):
   - `account-tree.ts` (pure): `accountSections` (tree by root type, subtotals on the normal side, filter keeps ancestors), `normalBalance`, `descendantIds`.
   - Journals: `listJournals`, `getJournal`, `saveJournal`, `deleteJournal` (throw LedgerError; the RPC wraps them in `posting`), `sourceEntries`, `nextNumber(sql, docType, table)` for any numbered document.
   - Opening balances: `openingBalances`, `saveOpeningBalances` (one `kind = 'opening'` journal, source `opening`, the balancing line on `opening_equity` with memo `Selisih saldo awal`).
+  - Lock date: `lockState`, `setLockDate` (history in `lock_changes`).
   - Import: `planAccountsImport` in `server.ts` (preview = read, commit = write in `transactionSync`); `app/AccountImport.tsx`.
-  - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`, `POST /api/ledger/account-import/preview`, `POST /api/ledger/account-import/commit`, `GET|POST /api/ledger/journals`, `GET|PUT|DELETE /api/ledger/journals/:id`, `GET /api/ledger/entries?type=&id=`, `GET|PUT /api/ledger/opening-balances`.
-  - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx`, `JournalList` (`/app/journals`), `JournalPages` + `JournalForm` (`/new`, `?from=<id>` duplicate, `/:id/edit`), `JournalDrawer`, `OpeningBalances` (`/app/opening-balances`), `SourceEntries` (Jurnal tab for every document drawer), `account-picker.ts` (postable accounts: active, no children, no receivable/payable until F2), `print.ts` + `journal-print.ts` (print window) (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`).
+  - API: `GET /api/ledger/books`, `POST /api/admin/ledger/setup`, `GET|POST /api/ledger/accounts`, `GET|PUT|DELETE /api/ledger/accounts/:id`, `POST …/:id/active`, `GET …/:id/entries`, `POST /api/ledger/account-import/preview`, `POST /api/ledger/account-import/commit`, `GET|POST /api/ledger/journals`, `GET|PUT|DELETE /api/ledger/journals/:id`, `GET /api/ledger/entries?type=&id=`, `GET|PUT /api/ledger/opening-balances`, `GET|PUT /api/admin/ledger/lock-date`.
+  - Pages (`app/`): `Home`, `SetupWizard`, `Accounts` (`/app/accounts`, `?view=<id>` drawer, `?new=1` form), `AccountSheet`, `AccountDrawer`, `account-actions.tsx`, `JournalList` (`/app/journals`), `JournalPages` + `JournalForm` (`/new`, `?from=<id>` duplicate, `/:id/edit`), `JournalDrawer`, `OpeningBalances` (`/app/opening-balances`), `LockDate` (`/admin/lock-date`, under Pengelolaan), `SourceEntries` (Jurnal tab for every document drawer), `account-picker.ts` (postable accounts: active, no children, no receivable/payable until F2), `print.ts` + `journal-print.ts` (print window) (deactivate with confirm, delete), `ui.tsx` (`Field`, `useMoney`, `formatDate`, `sourceLink`); `contract.ts` `showDate` for dates in server messages.
   - `client.ts`: sidebar "Jurnal umum", "Daftar akun", "Saldo awal" under group Akuntansi; palette "Jurnal umum baru" (`shift+J`) and "Akun baru".
 - Shared UI in `src/ui/` (README lists them).
 

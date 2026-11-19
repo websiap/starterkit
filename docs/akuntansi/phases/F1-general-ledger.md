@@ -2,7 +2,7 @@
 
 Goal: an accountant can keep complete books with manual journals alone: manage the chart of accounts, enter opening balances, post journals, lock a period, and read the journal, general ledger, and trial balance, with drill-down from a balance to its journal.
 
-Status: in progress. S0 to S5 done; S6 next.
+Status: in progress. S0 to S6 done; S7 next.
 
 ## Data (`ledger` plugin)
 
@@ -28,7 +28,7 @@ Status: in progress. S0 to S5 done; S6 next.
 - **Akuntansi → Daftar akun** (`/app/accounts`): tree table grouped by root type (Aset, Liabilitas, Ekuitas, Pendapatan, Beban) with code, name, type, balance; filter by type and active; actions: new, edit (sheet), deactivate, import (paste), copy. Drawer: account details, balance, and its entries (paginated, period filter), each entry opening its source.
 - **Akuntansi → Jurnal umum** (`/app/journals`): list (number, date, reference, memo, total, status); form page with the line editor (account combobox with quick-create, contact, debit, credit, memo), running totals and the difference highlighted; actions per U-3; paste lines from a sheet; drawer with lines and entries; duplicate; print.
 - **Akuntansi → Saldo awal** (`/app/opening-balances`): the opening balance screen above, with paste import of `code, debit, credit`.
-- **Pengaturan → Tanggal kunci**: current lock date, change form, history.
+- **Pengelolaan → Tanggal kunci** (`/admin/lock-date`): current lock date, change form, history. A date after today is refused.
 - **Laporan → Jurnal**, **Buku besar**, **Neraca saldo**: period picker; general ledger by account with opening balance, entries, running balance, closing balance; trial balance with debit/credit columns and totals; every amount drills down (trial balance → general ledger for that account and period → source drawer).
 - Command palette: accounts by code or name, journals by number.
 
@@ -40,7 +40,7 @@ Status: in progress. S0 to S5 done; S6 next.
 - [x] S3 accounts paste import (`code, name, type, parent code, description`), type names accepted in Indonesian and as keys.
 - [x] S4 journals (`ledger_0003`): RPC + tests (draft, post, edit posted re-posts, delete unposts, version conflict, lock), list, form, drawer, print.
 - [x] S5 opening balances + tests (difference to opening equity, re-save replaces).
-- [ ] S6 lock date (`ledger_0004`) + tests (every write path refuses locked dates: create, edit from or to a locked date, delete).
+- [x] S6 lock date (`ledger_0004`) + tests (every write path refuses locked dates: create, edit from or to a locked date, delete).
 - [ ] S7 reports: journal, general ledger, trial balance + tests (totals equal; drill-down sums equal).
 - [ ] S8 base currency change refused once entries exist (AC-F0-06); `ledgerSearch`; sidebar and shortcuts (`shift+J` new journal).
 - [ ] Manual pass in the browser, desktop and 360 px.
