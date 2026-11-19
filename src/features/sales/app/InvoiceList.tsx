@@ -50,18 +50,20 @@ export default function InvoiceList() {
   const customer = table.extra.contact ? items[0]?.contact_name ?? 'pelanggan ini' : null
 
   const columns: Column<InvoiceSummary>[] = [
-    { id: 'number', header: 'Nomor', sortable: true, cell: (invoice) =>
-      <button type="button" className="font-medium whitespace-nowrap hover:text-primary hover:underline" onClick={() => view.open(invoice.id)}>{invoice.number}</button> },
+    { id: 'number', header: 'Nomor', sortable: true, cell: (invoice) => <div>
+      <button type="button" className="font-medium whitespace-nowrap hover:text-primary hover:underline" onClick={() => view.open(invoice.id)}>{invoice.number}</button>
+      <div className="mt-1 md:hidden"><InvoiceStatusBadge invoice={invoice} /></div>
+    </div> },
     { id: 'contact', header: 'Pelanggan', sortable: true, cell: (invoice) => <div className="min-w-0">
-      <span className="block max-w-56 truncate">{invoice.contact_name}</span>
-      {invoice.reference && <span className="block max-w-56 truncate text-xs text-muted-foreground">{invoice.reference}</span>}
+      <span className="block max-w-28 truncate sm:max-w-56">{invoice.contact_name}</span>
+      {invoice.reference && <span className="block max-w-28 truncate text-xs text-muted-foreground sm:max-w-56">{invoice.reference}</span>}
     </div> },
     { id: 'date', header: 'Tanggal', sortable: true, className: 'hidden md:table-cell', cell: (invoice) => <span className="whitespace-nowrap">{formatDate(invoice.date)}</span> },
     { id: 'due', header: 'Jatuh tempo', sortable: true, className: 'hidden lg:table-cell', cell: (invoice) =>
       <span className={`whitespace-nowrap ${invoice.overdue ? 'text-destructive' : ''}`}>{formatDate(invoice.due_date)}</span> },
-    { id: 'total', header: 'Total', sortable: true, className: 'text-right', cell: (invoice) => <span className="tabular-nums">{format(invoice.total)}</span> },
+    { id: 'total', header: 'Total', sortable: true, className: 'hidden text-right sm:table-cell', cell: (invoice) => <span className="tabular-nums">{format(invoice.total)}</span> },
     { id: 'balance', header: 'Sisa', sortable: true, className: 'text-right', cell: (invoice) => <span className="tabular-nums">{invoice.status === 'draft' ? <span className="text-muted-foreground">—</span> : format(invoice.balance)}</span> },
-    { id: 'status', header: 'Status', cell: (invoice) => <InvoiceStatusBadge invoice={invoice} /> },
+    { id: 'status', header: 'Status', className: 'hidden md:table-cell', cell: (invoice) => <InvoiceStatusBadge invoice={invoice} /> },
   ]
 
   const tsv = () => [['Nomor', 'Pelanggan', 'Referensi', 'Tanggal', 'Jatuh tempo', 'Total', 'Sisa', 'Status'],

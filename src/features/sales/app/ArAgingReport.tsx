@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
+import { useIsMobile } from '@/ui/use-mobile'
 import { ReportTable, reportCells, type ReportColumn, type ReportRow } from '@/ui/ReportTable'
 import { ReportToolbar, useAsOfDate } from '@/features/ledger/app/report-ui'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
@@ -32,6 +33,8 @@ export default function ArAgingReport() {
   const navigate = useNavigate()
   const { format } = useMoney()
   const asOf = useAsOfDate()
+  // On a phone only the first amount column is in view: the total goes first.
+  const columns = useIsMobile() ? [COLUMNS.at(-1)!, ...COLUMNS.slice(0, -1)] : COLUMNS
   const { data, isPending, error, refetch } = useQuery<ArAging>({ queryKey: [`/api/receivables/aging?${asOf.query}`], placeholderData: (previous) => previous })
 
   const rows: ReportRow[] = data?.customers.length ? [
@@ -54,10 +57,10 @@ export default function ArAgingReport() {
 
   return <div className="space-y-6">
     <PageHeader title="Umur piutang" description="Yang masih ditagih dari setiap pelanggan, dikelompokkan menurut lama lewat jatuh tempo. Buka pelanggan untuk melihat fakturnya; klik angka untuk membuka dokumen." />
-    <ReportToolbar asOf={asOf} title="Umur piutang" numeric={(column) => column > 0} cells={() => reportCells(COLUMNS, rows, show, 'Pelanggan')} />
+    <ReportToolbar asOf={asOf} title="Umur piutang" numeric={(column) => column > 0} cells={() => reportCells(columns, rows, show, 'Pelanggan')} />
     {isPending && !data ? <Skeleton className="h-96 w-full" />
       : error ? <EmptyState title="Gagal memuat umur piutang." description={error.message} action={<Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>} />
-      : <ReportTable columns={COLUMNS} rows={rows} format={show} labelHeader="Pelanggan" empty="Tidak ada piutang pada tanggal ini." onCellClick={open} />}
+      : <ReportTable columns={columns} rows={rows} format={show} labelHeader="Pelanggan" empty="Tidak ada piutang pada tanggal ini." onCellClick={open} />}
     {data && data.customers.length > 0 && <p className="text-xs text-muted-foreground">Total harus sama dengan saldo akun piutang usaha pada tanggal ini. Saldo awal pelanggan dihitung di kolom di atas 90 hari; kredit belum dialokasikan (pembayaran lebih, nota kredit) mengurangi total.</p>}
   </div>
 }

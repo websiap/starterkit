@@ -201,9 +201,9 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
           : <div className="rounded-lg border">
             <Table>
               <TableHeader><TableRow>
-                <TableHead className="w-16">Lunas</TableHead><TableHead>Faktur</TableHead>
+                <TableHead className="w-14 sm:w-16">Lunas</TableHead><TableHead>Faktur</TableHead>
                 <TableHead className="hidden sm:table-cell">Jatuh tempo</TableHead><TableHead className="hidden text-right md:table-cell">Total</TableHead>
-                <TableHead className="text-right">Sisa</TableHead><TableHead className="w-44 text-right">Dibayar</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Sisa</TableHead><TableHead className="w-32 text-right sm:w-44">Dibayar</TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {rows.map((row) => {
@@ -211,10 +211,10 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
                   return <TableRow key={row.key} className={cn(rowError?.key === row.key && 'bg-destructive/5')}>
                     <TableCell><Checkbox aria-label={`Lunasi ${row.label}`} checked={value === row.available && row.available > 0}
                       onCheckedChange={(checked) => setAllocation(row.key, checked ? row.available : null)} /></TableCell>
-                    <TableCell><span className="font-medium">{row.label}</span><p className="text-xs text-muted-foreground">{row.sub}</p></TableCell>
+                    <TableCell className="whitespace-normal"><span className="font-medium">{row.label}</span><p className="text-xs text-muted-foreground">{row.sub}</p><p className="text-xs tabular-nums text-muted-foreground sm:hidden">Sisa {format(row.available)}</p></TableCell>
                     <TableCell className="hidden whitespace-nowrap sm:table-cell">{row.due ? formatDate(row.due) : '—'}</TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{row.due ? format(row.total) : '—'}</TableCell>
-                    <TableCell className="text-right tabular-nums">{format(row.available)}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums sm:table-cell">{format(row.available)}</TableCell>
                     <TableCell>
                       <NumberInput value={value} decimals={decimals} min={0} max={row.available} aria-label={`Dibayar untuk ${row.label}`} aria-invalid={rowError?.key === row.key}
                         onChange={(next) => setAllocation(row.key, next)} />
@@ -223,8 +223,9 @@ export function PaymentForm({ payment, invoice, contact }: { payment?: Payment; 
                 })}
               </TableBody>
               <TableFooter><TableRow>
-                <TableCell colSpan={3} className="md:hidden sm:table-cell">Dialokasikan</TableCell>
-                <TableCell colSpan={4} className="hidden md:table-cell">Dialokasikan</TableCell>
+                <TableCell colSpan={2} className="sm:hidden">Dialokasikan</TableCell>
+                <TableCell colSpan={4} className="hidden sm:table-cell md:hidden">Dialokasikan</TableCell>
+                <TableCell colSpan={5} className="hidden md:table-cell">Dialokasikan</TableCell>
                 <TableCell className="text-right tabular-nums">{format(allocatedTotal)}</TableCell>
               </TableRow></TableFooter>
             </Table>

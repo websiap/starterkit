@@ -89,3 +89,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F3 S8 done: public links for invoices and estimates (token, revoke, WhatsApp, copy).
 - 2026-11-19: F3 S9 done: AR aging, customer balance summary, customer statement, and `overdue` on the contacts (631 tests).
 - 2026-11-19: F3 S10 done: home receivables cards with the overdue list, palette search over the five sales documents (634 tests).
+- 2026-11-19: F3 manual pass (desktop and 360 px, in the browser with ego-browser): fixes for narrow screens; the browser's own print dialog is still for the user.

@@ -9,8 +9,9 @@ body{margin:0;background:#f4f4f5}
 .shared{max-width:210mm;margin:0 auto;padding:16px}
 .shared .bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px;font:14px/1.4 system-ui,sans-serif;color:#111}
 .shared .bar button{font:inherit;padding:6px 14px;border:1px solid #111;border-radius:6px;background:#111;color:#fff;cursor:pointer}
-.shared .sheet{background:#fff;padding:24px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
-@media print{body{background:#fff}.shared{padding:0;max-width:none}.shared .bar{display:none}.shared .sheet{padding:0;box-shadow:none}}`
+.shared .sheet{background:#fff;padding:24px;box-shadow:0 1px 4px rgba(0,0,0,.15);overflow-x:auto}
+@media (max-width:480px){.shared{padding:8px}.shared .sheet{padding:12px}}
+@media print{body{background:#fff}.shared{padding:0;max-width:none}.shared .bar{display:none}.shared .sheet{padding:0;box-shadow:none;overflow:visible}}`
 
 /**
  * The public page of a shared invoice or estimate: the same document as the print view, with what is still to pay

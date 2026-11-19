@@ -57,28 +57,30 @@ export default function CustomerStatementReport() {
         <div className="rounded-lg border">
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Tanggal</TableHead><TableHead>Dokumen</TableHead><TableHead className="hidden md:table-cell">Keterangan</TableHead>
-              <TableHead className="text-right">Debit</TableHead><TableHead className="text-right">Kredit</TableHead><TableHead className="text-right">Saldo</TableHead>
+              <TableHead className="hidden sm:table-cell">Tanggal</TableHead><TableHead>Dokumen</TableHead><TableHead className="hidden md:table-cell">Keterangan</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Debit</TableHead><TableHead className="hidden text-right sm:table-cell">Kredit</TableHead><TableHead className="text-right sm:hidden">Mutasi</TableHead><TableHead className="text-right">Saldo</TableHead>
             </TableRow></TableHeader>
             <TableBody>
-              <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={5} className="font-medium">Saldo awal</TableCell><TableCell className="text-right tabular-nums font-medium">{format(statement.opening)}</TableCell></TableRow>
+              <TableRow className="bg-muted/40 hover:bg-muted/40"><TableCell colSpan={2} className="font-medium sm:hidden">Saldo awal</TableCell><TableCell colSpan={4} className="hidden font-medium sm:table-cell md:hidden">Saldo awal</TableCell><TableCell colSpan={5} className="hidden font-medium md:table-cell">Saldo awal</TableCell><TableCell className="text-right tabular-nums font-medium">{format(statement.opening)}</TableCell></TableRow>
               {statement.lines.map((line, index) => {
                 const link = sourceLink(line.source_type, line.source_id)
                 return <TableRow key={index}>
-                  <TableCell className="whitespace-nowrap">{formatDate(line.date)}</TableCell>
-                  <TableCell>{link.href ? <Link className="underline-offset-2 hover:underline" to={link.href}>{line.number ?? link.label}</Link> : (line.number ?? link.label)}
-                    <div className="text-xs text-muted-foreground">{link.label}</div></TableCell>
+                  <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatDate(line.date)}</TableCell>
+                  <TableCell className="whitespace-normal">{link.href ? <Link className="underline-offset-2 hover:underline" to={link.href}>{line.number ?? link.label}</Link> : (line.number ?? link.label)}
+                    <div className="text-xs text-muted-foreground">{link.label}<span className="sm:hidden"> · {formatDate(line.date)}</span></div></TableCell>
                   <TableCell className="hidden text-muted-foreground md:table-cell">{line.memo}</TableCell>
-                  <TableCell className="text-right tabular-nums">{show(line.debit)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{show(line.credit)}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">{show(line.debit)}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">{show(line.credit)}</TableCell>
+                  <TableCell className="text-right tabular-nums sm:hidden">{format(line.debit - line.credit)}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(line.balance)}</TableCell>
                 </TableRow>
               })}
               {!statement.lines.length && <TableRow><TableCell colSpan={6} className="py-6 text-center text-muted-foreground">Tidak ada transaksi pada periode ini.</TableCell></TableRow>}
             </TableBody>
             <TableFooter><TableRow>
-              <TableCell colSpan={3}>Saldo akhir</TableCell>
-              <TableCell className="text-right tabular-nums">{format(statement.debit)}</TableCell><TableCell className="text-right tabular-nums">{format(statement.credit)}</TableCell><TableCell className="text-right tabular-nums">{format(statement.closing)}</TableCell>
+              <TableCell colSpan={2} className="sm:hidden">Saldo akhir</TableCell><TableCell colSpan={2} className="hidden sm:table-cell md:hidden">Saldo akhir</TableCell><TableCell colSpan={3} className="hidden md:table-cell">Saldo akhir</TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell">{format(statement.debit)}</TableCell><TableCell className="hidden text-right tabular-nums sm:table-cell">{format(statement.credit)}</TableCell>
+              <TableCell className="text-right tabular-nums">{format(statement.closing)}</TableCell>
             </TableRow></TableFooter>
           </Table>
         </div>
@@ -89,7 +91,7 @@ export default function CustomerStatementReport() {
               <TableBody>
                 {statement.open.lines.map((line) => <TableRow key={`${line.kind}:${line.id ?? 'opening'}`}>
                   <TableCell>{line.kind === 'opening' ? 'Saldo awal' : line.number}</TableCell>
-                  <TableCell className="text-muted-foreground">{line.kind === 'invoice' ? `${AGING_LABELS[line.bucket as keyof typeof AGING_LABELS]} · jatuh tempo ${formatDate(line.due_date!)}` : line.kind === 'opening' ? 'Saldo awal yang masih terbuka' : 'Kredit belum dialokasikan'}</TableCell>
+                  <TableCell className="whitespace-normal text-muted-foreground">{line.kind === 'invoice' ? `${AGING_LABELS[line.bucket as keyof typeof AGING_LABELS]} · jatuh tempo ${formatDate(line.due_date!)}` : line.kind === 'opening' ? 'Saldo awal yang masih terbuka' : 'Kredit belum dialokasikan'}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(line.amount)}</TableCell>
                 </TableRow>)}
               </TableBody>
