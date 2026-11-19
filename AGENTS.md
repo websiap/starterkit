@@ -87,3 +87,11 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 ## Project notes
 
 A project branch keeps its own rules (domain terms, features, decisions) in `AGENTS.project.md`, a file `main` does not have, so syncing never conflicts. Read it when it exists.
+
+## Handoff between sessions
+
+Work moves between sessions and computers, so where it stands lives in the repository, not in an agent's local memory.
+
+- A project branch keeps `docs/<project>/HANDOFF.md`: where the work stands (done, not pushed, uncommitted or half-done), what is next (phase and step), what exists, and what is good to know (dev ports, tool quirks, known failures). It points to the plan for step status instead of repeating it. `AGENTS.project.md` lists it first in its reading order.
+- Read it first when picking up a project. Rewrite it (replace, do not append) at the end of every session, and whenever work stops mid-step, in the same commit as the work. History belongs in the plan's log and in git.
+- Work on `main` itself that spans sessions keeps the same file under `docs/<topic>/`.
