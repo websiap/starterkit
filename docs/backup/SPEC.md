@@ -42,6 +42,8 @@ Tables come from `sqlite_master`, read inside the lock:
 | `_cf_*` (Cloudflare internal) | no | no |
 | `__miniflare_*` (local dev adds `__miniflare_do_name` to every object; not in production or the Vitest pool) | no | no |
 | other `sqlite_*` (`sqlite_stat1`, …) | no | no |
+| virtual tables (FTS5) | yes (`CREATE VIRTUAL TABLE`) | yes, as `INSERT`s into the virtual table with their `rowid` (an app may compute it), which rebuild its index on load |
+| shadow tables of virtual tables (`pragma_table_list` type `shadow`: FTS5's `<name>_data`, `_idx`, `_content`, `_docsize`, `_config`) | no (`CREATE VIRTUAL TABLE` makes them) | no |
 | indexes, triggers, views | yes (their `sql` from `sqlite_master`; auto-indexes with `sql IS NULL` are skipped) | – |
 
 The rows excluded are one constant list in the backup module (`ROWLESS_TABLES`), so a project can add its own short-lived tables there.
@@ -165,7 +167,8 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
 
 ## Tests
 
-- `tests/backup-dump.test.ts`: round trip of seeded data (users, notes, a settings row, a table with REAL/BLOB/NULL/quotes/large integers/emoji, a `WITHOUT ROWID` table with quoted names, a view, a trigger, an index, a `__miniflare_do_name` table) into a second `Db` object (wiped, then the dump run in one `transactionSync` without the three lines Durable Object SQLite refuses); `sqlite_master`, every row as SQL literals, and `sqlite_sequence` compared. Excluded rows absent, their schema present, no internal names, header and order, chunk size, a cursor kept across event-loop turns, file name.
+- `tests/backup-dump.test.ts`: round trip of seeded data (users, notes, a settings row, a table with REAL/BLOB/NULL/quotes/large integers/emoji, a `WITHOUT ROWID` table with quoted names, a view, a trigger, an index, a `__miniflare_do_name` table; separately an FTS5 table, whose shadow tables stay out
+  and whose index answers a search after the load) into a second `Db` object (wiped, then the dump run in one `transactionSync` without the three lines Durable Object SQLite refuses); `sqlite_master`, every row as SQL literals, and `sqlite_sequence` compared. Excluded rows absent, their schema present, no internal names, header and order, chunk size, a cursor kept across event-loop turns, file name.
 - `tests/backup-lock.test.ts`: `WriteLock` unit tests (wait then run, `503` after the wait, a backup waits for a running async write, `409`, release after a failing write, re-check after a same-turn release and acquire); every `Db` method listed as read or write, and with the lock held every write waits and every read answers; `503` and a completed waiting write over HTTP.
 - `tests/backup-server.test.ts`: ticket class (single use, owner, expiry, cleanup); `backupInfo`; ticket password, rate limit, admin only; the stream (full dump, ticket rules, `401`/`403`, snapshot with no buffer, lock released while a slow reader drains the buffer, time limit does not cut a generated dump, `409`, cancel releases and logs, timeout errors without `COMMIT;` and releases, log fields).
 - `tests/backup-routes.test.ts`: `401`/`403` on all three routes, info, ticket `400`/`429`/same-origin, download headers and body, used or unknown ticket `403`, `409` while a download is open.
