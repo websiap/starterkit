@@ -91,8 +91,9 @@ export function getBill(sql: SqlStorage, id: number): Bill | null {
     FROM bills b JOIN contacts c ON c.id = b.contact_id LEFT JOIN users cu ON cu.id = b.created_by LEFT JOIN users uu ON uu.id = b.updated_by WHERE b.id = ?`, today, id).toArray()[0]
   if (!header) return null
   const lines = readLines(sql, BILL_LINES, id)
-  // Payments made and vendor credits arrive with their own tables (S3, S4).
-  const payments: BillPayment[] = []
+  const payments = sql.exec<BillPayment>(`SELECT p.id AS payment_id, p.number, p.date, a.amount FROM payment_made_allocations a JOIN payments_made p ON p.id = a.payment_id
+    WHERE a.bill_id = ? ORDER BY p.date DESC, p.id DESC`, id).toArray()
+  // Vendor credits arrive with their own tables (S4).
   const credits: BillCredit[] = []
   return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }

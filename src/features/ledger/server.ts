@@ -394,15 +394,23 @@ const OPENING_DIFFERENCE = 'Selisih saldo awal'
  * can settle the opening balance, F3). `lines` are the new opening lines; a customer left out has 0.
  */
 function refuseBelowAllocated(sql: SqlStorage, lines: readonly OpeningLine[]): void {
-  const allocated = sql.exec<{ contact_id: number; name: string; amount: number }>(`SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
-      SELECT p.contact_id, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id WHERE a.invoice_id IS NULL
-      UNION ALL SELECT n.contact_id, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id WHERE a.invoice_id IS NULL
-    ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id`).toArray()
-  for (const row of allocated) {
-    const opening = lines.reduce((sum, line) => (line.contactId === row.contact_id ? sum + line.debit - line.credit : sum), 0)
-    if (opening >= row.amount) continue
-    const index = lines.findIndex((line) => line.contactId === row.contact_id)
-    throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah pembayaran atau nota kreditnya dulu.`, index >= 0 ? `lines.${index}.debit` : 'lines')
+  // A customer's opening balance is a debit on the receivable, a vendor's a credit on the payable.
+  const sides: { sql: string; owed: (line: OpeningLine) => number; field: 'debit' | 'credit'; what: string }[] = [
+    { owed: (line) => line.debit - line.credit, field: 'debit', what: 'pembayaran atau nota kreditnya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+        SELECT p.contact_id, a.amount FROM payment_received_allocations a JOIN payments_received p ON p.id = a.payment_id WHERE a.invoice_id IS NULL
+        UNION ALL SELECT n.contact_id, a.amount FROM credit_note_allocations a JOIN credit_notes n ON n.id = a.credit_note_id WHERE a.invoice_id IS NULL
+      ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
+    { owed: (line) => line.credit - line.debit, field: 'credit', what: 'pembayarannya', sql: `SELECT t.contact_id, c.display_name AS name, sum(t.amount) AS amount FROM (
+        SELECT p.contact_id, a.amount FROM payment_made_allocations a JOIN payments_made p ON p.id = a.payment_id WHERE a.bill_id IS NULL
+      ) t JOIN contacts c ON c.id = t.contact_id GROUP BY t.contact_id` },
+  ]
+  for (const side of sides) {
+    for (const row of sql.exec<{ contact_id: number; name: string; amount: number }>(side.sql).toArray()) {
+      const opening = lines.reduce((sum, line) => (line.contactId === row.contact_id ? sum + side.owed(line) : sum), 0)
+      if (opening >= row.amount) continue
+      const index = lines.findIndex((line) => line.contactId === row.contact_id)
+      throw new LedgerError(`Saldo awal ${row.name} tidak boleh kurang dari yang sudah dibayar (${row.amount}). Hapus atau ubah ${side.what} dulu.`, index >= 0 ? `lines.${index}.${side.field}` : 'lines')
+    }
   }
 }
 
@@ -502,6 +510,7 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'invoice_write_off' THEN (SELECT v.number FROM invoice_write_offs w JOIN invoices v ON v.id = w.invoice_id WHERE w.id = e.source_id)
   WHEN 'payment_received' THEN (SELECT r.number FROM payments_received r WHERE r.id = e.source_id)
   WHEN 'bill' THEN (SELECT b.number FROM bills b WHERE b.id = e.source_id)
+  WHEN 'payment_made' THEN (SELECT r.number FROM payments_made r WHERE r.id = e.source_id)
 END`
 
 /**

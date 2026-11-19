@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
 import * as bills from './bills'
-import type { BillInput, PurchasesAccountsInput } from './contract'
+import type { BillInput, PaymentMadeInput, PurchasesAccountsInput } from './contract'
+import * as payments from './payments'
 import * as purchases from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -77,6 +78,39 @@ const plugin = definePlugin({
   );
   CREATE INDEX bill_lines_item ON bill_lines(item_id) WHERE item_id IS NOT NULL;`,
     },
+    {
+      // Payments made (F4 S3): the cash or bank account is credited and the vendor's payable debited; the allocations
+      // lower the bills' balances (a null bill_id is the vendor's opening balance). `unapplied` is what is left.
+      name: 'purchases_0003_payments',
+      sql: `CREATE TABLE payments_made (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    number TEXT NOT NULL UNIQUE CHECK (length(number) BETWEEN 1 AND 30),
+    contact_id INTEGER NOT NULL REFERENCES contacts(id),
+    date TEXT NOT NULL ${DATE('date')},
+    currency_code TEXT NOT NULL REFERENCES currencies(code),
+    exchange_rate TEXT NOT NULL DEFAULT '1',
+    payment_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    unapplied INTEGER NOT NULL CHECK (unapplied >= 0 AND unapplied <= amount),
+    reference TEXT NOT NULL DEFAULT '' CHECK (length(reference) <= 100),
+    notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TEXT NOT NULL DEFAULT ${NOW},
+    version INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX payments_made_contact ON payments_made(contact_id, date);
+  CREATE INDEX payments_made_date ON payments_made(date);
+  CREATE TABLE payment_made_allocations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_id INTEGER NOT NULL REFERENCES payments_made(id) ON DELETE CASCADE,
+    bill_id INTEGER REFERENCES bills(id),
+    amount INTEGER NOT NULL CHECK (amount > 0)
+  );
+  CREATE UNIQUE INDEX payment_made_allocations_target ON payment_made_allocations(payment_id, coalesce(bill_id, 0));
+  CREATE INDEX payment_made_allocations_bill ON payment_made_allocations(bill_id) WHERE bill_id IS NOT NULL;`,
+    },
   ],
   rpc: {
     purchasesAccounts: read(({ sql }: RpcContext) => purchases.purchasesAccounts(sql)),
@@ -85,6 +119,11 @@ const plugin = definePlugin({
     purchasesBillCounts: read(({ sql }: RpcContext) => bills.billCounts(sql)),
     purchasesBill: read(({ sql }: RpcContext, id: number) => bills.getBill(sql, id)),
     purchasesSaveBill: write(({ sql, storage }: RpcContext, userId: number, input: BillInput, id?: number) => posting(storage, () => bills.saveBill(sql, userId, input, id))),
+    purchasesPayments: read(({ sql }: RpcContext, search: string, contactId: number | null) => payments.listPayments(sql, search, contactId)),
+    purchasesPayment: read(({ sql }: RpcContext, id: number) => payments.getPayment(sql, id)),
+    purchasesOpenBills: read(({ sql }: RpcContext, contactId: number, paymentId: number) => payments.openItems(sql, contactId, paymentId)),
+    purchasesSavePayment: write(({ sql, storage }: RpcContext, userId: number, input: PaymentMadeInput, id?: number) => posting(storage, () => payments.savePayment(sql, userId, input, id))),
+    purchasesDeletePayment: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => payments.deletePayment(sql, id))),
     purchasesDeleteBill: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => bills.deleteBill(sql, id))),
   },
 })

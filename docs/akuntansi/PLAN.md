@@ -93,3 +93,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-19: F4 refined with the user (discount account, no payable write-offs, voucher prints); S0 extracts shared document code out of `sales`.
 - 2026-11-19: F4 S0 done: the shared document code moved out of `sales` (to `items` and `ledger`); 638 tests.
 - 2026-11-19: F4 S1 and S2 done: the `purchases` plugin with its settings and bills (list, drawer, form, print); 664 tests.
+- 2026-11-19: F4 S3 done: payments made with allocations, the vendor's opening balance, credit left over, and the cash-out voucher; 677 tests.

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Copy, Pencil, Printer, Trash2 } from 'lucide-react'
+import { Copy, HandCoins, Pencil, Printer, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/ui/components/button'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/ui/components/table'
@@ -40,6 +40,7 @@ export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | n
       subtitle={bill ? `${bill.contact_name} · ${formatDate(bill.date)}` : undefined}
       actions={bill && <>
         <Button size="sm" variant="outline" asChild><Link to={`/app/bills/${bill.id}/edit`}><Pencil />Ubah</Link></Button>
+        {!draft && bill.balance > 0 && <Button size="sm" asChild><Link to={`/app/payments-made/new?bill=${bill.id}`}><HandCoins />Catat pembayaran</Link></Button>}
         <Button size="sm" variant="outline" onClick={() => void print()}><Printer />Cetak</Button>
         <RowActions label={`Aksi untuk ${bill.number}`} actions={[{ label: 'Duplikat', icon: Copy, to: `/app/bills/new?from=${bill.id}` }]}
           danger={[{ label: settled > 0 ? 'Hapus (sudah ada pembayaran)' : 'Hapus', icon: Trash2, onSelect: () => setDeleting(true), disabled: settled > 0 }]} />

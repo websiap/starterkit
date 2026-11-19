@@ -114,3 +114,94 @@ export function parseBill(value: unknown): BillInput | FieldError {
   if ('error' in body) return body
   return { ...body, number: numberText, contactId, date, dueDate: dueDate || null, vendorReference: referenceText, notes: notesText, status, ...(confirmDuplicate === undefined ? {} : { confirmDuplicate }), ...(version === undefined ? {} : { version: version as number }) }
 }
+
+// ---- Payments made ----
+
+/** One row of the payments made list. `unapplied` is what is left of the payment after its allocations: a credit we still have with the vendor. */
+export type PaymentMadeSummary = {
+  id: number
+  number: string
+  contact_id: number
+  contact_name: string
+  date: string
+  payment_account_id: number
+  payment_account_name: string
+  reference: string
+  amount: number
+  unapplied: number
+}
+
+/** Where part of a payment went: a bill, or (`bill_id` null) the vendor's opening balance. */
+export type PaymentMadeAllocation = { bill_id: number | null; bill_number: string | null; amount: number }
+
+export type PaymentMade = PaymentMadeSummary & {
+  currency_code: string
+  exchange_rate: string
+  notes: string
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  allocations: PaymentMadeAllocation[]
+}
+
+export type PaymentMadeInput = {
+  number: string
+  contactId: number
+  date: string
+  paymentAccountId: number
+  amount: number
+  reference: string
+  notes: string
+  /** `billId` null is the vendor's opening balance. */
+  allocations: { billId: number | null; amount: number }[]
+  version?: number
+}
+
+/** What we owe a vendor that a payment can be allocated to: open bills, the opening balance, and credit already unapplied. */
+export type OpenBills = {
+  bills: { id: number; number: string; date: string; due_date: string; total: number; /** Left to pay now, plus what this payment already allocates to it. */ available: number; /** What this payment allocates to it now. */ allocated: number }[]
+  /** The opening balance still open, plus what this payment already allocates to it. */
+  opening: { available: number; allocated: number }
+  /** Unapplied credit from other payments made to this vendor. */
+  credit: number
+}
+
+const MAX_ALLOCATIONS = 500
+
+export type BillAllocationInput = { billId: number | null; amount: number }
+
+/** Validates a list of allocations: each to a bill (or, null, the vendor's opening balance) for an amount above zero. */
+export function parseBillAllocations(value: unknown): BillAllocationInput[] | FieldError {
+  if (!Array.isArray(value) || value.length > MAX_ALLOCATIONS) return { error: `Maks. ${MAX_ALLOCATIONS} alokasi.`, field: 'allocations' }
+  const parsed: BillAllocationInput[] = []
+  for (const [index, allocation] of value.entries()) {
+    if (!allocation || typeof allocation !== 'object') return { error: 'Alokasi tidak valid.', field: `allocations.${index}` }
+    const { billId = null, amount: part } = allocation as Record<string, unknown>
+    if (billId !== null && (typeof billId !== 'number' || !Number.isSafeInteger(billId) || billId < 1)) return { error: 'Tagihan tidak valid.', field: `allocations.${index}.billId` }
+    if (typeof part !== 'number' || !Number.isSafeInteger(part) || part < 1) return { error: 'Jumlah alokasi harus lebih dari nol.', field: `allocations.${index}.amount` }
+    parsed.push({ billId: billId as number | null, amount: part })
+  }
+  return parsed
+}
+
+/** Validates a payment made form's shape. The vendor, accounts, bills, and the amounts against their balances are checked on the server. */
+export function parsePaymentMade(value: unknown): PaymentMadeInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { number = '', contactId, date, paymentAccountId, amount, reference = '', notes = '', allocations = [], version } = value as Record<string, unknown>
+  const numberText = text(number, 30)
+  if (numberText === null) return { error: 'Nomor maks. 30 karakter.', field: 'number' }
+  if (typeof contactId !== 'number' || !Number.isSafeInteger(contactId) || contactId < 1) return { error: 'Pilih pemasok.', field: 'contactId' }
+  if (!isDate(date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (typeof paymentAccountId !== 'number' || !Number.isSafeInteger(paymentAccountId) || paymentAccountId < 1) return { error: 'Pilih rekening pembayaran.', field: 'paymentAccountId' }
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return { error: 'Jumlah pembayaran harus lebih dari nol.', field: 'amount' }
+  const referenceText = text(reference, 100)
+  if (referenceText === null) return { error: 'Referensi maks. 100 karakter.', field: 'reference' }
+  const notesText = text(notes, 1000)
+  if (notesText === null) return { error: 'Catatan maks. 1.000 karakter.', field: 'notes' }
+  if (version !== undefined && (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1)) return { error: 'Versi tidak valid.', field: 'version' }
+  const parsed = parseBillAllocations(allocations)
+  if ('error' in parsed) return parsed
+  return { number: numberText, contactId, date, paymentAccountId, amount, reference: referenceText, notes: notesText, allocations: parsed, ...(version === undefined ? {} : { version: version as number }) }
+}

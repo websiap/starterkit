@@ -10,7 +10,7 @@ import type { DiscountKind, DocumentLine, DocumentTotalsBlock } from './document
 export type PrintParty = { address: string; npwp: string; phone: string }
 export type PrintFormat = { money: (value: number) => string; date: (date: string) => string }
 
-const STYLE = `
+export const PRINT_STYLE = `
 .inv{font:12px/1.5 system-ui,sans-serif;color:#111;max-width:190mm;margin:0 auto}
 .inv .top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:20px}
 .inv .biz{display:flex;gap:12px;align-items:flex-start}.inv .biz img{max-height:64px;max-width:160px;object-fit:contain}
@@ -81,7 +81,7 @@ export function documentPrintHtml(spec: PrintSpec, { profile, customer }: { prof
     spec.terms ? `<p><span class="label">Syarat dan ketentuan</span><br><span class="pre">${e(spec.terms)}</span></p>` : '',
     profile.bank && spec.showBank ? `<p><span class="label">Pembayaran ke</span><br><span class="pre">${e(profile.bank)}</span></p>` : '',
   ].join('')
-  return `<style>${STYLE}</style><div class="inv">
+  return `<style>${PRINT_STYLE}</style><div class="inv">
     <div class="top">
       <div class="biz">${profile.logo ? `<img src="${e(profile.logo)}" alt="">` : ''}<div>
         <strong>${e(profile.name)}</strong>
