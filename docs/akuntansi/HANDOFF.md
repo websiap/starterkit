@@ -14,7 +14,7 @@ Last updated: 2026-11-19, F3 S1 to S5 done, F2 done.
 
 ## Where the work stands
 
-- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 520 tests green.
+- **Done:** F0, F1, and F2 (all steps, manual passes); F2 (contacts plugin with pages and import; items plugin with categories, units, pages, import). F1: S0 (nav `group`, on `main` at `1949133`), S1 (`ledger_0002_entries`, `posting.ts`), S2 (chart of accounts: RPC, API, page, sheet, drawer), S3 (accounts paste import), S4 (journals), S5 (opening balances), S6 (lock date), S7 (reports), S8 (books settings, palette search). After F1: the "Manufaktur" chart of accounts template. 571 tests green.
 - **Pushed:** `main` is on origin at `5d6c9f2` (`check-branches` green for all 12 projects; merged here). `usecase/akuntansi` commits are local until pushed (`git status -sb` shows how many).
 - **Uncommitted or half-done work:** none.
 
