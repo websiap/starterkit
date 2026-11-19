@@ -346,6 +346,8 @@ const plugin = definePlugin({
     salesArAging: read(({ sql }: RpcContext, date: string) => receivables.arAging(sql, date)),
     salesCustomerBalances: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => receivables.customerBalances(sql, period, zero)),
     salesCustomerStatement: read(({ sql }: RpcContext, contactId: number, period: ReportPeriod) => receivables.customerStatement(sql, contactId, period)),
+    salesReceivablesHome: read(({ sql }: RpcContext) => receivables.receivablesHome(sql)),
+    salesSearch: read(({ sql }: RpcContext, query: string) => receivables.searchSales(sql, query)),
     salesShare: write(({ sql, storage }: RpcContext, kind: ShareKind, id: number, mode: 'get' | 'renew' | 'stop') => posting(storage, () => shares.shareDocument(sql, kind, id, mode))),
     // Opening a shared page marks when it was viewed, so it writes.
     salesPublicDocument: write(({ sql }: RpcContext, kind: ShareKind, token: string) => shares.publicDocument(sql, kind, token)),

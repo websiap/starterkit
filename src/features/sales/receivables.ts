@@ -4,9 +4,12 @@
 //   balance = invoices + opening + refunds - payments - credit notes - write-offs, each dated on or before the date.
 // An invoice's open amount takes only the payments, credit applications, and write-offs dated by then. A payment's or
 // credit note's leftover is what is not applied to something that already exists at the date.
-import type { ReportPeriod } from '@/features/ledger/contract'
-import { SOURCE_NUMBER } from '@/features/ledger/server'
-import { agingBucket, AGING_BUCKETS, type AgingAmounts, type AgingCustomer, type AgingLine, type ArAging, type CustomerBalances, type CustomerStatement, type StatementLine } from './contract'
+import { showDate, type ReportPeriod } from '@/features/ledger/contract'
+import { getBooks, SOURCE_NUMBER } from '@/features/ledger/server'
+import { formatNumber } from '@/ui/number'
+import { todayIn } from '@/ui/period'
+import { invoiceCounts } from './invoices'
+import { agingBucket, AGING_BUCKETS, type AgingAmounts, type AgingCustomer, type AgingLine, type ArAging, type CustomerBalances, type CustomerStatement, type ReceivablesHome, type SalesHit, type SalesHitKind, type StatementLine } from './contract'
 
 const RECEIVABLE = "a.type = 'accounts-receivable'"
 const emptyAmounts = (): AgingAmounts => ({ current: 0, d30: 0, d60: 0, d90: 0, over90: 0, credit: 0 })
@@ -95,4 +98,34 @@ export function customerStatement(sql: SqlStorage, contactId: number, period: Re
     ...period, customer, opening, lines, closing: balance, open,
     debit: lines.reduce((sum, line) => sum + line.debit, 0), credit: lines.reduce((sum, line) => sum + line.credit, 0),
   }
+}
+
+/** The home page's receivables: totals today and the oldest overdue invoices. Null before the books are set up. */
+export function receivablesHome(sql: SqlStorage): ReceivablesHome | null {
+  const books = getBooks(sql)
+  if (!books) return null
+  const today = todayIn(books.timezone)
+  const counts = invoiceCounts(sql)
+  const overdue = sql.exec<ReceivablesHome['overdue'][number]>(`SELECT i.id, i.number, c.display_name AS contact_name, i.due_date, i.total - i.paid_total - i.credited_total - i.written_off_total AS balance
+    FROM invoices i JOIN contacts c ON c.id = i.contact_id WHERE i.status IN ('unpaid', 'partial') AND i.due_date < ? ORDER BY i.due_date, i.id LIMIT 5`, today).toArray()
+  return { today, total: arAging(sql, today).total, openCount: counts.open, openBalance: counts.openBalance, overdueCount: counts.overdue, overdueBalance: counts.overdueBalance, overdue }
+}
+
+const SEARCH_LIMIT = 4
+const SEARCHED: { kind: SalesHitKind; sql: string }[] = [
+  { kind: 'invoice', sql: "SELECT d.id, d.number, d.date, d.total, d.reference, c.display_name AS contact FROM invoices d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'estimate', sql: "SELECT d.id, d.number, d.date, d.total, d.reference, c.display_name AS contact FROM estimates d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'receipt', sql: "SELECT d.id, d.number, d.date, d.total, d.reference, coalesce(c.display_name, '') AS contact FROM sales_receipts d LEFT JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'payment', sql: "SELECT d.id, d.number, d.date, d.amount AS total, d.reference, c.display_name AS contact FROM payments_received d JOIN contacts c ON c.id = d.contact_id" },
+  { kind: 'credit_note', sql: "SELECT d.id, d.number, d.date, d.total, d.reference, c.display_name AS contact FROM credit_notes d JOIN contacts c ON c.id = d.contact_id" },
+]
+
+/** Sales documents for the command palette: by number, reference, or customer name, the latest few of each kind. */
+export function searchSales(sql: SqlStorage, query: string): SalesHit[] {
+  const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`
+  const books = getBooks(sql)
+  const decimals = books ? sql.exec<{ precision: number }>('SELECT precision FROM currencies WHERE code = ?', books.base_currency).toArray()[0]?.precision ?? 0 : 0
+  return SEARCHED.flatMap(({ kind, sql: select }) => sql.exec<{ id: number; number: string; date: string; total: number; reference: string; contact: string }>(
+    `${select} WHERE d.number LIKE ?1 ESCAPE '\\' OR d.reference LIKE ?1 ESCAPE '\\' OR c.display_name LIKE ?1 ESCAPE '\\' ORDER BY d.date DESC, d.id DESC LIMIT ${SEARCH_LIMIT}`, like).toArray()
+    .map((row) => ({ kind, id: row.id, label: row.number, description: [row.contact, showDate(row.date), formatNumber(row.total, { decimals })].filter(Boolean).join(' · ') })))
 }

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Contact } from '@/features/contacts/contract'
 import type { Account } from '@/features/ledger/contract'
-import { agingBucket, type ArAging, type CustomerBalances, type CustomerStatement, type Invoice } from './contract'
+import { agingBucket, type ArAging, type CustomerBalances, type CustomerStatement, type Invoice, type ReceivablesHome, type SalesHit } from './contract'
 
 let cookie: string
 let service: Account
@@ -146,6 +146,48 @@ describe('overdue on the contacts', () => {
     expect((await send<Contact>(`/api/contacts/${alpha.id}`)).body.overdue).toBe(0)
     const vendor = (await send<{ contact: Contact }>('/api/contacts', 'POST', { kind: 'vendor', displayName: 'Pemasok' })).body.contact
     expect(vendor.overdue).toBe(0)
+  })
+})
+
+describe('home summary', () => {
+  it('gives the totals today and the five oldest overdue invoices', async () => {
+    const alpha = await customer('Alpha', { openingBalance: 50_000 })
+    const beta = await customer('Beta')
+    const first = await invoice(alpha, 100_000, '2026-02-01', '2026-02-10')
+    await invoice(beta, 200_000, '2026-02-02', '2026-02-05')
+    for (let day = 11; day <= 15; day++) await invoice(beta, 10_000, '2026-02-03', `2026-02-${day}`)
+    await invoice(alpha, 70_000, '2026-02-04', '2099-01-01')
+    await pay(alpha, 40_000, '2026-03-01', [{ invoiceId: first.id, amount: 40_000 }])
+    const { body } = await send<ReceivablesHome>('/api/receivables/summary')
+    expect(body).toMatchObject({ total: 50_000 + 100_000 + 200_000 + 50_000 + 70_000 - 40_000, openCount: 8, openBalance: 100_000 - 40_000 + 200_000 + 50_000 + 70_000, overdueCount: 7, overdueBalance: 60_000 + 200_000 + 50_000 })
+    expect(body.overdue).toHaveLength(5)
+    expect(body.overdue.map((row) => [row.contact_name, row.due_date, row.balance])).toEqual([['Beta', '2026-02-05', 200_000], ['Alpha', '2026-02-10', 60_000], ['Beta', '2026-02-11', 10_000], ['Beta', '2026-02-12', 10_000], ['Beta', '2026-02-13', 10_000]])
+    expect(body.total).toBe((await aging(body.today)).total)
+  })
+
+  it('needs a session', async () => {
+    expect((await call('/api/receivables/summary', { method: 'GET' })).status).toBe(401)
+  })
+})
+
+describe('palette search', () => {
+  it('finds invoices, estimates, receipts, payments, and credit notes by number, reference, or customer name', async () => {
+    const who = await customer('PT Sinar Terang')
+    const other = await customer('CV Lain')
+    const made = await invoice(who, 150_000, '2026-02-01')
+    await invoice(other, 20_000, '2026-02-02')
+    await pay(who, 30_000, '2026-02-10')
+    await creditNote(who, 10_000, '2026-02-11')
+    await send('/api/estimates', 'POST', { contactId: who.id, date: '2026-02-12', reference: 'PO-77', lines: [{ accountId: service.id, description: 'Jasa', quantity: 1000, unitPrice: 5_000 }] })
+    await send('/api/receipts', 'POST', { contactId: null, date: '2026-02-13', depositAccountId: cash.id, reference: 'PO-77', lines: [{ accountId: service.id, description: 'Jasa', quantity: 1000, unitPrice: 8_000 }] })
+    const find = async (q: string) => (await send<{ items: SalesHit[] }>(`/api/sales/search?q=${encodeURIComponent(q)}`)).body.items
+    expect((await find(made.number)).map((hit) => [hit.kind, hit.label])).toEqual([['invoice', made.number]])
+    expect((await find('sinar')).map((hit) => hit.kind).sort()).toEqual(['credit_note', 'estimate', 'invoice', 'payment'])
+    expect((await find('PO-77')).map((hit) => hit.kind).sort()).toEqual(['estimate', 'receipt'])
+    expect((await find('sinar')).find((hit) => hit.kind === 'invoice')!.description).toBe(`PT Sinar Terang · ${(await find(made.number))[0]!.description.split(' · ')[1]} · 150.000`)
+    expect(await find('zzz')).toEqual([])
+    expect((await send<{ items: SalesHit[] }>('/api/sales/search')).body.items).toEqual([])
+    expect(await find('%')).toEqual([])
   })
 })
 

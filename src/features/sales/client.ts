@@ -1,5 +1,15 @@
 import { CalendarClock, FileMinus, FileSignature, FileText, HandCoins, Plus, Receipt, ScrollText, ShoppingCart, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { request } from '@/ui/shared'
+import type { SalesHit, SalesHitKind } from './contract'
+
+const HITS: Record<SalesHitKind, { group: string; path: string; icon: typeof FileText }> = {
+  invoice: { group: 'Faktur', path: '/app/invoices', icon: FileText },
+  estimate: { group: 'Penawaran', path: '/app/estimates', icon: FileSignature },
+  receipt: { group: 'Kuitansi', path: '/app/receipts', icon: Receipt },
+  payment: { group: 'Pembayaran diterima', path: '/app/payments', icon: HandCoins },
+  credit_note: { group: 'Nota kredit', path: '/app/credit-notes', icon: FileMinus },
+}
 
 export default defineClient({
   nav: [
@@ -20,4 +30,9 @@ export default defineClient({
     { id: 'sales.invoice.new', area: 'app', label: 'Faktur penjualan baru', group: 'Penjualan', keywords: ['faktur', 'invoice', 'tagihan', 'penjualan'], shortcut: 'shift+i', icon: Plus, href: '/app/invoices/new' },
     { id: 'sales.payment.new', area: 'app', label: 'Pembayaran diterima baru', group: 'Penjualan', keywords: ['pembayaran', 'payment', 'terima', 'bayar', 'pelunasan'], shortcut: 'shift+p', icon: Plus, href: '/app/payments/new' },
   ],
+  // Sales documents by number, reference, or customer name.
+  search: async (query) => {
+    const { items } = await request<{ items: SalesHit[] }>(`/api/sales/search?${new URLSearchParams({ q: query })}`)
+    return items.map((hit) => ({ id: `${hit.kind}:${hit.id}`, label: hit.label, description: hit.description, group: HITS[hit.kind].group, href: `${HITS[hit.kind].path}?view=${hit.id}`, icon: HITS[hit.kind].icon }))
+  },
 })

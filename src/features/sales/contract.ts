@@ -585,3 +585,22 @@ export type CustomerStatement = {
   /** What makes up the closing balance (null when the customer owes nothing and has no credit). */
   open: AgingCustomer | null
 }
+
+// ---- Home and palette (F3 S10) ----
+
+/** What the home page shows of the receivables: today's totals and the invoices most overdue. */
+export type ReceivablesHome = {
+  today: string
+  /** What customers owe today (the aging's total: unapplied credit is subtracted). */
+  total: number
+  openCount: number
+  openBalance: number
+  overdueCount: number
+  overdueBalance: number
+  /** The oldest overdue invoices, a few. */
+  overdue: { id: number; number: string; contact_name: string; due_date: string; balance: number }[]
+}
+
+export type SalesHitKind = 'invoice' | 'estimate' | 'receipt' | 'payment' | 'credit_note'
+/** A sales document the command palette found. */
+export type SalesHit = { kind: SalesHitKind; id: number; label: string; description: string }

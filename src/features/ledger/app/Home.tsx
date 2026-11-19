@@ -9,6 +9,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { EmptyState, PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { useSiteTitle } from '@/ui/site'
+import { ReceivablesCards } from '@/features/sales/app/ReceivablesCards'
 import { MONTHS, TIMEZONES, type BooksState } from '../contract'
 import { SetupWizard } from './SetupWizard'
 
@@ -38,6 +39,7 @@ export default function Home() {
   const { books } = data
   return <div className="space-y-6">
     <PageHeader title={title} description={`Halo, ${user.username}. Hari ini ${longDate(data.today)}.`} />
+    <ReceivablesCards />
     <div className="grid gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader>
