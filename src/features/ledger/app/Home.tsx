@@ -1,0 +1,73 @@
+/** @jsxImportSource react */
+import { useQuery } from '@tanstack/react-query'
+import { useOutletContext } from 'react-router-dom'
+import { BookOpen, CircleDashed, Landmark, ReceiptText, Users } from 'lucide-react'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
+import { EmptyState, PageHeader } from '@/ui/page'
+import type { Workspace } from '@/ui/shared'
+import { useSiteTitle } from '@/ui/site'
+import { MONTHS, TIMEZONES, type BooksState } from '../contract'
+import { SetupWizard } from './SetupWizard'
+
+const longDate = (date: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+
+/** The first steps after setup; each phase turns its step into a link. */
+const NEXT_STEPS = [
+  { icon: BookOpen, title: 'Catat saldo awal', description: 'Saldo kas, bank, piutang, dan hutang per tanggal mulai pembukuan.' },
+  { icon: Users, title: 'Tambah pelanggan dan pemasok', description: 'Tempel daftar kontak dari spreadsheet sekaligus.' },
+  { icon: ReceiptText, title: 'Buat faktur pertama', description: 'Kirim tautan faktur lewat WhatsApp, terima pembayaran.' },
+  { icon: Landmark, title: 'Hubungkan kas dan bank', description: 'Tempel mutasi rekening, lalu kategorikan.' },
+]
+
+/** /app: the setup wizard until the books exist (admins), then the home of the books. */
+export default function Home() {
+  const { user } = useOutletContext<Workspace>()
+  const title = useSiteTitle()
+  const { data, isPending, error, refetch } = useQuery<BooksState>({ queryKey: ['/api/ledger/books'] })
+
+  if (isPending) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-4 w-96 max-w-full" /><Skeleton className="h-40 w-full" /></div>
+  if (error) return <EmptyState title="Gagal memuat pembukuan." description={error.message} action={<Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>} />
+  if (!data.books) {
+    if (user.role === 'admin') return <SetupWizard state={data} />
+    return <EmptyState icon={CircleDashed} title="Pembukuan belum disiapkan" description="Admin perlu menyelesaikan penyiapan terlebih dahulu. Hubungi admin usaha Anda." />
+  }
+
+  const { books } = data
+  return <div className="space-y-6">
+    <PageHeader title={title} description={`Halo, ${user.username}. Hari ini ${longDate(data.today)}.`} />
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>Langkah berikutnya</CardTitle>
+          <CardDescription>Fitur-fitur ini hadir bertahap.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          {NEXT_STEPS.map((item) => <div key={item.title} className="flex gap-3 rounded-lg border p-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted"><item.icon className="size-4 text-muted-foreground" /></div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{item.title}</span><Badge variant="secondary">Segera</Badge></div>
+              <p className="text-xs text-muted-foreground">{item.description}</p>
+            </div>
+          </div>)}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Pembukuan</CardTitle></CardHeader>
+        <CardContent>
+          <dl className="space-y-2 text-sm">
+            {[
+              ['Mata uang dasar', books.base_currency],
+              ['Mulai pembukuan', longDate(books.books_start_date)],
+              ['Awal tahun buku', MONTHS[books.fiscal_start_month - 1]],
+              ['Zona waktu', TIMEZONES.find((zone) => zone.id === books.timezone)?.label ?? books.timezone],
+              ['Tanggal kunci', books.lock_date ? longDate(books.lock_date) : 'Belum dikunci'],
+            ].map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value}</dd></div>)}
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
+  </div>
+}
