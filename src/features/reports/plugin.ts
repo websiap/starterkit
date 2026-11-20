@@ -33,6 +33,7 @@ const plugin = definePlugin({
   ],
   rpc: {
     reportsProfitLoss: read(({ sql }: RpcContext, query: StatementQuery) => statements.profitLoss(sql, query)),
+    reportsCashFlow: read(({ sql }: RpcContext, query: StatementQuery) => statements.cashFlow(sql, query)),
     reportsBalanceSheet: read(({ sql }: RpcContext, query: StatementQuery) => statements.balanceSheet(sql, query)),
   },
 })

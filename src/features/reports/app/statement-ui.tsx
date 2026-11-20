@@ -48,7 +48,15 @@ export function useStatementOptions(report: ReturnType<typeof useReportPeriod>) 
 export type StatementOptions = ReturnType<typeof useStatementOptions>
 
 /** Comparison, Ringkas/Rinci, and the switches, beside the period picker. */
-export function StatementControls({ options, percent }: { options: StatementOptions; /** Offer the share-of-revenue column. */ percent?: boolean }) {
+export function StatementControls({ options, percent, monthly = true, zero = true }: {
+  options: StatementOptions
+  /** Offer the share-of-revenue column. */
+  percent?: boolean
+  /** Offer the monthly columns (the cash flow has none). */
+  monthly?: boolean
+  /** Offer "Sembunyikan nol" (the cash flow never lists accounts that did not move). */
+  zero?: boolean
+}) {
   const switchFor = (id: string, label: string, checked: boolean, key: string, disabled = false) => <div className="flex items-center gap-2">
     <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={(on) => options.set(key, on ? '1' : null)} />
     <Label htmlFor={id} className="font-normal">{label}</Label>
@@ -56,7 +64,7 @@ export function StatementControls({ options, percent }: { options: StatementOpti
   return <>
     <Select value={options.comparison} onValueChange={(value) => options.set('compare', value === 'none' ? null : value)}>
       <SelectTrigger className="w-full sm:w-48" aria-label="Pembanding"><SelectValue /></SelectTrigger>
-      <SelectContent>{Object.entries(COMPARISON_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+      <SelectContent>{Object.entries(COMPARISON_LABELS).filter(([value]) => monthly || value !== 'monthly').map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
     </Select>
     <div className="inline-flex rounded-md border" role="group" aria-label="Tingkat rincian">
       <Button type="button" size="sm" variant={options.summary ? 'secondary' : 'ghost'} aria-pressed={options.summary} className="rounded-r-none" onClick={() => options.set('detail', 'summary')}>Ringkas</Button>
@@ -64,7 +72,7 @@ export function StatementControls({ options, percent }: { options: StatementOpti
     </div>
     {switchFor('st-codes', 'Kode akun', options.codes, 'codes')}
     {percent && switchFor('st-pct', '% pendapatan', options.percent, 'pct', options.comparison === 'monthly')}
-    {switchFor('st-hide', 'Sembunyikan nol', options.hideZero, 'hide')}
+    {zero && switchFor('st-hide', 'Sembunyikan nol', options.hideZero, 'hide')}
   </>
 }
 

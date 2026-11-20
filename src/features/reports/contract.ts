@@ -58,3 +58,27 @@ export type BalanceSheet = StatementColumns & {
 
 /** The id of the computed row Laba Tahun Berjalan in `BalanceSheet.equity.rows`. */
 export const CURRENT_EARNINGS_ID = 0
+
+/** One account's effect on cash in each column: an increase of an asset (other than cash) is negative, of a liability or equity positive. */
+export type CashLine = { id: number; code: string; name: string; totals: number[] }
+
+/**
+ * Arus kas, indirect method. Operating: net profit and the change of current assets (other than cash and bank) and
+ * current liabilities; investing: fixed and other non-current assets; financing: long-term liabilities and equity.
+ * Cash is the accounts of type cash and bank.
+ */
+export type CashFlow = StatementColumns & {
+  comparison: Comparison
+  netProfit: number[]
+  operating: CashLine[]
+  investing: CashLine[]
+  financing: CashLine[]
+  operatingTotal: number[]
+  investingTotal: number[]
+  financingTotal: number[]
+  netChange: number[]
+  openingCash: number[]
+  closingCash: number[]
+  /** The closing cash less the cash and bank balances at the column's end: zero in every column. */
+  difference: number[]
+}
