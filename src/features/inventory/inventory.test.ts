@@ -186,6 +186,9 @@ describe('only stock posts to an inventory account (AC-F7-07)', () => {
     await expect(inDb((sql) => postEntries(sql, { type: 'bill', id: 99, date: '2026-02-10', currency: 'IDR', rate: '1' }, [
       { accountId: inventory().id, debit: 30_000, credit: 0, itemId: item.id, quantity: 1000 }, { accountId: named('2-10100').id, debit: 0, credit: 30_000, contactId: vendor.id },
     ]))).resolves.toBeUndefined()
+    const cash = accounts.find((a) => a.type === 'cash' && a.children === 0)!
+    expect(await send('/api/expenses', 'POST', { date: '2026-02-12', paymentAccountId: cash.id, lines: [{ accountId: inventory().id, description: 'Kopi', amount: 100_000 }] })).toMatchObject({ status: 400, body: { field: 'lines.0.accountId' } })
+    expect(await send('/api/bank-transactions', 'POST', { kind: 'money_out', date: '2026-02-12', accountId: cash.id, amount: 5_000, counterAccountId: inventory().id, description: 'Kopi' })).toMatchObject({ status: 400, body: { field: 'counterAccountId' } })
     const rule = { name: 'Aturan', accountId: null, direction: 'out', match: 'all', conditions: [{ field: 'description', op: 'contains', value: 'kopi' }], counterAccountId: inventory().id, contactId: null, memo: '', autoApply: false, active: true }
     expect(await send('/api/bank-rules', 'POST', rule)).toMatchObject({ status: 400, body: { field: 'counterAccountId' } })
   })

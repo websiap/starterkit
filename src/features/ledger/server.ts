@@ -3,7 +3,7 @@ import { todayIn } from '@/ui/period'
 import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { claimNumber } from './numbering'
-import { LedgerError, postEntries, unpostEntries } from './posting'
+import { LedgerError, postEntries, unpostEntries, type PostEntry } from './posting'
 import { accountType, findAccountType } from './account-types'
 import { isDate, NO_LEDGER_FILTER, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type OpeningLine, type SourceEntry, type GeneralLedger, type JournalReport, type LedgerFilter, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
@@ -492,21 +492,52 @@ export function saveOpeningBalances(sql: SqlStorage, userId: number, input: Open
   })
 
   refuseBelowAllocated(sql, input.lines)
+  // An inventory account has no plain row (the stock engine posts it); a line from before keeps working until it is removed.
+  const had = new Set(stored ? sql.exec<{ account_id: number }>('SELECT account_id FROM journal_lines WHERE journal_id = ?', stored.id).toArray().map((row) => row.account_id) : [])
+  input.lines.forEach((line, index) => {
+    if (!had.has(line.accountId) && sql.exec("SELECT 1 FROM accounts WHERE id = ? AND type = 'inventory'", line.accountId).toArray().length) {
+      throw new LedgerError('Akun persediaan terisi dari stok awal tiap barang, bukan dari baris saldo.', `lines.${index}.accountId`)
+    }
+  })
 
+  writeOpening(sql, userId, books, equity, input.lines)
+  return openingBalances(sql)!
+}
+
+/**
+ * The opening stock the inventory plugin saved (`stock_movements` of source `opening`): one entry per item, the stock's
+ * value on the item's inventory account. They are read here by SQL, as ACCOUNT_REFERENCES reads other plugins' tables.
+ */
+function openingStockEntries(sql: SqlStorage): PostEntry[] {
+  return sql.exec<{ accountId: number; itemId: number; quantity: number; debit: number }>(`SELECT i.inventory_account_id AS accountId, m.item_id AS itemId, m.quantity, m.total_cost AS debit
+    FROM stock_movements m JOIN items i ON i.id = m.item_id WHERE m.source_type = 'opening' ORDER BY m.item_id`).toArray()
+    .map((row) => ({ ...row, credit: 0, memo: OPENING_STOCK }))
+}
+const OPENING_STOCK = 'Persediaan awal'
+
+/**
+ * Writes the opening journal from its plain lines (the screen's) and the opening stock: the journal rows hold the plain
+ * lines and the balancing one, the entries those plus one per item of stock. Neither plain lines nor stock removes the
+ * journal. Throws LedgerError; run inside `posting(...)`.
+ */
+function writeOpening(sql: SqlStorage, userId: number, books: Books, equity: number, plain: readonly OpeningLine[]): void {
+  const stored = openingJournal(sql)
+  const stock = openingStockEntries(sql)
   const source = { type: 'opening', id: stored?.id ?? 0 }
-  if (input.lines.length === 0) {
+  if (plain.length === 0 && stock.length === 0) {
     if (stored) {
       unpostEntries(sql, source)
       sql.exec('DELETE FROM journal_lines WHERE journal_id = ?', stored.id)
       sql.exec('DELETE FROM journals WHERE id = ?', stored.id)
     }
-    return openingBalances(sql)!
+    return
   }
 
-  const difference = input.lines.reduce((sum, line) => sum + line.debit - line.credit, 0)
-  const lines = [...input.lines.map((line) => ({ ...line, memo: '' })),
-    ...(difference === 0 ? [] : [{ accountId: equity, debit: difference < 0 ? -difference : 0, credit: difference > 0 ? difference : 0, memo: OPENING_DIFFERENCE }])]
-  const total = lines.reduce((sum, line) => sum + line.debit, 0)
+  const difference = plain.reduce((sum, line) => sum + line.debit - line.credit, 0) + stock.reduce((sum, entry) => sum + entry.debit - entry.credit, 0)
+  const balancing = difference === 0 ? [] : [{ accountId: equity, debit: difference < 0 ? -difference : 0, credit: difference > 0 ? difference : 0, memo: OPENING_DIFFERENCE }]
+  const own = plain.map((line) => ({ ...line, memo: '' }))
+  const lines = [...own, ...balancing]
+  const total = lines.reduce((sum, line) => sum + line.debit, 0) + stock.reduce((sum, entry) => sum + entry.debit, 0)
   let id = stored?.id
   if (stored) {
     sql.exec(`UPDATE journals SET date = ?, total = ?, updated_by = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1 WHERE id = ?`, books.books_start_date, total, userId, stored.id)
@@ -520,10 +551,25 @@ export function saveOpeningBalances(sql: SqlStorage, userId: number, input: Open
   lines.forEach((line, index) => sql.exec('INSERT INTO journal_lines (journal_id, line_no, account_id, contact_id, debit, credit, memo) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id!, index + 1, line.accountId, 'contactId' in line ? line.contactId : null, line.debit, line.credit, line.memo))
   try {
-    postEntries(sql, { type: 'opening', id: id!, date: books.books_start_date, currency: books.base_currency, rate: '1' }, lines)
+    postEntries(sql, { type: 'opening', id: id!, date: books.books_start_date, currency: books.base_currency, rate: '1' }, [...own, ...stock, ...balancing])
   } catch (error) { throw renameEntryField(error) }
-  return openingBalances(sql)!
 }
+
+/**
+ * Posts the opening journal again after the inventory plugin changed the opening stock: the plain lines stay as saved,
+ * the stock entries are read from `stock_movements`. Throws LedgerError (a locked start date, an inactive account).
+ */
+export function repostOpening(sql: SqlStorage, userId: number): void {
+  const books = getBooks(sql)
+  if (!books) throw new LedgerError(NOT_SET_UP.error, undefined, 409)
+  if (books.lock_date && books.books_start_date <= books.lock_date) throw new LedgerError(`Tanggal mulai pembukuan sudah dikunci (tanggal kunci ${showDate(books.lock_date)}).`, 'date')
+  const equity = equityAccount(sql)
+  if (!equity) throw new LedgerError('Akun Ekuitas Saldo Awal tidak ditemukan.')
+  writeOpening(sql, userId, books, equity, openingBalances(sql)!.lines)
+}
+
+/** The version of the opening journal, null when there is none: the opening screen and the opening stock save under it. */
+export const openingVersion = (sql: SqlStorage): number | null => openingJournal(sql)?.version ?? null
 
 // ---- Lock date ----
 
