@@ -71,7 +71,8 @@ export function getAccount(sql: SqlStorage, id: number): Account | null {
 const missingAccount: Refusal = { error: 'Akun tidak ditemukan.', status: 404 }
 
 /** An item with stock movements uses the account as its inventory or cost-of-goods-sold account: a recompute posts to it again. */
-const stockAccount = (sql: SqlStorage, id: number) => sql.exec(`SELECT 1 FROM items i WHERE (i.inventory_account_id = ?1 OR i.cogs_account_id = ?1) AND EXISTS (SELECT 1 FROM stock_movements m WHERE m.item_id = i.id)`, id).toArray().length > 0
+const stockAccount = (sql: SqlStorage, id: number) => sql.exec(`SELECT 1 FROM items i WHERE (i.inventory_account_id = ?1 OR i.cogs_account_id = ?1) AND EXISTS (SELECT 1 FROM stock_movements m WHERE m.item_id = i.id)
+  UNION ALL SELECT 1 FROM inventory_adjustments a WHERE a.account_id = ?1`, id).toArray().length > 0
 const rootOf = (type: string) => accountType(type)?.root
 
 /**
@@ -174,6 +175,7 @@ const ACCOUNT_REFERENCES: readonly (readonly [table: string, column: string])[] 
   ['bank_rules', 'account_id'],
   ['bank_rules', 'counter_account_id'],
   ['reconciliations', 'account_id'],
+  ['inventory_adjustments', 'account_id'],
 ]
 // One EXISTS per column (SQLite here allows only a few terms in a compound SELECT, so no UNION).
 const ACCOUNT_REFERENCED = `SELECT ${ACCOUNT_REFERENCES.map(([table, column]) => `EXISTS (SELECT 1 FROM ${table} WHERE ${column} = ?1)`).join(' OR ')} AS used`
@@ -619,6 +621,7 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'cogs_invoice' THEN (SELECT v.number FROM invoices v WHERE v.id = e.source_id)
   WHEN 'cogs_receipt' THEN (SELECT r.number FROM sales_receipts r WHERE r.id = e.source_id)
   WHEN 'cogs_credit_note' THEN (SELECT n.number FROM credit_notes n WHERE n.id = e.source_id)
+  WHEN 'adjustment' THEN (SELECT a.number FROM inventory_adjustments a WHERE a.id = e.source_id)
 END`
 
 /** The SQL that narrows `ledger_entries e` (and the accounts) to a filter, and its parameters in order. */

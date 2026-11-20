@@ -1,5 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
-import type { FieldError } from '@/features/ledger/contract'
+import { isDate, type FieldError } from '@/features/ledger/contract'
 
 /** The account an adjustment and a purchase return's difference post against (chosen on /admin/inventory). */
 export type InventoryAccounts = {
@@ -46,4 +46,95 @@ export function parseOpeningStock(value: unknown): OpeningStockInput | FieldErro
     parsed.push({ itemId: itemId as number, quantity, value: amount })
   }
   return { version: version as number | null, lines: parsed }
+}
+
+// ---- Adjustments ----
+
+/** `quantity`: lines change how many; `value`: lines change only the value (a revaluation, zero quantity). */
+export type AdjustmentKind = 'quantity' | 'value'
+/**
+ * One line. `quantityChange` is signed (thousandths): negative takes stock out at the average cost, positive brings it in
+ * at the average cost, or at `valueChange` (the total value of the quantity brought in) when that is given. For the
+ * `value` kind the quantity is 0 and `valueChange` is signed: positive raises the item's value, negative lowers it.
+ */
+export type AdjustmentLineInput = { itemId: number; quantityChange: number; valueChange: number | null }
+export type AdjustmentInput = {
+  /** '' takes the next number of the sequence. */
+  number: string
+  date: string
+  kind: AdjustmentKind
+  /** The account the other side posts to; null takes the one chosen on /admin/inventory. */
+  accountId: number | null
+  reason: string
+  memo: string
+  lines: AdjustmentLineInput[]
+  /** Needed to save over an adjustment. */
+  version?: number
+}
+
+export type AdjustmentSummary = { id: number; number: string; date: string; kind: AdjustmentKind; reason: string; lines: number }
+export type AdjustmentLine = {
+  line_no: number
+  item_id: number
+  item_name: string
+  unit_name: string | null
+  quantity_change: number
+  /** What the form asked for: null is "at the average". */
+  value_change: number | null
+  /** The value that moved, signed: what the stock's value changed by (null before its movement exists). */
+  value_moved: number | null
+}
+export type Adjustment = Omit<AdjustmentSummary, 'lines'> & {
+  account_id: number
+  account_name: string
+  memo: string
+  version: number
+  created_at: string
+  created_by_name: string | null
+  updated_at: string
+  updated_by_name: string | null
+  lines: AdjustmentLine[]
+}
+
+export const ADJUSTMENT_REASONS = ['Stok opname', 'Rusak', 'Hilang', 'Kedaluwarsa', 'Sampel', 'Koreksi'] as const
+const MAX_LINES = 200
+
+export function parseAdjustment(value: unknown): AdjustmentInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const v = value as Record<string, unknown>
+  const text = (key: string, max: number, label: string) => {
+    const t = v[key] === undefined || v[key] === null ? '' : v[key]
+    return typeof t === 'string' && t.trim().length <= max ? t.trim() : { error: `${label} maks. ${max} karakter.`, field: key }
+  }
+  const number = text('number', 30, 'Nomor')
+  if (typeof number !== 'string') return number
+  const reason = text('reason', 100, 'Alasan')
+  if (typeof reason !== 'string') return reason
+  const memo = text('memo', 1000, 'Catatan')
+  if (typeof memo !== 'string') return memo
+  if (!isDate(v.date)) return { error: 'Tanggal tidak valid.', field: 'date' }
+  if (v.kind !== 'quantity' && v.kind !== 'value') return { error: 'Pilih jenis penyesuaian.', field: 'kind' }
+  if (v.accountId !== undefined && v.accountId !== null && !positiveId(v.accountId)) return { error: 'Akun tidak valid.', field: 'accountId' }
+  if (!Array.isArray(v.lines) || v.lines.length === 0) return { error: 'Isi minimal satu baris.', field: 'lines' }
+  if (v.lines.length > MAX_LINES) return { error: `Maks. ${MAX_LINES} baris.`, field: 'lines' }
+  const lines: AdjustmentLineInput[] = []
+  for (const [index, line] of v.lines.entries()) {
+    const at = `lines.${index}`
+    if (!line || typeof line !== 'object' || Array.isArray(line)) return { error: 'Baris tidak valid.', field: at }
+    const { itemId, quantityChange = 0, valueChange = null } = line as Record<string, unknown>
+    if (!positiveId(itemId)) return { error: 'Pilih barangnya.', field: `${at}.itemId` }
+    if (typeof quantityChange !== 'number' || !Number.isSafeInteger(quantityChange)) return { error: 'Jumlah tidak valid.', field: `${at}.quantityChange` }
+    if (valueChange !== null && (typeof valueChange !== 'number' || !Number.isSafeInteger(valueChange))) return { error: 'Nilai tidak valid.', field: `${at}.valueChange` }
+    if (v.kind === 'value') {
+      if (quantityChange !== 0) return { error: 'Penyesuaian nilai tidak mengubah jumlah.', field: `${at}.quantityChange` }
+      if (valueChange === null || valueChange === 0) return { error: 'Isi perubahan nilainya.', field: `${at}.valueChange` }
+    } else {
+      if (quantityChange === 0) return { error: 'Isi jumlah yang bertambah atau berkurang.', field: `${at}.quantityChange` }
+      if (valueChange !== null && quantityChange < 0) return { error: 'Barang yang berkurang keluar pada harga rata-rata; nilainya tidak diisi.', field: `${at}.valueChange` }
+      if (valueChange !== null && valueChange < 0) return { error: 'Nilai barang yang bertambah tidak boleh negatif.', field: `${at}.valueChange` }
+    }
+    lines.push({ itemId: itemId as number, quantityChange, valueChange })
+  }
+  if (v.version !== undefined && !positiveId(v.version)) return { error: 'Versi tidak valid.', field: 'version' }
+  return { number, date: v.date, kind: v.kind, accountId: (v.accountId ?? null) as number | null, reason, memo, lines, ...(v.version === undefined ? {} : { version: v.version as number }) }
 }

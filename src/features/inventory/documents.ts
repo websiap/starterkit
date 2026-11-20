@@ -61,19 +61,23 @@ const COST_SOURCE: Record<string, string> = { invoice: 'cogs_invoice', sales_rec
  */
 export function afterChange(sql: SqlStorage, plan: ChangePlan, source: { type: string; id: number }): void {
   const credits = new Set<number>()
+  const adjustments = new Set<number>()
   const costs = new Map<string, { type: string; id: number }>()
   const note = (type: string, id: number) => costs.set(`${type}:${id}`, { type, id })
   if (source.type === 'vendor_credit') credits.add(source.id)
   if (COST_SOURCE[source.type]) note(source.type, source.id)
+  if (source.type === 'adjustment') adjustments.add(source.id)
   for (const item of plan.items) {
     for (const m of item.movements) {
       if (m.sourceType === 'vendor_credit' && m.status !== 'same') credits.add(m.sourceId)
       if (COST_SOURCE[m.sourceType] && m.costChanged) note(m.sourceType, m.sourceId)
-      // Adjustments (S5) post their journal from their rows too; until then only sales documents have an average cost.
+      else if (m.sourceType === 'adjustment' && m.costChanged) adjustments.add(m.sourceId)
+      // Anything else with an average cost has no entries to post again; a new kind of source must say how.
       else if (m.costBasis === 'average' && m.costChanged && !COST_SOURCE[m.sourceType]) throw new LedgerError('Perubahan ini mengubah harga pokok transaksi lain, yang belum bisa dihitung ulang.', undefined, 409)
     }
   }
   for (const id of credits) postReturnDifference(sql, id)
+  for (const id of adjustments) postAdjustmentEntries(sql, id)
   for (const { type, id } of costs.values()) postCostEntries(sql, type, id)
 }
 
@@ -125,4 +129,29 @@ export function postReturnDifference(sql: SqlStorage, vendorCreditId: number): v
   const date = rows.reduce((first, m) => (m.date < first ? m.date : first), rows[0]!.date)
   const { base_currency } = sql.exec<{ base_currency: string }>('SELECT base_currency FROM ledger_books WHERE id = 1').one()
   postEntries(sql, { ...ref, date, currency: base_currency, rate: '1' }, entries)
+}
+
+/**
+ * Posts an adjustment's journal from its stored movements: what a movement added to an item's value is debited to the
+ * item's inventory account, what it took out credited, against the adjustment's account. No value moved removes it.
+ * Called with every change of stock that re-costs one of its `average` movements.
+ */
+export function postAdjustmentEntries(sql: SqlStorage, id: number): void {
+  const ref = { type: 'adjustment', id }
+  const header = sql.exec<{ date: string; account_id: number; number: string }>('SELECT date, account_id, number FROM inventory_adjustments WHERE id = ?', id).toArray()[0]
+  if (!header) return unpostEntries(sql, ref)
+  const rows = sql.exec<{ item_id: number; direction: 'in' | 'out'; quantity: number; total_cost: number; inventory_account_id: number }>(
+    `SELECT m.item_id, m.direction, m.quantity, m.total_cost, i.inventory_account_id FROM stock_movements m JOIN items i ON i.id = m.item_id
+     WHERE m.source_type = 'adjustment' AND m.source_id = ? ORDER BY m.id`, id).toArray()
+  const entries: PostEntry[] = []
+  const memo = `Penyesuaian stok ${header.number}`
+  for (const row of rows) {
+    if (row.total_cost === 0) continue
+    const up = row.direction === 'in'
+    entries.push({ accountId: row.inventory_account_id, debit: up ? row.total_cost : 0, credit: up ? 0 : row.total_cost, itemId: row.item_id, quantity: row.quantity || null, memo })
+    entries.push({ accountId: header.account_id, debit: up ? 0 : row.total_cost, credit: up ? row.total_cost : 0, memo })
+  }
+  if (entries.length === 0) return unpostEntries(sql, ref)
+  const { base_currency } = sql.exec<{ base_currency: string }>('SELECT base_currency FROM ledger_books WHERE id = 1').one()
+  postEntries(sql, { ...ref, date: header.date, currency: base_currency, rate: '1' }, entries)
 }

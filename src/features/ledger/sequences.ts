@@ -15,6 +15,7 @@ export const SEQUENCE_LABELS: Record<string, string> = {
   vendor_credit: 'Nota kredit pemasok',
   expense: 'Pengeluaran',
   bank_transaction: 'Transaksi kas & bank',
+  adjustment: 'Penyesuaian stok',
 }
 
 export type Sequence = { docType: string; label: string; prefix: string; nextNumber: number; padding: number }
