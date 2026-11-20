@@ -43,7 +43,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
-| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | not started | no |
+| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | refined, not started | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
@@ -104,3 +104,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F5 S7 done: bank rules (conditions, order, auto-apply on paste, apply on demand, preview); 798 tests.
 - 2026-11-20: F5 S8 done: reconciliation (plan, tick, finish at zero, changed items, undo for the admin); 807 tests.
 - 2026-11-20: F5 manual pass done in the browser (desktop and 360 px); the home card now counts new statement lines.
+- 2026-11-20: F6 refined with the user (see its Decisions): a `reports` plugin, computed retained earnings, `posted_at` on `ledger_entries`, Home becomes the dashboard; "Transaksi per kontak" and "Rincian akun" dropped.

@@ -2,39 +2,51 @@
 
 Goal: the financial statements and analysis reports a small business and its accountant need, all reconciling with the ledger, plus a dashboard.
 
-Status: outline. Refine with the user before starting. Needs F5 (cash flow needs bank transactions; the other reports could move earlier if needed).
+Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); not started. Needs F5 (done).
 
-## Plugin
+## Decisions
 
-`reports` reads `ledger_entries` and the document tables; no tables of its own except saved report filters (`reports_0001_presets`, optional: name, report, filters JSON, created_by).
+- **(decided)** A new `reports` plugin (`after: ledger, contacts, items, sales, purchases, banking`) holds every new F6 report and the shared period and comparison engine. Plugins share one SQLite database and a disabled plugin's migrations still run, so reading the sales, purchases, and banking tables from it is safe (as `USED` in `contacts/server.ts` and `SOURCE_NUMBER` in `ledger/server.ts` already do). Its tests may create documents through the other plugins' RPC to test its own output. The reports that exist (trial balance, general ledger, journal, AR/AP aging, customer and vendor balances and statements) stay where they are. Dashboard cards are contributed to the ledger's `Home` by each plugin, as today.
+- **(decided)** No closing entries. Retained earnings and current-year earnings are computed when read: **Laba Ditahan** = the balance of the `retained_earnings` account (3-20000) + net profit of every fiscal year before the one holding the report date; **Laba Tahun Berjalan** = net profit from the start of that fiscal year (`fiscal_start_month`) to the report date. Corrections to past years carry through at once; the lock date protects closed periods.
+- **(decided)** Comparison options: none, previous period, same period last year, and monthly columns. Monthly columns follow the fiscal year holding the end date: the profit and loss shows 12 months and a Total column; the balance sheet shows each month-end balance, no Total; the percentage-of-revenue column is off in this mode; the cash flow has no monthly mode. For the balance sheet, "previous period" means the end date of the previous period.
+- **(decided)** Cash flow by the indirect method only. Classification is fixed by account type, with no per-account override: **operating** = current assets other than cash and bank, and every current liability (credit card and tax payable included); **investing** = fixed assets and other non-current assets; **financing** = long-term liabilities and equity (owner contributions and drawings included). Cash = accounts of type `cash` and `bank` only.
+- **(decided)** Tax summary is PPN only (no PPh, which is F9): per tax rate, DPP and PPN output (invoices and sales receipts less credit notes), DPP and PPN input (bills and expenses less vendor credits), and the net (kurang/lebih bayar), by document date, with a check row against the movement of the PPN output and input accounts in the ledger, and a drill-down to the documents. Deposits to the tax office are not shown (the balance sheet shows what is left).
+- **(decided)** No saved presets (no `reports_0001_presets`): a report's filters live in the URL.
+- **(decided)** "Transaksi per kontak" is dropped: the customer and vendor statements already list every document and payment per contact with a running balance.
+- **(decided)** "Rincian akun" is dropped: the general ledger (in `ledger`) gains filters for several accounts, a contact, and source types instead.
+- **(decided)** Profit and loss and balance sheet have a **Ringkas/Rinci** switch: Ringkas shows the sections only; Rinci (the default) shows the account tree with a subtotal per parent (`accountSections`). Account codes and the percentage-of-revenue column (profit and loss) are options, off by default.
+- **(decided)** Accrual basis only (no cash-basis profit and loss).
+- **(decided)** Sales and purchases reports (per customer, per vendor, per item) show amounts without PPN, after the document discount split across the lines (what reaches the income or expense accounts), less credit notes or vendor credits, by document date; quantity and average price per item; lines without an item go under "Tanpa barang".
+- **(decided)** Every signed-in user sees every report and the dashboard until F9 brings roles.
+- **(decided)** `ledger_entries` gets a `posted_at` column (migration `ledger_0003_posted_at`, nullable), set by `postEntries` (the only writer). Existing rows are filled from their source's `updated_at` through a `CASE source_type` (the `SOURCE_NUMBER` pattern), where the source table has one. No `posted_by` (the source has `updated_by`; a full audit log is F9). Because an edit reposts, `posted_at` means "last posted".
+- **(decided)** Home becomes the dashboard (no separate page); "Langkah berikutnya" shows only while the books are empty.
 
 ## Reports
 
-All use `ReportTable` and `PeriodPicker`, print and copy as TSV, drill-down to the general ledger and the source drawer, and the options: period, comparison (none, previous period, same period last year, monthly columns for a year), hide zero rows, show account codes.
+All use `ReportTable` and `PeriodPicker`, print (portrait; landscape in monthly mode) and copy as TSV, scroll sideways at 360 px like the other reports, and drill down: every amount in a statement opens the general ledger for that account and period, and from there the source drawer.
 
 | Report | Content |
 |---|---|
-| Laba rugi | Pendapatan, Harga Pokok Penjualan, Laba Kotor, Beban Operasional, Laba Operasional, Pendapatan/Beban Lain-lain, Laba Bersih; percentage of revenue column (option). |
-| Neraca | Aset (lancar, tetap, lainnya), Liabilitas (jangka pendek, jangka panjang), Ekuitas (with Laba Ditahan up to the start of the fiscal year and Laba Tahun Berjalan computed); check row "Aset − (Liabilitas + Ekuitas) = 0". |
-| Arus kas | Indirect method: net income, changes in receivable, payable, inventory, other current assets and liabilities; investing (fixed assets); financing (equity, long-term liabilities); opening and closing cash = cash and bank balances. |
-| Penjualan per pelanggan / per barang | Quantity, amount, average price; from invoices and receipts minus credit notes. |
-| Pembelian per pemasok / per barang | Same from bills and expenses minus vendor credits. |
-| Transaksi per kontak | Every document and payment per contact over a period with running balance. |
-| Ringkasan pajak | Per tax rate: DPP and PPN output (sales) and input (purchases), net payable; drill-down to documents. |
-| Rincian akun | Custom: choose accounts and period, entries with filters (contact, source type). |
+| Laba rugi | Pendapatan, Harga Pokok Penjualan, Laba Kotor, Beban Operasional, Laba Operasional, Pendapatan/Beban Lain-lain, Laba Bersih; options: comparison, Ringkas/Rinci, account codes, percentage of revenue, hide zero rows. |
+| Neraca | Aset (lancar, tetap, lainnya), Liabilitas (jangka pendek, jangka panjang), Ekuitas (with Laba Ditahan and Laba Tahun Berjalan computed); check row "Aset − (Liabilitas + Ekuitas) = 0"; options as above, at a date. |
+| Arus kas | Indirect method: net income, changes in receivable, payable, inventory, other current assets and liabilities; investing; financing; opening and closing cash = cash and bank balances. |
+| Penjualan per pelanggan / per barang | Quantity, amount, average price; from invoices and receipts less credit notes. |
+| Pembelian per pemasok / per barang | The same from bills and expenses less vendor credits. |
+| Ringkasan pajak | Per tax rate: DPP and PPN output and input, net; check row against the ledger; drill-down to documents. |
+| Buku besar (extended, in `ledger`) | New filters: several accounts, contact, source types. |
 
 ## Dashboard (home)
 
-Cards: cash and bank total, receivables (overdue), payables (overdue), profit this month vs last month (`StatCard` with delta); chart: income and expense per month for 12 months (`BarChart`); lists: invoices and bills due soon, recent activity. Every card links to its report.
+No period picker. Cards: cash and bank total, receivables (overdue), payables (overdue), net profit this month vs last month (`StatCard` with delta in Rp and %). Chart: income vs expense (cost of sales + expenses + other expenses) per month for the last 12 months up to this month (`BarChart`). Lists: invoices and bills due in the next 7 days (at most 5 each, "lihat semua"), and the 10 sources last posted (by `posted_at`). Every card, bar, and list links to its report or document with the same period.
 
 ## Steps
 
-- [ ] S1 report engine helpers (`reports/server.ts`: balances by account and period in one query, grouping by account type section, comparison columns), tests against hand-computed fixtures.
-- [ ] S2 profit and loss; balance sheet with the current-year earnings rule; tests (AC-03 at several dates, across a fiscal year boundary).
-- [ ] S3 cash flow; test that the closing cash equals cash and bank balances.
-- [ ] S4 sales and purchases reports, transactions by contact, tax summary.
-- [ ] S5 account detail report; saved presets (optional).
-- [ ] S6 dashboard.
+- [ ] S1 `reports` plugin; engine helpers (`reports/server.ts`: balances by account over a set of periods in one query per period, grouping by section and account tree, comparison and monthly columns); `ledger_0003_posted_at` with its backfill and `postEntries` setting it; tests against hand-computed fixtures.
+- [ ] S2 profit and loss; balance sheet with the computed retained and current-year earnings; pages; tests (AC-F6-01 at several dates, across a fiscal year boundary, with a fiscal year not starting in January; AC-F6-02).
+- [ ] S3 cash flow; page; test that the closing cash equals cash and bank balances (AC-F6-03).
+- [ ] S4 sales per customer and per item, purchases per vendor and per item, tax summary; pages; tests that the sales and purchases totals equal the income and expense accounts' movements and the tax summary equals the PPN accounts'.
+- [ ] S5 general ledger filters (several accounts, contact, source types) in `ledger`.
+- [ ] S6 dashboard on Home (cards, chart, due-soon lists, recent activity).
 - [ ] Manual pass in the browser, desktop and 360 px; print preview of each statement.
 
 ## Acceptance criteria
@@ -43,5 +55,8 @@ Cards: cash and bank total, receivables (overdue), payables (overdue), profit th
 - AC-F6-02 Net profit in the profit and loss for a fiscal year equals the change in Laba Tahun Berjalan on the balance sheet.
 - AC-F6-03 Cash flow's closing cash equals the sum of cash and bank account balances at the end date.
 - AC-F6-04 Every number in a statement, drilled down, adds up to itself.
+- AC-F6-05 Sales and purchases reports and the tax summary agree with the ledger accounts they summarize for the same period.
 
 ## Log
+
+- 2026-11-20: Refined with the user (decisions above): a `reports` plugin; computed retained earnings; all comparison options; indirect cash flow with fixed classification; PPN-only tax summary; no presets; "Transaksi per kontak" and "Rincian akun" dropped (general ledger filters instead); Ringkas/Rinci; accrual only; `posted_at` on `ledger_entries`; Home becomes the dashboard.
