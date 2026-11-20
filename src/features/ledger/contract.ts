@@ -282,6 +282,27 @@ export type GeneralLedger = ReportPeriod & { accounts: LedgerAccount[] }
 export type JournalReportSource = { source_type: string; source_id: number; date: string; number: string | null; memo: string; lines: { account_id: number; code: string; name: string; debit: number; credit: number; memo: string }[] }
 export type JournalReport = ReportPeriod & { sources: JournalReportSource[] }
 
+/**
+ * What narrows the general ledger (and the trial balance behind it): accounts, one contact, source types. `null`: no
+ * limit. A contact's entries are those that name it and every entry of a source that has a line naming it (an invoice
+ * for the customer, with its income and tax lines), or whose document belongs to it (a cash sale, an expense).
+ */
+export type LedgerFilter = { accountIds: number[] | null; contactId: number | null; sources: string[] | null }
+export const NO_LEDGER_FILTER: LedgerFilter = { accountIds: null, contactId: null, sources: null }
+
+/** `?account=1,2&contact=5&source=invoice,bill` of the general ledger (every part optional). */
+export function parseLedgerFilter(search: URLSearchParams): LedgerFilter | FieldError {
+  const list = (name: string) => (search.get(name) ?? '').split(',').map((part) => part.trim()).filter(Boolean)
+  const accounts = list('account')
+  if (accounts.length > 50) return { error: 'Maks. 50 akun.', field: 'account' }
+  if (accounts.some((id) => !/^[1-9]\d{0,15}$/.test(id))) return { error: 'Akun tidak valid.', field: 'account' }
+  const contact = search.get('contact')
+  if (contact !== null && !/^[1-9]\d{0,15}$/.test(contact)) return { error: 'Kontak tidak valid.', field: 'contact' }
+  const sources = list('source')
+  if (sources.length > 30 || sources.some((type) => !/^[a-z_]{1,40}$/.test(type))) return { error: 'Jenis sumber tidak valid.', field: 'source' }
+  return { accountIds: accounts.length ? [...new Set(accounts.map(Number))] : null, contactId: contact === null ? null : Number(contact), sources: sources.length ? [...new Set(sources)] : null }
+}
+
 /** `?from=&to=` of a report: both required, from ≤ to, at most ten years. */
 export function parsePeriod(search: URLSearchParams): ReportPeriod | FieldError {
   const from = search.get('from')

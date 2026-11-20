@@ -28,6 +28,9 @@ const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'shor
 /** `2026-11-05` → `5 Nov 2026`. */
 export const formatDate = (date: string) => longDate.format(new Date(`${date}T00:00:00Z`))
 
+/** The source types that post entries, for a filter (each has a label in `sourceLink`). */
+export const SOURCE_TYPES = ['journal', 'opening', 'invoice', 'sales_receipt', 'credit_note', 'credit_note_refund', 'invoice_write_off', 'payment_received', 'bill', 'expense', 'vendor_credit', 'vendor_credit_refund', 'payment_made', 'bank_transaction'] as const
+
 /** What posted an entry, and where to open it (null until that document's page exists). */
 export function sourceLink(type: string, id: number): { label: string; href: string | null } {
   switch (type) {

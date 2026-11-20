@@ -5,7 +5,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { claimNumber } from './numbering'
 import { LedgerError, postEntries, unpostEntries } from './posting'
 import { accountType, findAccountType } from './account-types'
-import { isDate, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type OpeningLine, type SourceEntry, type GeneralLedger, type JournalReport, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
+import { isDate, NO_LEDGER_FILTER, NOT_SET_UP, showDate, type Account, type AccountEntries, type AccountInput, type AccountImportRecord, type AccountUpdate, type Books, type ImportIssue, type Journal, type JournalInput, type JournalLine, type JournalSummary, type LockInput, type LockState, type OpeningBalances, type OpeningContact, type OpeningInput, type OpeningLine, type SourceEntry, type GeneralLedger, type JournalReport, type LedgerFilter, type ReportPeriod, type TrialBalance, type BooksState, type BooksUpdate, type SearchHit, type Currency, type FieldError, type Refusal, type SetupInput } from './contract'
 import { templateAccounts } from './templates'
 
 type CurrencyRow = Omit<Currency, 'active'> & { active: number }
@@ -563,32 +563,55 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'bank_transaction' THEN (SELECT t.number FROM bank_transactions t WHERE t.id = e.source_id)
 END`
 
+/** The SQL that narrows `ledger_entries e` (and the accounts) to a filter, and its parameters in order. */
+function ledgerFilterSql(filter: LedgerFilter): { entries: string; accounts: string; params: (string | number)[]; accountParams: number[] } {
+  const params: (string | number)[] = []
+  let entries = ''
+  if (filter.sources) {
+    entries += ` AND e.source_type IN (${filter.sources.map(() => '?').join(', ')})`
+    params.push(...filter.sources)
+  }
+  if (filter.contactId !== null) {
+    // One EXISTS per table: this SQLite refuses long compound SELECTs.
+    const owns = (type: string, table: string) => `(e.source_type = '${type}' AND EXISTS (SELECT 1 FROM ${table} d WHERE d.id = e.source_id AND d.contact_id = ?))`
+    entries += ` AND (e.contact_id = ? OR EXISTS (SELECT 1 FROM ledger_entries x WHERE x.source_type = e.source_type AND x.source_id = e.source_id AND x.contact_id = ?)
+      OR ${owns('sales_receipt', 'sales_receipts')} OR ${owns('expense', 'expenses')} OR ${owns('bank_transaction', 'bank_transactions')})`
+    params.push(filter.contactId, filter.contactId, filter.contactId, filter.contactId, filter.contactId)
+  }
+  const ids = filter.accountIds
+  return { entries, accounts: ids ? ` WHERE a.id IN (${ids.map(() => '?').join(', ')})` : '', params, accountParams: ids ?? [] }
+}
+
 /**
  * Every account with its balance before `from`, its debits and credits from `from` to `to`, and its balance at `to`.
- * Accounts with nothing at all are left out unless `zero`.
+ * Accounts with nothing at all are left out unless `zero`. A `filter` counts only the entries it lets through.
  */
-export function trialBalance(sql: SqlStorage, period: ReportPeriod, zero = false): TrialBalance {
+export function trialBalance(sql: SqlStorage, period: ReportPeriod, zero = false, filter: LedgerFilter = NO_LEDGER_FILTER): TrialBalance {
+  const narrow = ledgerFilterSql(filter)
   const rows = sql.exec<Omit<TrialBalance['rows'][number], 'active'> & { active: number }>(`SELECT a.id AS account_id, a.code, a.name, a.type, a.parent_id, a.active,
       coalesce(sum(CASE WHEN e.date < ? THEN e.debit - e.credit END), 0) AS opening,
       coalesce(sum(CASE WHEN e.date >= ? THEN e.debit END), 0) AS debit,
       coalesce(sum(CASE WHEN e.date >= ? THEN e.credit END), 0) AS credit,
       coalesce(sum(e.debit - e.credit), 0) AS closing
-    FROM accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id AND e.date <= ?
-    GROUP BY a.id ORDER BY a.code COLLATE NOCASE`, period.from, period.from, period.from, period.to).toArray()
+    FROM accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id AND e.date <= ?${narrow.entries}${narrow.accounts}
+    GROUP BY a.id ORDER BY a.code COLLATE NOCASE`, period.from, period.from, period.from, period.to, ...narrow.params, ...narrow.accountParams).toArray()
     .map((row) => ({ ...row, active: row.active === 1 }))
   return { ...period, rows: zero ? rows : rows.filter((row) => row.opening !== 0 || row.debit !== 0 || row.credit !== 0 || row.closing !== 0) }
 }
 
-/** Per account (or the one `accountId`): the balance before `from`, every entry to `to` with running balances, the closing balance. */
-export function generalLedger(sql: SqlStorage, period: ReportPeriod, accountId: number | null): GeneralLedger {
-  const balances = trialBalance(sql, period).rows.filter((row) => accountId === null || row.account_id === accountId)
-  const wanted = accountId === null ? null : getAccount(sql, accountId)
-  if (accountId !== null && balances.length === 0 && wanted) {
-    balances.push({ account_id: wanted.id, code: wanted.code, name: wanted.name, type: wanted.type, parent_id: wanted.parent_id, active: wanted.active, opening: 0, debit: 0, credit: 0, closing: 0 })
+/** Per account (or the chosen ones): the balance before `from`, every entry to `to` with running balances, the closing balance. All of it follows `filter`. */
+export function generalLedger(sql: SqlStorage, period: ReportPeriod, filter: LedgerFilter = NO_LEDGER_FILTER): GeneralLedger {
+  const balances = trialBalance(sql, period, false, filter).rows
+  // An account that was asked for is listed even when it has nothing.
+  for (const id of filter.accountIds ?? []) {
+    const wanted = balances.some((row) => row.account_id === id) ? null : getAccount(sql, id)
+    if (wanted) balances.push({ account_id: wanted.id, code: wanted.code, name: wanted.name, type: wanted.type, parent_id: wanted.parent_id, active: wanted.active, opening: 0, debit: 0, credit: 0, closing: 0 })
   }
+  balances.sort((a, b) => a.code.localeCompare(b.code, undefined, { sensitivity: 'base' }))
+  const narrow = ledgerFilterSql(filter)
   const lines = sql.exec<GeneralLedger['accounts'][number]['lines'][number] & { account_id: number }>(`SELECT e.id, e.account_id, e.date, e.source_type, e.source_id, ${SOURCE_NUMBER} AS number, e.memo, e.debit, e.credit, 0 AS balance
-    FROM ledger_entries e WHERE e.date BETWEEN ? AND ? ${accountId === null ? '' : 'AND e.account_id = ?'} ORDER BY e.account_id, e.date, e.id`,
-  ...[period.from, period.to, ...(accountId === null ? [] : [accountId])]).toArray()
+    FROM ledger_entries e WHERE e.date BETWEEN ? AND ?${narrow.entries}${filter.accountIds ? ` AND e.account_id IN (${filter.accountIds.map(() => '?').join(', ')})` : ''} ORDER BY e.account_id, e.date, e.id`,
+  period.from, period.to, ...narrow.params, ...narrow.accountParams).toArray()
   const byAccount = new Map<number, typeof lines>()
   for (const line of lines) byAccount.set(line.account_id, [...(byAccount.get(line.account_id) ?? []), line])
   return {

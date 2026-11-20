@@ -1,5 +1,5 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { AccountImportRecord, AccountInput, AccountUpdate, BooksUpdate, JournalInput, LockInput, OpeningInput, ReportPeriod, SetupInput } from './contract'
+import type { AccountImportRecord, AccountInput, AccountUpdate, BooksUpdate, JournalInput, LedgerFilter, LockInput, OpeningInput, ReportPeriod, SetupInput } from './contract'
 import { listSequences, updateSequence } from './numbering'
 import type { LogoInput } from './profile'
 import * as profile from './profile-server'
@@ -187,7 +187,7 @@ const plugin = definePlugin({
     ledgerLockState: read(({ sql }: RpcContext) => ledger.lockState(sql)),
     ledgerSetLockDate: write(({ sql }: RpcContext, userId: number, input: LockInput, today: string) => ledger.setLockDate(sql, userId, input, today)),
     ledgerTrialBalance: read(({ sql }: RpcContext, period: ReportPeriod, zero: boolean) => ledger.trialBalance(sql, period, zero)),
-    ledgerGeneralLedger: read(({ sql }: RpcContext, period: ReportPeriod, accountId: number | null) => ledger.generalLedger(sql, period, accountId)),
+    ledgerGeneralLedger: read(({ sql }: RpcContext, period: ReportPeriod, filter: LedgerFilter) => ledger.generalLedger(sql, period, filter)),
     ledgerJournalReport: read(({ sql }: RpcContext, period: ReportPeriod) => ledger.journalReport(sql, period)),
     ledgerUpdateBooks: write(({ sql }: RpcContext, input: BooksUpdate) => ledger.updateBooks(sql, input)),
     ledgerSequences: read(({ sql }: RpcContext) => listSequences(sql)),

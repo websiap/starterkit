@@ -1,6 +1,9 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Account, GeneralLedger, Journal, JournalReport, TrialBalance } from './contract'
+import { postEntries } from './posting'
 
 let cookie: string
 let cash: Account
@@ -92,6 +95,57 @@ describe('general ledger', () => {
     expect(one.accounts).toEqual([expect.objectContaining({ account_id: cash.id, opening: 6_300, closing: 6_300, lines: [] })])
     const opening = await get<GeneralLedger>(`/api/ledger/reports/general-ledger?from=2026-01-01&to=2026-01-31&account=${bank.id}`)
     expect(opening.accounts[0]!.lines.map((l) => [l.source_type, l.number])).toEqual([['opening', 'SALDO-AWAL']])
+  })
+})
+
+describe('general ledger filters', () => {
+  const gl = (query: string) => get<GeneralLedger>(`/api/ledger/reports/general-ledger?${query}`)
+  const FEB = 'from=2026-02-01&to=2026-02-28'
+  const closing = (ledger: GeneralLedger, account: Account) => ledger.accounts.find((a) => a.account_id === account.id)
+
+  it('lists the chosen accounts only, in code order, even with nothing in them', async () => {
+    const ledger = await gl(`${FEB}&account=${bank.id},${cash.id},${capital.id}`)
+    expect(ledger.accounts.map((a) => a.account_id)).toEqual([cash, bank, capital].sort((a, b) => a.code.localeCompare(b.code)).map((a) => a.id))
+    expect(closing(ledger, cash)).toMatchObject({ opening: 5_000, debit: 2_000, credit: 700, closing: 6_300 })
+    expect(closing(ledger, bank)).toMatchObject({ opening: 10_000, closing: 10_000, lines: [] })
+  })
+
+  it('limits to source types, and the balances count only those entries', async () => {
+    const opening = await gl(`${FEB}&source=opening`)
+    // The opening balance journal also holds its balancing line on the opening equity account.
+    expect(opening.accounts.map((a) => a.code)).toEqual(['1-10002', '3-30000'])
+    expect(closing(opening, bank)).toMatchObject({ opening: 10_000, closing: 10_000 })
+    const journals = await gl(`${FEB}&source=journal`)
+    expect(closing(journals, bank)).toBeUndefined()
+    // Cash before February came from journal JU-00001 only: 5,000; the running balance follows the filter.
+    expect(closing(journals, cash)).toMatchObject({ opening: 5_000, closing: 6_300 })
+    const both = await gl(`${FEB}&source=journal,opening`)
+    const all = await gl(FEB)
+    expect(both.accounts.map((a) => [a.account_id, a.closing])).toEqual(all.accounts.map((a) => [a.account_id, a.closing]))
+    expect((await gl(`${FEB}&source=invoice`)).accounts).toEqual([])
+  })
+
+  it("limits to a contact: the entries that name it and everything else its documents posted", async () => {
+    const made = await call('/api/contacts', { method: 'POST', cookie, body: { kind: 'customer', displayName: 'PT Langganan' } })
+    expect(made.status).toBe(201)
+    const customer = (await made.json<{ contact: { id: number } }>()).contact
+    const other = (await (await call('/api/contacts', { method: 'POST', cookie, body: { kind: 'customer', displayName: 'CV Lain' } })).json<{ contact: { id: number } }>()).contact
+    // Manual journals carry no contact on their lines; a document does (here posted straight through postEntries).
+    await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => postEntries(state.storage.sql, { type: 'journal', id: 900, date: '2026-03-20', currency: 'IDR', rate: '1' },
+      [{ accountId: expense.id, debit: 55, credit: 0, contactId: customer.id }, { accountId: cash.id, debit: 0, credit: 55 }]))
+    const ledger = await gl(`from=2026-03-01&to=2026-03-31&contact=${customer.id}`)
+    expect(ledger.accounts.map((a) => [a.account_id, a.opening, a.debit, a.credit, a.closing]).sort()).toEqual([[cash.id, 0, 0, 55, -55], [expense.id, 0, 55, 0, 55]].sort())
+    expect(ledger.accounts.flatMap((a) => a.lines).length).toBe(2)
+    expect((await gl(`from=2026-03-01&to=2026-03-31&contact=${other.id}`)).accounts).toEqual([])
+    // Combined with accounts and source types.
+    const narrow = await gl(`from=2026-03-01&to=2026-03-31&contact=${customer.id}&account=${cash.id}&source=journal`)
+    expect(narrow.accounts.map((a) => [a.account_id, a.closing])).toEqual([[cash.id, -55]])
+  })
+
+  it('refuses a bad account, contact, or source', async () => {
+    for (const query of ['account=abc', 'account=1,0', 'contact=x', 'source=Faktur!', `account=${Array.from({ length: 51 }, (_, i) => i + 1).join(',')}`]) {
+      expect((await call(`/api/ledger/reports/general-ledger?${FEB}&${query}`, { cookie })).status, query).toBe(400)
+    }
   })
 })
 

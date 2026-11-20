@@ -2,29 +2,44 @@
 import { Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { Filter, X } from 'lucide-react'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
-import { Combobox } from '@/ui/Combobox'
+import { Combobox, type ComboboxOption } from '@/ui/Combobox'
 import { EmptyState, PageHeader } from '@/ui/page'
+import { request } from '@/ui/shared'
 import { normalBalance } from '../account-tree'
 import type { Account, GeneralLedger } from '../contract'
 import { accountOption } from './account-picker'
 import { ReportToolbar, useReportPeriod } from './report-ui'
-import { formatDate, sourceLink, useMoney } from './ui'
+import { formatDate, SOURCE_TYPES, sourceLink, useMoney } from './ui'
 
-/** /app/reports/general-ledger: per account the opening balance, every entry with running balance, the closing balance. */
+const list = (value: string | null) => (value ?? '').split(',').filter(Boolean)
+const searchContacts = async (q: string): Promise<ComboboxOption[]> =>
+  (await request<{ items: { id: number; label: string; description?: string }[] }>(`/api/contacts/search?${new URLSearchParams({ q })}`)).items.map((hit) => ({ value: String(hit.id), label: hit.label, description: hit.description }))
+
+/**
+ * /app/reports/general-ledger: per account the opening balance, every entry with running balance, the closing balance.
+ * `?account=1,2` (several accounts), `?contact=` and `?source=invoice,bill` narrow it; the balances follow the filters.
+ */
 export default function GeneralLedgerReport() {
   const { format } = useMoney()
   const report = useReportPeriod()
-  const accountParam = report.params.get('account')
-  const accountId = accountParam && /^\d+$/.test(accountParam) ? accountParam : null
+  const accountIds = list(report.params.get('account')).filter((id) => /^\d+$/.test(id))
+  const sources = list(report.params.get('source'))
+  const contactParam = report.params.get('contact')
+  const contactId = contactParam && /^\d+$/.test(contactParam) ? contactParam : null
   const accounts = useQuery<{ items: Account[] }>({ queryKey: ['/api/ledger/accounts'] })
+  const contact = useQuery<{ id: number; display_name: string }>({ queryKey: [`/api/contacts/${contactId}`], enabled: contactId !== null })
+  const filters = `${accountIds.length ? `&account=${accountIds.join(',')}` : ''}${contactId ? `&contact=${contactId}` : ''}${sources.length ? `&source=${sources.join(',')}` : ''}`
   const { data, isPending, error, refetch } = useQuery<GeneralLedger>({
-    queryKey: [`/api/ledger/reports/general-ledger?${report.query}${accountId ? `&account=${accountId}` : ''}`], placeholderData: (previous) => previous,
+    queryKey: [`/api/ledger/reports/general-ledger?${report.query}${filters}`], placeholderData: (previous) => previous,
   })
-  const selected = accounts.data?.items.find((account) => String(account.id) === accountId) ?? null
-  const setAccount = (id: string | null) => report.setParams((current) => { const next = new URLSearchParams(current); if (id) next.set('account', id); else next.delete('account'); return next }, { replace: true })
+  const selected = accountIds.map((id) => accounts.data?.items.find((account) => String(account.id) === id)).filter((account): account is Account => !!account)
+  const setParam = (key: string, value: string | null) => report.setParams((current) => { const next = new URLSearchParams(current); if (value) next.set(key, value); else next.delete(key); return next }, { replace: true })
   const side = (type: string, value: number) => format(normalBalance(type, value))
 
   const cells = () => [['Akun', 'Tanggal', 'Sumber', 'Keterangan', 'Debit', 'Kredit', 'Saldo'], ...(data?.accounts ?? []).flatMap((account) => [
@@ -32,14 +47,38 @@ export default function GeneralLedgerReport() {
     ...account.lines.map((line) => [`${account.code} ${account.name}`, line.date, line.number ?? sourceLink(line.source_type, line.source_id).label, line.memo, line.debit || '', line.credit || '', side(account.type, line.balance)]),
     [`${account.code} ${account.name}`, '', '', 'Saldo akhir', account.debit, account.credit, side(account.type, account.closing)],
   ])]
+  const notes = [
+    ...(selected.length ? [`Akun: ${selected.map((account) => account.code).join(', ')}`] : []),
+    ...(contact.data ? [`Kontak: ${contact.data.display_name}`] : []),
+    ...(sources.length ? [`Sumber: ${sources.map((type) => sourceLink(type, 0).label.replace(/ #0$/, '')).join(', ')}`] : []),
+  ]
 
   return <div className="space-y-6">
-    <PageHeader title="Buku besar" description="Setiap entri per akun dengan saldo berjalan. Klik sumber untuk membuka dokumennya. Saldo ditulis menurut sisi normal akun." />
-    <ReportToolbar report={report} title="Buku besar" cells={cells} numeric={(column) => column >= 4}>
-      <Combobox className="w-full sm:w-72" value={selected ? accountOption(selected) : null} clearable placeholder="Semua akun" aria-label="Akun"
-        search={async (query) => (accounts.data?.items ?? []).filter((account) => `${account.code} ${account.name}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 60).map(accountOption)}
-        onChange={(option) => setAccount(option?.value ?? null)} />
+    <PageHeader title="Buku besar" description="Setiap entri per akun dengan saldo berjalan. Klik sumber untuk membuka dokumennya. Saldo ditulis menurut sisi normal akun. Filter akun, kontak, dan sumber juga membatasi saldonya." />
+    <ReportToolbar report={report} title="Buku besar" notes={notes} cells={cells} numeric={(column) => column >= 4}>
+      <Combobox className="w-full sm:w-64" value={null} placeholder={selected.length ? 'Tambah akun…' : 'Semua akun'} aria-label="Akun"
+        search={async (query) => (accounts.data?.items ?? []).filter((account) => !accountIds.includes(String(account.id)) && `${account.code} ${account.name}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 60).map(accountOption)}
+        onChange={(option) => { if (option) setParam('account', [...accountIds, option.value].join(',')) }} />
+      <Combobox className="w-full sm:w-56" value={contactId ? { value: contactId, label: contact.data?.display_name ?? '…' } : null} clearable placeholder="Semua kontak" aria-label="Kontak"
+        search={searchContacts} onChange={(option) => setParam('contact', option?.value ?? null)} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Filter />Sumber{sources.length ? ` (${sources.length})` : ''}</Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
+          {SOURCE_TYPES.map((type) => <DropdownMenuCheckboxItem key={type} checked={sources.includes(type)} onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(on) => setParam('source', (on ? [...sources, type] : sources.filter((have) => have !== type)).join(','))}>{sourceLink(type, 0).label}</DropdownMenuCheckboxItem>)}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </ReportToolbar>
+    {(selected.length > 0 || sources.length > 0) && <div className="flex flex-wrap gap-2">
+      {selected.map((account) => <Badge key={account.id} variant="secondary" className="gap-1">
+        {account.code} {account.name}
+        <button type="button" aria-label={`Hapus ${account.name}`} onClick={() => setParam('account', accountIds.filter((id) => id !== String(account.id)).join(','))}><X className="size-3" /></button>
+      </Badge>)}
+      {sources.map((type) => <Badge key={type} variant="secondary" className="gap-1">
+        {sourceLink(type, 0).label.replace(/ #0$/, '')}
+        <button type="button" aria-label={`Hapus ${type}`} onClick={() => setParam('source', sources.filter((have) => have !== type).join(','))}><X className="size-3" /></button>
+      </Badge>)}
+    </div>}
     {isPending && !data ? <Skeleton className="h-96 w-full" />
       : error ? <EmptyState title="Gagal memuat buku besar." description={error.message} action={<Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>} />
       : !data!.accounts.length ? <EmptyState title="Belum ada transaksi di periode ini." />
