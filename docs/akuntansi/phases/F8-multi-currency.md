@@ -17,6 +17,7 @@ Status: outline. Refine with the user before starting. Needs F5 (foreign bank ac
 - Documents in a foreign currency take a rate: suggested from the latest rate on or before the date, editable, required.
 - Realized gain/loss: when a payment (rate P) settles an invoice (rate I), the base difference `fx_amount × (P − I)` posts to Laba/Rugi Selisih Kurs inside the payment's posting. Same for bills, credit notes, refunds.
 - Unrealized: a revaluation at a date and rate re-values open foreign receivables, payables, and foreign bank balances, posting the difference to Laba/Rugi Selisih Kurs; it is dated and can be reversed automatically on the next day (option).
+- Stock costs (F7) take a foreign bill's or vendor credit's base amounts; an exchange difference never changes an item's value.
 - Reports stay in the base currency; the general ledger and contact statements show the foreign amount column when the account or contact is in a foreign currency.
 
 ## Screens
