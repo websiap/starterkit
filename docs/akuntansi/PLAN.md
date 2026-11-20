@@ -44,7 +44,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | done (print dialog check by the user pending) | no |
-| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | refined, not started (S0 next) | no |
+| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | in progress (S0 done, S1 next) | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
 
@@ -116,3 +116,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F7 refined with the user (grill-me): moving average, one location, negative stock refused, inventory account per item, synchronous bounded recompute, separate cost entries, returns at the average, opening stock per item, `value` adjustments, no landed costs, room for production. ADR 0004 drafted (proposed); S0 measures the recompute limit. F7 steps split into S0 to S6.
 - 2026-11-20: F7 reviewed against the code; gaps closed in the phase file and ADR 0004 (inventory accounts posted only by the engine, bill discount share on the inventory account, account lock, `cogs_*` sources, `average` cost basis, purchase return guards, same-day order, adjustment account setting, AC-F7-07 and AC-F7-08).
 - 2026-11-20: F7 reviewed a second time against the code; gaps closed in the phase file and ADR 0004 (average at zero stock, `inventory_return_difference`, only changed items replayed and AC-F7-09, account deactivation and type guards, old data on inventory accounts, `discountShares`, opening stock across plugins). Further gaps are settled in the step that meets them.
+- 2026-11-20: F7 S0: recompute benchmark in local workerd (10,000 later sales in 0.6 to 0.9 s, 15,000 in about 1 s); `RECOMPUTE_LIMIT = 10_000`; ADR 0004 accepted.
