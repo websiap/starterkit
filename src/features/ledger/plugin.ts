@@ -158,6 +158,13 @@ const plugin = definePlugin({
     updated_at TEXT NOT NULL DEFAULT ${NOW}
   );`,
     },
+    {
+      // When a source's entries were last written (F6 S6, recent activity): set by postEntries, the only writer. Rows
+      // from before this column are filled by `reports_0001_posted_at_backfill`, which runs once every source table exists.
+      name: 'ledger_0006_posted_at',
+      sql: `ALTER TABLE ledger_entries ADD COLUMN posted_at TEXT;
+  CREATE INDEX ledger_entries_posted ON ledger_entries(posted_at);`,
+    },
   ],
   rpc: {
     ledgerBooks: read(({ sql }: RpcContext) => ledger.booksState(sql)),

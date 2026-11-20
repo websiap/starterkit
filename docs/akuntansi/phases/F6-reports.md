@@ -2,7 +2,7 @@
 
 Goal: the financial statements and analysis reports a small business and its accountant need, all reconciling with the ledger, plus a dashboard.
 
-Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); not started. Needs F5 (done).
+Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); S1 done. Needs F5 (done).
 
 ## Decisions
 
@@ -18,7 +18,7 @@ Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); no
 - **(decided)** Accrual basis only (no cash-basis profit and loss).
 - **(decided)** Sales and purchases reports (per customer, per vendor, per item) show amounts without PPN, after the document discount split across the lines (what reaches the income or expense accounts), less credit notes or vendor credits, by document date; quantity and average price per item; lines without an item go under "Tanpa barang".
 - **(decided)** Every signed-in user sees every report and the dashboard until F9 brings roles.
-- **(decided)** `ledger_entries` gets a `posted_at` column (migration `ledger_0003_posted_at`, nullable), set by `postEntries` (the only writer). Existing rows are filled from their source's `updated_at` through a `CASE source_type` (the `SOURCE_NUMBER` pattern), where the source table has one. No `posted_by` (the source has `updated_by`; a full audit log is F9). Because an edit reposts, `posted_at` means "last posted".
+- **(decided)** `ledger_entries` gets a `posted_at` column (migration `ledger_0006_posted_at`, nullable; `ledger_0003` was taken by journals), set by `postEntries` (the only writer). Existing rows are filled from their source's `updated_at` through a `CASE source_type` (the `SOURCE_NUMBER` pattern) in `reports_0001_posted_at_backfill`, not in the ledger: on a fresh database the ledger's migrations run before the sales, purchases, and banking tables exist, so a backfill naming them would fail there. The source's `updated_at`, or `created_at` for refunds and write-offs (they have no `updated_at`); a source that no longer exists keeps NULL. No `posted_by` (the source has `updated_by`; a full audit log is F9). Because an edit reposts, `posted_at` means "last posted".
 - **(decided)** Home becomes the dashboard (no separate page); "Langkah berikutnya" shows only while the books are empty.
 
 ## Reports
@@ -41,7 +41,7 @@ No period picker. Cards: cash and bank total, receivables (overdue), payables (o
 
 ## Steps
 
-- [ ] S1 `reports` plugin; engine helpers (`reports/server.ts`: balances by account over a set of periods in one query per period, grouping by section and account tree, comparison and monthly columns); `ledger_0003_posted_at` with its backfill and `postEntries` setting it; tests against hand-computed fixtures.
+- [x] S1 `reports` plugin; engine helpers: `periods.ts` (pure: `columnsFor`, `previousPeriod`, `sameLastYear`, `monthlyPeriods`, `fiscalYearStart`), `statement.ts` (pure: `statementSections` groups values per column into the sections and account tree with subtotals, `hideZero`), `engine.ts` (`balancesByAccount` one query per column, `earnings`, `netProfit`, `fiscalStartMonth`); `ledger_0006_posted_at` set by `postEntries`, and its backfill `reports_0001_posted_at_backfill`; tests against hand-computed fixtures (a fiscal year starting in July).
 - [ ] S2 profit and loss; balance sheet with the computed retained and current-year earnings; pages; tests (AC-F6-01 at several dates, across a fiscal year boundary, with a fiscal year not starting in January; AC-F6-02).
 - [ ] S3 cash flow; page; test that the closing cash equals cash and bank balances (AC-F6-03).
 - [ ] S4 sales per customer and per item, purchases per vendor and per item, tax summary; pages; tests that the sales and purchases totals equal the income and expense accounts' movements and the tax summary equals the PPN accounts'.
@@ -60,3 +60,4 @@ No period picker. Cards: cash and bank total, receivables (overdue), payables (o
 ## Log
 
 - 2026-11-20: Refined with the user (decisions above): a `reports` plugin; computed retained earnings; all comparison options; indirect cash flow with fixed classification; PPN-only tax summary; no presets; "Transaksi per kontak" and "Rincian akun" dropped (general ledger filters instead); Ringkas/Rinci; accrual only; `posted_at` on `ledger_entries`; Home becomes the dashboard.
+- 2026-11-20: S1 done. `posted_at` migration is `ledger_0006_posted_at` (0003 was taken); the backfill is `reports_0001_posted_at_backfill` because it names tables of plugins that run after the ledger. The plugin has no RPC, routes, or pages yet: S2 adds them. 832 tests green.

@@ -124,11 +124,12 @@ export function postEntries(sql: SqlStorage, source: PostSource, entries: readon
   }
 
   sql.exec('DELETE FROM ledger_entries WHERE source_type = ? AND source_id = ?', source.type, source.id)
+  const postedAt = new Date().toISOString()
   for (const line of converted) {
     sql.exec(`INSERT INTO ledger_entries (source_type, source_id, line_no, date, account_id, contact_id, item_id, quantity,
-        debit, credit, fx_debit, fx_credit, currency_code, exchange_rate, memo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        debit, credit, fx_debit, fx_credit, currency_code, exchange_rate, memo, posted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     source.type, source.id, line.lineNo, source.date, line.accountId, line.contactId ?? null, line.itemId ?? null, line.quantity ?? null,
-    line.baseDebit, line.baseCredit, line.debit, line.credit, source.currency, rate, line.memo ?? '')
+    line.baseDebit, line.baseCredit, line.debit, line.credit, source.currency, rate, line.memo ?? '', postedAt)
   }
 }
 
