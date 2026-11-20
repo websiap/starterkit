@@ -51,7 +51,7 @@ const storedTransaction = (sql: SqlStorage, id: number) => sql.exec<Stored>('SEL
 const CASH_OR_BANK = ['cash', 'bank']
 // Receivables and payables move only through documents (the aging is rebuilt from them), and money between two cash or
 // bank accounts is a transfer.
-const NOT_A_COUNTER = ['accounts-receivable', 'accounts-payable', 'cash', 'bank']
+const NOT_A_COUNTER = ['accounts-receivable', 'accounts-payable', 'cash', 'bank', 'inventory']
 
 /** Refuses an account that the kind cannot use on that side. Activity and header accounts are posting's to refuse. */
 function refuseAccounts(sql: SqlStorage, input: BankTransactionInput): void {
@@ -78,6 +78,7 @@ export function refuseMoneyCounter(counterType: string): void {
   if (!NOT_A_COUNTER.includes(counterType)) return
   const why = counterType === 'accounts-receivable' || counterType === 'accounts-payable'
     ? `Akun ${accountType(counterType)!.label.toLowerCase()} tidak bisa dipakai di sini. Pakai pembayaran diterima atau pembayaran tagihan.`
+    : counterType === 'inventory' ? 'Akun persediaan hanya dipakai oleh stok. Pakai tagihan pembelian atau penyesuaian stok.'
     : 'Pindah uang antar akun kas atau bank memakai transfer.'
   throw new LedgerError(why, 'counterAccountId')
 }

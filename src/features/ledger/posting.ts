@@ -70,6 +70,16 @@ const CONTACT_ACCOUNTS: Record<string, { kind: string; who: string }> = {
 }
 
 /**
+ * Only stock posts to an account of type Persediaan (ADR 0004): an entry for an inventory item whose inventory account
+ * it is (a bill's line, a cost entry, an adjustment, opening stock). A source that already has an entry on the account
+ * keeps it, so a journal or document from before F7 can still be edited.
+ */
+function mayPostInventory(sql: SqlStorage, source: PostSource, accountId: number, itemId: number | null): boolean {
+  if (itemId !== null && sql.exec("SELECT 1 FROM items WHERE id = ? AND kind = 'inventory' AND inventory_account_id = ?", itemId, accountId).toArray().length) return true
+  return sql.exec('SELECT 1 FROM ledger_entries WHERE source_type = ? AND source_id = ? AND account_id = ?', source.type, source.id, accountId).toArray().length > 0
+}
+
+/**
  * Writes a source's entries, replacing any it had. Refuses (LedgerError, nothing written) a date before the books
  * start or on or before the lock date, a source whose current entries are locked, an unknown currency or rate (the
  * base currency only at `'1'`), a negative, fractional, or two-sided line, an unknown, inactive, or header account,
@@ -101,6 +111,9 @@ export function postEntries(sql: SqlStorage, source: PostSource, entries: readon
     if (!account) throw new LedgerError('Akun tidak ditemukan.', field)
     if (account.active !== 1) throw new LedgerError('Akun tidak aktif.', field)
     if (account.children) throw new LedgerError('Akun induk tidak bisa dipakai untuk transaksi; pilih sub-akunnya.', field)
+    if (account.type === 'inventory' && !mayPostInventory(sql, source, line.accountId, line.itemId ?? null)) {
+      throw new LedgerError('Akun persediaan hanya dipakai oleh stok barang persediaan. Pakai penyesuaian stok atau saldo awal persediaan.', field)
+    }
     const needs = CONTACT_ACCOUNTS[account.type]
     const contactField = `entries.${line.index}.contactId`
     if (line.contactId == null) {

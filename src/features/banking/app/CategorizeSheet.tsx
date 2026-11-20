@@ -15,7 +15,7 @@ import type { ContactHit } from '@/features/contacts/contract'
 import type { StatementLineRow } from '../contract'
 
 // Receivables and payables go through payments; money between cash and bank accounts is a transfer.
-const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank'])
+const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank', 'inventory'])
 
 /** "Kategorikan": one or more new statement lines become money-in and money-out transactions to one account. */
 export function CategorizeSheet({ lines, open, onClose, onDone }: { lines: StatementLineRow[]; open: boolean; onClose: () => void; onDone: () => void }) {

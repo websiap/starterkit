@@ -69,6 +69,9 @@ export function getAccount(sql: SqlStorage, id: number): Account | null {
 }
 
 const missingAccount: Refusal = { error: 'Akun tidak ditemukan.', status: 404 }
+
+/** An item with stock movements uses the account as its inventory or cost-of-goods-sold account: a recompute posts to it again. */
+const stockAccount = (sql: SqlStorage, id: number) => sql.exec(`SELECT 1 FROM items i WHERE (i.inventory_account_id = ?1 OR i.cogs_account_id = ?1) AND EXISTS (SELECT 1 FROM stock_movements m WHERE m.item_id = i.id)`, id).toArray().length > 0
 const rootOf = (type: string) => accountType(type)?.root
 
 /**
@@ -81,6 +84,7 @@ function accountRefusal(sql: SqlStorage, input: AccountInput, existing: Account 
   if (sql.exec('SELECT 1 FROM accounts WHERE code = ? COLLATE NOCASE AND id != ?', input.code, id).toArray().length) return { error: `Kode ${input.code} sudah dipakai akun lain.`, field: 'code', status: 400 }
   if (existing) {
     if (existing.system_key && input.type !== existing.type) return { error: 'Tipe akun sistem tidak bisa diubah.', field: 'type', status: 400 }
+    if (input.type !== existing.type && stockAccount(sql, existing.id)) return { error: 'Akun ini dipakai barang yang sudah punya stok, jadi tipenya tidak bisa diubah.', field: 'type', status: 400 }
     if (rootOf(input.type) !== rootOf(existing.type)) {
       if (existing.entries > 0) return { error: 'Akun yang sudah punya transaksi tidak bisa pindah kelompok (Aset, Liabilitas, Ekuitas, Pendapatan, Beban).', field: 'type', status: 400 }
       if (existing.children > 0) return { error: 'Akun induk tidak bisa pindah kelompok selama punya sub-akun.', field: 'type', status: 400 }
@@ -133,6 +137,7 @@ export function setAccountActive(sql: SqlStorage, id: number, active: boolean, c
   const account = getAccount(sql, id)
   if (!account) return missingAccount
   if (!active && account.system_key) return { error: 'Akun sistem tidak bisa dinonaktifkan.', status: 400 }
+  if (!active && stockAccount(sql, id)) return { error: 'Akun ini dipakai barang yang sudah punya stok, jadi tidak bisa dinonaktifkan.', status: 400 }
   if (!active && account.balance !== 0 && !confirmed) return { error: 'Akun ini masih punya saldo. Tetap nonaktifkan?', status: 409, confirm: true }
   sql.exec(`UPDATE accounts SET active = ?, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`, active ? 1 : 0, id)
   return { account: getAccount(sql, id)! }
@@ -356,11 +361,14 @@ export function saveJournal(sql: SqlStorage, userId: number, input: JournalInput
   if (stored && input.version !== stored.version) throw new LedgerError('Jurnal ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
   refuseJournalDates(books, input.date, stored?.date)
 
+  const kept = stored ? new Set(sql.exec<{ account_id: number }>('SELECT account_id FROM journal_lines WHERE journal_id = ?', stored.id).toArray().map((row) => row.account_id)) : new Set<number>()
   input.lines.forEach((line, index) => {
     if (line.debit === 0 && line.credit === 0) throw new LedgerError('Isi debit atau kredit.', `lines.${index}.debit`)
     if (line.debit > 0 && line.credit > 0) throw new LedgerError('Satu baris hanya boleh berisi debit atau kredit.', `lines.${index}.credit`)
     const account = sql.exec<{ type: string }>('SELECT type FROM accounts WHERE id = ?', line.accountId).toArray()[0]
     if (!account) throw new LedgerError('Akun tidak ditemukan.', `lines.${index}.accountId`)
+    // Only stock posts to an inventory account; a journal from before keeps the lines it has.
+    if (account.type === 'inventory' && !kept.has(line.accountId)) throw new LedgerError('Akun persediaan hanya dipakai oleh stok. Pakai penyesuaian stok atau saldo awal persediaan.', `lines.${index}.accountId`)
     // The aging and the open items are rebuilt from documents only, so receivables and payables move through documents.
     if (account.type === 'accounts-receivable' || account.type === 'accounts-payable') {
       throw new LedgerError(`Akun ${account.type === 'accounts-receivable' ? 'piutang' : 'utang'} tidak bisa dipakai di jurnal umum. Pakai faktur, tagihan, pembayaran, atau nota kredit.`, `lines.${index}.accountId`)

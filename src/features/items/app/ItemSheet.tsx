@@ -29,10 +29,11 @@ const emptyForm = (target: ItemTarget): ItemInput => {
   if ('item' in target) {
     const i = target.item
     return { kind: i.kind, code: i.code ?? '', name: i.name, categoryId: i.category_id, unitId: i.unit_id, sellable: i.sellable, purchasable: i.purchasable, sellPrice: i.sell_price,
-      sellAccountId: i.sell_account_id, sellTaxId: i.sell_tax_id, sellDescription: i.sell_description, costPrice: i.cost_price, costAccountId: i.cost_account_id, purchaseTaxId: i.purchase_tax_id, purchaseDescription: i.purchase_description }
+      sellAccountId: i.sell_account_id, sellTaxId: i.sell_tax_id, sellDescription: i.sell_description, costPrice: i.cost_price, costAccountId: i.cost_account_id, purchaseTaxId: i.purchase_tax_id, purchaseDescription: i.purchase_description,
+      inventoryAccountId: i.inventory_account_id, cogsAccountId: i.cogs_account_id, reorderPoint: i.reorder_point }
   }
   return { kind: 'service', code: '', name: target.name ?? '', categoryId: null, unitId: null, sellable: true, purchasable: false, sellPrice: 0, sellAccountId: null, sellTaxId: null,
-    sellDescription: '', costPrice: 0, costAccountId: null, purchaseTaxId: null, purchaseDescription: '' }
+    sellDescription: '', costPrice: 0, costAccountId: null, purchaseTaxId: null, purchaseDescription: '', inventoryAccountId: null, cogsAccountId: null, reorderPoint: 0 }
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -51,7 +52,7 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
   const [busy, setBusy] = useState(false)
   const lookups = useItemLookups()
   const { decimals } = useMoney()
-  const { defaultSell, defaultCost } = lookups
+  const { defaultSell, defaultCost, defaultStock, defaultCogs } = lookups
 
   useEffect(() => {
     if (!target) return
@@ -63,12 +64,15 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
   // A new item gets the usual accounts as soon as the chart has loaded.
   useEffect(() => {
     if (editing || !target) return
-    setForm((current) => ({ ...current, sellAccountId: current.sellAccountId ?? defaultSell?.id ?? null, costAccountId: current.costAccountId ?? defaultCost?.id ?? null }))
-    setInitial((current) => ({ ...current, sellAccountId: current.sellAccountId ?? defaultSell?.id ?? null, costAccountId: current.costAccountId ?? defaultCost?.id ?? null }))
-  }, [target, editing, defaultSell?.id, defaultCost?.id])
+    const fill = (current: ItemInput): ItemInput => ({ ...current, sellAccountId: current.sellAccountId ?? defaultSell?.id ?? null, costAccountId: current.costAccountId ?? defaultCost?.id ?? null,
+      inventoryAccountId: current.inventoryAccountId ?? defaultStock?.id ?? null, cogsAccountId: current.cogsAccountId ?? defaultCogs?.id ?? null })
+    setForm(fill)
+    setInitial(fill)
+  }, [target, editing, defaultSell?.id, defaultCost?.id, defaultStock?.id, defaultCogs?.id])
 
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
   const locked = editing !== null && editing.used > 0
+  const stocked = form.kind === 'inventory'
 
   function edit(changes: Partial<ItemInput>) {
     setForm({ ...form, ...changes })
@@ -80,7 +84,7 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
     return accounts.filter((account) => !words || `${account.code} ${account.name}`.toLowerCase().includes(words)).slice(0, 50).map(accountOption)
   }
   const picked = (id: number | null) => {
-    const account = lookups.income.concat(lookups.cost).find((a) => a.id === id) ?? null
+    const account = lookups.income.concat(lookups.cost, lookups.stock, lookups.cogs).find((a) => a.id === id) ?? null
     return account ? accountOption(account) : id !== null ? { value: String(id), label: `#${id}` } : null
   }
   const taxSelect = (id: string, side: 'output' | 'input', value: number | null, onChange: (value: number | null) => void, invalid?: string) =>
@@ -120,8 +124,7 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
           <Select value={form.kind} onValueChange={(kind) => edit({ kind: kind as ItemKind })}>
             <SelectTrigger id="item-kind" className="w-full" aria-invalid={!!errors.kind}><SelectValue /></SelectTrigger>
             <SelectContent>
-              {SELECTABLE_KINDS.map((kind) => <SelectItem key={kind} value={kind} disabled={locked && editing!.kind !== kind && !(['service', 'non_inventory'] as ItemKind[]).includes(editing!.kind)}>{ITEM_KINDS[kind].label}</SelectItem>)}
-              <SelectItem value="inventory" disabled>{ITEM_KINDS.inventory.label} (belum tersedia)</SelectItem>
+              {SELECTABLE_KINDS.map((kind) => <SelectItem key={kind} value={kind} disabled={locked && editing!.kind !== kind && (kind === 'inventory' || editing!.kind === 'inventory')}>{ITEM_KINDS[kind].label}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -184,14 +187,29 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
           </Field>
           <Field id="item-purchase-tax" label="Pajak pembelian" error={errors.purchaseTaxId}>{taxSelect('item-purchase-tax', 'input', form.purchaseTaxId, (value) => edit({ purchaseTaxId: value }), errors.purchaseTaxId)}</Field>
         </div>
-        <Field id="item-cost-account" label="Akun pembelian" error={errors.costAccountId} hint="Akun beban atau aset yang didebit saat barang ini dibeli.">
+        {!stocked && <Field id="item-cost-account" label="Akun pembelian" error={errors.costAccountId} hint="Akun beban atau aset yang didebit saat barang ini dibeli.">
           <Combobox id="item-cost-account" value={picked(form.costAccountId)} invalid={!!errors.costAccountId} placeholder="Pilih akun" search={search(lookups.cost)}
             onChange={(option) => edit({ costAccountId: option ? Number(option.value) : null })} />
-        </Field>
+        </Field>}
         <Field id="item-purchase-description" label="Deskripsi di tagihan (opsional)" error={errors.purchaseDescription}>
           <Textarea id="item-purchase-description" rows={2} maxLength={1000} value={form.purchaseDescription} onChange={(event) => edit({ purchaseDescription: event.target.value })} />
         </Field>
       </>}
     </Section>
+
+    {stocked && <Section title="Persediaan">
+      <Field id="item-inventory-account" label="Akun persediaan" error={errors.inventoryAccountId}
+        hint={editing?.has_movements ? 'Barang ini sudah punya stok, jadi akunnya tidak bisa diubah.' : 'Akun aset yang menampung nilai stok barang ini. Pembelian mendebitnya.'}>
+        <Combobox id="item-inventory-account" value={picked(form.inventoryAccountId)} invalid={!!errors.inventoryAccountId} placeholder="Pilih akun" disabled={editing?.has_movements} search={search(lookups.stock)}
+          onChange={(option) => edit({ inventoryAccountId: option ? Number(option.value) : null })} />
+      </Field>
+      <Field id="item-cogs-account" label="Akun harga pokok" error={errors.cogsAccountId} hint="Akun beban yang didebit saat barang ini terjual, sebesar harga pokok rata-ratanya.">
+        <Combobox id="item-cogs-account" value={picked(form.cogsAccountId)} invalid={!!errors.cogsAccountId} placeholder="Pilih akun" search={search(lookups.cogs)}
+          onChange={(option) => edit({ cogsAccountId: option ? Number(option.value) : null })} />
+      </Field>
+      <Field id="item-reorder-point" label="Batas stok menipis" error={errors.reorderPoint} hint="Barang muncul di daftar stok menipis bila jumlahnya sampai di batas ini. 0 berarti tidak dipantau.">
+        <NumberInput id="item-reorder-point" value={form.reorderPoint} decimals={3} min={0} aria-invalid={!!errors.reorderPoint} onChange={(value) => edit({ reorderPoint: value ?? 0 })} />
+      </Field>
+    </Section>}
   </FormSheet>
 }

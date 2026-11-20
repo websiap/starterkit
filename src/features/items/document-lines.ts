@@ -18,10 +18,16 @@ export type ResolvedLine = DocLineInput & { taxRate: number }
  * An inactive item or tax rate is refused unless the document (`docId`) already has it.
  */
 export function resolveLines(sql: SqlStorage, lines: readonly DocLineInput[], from: LineTable, docId: number | undefined, side: Side): ResolvedLine[] {
-  const had = (column: 'item_id' | 'tax_rate_id', value: number) => docId !== undefined && sql.exec(`SELECT 1 FROM ${from.table} WHERE ${from.key} = ? AND ${column} = ?`, docId, value).toArray().length > 0
+  const had = (column: 'item_id' | 'tax_rate_id' | 'account_id', value: number) => docId !== undefined && sql.exec(`SELECT 1 FROM ${from.table} WHERE ${from.key} = ? AND ${column} = ?`, docId, value).toArray().length > 0
   return lines.map((line, index) => {
     const at = `lines.${index}`
-    if (!sql.exec('SELECT 1 FROM accounts WHERE id = ?', line.accountId).toArray().length) throw new LedgerError('Akun tidak ditemukan.', `${at}.accountId`)
+    const account = sql.exec<{ type: string }>('SELECT type FROM accounts WHERE id = ?', line.accountId).toArray()[0]
+    if (!account) throw new LedgerError('Akun tidak ditemukan.', `${at}.accountId`)
+    // An inventory account belongs to inventory items (the stock engine posts it); a document that already has the account on a line keeps it.
+    if (account.type === 'inventory' && !had('account_id', line.accountId)
+      && !(line.itemId !== null && sql.exec("SELECT 1 FROM items WHERE id = ? AND kind = 'inventory' AND inventory_account_id = ?", line.itemId, line.accountId).toArray().length)) {
+      throw new LedgerError('Akun persediaan hanya untuk barang persediaan. Pilih barangnya, atau pakai akun lain.', `${at}.accountId`)
+    }
     if (line.itemId !== null) {
       const item = sql.exec<{ active: number; usable: number }>(`SELECT active, ${side === 'sell' ? 'sellable' : 'purchasable'} AS usable FROM items WHERE id = ?`, line.itemId).toArray()[0]
       if (!item) throw new LedgerError('Barang tidak ditemukan.', `${at}.itemId`)

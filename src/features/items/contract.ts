@@ -5,10 +5,9 @@ export type ItemKind = 'service' | 'non_inventory' | 'inventory'
 export const ITEM_KINDS: Record<ItemKind, { label: string; hint: string }> = {
   service: { label: 'Jasa', hint: 'Tidak berwujud, tanpa stok.' },
   non_inventory: { label: 'Non-persediaan', hint: 'Barang yang tidak dihitung stoknya.' },
-  inventory: { label: 'Persediaan', hint: 'Barang dengan stok dan harga pokok (belum tersedia).' },
+  inventory: { label: 'Persediaan', hint: 'Barang dengan stok dan harga pokok rata-rata.' },
 }
-/** The kinds a form offers now: inventory arrives with the inventory phase. */
-export const SELECTABLE_KINDS: ItemKind[] = ['service', 'non_inventory']
+export const SELECTABLE_KINDS: ItemKind[] = ['service', 'non_inventory', 'inventory']
 
 export type ItemSummary = {
   id: number
@@ -37,6 +36,15 @@ export type Item = ItemSummary & {
   purchase_tax_id: number | null
   purchase_tax_name: string | null
   purchase_description: string
+  /** The inventory account and the cost-of-goods-sold account of an inventory item (null for other kinds). */
+  inventory_account_id: number | null
+  inventory_account_name: string | null
+  cogs_account_id: number | null
+  cogs_account_name: string | null
+  /** Thousandths: the stock level the low-stock list warns at. */
+  reorder_point: number
+  /** The item has stock movements (opening stock counts): its inventory account is locked. */
+  has_movements: boolean
   /** Entries that mention the item: above 0, the item can only be deactivated and its kind is nearly fixed. */
   used: number
   version: number
@@ -61,6 +69,11 @@ export type ItemInput = {
   costAccountId: number | null
   purchaseTaxId: number | null
   purchaseDescription: string
+  /** Inventory items only; null takes the system account. */
+  inventoryAccountId: number | null
+  cogsAccountId: number | null
+  /** Thousandths. */
+  reorderPoint: number
 }
 export type ItemUpdate = ItemInput & { version: number }
 
@@ -132,7 +145,7 @@ export function parseItem(value: unknown): ItemInput | FieldError {
   if (sellDescription === null || sellDescription.length > 1000) return { error: 'Deskripsi penjualan maks. 1000 karakter.', field: 'sellDescription' }
   const purchaseDescription = text('purchaseDescription')
   if (purchaseDescription === null || purchaseDescription.length > 1000) return { error: 'Deskripsi pembelian maks. 1000 karakter.', field: 'purchaseDescription' }
-  for (const key of ['categoryId', 'unitId', 'sellAccountId', 'sellTaxId', 'costAccountId', 'purchaseTaxId']) {
+  for (const key of ['categoryId', 'unitId', 'sellAccountId', 'sellTaxId', 'costAccountId', 'purchaseTaxId', 'inventoryAccountId', 'cogsAccountId']) {
     if (v[key] !== undefined && v[key] !== null && !positiveId(v[key])) return { error: 'Pilihan tidak valid.', field: key }
   }
   for (const key of ['sellable', 'purchasable']) {
@@ -142,12 +155,15 @@ export function parseItem(value: unknown): ItemInput | FieldError {
     const price = v[key] ?? 0
     if (typeof price !== 'number' || !Number.isSafeInteger(price) || price < 0) return { error: `${label} tidak valid.`, field: key }
   }
+  const reorderPoint = v.reorderPoint ?? 0
+  if (typeof reorderPoint !== 'number' || !Number.isSafeInteger(reorderPoint) || reorderPoint < 0) return { error: 'Batas stok menipis tidak valid.', field: 'reorderPoint' }
   const id = (key: string) => (v[key] ?? null) as number | null
   return {
     kind: v.kind, code, name, categoryId: id('categoryId'), unitId: id('unitId'),
     sellable: v.sellable as boolean, purchasable: v.purchasable as boolean,
     sellPrice: (v.sellPrice ?? 0) as number, sellAccountId: id('sellAccountId'), sellTaxId: id('sellTaxId'), sellDescription,
     costPrice: (v.costPrice ?? 0) as number, costAccountId: id('costAccountId'), purchaseTaxId: id('purchaseTaxId'), purchaseDescription,
+    inventoryAccountId: id('inventoryAccountId'), cogsAccountId: id('cogsAccountId'), reorderPoint,
   }
 }
 

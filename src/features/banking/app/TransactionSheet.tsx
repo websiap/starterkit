@@ -27,7 +27,7 @@ const WORDS: Record<TransactionKind, { account: string; counter: string; counter
 }
 
 const CASH_OR_BANK = new Set(['cash', 'bank'])
-const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank'])
+const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank', 'inventory'])
 const byCode = (a: Account, b: Account) => a.code.localeCompare(b.code, undefined, { numeric: true })
 const optionOf = (id: number, name: string): ComboboxOption => { const [code = '', ...rest] = name.split(' '); return { value: String(id), label: rest.join(' '), hint: code } }
 

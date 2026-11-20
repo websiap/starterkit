@@ -5,13 +5,13 @@ import { accountType, ROOT_LABELS } from '../account-types'
 import { ROOT_ORDER } from '../account-tree'
 import type { Account } from '../contract'
 
-/** Receivable and payable lines need a contact (R-LEDGER-3); until contacts exist (F2) they are not offered. */
-const NEEDS_CONTACT = new Set(['accounts-receivable', 'accounts-payable'])
+/** Receivable and payable lines need a contact (R-LEDGER-3) and move through documents; inventory accounts are posted by stock alone (F7). */
+const NEEDS_CONTACT = new Set(['accounts-receivable', 'accounts-payable', 'inventory'])
 
 export const accountOption = (account: Pick<Account, 'id' | 'code' | 'name' | 'type'>): ComboboxOption =>
   ({ value: String(account.id), label: account.name, hint: account.code, group: ROOT_LABELS[accountType(account.type)?.root ?? 'asset'] })
 
-/** Accounts a line may post to: active, not a header, not receivable or payable. `search` and `find` (by code or name). */
+/** Accounts a line may post to: active, not a header, not receivable, payable, or inventory. `search` and `find` (by code or name). */
 export function useAccountPicker() {
   const { data } = useQuery<{ items: Account[] }>({ queryKey: ['/api/ledger/accounts'] })
   const accounts = data?.items ?? []

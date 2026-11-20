@@ -58,7 +58,7 @@ describe('items', () => {
       [{ name: ' ' }, 'name'], [{ kind: 'x' }, 'kind'], [{ code: 'a b' }, 'code'], [{ sellPrice: -1 }, 'sellPrice'], [{ sellPrice: 1.5 }, 'sellPrice'], [{ sellable: 'ya' }, 'sellable'],
       [{ sellAccountId: null }, 'sellAccountId'], [{ sellAccountId: cash.id }, 'sellAccountId'], [{ sellAccountId: 9999 }, 'sellAccountId'],
       [{ purchasable: true, costAccountId: income.id }, 'costAccountId'], [{ sellable: false, purchasable: false }, 'sellable'],
-      [{ categoryId: 9999 }, 'categoryId'], [{ unitId: 9999 }, 'unitId'], [{ sellTaxId: 9999 }, 'sellTaxId'], [{ kind: 'inventory' }, 'kind'],
+      [{ categoryId: 9999 }, 'categoryId'], [{ unitId: 9999 }, 'unitId'], [{ sellTaxId: 9999 }, 'sellTaxId'],
     ]
     for (const [over, field] of cases) expect(await create(over), field).toMatchObject({ status: 400, body: { field } })
     expect((await list()).total).toBe(0)
@@ -270,7 +270,7 @@ describe('items import', () => {
   it('commits nothing when a row has a problem, and names the row and field', async () => {
     await create({ name: 'Ada', code: 'X-1' })
     const records = [
-      row({ name: 'Baik', category: 'Baru' }), row({ name: 'ada' }), row({ name: 'Baik' }), row({ name: 'Kode', code: 'x-1' }), row({ name: 'Jenis', kind: 'Persediaan' }),
+      row({ name: 'Baik', category: 'Baru' }), row({ name: 'ada' }), row({ name: 'Baik' }), row({ name: 'Kode', code: 'x-1' }), row({ name: 'Jenis', kind: 'Entah' }),
       row({ name: 'Satuan', unit: 'galon' }), row({ name: 'Harga', sellPrice: '1,5' }), row({ name: 'Akun', sellAccount: 'nope' }), row({ name: 'Pajak', tax: 'PPN 99%' }), row({ name: 'Tanpa jenis', kind: '' }),
       row({ name: 'Akun salah', sellAccount: cash.code }),
     ]
@@ -278,12 +278,12 @@ describe('items import', () => {
       { row: 1, field: 'name', message: 'ada sudah ada di daftar.' },
       { row: 2, field: 'name', message: 'Baik dobel dengan baris 1 tempelan.' },
       { row: 3, field: 'code', message: 'Kode x-1 sudah dipakai.' },
-      { row: 4, field: 'kind', message: 'Barang persediaan belum tersedia. Pilih jasa atau non-persediaan.' },
+      { row: 4, field: 'kind', message: 'Jenis "Entah" tidak dikenal. Pakai Jasa, Non-persediaan, atau Persediaan.' },
       { row: 5, field: 'unit', message: 'Satuan galon tidak ada. Tambahkan dulu di halaman Satuan.' },
       { row: 6, field: 'sellPrice', message: expect.any(String) },
       { row: 7, field: 'sellAccount', message: 'Akun nope tidak ditemukan.' },
       { row: 8, field: 'tax', message: 'Tarif pajak PPN 99% tidak ditemukan atau nonaktif.' },
-      { row: 9, field: 'kind', message: 'Jenis wajib: Jasa atau Non-persediaan.' },
+      { row: 9, field: 'kind', message: 'Jenis wajib: Jasa, Non-persediaan, atau Persediaan.' },
       { row: 10, field: 'sellAccount', message: 'Akun penjualan harus bertipe pendapatan.' },
     ])
     const response = await commit(records)

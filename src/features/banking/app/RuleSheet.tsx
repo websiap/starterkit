@@ -24,7 +24,7 @@ import {
 } from '../contract'
 
 // Receivables and payables go through payments; money between cash and bank accounts is a transfer.
-const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank'])
+const NOT_A_COUNTER = new Set(['accounts-receivable', 'accounts-payable', 'cash', 'bank', 'inventory'])
 const ALL_ACCOUNTS = 'all'
 
 /** One row of the conditions builder: the text of a text condition, or one or two amounts. */

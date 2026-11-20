@@ -8,22 +8,25 @@ import { findItemKind, parseItem, type Category, type Item, type ItemHit, type I
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 
-// Entries that mention an item make it "used". Later plugins (sales, purchases, inventory) add their tables here.
-const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id) + (SELECT count(*) FROM estimate_lines q WHERE q.item_id = i.id) + (SELECT count(*) FROM sales_receipt_lines k WHERE k.item_id = i.id) + (SELECT count(*) FROM credit_note_lines n WHERE n.item_id = i.id) + (SELECT count(*) FROM bill_lines bl WHERE bl.item_id = i.id) + (SELECT count(*) FROM vendor_credit_lines vl WHERE vl.item_id = i.id) + (SELECT count(*) FROM expense_lines xl WHERE xl.item_id = i.id))`
+// Entries, document lines, and stock movements that mention an item make it "used". Later plugins add their tables here.
+const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id) + (SELECT count(*) FROM estimate_lines q WHERE q.item_id = i.id) + (SELECT count(*) FROM sales_receipt_lines k WHERE k.item_id = i.id) + (SELECT count(*) FROM credit_note_lines n WHERE n.item_id = i.id) + (SELECT count(*) FROM bill_lines bl WHERE bl.item_id = i.id) + (SELECT count(*) FROM vendor_credit_lines vl WHERE vl.item_id = i.id) + (SELECT count(*) FROM expense_lines xl WHERE xl.item_id = i.id) + (SELECT count(*) FROM stock_movements sm WHERE sm.item_id = i.id))`
 
 const SUMMARY = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id`
 const FULL = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active,
     i.category_id, i.unit_id, i.sell_account_id, sa.code || ' ' || sa.name AS sell_account_name, i.sell_tax_id, st.name AS sell_tax_name, i.sell_description,
     i.cost_account_id, ca.code || ' ' || ca.name AS cost_account_name, i.purchase_tax_id, pt.name AS purchase_tax_name, i.purchase_description,
+    i.inventory_account_id, ia.code || ' ' || ia.name AS inventory_account_name, i.cogs_account_id, ga.code || ' ' || ga.name AS cogs_account_name, i.reorder_point,
+    EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.item_id = i.id) AS has_movements,
     ${USED} AS used, i.version, i.created_at, i.updated_at
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id
     LEFT JOIN accounts sa ON sa.id = i.sell_account_id LEFT JOIN accounts ca ON ca.id = i.cost_account_id
+    LEFT JOIN accounts ia ON ia.id = i.inventory_account_id LEFT JOIN accounts ga ON ga.id = i.cogs_account_id
     LEFT JOIN tax_rates st ON st.id = i.sell_tax_id LEFT JOIN tax_rates pt ON pt.id = i.purchase_tax_id`
 
 type Flags = 'sellable' | 'purchasable' | 'active'
 type SummaryRow = Omit<ItemSummary, Flags> & Record<Flags, number>
-type ItemRow = Omit<Item, Flags> & Record<Flags, number>
+type ItemRow = Omit<Item, Flags | 'has_movements'> & Record<Flags | 'has_movements', number>
 const flags = <T extends Record<Flags, number>>(row: T) => ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1 })
 
 const missing: Refusal = { error: 'Barang tidak ditemukan.', status: 404 }
@@ -46,7 +49,7 @@ export function listItems(sql: SqlStorage, search: string): ListPage<ItemSummary
 
 export function getItem(sql: SqlStorage, id: number): Item | null {
   const row = sql.exec<ItemRow>(`${FULL} WHERE i.id = ?`, id).toArray()[0]
-  return row ? flags(row) : null
+  return row ? ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1, has_movements: row.has_movements === 1 }) : null
 }
 
 // ---- Rules ----
@@ -83,12 +86,50 @@ function normalized(input: ItemInput): ItemInput {
   }
 }
 
+/** The system accounts an inventory item takes when the form names none. */
+const systemAccount = (sql: SqlStorage, key: 'inventory' | 'cogs') => sql.exec<{ id: number }>('SELECT id FROM accounts WHERE system_key = ?', key).toArray()[0]?.id ?? null
+
+/**
+ * An inventory item has an inventory account and a cost-of-goods-sold account (the system ones when none is named); a
+ * bill buys it into the inventory account, so its cost account is that one. Other kinds keep none of the three.
+ */
+function withInventoryDefaults(sql: SqlStorage, input: ItemInput): ItemInput {
+  if (input.kind !== 'inventory') return { ...input, inventoryAccountId: null, cogsAccountId: null, reorderPoint: 0 }
+  const inventoryAccountId = input.inventoryAccountId ?? systemAccount(sql, 'inventory')
+  return { ...input, inventoryAccountId, cogsAccountId: input.cogsAccountId ?? systemAccount(sql, 'cogs'), costAccountId: input.purchasable ? inventoryAccountId : null }
+}
+
 const SERVICE_OR_PLAIN = new Set(['service', 'non_inventory'])
 
+/** An inventory item's accounts: the inventory account of type Persediaan, the cost account of type Harga Pokok Penjualan. */
+function inventoryAccountRefusal(sql: SqlStorage, input: ItemInput, existing: Item | null): Refusal | null {
+  const check = (id: number | null, field: string, type: string, what: string, keep: number | null): Refusal | null => {
+    if (id === null) return { error: `Pilih akun ${what}.`, field, status: 400 }
+    const account = sql.exec<AccountRow>('SELECT a.type, a.active, (SELECT count(*) FROM accounts c WHERE c.parent_id = a.id) AS children FROM accounts a WHERE a.id = ?', id).toArray()[0]
+    if (!account) return { error: 'Akun tidak ditemukan.', field, status: 400 }
+    if (!account.active && id !== keep) return { error: 'Akun itu nonaktif.', field, status: 400 }
+    if (account.children > 0) return { error: 'Akun induk tidak bisa dipakai. Pilih sub-akunnya.', field, status: 400 }
+    if (account.type !== type) return { error: `Akun ${what} harus bertipe ${accountType(type)!.label}.`, field, status: 400 }
+    return null
+  }
+  if (existing?.has_movements && input.inventoryAccountId !== existing.inventory_account_id) {
+    return { error: 'Akun persediaan barang yang sudah punya stok tidak bisa diubah. Catatan stoknya sudah tercatat di akun itu.', field: 'inventoryAccountId', status: 400 }
+  }
+  return check(input.inventoryAccountId, 'inventoryAccountId', 'inventory', 'persediaan', existing?.inventory_account_id ?? null)
+    ?? check(input.cogsAccountId, 'cogsAccountId', 'cost-of-goods-sold', 'harga pokok', existing?.cogs_account_id ?? null)
+}
+
 function itemRefusal(sql: SqlStorage, input: ItemInput, existing: Item | null): Refusal | null {
-  if (input.kind === 'inventory' && existing?.kind !== 'inventory') return { error: 'Barang persediaan belum tersedia. Pilih jasa atau non-persediaan.', field: 'kind', status: 400 }
-  if (existing && existing.kind !== input.kind && existing.used > 0 && !(SERVICE_OR_PLAIN.has(existing.kind) && SERVICE_OR_PLAIN.has(input.kind))) return { error: 'Jenis barang yang sudah dipakai transaksi tidak bisa diubah.', field: 'kind', status: 400 }
+  if (existing && existing.kind !== input.kind && existing.used > 0) {
+    // A used item's old documents have no stock movements, so stock could go negative on their dates: it cannot become an inventory item.
+    if (input.kind === 'inventory') return { error: 'Barang yang sudah dipakai transaksi tidak bisa dijadikan barang persediaan. Buat barang baru untuk stok.', field: 'kind', status: 400 }
+    if (!(SERVICE_OR_PLAIN.has(existing.kind) && SERVICE_OR_PLAIN.has(input.kind))) return { error: 'Jenis barang yang sudah dipakai transaksi tidak bisa diubah.', field: 'kind', status: 400 }
+  }
   if (!input.sellable && !input.purchasable) return { error: 'Pilih dijual, dibeli, atau keduanya.', field: 'sellable', status: 400 }
+  if (input.kind === 'inventory') {
+    const refusal = inventoryAccountRefusal(sql, input, existing)
+    if (refusal) return refusal
+  }
   const self = existing?.id ?? null
   if (sql.exec('SELECT 1 FROM items WHERE name = ? COLLATE NOCASE AND id IS NOT ?', input.name, self).toArray().length) return { error: 'Nama sudah dipakai barang lain.', field: 'name', status: 409 }
   if (input.code && sql.exec('SELECT 1 FROM items WHERE code = ? COLLATE NOCASE AND id IS NOT ?', input.code, self).toArray().length) return { error: 'Kode sudah dipakai barang lain.', field: 'code', status: 409 }
@@ -106,16 +147,16 @@ function itemRefusal(sql: SqlStorage, input: ItemInput, existing: Item | null): 
 }
 
 const COLUMNS = ['kind', 'code', 'name', 'category_id', 'unit_id', 'sellable', 'purchasable', 'sell_price', 'sell_account_id', 'sell_tax_id', 'sell_description',
-  'cost_price', 'cost_account_id', 'purchase_tax_id', 'purchase_description']
+  'cost_price', 'cost_account_id', 'purchase_tax_id', 'purchase_description', 'inventory_account_id', 'cogs_account_id', 'reorder_point']
 const values = (i: ItemInput) => [i.kind, i.code || null, i.name, i.categoryId, i.unitId, i.sellable ? 1 : 0, i.purchasable ? 1 : 0, i.sellPrice, i.sellAccountId, i.sellTaxId, i.sellDescription,
-  i.costPrice, i.costAccountId, i.purchaseTaxId, i.purchaseDescription]
+  i.costPrice, i.costAccountId, i.purchaseTaxId, i.purchaseDescription, i.inventoryAccountId, i.cogsAccountId, i.reorderPoint]
 
 function insertItem(sql: SqlStorage, input: ItemInput): number {
   return sql.exec<{ id: number }>(`INSERT INTO items (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')}) RETURNING id`, ...values(input)).one().id
 }
 
 export function createItem(sql: SqlStorage, raw: ItemInput): { item: Item } | Refusal {
-  const input = normalized(raw)
+  const input = withInventoryDefaults(sql, normalized(raw))
   const refusal = itemRefusal(sql, input, null)
   if (refusal) return refusal
   return { item: getItem(sql, insertItem(sql, input))! }
@@ -126,7 +167,7 @@ export function updateItem(sql: SqlStorage, id: number, raw: ItemUpdate): { item
   const existing = getItem(sql, id)
   if (!existing) return missing
   if (existing.version !== raw.version) return { error: 'Barang ini baru saja diubah orang lain. Muat ulang lalu coba lagi.', status: 409 }
-  const input = normalized(raw)
+  const input = withInventoryDefaults(sql, normalized(raw))
   const refusal = itemRefusal(sql, input, existing)
   if (refusal) return refusal
   sql.exec(`UPDATE items SET ${COLUMNS.map((column) => `${column} = ?`).join(', ')}, version = version + 1, updated_at = ${NOW} WHERE id = ?`, ...values(input), id)
@@ -341,7 +382,7 @@ function planItemsImport(sql: SqlStorage, records: readonly ItemImportRecord[]):
   records.forEach((record, row) => {
     const text = (value: string) => value.trim()
     const kind = findItemKind(text(record.kind))
-    if (!kind) flag(row, 'kind', text(record.kind) ? `Jenis "${text(record.kind)}" tidak dikenal. Pakai Jasa atau Non-persediaan.` : 'Jenis wajib: Jasa atau Non-persediaan.')
+    if (!kind) flag(row, 'kind', text(record.kind) ? `Jenis "${text(record.kind)}" tidak dikenal. Pakai Jasa, Non-persediaan, atau Persediaan.` : 'Jenis wajib: Jasa, Non-persediaan, atau Persediaan.')
     const sellText = text(record.sellAccount)
     const costText = text(record.costAccount)
     const buying = text(record.costPrice) !== '' || costText !== ''
@@ -370,12 +411,13 @@ function planItemsImport(sql: SqlStorage, records: readonly ItemImportRecord[]):
       sellable: selling, purchasable: buying,
       sellPrice: selling ? price(row, 'sellPrice', record.sellPrice) : 0, sellAccountId: selling ? sellAccount?.id ?? null : null, sellTaxId: sellTax, sellDescription: '',
       costPrice: buying ? price(row, 'costPrice', record.costPrice) : 0, costAccountId: buying ? costAccount?.id ?? null : null, purchaseTaxId: purchaseTax, purchaseDescription: '',
+      inventoryAccountId: null, cogsAccountId: null, reorderPoint: 0,
     }
     // The form's own field checks (lengths, code format), then its rules against the chart; names and codes against the paste.
     const parsed = parseItem(input)
     if ('error' in parsed) return void flag(row, parsed.field && IMPORT_FIELD[parsed.field], parsed.error)
     if (issues.some((issue) => issue.row === row)) return
-    const refusal = itemRefusal(sql, { ...parsed, sellAccountId: input.sellAccountId, purchaseTaxId: input.purchaseTaxId }, null)
+    const refusal = itemRefusal(sql, withInventoryDefaults(sql, { ...parsed, sellAccountId: input.sellAccountId, purchaseTaxId: input.purchaseTaxId }), null)
     if (refusal) {
       const message = refusal.field === 'name' ? `${input.name} sudah ada di daftar.` : refusal.field === 'code' ? `Kode ${input.code} sudah dipakai.` : refusal.error
       return void flag(row, refusal.field && IMPORT_FIELD[refusal.field], message)
@@ -410,7 +452,7 @@ export function commitItemsImport(storage: DurableObjectStorage, records: readon
         categoryId = ids.get(item.category.toLowerCase()) ?? sql.exec<{ id: number }>('INSERT INTO item_categories (name) VALUES (?) RETURNING id', item.category).one().id
         ids.set(item.category.toLowerCase(), categoryId)
       }
-      insertItem(sql, { ...item.input, categoryId })
+      insertItem(sql, withInventoryDefaults(sql, { ...item.input, categoryId }))
     }
   })
   return { created: plan.length }
