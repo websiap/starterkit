@@ -118,3 +118,20 @@ export type TaxSummary = ReportPeriod & {
   differenceOutput: number
   differenceInput: number
 }
+
+// ---- Dashboard (F6 S6) ----
+
+export type DueItem = { id: number; number: string; contact_name: string; due_date: string; balance: number }
+
+/** What the home page adds to the plugins' own cards: profit, twelve months, what falls due soon, what was posted last. */
+export type Dashboard = {
+  today: string
+  /** Net profit of the calendar month holding `today` and of the month before (credits positive), with their dates. */
+  profit: { thisMonth: number; lastMonth: number; thisPeriod: Period; lastPeriod: Period }
+  /** The twelve months up to this one, oldest first. Income is every income account; expense is cost of sales, expenses, and other expenses. */
+  months: { month: string; income: number; expense: number }[]
+  /** Open invoices and bills due from today to seven days ahead, at most five each, with how many there are. */
+  dueSoon: { invoices: DueItem[]; invoiceCount: number; bills: DueItem[]; billCount: number }
+  /** The ten sources posted last (an edit posts again), newest first; `amount` is the debit total. */
+  recent: { source_type: string; source_id: number; number: string | null; date: string; posted_at: string; amount: number }[]
+}

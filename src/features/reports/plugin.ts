@@ -1,6 +1,7 @@
 import { definePlugin, read, type RpcContext, type RpcOf } from '@/server/plugin'
 import type { ReportPeriod } from '@/features/ledger/contract'
 import * as analysis from './analysis'
+import { dashboard } from './dashboard'
 import type { AnalysisSide, StatementQuery } from './contract'
 import * as statements from './statements'
 
@@ -34,6 +35,7 @@ const plugin = definePlugin({
     },
   ],
   rpc: {
+    reportsDashboard: read(({ sql }: RpcContext) => dashboard(sql)),
     reportsProfitLoss: read(({ sql }: RpcContext, query: StatementQuery) => statements.profitLoss(sql, query)),
     reportsCashFlow: read(({ sql }: RpcContext, query: StatementQuery) => statements.cashFlow(sql, query)),
     reportsAnalysisByContact: read(({ sql }: RpcContext, side: AnalysisSide, period: ReportPeriod) => analysis.analysisByContact(sql, side, period)),

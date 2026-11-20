@@ -43,7 +43,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
-| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | in progress (S1 to S5 done) | no |
+| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | in progress (S1 to S6 done, manual pass left) | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
@@ -110,3 +110,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F6 S3: cash flow, indirect method, closing cash checked against the cash and bank balances.
 - 2026-11-20: F6 S4: sales and purchases per contact and per item, and the PPN tax summary, all checked against the ledger.
 - 2026-11-20: F6 S5: the general ledger filters by several accounts, a contact, and source types.
+- 2026-11-20: F6 S6: Home is the dashboard (profit this month, twelve-month chart, due soon, recent activity).

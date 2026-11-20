@@ -11,6 +11,7 @@ import type { Workspace } from '@/ui/shared'
 import { useSiteTitle } from '@/ui/site'
 import { BankingCards } from '@/features/banking/app/BankingCards'
 import { PayablesCards } from '@/features/purchases/app/PayablesCards'
+import { ActivityLists, ProfitAndChart } from '@/features/reports/app/DashboardCards'
 import { ReceivablesCards } from '@/features/sales/app/ReceivablesCards'
 import { MONTHS, TIMEZONES, type BooksState } from '../contract'
 import { SetupWizard } from './SetupWizard'
@@ -26,7 +27,7 @@ const NEXT_STEPS = [
   { icon: Landmark, title: 'Kelola kas dan bank', description: 'Lihat saldo, catat uang masuk, uang keluar, dan transfer.', to: '/app/banking' },
 ]
 
-/** /app: the setup wizard until the books exist (admins), then the home of the books. */
+/** /app: the setup wizard until the books exist (admins), then the dashboard (the first steps show only while the books are empty). */
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
   const title = useSiteTitle()
@@ -42,11 +43,13 @@ export default function Home() {
   const { books } = data
   return <div className="space-y-6">
     <PageHeader title={title} description={`Halo, ${user.username}. Hari ini ${longDate(data.today)}.`} />
+    {data.inUse && <ProfitAndChart />}
     <ReceivablesCards />
     <PayablesCards />
     <BankingCards />
+    {data.inUse && <ActivityLists />}
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      {!data.inUse && <Card className="lg:col-span-2">
         <CardHeader>
           <CardTitle>Langkah berikutnya</CardTitle>
           <CardDescription>Mulai dari yang sudah tersedia; fitur lain hadir bertahap.</CardDescription>
@@ -65,8 +68,8 @@ export default function Home() {
               : <Link key={item.title} to={item.to} className="flex gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50">{body}</Link>
           })}
         </CardContent>
-      </Card>
-      <Card>
+      </Card>}
+      <Card className={data.inUse ? 'lg:col-span-3' : undefined}>
         <CardHeader><CardTitle>Pembukuan</CardTitle></CardHeader>
         <CardContent>
           <dl className="space-y-2 text-sm">
