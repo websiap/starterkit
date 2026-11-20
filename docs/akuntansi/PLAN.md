@@ -44,7 +44,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | done (print dialog check by the user pending) | no |
-| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
+| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | refined, not started (S0 next) | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
 
@@ -53,6 +53,7 @@ A usable product for a service business exists after F3; for a trading business 
 ## Later (not planned yet)
 
 - **Production (manufacturing)**, a phase after F7: bills of materials (recipes) per finished good, production orders that consume raw materials and produce finished goods at average cost, work in progress, direct labour and overhead absorbed into the cost of goods made, and a cost of goods manufactured report. Needs F7's stock movements and average cost; ADR 0004 (cost recomputation) must leave room for production movements (in for finished goods, out for materials, in the same write). Until then the "Manufaktur" chart of accounts template lets a producer keep books with manual journals. Asked by the user on 2026-11-19.
+- **Landed costs** (freight, duties allocated to an item's cost by value, quantity, or weight) and **gross profit per item** (a cost column in sales by item): left out of F7 on 2026-11-20. Until then freight is an expense or a `value` stock adjustment. Warehouses and transfers, and FIFO or lot costing, are later too (F7 Decisions, ADR 0004).
 
 ## Log
 
@@ -112,3 +113,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F6 S5: the general ledger filters by several accounts, a contact, and source types.
 - 2026-11-20: F6 S6: Home is the dashboard (profit this month, twelve-month chart, due soon, recent activity).
 - 2026-11-20: F6 manual pass with ego-browser (desktop, 360 px, print windows, drill-downs). F6 done (874 tests); F7 is next.
+- 2026-11-20: F7 refined with the user (grill-me): moving average, one location, negative stock refused, inventory account per item, synchronous bounded recompute, separate cost entries, returns at the average, opening stock per item, `value` adjustments, no landed costs, room for production. ADR 0004 drafted (proposed); S0 measures the recompute limit. F7 steps split into S0 to S6.
