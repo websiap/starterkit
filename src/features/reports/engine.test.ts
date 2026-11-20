@@ -73,14 +73,14 @@ describe('balancesByAccount', () => {
 describe('earnings', () => {
   it('computes the current year earnings from the fiscal year start, with no retained earnings yet', () => inDb((sql) => {
     expect(fiscalStartMonth(sql)).toBe(7)
-    expect(earnings(sql, '2026-03-31', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, current: 1_200 })
-    expect(earnings(sql, '2025-09-30', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, current: 2_000 })
+    expect(earnings(sql, '2026-03-31', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, prior: 0, current: 1_200 })
+    expect(earnings(sql, '2025-09-30', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, prior: 0, current: 2_000 })
   }))
 
   it('moves the profit of a finished year to retained earnings, plus the retained account balance', () => inDb((sql) => {
-    expect(earnings(sql, '2026-08-01', 7)).toEqual({ yearStart: '2026-07-01', retained: 1_250, current: 300 })
+    expect(earnings(sql, '2026-08-01', 7)).toEqual({ yearStart: '2026-07-01', retained: 1_250, prior: 1_200, current: 300 })
     // The day before the new year starts, the old year is still the current one (the 50 is dated later).
-    expect(earnings(sql, '2026-06-30', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, current: 1_200 })
+    expect(earnings(sql, '2026-06-30', 7)).toEqual({ yearStart: '2025-07-01', retained: 0, prior: 0, current: 1_200 })
   }))
 
   it('follows a correction to a past year at once', async () => {
@@ -92,7 +92,7 @@ describe('earnings', () => {
   })
 
   it('uses calendar years when the fiscal year starts in January', () => inDb((sql) => {
-    expect(earnings(sql, '2026-03-31', 1)).toEqual({ yearStart: '2026-01-01', retained: 1_300, current: -100 })
+    expect(earnings(sql, '2026-03-31', 1)).toEqual({ yearStart: '2026-01-01', retained: 1_300, prior: 1_300, current: -100 })
   }))
 
   it('sums net profit over any range', () => inDb((sql) => {

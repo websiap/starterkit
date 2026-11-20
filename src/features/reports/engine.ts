@@ -50,11 +50,11 @@ export function netProfit(sql: SqlStorage, from: string | null, to: string): num
  * Berjalan: the net profit from that year's start to `date`. There are no closing entries, so a correction to a past
  * year reaches both at once.
  */
-export function earnings(sql: SqlStorage, date: string, startMonth: number): { yearStart: string; retained: number; current: number } {
+export function earnings(sql: SqlStorage, date: string, startMonth: number): { yearStart: string; retained: number; /** The part of `retained` that comes from the profit of earlier years. */ prior: number; current: number } {
   const yearStart = fiscalYearStart(date, startMonth)
   const account = sql.exec<{ balance: number }>(`SELECT coalesce(sum(e.credit - e.debit), 0) AS balance FROM ledger_entries e
     JOIN accounts a ON a.id = e.account_id WHERE a.system_key = 'retained_earnings' AND e.date <= ?`, date).one().balance
   const before = sql.exec<{ profit: number }>(`SELECT coalesce(sum(e.credit - e.debit), 0) AS profit FROM ledger_entries e
     JOIN accounts a ON a.id = e.account_id WHERE a.type IN (${PROFIT_TYPES}) AND e.date < ?`, yearStart).one().profit
-  return { yearStart, retained: account + before, current: netProfit(sql, yearStart, date) }
+  return { yearStart, retained: account + before, prior: before, current: netProfit(sql, yearStart, date) }
 }

@@ -43,7 +43,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F3 Sales | [F3-sales.md](./phases/F3-sales.md) | done (print dialog check by the user pending) | no |
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
-| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | in progress (S1 done) | no |
+| F6 Reports | [F6-reports.md](./phases/F6-reports.md) | in progress (S1, S2 done) | no |
 | F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | not started | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
@@ -106,3 +106,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F5 manual pass done in the browser (desktop and 360 px); the home card now counts new statement lines.
 - 2026-11-20: F6 refined with the user (see its Decisions): a `reports` plugin, computed retained earnings, `posted_at` on `ledger_entries`, Home becomes the dashboard; "Transaksi per kontak" and "Rincian akun" dropped.
 - 2026-11-20: F6 S1: `reports` plugin with the period and statement helpers and the earnings engine; `posted_at` on `ledger_entries` (`ledger_0006_posted_at`, backfill in `reports_0001_posted_at_backfill`).
+- 2026-11-20: F6 S2: profit and loss and balance sheet (comparison, monthly, Ringkas/Rinci, drill-down to the general ledger); Laba Ditahan and Laba Tahun Berjalan computed.

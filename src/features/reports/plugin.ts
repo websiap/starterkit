@@ -1,4 +1,6 @@
-import { definePlugin } from '@/server/plugin'
+import { definePlugin, read, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { StatementQuery } from './contract'
+import * as statements from './statements'
 
 // The financial statements and analysis reports of F6, and the dashboard's numbers. It runs after every plugin whose
 // tables it reads (they share one database).
@@ -29,5 +31,13 @@ const plugin = definePlugin({
   END WHERE posted_at IS NULL;`,
     },
   ],
+  rpc: {
+    reportsProfitLoss: read(({ sql }: RpcContext, query: StatementQuery) => statements.profitLoss(sql, query)),
+    reportsBalanceSheet: read(({ sql }: RpcContext, query: StatementQuery) => statements.balanceSheet(sql, query)),
+  },
 })
 export default plugin
+
+declare module '@/server/db' {
+  interface Db extends RpcOf<typeof plugin> {}
+}

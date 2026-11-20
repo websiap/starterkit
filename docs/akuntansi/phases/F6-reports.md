@@ -2,7 +2,7 @@
 
 Goal: the financial statements and analysis reports a small business and its accountant need, all reconciling with the ledger, plus a dashboard.
 
-Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); S1 done. Needs F5 (done).
+Status: refined with the user on 2026-11-20 (decisions marked **(decided)**); S1 and S2 done. Needs F5 (done).
 
 ## Decisions
 
@@ -42,7 +42,7 @@ No period picker. Cards: cash and bank total, receivables (overdue), payables (o
 ## Steps
 
 - [x] S1 `reports` plugin; engine helpers: `periods.ts` (pure: `columnsFor`, `previousPeriod`, `sameLastYear`, `monthlyPeriods`, `fiscalYearStart`), `statement.ts` (pure: `statementSections` groups values per column into the sections and account tree with subtotals, `hideZero`), `engine.ts` (`balancesByAccount` one query per column, `earnings`, `netProfit`, `fiscalStartMonth`); `ledger_0006_posted_at` set by `postEntries`, and its backfill `reports_0001_posted_at_backfill`; tests against hand-computed fixtures (a fiscal year starting in July).
-- [ ] S2 profit and loss; balance sheet with the computed retained and current-year earnings; pages; tests (AC-F6-01 at several dates, across a fiscal year boundary, with a fiscal year not starting in January; AC-F6-02).
+- [x] S2 profit and loss; balance sheet with the computed retained and current-year earnings; pages; tests (AC-F6-01 at several dates, across a fiscal year boundary, with a fiscal year not starting in January; AC-F6-02). `reports/statements.ts` (`profitLoss`, `balanceSheet`), `contract.ts` (`parseStatementQuery`, `ProfitLoss`, `BalanceSheet`), RPC `reportsProfitLoss|reportsBalanceSheet`, API `GET /api/reports/profit-loss|balance-sheet?from=&to=&compare=none|previous|last_year|monthly&hide=1`, pages `/app/reports/profit-loss|balance-sheet` (`ProfitLossReport`, `BalanceSheetReport`, `statement-ui.tsx`), `client.ts` (nav group Laporan). Options in the URL: `compare`, `detail=summary`, `codes=1`, `pct=1`, `hide=1`. Checked in the browser on a scratch database (desktop only: drill-down, comparison, monthly, hide zero); 360 px and print preview are left to the final manual pass.
 - [ ] S3 cash flow; page; test that the closing cash equals cash and bank balances (AC-F6-03).
 - [ ] S4 sales per customer and per item, purchases per vendor and per item, tax summary; pages; tests that the sales and purchases totals equal the income and expense accounts' movements and the tax summary equals the PPN accounts'.
 - [ ] S5 general ledger filters (several accounts, contact, source types) in `ledger`.
@@ -61,3 +61,4 @@ No period picker. Cards: cash and bank total, receivables (overdue), payables (o
 
 - 2026-11-20: Refined with the user (decisions above): a `reports` plugin; computed retained earnings; all comparison options; indirect cash flow with fixed classification; PPN-only tax summary; no presets; "Transaksi per kontak" and "Rincian akun" dropped (general ledger filters instead); Ringkas/Rinci; accrual only; `posted_at` on `ledger_entries`; Home becomes the dashboard.
 - 2026-11-20: S1 done. `posted_at` migration is `ledger_0006_posted_at` (0003 was taken); the backfill is `reports_0001_posted_at_backfill` because it names tables of plugins that run after the ledger. The plugin has no RPC, routes, or pages yet: S2 adds them. 832 tests green.
+- 2026-11-20: S2 done. Decisions made while building: the balance sheet takes a period like the profit and loss (its end date is the report date, its start only defines "previous period"), and each of its columns carries the start of its fiscal year as `from`, so a drill-down opens the general ledger at the account's closing balance. Laba Ditahan is the retained earnings account's own row with the earlier years' profit added; Laba Tahun Berjalan is a computed last row of Ekuitas (id 0, not clickable). `earnings()` also returns `prior`. `printHtml`/`printReport`/`ReportToolbar` gained `landscape` and `subtitle`; printed first columns keep their indentation. The zero rows are shown by default (as in the other reports), `hide=1` leaves them out. 847 tests green.

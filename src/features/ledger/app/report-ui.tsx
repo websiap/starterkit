@@ -46,29 +46,34 @@ export function useAsOfDate() {
 }
 
 /** Opens the report as a plain table in a print window: business, title, a subtitle (the period), optional lines about whom it is for, then the cells (first row is the header). */
-export function printReport(business: string, title: string, subtitle: string, cells: Cell[][], numeric: (column: number) => boolean, notes: string[] = []) {
+export function printReport(business: string, title: string, subtitle: string, cells: Cell[][], numeric: (column: number) => boolean, notes: string[] = [], options: { landscape?: boolean } = {}) {
   const [head = [], ...body] = cells
   const cell = (value: Cell, column: number, tag: 'td' | 'th') => `<${tag}${numeric(column) ? ' class="num"' : ''}>${e(value === null || value === undefined ? '' : String(value))}</${tag}>`
-  printHtml(`${title} ${business}`, `<header><div><div class="muted">${e(business)}</div><h1>${e(title)}</h1></div><div class="muted" style="text-align:right">${e(subtitle)}${notes.map((note) => `<div>${e(note)}</div>`).join('')}</div></header>
-    <table><thead><tr>${head.map((value, i) => cell(value, i, 'th')).join('')}</tr></thead><tbody>${body.map((row) => `<tr>${row.map((value, i) => cell(value, i, 'td')).join('')}</tr>`).join('')}</tbody></table>`)
+  // The first column keeps the leading spaces that show how deep a row sits in the tree.
+  printHtml(`${title} ${business}`, `<style>td:first-child{white-space:pre-wrap}</style><header><div><div class="muted">${e(business)}</div><h1>${e(title)}</h1></div><div class="muted" style="text-align:right">${e(subtitle)}${notes.map((note) => `<div>${e(note)}</div>`).join('')}</div></header>
+    <table><thead><tr>${head.map((value, i) => cell(value, i, 'th')).join('')}</tr></thead><tbody>${body.map((row) => `<tr>${row.map((value, i) => cell(value, i, 'td')).join('')}</tr>`).join('')}</tbody></table>`, options)
 }
 
 /** Period picker (or, with `asOf`, a date), extra filters, copy, and print, above a report. */
-export function ReportToolbar({ report, asOf, title, notes, cells, numeric, children }: {
+export function ReportToolbar({ report, asOf, title, subtitle: given, notes, landscape, cells, numeric, children }: {
   /** A report over a period. */
   report?: ReturnType<typeof useReportPeriod>
   /** A report as of a date (instead of `report`). */
   asOf?: ReturnType<typeof useAsOfDate>
   title: string
+  /** Printed under the title instead of the period (a balance sheet says "Per 31 Mar 2026"). */
+  subtitle?: string
   /** Lines printed under the period (whom the report is for). */
   notes?: string[]
+  /** Print the page sideways (many columns). */
+  landscape?: boolean
   /** The report as cells (header first), built when copying or printing. */
   cells: () => Cell[][]
   numeric: (column: number) => boolean
   children?: ReactNode
 }) {
   const business = useSiteTitle()
-  const subtitle = asOf ? `Per ${formatDate(asOf.date)}` : formatRange(report!.period)
+  const subtitle = given ?? (asOf ? `Per ${formatDate(asOf.date)}` : formatRange(report!.period))
   return <div className="flex flex-wrap items-center gap-2">
     {asOf ? <div className="flex items-center gap-2">
       <Label htmlFor="report-as-of" className="font-normal">Per tanggal</Label>
@@ -78,7 +83,7 @@ export function ReportToolbar({ report, asOf, title, notes, cells, numeric, chil
     <div className="ml-auto flex gap-2">
       <CopyTsv rows={cells} />
       <Button variant="outline" size="sm" onClick={() => {
-        try { printReport(business, title, subtitle, cells(), numeric, notes) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mencetak.') }
+        try { printReport(business, title, subtitle, cells(), numeric, notes, { landscape }) } catch (problem) { toast.error(problem instanceof Error ? problem.message : 'Gagal mencetak.') }
       }}><Printer />Cetak</Button>
     </div>
   </div>
