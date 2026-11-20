@@ -11,12 +11,21 @@ const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
 // Entries, document lines, and stock movements that mention an item make it "used". Later plugins add their tables here.
 const USED = `((SELECT count(*) FROM ledger_entries e WHERE e.item_id = i.id) + (SELECT count(*) FROM invoice_lines l WHERE l.item_id = i.id) + (SELECT count(*) FROM estimate_lines q WHERE q.item_id = i.id) + (SELECT count(*) FROM sales_receipt_lines k WHERE k.item_id = i.id) + (SELECT count(*) FROM credit_note_lines n WHERE n.item_id = i.id) + (SELECT count(*) FROM bill_lines bl WHERE bl.item_id = i.id) + (SELECT count(*) FROM vendor_credit_lines vl WHERE vl.item_id = i.id) + (SELECT count(*) FROM expense_lines xl WHERE xl.item_id = i.id) + (SELECT count(*) FROM stock_movements sm WHERE sm.item_id = i.id))`
 
-const SUMMARY = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active
+// The balance of an inventory item is its last movement's (in the engine's order: date, inbound first, entry order).
+const LAST_MOVE = `(SELECT %COLUMN% FROM stock_movements m WHERE m.item_id = i.id ORDER BY m.date DESC, m.direction DESC, m.seq DESC LIMIT 1)`
+const ON_HAND = LAST_MOVE.replace('%COLUMN%', 'qty_after')
+const STOCK_COLUMNS = `CASE WHEN i.kind = 'inventory' THEN coalesce(${ON_HAND}, 0) END AS on_hand,
+    CASE WHEN i.kind = 'inventory' THEN coalesce(${LAST_MOVE.replace('%COLUMN%', 'value_after')}, 0) END AS stock_value,
+    i.reorder_point,
+    CASE WHEN i.kind = 'inventory' AND i.reorder_point > 0 AND coalesce(${ON_HAND}, 0) <= i.reorder_point THEN 1 ELSE 0 END AS low_stock`
+const SUMMARY = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active,
+    ${STOCK_COLUMNS}
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id`
 const FULL = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.name AS unit_name, i.sellable, i.purchasable, i.sell_price, i.cost_price, i.active,
+    ${STOCK_COLUMNS},
     i.category_id, i.unit_id, i.sell_account_id, sa.code || ' ' || sa.name AS sell_account_name, i.sell_tax_id, st.name AS sell_tax_name, i.sell_description,
     i.cost_account_id, ca.code || ' ' || ca.name AS cost_account_name, i.purchase_tax_id, pt.name AS purchase_tax_name, i.purchase_description,
-    i.inventory_account_id, ia.code || ' ' || ia.name AS inventory_account_name, i.cogs_account_id, ga.code || ' ' || ga.name AS cogs_account_name, i.reorder_point,
+    i.inventory_account_id, ia.code || ' ' || ia.name AS inventory_account_name, i.cogs_account_id, ga.code || ' ' || ga.name AS cogs_account_name,
     EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.item_id = i.id) AS has_movements,
     ${USED} AS used, i.version, i.created_at, i.updated_at
   FROM items i LEFT JOIN item_categories c ON c.id = i.category_id LEFT JOIN units u ON u.id = i.unit_id
@@ -25,31 +34,31 @@ const FULL = `SELECT i.id, i.kind, i.code, i.name, c.name AS category_name, u.na
     LEFT JOIN tax_rates st ON st.id = i.sell_tax_id LEFT JOIN tax_rates pt ON pt.id = i.purchase_tax_id`
 
 type Flags = 'sellable' | 'purchasable' | 'active'
-type SummaryRow = Omit<ItemSummary, Flags> & Record<Flags, number>
-type ItemRow = Omit<Item, Flags | 'has_movements'> & Record<Flags | 'has_movements', number>
-const flags = <T extends Record<Flags, number>>(row: T) => ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1 })
+type SummaryRow = Omit<ItemSummary, Flags | 'low_stock'> & Record<Flags | 'low_stock', number>
+type ItemRow = Omit<Item, Flags | 'has_movements' | 'low_stock'> & Record<Flags | 'has_movements' | 'low_stock', number>
 
 const missing: Refusal = { error: 'Barang tidak ditemukan.', status: 404 }
 
 const ITEM_LIST: ListSpec = {
   search: "name || ' ' || coalesce(code, '') || ' ' || coalesce(category_name, '')",
-  sort: { name: 'name COLLATE NOCASE', code: "coalesce(code, '') COLLATE NOCASE", sell_price: 'sell_price', cost_price: 'cost_price' },
+  sort: { name: 'name COLLATE NOCASE', code: "coalesce(code, '') COLLATE NOCASE", sell_price: 'sell_price', cost_price: 'cost_price', on_hand: 'coalesce(on_hand, -1)', stock_value: 'coalesce(stock_value, -1)' },
   defaultSort: 'name',
   facets: {
     kind: { column: 'kind', values: { service: 'service', non_inventory: 'non_inventory', inventory: 'inventory' } },
     status: { column: 'active', values: { active: 1, inactive: 0 } },
+    stock: { column: 'low_stock', values: { low: 1 } },
   },
 }
 
 /** Items, one page: `?q=&kind=&status=&sort=&page=&size=`. */
 export function listItems(sql: SqlStorage, search: string): ListPage<ItemSummary> {
   const page = listPage<SummaryRow>(sql, `(${SUMMARY})`, '*', ITEM_LIST, parseListQuery(new URLSearchParams(search), ITEM_LIST))
-  return { total: page.total, items: page.items.map(flags) }
+  return { total: page.total, items: page.items.map((row) => ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1, low_stock: row.low_stock === 1 })) }
 }
 
 export function getItem(sql: SqlStorage, id: number): Item | null {
   const row = sql.exec<ItemRow>(`${FULL} WHERE i.id = ?`, id).toArray()[0]
-  return row ? ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1, has_movements: row.has_movements === 1 }) : null
+  return row ? ({ ...row, sellable: row.sellable === 1, purchasable: row.purchasable === 1, active: row.active === 1, has_movements: row.has_movements === 1, low_stock: row.low_stock === 1 }) : null
 }
 
 // ---- Rules ----

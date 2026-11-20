@@ -6,6 +6,7 @@ import { Button } from '@/ui/components/button'
 import { DetailDrawer, DetailItem, DetailList } from '@/ui/DetailDrawer'
 import { RowActions } from '@/ui/RowActions'
 import { useMoney } from '@/features/ledger/app/ui'
+import { ItemStockTab } from '@/features/inventory/app/ItemStockTab'
 import { ITEM_KINDS, type Item } from '../contract'
 
 /** One item: what it is, how it is sold and bought, and its accounts. */
@@ -53,6 +54,8 @@ export function ItemDrawer({ id, onClose, onEdit, onToggle, onDelete, onPrevious
         <DetailItem label="Akun pembelian">{item.cost_account_name ?? '—'}</DetailItem>
         <DetailItem label="Deskripsi penjualan" wide><span className="whitespace-pre-line">{item.sell_description || '—'}</span></DetailItem>
         <DetailItem label="Deskripsi pembelian" wide><span className="whitespace-pre-line">{item.purchase_description || '—'}</span></DetailItem>
+        {item.kind === 'inventory' && <DetailItem label="Akun persediaan">{item.inventory_account_name ?? '—'}</DetailItem>}
+        {item.kind === 'inventory' && <DetailItem label="Akun harga pokok">{item.cogs_account_name ?? '—'}</DetailItem>}
       </DetailList>
-    </div> }] : undefined} />
+    </div> }, ...(item.kind === 'inventory' ? [{ id: 'stock', label: 'Stok', content: <ItemStockTab item={item} /> }] : [])] : undefined} />
 }

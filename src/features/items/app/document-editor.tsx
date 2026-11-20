@@ -168,7 +168,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', op
     try {
       const item = await request<Item>(`/api/items/${row.item.value}`)
       const account = restock ? accountFromName(item.inventory_account_id ?? 0, item.inventory_account_name) : accountFromName(item.cogs_account_id ?? 0, item.cogs_account_name)
-      if (account) update({ account })
+      if (account) patchRow(row.key, { account })
     } catch { toast.error('Detail barang tidak bisa dimuat.') }
   }
 

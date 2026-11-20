@@ -21,6 +21,12 @@ export type ItemSummary = {
   sell_price: number
   cost_price: number
   active: boolean
+  /** Inventory items: the quantity on hand (thousandths), its value, and the reorder point; null for other kinds. */
+  on_hand: number | null
+  stock_value: number | null
+  reorder_point: number
+  /** An inventory item with a reorder point whose quantity on hand is at or below it. */
+  low_stock: boolean
 }
 
 export type Item = ItemSummary & {

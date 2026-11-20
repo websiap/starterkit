@@ -138,3 +138,32 @@ export function parseAdjustment(value: unknown): AdjustmentInput | FieldError {
   if (v.version !== undefined && !positiveId(v.version)) return { error: 'Versi tidak valid.', field: 'version' }
   return { number, date: v.date, kind: v.kind, accountId: (v.accountId ?? null) as number | null, reason, memo, lines, ...(v.version === undefined ? {} : { version: v.version as number }) }
 }
+
+// ---- Reports ----
+
+/** One item on the valuation report. */
+export type ValuationItem = { item_id: number; code: string | null; name: string; unit_name: string | null; quantity: number; average: number; value: number }
+/** An inventory account: the items valued on it, and its ledger balance beside their total. */
+export type ValuationGroup = { account_id: number; account_code: string; account_name: string; items: ValuationItem[]; value: number; ledger: number }
+/** What posted to an inventory account without moving stock (entries from before F7): the cause of a difference. */
+export type ValuationSource = { account_id: number; source_type: string; source_id: number; number: string | null; date: string; amount: number; memo: string }
+export type Valuation = { date: string; groups: ValuationGroup[]; value: number; ledger: number; sources: ValuationSource[] }
+
+export type StockSummaryRow = {
+  item_id: number; code: string | null; name: string; unit_name: string | null
+  opening_qty: number; opening_value: number; in_qty: number; in_value: number; out_qty: number; out_value: number; closing_qty: number; closing_value: number
+}
+export type StockSummary = { from: string; to: string; rows: StockSummaryRow[] }
+
+export type StockMovement = {
+  id: number; date: string; source_type: string; source_id: number; number: string | null
+  direction: 'in' | 'out'; quantity: number; total_cost: number; qty_after: number; value_after: number
+}
+export type ItemMovements = {
+  item: { id: number; code: string | null; name: string; unit_name: string | null }
+  from: string | null; to: string | null
+  opening_qty: number; opening_value: number
+  rows: StockMovement[]
+  /** The period had more rows than were returned (the newest are kept). */
+  truncated: boolean
+}

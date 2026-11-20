@@ -156,7 +156,7 @@ export function BillForm({ bill, copy, contact }: { bill?: Bill; copy?: BillCopy
         <InclusiveSwitch editor={editor} id="bill-inclusive" />
       </div>
       <LinesSection editor={editor} />
-      <p className="text-xs text-muted-foreground">Barang persediaan dicatat ke akun biayanya; pencatatan persediaan menyusul.</p>
+      <p className="text-xs text-muted-foreground">Barang persediaan masuk ke stok pada tanggal tagihan, di akun persediaan barangnya. Diskon dokumen mengurangi harga pokoknya.</p>
       <div className="grid gap-6 lg:grid-cols-2">
         <Field id="bill-notes" label="Catatan (opsional)" error={errors.notes}>
           <Textarea id="bill-notes" rows={3} maxLength={1000} value={header.notes} onChange={(event) => edit({ notes: event.target.value })} />

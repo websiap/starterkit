@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, Plus } from 'lucide-react'
+import { Boxes, ClipboardList, History, PackageSearch, Plus, Warehouse } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { AdjustmentSummary } from './contract'
@@ -6,6 +6,9 @@ import type { AdjustmentSummary } from './contract'
 export default defineClient({
   nav: [
     { area: 'app', path: '/app/stock-adjustments', label: 'Penyesuaian stok', icon: ClipboardList, order: 253, group: 'Barang' },
+    { area: 'app', path: '/app/reports/stock-valuation', label: 'Valuasi persediaan', icon: Warehouse, order: 345, group: 'Laporan' },
+    { area: 'app', path: '/app/reports/stock-summary', label: 'Ringkasan stok', icon: PackageSearch, order: 346, group: 'Laporan' },
+    { area: 'app', path: '/app/reports/stock-movements', label: 'Mutasi barang', icon: History, order: 347, group: 'Laporan' },
     { area: 'admin', path: '/admin/inventory', label: 'Persediaan', icon: Boxes, order: 88.6 },
   ],
   commands: [

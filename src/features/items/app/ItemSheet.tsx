@@ -208,7 +208,7 @@ export function ItemSheet({ target, onClose, onSaved }: { target: ItemTarget | n
           onChange={(option) => edit({ cogsAccountId: option ? Number(option.value) : null })} />
       </Field>
       <Field id="item-reorder-point" label="Batas stok menipis" error={errors.reorderPoint} hint="Barang muncul di daftar stok menipis bila jumlahnya sampai di batas ini. 0 berarti tidak dipantau.">
-        <NumberInput id="item-reorder-point" value={form.reorderPoint} decimals={3} min={0} aria-invalid={!!errors.reorderPoint} onChange={(value) => edit({ reorderPoint: value ?? 0 })} />
+        <NumberInput id="item-reorder-point" value={form.reorderPoint} decimals={3} trimZeros min={0} aria-invalid={!!errors.reorderPoint} onChange={(value) => edit({ reorderPoint: value ?? 0 })} />
       </Field>
     </Section>}
   </FormSheet>

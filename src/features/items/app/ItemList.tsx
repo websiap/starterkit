@@ -12,6 +12,7 @@ import { PageHeader } from '@/ui/page'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { useMoney } from '@/features/ledger/app/ui'
+import { formatQuantity } from '@/features/ledger/document-format'
 import { ITEM_KINDS, type Item, type ItemSummary } from '../contract'
 import { ItemDrawer } from './ItemDrawer'
 import { ItemImport } from './ItemImport'
@@ -19,7 +20,8 @@ import { ItemSheet, type ItemTarget } from './ItemSheet'
 import { useItemActions } from './item-actions'
 
 const FACETS: Facet[] = [
-  { id: 'kind', title: 'Jenis', options: [{ value: 'service', label: ITEM_KINDS.service.label }, { value: 'non_inventory', label: ITEM_KINDS.non_inventory.label }] },
+  { id: 'kind', title: 'Jenis', options: [{ value: 'service', label: ITEM_KINDS.service.label }, { value: 'non_inventory', label: ITEM_KINDS.non_inventory.label }, { value: 'inventory', label: ITEM_KINDS.inventory.label }] },
+  { id: 'stock', title: 'Stok', options: [{ value: 'low', label: 'Stok menipis' }] },
   { id: 'status', title: 'Status', options: [{ value: 'active', label: 'Aktif' }, { value: 'inactive', label: 'Nonaktif' }] },
 ]
 const FACET_IDS = FACETS.map((facet) => facet.id)
@@ -55,6 +57,9 @@ export default function ItemList() {
     </div> },
     { id: 'kind', header: 'Jenis', className: 'hidden md:table-cell', cell: (item) => ITEM_KINDS[item.kind].label },
     { id: 'unit', header: 'Satuan', className: 'hidden lg:table-cell', cell: (item) => item.unit_name ?? <span className="text-muted-foreground">—</span> },
+    { id: 'on_hand', header: 'Stok', sortable: true, className: 'text-right', cell: (item) => item.on_hand === null ? <span className="text-muted-foreground">—</span>
+      : <span className={item.low_stock ? 'tabular-nums text-destructive' : 'tabular-nums'}>{formatQuantity(item.on_hand)}{item.unit_name ? ` ${item.unit_name}` : ''}</span> },
+    { id: 'stock_value', header: 'Nilai stok', sortable: true, className: 'hidden text-right lg:table-cell', cell: (item) => item.stock_value === null ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums">{format(item.stock_value)}</span> },
     { id: 'sell_price', header: 'Harga jual', sortable: true, className: 'text-right', cell: (item) => item.sellable ? <span className="tabular-nums">{format(item.sell_price)}</span> : <span className="text-muted-foreground">—</span> },
     { id: 'cost_price', header: 'Harga beli', sortable: true, className: 'hidden text-right sm:table-cell', cell: (item) => item.purchasable ? <span className="tabular-nums">{format(item.cost_price)}</span> : <span className="text-muted-foreground">—</span> },
   ]

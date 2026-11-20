@@ -4,6 +4,7 @@ import * as adjustments from './adjustments'
 import type { AdjustmentInput, InventoryAccountsInput, OpeningStockInput } from './contract'
 import { inventoryAvailability } from './availability'
 import * as opening from './opening'
+import * as reports from './reports'
 import * as inventory from './server'
 
 const plugin = definePlugin({
@@ -85,6 +86,9 @@ const plugin = definePlugin({
     inventoryAdjustment: read(({ sql }: RpcContext, id: number) => adjustments.getAdjustment(sql, id)),
     inventorySaveAdjustment: write(({ sql, storage }: RpcContext, userId: number, input: AdjustmentInput, id?: number) => posting(storage, () => adjustments.saveAdjustment(sql, userId, input, id))),
     inventoryDeleteAdjustment: write(({ sql, storage }: RpcContext, id: number) => posting(storage, () => adjustments.deleteAdjustment(sql, id))),
+    inventoryValuation: read(({ sql }: RpcContext, date: string, zero: boolean) => reports.valuation(sql, date, zero)),
+    inventoryStockSummary: read(({ sql }: RpcContext, from: string, to: string) => reports.stockSummary(sql, from, to)),
+    inventoryItemMovements: read(({ sql }: RpcContext, itemId: number, from: string | null, to: string | null, limit: number) => reports.itemMovements(sql, itemId, from, to, limit)),
     inventoryOpeningStock: read(({ sql }: RpcContext) => opening.openingStock(sql)),
     inventorySaveOpeningStock: write(({ sql, storage }: RpcContext, userId: number, input: OpeningStockInput) => posting(storage, () => opening.saveOpeningStock(sql, userId, input))),
   },

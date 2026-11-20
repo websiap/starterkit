@@ -10,6 +10,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import type { Workspace } from '@/ui/shared'
 import { useSiteTitle } from '@/ui/site'
 import { BankingCards } from '@/features/banking/app/BankingCards'
+import { StockCards } from '@/features/inventory/app/StockCards'
 import { PayablesCards } from '@/features/purchases/app/PayablesCards'
 import { ActivityLists, ProfitAndChart } from '@/features/reports/app/DashboardCards'
 import { ReceivablesCards } from '@/features/sales/app/ReceivablesCards'
@@ -47,6 +48,7 @@ export default function Home() {
     <ReceivablesCards />
     <PayablesCards />
     <BankingCards />
+    <StockCards />
     {data.inUse && <ActivityLists />}
     <div className="grid gap-4 lg:grid-cols-3">
       {!data.inUse && <Card className="lg:col-span-2">
