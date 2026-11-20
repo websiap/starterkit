@@ -1,5 +1,7 @@
 import { definePlugin, read, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { StatementQuery } from './contract'
+import type { ReportPeriod } from '@/features/ledger/contract'
+import * as analysis from './analysis'
+import type { AnalysisSide, StatementQuery } from './contract'
 import * as statements from './statements'
 
 // The financial statements and analysis reports of F6, and the dashboard's numbers. It runs after every plugin whose
@@ -34,6 +36,9 @@ const plugin = definePlugin({
   rpc: {
     reportsProfitLoss: read(({ sql }: RpcContext, query: StatementQuery) => statements.profitLoss(sql, query)),
     reportsCashFlow: read(({ sql }: RpcContext, query: StatementQuery) => statements.cashFlow(sql, query)),
+    reportsAnalysisByContact: read(({ sql }: RpcContext, side: AnalysisSide, period: ReportPeriod) => analysis.analysisByContact(sql, side, period)),
+    reportsAnalysisByItem: read(({ sql }: RpcContext, side: AnalysisSide, period: ReportPeriod) => analysis.analysisByItem(sql, side, period)),
+    reportsTaxSummary: read(({ sql }: RpcContext, period: ReportPeriod) => analysis.taxSummary(sql, period)),
     reportsBalanceSheet: read(({ sql }: RpcContext, query: StatementQuery) => statements.balanceSheet(sql, query)),
   },
 })

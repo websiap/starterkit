@@ -1,5 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
-import { isDate, type FieldError } from '@/features/ledger/contract'
+import { isDate, type FieldError, type ReportPeriod } from '@/features/ledger/contract'
 import { parseComparison, type Comparison, type Period } from './periods'
 import type { StatementSection } from './statement'
 
@@ -81,4 +81,40 @@ export type CashFlow = StatementColumns & {
   closingCash: number[]
   /** The closing cash less the cash and bank balances at the column's end: zero in every column. */
   difference: number[]
+}
+
+// ---- Sales and purchases analysis, tax summary (F6 S4) ----
+
+/** Which documents a sales or purchases analysis reads: invoices and receipts less credit notes, bills and expenses less vendor credits. */
+export type AnalysisSide = 'sales' | 'purchases'
+
+/** Per customer or vendor: the amount before PPN, after the document discount, less credits. `contactId` null: documents with no contact (a cash sale, an expense). */
+export type ContactAnalysis = ReportPeriod & {
+  side: AnalysisSide
+  rows: { contactId: number | null; name: string; /** Invoices, receipts, bills, and expenses (credits are not counted). */ documents: number; amount: number }[]
+  total: number
+}
+
+/** Per item: quantity in thousandths, the amount and the average price per unit (null when the quantity nets to zero). `itemId` null: lines without an item. */
+export type ItemAnalysis = ReportPeriod & {
+  side: AnalysisSide
+  rows: { itemId: number | null; code: string | null; name: string; unit: string | null; quantity: number; amount: number; average: number | null }[]
+  total: number
+}
+
+/** One document's DPP and PPN at one rate; credits are negative. */
+export type TaxDocument = { rate: number; direction: 'output' | 'input'; source_type: string; source_id: number; number: string; date: string; party: string; base: number; tax: number }
+
+/**
+ * Ringkasan pajak (PPN only): per rate the DPP and PPN of sales (output) and purchases (input), by document date, and
+ * what the ledger holds for the same documents on the PPN accounts (`ledger*`: the difference is zero).
+ */
+export type TaxSummary = ReportPeriod & {
+  rows: { rate: number; name: string; outputBase: number; outputTax: number; inputBase: number; inputTax: number; /** Output less input: positive is owed to the tax office. */ net: number }[]
+  documents: TaxDocument[]
+  totals: { outputBase: number; outputTax: number; inputBase: number; inputTax: number; net: number }
+  ledgerOutput: number
+  ledgerInput: number
+  differenceOutput: number
+  differenceInput: number
 }
