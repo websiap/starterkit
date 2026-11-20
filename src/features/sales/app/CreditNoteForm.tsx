@@ -31,7 +31,7 @@ export function CreditNoteForm({ note, copy, contact }: { note?: CreditNote; cop
   const { data: books } = useBooksState()
   const { format } = useMoney()
   const source = note ?? copy
-  const editor = useDocumentEditor(source)
+  const editor = useDocumentEditor(source, 'sell', { restock: true })
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
 
   const startCustomer: ComboboxOption | null = source ? { value: String(source.contact_id), label: source.contact_name } : contact ? { value: String(contact.id), label: contact.display_name } : null

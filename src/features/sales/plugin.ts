@@ -318,6 +318,12 @@ const plugin = definePlugin({
       sql: `ALTER TABLE payments_received ADD COLUMN fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0);
   ALTER TABLE payments_received ADD COLUMN fee_account_id INTEGER REFERENCES accounts(id);`,
     },
+    {
+      // Credit note lines of an inventory item say whether the goods come back into stock ("kembalikan ke stok"); off,
+      // the line only lowers the income (F7). Other lines ignore it.
+      name: 'sales_0009_restock',
+      sql: `ALTER TABLE credit_note_lines ADD COLUMN restock INTEGER NOT NULL DEFAULT 1 CHECK (restock IN (0, 1));`,
+    },
   ],
   rpc: {
     salesAccounts: read(({ sql }: RpcContext) => sales.salesAccounts(sql)),

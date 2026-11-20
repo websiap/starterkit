@@ -4,7 +4,7 @@ import type { DocumentEntryLine } from '@/features/ledger/document-entries'
 import type { DocumentTotals } from '@/features/ledger/documents'
 import { postEntries, unpostEntries, LedgerError, type PostEntry } from '@/features/ledger/posting'
 import type { ResolvedLine } from '@/features/items/document-lines'
-import type { ChangePlan, Direction } from './engine'
+import type { ChangePlan, CostBasis, Direction } from './engine'
 import { changeStock, sourceMovements } from './movements'
 import { adjustmentAccount } from './server'
 
@@ -37,35 +37,67 @@ export const lineIdsOf = (sql: SqlStorage, table: string, key: string, docId: nu
 
 /**
  * Sets the goods a document moves: inbound for a bill, outbound for a vendor credit, each at the cost the document
- * gives (`given`). An empty list clears them (a draft, a deleted document). Refuses what would leave negative stock.
+ * gives (`given`); sales and credit notes move goods at the average cost (`average`, their cost comes from the stock).
+ * An empty list clears them (a draft, a deleted document). Refuses what would leave negative stock.
  */
-export function moveDocumentStock(sql: SqlStorage, source: { type: string; id: number }, date: string, direction: Direction, stock: readonly StockLine[], lineIds: readonly number[]): ChangePlan {
+export function moveDocumentStock(sql: SqlStorage, source: { type: string; id: number }, date: string, direction: Direction, stock: readonly StockLine[], lineIds: readonly number[], basis: CostBasis = 'given'): ChangePlan {
   const byItem = new Map<number, StockLine[]>()
   for (const line of stock) byItem.set(line.itemId, [...(byItem.get(line.itemId) ?? []), line])
   const plan = changeStock(sql, source, [...byItem].map(([itemId, itemLines]) => ({
     itemId,
-    add: itemLines.map((line) => ({ date, direction, quantity: line.quantity, givenCost: line.cost, costBasis: 'given' as const, sourceLineId: lineIds[line.index] ?? null })),
+    add: itemLines.map((line) => ({ date, direction, quantity: line.quantity, givenCost: basis === 'given' ? line.cost : 0, costBasis: basis, sourceLineId: lineIds[line.index] ?? null })),
   })))
   afterChange(sql, plan, source)
   return plan
 }
 
+/** The cost entries each kind of sales document has: the type of their source. */
+const COST_SOURCE: Record<string, string> = { invoice: 'cogs_invoice', sales_receipt: 'cogs_receipt', credit_note: 'cogs_credit_note' }
+
 /**
- * What a change of stock leaves to do: the difference entries of purchase returns whose rows moved, and (from the sales
- * side on) the cost entries of the `average` movements it re-costed.
+ * What a change of stock leaves to do, in the same write: the cost entries of the sales documents (and credit notes)
+ * whose movements were given a new cost, the document's own included, and the difference entries of the purchase
+ * returns whose rows moved.
  */
-function afterChange(sql: SqlStorage, plan: ChangePlan, source: { type: string; id: number }): void {
+export function afterChange(sql: SqlStorage, plan: ChangePlan, source: { type: string; id: number }): void {
   const credits = new Set<number>()
+  const costs = new Map<string, { type: string; id: number }>()
+  const note = (type: string, id: number) => costs.set(`${type}:${id}`, { type, id })
   if (source.type === 'vendor_credit') credits.add(source.id)
+  if (COST_SOURCE[source.type]) note(source.type, source.id)
   for (const item of plan.items) {
     for (const m of item.movements) {
-      if (m.costChanged && m.costBasis === 'average' && !(m.sourceType === source.type && m.sourceId === source.id)) {
-        throw new LedgerError('Perubahan ini mengubah harga pokok transaksi lain, yang belum bisa dihitung ulang.', undefined, 409)
-      }
       if (m.sourceType === 'vendor_credit' && m.status !== 'same') credits.add(m.sourceId)
+      if (COST_SOURCE[m.sourceType] && m.costChanged) note(m.sourceType, m.sourceId)
+      // Adjustments (S5) post their journal from their rows too; until then only sales documents have an average cost.
+      else if (m.costBasis === 'average' && m.costChanged && !COST_SOURCE[m.sourceType]) throw new LedgerError('Perubahan ini mengubah harga pokok transaksi lain, yang belum bisa dihitung ulang.', undefined, 409)
     }
   }
   for (const id of credits) postReturnDifference(sql, id)
+  for (const { type, id } of costs.values()) postCostEntries(sql, type, id)
+}
+
+/**
+ * Posts the cost entries of a sales document, a sales receipt, or a credit note, from its stored movements: for goods
+ * sold, the item's cost-of-goods-sold account is debited and its inventory account credited by the value that left; a
+ * credit note takes goods back the other way. Each entry carries the item and the quantity. No rows removes the entries.
+ */
+export function postCostEntries(sql: SqlStorage, sourceType: string, id: number): void {
+  const ref = { type: COST_SOURCE[sourceType]!, id }
+  const rows = sql.exec<{ item_id: number; date: string; direction: 'in' | 'out'; quantity: number; total_cost: number; inventory_account_id: number; cogs_account_id: number }>(
+    `SELECT m.item_id, m.date, m.direction, m.quantity, m.total_cost, i.inventory_account_id, i.cogs_account_id FROM stock_movements m JOIN items i ON i.id = m.item_id
+     WHERE m.source_type = ? AND m.source_id = ? ORDER BY m.id`, sourceType, id).toArray()
+  const entries: PostEntry[] = []
+  const memo = sourceType === 'credit_note' ? 'Harga pokok retur penjualan' : 'Harga pokok penjualan'
+  for (const row of rows) {
+    if (row.total_cost === 0) continue
+    const sold = row.direction === 'out'
+    entries.push({ accountId: row.cogs_account_id, debit: sold ? row.total_cost : 0, credit: sold ? 0 : row.total_cost, itemId: row.item_id, quantity: row.quantity, memo })
+    entries.push({ accountId: row.inventory_account_id, debit: sold ? 0 : row.total_cost, credit: sold ? row.total_cost : 0, itemId: row.item_id, quantity: row.quantity, memo })
+  }
+  if (entries.length === 0) return unpostEntries(sql, ref)
+  const { base_currency } = sql.exec<{ base_currency: string }>('SELECT base_currency FROM ledger_books WHERE id = 1').one()
+  postEntries(sql, { ...ref, date: rows.reduce((first, row) => (row.date < first ? row.date : first), rows[0]!.date), currency: base_currency, rate: '1' }, entries)
 }
 
 /**

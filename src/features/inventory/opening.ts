@@ -6,6 +6,7 @@ import { getBooks, openingVersion, repostOpening } from '@/features/ledger/serve
 import { LedgerError } from '@/features/ledger/posting'
 import { NOT_SET_UP } from '@/features/ledger/contract'
 import type { OpeningStock, OpeningStockInput } from './contract'
+import { afterChange } from './documents'
 import { changeStock } from './movements'
 
 const SOURCE = { type: 'opening', id: 0 }
@@ -44,10 +45,8 @@ export function saveOpeningStock(sql: SqlStorage, userId: number, input: Opening
     itemId: line.itemId,
     add: [{ date: books.books_start_date, direction: 'in' as const, quantity: line.quantity, givenCost: line.value, costBasis: 'given' as const, sourceLineId: null }],
   })))
-  // A later movement whose cost moved has cost entries to post again. Sales and adjustments post them from S4; until then none exist.
-  for (const item of plan.items) {
-    if (item.movements.some((m) => m.costChanged && m.sourceType !== 'opening' && m.costBasis === 'average')) throw new LedgerError('Stok awal ini mengubah harga pokok transaksi yang sudah ada.', undefined, 409)
-  }
+  // Later sales whose cost moved have their cost entries posted again by `moveDocumentStock`; opening stock is not a document, so it asks `changeStock` and posts them itself.
+  afterChange(sql, plan, SOURCE)
   repostOpening(sql, userId)
   return openingStock(sql)!
 }

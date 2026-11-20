@@ -14,6 +14,7 @@ import { RECEIPT_LINES, resolveLines, taxAccountsOf } from './lines'
 import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { salesAccount } from './server'
 import { documentEntries } from '@/features/ledger/document-entries'
+import { lineIdsOf, moveDocumentStock, stockLines } from '@/features/inventory/documents'
 
 const missing = () => new LedgerError('Kuitansi tidak ditemukan.', undefined, 404)
 
@@ -91,6 +92,7 @@ export function saveReceipt(sql: SqlStorage, userId: number, input: ReceiptInput
     : sql.exec<{ id: number }>(`INSERT INTO sales_receipts (number, contact_id, date, currency_code, deposit_account_id, reference, notes, terms, prices_include_tax, discount_kind, discount_value, subtotal,
         discount_total, adjustment, tax_total, total, exchange_rate, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', ?, ?) RETURNING id`, ...header, userId, userId).one().id
   writeLines(sql, RECEIPT_LINES, receiptId, lines, totals)
+  moveDocumentStock(sql, { type: 'sales_receipt', id: receiptId }, input.date, 'out', stockLines(lines, totals), lineIdsOf(sql, RECEIPT_LINES.table, RECEIPT_LINES.key, receiptId), 'average')
 
   const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
   const entries = documentEntries({ label: 'Kuitansi', number, contactId: null, totals, lines, taxAccounts,
@@ -111,6 +113,7 @@ export function deleteReceipt(sql: SqlStorage, id: number): { deleted: true } {
   const stored = storedReceipt(sql, id)
   if (!books || !stored) throw missing()
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Kuitansi')
+  moveDocumentStock(sql, { type: 'sales_receipt', id }, stored.date, 'out', [], [], 'average')
   unpostEntries(sql, { type: 'sales_receipt', id })
   sql.exec('DELETE FROM sales_receipt_lines WHERE receipt_id = ?', id)
   sql.exec('DELETE FROM sales_receipts WHERE id = ?', id)

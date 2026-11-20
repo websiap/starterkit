@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -28,12 +28,14 @@ export function VendorCreditForm({ note, copy, contact }: { note?: VendorCredit;
   const { data: books } = useBooksState()
   const { format } = useMoney()
   const source = note ?? copy
-  const editor = useDocumentEditor(source, 'buy', { restock: true })
+  const editor = useDocumentEditor(source, 'buy', { restock: true, outbound: true })
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
 
   const startVendor: ComboboxOption | null = source ? { value: String(source.contact_id), label: source.contact_name } : contact ? { value: String(contact.id), label: contact.display_name } : null
   const initialHeader: Header = { number: note?.number ?? '', date: note?.date ?? today, reference: source?.reference ?? '', notes: source?.notes ?? '' }
   const [header, setHeader] = useState<Header>(initialHeader)
+  const { setStockContext } = editor
+  useEffect(() => setStockContext({ date: header.date, exclude: note ? `vendor_credit:${note.id}` : null }), [setStockContext, header.date, note])
   const [vendor, setVendor] = useState<ComboboxOption | null>(startVendor)
   const [saved, setSaved] = useState(() => snapshot(initialHeader, startVendor, editor.initialSnapshot()))
   const [errors, setErrors] = useState<Errors>({})

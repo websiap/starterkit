@@ -13,6 +13,7 @@ import { isDate } from '@/features/ledger/contract'
 import type { Invoice, InvoiceCounts, InvoiceCredit, InvoiceInput, InvoicePayment, InvoiceStatus, InvoiceSummary, InvoiceWriteOff } from './contract'
 import { claimEstimate, releaseEstimate } from './estimates'
 import { documentEntries } from '@/features/ledger/document-entries'
+import { lineIdsOf, moveDocumentStock, stockLines } from '@/features/inventory/documents'
 import { INVOICE_LINES, resolveLines, taxAccountsOf } from './lines'
 import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { salesAccount } from './server'
@@ -153,6 +154,8 @@ export function saveInvoice(sql: SqlStorage, userId: number, input: InvoiceInput
   markConverted?.(invoiceId)
 
   const source = { type: 'invoice', id: invoiceId }
+  // Goods sold leave stock at their average cost, which posts as the invoice's cost entries (a draft moves none).
+  moveDocumentStock(sql, source, input.date, 'out', input.status === 'posted' ? stockLines(lines, totals) : [], lineIdsOf(sql, INVOICE_LINES.table, INVOICE_LINES.key, invoiceId), 'average')
   if (input.status === 'posted') {
     const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id
     const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
@@ -172,6 +175,7 @@ export function deleteInvoice(sql: SqlStorage, id: number): { deleted: true } {
   if (!books || !stored) throw missing()
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Faktur')
   if (settledOf(stored) > 0) throw new LedgerError('Faktur ini sudah punya pembayaran, kredit, atau penghapusan. Hapus itu terlebih dahulu.', undefined, 409)
+  moveDocumentStock(sql, { type: 'invoice', id }, stored.date, 'out', [], [], 'average')
   unpostEntries(sql, { type: 'invoice', id })
   releaseEstimate(sql, id)
   sql.exec('DELETE FROM invoice_lines WHERE invoice_id = ?', id)

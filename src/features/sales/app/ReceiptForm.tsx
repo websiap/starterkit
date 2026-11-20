@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
@@ -30,7 +30,7 @@ export function ReceiptForm({ receipt, copy, contact }: { receipt?: Receipt; cop
   const { data: books } = useBooksState()
   const { format } = useMoney()
   const source = receipt ?? copy
-  const editor = useDocumentEditor(source)
+  const editor = useDocumentEditor(source, 'sell', { outbound: true })
   const accounts = useQuery<{ items: Account[] }>({ queryKey: ['/api/ledger/accounts'] }).data?.items ?? []
   const deposits = accounts.filter((account) => account.active && account.children === 0 && (account.type === 'cash' || account.type === 'bank'))
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
@@ -43,6 +43,8 @@ export function ReceiptForm({ receipt, copy, contact }: { receipt?: Receipt; cop
   const initialHeader: Header = { number: receipt?.number ?? '', date: receipt?.date ?? today, reference: source?.reference ?? '', notes: source?.notes ?? '', terms: source?.terms ?? '' }
 
   const [header, setHeader] = useState<Header>(initialHeader)
+  const { setStockContext } = editor
+  useEffect(() => setStockContext({ date: header.date, exclude: receipt ? `sales_receipt:${receipt.id}` : null }), [setStockContext, header.date, receipt])
   const [customer, setCustomer] = useState<ComboboxOption | null>(startCustomer)
   const [deposit, setDeposit] = useState<ComboboxOption | null>(startDeposit)
   const [saved, setSaved] = useState(() => snapshot(initialHeader, startCustomer, startDeposit, editor.initialSnapshot()))

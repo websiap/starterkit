@@ -5,6 +5,7 @@
 // which tax rates apply. The totals are a preview computed with the server's own rules (`documentTotals`); the
 // server recomputes them when saving.
 import { useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Input } from '@/ui/components/input'
 import { Checkbox } from '@/ui/components/checkbox'
@@ -18,7 +19,7 @@ import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import { accountOption } from '@/features/ledger/app/account-picker'
 import { useMoney } from '@/features/ledger/app/ui'
-import { formatPercent } from '@/features/ledger/document-format'
+import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { documentTotals, type DiscountKind, type DocLineInput, type DocumentLine, type DocumentTotals } from '@/features/ledger/documents'
 import type { Side } from '../document-lines'
 import type { Item, ItemHit } from '../contract'
@@ -54,8 +55,12 @@ const SIDES = {
   buy: { account: 'Akun biaya', rootType: 'expense', refusedTax: 'output', purpose: 'buy' },
 } as const
 
-/** `restock`: the lines of an inventory item have a "kembalikan ke stok" checkbox (credit notes and vendor credits). */
-export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', options: { restock?: boolean } = {}) {
+/**
+ * `restock`: the lines of an inventory item have a "kembalikan ke stok" checkbox (credit notes and vendor credits).
+ * `outbound`: the document takes goods out of stock (invoice, receipt, vendor credit): its inventory lines show "Tersedia"
+ * once the form tells the editor its date (`setStockContext`).
+ */
+export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', options: { restock?: boolean; outbound?: boolean } = {}) {
   const { decimals, format } = useMoney()
   const lookups = useItemLookups()
   const kind = SIDES[side]
@@ -85,6 +90,22 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', op
   const [lineErrors, setLineErrors] = useState<Map<string, string>>(new Map())
   const [creatingItem, setCreatingItem] = useState<string | null>(null)
   const pendingItem = useRef<((option: ComboboxOption | null) => void) | null>(null)
+
+  const [stockContext, setStockContext] = useState<{ date: string; exclude: string | null } | null>(null)
+  const stockItems = useMemo(() => [...new Set(rows.flatMap((row) => (row.inventory && row.item ? [Number(row.item.value)] : [])))].sort((a, b) => a - b), [rows])
+  const availability = useQuery({
+    queryKey: ['/api/inventory/availability', stockItems.join(','), stockContext?.date, stockContext?.exclude],
+    enabled: !!options.outbound && stockContext !== null && stockItems.length > 0,
+    queryFn: () => request<{ items: Record<string, number> }>(`/api/inventory/availability?${new URLSearchParams({ items: stockItems.join(','), date: stockContext!.date, ...(stockContext!.exclude ? { exclude: stockContext!.exclude } : {}) })}`),
+  })
+  /** What an inventory line may still take out: the item's availability less what the lines above it take. Null when it is not known or the line moves no goods. */
+  const availableFor = (row: Row): number | null => {
+    if (!options.outbound || !row.inventory || !row.restock || !row.item) return null
+    const base = availability.data?.items[row.item.value]
+    if (base === undefined) return null
+    const above = rows.slice(0, rows.indexOf(row)).filter((other) => other.item?.value === row.item!.value && other.inventory && other.restock).reduce((sum, other) => sum + (other.quantity ?? 0), 0)
+    return Math.max(0, base - above)
+  }
 
   const filled = rows.filter((row) => !isEmpty(row))
   const preview: { totals: DocumentTotals } | { problem: string } = useMemo(() => {
@@ -164,8 +185,13 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', op
       <Combobox value={row.account} onChange={(account) => update({ account })} search={searchAccounts} placeholder="Pilih akun" aria-label={kind.account} invalid={lineErrors.has(row.key) && !row.account}
         disabled={side === 'buy' && row.inventory} /> },
     ...(options.restock ? [restockColumn] : []),
-    { id: 'quantity', header: 'Jml', width: '6rem', align: 'right', cell: (row, update) =>
-      <NumberInput value={row.quantity} decimals={3} trimZeros min={1} aria-label="Jumlah" onChange={(quantity) => update({ quantity })} /> },
+    { id: 'quantity', header: 'Jml', width: '6rem', align: 'right', cell: (row, update) => {
+      const left = availableFor(row)
+      return <div>
+        <NumberInput value={row.quantity} decimals={3} trimZeros min={1} aria-label="Jumlah" onChange={(quantity) => update({ quantity })} />
+        {left !== null && <p className={cn('mt-0.5 text-right text-[11px] leading-tight', (row.quantity ?? 0) > left ? 'text-destructive' : 'text-muted-foreground')}>Tersedia: {formatQuantity(left)}</p>}
+      </div>
+    } },
     { id: 'unitPrice', header: 'Harga', width: '9rem', align: 'right', cell: (row, update) =>
       <NumberInput value={row.unitPrice} decimals={decimals} min={0} aria-label="Harga satuan" onChange={(unitPrice) => update({ unitPrice })} /> },
     { id: 'discount', header: 'Diskon', width: '5.5rem', align: 'right', cell: (row, update) =>
@@ -181,7 +207,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', op
 
   return {
     rows, filled, totals, preview, columns, makeRow, changeRows, inclusive, setInclusive, discountKind, setDiscountKind, discountValue, setDiscountValue, adjustment, setAdjustment,
-    fieldErrors, setFieldErrors, lineErrors, creatingItem, setCreatingItem, pendingItem,
+    setStockContext, fieldErrors, setFieldErrors, lineErrors, creatingItem, setCreatingItem, pendingItem,
     /** What makes the form dirty, to compare with `snapshot()` taken when it was loaded. */
     snapshot: () => JSON.stringify([inclusive, discountKind, discountValue, adjustment, filled.map(({ item, description, account, quantity, unitPrice, discountRate, tax }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id])]),
     /** The snapshot of a source, for the form's starting point. */

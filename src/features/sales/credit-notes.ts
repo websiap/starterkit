@@ -13,6 +13,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import type { AllocationInput, CreditNote, CreditNoteAllocation, CreditNoteInput, CreditNoteRefund, CreditNoteSummary, CreditOpenItems, RefundInput } from './contract'
 import { adjustInvoiceSettled } from './invoices'
+import { lineIdsOf, moveDocumentStock, stockLines } from '@/features/inventory/documents'
 import { CREDIT_NOTE_LINES, resolveLines, taxAccountsOf } from './lines'
 import { lineFieldOf, readLines, storedTotals, totalsOf, writeLines } from '@/features/items/document-lines'
 import { openingOpen } from './payments'
@@ -105,6 +106,8 @@ export function saveCreditNote(sql: SqlStorage, userId: number, input: CreditNot
     : sql.exec<{ id: number }>(`INSERT INTO credit_notes (number, contact_id, date, currency_code, reference, notes, terms, prices_include_tax, discount_kind, discount_value, subtotal,
         discount_total, adjustment, tax_total, total, exchange_rate, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', ?, ?) RETURNING id`, ...header, userId, userId).one().id
   writeLines(sql, CREDIT_NOTE_LINES, noteId, lines, totals)
+  // Goods returned by the customer come back at the average cost of their date (a line with "kembalikan ke stok" off moves none).
+  moveDocumentStock(sql, { type: 'credit_note', id: noteId }, input.date, 'in', stockLines(lines, totals), lineIdsOf(sql, CREDIT_NOTE_LINES.table, CREDIT_NOTE_LINES.key, noteId), 'average')
 
   const receivable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'receivable'").one().id
   const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
@@ -123,6 +126,7 @@ export function deleteCreditNote(sql: SqlStorage, id: number): { deleted: true }
   if (!books || !stored) throw missing()
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Nota kredit')
   if (stored.applied_total > 0 || stored.refunded_total > 0) throw new LedgerError('Nota kredit ini sudah diterapkan atau dikembalikan. Lepas penerapannya dan hapus pengembaliannya terlebih dahulu.', undefined, 409)
+  moveDocumentStock(sql, { type: 'credit_note', id }, stored.date, 'in', [], [], 'average')
   unpostEntries(sql, { type: 'credit_note', id })
   sql.exec('DELETE FROM credit_note_lines WHERE credit_note_id = ?', id)
   sql.exec('DELETE FROM credit_notes WHERE id = ?', id)

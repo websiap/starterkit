@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle } from 'lucide-react'
@@ -38,7 +38,7 @@ export function InvoiceForm({ invoice, copy, contact, estimateId }: { invoice?: 
   const { data: books } = useBooksState()
   const { format } = useMoney()
   const source = invoice ?? copy
-  const editor = useDocumentEditor(source)
+  const editor = useDocumentEditor(source, 'sell', { outbound: true })
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
 
   const startCustomer: ComboboxOption | null = source ? { value: String(source.contact_id), label: source.contact_name } : contact ? { value: String(contact.id), label: contact.display_name } : null
@@ -50,6 +50,8 @@ export function InvoiceForm({ invoice, copy, contact, estimateId }: { invoice?: 
   }
 
   const [header, setHeader] = useState<Header>(initialHeader)
+  const { setStockContext } = editor
+  useEffect(() => setStockContext({ date: header.date, exclude: invoice ? `invoice:${invoice.id}` : null }), [setStockContext, header.date, invoice])
   const [customer, setCustomer] = useState<ComboboxOption | null>(startCustomer)
   // The due date follows the date and the customer's terms until it is typed by hand (always typed, when editing).
   const [termsDays, setTermsDays] = useState(startTerms)
