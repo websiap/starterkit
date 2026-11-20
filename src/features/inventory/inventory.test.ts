@@ -181,11 +181,10 @@ describe('only stock posts to an inventory account (AC-F7-07)', () => {
     const item = (await createItem()).body.item
     const bill = (lines: unknown[]) => send('/api/bills', 'POST', { contactId: vendor.id, date: '2026-02-10', status: 'posted', lines })
     expect(await bill([{ accountId: inventory().id, description: 'Kopi', quantity: 1000, unitPrice: 30_000 }])).toMatchObject({ status: 400, body: { field: 'lines.0.accountId' } })
-    // With the item the line passes the form's check; the bill's entries get the item in S3, until then the posting guard still refuses them.
-    expect(await bill([{ accountId: inventory().id, itemId: item.id, description: 'Kopi', quantity: 1000, unitPrice: 30_000 }])).toMatchObject({ status: 400, body: { field: 'lines.0.accountId' } })
-    await expect(inDb((sql) => postEntries(sql, { type: 'bill', id: 99, date: '2026-02-10', currency: 'IDR', rate: '1' }, [
-      { accountId: inventory().id, debit: 30_000, credit: 0, itemId: item.id, quantity: 1000 }, { accountId: named('2-10100').id, debit: 0, credit: 30_000, contactId: vendor.id },
-    ]))).resolves.toBeUndefined()
+    // With the item the line is the item's stock: its account is the item's inventory account whatever the form said.
+    const bought = await bill([{ accountId: named('6-10000').id, itemId: item.id, description: 'Kopi', quantity: 1000, unitPrice: 30_000 }])
+    expect(bought.status).toBe(201)
+    expect((await send<Item>(`/api/items/${item.id}`)).body.has_movements).toBe(true)
     const cash = accounts.find((a) => a.type === 'cash' && a.children === 0)!
     expect(await send('/api/expenses', 'POST', { date: '2026-02-12', paymentAccountId: cash.id, lines: [{ accountId: inventory().id, description: 'Kopi', amount: 100_000 }] })).toMatchObject({ status: 400, body: { field: 'lines.0.accountId' } })
     expect(await send('/api/bank-transactions', 'POST', { kind: 'money_out', date: '2026-02-12', accountId: cash.id, amount: 5_000, counterAccountId: inventory().id, description: 'Kopi' })).toMatchObject({ status: 400, body: { field: 'counterAccountId' } })

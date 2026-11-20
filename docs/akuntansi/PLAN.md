@@ -44,7 +44,7 @@ Spec: [SPEC.md](./SPEC.md). Steps per phase: [phases/](./phases/). Update the ph
 | F4 Purchases | [F4-purchases.md](./phases/F4-purchases.md) | done (print dialog check by the user pending) | no |
 | F5 Cash and bank | [F5-cash-bank.md](./phases/F5-cash-bank.md) | done (print preview left to the user) | no |
 | F6 Reports | [F6-reports.md](./phases/F6-reports.md) | done (print dialog check by the user pending) | no |
-| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | in progress (S0 to S2 done; S3 next) | no |
+| F7 Inventory | [F7-inventory.md](./phases/F7-inventory.md) | in progress (S0 to S3 done; S4 next) | no |
 | F8 Multi-currency | [F8-multi-currency.md](./phases/F8-multi-currency.md) | not started | no |
 | F9 Extensions | [F9-extensions.md](./phases/F9-extensions.md) | not started | maybe: roles hook in auth |
 
@@ -119,3 +119,4 @@ A usable product for a service business exists after F3; for a trading business 
 - 2026-11-20: F7 S0: recompute benchmark in local workerd (10,000 later sales in 0.6 to 0.9 s, 15,000 in about 1 s); `RECOMPUTE_LIMIT = 10_000`; ADR 0004 accepted.
 - 2026-11-20: F7 S1: the pure stock engine (`inventory/engine.ts`): order, three cost bases (`derived` not yet), moving average from totals with BigInt, recompute with backdated inserts, edits, deletes, negative quantity and value guards, purchase return difference, average at zero stock, only changed items replayed, `RECOMPUTE_LIMIT`. 32 tests (906 total).
 - 2026-11-20: F7 S2: the `inventory` plugin (`inventory_0001_movements`: `stock_movements`, `inventory_accounts`), `movements.ts` (loads rows for the engine, writes its plan), the adjustment account setting (`/admin/inventory`), the inventory kind in items (inventory and cost accounts, reorder point, account lock), inventory accounts posted only for the item they belong to (`postEntries` guard, journals, document lines, bank counter accounts, pickers), accounts of items with stock cannot be deactivated or change type, opening stock per item on the opening balances screen (the opening journal reads it by SQL). 21 tests (927 total).
+- 2026-11-20: F7 S3: purchases side. Bills of inventory items bring goods into stock at the line cost (`given`), vendor credits take them out at the credited value; the line's account is locked to the item's inventory account (the server overwrites it), `documentTotals.discountShares` and the document discount's share on the inventory account, the "kembalikan ke stok" checkbox (`purchases_0007_restock`; off credits the item's cost of goods sold), `inventory_return_difference` posted and re-posted from the stored rows. 13 tests (940 total), each checking AC-F7-01 and AC-F7-05 (`inventory/testing.ts`).

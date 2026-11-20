@@ -29,7 +29,7 @@ const longDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'shor
 export const formatDate = (date: string) => longDate.format(new Date(`${date}T00:00:00Z`))
 
 /** The source types that post entries, for a filter (each has a label in `sourceLink`). */
-export const SOURCE_TYPES = ['journal', 'opening', 'invoice', 'sales_receipt', 'credit_note', 'credit_note_refund', 'invoice_write_off', 'payment_received', 'bill', 'expense', 'vendor_credit', 'vendor_credit_refund', 'payment_made', 'bank_transaction'] as const
+export const SOURCE_TYPES = ['journal', 'opening', 'invoice', 'sales_receipt', 'credit_note', 'credit_note_refund', 'invoice_write_off', 'payment_received', 'bill', 'expense', 'vendor_credit', 'vendor_credit_refund', 'payment_made', 'bank_transaction', 'inventory_return_difference'] as const
 
 /** What posted an entry, and where to open it (null until that document's page exists). */
 export function sourceLink(type: string, id: number): { label: string; href: string | null } {
@@ -48,6 +48,7 @@ export function sourceLink(type: string, id: number): { label: string; href: str
     case 'payment_received': return { label: 'Pembayaran diterima', href: `/app/payments?view=${id}` }
     case 'bank_transaction': return { label: 'Transaksi kas & bank', href: `/app/banking/transactions?view=${id}` }
     case 'opening': return { label: 'Saldo awal', href: '/app/opening-balances' }
+    case 'inventory_return_difference': return { label: 'Selisih retur pembelian', href: `/app/vendor-credits?view=${id}` }
     default: return { label: `${type} #${id}`, href: null }
   }
 }

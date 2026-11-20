@@ -8,7 +8,11 @@ export const DOCUMENT_MAX_LINES = 500
 
 export type DiscountKind = 'percent' | 'amount'
 /** A line as the form sends it. The server resolves `taxRateId` to a rate (hundredths of a percent) for the totals. */
-export type DocLineInput = { itemId: number | null; description: string; accountId: number; quantity: number; unitPrice: number; discountRate: number; taxRateId: number | null }
+export type DocLineInput = {
+  itemId: number | null; description: string; accountId: number; quantity: number; unitPrice: number; discountRate: number; taxRateId: number | null
+  /** Credit notes and vendor credits: the line moves its goods back ("kembalikan ke stok"); false only reduces the amount. Default true. */
+  restock?: boolean
+}
 /** The totals block of a stored document: tax per rate and the amounts around it. */
 export type DocumentTotalsBlock = Pick<DocumentTotals, 'groups' | 'netTotal' | 'taxTotal' | 'discountTotal' | 'subtotal' | 'total' | 'adjustment'>
 
@@ -17,6 +21,8 @@ export type DocumentLine = {
   line_no: number
   item_id: number | null
   item_name: string | null
+  /** The kind of the line's item (null without one): an inventory line's account follows the item. */
+  item_kind?: 'service' | 'non_inventory' | 'inventory' | null
   description: string
   account_id: number
   account_code: string
@@ -29,6 +35,8 @@ export type DocumentLine = {
   /** The rate (hundredths of a percent) the line was saved with; later changes to the tax rate do not touch it. */
   tax_rate: number
   amount: number
+  /** Credit notes and vendor credits only. */
+  restock?: boolean
 }
 
 /** What a document's totals need of a line: `taxRate` is 0 for a line without tax. */
@@ -48,6 +56,12 @@ export type DocumentTotals = {
   amounts: number[]
   /** Each line's income: its amount before tax and before the document discount. They add up to `netTotal + discountTotal`. */
   nets: number[]
+  /**
+   * Each line's share of the document discount (they add up to `discountTotal`): what its cost is lowered by when the
+   * discount reaches an inventory account. A line's cost is `nets[i] - discountShares[i]`, before tax also when prices
+   * include it. The discount is split across the tax rates first, then across each rate's lines by their amounts.
+   */
+  discountShares: number[]
   /** The sum of `amounts`. */
   subtotal: number
   /** The document discount, taken off `subtotal` (it posts to the discount account). */
@@ -99,17 +113,20 @@ export function documentTotals(lines: readonly TotalsLine[], options: TotalsOpti
   const tax = taxGroups(rates.map((rate, index) => ({ rate, amount: sums[index]! - shares[index]! })), inclusive)
 
   const nets = lines.map(() => 0)
+  const discountShares = lines.map(() => 0)
   rates.forEach((rate, index) => {
     const taxHere = tax.groups.find((group) => group.rate === rate)?.tax ?? 0
     const base = sums[index]! - shares[index]! - (inclusive ? taxHere : 0)
     const indexes = lines.flatMap((line, at) => (line.taxRate === rate ? [at] : []))
     const split = splitProportional(base + shares[index]!, indexes.map((at) => amounts[at]!))
     indexes.forEach((at, position) => { nets[at] = split[position]! })
+    const lineShares = splitProportional(shares[index]!, indexes.map((at) => amounts[at]!))
+    indexes.forEach((at, position) => { discountShares[at] = lineShares[position]! })
   })
 
   const total = tax.total + adjustment
   if (total < 0) throw new RangeError('Total tidak boleh negatif.')
-  return { amounts, nets, subtotal, discountTotal, groups: tax.groups, netTotal: tax.net, taxTotal: tax.tax, adjustment, total }
+  return { amounts, nets, discountShares, subtotal, discountTotal, groups: tax.groups, netTotal: tax.net, taxTotal: tax.tax, adjustment, total }
 }
 
 // ---- Dates ----
@@ -136,7 +153,7 @@ export function parseDocumentLines(value: unknown, field = 'lines'): DocLineInpu
   for (const [index, line] of value.entries()) {
     const at = `${field}.${index}`
     if (!line || typeof line !== 'object') return { error: 'Baris tidak valid.', field: at }
-    const { itemId = null, description = '', accountId, quantity, unitPrice, discountRate = 0, taxRateId = null } = line as Record<string, unknown>
+    const { itemId = null, description = '', accountId, quantity, unitPrice, discountRate = 0, taxRateId = null, restock = true } = line as Record<string, unknown>
     if (itemId !== null && !positiveId(itemId)) return { error: 'Barang tidak valid.', field: `${at}.itemId` }
     if (typeof description !== 'string' || description.length > 500) return { error: 'Deskripsi maks. 500 karakter.', field: `${at}.description` }
     if (!positiveId(accountId)) return { error: 'Pilih akun.', field: `${at}.accountId` }
@@ -144,7 +161,8 @@ export function parseDocumentLines(value: unknown, field = 'lines'): DocLineInpu
     if (!nonNegative(unitPrice)) return { error: 'Harga tidak valid.', field: `${at}.unitPrice` }
     if (!nonNegative(discountRate) || discountRate > 10_000) return { error: 'Diskon baris harus 0 sampai 100%.', field: `${at}.discountRate` }
     if (taxRateId !== null && !positiveId(taxRateId)) return { error: 'Pajak tidak valid.', field: `${at}.taxRateId` }
-    lines.push({ itemId: itemId as number | null, description: description.trim(), accountId: accountId as number, quantity: quantity as number, unitPrice: unitPrice as number, discountRate: discountRate as number, taxRateId: taxRateId as number | null })
+    if (typeof restock !== 'boolean') return { error: 'Data tidak valid.', field: `${at}.restock` }
+    lines.push({ itemId: itemId as number | null, description: description.trim(), accountId: accountId as number, quantity: quantity as number, unitPrice: unitPrice as number, discountRate: discountRate as number, taxRateId: taxRateId as number | null, ...(restock ? {} : { restock: false }) })
   }
   return lines
 }

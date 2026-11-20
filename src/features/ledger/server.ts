@@ -615,6 +615,7 @@ export const SOURCE_NUMBER = `CASE e.source_type
   WHEN 'vendor_credit' THEN (SELECT n.number FROM vendor_credits n WHERE n.id = e.source_id)
   WHEN 'vendor_credit_refund' THEN (SELECT n.number FROM vendor_credit_refunds r JOIN vendor_credits n ON n.id = r.vendor_credit_id WHERE r.id = e.source_id)
   WHEN 'bank_transaction' THEN (SELECT t.number FROM bank_transactions t WHERE t.id = e.source_id)
+  WHEN 'inventory_return_difference' THEN (SELECT n.number FROM vendor_credits n WHERE n.id = e.source_id)
 END`
 
 /** The SQL that narrows `ledger_entries e` (and the accounts) to a filter, and its parameters in order. */

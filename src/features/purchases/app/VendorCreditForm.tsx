@@ -28,7 +28,7 @@ export function VendorCreditForm({ note, copy, contact }: { note?: VendorCredit;
   const { data: books } = useBooksState()
   const { format } = useMoney()
   const source = note ?? copy
-  const editor = useDocumentEditor(source, 'buy')
+  const editor = useDocumentEditor(source, 'buy', { restock: true })
   const today = books?.today ?? new Date().toISOString().slice(0, 10)
 
   const startVendor: ComboboxOption | null = source ? { value: String(source.contact_id), label: source.contact_name } : contact ? { value: String(contact.id), label: contact.display_name } : null

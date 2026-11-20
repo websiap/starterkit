@@ -15,10 +15,12 @@ import type { BillAllocationInput, VendorCredit, VendorCreditAllocation, VendorC
 import { adjustBillSettled } from './bills'
 import { lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, totalsOf, writeLines, type LineTable } from '@/features/items/document-lines'
 import { openingOpen } from './payments'
+import { discountToPost } from '@/features/ledger/document-entries'
+import { entryLinesOf, lineIdsOf, moveDocumentStock, stockLines } from '@/features/inventory/documents'
 import { vendorCreditEntries, vendorRefundEntries } from './purchase-entries'
 import { discountAccount } from './server'
 
-export const VENDOR_CREDIT_LINES: LineTable = { table: 'vendor_credit_lines', key: 'vendor_credit_id' }
+export const VENDOR_CREDIT_LINES: LineTable = { table: 'vendor_credit_lines', key: 'vendor_credit_id', restock: true }
 
 const missing = () => new LedgerError('Nota kredit pemasok tidak ditemukan.', undefined, 404)
 
@@ -107,10 +109,14 @@ export function saveVendorCredit(sql: SqlStorage, userId: number, input: VendorC
         discount_total, adjustment, tax_total, total, exchange_rate, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', ?, ?) RETURNING id`, ...header, userId, userId).one().id
   writeLines(sql, VENDOR_CREDIT_LINES, creditId, lines, totals)
 
+  // Goods sent back leave stock at the value the line credits; a line with "kembalikan ke stok" off moves none.
+  const stock = stockLines(lines, totals)
+  moveDocumentStock(sql, { type: 'vendor_credit', id: creditId }, input.date, 'out', stock, lineIdsOf(sql, VENDOR_CREDIT_LINES.table, VENDOR_CREDIT_LINES.key, creditId))
   const payable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'payable'").one().id
   const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
-  const entries = vendorCreditEntries({ number, contactId: input.contactId, totals, lines, taxAccounts,
-    accounts: { debit: payable, discount: totals.discountTotal > 0 ? discountAccount(sql) : null, rounding } })
+  const entryLines = entryLinesOf(lines, stock)
+  const entries = vendorCreditEntries({ number, contactId: input.contactId, totals, lines: entryLines, taxAccounts,
+    accounts: { debit: payable, discount: discountToPost(totals, entryLines) > 0 ? discountAccount(sql) : null, rounding } })
   try {
     postEntries(sql, { type: 'vendor_credit', id: creditId, date: input.date, currency: books.base_currency, rate: '1' }, entries)
   } catch (error) { throw lineFieldOf(error, entries.map((entry) => entry.line)) }
@@ -124,6 +130,7 @@ export function deleteVendorCredit(sql: SqlStorage, id: number): { deleted: true
   if (!books || !stored) throw missing()
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Nota kredit pemasok')
   if (stored.applied_total > 0 || stored.refunded_total > 0) throw new LedgerError('Nota kredit ini sudah diterapkan atau dikembalikan. Lepas penerapannya dan hapus pengembaliannya terlebih dahulu.', undefined, 409)
+  moveDocumentStock(sql, { type: 'vendor_credit', id }, stored.date, 'out', [], [])
   unpostEntries(sql, { type: 'vendor_credit', id })
   sql.exec('DELETE FROM vendor_credit_lines WHERE vendor_credit_id = ?', id)
   sql.exec('DELETE FROM vendor_credits WHERE id = ?', id)

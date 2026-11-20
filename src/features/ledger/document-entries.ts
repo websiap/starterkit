@@ -10,6 +10,18 @@ import type { PostEntry } from './posting'
 /** An entry and the document line it comes from (null for the others), so a refusal can name the line's field. */
 export type DocumentEntry = PostEntry & { line: number | null }
 
+/**
+ * A line of the document. A line that moves stock (an inventory item bought or returned) says so in `inventory`: its
+ * entry carries the item and the quantity, and `discountShare`, its part of the document discount, lowers the line's
+ * own entry instead of posting to the discount account, so the inventory account carries the cost the movement does
+ * (F7, ADR 0004).
+ */
+export type DocumentEntryLine = { accountId: number; description: string; inventory?: { itemId: number; quantity: number; discountShare: number } }
+
+/** The part of the document discount that posts to the discount account: all of it, less the shares inventory lines took. */
+export const discountToPost = (totals: Pick<DocumentTotals, 'discountTotal'>, lines: readonly DocumentEntryLine[]): number =>
+  totals.discountTotal - lines.reduce((sum, line) => sum + (line.inventory?.discountShare ?? 0), 0)
+
 export type DocumentEntryInput = {
   /** The document in the memos: `Faktur`, `Kuitansi`. */
   label: string
@@ -17,13 +29,13 @@ export type DocumentEntryInput = {
   /** The customer the debit is for (the receivable of an invoice); null for a sale that is paid at once. */
   contactId: number | null
   totals: DocumentTotals
-  lines: readonly { accountId: number; description: string }[]
+  lines: readonly DocumentEntryLine[]
   /** The account and name of each tax rate (by rate, hundredths of a percent) the invoice charges. */
   taxAccounts: ReadonlyMap<number, { accountId: number; name: string }>
   accounts: {
     /** Receives the total: the receivable, or the cash or bank account of a receipt. */
     debit: number
-    /** Needed only when the invoice has a document discount. */
+    /** Needed only when part of the document discount posts to it (`discountToPost`). */
     discount: number | null
     /** Needed only when the invoice has an adjustment. */
     rounding: number | null
@@ -33,11 +45,15 @@ export type DocumentEntryInput = {
 export function documentEntries({ label, number, contactId, totals, lines, taxAccounts, accounts }: DocumentEntryInput): DocumentEntry[] {
   const lower = label.toLowerCase()
   const entries: DocumentEntry[] = [{ accountId: accounts.debit, debit: totals.total, credit: 0, ...(contactId === null ? {} : { contactId }), memo: `${label} ${number}`, line: null }]
-  if (totals.discountTotal > 0) {
+  const discount = discountToPost(totals, lines)
+  if (discount > 0) {
     if (accounts.discount === null) throw new Error('The invoice has a discount but no discount account was given.')
-    entries.push({ accountId: accounts.discount, debit: totals.discountTotal, credit: 0, memo: `Diskon ${lower} ${number}`, line: null })
+    entries.push({ accountId: accounts.discount, debit: discount, credit: 0, memo: `Diskon ${lower} ${number}`, line: null })
   }
-  lines.forEach((line, index) => entries.push({ accountId: line.accountId, debit: 0, credit: totals.nets[index]!, memo: line.description || `${label} ${number}`, line: index }))
+  lines.forEach((line, index) => entries.push({
+    accountId: line.accountId, debit: 0, credit: totals.nets[index]! - (line.inventory?.discountShare ?? 0), memo: line.description || `${label} ${number}`, line: index,
+    ...(line.inventory ? { itemId: line.inventory.itemId, quantity: line.inventory.quantity } : {}),
+  }))
   for (const group of totals.groups) {
     const tax = taxAccounts.get(group.rate)
     if (!tax) throw new Error(`No tax account for rate ${group.rate}.`)

@@ -11,6 +11,8 @@ import { lineFieldOf, readLines, resolveLines, storedTotals, taxAccountsOf, tota
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { todayIn } from '@/ui/period'
 import type { Bill, BillCounts, BillCredit, BillInput, BillPayment, BillStatus, BillSummary } from './contract'
+import { discountToPost } from '@/features/ledger/document-entries'
+import { entryLinesOf, lineIdsOf, moveDocumentStock, stockLines } from '@/features/inventory/documents'
 import { billEntries } from './purchase-entries'
 import { discountAccount } from './server'
 
@@ -153,11 +155,15 @@ export function saveBill(sql: SqlStorage, userId: number, input: BillInput, id?:
   writeLines(sql, BILL_LINES, billId, lines, totals)
 
   const source = { type: 'bill', id: billId }
+  // Goods bought come into stock at the line's cost (a draft moves none; saving one clears what a posted bill had moved).
+  const stock = input.status === 'posted' ? stockLines(lines, totals) : []
+  moveDocumentStock(sql, source, input.date, 'in', stock, lineIdsOf(sql, BILL_LINES.table, BILL_LINES.key, billId))
   if (input.status === 'posted') {
     const payable = sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'payable'").one().id
     const rounding = totals.adjustment === 0 ? null : sql.exec<{ id: number }>("SELECT id FROM accounts WHERE system_key = 'rounding'").one().id
-    const entries = billEntries({ number, contactId: input.contactId, totals, lines, taxAccounts,
-      accounts: { debit: payable, discount: totals.discountTotal > 0 ? discountAccount(sql) : null, rounding } })
+    const entryLines = entryLinesOf(lines, stock)
+    const entries = billEntries({ number, contactId: input.contactId, totals, lines: entryLines, taxAccounts,
+      accounts: { debit: payable, discount: discountToPost(totals, entryLines) > 0 ? discountAccount(sql) : null, rounding } })
     try {
       postEntries(sql, { ...source, date: input.date, currency: books.base_currency, rate: '1' }, entries)
     } catch (error) { throw lineFieldOf(error, entries.map((entry) => entry.line)) }
@@ -172,6 +178,7 @@ export function deleteBill(sql: SqlStorage, id: number): { deleted: true } {
   if (!books || !stored) throw missing()
   if (books.lock_date && stored.date <= books.lock_date) refuseDocumentDates(books, stored.date, stored.date, 'Tagihan')
   if (settledOf(stored) > 0) throw new LedgerError('Tagihan ini sudah punya pembayaran atau kredit. Hapus itu terlebih dahulu.', undefined, 409)
+  moveDocumentStock(sql, { type: 'bill', id }, stored.date, 'in', [], [])
   unpostEntries(sql, { type: 'bill', id })
   sql.exec('DELETE FROM bill_lines WHERE bill_id = ?', id)
   sql.exec('DELETE FROM bills WHERE id = ?', id)

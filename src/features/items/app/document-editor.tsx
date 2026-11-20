@@ -7,6 +7,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Input } from '@/ui/components/input'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Switch } from '@/ui/components/switch'
@@ -25,7 +26,13 @@ import { QuickItemSheet } from './QuickItemSheet'
 import { useItemLookups } from './item-lookups'
 
 type Tax = { id: number; name: string; rate: number }
-type Row = LineRow & { item: ComboboxOption | null; description: string; account: ComboboxOption | null; quantity: number | null; unitPrice: number | null; discountRate: number | null; tax: Tax | null }
+type Row = LineRow & {
+  item: ComboboxOption | null; description: string; account: ComboboxOption | null; quantity: number | null; unitPrice: number | null; discountRate: number | null; tax: Tax | null
+  /** The item is an inventory item (its stock moves). */
+  inventory: boolean
+  /** Credits: the goods go back ("kembalikan ke stok"); false only lowers the amount. */
+  restock: boolean
+}
 
 /** What the editor starts from: the lines and settings of a document being edited or duplicated. */
 export type EditorSource = { lines: DocumentLine[]; prices_include_tax: boolean; discount_kind: DiscountKind; discount_value: number; adjustment: number }
@@ -47,7 +54,8 @@ const SIDES = {
   buy: { account: 'Akun biaya', rootType: 'expense', refusedTax: 'output', purpose: 'buy' },
 } as const
 
-export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
+/** `restock`: the lines of an inventory item have a "kembalikan ke stok" checkbox (credit notes and vendor credits). */
+export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', options: { restock?: boolean } = {}) {
   const { decimals, format } = useMoney()
   const lookups = useItemLookups()
   const kind = SIDES[side]
@@ -57,7 +65,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
   const taxOptions = lookups.taxes.filter((tax) => tax.active && tax.kind !== kind.refusedTax)
 
   const makeRow = (): Row => ({
-    key: `row-${++nextKey}`, item: null, description: '', quantity: 1000, unitPrice: null, discountRate: null,
+    key: `row-${++nextKey}`, item: null, description: '', quantity: 1000, unitPrice: null, discountRate: null, inventory: false, restock: true,
     account: defaultAccount ? accountOption(defaultAccount) : null,
     tax: defaultTax ? { id: defaultTax.id, name: defaultTax.name, rate: defaultTax.rate } : null,
   })
@@ -65,6 +73,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
     key: `row-${++nextKey}`, item: line.item_id ? { value: String(line.item_id), label: line.item_name ?? line.description } : null, description: line.description,
     account: accountOption({ id: line.account_id, code: line.account_code, name: line.account_name, type: kind.rootType }), quantity: line.quantity, unitPrice: line.unit_price,
     discountRate: line.discount_rate || null, tax: line.tax_rate_id ? { id: line.tax_rate_id, name: line.tax_name ?? '', rate: line.tax_rate } : null,
+    inventory: line.item_kind === 'inventory', restock: line.restock !== false,
   })) : []
 
   const [rows, setRows] = useState<Row[]>(() => rowsOf(source))
@@ -105,15 +114,17 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
       ? { tax: item.sell_tax_id, description: item.sell_description, price: item.sell_price, account: item.sell_account_id, accountName: item.sell_account_name }
       : { tax: item.purchase_tax_id, description: item.purchase_description, price: item.cost_price, account: item.cost_account_id, accountName: item.cost_account_name }
     const tax = own.tax ? lookups.taxes.find((candidate) => candidate.id === own.tax) : undefined
+    const stockAccount = side === 'buy' && item.kind === 'inventory' ? accountFromName(item.inventory_account_id ?? 0, item.inventory_account_name) : null
     patchRow(key, {
-      item: { value: String(item.id), label: item.name }, description: own.description || item.name, unitPrice: own.price,
-      ...(own.account ? { account: accountFromName(own.account, own.accountName) } : {}),
+      item: { value: String(item.id), label: item.name }, description: own.description || item.name, unitPrice: own.price, inventory: item.kind === 'inventory', restock: true,
+      // Goods bought sit on the item's inventory account, which the line cannot change.
+      ...(stockAccount ? { account: stockAccount } : own.account ? { account: accountFromName(own.account, own.accountName) } : {}),
       ...(tax ? { tax: { id: tax.id, name: tax.name, rate: tax.rate } } : {}),
     })
   }
 
   async function chooseItem(key: string, option: ComboboxOption | null) {
-    if (!option) return patchRow(key, { item: null })
+    if (!option) return patchRow(key, { item: null, inventory: false, restock: true })
     patchRow(key, { item: option })
     try { fillFromItem(key, await request<Item>(`/api/items/${option.value}`)) } catch { toast.error('Detail barang tidak bisa dimuat. Isi harga dan akun manual.') }
   }
@@ -129,6 +140,20 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
     return taxOptions.filter((tax) => !words || tax.name.toLowerCase().includes(words)).map((tax) => ({ value: String(tax.id), label: tax.name, hint: formatPercent(tax.rate) }))
   }
 
+  /** Goods going back to the vendor leave the inventory account; with the box off the line credits the item's cost of goods sold instead. */
+  async function toggleRestock(row: Row, update: (patch: Partial<Row>) => void, restock: boolean) {
+    update({ restock })
+    if (side !== 'buy' || !row.item) return
+    try {
+      const item = await request<Item>(`/api/items/${row.item.value}`)
+      const account = restock ? accountFromName(item.inventory_account_id ?? 0, item.inventory_account_name) : accountFromName(item.cogs_account_id ?? 0, item.cogs_account_name)
+      if (account) update({ account })
+    } catch { toast.error('Detail barang tidak bisa dimuat.') }
+  }
+
+  const restockColumn: LineColumn<Row> = { id: 'restock', header: 'Ke stok', width: '5.5rem', cell: (row, update) => row.inventory
+    ? <div className="flex h-9 items-center"><Checkbox checked={row.restock} aria-label="Kembalikan ke stok" onCheckedChange={(checked) => void toggleRestock(row, update, checked === true)} /></div> : null }
+
   const columns: LineColumn<Row>[] = [
     { id: 'item', header: 'Barang / jasa', width: 'minmax(12rem, 1.6fr)', wideOnCard: true, cell: (row) =>
       <Combobox value={row.item} onChange={(option) => void chooseItem(row.key, option)} search={searchItems} placeholder="Pilih (opsional)" aria-label="Barang atau jasa" clearable
@@ -136,7 +161,9 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
     { id: 'description', header: 'Uraian', width: 'minmax(12rem, 1.6fr)', wideOnCard: true, cell: (row, update) =>
       <Input value={row.description} maxLength={500} aria-label="Uraian" onChange={(event) => update({ description: event.target.value })} /> },
     { id: 'account', header: kind.account, width: 'minmax(11rem, 1.3fr)', wideOnCard: true, cell: (row, update) =>
-      <Combobox value={row.account} onChange={(account) => update({ account })} search={searchAccounts} placeholder="Pilih akun" aria-label={kind.account} invalid={lineErrors.has(row.key) && !row.account} /> },
+      <Combobox value={row.account} onChange={(account) => update({ account })} search={searchAccounts} placeholder="Pilih akun" aria-label={kind.account} invalid={lineErrors.has(row.key) && !row.account}
+        disabled={side === 'buy' && row.inventory} /> },
+    ...(options.restock ? [restockColumn] : []),
     { id: 'quantity', header: 'Jml', width: '6rem', align: 'right', cell: (row, update) =>
       <NumberInput value={row.quantity} decimals={3} trimZeros min={1} aria-label="Jumlah" onChange={(quantity) => update({ quantity })} /> },
     { id: 'unitPrice', header: 'Harga', width: '9rem', align: 'right', cell: (row, update) =>
@@ -159,7 +186,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
     snapshot: () => JSON.stringify([inclusive, discountKind, discountValue, adjustment, filled.map(({ item, description, account, quantity, unitPrice, discountRate, tax }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id])]),
     /** The snapshot of a source, for the form's starting point. */
     initialSnapshot: () => JSON.stringify([source?.prices_include_tax ?? false, source?.discount_kind ?? 'percent', source?.discount_value || null, source?.adjustment || null,
-      rowsOf(source).filter((row) => !isEmpty(row)).map(({ item, description, account, quantity, unitPrice, discountRate, tax }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id])]),
+      rowsOf(source).filter((row) => !isEmpty(row)).map(({ item, description, account, quantity, unitPrice, discountRate, tax, restock }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id, restock])]),
     /** The lines and totals settings as the API takes them; a message (and the editor's error) when there is none or an account is missing. */
     body(): { lines: DocLineInput[]; pricesIncludeTax: boolean; discountKind: DiscountKind; discountValue: number; adjustment: number } | { error: string } {
       if (filled.length === 0) { setFieldErrors({ lines: 'Isi minimal satu baris.' }); return { error: 'lines' } }
@@ -171,7 +198,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell') {
       }
       return {
         pricesIncludeTax: inclusive, discountKind, discountValue: discountValue ?? 0, adjustment: adjustment ?? 0,
-        lines: filled.map((row) => ({ itemId: row.item ? Number(row.item.value) : null, description: row.description, accountId: Number(row.account!.value), quantity: row.quantity ?? 0, unitPrice: row.unitPrice ?? 0, discountRate: row.discountRate ?? 0, taxRateId: row.tax?.id ?? null })),
+        lines: filled.map((row) => ({ itemId: row.item ? Number(row.item.value) : null, description: row.description, accountId: Number(row.account!.value), quantity: row.quantity ?? 0, unitPrice: row.unitPrice ?? 0, discountRate: row.discountRate ?? 0, taxRateId: row.tax?.id ?? null, ...(options.restock && row.inventory && !row.restock ? { restock: false } : {}) })),
       }
     },
     /** Shows a server refusal about the lines or totals; false when it is about something else. */
