@@ -209,7 +209,7 @@ export function useDocumentEditor(source?: EditorSource, side: Side = 'sell', op
     rows, filled, totals, preview, columns, makeRow, changeRows, inclusive, setInclusive, discountKind, setDiscountKind, discountValue, setDiscountValue, adjustment, setAdjustment,
     setStockContext, fieldErrors, setFieldErrors, lineErrors, creatingItem, setCreatingItem, pendingItem,
     /** What makes the form dirty, to compare with `snapshot()` taken when it was loaded. */
-    snapshot: () => JSON.stringify([inclusive, discountKind, discountValue, adjustment, filled.map(({ item, description, account, quantity, unitPrice, discountRate, tax }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id])]),
+    snapshot: () => JSON.stringify([inclusive, discountKind, discountValue, adjustment, filled.map(({ item, description, account, quantity, unitPrice, discountRate, tax, restock }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id, restock])]),
     /** The snapshot of a source, for the form's starting point. */
     initialSnapshot: () => JSON.stringify([source?.prices_include_tax ?? false, source?.discount_kind ?? 'percent', source?.discount_value || null, source?.adjustment || null,
       rowsOf(source).filter((row) => !isEmpty(row)).map(({ item, description, account, quantity, unitPrice, discountRate, tax, restock }) => [item?.value, description, account?.value, quantity, unitPrice, discountRate, tax?.id, restock])]),

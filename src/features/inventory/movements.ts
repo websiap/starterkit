@@ -1,7 +1,7 @@
 // Reads and writes `stock_movements` around the pure engine (ADR 0004). Runs inside the Db Durable Object, inside
 // `posting(...)`: a refusal (LedgerError) rolls back everything a change wrote. Nothing else writes the table.
 import { LedgerError } from '@/features/ledger/posting'
-import { changeStart, planChange, RECOMPUTE_LIMIT, type Balance, type ChangePlan, type ItemInput, type NewMovement, type StoredMovement } from './engine'
+import { changeStart, planChange, RECOMPUTE_LIMIT, stockUnchanged, type Balance, type ChangePlan, type ItemInput, type NewMovement, type StoredMovement } from './engine'
 
 type Row = {
   id: number; date: string; seq: number; direction: 'in' | 'out'; quantity: number; total_cost: number; given_cost: number
@@ -34,6 +34,8 @@ function loadItem(sql: SqlStorage, change: StockChange, type: string, id: number
   const old = sourceMovements(sql, type, id, change.itemId)
   const from = changeStart(old, change.add)
   if (from === null) return null
+  // Nothing to replay: the engine needs only the source's own rows, not the history after them.
+  if (stockUnchanged(old, change.add)) return { itemId: change.itemId, from, before: { qty: 0, value: 0 }, lastPositive: null, existing: old, add: change.add }
   // Last movement before `from`, in the engine's order (date, inbound first, entry order).
   const last = (where: string) => sql.exec<{ qty_after: number; value_after: number }>(
     `SELECT qty_after, value_after FROM stock_movements WHERE item_id = ? AND date < ? ${where} ORDER BY date DESC, direction DESC, seq DESC LIMIT 1`, change.itemId, from).toArray()[0]
@@ -60,7 +62,8 @@ export function changeStock(sql: SqlStorage, source: { type: string; id: number 
   for (const change of asked.values()) {
     const old = sourceMovements(sql, source.type, source.id, change.itemId)
     const from = changeStart(old, change.add)
-    if (from !== null) heavy += sql.exec<{ n: number }>('SELECT count(*) AS n FROM stock_movements WHERE item_id = ? AND date >= ?', change.itemId, from).one().n
+    // An edit that leaves the item's stock lines as they are replays nothing, whatever follows them.
+    if (from !== null && !stockUnchanged(old, change.add)) heavy += sql.exec<{ n: number }>('SELECT count(*) AS n FROM stock_movements WHERE item_id = ? AND date >= ?', change.itemId, from).one().n
   }
   if (heavy > RECOMPUTE_LIMIT) {
     throw new LedgerError(`Perubahan ini menghitung ulang ${heavy} gerakan stok, lebih dari batas ${RECOMPUTE_LIMIT}. Catat sebagai penyesuaian pada tanggal hari ini.`, 'date', 409)

@@ -4,7 +4,7 @@ The first file a new session reads. It says where the work stands and how to pic
 
 **Rewrite this file at the end of every session** (and whenever work stops mid-step), in the same commit as the work. Replace it rather than appending: history belongs in PLAN.md's Log and in git.
 
-Last updated: 2026-11-20, F7 built (S0 to S6 and the manual pass); next: a code review of F7.
+Last updated: 2026-11-21, F7 built and code-reviewed (fixes in the working tree until committed); next: push, then F8.
 
 ## Start here
 
@@ -20,9 +20,9 @@ Last updated: 2026-11-20, F7 built (S0 to S6 and the manual pass); next: a code 
 
 ## Next
 
-**Next: a code review of F7** (the way F3 and F4 had theirs: read the phase's code against its Decisions and ADR 0004, the layering rules in `AGENTS.md`, and the ledger's rules; fix what it finds, log it at the end of the phase file), then push `usecase/akuntansi` and, with the user, decide the next phase (F8 multi-currency, per PLAN.md). Everything of F7 is built and committed locally (not pushed).
+**Next:** commit the review's fixes if they are not committed yet, push `usecase/akuntansi`, and, with the user, decide the next phase (F8 multi-currency, per PLAN.md). F7 is built, manually checked, and code-reviewed (the review's log is at the end of the phase file). Open point for the user: the opening screen saves balances and stock in two requests, and a refusal of the second after the first succeeded loses the typed stock to a remount; one request taking both would fix it.
 
-**What F7 leaves, for the review and later**:
+**What F7 leaves, for later**:
 - Known loose ends: an old plain opening row on an inventory account is editable (the decision said read-only); a bank rule that already points at an inventory account is skipped when applied but not marked in its screen; items imported with kind Persediaan get the system accounts and no opening stock; `source_line_id` changes on every save of a document (nothing depends on it).
 - Not checked by an agent: the print windows of Valuasi persediaan, Ringkasan stok (landscape), and Mutasi barang; the credit note and receipt forms in the browser (same editor as the invoice and vendor credit forms, which were checked); Safari. The browser's own print dialog is the user's to check, as for F3 to F6.
 - Browser checks: `chrome-devtools-axi` works against a scratch database (see Good to know); a form with unsaved edits raises a `beforeunload` dialog on the next `open` or after a Vite reload: `chrome-devtools-axi dialog accept` (more than once). `fill` on a `NumberInput` appends to what it holds: set the value through the native setter and an `input` event in `eval`.

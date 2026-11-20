@@ -30,7 +30,7 @@ export function resolveLines(sql: SqlStorage, lines: readonly DocLineInput[], fr
       if (!item) throw new LedgerError('Barang tidak ditemukan.', `${at}.itemId`)
       if ((!item.active || !item.usable) && !had('item_id', line.itemId)) throw new LedgerError(side === 'sell' ? 'Barang itu nonaktif atau tidak dijual.' : 'Barang itu nonaktif atau tidak dibeli.', `${at}.itemId`)
       if (item.kind === 'inventory') {
-        stock = line.restock !== false
+        stock = !from.restock || line.restock !== false
         // Bought (or returned to the vendor) goods sit on the item's inventory account; a return that moves no goods credits its cost of goods sold.
         if (side === 'buy') accountId = (stock ? item.inventory_account_id : item.cogs_account_id) ?? accountId
       }
