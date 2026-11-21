@@ -124,11 +124,35 @@ export async function saveSettings(storage: Storage, env: object, token: string 
     writes.push({ key, value: await encryptSecret(keyHex, key, checked.value as string) })
   }
   if (Object.keys(errors).length) return { errors, status: 422 }
+  const authChange = !!registry.settings['auth.loginMode'] && writes.some(({ key }) =>
+    ['auth.loginMode', 'auth.googleEnabled', 'auth.googleClientId', 'auth.googleClientSecret'].includes(key))
+  const secretWrite = writes.find(({ key }) => key === 'auth.googleClientSecret')
+  const secretSnapshot = authChange && !secretWrite
+    ? storage.sql.exec<{ value: string }>('SELECT value FROM settings WHERE key = ?', 'auth.googleClientSecret').toArray()[0]?.value
+    : undefined
+  const googleSecretReady = authChange && (secretWrite ? secretWrite.value !== null
+    : !!await getSecret(storage, env, 'auth.googleClientSecret', registry).catch(() => null))
 
   // The session may have ended while the secrets were being encrypted, so check the admin again.
   const failed = storage.transactionSync(() => {
     const actor = administrator(storage.sql, hash)
     if ('error' in actor) return actor
+    if (authChange) {
+      const rows = savedRows(storage.sql)
+      const previousMode = stateOf(registry, rows, 'auth.loginMode').value
+      for (const { key, value } of writes) {
+        if (value === null) rows.delete(key)
+        else rows.set(key, { key, value: JSON.stringify(value), updated_at: '', updated_by: null })
+      }
+      if (stateOf(registry, rows, 'auth.loginMode').value === 'google-only') {
+        if (!stateOf(registry, rows, 'auth.googleEnabled').value || !stateOf(registry, rows, 'auth.googleClientId').value || !googleSecretReady
+          || (!secretWrite && rows.get('auth.googleClientSecret')?.value !== secretSnapshot)) {
+          const key = section.id === 'auth' ? 'auth.loginMode' : writes.find(write => write.key.startsWith('auth.google'))!.key
+          return { errors: { [key]: 'Mode Google-only memerlukan login Google aktif, Client ID, dan Client Secret yang dapat dibaca. Simpan konfigurasi Google terlebih dahulu, atau ubah mode login sebelum menonaktifkannya.' }, status: 422 as const }
+        }
+        if (previousMode !== 'google-only') storage.sql.exec("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'admin')")
+      }
+    }
     for (const { key, value } of writes) {
       if (value === null) storage.sql.exec('DELETE FROM settings WHERE key = ?', key)
       else {
