@@ -18,6 +18,7 @@ Status: documents only. Do not write application code, deploy, activate a servic
 | payment attempt | Percobaan bayar | One try to collect a donation through a provider or manual transfer. |
 | money event | Peristiwa uang | An immutable receipt or correction. Status is derived from these, never edited directly. |
 | invoice capability | Tautan invoice | The secret token that lets a guest open their own invoice. Distinct from the invoice id. |
+| compose task | Tindak lanjut | A prefilled donor message CS opens as a `wa.me` link and marks sent or skipped. Opening the link is not sending. |
 | job | Tugas | Durable work (sends, reconciliation, cleanup) run by the plugin's alarm. |
 
 ## Rules specific to this project
@@ -26,6 +27,7 @@ Status: documents only. Do not write application code, deploy, activate a servic
 - **Money is an integer in the currency's stored unit** (IDR exponent 0, MYR exponent 2), carried over HTTP as a decimal string, never a float. Never mix currencies in one total.
 - **Settlement goes through one function**, for callbacks and manual confirmation alike. A duplicate callback changes nothing; a second real receipt is recorded and flagged.
 - **No external call inside a write.** Provider and message calls run outside the lock; their result is applied conditionally afterwards. A send whose outcome is unknown is never retried automatically.
+- **No automated donor messaging** until optional phase 12: no email or WhatsApp gateway sends. Donor messages are CS tasks opened as `wa.me` compose links and marked sent by hand; Telegram is for the team only.
 - **External effects need both switches:** the `DONATIONS_EFFECTS_ENABLED` environment flag and the database pause. A restored database never resumes sends by itself.
 - **Access is checked in `server.ts`** for every list, detail, count, and export. A CS member sees only what they are assigned; a record outside the caller's scope answers 404.
 - **Legacy evidence** (DonasiAja source and SQL dump) stays outside the repository. Never commit donor records, dumps, password hashes, credentials, or private documents.

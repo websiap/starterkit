@@ -2,7 +2,7 @@
 
 Status: approved by the user. Approval covers the documents only; application implementation, deployment, paid-service activation and production migration require separate authorization.
 
-Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the full scope; they do not defer disabled DonasiAja features out of the release.
+Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the full scope; they do not defer disabled DonasiAja features out of the release. One exception, decided by the user: automated email and WhatsApp delivery (Resend, Wanotif) is phase 12, optional and outside the release gate; phases 0–11 run those flows as manual compose tasks.
 
 ## Execution rules
 
@@ -20,25 +20,25 @@ Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md
 
 Depends on: approved design/plan and explicit implementation authorization.
 
-- [ ] Establish project branch/names/config, combined app, email-login option, disabled starter home/notes, typed R2 bindings and disabled-effects environment flag. Confirm extension APIs against installed source/types before changing callers.
+- [ ] Establish project branch/names/config, combined app, WhatsApp-number login (DESIGN §2: normalized digits as `username`; the smallest login-normalization/label filter is added on `main` first, then `sync-main`), disabled starter home/notes, typed R2 bindings and disabled-effects environment flag. Confirm extension APIs against installed source/types before changing callers.
 - [ ] Rebuild the DonasiAja feature inventory from the legacy source into `docs/donations/INVENTORY.md` (feature, evidence location, disposition, phase), without donor records, hashes or credentials. The earlier session-local artifacts were lost; this file is the checklist for "no feature silently omitted".
 - [ ] Prove SQL job intent + alarm scheduling atomicity/rollback and earliest-deadline race under the pinned workerd and existing backup lock. Include restart/DbBusy behavior; do not assume the backup lock serializes all writers. Compare the alarm scheduling already shipped in `usecase/infaqlink` (`src/features/infaqlink/server.ts`) and `usecase/qris-bridge` (`src/features/gb/bridge.ts`) and record why the chosen pattern differs where it does.
-- [ ] Build the durable job core on that proof: `jobs` table, dedupe key, lease/conditional completion, fair bounded batches, backoff, explicit `unknown`/`failed` outcomes, earliest-deadline re-arm, and the environment + database dispatch fence. Phases 1–4 enqueue work through it (reset emails, asset cleanup, invoice/allocation expiry, success notices, payment reconciliation); phase 5 adds senders, schedules and operator screens.
+- [ ] Build the durable job core on that proof: `jobs` table, dedupe key, lease/conditional completion, fair bounded batches, backoff, explicit `unknown`/`failed` outcomes, earliest-deadline re-arm, and the environment + database dispatch fence. Phases 1–4 enqueue work through it (asset cleanup, invoice/allocation expiry, success-notice tasks, payment reconciliation); phase 5 adds the Telegram sender, schedules, the CS task list and operator screens; phase 12 adds the optional Resend and Wanotif senders.
 - [ ] Prove exact integer money transport/storage, decimal parsing, currency scaling and aggregate bounds without unsafe JS numbers.
 - [ ] Select pinned Workers-compatible sanitization and XLSX dependencies through minimal runtime proofs; select legacy password/QR dependencies only when their actual inputs require them. Native fetch/WebCrypto remain preferred for provider HTTP/signatures.
 
-Exit: inventory committed; runnable checks demonstrate rollback/wake-up, lease loss/restart and dispatch fence of the job core, and exact monetary boundaries; project-name/core-edit checks pass. No service is live and no external effects are enabled. If the proposed alarm transaction is not supported by installed APIs, revise that design before dependent implementation.
+Exit: inventory committed and its dispositions approved by the user; runnable checks demonstrate rollback/wake-up, lease loss/restart and dispatch fence of the job core, and exact monetary boundaries; project-name/core-edit checks pass. No service is live and no external effects are enabled. If the proposed alarm transaction is not supported by installed APIs, revise that design before dependent implementation.
 
 ### 1. Accounts, permissions and retained identity
 
 Depends on: phase 0.
 
-- [ ] Add email identity, retained parties, domain staff/assignment, fundraiser enrollment, verification and hashed recovery tokens without expanding core admin/member roles.
+- [ ] Add WhatsApp-number identity, retained parties, domain staff/assignment, fundraiser enrollment, verification and hashed reverse-verification codes without expanding core admin/member roles.
 - [ ] Implement registration/profile/bank, personal/organization verification and administrator review; preserve foundation session/password/activation rules. Domain routes enforce current actor and row scope, including export/count endpoints.
-- [ ] Implement Resend-backed reset and verified-contact changes with expiry, replay prevention, generic public responses, throttling and session revocation. New/unverified contact matching cannot claim old donations.
-- [ ] Add inventory-driven legacy hash verification through the starter hook and rehash-on-login; unsupported hashes use reset. Do not import real users into a live service during development.
+- [ ] Implement the CS/administrator reset (identity confirmed through the number on file, temporary password with forced change, audit, review hold for fundraisers with balance or open payouts) and reverse number verification through a `wa.me` code to the organization's number, with expiry, replay prevention, throttling and session revocation on password change. New/unverified contact matching cannot claim old donations.
+- [ ] Add inventory-driven legacy hash verification through the starter hook and rehash-on-login; unsupported hashes use the CS/administrator reset. Do not import real users into a live service during development.
 
-Exit: guest/donor/fundraiser/CS/admin matrix passes; wrong-owner records appear missing; reset expiry/replay and inactive account handling pass; deleting a login retains linked financial snapshots. Observe member and staff-review screens. A designated Resend delivery proof remains required when sender/recipient access is available.
+Exit: guest/donor/fundraiser/CS/admin matrix passes; wrong-owner records appear missing; verification-code expiry/replay, forced password change after reset and inactive account handling pass; deleting a login retains linked financial snapshots. Observe member, reset and staff-review screens.
 
 ### 2. Campaign workspace, content and assets
 
@@ -77,16 +77,16 @@ Depends on: phase 3 and the durable job core built in phase 0. Provider slices m
 
 Exit per provider: official authentication/ack contract recorded; sandbox create→return→authenticated settlement observed; duplicate callback, callback-before-create-result, stale poll, timeout/unknown creation, wrong merchant/amount/currency, expired attempt and late real receipt exercised. No gateway is ready based solely on a fake callback. Invoice polling never overwrites a confirmed receipt.
 
-### 5. Notifications, contacts and scheduling
+### 5. Contacts, follow-up tasks and scheduling
 
 Depends on: phases 1, 3–4; the job core built in phase 0.
 
 - [ ] Add operator job status/actions (queue, unknown/failed review, duplicate-risk warning before manual resend) on top of the phase 0 job core.
-- [ ] Implement Wanotif/default and CS senders, Telegram, Resend; channel-safe templates/tokens, new-donation/proof/success/payout messages, email CC/BCC and receipt links. Distinguish provider acceptance from delivery.
-- [ ] Implement five manual/waiting follow-up stages, separate compose actions, automatic reminders and once/daily/weekly/monthly schedules with timezone/start/batch/delay/target options.
-- [ ] Implement groups/contacts, salutation, normalized phone, group membership, consent/opt-out, blocklists and safe recipient expansion. Recheck eligibility before dispatch; paid donors are removed from not-yet-started waiting reminders.
+- [ ] Implement the CS task list: channel-safe templates/tokens, prefilled `wa.me` compose for new-donation/proof/success/payout/receipt-link messages, explicit sent/skipped marking (opening a link is not sending), assignment scope. Telegram sender for team alerts, distinguishing provider acceptance from delivery.
+- [ ] Implement five waiting follow-up stages and once/daily/weekly/monthly schedules with timezone/start/batch/delay/target options; each occurrence produces a task batch, not a send.
+- [ ] Implement groups/contacts, salutation, normalized phone, group membership, consent/opt-out, blocklists and safe recipient expansion. Recheck eligibility when a task is shown and marked; paid donors drop out of open waiting tasks.
 
-Exit: restart/lease loss and earlier-deadline races retain work; duplicate settlement creates one success intent; definite rejection retries safely; ambiguous Wanotif/Telegram send is not automatically resent; Resend retries respect the 24-hour dedupe window; schedule occurrence/recipient dedupe, month end/timezone behavior and opt-out hold. Observe queue/unknown/error screens and authorized test-recipient deliveries for all three transports.
+Exit: restart/lease loss and earlier-deadline races retain work; duplicate settlement creates one success task; ambiguous Telegram send is not automatically resent; schedule occurrence/recipient dedupe, month end/timezone behavior and opt-out hold; no code path sends to a donor. Observe the task list and compose flow on desktop/360px, queue/unknown/error screens and an authorized Telegram test delivery.
 
 ### 6. Referrals, commissions and payouts
 
@@ -119,7 +119,7 @@ Depends on: phases 2–7.
 - [ ] Provide copyable links/iframe snippets with origin-restricted sizing messages, publication-aware render endpoints and CSP appropriate to public embeds; migrate known shortcode placements without a WordPress runtime.
 - [ ] Implement real paid-donation social-proof styles/position/timing, read-more/popup/floating/external CTA options, sharing/SEO/canonical/OG/sitemap with anonymity and no private tokens.
 - [ ] Implement consent-aware optional Meta Pixel/CAPI/TikTok/GTM with deduped event ids and constrained campaign overrides; no third-party tracking on private invoice pages.
-- [ ] Complete brand/layout/language/timezone/IDR/MYR/bank settings, login/signup controls, IP/WA block/allow and spam controls, server-verified Turnstile and optional Wanotif number validation. Do not copy vendor/license/PHP/jQuery plumbing.
+- [ ] Complete brand/layout/language/timezone/IDR/MYR/bank settings, login/signup controls, IP/WA block/allow and spam controls, server-verified Turnstile (Wanotif number validation is phase 12). Do not copy vendor/license/PHP/jQuery plumbing.
 
 Exit: embed cannot expose draft/private data or accept arbitrary-origin control messages; social proof is genuine and anonymous when required; refused consent sends no optional tags; browser/server conversion dedupes; invalid/expired Turnstile is rejected server-side; legacy currency is never relabelled. Observe embed on a separate local origin and public settings variants.
 
@@ -150,12 +150,22 @@ Exit: actual SQL+file restore succeeds, retains historical/private documents aft
 Depends on: phases 0–10; explicit separate authorization for production operations.
 
 - [ ] Run final repository check/test once after release changes and the agreed cross-role, financial-race, notification, migration and recovery scenarios; fix failures before claiming readiness. Observe all changed end-user paths on desktop/mobile and keyboard.
-- [ ] Confirm each provider/transport sandbox proof, sender/domain credentials, production account/channel mappings, deployment limits/costs, retention/consent text, support and unresolved-operation ownership.
+- [ ] Confirm each payment-provider sandbox proof and the Telegram bot, production account/channel mappings, deployment limits/costs, retention/consent text, support and unresolved-operation ownership.
 - [ ] Agree old-site write freeze/final snapshot, callback authority for existing attempts, DNS/provider routing, dispatch fence, reconciliation and go/no-go owner. No two active dispatchers may process the same legacy work.
 - [ ] Apply final snapshot/delta with effects off, reconcile and obtain go-live approval, then enable writes/sends under observation. Preserve old source and rollback evidence securely.
 - [ ] Exercise rollback decision against newly received funds: reconcile those operations before returning to the old system. DNS reversal or stale SQL restore alone is not accepted as rollback.
 
 Exit: authorized production donation→receipt flow and operational checks succeed without unresolved critical exceptions. Record actual outcomes and exact remaining non-critical limitations; never substitute staging proof for production success.
+
+### 12. Optional: automated email and WhatsApp delivery
+
+Depends on: phase 11, or any time after phases 0, 1 and 5 when the user asks for it. Outside the release gate; needs separate authorization and service activation.
+
+- [ ] Resend sender (DESIGN §5, phase 12): immutable request snapshots, stable `Idempotency-Key`, 24-hour dedupe window, `unknown` beyond it; sender-domain verification and credentials. Email receipts, email recipients/CC/BCC.
+- [ ] Self-service password reset through a delivered link (DESIGN §2): generic responses, throttling, 30-minute hashed purpose-bound token, replay prevention, session revocation; email-change verification.
+- [ ] Wanotif default and per-CS senders: automatic follow-ups and scheduled broadcasts enqueue sends instead of tasks, eligibility rechecked before dispatch, ambiguous sends become `unknown` with a duplicate-risk warning; optional number validation at checkout/signup.
+
+Exit: Resend retries respect the 24-hour dedupe window; ambiguous Wanotif send is not automatically resent; duplicate settlement sends one success message; reset expiry/replay pass; authorized test-recipient deliveries observed for each transport. Turning a sender off returns its flows to manual tasks.
 
 ## Design approval points
 
@@ -165,7 +175,7 @@ Approval includes these proposed choices, not claims that they were individually
 - Domain CS permissions over core admin/member, retained financial identity, exact IDR/MYR accounting and correction ledger.
 - Invoice capability expiry/recovery, constrained content/formulas, real XLSX support and manual bank payout bookkeeping.
 - Ambiguous messaging outcomes stop for reconciliation rather than automatic resend: universal exactly-once external delivery is not promised without provider support.
-- Resend is already selected. Operational defaults in the design (token lifetime, upload limits, batch/time budgets and schedule rules) are proposed defaults to verify during implementation, not historical DonasiAja requirements.
+- No automated donor messaging until optional phase 12 (decided by the user 2026-11-21; replaces the earlier Resend selection). Operational defaults in the design (token lifetime, upload limits, batch/time budgets and schedule rules) are proposed defaults to verify during implementation, not historical DonasiAja requirements.
 
 Design approval does not authorize a production cutover, service expenditure or immediate application implementation. Implementation starts on explicit instruction after approval.
 
@@ -174,3 +184,4 @@ Design approval does not authorize a production cutover, service expenditure or 
 - Design/planning session: technical design and this full-scope sequence drafted; no application code, provider operations, build/typecheck or workerd tests performed. Earlier Git branch inspection failed against unavailable worktree metadata; no repair attempted. Documentation validation is recorded in the handoff after it is run.
 - Documentation check passed: 4 documents, 8 relative links, 12 ordered phases, all 9 named integrations present, no TODO/TBD placeholders. This checks document structure only; implementation and provider verification remain unperformed.
 - 2026-11-21 review: documents moved from `main` to `usecase/donations` (project docs stay off the starter). Durable job core moved from phase 5 into phase 0, because phases 1–4 already enqueue work. Phase 0 gains the feature inventory rebuild and a comparison with the alarm patterns of `usecase/infaqlink` and `usecase/qris-bridge`. DESIGN fixed: currency exponents, campaign lifecycle vs visibility (from legacy `publish_status` 0–4), signup mechanism, alarm transaction stated as a hypothesis.
+- 2026-11-21: no automated donor messaging for the release. Resend and Wanotif move to optional phase 12; donor messages become CS manual-compose tasks, team alerts in-app and Telegram. Login by WhatsApp number (needs a small starter filter on `main`); password reset by CS/administrator; number verification in reverse through `wa.me`. Phase 0 exit now requires user approval of the rebuilt inventory.

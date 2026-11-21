@@ -2,9 +2,11 @@
 
 ## Current state
 
-Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents; `init-project` has not been run and no application code exists. Nothing on this branch is pushed yet.
+Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents; `init-project` has not been run and no application code exists. `origin/usecase/donations` is at `6b8d2c3`; later commits (interactive spec, messaging decision) are local until pushed.
 
-Requirements, technical design and implementation plan are approved by the user; Resend is the selected email provider. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
+Requirements, technical design and implementation plan are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
+
+2026-11-21 decision: no automated donor messaging in the release. No email and no Wanotif; donor messages are CS compose tasks (`wa.me` links marked sent by hand), team alerts are in-app plus Telegram, login is by WhatsApp number, password reset goes through CS and an administrator. Resend and Wanotif are optional phase 12, outside the release gate. DESIGN, PLAN, SPEC, the project notes and `spec-interactive.html` reflect this; where they disagree, the markdown wins.
 
 Reading order:
 
@@ -17,20 +19,23 @@ Reading order:
 
 ## Next
 
-Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild the feature inventory into `INVENTORY.md`, then read `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
+Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild the feature inventory into `INVENTORY.md` and get the user's approval of its dispositions, then read `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
 
-Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2) and the campaign lifecycle/visibility split mapped from legacy `publish_status`.
+Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
+
+Open review points from 2026-11-21, not yet applied: who serves `/` and `/app` once `home` is disabled; the list of Worker secrets (encryption key, Turnstile, Telegram); which tables are `rowlessTables` (`invoice_capabilities`, `unique_allocations`); the `userDeleted` hook for R2 objects; English text in `spec-interactive.html` (AGENTS.md language rule), its phase count and checkboxes; the absolute legacy path in SPEC.md.
 
 ## Good to know
 
 - Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The dump has 27 of 29 plugin tables, no WordPress users/content/media and no uploads: complete exports are a cutover prerequisite.
 - The detailed discovery notes of the first session were session-local and are gone. Rederive details from the legacy source; do not rely on them.
 - Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end. `usecase/event` was read as an interaction reference only.
+- Starter facts checked 2026-11-21: usernames must match `[a-z0-9_-]{3,40}` and there is no filter for the login value or its label; an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
 ## Key implementation constraints
 
-Domain CS permissions never grant administrator access or treat every member as staff. Financial snapshots survive account deletion. Provider callbacks and manual confirmations share one idempotent settlement; real duplicate receipts are kept, not discarded. Ambiguous message sends stop for reconciliation instead of being resent. SQL backup does not cover R2 or external effects already sent; a restore starts with dispatch disabled by a flag outside the restored SQL.
+Domain CS permissions never grant administrator access or treat every member as staff. Financial snapshots survive account deletion. Provider callbacks and manual confirmations share one idempotent settlement; real duplicate receipts are kept, not discarded. No code path sends to a donor before phase 12; opening a compose link is not recorded as sent. Ambiguous sends stop for reconciliation instead of being resent. SQL backup does not cover R2 or external effects already sent; a restore starts with dispatch disabled by a flag outside the restored SQL.
 
 ## Verification
 

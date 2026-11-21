@@ -154,7 +154,7 @@
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <span class="badge b-ok">✓ Desain &amp; plan disetujui</span>
     <span class="badge b-warn">⚠ Implementasi belum diotorisasi</span>
-    <span class="badge b-info">Resend dipilih untuk email</span>
+    <span class="badge b-info">Tanpa email/WA gateway di rilis (fase 12 opsional)</span>
     <span class="badge b-acc">1 organisasi / instalasi</span>
   </div>
 </header>
@@ -168,7 +168,7 @@
     <div class="card"><h3 style="margin-top:0">🏢 Satu organisasi</h3><p class="note" style="font-size:13px">Satu organisasi per instalasi. Tidak ada self-publishing kampanye oleh pihak luar. Peran inti tetap <code>admin | member</code>; izin domain (CS, fundraiser) terpisah dari peran inti.</p></div>
     <div class="card"><h3 style="margin-top:0">💰 Uang eksak</h3><p class="note" style="font-size:13px">Integer + currency eksplisit. IDR exponent 0 (rupiah utuh), MYR exponent 2 (sen). Serialisasi HTTP sebagai decimal string — bukan float JSON. Agregat dibatasi signed 64-bit.</p></div>
     <div class="card"><h3 style="margin-top:0">🔒 Exactly-once finansial</h3><p class="note" style="font-size:13px">Satu settlement function idempoten untuk callback gateway &amp; konfirmasi manual. Callback duplikat = no-op. Dua bukti uang nyata untuk satu invoice → keduanya dicatat (overpayment review), bukan dibuang.</p></div>
-    <div class="card"><h3 style="margin-top:0">📨 Pesan: berhenti saat ambigu</h3><p class="note" style="font-size:13px">Resend (idempotency 24 jam), Wanotif, Telegram. Kiriman ambigu menjadi <code>unknown</code> untuk rekonsiliasi operator — tidak pernah auto-resend berisiko duplikat.</p></div>
+    <div class="card"><h3 style="margin-top:0">📨 Pesan: manual dulu</h3><p class="note" style="font-size:13px">Rilis tanpa email &amp; Wanotif: pesan ke donatur = tugas CS via link <code>wa.me</code>, ditandai terkirim manual. Tim: notifikasi in-app + Telegram. Resend &amp; Wanotif = fase 12 opsional. Kiriman ambigu → <code>unknown</code>, tidak pernah auto-resend.</p></div>
     <div class="card"><h3 style="margin-top:0">🗄 SQLite + 2 bucket R2</h3><p class="note" style="font-size:13px">Singleton Durable Object SQLite = sumber kebenaran. <code>PUBLIC_FILES</code> media kampanye, <code>PRIVATE_FILES</code> bukti/dokumen. Tidak ada D1/KV/Queue/Workflow/service pembayaran terpisah di awal.</p></div>
     <div class="card"><h3 style="margin-top:0">🚩 Dispatch fence</h3><p class="note" style="font-size:13px">Flag environment <code>DONATIONS_EFFECTS_ENABLED</code> (default false di luar produksi) + pause database. Restore SQL lama tidak bisa diam-diam melanjutkan pengiriman eksternal.</p></div>
   </div>
@@ -247,9 +247,9 @@
     </g>
     <g class="archnode" data-k="msg" style="cursor:pointer">
       <rect x="400" y="380" width="250" height="92" rx="10" fill="#fff" stroke="#0d9463" stroke-width="1.3"/>
-      <text x="525" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#0b6b4d">Pesan (3 transport)</text>
-      <text x="525" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Resend (email, idempotency 24h)</text>
-      <text x="525" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Wanotif (WA) · Telegram</text>
+      <text x="525" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#0b6b4d">Pesan</text>
+      <text x="525" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Donatur: tugas CS → wa.me (manual)</text>
+      <text x="525" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Tim: Telegram · fase 12: Resend, Wanotif</text>
       <text x="525" y="458" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">accepted ≠ delivered; ambigu → unknown</text>
     </g>
     <g class="archnode" data-k="track" style="cursor:pointer">
@@ -450,7 +450,7 @@
   <div class="grid g3">
     <div class="card"><h3 style="margin-top:0">Anatomi job</h3><ul class="tight" style="font-size:12.5px"><li>Dedupe key unik · kind · entity/version · payload snapshot · due time.</li><li>State: <code>pending → leased → succeeded | failed | unknown | cancelled</code>.</li><li>Claim batch terbatas sinkron; set lease-expiry wake-up <i>sebelum</i> network I/O; finalize hanya dengan lease token + versi cocok.</li><li>Earliest deadline dihitung ulang dari SQL fresh dalam transaksi storage yang sama — alarm lama tidak menunda kerja baru.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">Budget awal</h3><ul class="tight" style="font-size:12.5px"><li>≤ 20 jobs, ≤ 500 contact-expansion rows, ≤ 2 request keluar konkuren.</li><li>Timeout provider 10 dtk, window handler 20 dtk sebelum persist continuation.</li><li>Fair share per kind — rekonsiliasi pembayaran tidak dilaparkan broadcast.</li><li>Timeout diklasifikasi semantik provider, bukan otomatis di-retry sebagai failure aman.</li></ul></div>
-    <div class="card"><h3 style="margin-top:0">Delivery semantics</h3><ul class="tight" style="font-size:12.5px"><li><code>succeeded</code> = provider <i>menerima</i>, bukan manusia membaca; delivered/bounced hanya dari callback yang didukung.</li><li>Resend: snapshot request immutable + <code>Idempotency-Key</code> stabil; retry ambigu tetap dalam window 24 jam + margin; di luarnya → <code>unknown</code>.</li><li>Wanotif/Telegram tanpa idempotency terdokumentasi → accepted-but-unconfirmed = <code>unknown</code> + peringatan risiko duplikat sebelum resend manual.</li><li>Followup flag update <i>setelah</i> acceptance, tidak sebelum kirim.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">Delivery semantics</h3><ul class="tight" style="font-size:12.5px"><li><code>succeeded</code> = provider <i>menerima</i>, bukan manusia membaca; delivered/bounced hanya dari callback yang didukung.</li><li>Rilis: tidak ada kiriman otomatis ke donatur. Tugas CS berisi pesan ter-render; membuka link <code>wa.me</code> ≠ terkirim — CS menandai terkirim/dilewati, baru flag followup berubah.</li><li>Telegram (tim) tanpa idempotency terdokumentasi → accepted-but-unconfirmed = <code>unknown</code> + peringatan risiko duplikat sebelum resend manual.</li><li>Fase 12 (opsional): Resend dengan <code>Idempotency-Key</code> &amp; window 24 jam; Wanotif mengganti tugas dengan kiriman otomatis.</li></ul></div>
   </div>
   <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Reminder &amp; schedule</h3><ul class="tight" style="font-size:13px"><li>Lima stage reminder waiting-payment menjaga urutan &amp; eligibility; donasi yang baru terbayar dikeluarkan dari reminder yang <i>belum mulai</i> — kiriman yang sudah berjalan tidak bisa ditarik (audit race).</li><li>Aturan once/daily/weekly/monthly: timezone lokal, start date, target kampanye/status/grup, batch/delay, template. Run unik per schedule+occurrence; recipient unik per run+contact.</li><li>Mengubah rule = versioning + cancel work belum diklaim, bukan menghapus riwayat kirim. Hari invalid bulanan clamp ke hari terakhir; DST overlap sekali, gap maju ke instant lokal valid berikutnya.</li><li>Broadcast overdue hasil import tetap <b>paused</b> untuk review — tanpa blast catch-up kejutan. Compose WA manual terpisah; membuka link compose tidak tercatat sebagai terkirim.</li></ul></div>
 </section>
@@ -625,17 +625,17 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
                 <span class="pill">1 · Pengingat awal</span><span class="pill">2 · Follow-up</span><span class="pill">3 · Pengingat akhir</span><span class="pill">4 · Kontak personal</span><span class="pill">5 · Penutupan</span>
               </div>
-              <p class="note" style="margin-top:6px">Compose WA manual terpisah dari otomatis; membuka layar/link compose tidak tercatat sebagai terkirim.</p>
+              <p class="note" style="margin-top:6px">Tiap stage = tugas CS berisi pesan ter-render → tombol buka <code>wa.me</code> → CS menandai terkirim/dilewati. Membuka layar/link compose tidak tercatat sebagai terkirim.</p>
             </div>
             <div class="card" style="padding:12px 14px;margin-top:12px">
-              <b style="font-size:13px">Reminder &amp; schedule otomatis</b>
+              <b style="font-size:13px">Reminder &amp; schedule → batch tugas CS</b>
               <table class="tbl" style="margin-top:6px">
                 <tr><th>Rule</th><th>Jadwal</th><th>Target</th><th>Status</th></tr>
                 <tr><td>Pengingat pembayaran H+1</td><td>1 hari setelah checkout</td><td>Donasi pending kampanye ini</td><td><span class="badge b-ok">aktif</span></td></tr>
                 <tr><td>Pengingat H+3 &amp; H+7</td><td>3/7 hari</td><td>pending only</td><td><span class="badge b-ok">aktif</span></td></tr>
                 <tr><td>Broadcast mingguan update</td><td>Jumat 09:00 WIB</td><td>Grup: Donatur Santunan</td><td><span class="badge b-warn">paused (import)</span></td></tr>
               </table>
-              <p class="note" style="margin-top:6px">Eligibility dicek ulang tepat sebelum kirim; donor yang baru bayar dikeluarkan dari reminder yang belum mulai — kiriman yang sudah berjalan tidak bisa ditarik (diaudit). Broadcast overdue hasil import tetap paused untuk review. Occurrence unik per schedule; recipient unik per run+contact; mengubah rule = versioning + cancel work belum diklaim.</p>
+              <p class="note" style="margin-top:6px">Tiap occurrence membuat batch tugas, bukan kiriman (kiriman otomatis = fase 12 Wanotif). Eligibility dicek ulang saat tugas ditampilkan &amp; ditandai; donor yang baru bayar keluar dari tugas yang masih terbuka. Broadcast overdue hasil import tetap paused untuk review. Occurrence unik per schedule; recipient unik per run+contact; mengubah rule = versioning + cancel work belum diklaim.</p>
             </div>
           </div>
           <div class="m-tab" id="ws-fr">
@@ -723,8 +723,8 @@
               <table class="tbl">
                 <thead><tr><th>Nama</th><th>WhatsApp</th><th>Grup</th><th>Consent</th><th>Sumber</th></tr></thead>
                 <tbody>
-                  <tr><td>Rina W.</td><td>0812•••••789</td><td>Donatur Santunan</td><td><span class="badge b-ok">WA ✓</span> <span class="badge b-ok">Email ✓</span></td><td>checkout</td></tr>
-                  <tr><td>Joko P.</td><td>0857•••••201</td><td>Donatur Santunan</td><td><span class="badge b-ok">WA ✓</span> <span class="badge b-bad">Email ✗ opt-out</span></td><td>checkout</td></tr>
+                  <tr><td>Rina W.</td><td>0812•••••789</td><td>Donatur Santunan</td><td><span class="badge b-ok">WA ✓</span></td><td>checkout</td></tr>
+                  <tr><td>Joko P.</td><td>0857•••••201</td><td>Donatur Santunan</td><td><span class="badge b-bad">WA ✗ opt-out</span></td><td>checkout</td></tr>
                   <tr><td>Sari M.</td><td>0813•••••445</td><td>Muzakki 2025</td><td><span class="badge b-warn">WA belum verified</span></td><td>impor XLSX</td></tr>
                   <tr><td>Hamba Allah</td><td>—</td><td>—</td><td><span class="badge">anonim</span></td><td>checkout</td></tr>
                 </tbody>
@@ -879,11 +879,11 @@
                 <button class="btn sm ghost" style="margin-top:6px" id="gwAdd">＋ Tambah akun/channel</button>
               </div>
               <div class="card" style="padding:12px 14px">
-                <b style="font-size:13px">✉️ Email — Resend</b>
-                <div class="krow"><span>Domain sender</span><span class="badge b-ok">✓ terverifikasi</span></div>
-                <div class="krow"><span>Penerima donasi masuk</span><b>cs@donasi.example</b></div>
-                <div class="krow"><span>CC bukti review</span><b>finance@donasi.example</b></div>
-                <p class="note" style="margin-top:6px">Idempotency-Key stabil; retry ambigu dalam window dedupe 24 jam + margin; di luarnya → unknown untuk operator.</p>
+                <b style="font-size:13px">📨 Notifikasi tim — Telegram</b>
+                <div class="krow"><span>Donasi masuk</span><span class="badge b-ok">aktif</span></div>
+                <div class="krow"><span>Bukti transfer perlu review</span><span class="badge b-ok">aktif</span></div>
+                <div class="krow"><span>Email (Resend) · WA otomatis (Wanotif)</span><span class="badge">fase 12 · opsional</span></div>
+                <p class="note" style="margin-top:6px">Pesan ke donatur dibuat sebagai tugas CS (link wa.me, ditandai terkirim manual). Penerima email legacy diimpor ke setting tapi belum dipakai.</p>
               </div>
               <div class="card" style="padding:12px 14px">
                 <b style="font-size:13px">🏛 Institusi &amp; lokalisasi</b>
@@ -897,7 +897,7 @@
                 <b style="font-size:13px">🔐 Keamanan &amp; akses</b>
                 <div class="krow"><span>Turnstile (server-verified)</span><span class="badge b-ok">aktif</span></div>
                 <div class="krow"><span>Signup donor publik</span><span class="badge b-ok">aktif</span></div>
-                <div class="krow"><span>Validasi nomor Wanotif</span><span class="badge">opsional · off</span></div>
+                <div class="krow"><span>Validasi nomor Wanotif</span><span class="badge">fase 12</span></div>
                 <div class="krow"><span>Blocklist IP/WA</span><b>2 blokir · 1 allow</b></div>
                 <p class="note" style="margin-top:6px">Captcha legacy client-only tidak dipertahankan. Kebijakan retensi/consent teks institusi dapat diubah — kepatuhan hukum tidak dianggap otomatis dari toggle.</p>
               </div>
@@ -1137,7 +1137,7 @@
       </div>
     </div>
     <div style="flex:1;min-width:260px">
-      <div class="card"><h3 style="margin-top:0">Aturan akses capability</h3><ul class="tight" style="font-size:13px"><li>Link berbagi = disclosure data privat eksplisit; hanya scope baca/bayar/upload bukti untuk invoice itu.</li><li>Exchange: fragment URL dibaca halaman first-party → POST → cookie HttpOnly/Secure/SameSite scoped invoice; fragment dibuang.</li><li>Renewal hanya ke kontak terverifikasi atau pemilik terautentikasi — invoice id + kebetulan tahu email/HP tidak pernah mengembalikan akses.</li></ul></div>
+      <div class="card"><h3 style="margin-top:0">Aturan akses capability</h3><ul class="tight" style="font-size:13px"><li>Link berbagi = disclosure data privat eksplisit; hanya scope baca/bayar/upload bukti untuk invoice itu.</li><li>Exchange: fragment URL dibaca halaman first-party → POST → cookie HttpOnly/Secure/SameSite scoped invoice; fragment dibuang.</li><li>Renewal hanya untuk pemilik terautentikasi, atau dikirim CS lewat compose manual ke nomor di donasi setelah dikonfirmasi — invoice id + kebetulan tahu email/HP tidak pernah mengembalikan akses.</li></ul></div>
     </div>
   </div>
 </section>
@@ -1194,11 +1194,11 @@
 
 <!-- ============================================================ PLAN -->
 <section id="plan">
-  <h2>Rencana implementasi — 11 fase</h2>
+  <h2>Rencana implementasi — fase 0–11 + fase 12 opsional</h2>
   <p class="lede">Centang bisa diklik untuk simulasi progres (tidak menggantikan checklist di PLAN.md — status resmi tetap di dokumen). Setiap fase punya exit gate runtime/browser/sandbox, bukan sekadar "kode ada".</p>
   <div class="card" style="margin-bottom:12px"><b>Progres keseluruhan: <span id="progAll">0%</span></b><div class="prog" style="margin-top:6px"><i id="progAllBar" style="width:0%"></i></div></div>
   <details open><summary>Fase 0 — Setup proyek &amp; runtime proof <span class="pill" data-count>0/6</span></summary><div class="body">
-    <label class="ck"><input type="checkbox"><span>Branch/names/config, combined app, email login, disable home/notes, binding R2, flag effects</span></label>
+    <label class="ck"><input type="checkbox"><span>Branch/names/config, combined app, login nomor WA (filter kecil di main), disable home/notes, binding R2, flag effects</span></label>
     <label class="ck"><input type="checkbox"><span>Rebuild inventory DonasiAja → <code>INVENTORY.md</code> (tanpa data donor/hash/kredensial)</span></label>
     <label class="ck"><input type="checkbox"><span>Proof: SQL job intent + <code>setAlarm</code> atomik/rollback + earliest-deadline race (bandingkan infaqlink &amp; qris-bridge)</span></label>
     <label class="ck"><input type="checkbox"><span>Durable job core: dedupe, lease, fair batch, backoff, unknown/failed, dispatch fence (env + DB)</span></label>
@@ -1206,9 +1206,9 @@
     <label class="ck"><input type="checkbox"><span>Pilih dependensi pinned Workers-compatible: sanitizer, XLSX (password/QR bila perlu)</span></label>
   </div></details>
   <details><summary>Fase 1 — Akun, izin, identitas retained <span class="pill" data-count>0/4</span></summary><div class="body">
-    <label class="ck"><input type="checkbox"><span>Email identity, parties, staff/assignment, enrollment fundraiser, verification, reset tokens</span></label>
+    <label class="ck"><input type="checkbox"><span>Identitas nomor WA, parties, staff/assignment, enrollment fundraiser, verification, kode verifikasi balik</span></label>
     <label class="ck"><input type="checkbox"><span>Registrasi/profil/bank, review verifikasi, enforcement scope di semua route (termasuk export/count)</span></label>
-    <label class="ck"><input type="checkbox"><span>Reset via Resend: expiry, replay, respons generik, throttle, revocation session</span></label>
+    <label class="ck"><input type="checkbox"><span>Reset lewat CS + admin (password sementara, wajib ganti), verifikasi nomor balik via wa.me</span></label>
     <label class="ck"><input type="checkbox"><span>Legacy hash verifiers + rehash-on-login; hash tak didukung → secure reset</span></label>
   </div></details>
   <details><summary>Fase 2 — Workspace kampanye, konten, aset <span class="pill" data-count>0/4</span></summary><div class="body">
@@ -1233,12 +1233,11 @@
     <label class="ck"><input type="checkbox"><span>Moota — rekonsiliasi account/currency/time/reference, tepat satu kandidat atau review</span></label>
     <label class="ck"><input type="checkbox"><span>Sandbox/live terpisah, fee payer, override channel, rotasi kredensial, log tersensor</span></label>
   </div></details>
-  <details><summary>Fase 5 — Notifikasi, kontak, scheduling <span class="pill" data-count>0/5</span></summary><div class="body">
+  <details><summary>Fase 5 — Kontak, tugas follow-up, scheduling <span class="pill" data-count>0/4</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Layar operator job: antre, unknown/failed review, peringatan risiko duplikat sebelum resend manual</span></label>
-    <label class="ck"><input type="checkbox"><span>Sender Wanotif/Telegram/Resend, template token aman per channel, CC/BCC, tautan receipt</span></label>
-    <label class="ck"><input type="checkbox"><span>5 stage follow-up manual + reminder otomatis once/daily/weekly/monthly (timezone, batch, target)</span></label>
+    <label class="ck"><input type="checkbox"><span>Daftar tugas CS: template aman, compose wa.me, tandai terkirim/dilewati; sender Telegram untuk tim</span></label>
+    <label class="ck"><input type="checkbox"><span>5 stage follow-up + jadwal once/daily/weekly/monthly (timezone, batch, target) → batch tugas, bukan kiriman</span></label>
     <label class="ck"><input type="checkbox"><span>Grup/kontak, salam, telepon normal, consent/opt-out, blocklist, ekspansi penerima aman</span></label>
-    <label class="ck"><input type="checkbox"><span>Race: restart/lease loss, duplikat settlement → satu intent, Resend 24h window, opt-out hold</span></label>
   </div></details>
   <details><summary>Fase 6 — Referral, komisi, payout <span class="pill" data-count>0/4</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Join/link/profil, atribusi klik→submit→paid, daftar fundraiser kampanye, snapshot komisi</span></label>
@@ -1274,10 +1273,15 @@
   </div></details>
   <details><summary>Fase 11 — Release acceptance &amp; cutover terkendali <span class="pill" data-count>0/5</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Check/test final + skenario lintas-role, financial-race, notifikasi, migrasi, recovery; observasi browser desktop/360px</span></label>
-    <label class="ck"><input type="checkbox"><span>Konfirmasi sandbox proof tiap provider/transport, kredensial domain sender, limit/cost deployment</span></label>
+    <label class="ck"><input type="checkbox"><span>Konfirmasi sandbox proof tiap payment provider, bot Telegram, limit/cost deployment</span></label>
     <label class="ck"><input type="checkbox"><span>Kesepakatan write freeze, otoritas callback lama, routing DNS/provider, dispatch fence, go/no-go owner</span></label>
     <label class="ck"><input type="checkbox"><span>Apply snapshot final effects-off → reconcile → go-live approval → enable writes/sends di bawah observasi</span></label>
     <label class="ck"><input type="checkbox"><span>Latihan rollback terhadap dana baru: rekonsiliasi operasi baru sebelum kembali ke sistem lama</span></label>
+  </div></details>
+  <details><summary>Fase 12 — Opsional: email &amp; WA otomatis <span class="pill" data-count>0/3</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Sender Resend: Idempotency-Key, window 24 jam, verifikasi domain; kwitansi &amp; penerima email</span></label>
+    <label class="ck"><input type="checkbox"><span>Reset password mandiri via link (token 30 menit, throttle, replay, revocation)</span></label>
+    <label class="ck"><input type="checkbox"><span>Sender Wanotif: follow-up &amp; broadcast otomatis menggantikan tugas, ambigu → unknown; validasi nomor</span></label>
   </div></details>
 </section>
 
@@ -1293,12 +1297,12 @@
       <tr><td>List publik/profil/doa/share/SEO</td><td>Perilaku publik dipertahankan dengan anonimitas, privasi, moderasi, akses mobile</td></tr>
       <tr><td>Pembayaran manual/Moota/5 gateway</td><td>Setiap provider terpilih mengautentikasi/merekonsiliasi uang nyata + gate sandbox; tanpa omit diam-diam</td></tr>
       <tr><td>Member/verifikasi/donasi-saya</td><td>Akun/party/riwayat/profil dengan recovery aman; core roles + izin domain eksplisit</td></tr>
-      <tr><td>Notifikasi/followup/grup/scheduler</td><td>Wanotif, Telegram, Resend; alur durable, outcome delivery, penanganan risiko duplikat</td></tr>
+      <tr><td>Notifikasi/followup/grup/scheduler</td><td>Rilis: tugas compose manual untuk donatur, Telegram/in-app untuk tim, jadwal → tugas. Fase 12 opsional: Wanotif &amp; Resend</td></tr>
       <tr><td>Fundraiser/komisi/payout</td><td>Referral/funnel/pembukuan payout + transfer manusia, reservasi transaksional</td></tr>
       <tr><td>Analytics/UTM/tracking</td><td>Metrik submission berlabel benar, formula rata-rata terkoreksi, consent, dedupe event</td></tr>
       <tr><td>XLSX/import/export/kwitansi/sertifikat</td><td>Coverage data & template dipertahankan, layout printable terkendali, apply resumable aman</td></tr>
       <tr><td>Embed/social proof/kalkulator</td><td>Snippet/listing setara + proof dari data publik nyata; tanpa runtime WordPress</td></tr>
-      <tr><td>Keamanan/lokalisasi</td><td>IDR/MYR/bahasa/timezone/bank; block/allow IP-WA & spam; Turnstile server-verified; validasi nomor Wanotif opsional</td></tr>
+      <tr><td>Keamanan/lokalisasi</td><td>IDR/MYR/bahasa/timezone/bank; block/allow IP-WA & spam; Turnstile server-verified; validasi nomor Wanotif di fase 12</td></tr>
       <tr><td>Migrasi/backup</td><td>Seluruh riwayat & media yang tersedia, disposition/rekonsiliasi, id/link dipertahankan, recovery effects-suspended teruji</td></tr>
       <tr><td>Plumbing yang dihapus</td><td>Lisensi vendor/aktivasi, cek PHP, kompatibilitas jQuery, runtime role/editor/shortcode WordPress; nilai sumbernya hanya di arsip migrasi</td></tr>
     </tbody>
@@ -1309,9 +1313,9 @@
 <section id="accept">
   <h2>Release acceptance &amp; batas yang diketahui</h2>
   <div class="grid g2">
-    <div class="card"><h3 style="margin-top:0">🔐 Security</h3><ul class="tight" style="font-size:12.5px"><li>Matriks guest/donor/fundraiser/CS/admin termasuk cross-account id, agregat export, file privat, link yang dicabut.</li><li>HTML/URL import & spreadsheet injection; reset expiry/replay/revocation; keaslian callback & mismatch amount/currency/merchant.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">🔐 Security</h3><ul class="tight" style="font-size:12.5px"><li>Matriks guest/donor/fundraiser/CS/admin termasuk cross-account id, agregat export, file privat, link yang dicabut.</li><li>HTML/URL import & spreadsheet injection; reset CS/admin + wajib ganti password, kode verifikasi expiry/replay; keaslian callback & mismatch amount/currency/merchant.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">💸 Financial races</h3><ul class="tight" style="font-size:12.5px"><li>Double checkout/start, callback sebelum respons create, callback saat poll, event duplikat, dua receipt nyata, late payment, koreksi manual pasca reservasi/payout.</li><li>Tepat satu earning per settlement eligible; setiap receipt nyata tetap auditable.</li></ul></div>
-    <div class="card"><h3 style="margin-top:0">⏰ Scheduling</h3><ul class="tight" style="font-size:12.5px"><li>Race enqueue paling awal, restart/lease expired, backup DbBusy, batch parsial/outage, opt-out/pembayaran saat reminder pending.</li><li>Resend dedupe expiry & kirim WA/Telegram ambigu: tanpa intent hilang, tanpa kirim ganda otomatis; operator melihat pekerjaan unresolved.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">⏰ Scheduling</h3><ul class="tight" style="font-size:12.5px"><li>Race enqueue paling awal, restart/lease expired, backup DbBusy, batch parsial/outage, opt-out/pembayaran saat reminder pending.</li><li>Kirim Telegram ambigu: tanpa intent hilang, tanpa kirim ganda otomatis; operator melihat pekerjaan unresolved. Tidak ada jalur kode yang mengirim ke donatur sebelum fase 12.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">🗄 Migration</h3><ul class="tight" style="font-size:12.5px"><li>Counts/sums/status/id relationship & byte objek reconcile; apply kedua tidak berubah; riwayat import tidak pernah mengirim/menagih.</li><li>Akun lama berfungsi atau reset aman terdokumentasi; route lama tidak bisa mem-bypass privasi baru.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">🖥 Runtime/UI</h3><ul class="tight" style="font-size:12.5px"><li>Kedelapan form, return pembayaran manual/hosted, layar pending/expired/unknown/sukses, kwitansi, alur tim & fundraiser di desktop/360px + keyboard.</li><li>Bukti browser nyata per surface yang selesai.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">📈 Batas kapasitas</h3><ul class="tight" style="font-size:12.5px"><li>Ceiling: beban terkoordinasi satu organisasi, bukan skala tak terbatas. Alarm bounded; pantau ukuran DB, umur job, unknown count, timeout provider, callback mismatch.</li><li>Queues/partitioning hanya bila latensi due-work atau bound storage/CPU singleton menuntut. Limit Cloudflare dicek ulang saat deployment; jangan janjikan gratis tier.</li></ul></div>
@@ -1343,12 +1347,12 @@ const archInfo={
  r2:['R2 — dua binding','PUBLIC_FILES untuk media yang sengaja publik (cache hanya lewat route media publik); PRIVATE_FILES untuk bukti, dokumen identitas/legal/payout, export, arsip migrasi. Kedua bucket non-publik; route Worker menegakkan kebijakan. Tidak ada transaksi atomik SQL+R2: attach gagal meninggalkan objek staged untuk cleanup; cleanup menghormati riwayat finansial & manifest backup.'],
  mig:['Offline migration','Transform berjalan di proses MySQL-compatible terisolasi (scripts/donations/) — tidak pernah mengeksekusi SQL sumber di Worker/produksi. Menghasilkan manifest berversi + batch ternormalisasi + legacy_map + arsip restricted. Checksum & cutoff dicatat; dump/hash/data donor tidak pernah masuk Git.'],
  gw:['Payment gateways (7)','Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota, transfer manual. Kontrak resmi tiap provider diambil saat slice-nya; tidak ada yang “siap” tanpa bukti sandbox. Attempt menyimpan snapshot provider/environment/account/amount untuk rekonsiliasi lintas rotasi kredensial.'],
- msg:['Pesan (3 transport)','Resend: snapshot immutable + Idempotency-Key stabil (window dedupe 24 jam; ambigu di luarnya → unknown). Wanotif/Telegram: bila API tak mendukung idempotensi, accepted-but-unconfirmed → unknown + peringatan risiko duplikat sebelum resend manual. succeeded = accepted, bukan delivered.'],
+ msg:['Pesan','Rilis tanpa email/WA gateway: pesan donatur = tugas CS (link wa.me, ditandai terkirim manual). Telegram hanya untuk tim; bila API tak mendukung idempotensi, accepted-but-unconfirmed → unknown. Fase 12 opsional: Resend (Idempotency-Key, window 24 jam) dan Wanotif.'],
  track:['Tracking opsional','Meta Pixel/CAPI, TikTok, GTM — consent-aware, schema override berversi. Browser & CAPI memakai satu event id untuk dedupe. Tanpa data pembayaran/dokumen/kontak penuh di tag. Halaman invoice privat bebas tracker pihak ketiga.']};
 document.querySelectorAll('.archnode').forEach(n=>n.addEventListener('click',()=>{const i=archInfo[n.dataset.k];document.getElementById('archdetail').innerHTML='<b>'+i[0]+'</b><p class="note" style="margin:4px 0 0">'+i[1]+'</p>';}));
 // ---- data model detail
 const dmInfo={
- identity:['Identitas & verifikasi','parties (party retained + nullable unique users link), staff (capability CS), verification (draft/review/verified/rejected/banned terpisah untuk personal & organisasi, review notes, akses dokumen), reset_tokens (hash high-entropy, purpose-bound, 30 menit). Hapus login → SET NULL + snapshot immutable; donasi/komisi/payout tidak pernah cascade.'],
+ identity:['Identitas & verifikasi','parties (party retained + nullable unique users link), staff (capability CS), verification (draft/review/verified/rejected/banned terpisah untuk personal & organisasi, review notes, akses dokumen), contact_codes (kode verifikasi balik via wa.me, hash, berumur pendek); reset_tokens baru di fase 12. Reset awal: CS konfirmasi → admin set password sementara, wajib ganti. Hapus login → SET NULL + snapshot immutable; donasi/komisi/payout tidak pernah cascade.'],
  campaign:['Kampanye','categories (privat, mengecualikan dari discovery), campaigns (slug/short unik, lifecycle × visibility, target/deadline/lokasi, form type + config berversi, override setting per kampanye), campaign_updates (rich text tersanitasi), campaign_cs (membership unik, bobot positif, counter assignment; seleksi weighted deterministik di transaksi donasi).'],
  donation:['Donasi','donations: invoice unik, party/account link + snapshot kontak/kampanye/harga immutable, principal + kode unik + fee + payable + currency, anonymous/prayer flag, assigned CS, device/UTM/referral, created/paid/deleted times. donation_items (paket/qurban/fitrah beneficiaries), donation_answers (jawaban field kustom).'],
  payment:['Pembayaran','payment_accounts (bank/channel allowed), payment_attempts (op id merchant unik, state, expiry, expected amount/currency immutable), payment_events (event key unik terautentikasi), money_events (receipt/koreksi immutable, terpisah dari status donasi), invoice_capabilities (digest token, scope, expiry, revocation), unique_allocations (alokasi aktif unik per bank/amount dengan expiry eksplisit).'],
