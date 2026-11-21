@@ -12,12 +12,13 @@
 <main id="page" data-page="kampanye" data-role="admin" class="space-y-6">
   <div class="flex flex-wrap items-start justify-between gap-4">
     <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Kampanye</h1><p class="text-sm text-muted-foreground">Semua kampanye organisasi. Kampanye dibuat dan diterbitkan oleh tim internal.</p></div>
-    <button class="btn btn-primary" onclick="P.open('dlg-new')"><i data-lucide="plus"></i>Buat kampanye</button>
+    <div class="flex flex-wrap gap-2"><button class="btn btn-outline" onclick="openCats()"><i data-lucide="tags"></i>Kelola kategori</button><button class="btn btn-primary" onclick="P.open('dlg-new')"><i data-lucide="plus"></i>Buat kampanye</button></div>
   </div>
   <div class="flex flex-wrap items-center gap-2">
-    <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input class="input h-9 pl-8" placeholder="Cari kampanye…"></div>
-    <button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>Status</button>
-    <button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>Kategori</button>
+    <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="q" class="input h-9 pl-8" placeholder="Cari kampanye…"></div>
+    <div class="relative" data-facet-root="st"></div>
+    <div class="relative" data-facet-root="cat"></div>
+    <button class="btn btn-ghost h-9" id="reset" hidden>Reset</button>
   </div>
   <div class="overflow-x-auto rounded-md border">
     <table class="tbl">
@@ -33,30 +34,154 @@
     <div class="space-y-1.5"><h2 class="text-lg font-semibold">Buat kampanye</h2><p class="text-sm text-muted-foreground">Mulai sebagai draf. Anda bisa melengkapi cerita, formulir, dan pembayaran sebelum terbit.</p></div>
     <div class="space-y-2"><label class="label">Judul</label><input class="input" placeholder="cth: Santunan Yatim Ramadhan"></div>
     <div class="grid gap-4 sm:grid-cols-2">
-      <div class="space-y-2"><label class="label">Kategori</label><select class="input"><option>Santunan</option><option>Wakaf</option><option>Zakat</option><option>Qurban</option></select></div>
+      <div class="space-y-2"><label class="label" for="new-cat">Kategori</label><select id="new-cat" class="input"></select></div>
       <div class="space-y-2"><label class="label">Jenis formulir</label><select class="input"><option>Nominal pilihan (kartu)</option><option>Nominal bebas</option><option>Paket</option><option>Qurban</option><option>Kalkulator zakat</option></select></div>
     </div>
     <div class="space-y-2"><label class="label">Salin dari kampanye lain (opsional)</label><select class="input"><option>— Tidak —</option><option>Santunan Yatim Ramadhan</option></select><p class="text-xs text-muted-foreground">Menyalin isi, formulir, dan pengaturan; riwayat donasi tidak ikut.</p></div>
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><a class="btn btn-primary" href="app-workspace.html">Buat draf</a></div>
   </div>
 </div>
+<!-- Kelola kategori -->
+<div id="sheet-cats" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-lg">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold">Kelola kategori</h2><p class="text-sm text-muted-foreground">Urutan di sini sama dengan urutan tab kategori di halaman depan.</p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div class="divide-y rounded-lg border" id="cat-list"></div>
+      <form class="space-y-2" id="cat-add"><label class="label" for="cat-new">Kategori baru</label>
+        <div class="flex gap-2"><input id="cat-new" class="input" placeholder="Misal: Kesehatan" autocomplete="off"><button class="btn btn-outline" type="submit"><i data-lucide="plus"></i>Tambah</button></div>
+        <p class="text-xs text-destructive" id="cat-err" hidden></p></form>
+      <p class="text-xs text-muted-foreground">Kategori privat: kampanyenya tidak muncul di daftar publik dan embed, tetapi tetap bisa dibuka lewat tautan langsung. Tab kategori di halaman depan hanya menampilkan kategori publik yang punya kampanye terbit.</p>
+    </div>
+    <div class="flex justify-end border-t p-4"><button class="btn btn-primary" data-close>Selesai</button></div>
+  </div>
+</div>
+
+<!-- Delete a category that still has campaigns: move them first -->
+<div id="dlg-cat-delete" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-md gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-2"><h2 class="text-lg font-semibold" id="cd-title"></h2><p class="text-sm text-muted-foreground" id="cd-text"></p></div>
+    <div class="space-y-2" id="cd-move"><label class="label" for="cd-to">Pindahkan kampanyenya ke</label><select id="cd-to" class="input"></select></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" id="cd-ok"></button></div>
+  </div>
+</div>
+
 <script>
+// Categories (INVENTORY 2.8): name, URL slug, private flag, display order.
+const CATS = [
+  { name: 'Santunan', slug: 'santunan', priv: false }, { name: 'Wakaf', slug: 'wakaf', priv: false }, { name: 'Zakat', slug: 'zakat', priv: false },
+  { name: 'Qurban', slug: 'qurban', priv: false }, { name: 'Pendidikan', slug: 'pendidikan', priv: false }, { name: 'Darurat', slug: 'darurat', priv: false },
+  { name: 'Internal', slug: 'internal', priv: true },
+]
 const C = [
   ['Santunan Yatim Ramadhan', 'Santunan', 'published', true, 128450000, 200000000, 842, '30 Mar 2026'],
   ['Wakaf Sumur Desa Sukamaju', 'Wakaf', 'published', true, 41200000, 60000000, 311, '15 Apr 2026'],
   ['Qurban 1447 H', 'Qurban', 'published', true, 89600000, null, 64, '26 Mei 2026'],
   ['Zakat Penghasilan', 'Zakat', 'published', false, 23125000, null, 98, 'Tanpa batas'],
   ['Renovasi Musala Al-Ikhlas', 'Wakaf', 'review', true, 0, 85000000, 0, '30 Jun 2026'],
-  ['Beasiswa Santri Tahfiz', 'Santunan', 'draft', true, 0, 120000000, 0, '—'],
+  ['Beasiswa Santri Tahfiz', 'Pendidikan', 'draft', true, 0, 120000000, 0, '—'],
   ['Banjir Bandang Sumbar 2025', 'Darurat', 'archived', true, 312800000, 300000000, 2210, 'Selesai'],
+  ['Kas Operasional Relawan', 'Internal', 'published', true, 6400000, null, 37, 'Tanpa batas'],
 ]
 const S = { draft: ['badge-outline', 'Draf'], review: ['badge-warning', 'Menunggu tinjauan'], published: ['badge-success', 'Terbit'], archived: ['badge-secondary', 'Diarsipkan'] }
-document.getElementById('rows').innerHTML = C.map(([t, cat, st, listed, got, target, n, end]) => `<tr class="cursor-pointer" onclick="location.href='app-workspace.html'">
-  <td class="pl-3"><div class="font-medium">${t}</div><div class="text-xs text-muted-foreground">${cat}</div></td>
-  <td><div class="flex flex-wrap gap-1"><span class="badge ${S[st][0]}">${S[st][1]}</span>${st === 'published' && !listed ? '<span class="badge badge-outline">Tidak di daftar</span>' : ''}</div></td>
+const $ = (id) => document.getElementById(id)
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const slugify = (t) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const filter = { q: '', st: new Set(), cat: new Set() }
+const count = (name) => C.filter((c) => c[1] === name).length
+
+// ---- Table with search and the Status / Kategori facets (DataTable facet pattern)
+function draw() {
+  const rows = C.filter(([t, cat, st]) => (!filter.q || t.toLowerCase().includes(filter.q)) && (!filter.st.size || filter.st.has(st)) && (!filter.cat.size || filter.cat.has(cat)))
+  $('rows').innerHTML = rows.map(([t, cat, st, listed, got, target, n, end]) => { const c = CATS.find((x) => x.name === cat); return `<tr class="cursor-pointer" onclick="location.href='app-workspace.html'">
+  <td class="pl-3"><div class="font-medium">${esc(t)}</div><div class="text-xs text-muted-foreground">${esc(cat)}${c?.priv ? ' · privat' : ''}</div></td>
+  <td><div class="flex flex-wrap gap-1"><span class="badge ${S[st][0]}">${S[st][1]}</span>${st === 'published' && (!listed || c?.priv) ? '<span class="badge badge-outline">Tidak di daftar</span>' : ''}</div></td>
   <td class="min-w-44"><div class="tabular-nums">${P.rp(got)}</div>${target ? `<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary" style="width:${Math.min(100, got / target * 100)}%"></div></div>` : '<div class="text-xs text-muted-foreground">tanpa target</div>'}</td>
   <td class="hidden tabular-nums lg:table-cell">${n}</td><td class="hidden text-muted-foreground lg:table-cell">${end}</td>
-  <td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('')
+  <td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>` }).join('') || '<tr><td colspan="6" class="py-10 text-center text-muted-foreground">Tidak ada kampanye yang cocok.</td></tr>'
+  const facet = (key, label, options) => {
+    const set = filter[key], open = $('page').dataset.open === key
+    return `<button type="button" class="btn btn-outline h-9 border-dashed" data-facet="${key}" aria-expanded="${open}"><i data-lucide="circle-plus"></i>${label}${set.size ? `<span class="mx-1 h-4 w-px bg-border"></span><span class="badge badge-secondary rounded-sm px-1 font-normal">${set.size > 1 ? set.size + ' dipilih' : esc([...set][0] in S ? S[[...set][0]][1] : [...set][0])}</span>` : ''}</button>
+      ${open ? `<div class="absolute top-10 left-0 z-20 w-56 rounded-md border bg-background p-1 shadow-md">${options.map(([v, l, n]) => `<label class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent"><input type="checkbox" data-opt="${key}" value="${esc(v)}" ${set.has(v) ? 'checked' : ''} class="size-4 accent-primary"><span class="flex-1">${esc(l)}</span><span class="text-xs tabular-nums text-muted-foreground">${n}</span></label>`).join('')}${set.size ? `<button type="button" class="mt-1 w-full rounded-sm border-t px-2 py-1.5 text-center text-sm hover:bg-accent" data-clear="${key}">Hapus filter</button>` : ''}</div>` : ''}`
+  }
+  document.querySelector('[data-facet-root="st"]').innerHTML = facet('st', 'Status', Object.entries(S).map(([k, [, l]]) => [k, l, C.filter((c) => c[2] === k).length]))
+  document.querySelector('[data-facet-root="cat"]').innerHTML = facet('cat', 'Kategori', CATS.map((c) => [c.name, c.name + (c.priv ? ' (privat)' : ''), count(c.name)]))
+  $('reset').hidden = !(filter.q || filter.st.size || filter.cat.size)
+  $('new-cat').innerHTML = CATS.map((c) => `<option>${esc(c.name)}${c.priv ? ' (privat)' : ''}</option>`).join('')
+  P.icons()
+}
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-facet]'), inside = e.target.closest('[data-facet-root]')
+  if (f) { $('page').dataset.open = $('page').dataset.open === f.dataset.facet ? '' : f.dataset.facet; draw() }
+  else if (!inside && $('page').dataset.open) { $('page').dataset.open = ''; draw() }
+  const c = e.target.closest('[data-clear]'); if (c) { filter[c.dataset.clear].clear(); draw() }
+})
+document.addEventListener('change', (e) => { const o = e.target.dataset.opt; if (o) { const set = filter[o]; e.target.checked ? set.add(e.target.value) : set.delete(e.target.value); draw() } })
+$('q').addEventListener('input', (e) => { filter.q = e.target.value.trim().toLowerCase(); draw() })
+$('reset').addEventListener('click', () => { filter.q = ''; $('q').value = ''; filter.st.clear(); filter.cat.clear(); draw() })
+
+// ---- Kelola kategori
+function openCats() { drawCats(); $('cat-err').hidden = true; P.open('sheet-cats') }
+function drawCats() {
+  $('cat-list').innerHTML = CATS.map((c, i) => `<div class="flex flex-wrap items-center gap-2 p-3" data-cat-row="${i}">
+    <div class="flex flex-col"><button type="button" class="btn btn-ghost btn-icon size-6" data-cat-up="${i}" ${i ? '' : 'disabled'} aria-label="Naikkan"><i data-lucide="chevron-up"></i></button><button type="button" class="btn btn-ghost btn-icon size-6" data-cat-down="${i}" ${i === CATS.length - 1 ? 'disabled' : ''} aria-label="Turunkan"><i data-lucide="chevron-down"></i></button></div>
+    <div class="min-w-0 flex-1">${c.editing
+      ? `<input class="input h-8" data-cat-name="${i}" value="${esc(c.name)}" aria-label="Nama kategori"><p class="pt-1 text-xs text-muted-foreground">Alamat filter: /?kategori=<span data-slug-preview="${i}">${slugify(c.name)}</span></p>`
+      : `<p class="font-medium">${esc(c.name)}${c.priv ? ' <span class="badge badge-outline ml-1">Privat</span>' : ''}</p><p class="text-xs text-muted-foreground">${count(c.name)} kampanye · /?kategori=${c.slug}</p>`}</div>
+    <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" data-cat-priv="${i}" ${c.priv ? 'checked' : ''} class="size-4 accent-primary">Privat</label>
+    ${c.editing ? `<button type="button" class="btn btn-primary btn-sm" data-cat-save="${i}">Simpan</button>` : `<button type="button" class="btn btn-ghost btn-icon size-8" data-cat-edit="${i}" aria-label="Ganti nama ${esc(c.name)}"><i data-lucide="pencil"></i></button>`}
+    <button type="button" class="btn btn-ghost btn-icon size-8" data-cat-del="${i}" aria-label="Hapus ${esc(c.name)}"><i data-lucide="trash-2"></i></button></div>`).join('')
+  P.icons()
+}
+const taken = (name, except) => CATS.some((c, i) => i !== except && (c.name.toLowerCase() === name.toLowerCase() || c.slug === slugify(name)))
+$('sheet-cats').addEventListener('click', (e) => {
+  const d = e.target.closest('button')?.dataset; if (!d) return
+  const move = (i, j) => { CATS.splice(j, 0, CATS.splice(i, 1)[0]); drawCats(); draw() }
+  if (d.catUp) move(Number(d.catUp), Number(d.catUp) - 1)
+  if (d.catDown) move(Number(d.catDown), Number(d.catDown) + 1)
+  if (d.catEdit) { CATS.forEach((c) => (c.editing = false)); CATS[d.catEdit].editing = true; drawCats(); document.querySelector(`[data-cat-name="${d.catEdit}"]`).focus() }
+  if (d.catSave) {
+    const i = Number(d.catSave), c = CATS[i], name = document.querySelector(`[data-cat-name="${i}"]`).value.trim()
+    if (!name || taken(name, i)) return P.toast(name ? 'Nama atau alamat kategori itu sudah dipakai.' : 'Isi nama kategori.')
+    for (const x of C) if (x[1] === c.name) x[1] = name
+    if (filter.cat.delete(c.name)) filter.cat.add(name)
+    const oldSlug = c.slug
+    Object.assign(c, { name, slug: slugify(name), editing: false }); drawCats(); draw()
+    P.toast(oldSlug !== c.slug ? `Nama diganti. Alamat filternya sekarang /?kategori=${c.slug}.` : 'Nama diganti.')
+  }
+  if (d.catDel) {
+    const i = Number(d.catDel), c = CATS[i], n = count(c.name)
+    $('cd-title').textContent = `Hapus kategori ${c.name}?`
+    $('cd-text').textContent = n ? `${n} kampanye masih memakai kategori ini. Pindahkan dulu ke kategori lain; riwayat donasinya tidak berubah.` : 'Kategori ini tidak dipakai kampanye mana pun.'
+    $('cd-move').hidden = !n
+    $('cd-to').innerHTML = CATS.filter((_, j) => j !== i).map((x) => `<option>${esc(x.name)}</option>`).join('')
+    $('cd-ok').textContent = n ? `Pindahkan ${n} kampanye & hapus` : 'Hapus kategori'
+    $('cd-ok').dataset.index = i
+    if (CATS.length === 1) return P.toast('Minimal harus ada satu kategori.')
+    P.open('dlg-cat-delete')
+  }
+})
+$('sheet-cats').addEventListener('input', (e) => { const i = e.target.dataset.catName; if (i !== undefined) document.querySelector(`[data-slug-preview="${i}"]`).textContent = slugify(e.target.value) || '—' })
+$('sheet-cats').addEventListener('change', (e) => {
+  const i = e.target.dataset.catPriv; if (i === undefined) return
+  const c = CATS[i]; c.priv = e.target.checked; drawCats(); draw()
+  P.toast(c.priv ? `${c.name} privat: ${count(c.name)} kampanye disembunyikan dari daftar publik.` : `${c.name} publik lagi. Kampanye yang “Tampil di daftar” muncul kembali.`)
+})
+$('cat-add').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const name = $('cat-new').value.trim(), err = $('cat-err')
+  if (!name || taken(name)) { err.textContent = name ? 'Nama atau alamat kategori itu sudah dipakai.' : 'Isi nama kategori.'; err.hidden = false; return }
+  CATS.push({ name, slug: slugify(name), priv: false }); $('cat-new').value = ''; err.hidden = true; drawCats(); draw()
+  P.toast(`Kategori ${name} ditambahkan di urutan terakhir.`)
+})
+$('cd-ok').addEventListener('click', () => {
+  const i = Number($('cd-ok').dataset.index), c = CATS[i], to = $('cd-to').value, n = count(c.name)
+  for (const x of C) if (x[1] === c.name) x[1] = to
+  filter.cat.delete(c.name); CATS.splice(i, 1)
+  P.close('dlg-cat-delete'); drawCats(); draw()
+  P.toast(n ? `${n} kampanye dipindah ke ${to}; kategori ${c.name} dihapus.` : `Kategori ${c.name} dihapus.`)
+})
+draw()
 </script>
 </body>
 </html>

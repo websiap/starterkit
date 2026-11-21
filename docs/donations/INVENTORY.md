@@ -64,7 +64,7 @@ Editor: `admin/f_donasiaja_data_campaign.php` (8,827 lines); save P:11536. Table
 | 2.5 | Title, slug, cover image, story (rich text), location name + Google Maps link | `dja_campaign` | Keep | 2 | Story sanitized (DESIGN §6). |
 | 2.6 | Target amount, unlimited target, end date, reached status | `target`, `end_date`, `reached_status` | Keep | 2 | |
 | 2.7 | Stop accepting donations at target (`limitted_donation_button`) | settings | Keep | 3 | Target is a progress target (DESIGN §3). |
-| 2.8 | Categories, private category hidden from listings | P:16859, P:16925 | Keep | 2 | |
+| 2.8 | Categories: add, rename, private flag (hidden from listings), delete | P:16822, P:16859, P:16890, P:16925 | Change | 2 | Managed from the campaign list ("Kelola kategori"). Deleting a category still in use first moves its campaigns to another one (legacy deleted it and left campaigns without a category). Display order on the public tabs added (user, 2026-11-22). |
 | 2.9 | Campaign updates ("Info update") | P:12491, P:11876, P:12428 | Keep | 2 | |
 | 2.10 | Per-campaign currency | `currency` | Keep | 2 | IDR/MYR, never mixed in totals. |
 | 2.11 | Organization or campaigner shown as owner (`user_id`, `fundraiser_id`), "update campaigner" | P:10108 | Change | 2 | Campaigns are internal (SPEC); owner becomes a display snapshot. |
