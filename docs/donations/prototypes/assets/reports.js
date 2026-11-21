@@ -53,17 +53,17 @@ window.REPORTS = (() => {
       const avg = d.paidCount ? Math.round(d.principal / d.paidCount) : 0
       const periodLabel = PERIODS.find((p) => p[0] === f.period)[1]
       el.innerHTML = `
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap [&_select]:w-full sm:[&_select]:w-auto">
           ${sel('period', 'Periode', PERIODS.map(([v, l]) => [v, l]), f.period)}
           ${fixed ? '' : sel('campaign', 'Kampanye', [['all', 'Semua kampanye'], ...CAMPAIGNS.filter((c) => c[1] === cur).map(([n]) => [n, n])], f.campaign)}
           ${scope.role === 'cs' ? '' : sel('cs', 'CS', [['all', 'Semua CS'], ...CS.map((c) => [c, c])], f.cs)}
           ${sel('fundraiser', 'Penggalang', [['all', 'Semua penggalang'], ...FUNDRAISERS.map((x) => [x, x])], f.fundraiser)}
           ${sel('status', 'Status', [['all', 'Semua status'], ['paid', 'Lunas saja']], f.status)}
           ${fixed ? '' : `<div class="tabs-list" role="tablist" aria-label="Mata uang">${['IDR', 'MYR'].map((c) => `<button type="button" class="tabs-trigger" data-cur="${c}" aria-selected="${cur === c}">${c}</button>`).join('')}</div>`}
-          <button type="button" class="btn btn-outline ml-auto" data-export><i data-lucide="download"></i>Ekspor XLSX</button>
+          <button type="button" class="btn btn-outline col-span-2 sm:ml-auto" data-export><i data-lucide="download"></i>Ekspor XLSX</button>
         </div>
         ${scope.role === 'cs' ? '<p class="proto-note">Tampilan CS: hanya donasi yang ditugaskan kepada Anda.</p>' : ''}
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 min-[1700px]:grid-cols-5">
           <div class="stat"><div class="text-sm text-muted-foreground">Terkumpul (lunas)</div><div class="text-2xl font-semibold tabular-nums">${m(d.principal)}</div><div class="text-xs text-muted-foreground">Pokok donasi, tanpa kode unik${d.unique ? ` (${m(d.unique)})` : ''}</div></div>
           <div class="stat"><div class="text-sm text-muted-foreground">Donasi lunas</div><div class="text-2xl font-semibold tabular-nums">${d.paidCount.toLocaleString('id-ID')}</div><div class="text-xs text-muted-foreground">dari ${d.subs.toLocaleString('id-ID')} pengajuan</div></div>
           <div class="stat"><div class="text-sm text-muted-foreground">Menunggu</div><div class="text-2xl font-semibold tabular-nums">${d.waiting.toLocaleString('id-ID')}</div><div class="text-xs text-muted-foreground">${m(d.waitingAmount)} belum masuk</div></div>

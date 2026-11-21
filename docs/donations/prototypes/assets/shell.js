@@ -11,12 +11,14 @@ const NAV = {
       { id: 'tugas', label: 'Tindak lanjut', icon: 'message-circle', href: 'app-tugas.html', badge: 5 },
       { id: 'kontak', label: 'Kontak & grup', icon: 'contact', href: 'app-kontak.html' },
       { id: 'laporan', label: 'Laporan', icon: 'chart-column', href: 'app-laporan.html' },
+      // CS records WhatsApp number matches (DESIGN §2); administrators reach the same tab from Verifikasi.
+      { id: 'verifikasi', label: 'Verifikasi nomor', icon: 'badge-check', href: 'app-verifikasi.html#nomor', csOnly: true },
     ] },
   ],
   admin: [
     { label: 'Pengelolaan', items: [
       { id: 'payout', label: 'Payout penggalang', icon: 'hand-coins', href: 'app-payout.html', badge: 3 },
-      { id: 'verifikasi', label: 'Verifikasi', icon: 'badge-check', href: '#' },
+      { id: 'verifikasi', label: 'Verifikasi', icon: 'badge-check', href: 'app-verifikasi.html' },
       { id: 'impor', label: 'Impor & ekspor', icon: 'file-spreadsheet', href: 'app-impor.html' },
       { id: 'pengguna', label: 'Pengguna', icon: 'users', href: '#' },
       { id: 'pengaturan', label: 'Pengaturan', icon: 'settings', href: 'app-pengaturan.html' },
@@ -41,7 +43,8 @@ const USERS = {
 document.addEventListener('DOMContentLoaded', () => {
   const page = document.getElementById('page')
   const role = page.dataset.role || 'admin'
-  const groups = role === 'member' ? NAV.member : role === 'admin' ? [...NAV.staff, ...NAV.admin] : NAV.staff
+  const groups = (role === 'member' ? NAV.member : role === 'admin' ? [...NAV.staff, ...NAV.admin] : NAV.staff)
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.csOnly || role === 'cs') }))
   const user = USERS[role]
   const current = groups.flatMap((g) => g.items).find((i) => i.id === page.dataset.page)
   const initials = user.name.split(' ').map((w) => w[0]).slice(0, 2).join('')

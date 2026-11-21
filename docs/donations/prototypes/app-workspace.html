@@ -165,10 +165,7 @@
 
       <!-- Cerita & kabar: cover, constrained rich-text story, page options, updates (INVENTORY 2.5, 2.9, 2.25) -->
       <section data-section="konten" class="space-y-4" hidden data-tabs-root>
-        <div class="flex flex-wrap items-start justify-between gap-4">
-          <div class="space-y-1"><h2 class="text-lg font-semibold">Cerita &amp; kabar</h2><p class="text-sm text-muted-foreground">Isi halaman kampanye. Teks dibersihkan saat disimpan: skrip, gaya, dan sisipan sembarang dibuang.</p></div>
-          <a class="btn btn-outline" href="pub-kampanye.html" target="_blank"><i data-lucide="eye"></i>Lihat halaman</a>
-        </div>
+        <div class="space-y-1"><h2 class="text-lg font-semibold">Cerita &amp; kabar</h2><p class="text-sm text-muted-foreground">Isi halaman kampanye. Teks dibersihkan saat disimpan: skrip, gaya, dan sisipan sembarang dibuang.</p></div>
         <div class="tabs-list" data-tabs>
           <button class="tabs-trigger" data-tab="cerita" aria-selected="true">Cerita</button>
           <button class="tabs-trigger" data-tab="kabar">Kabar terbaru <span class="rounded-full bg-muted px-1.5 text-xs tabular-nums" id="n-updates"></span></button>
@@ -223,7 +220,7 @@
           <div class="flex flex-wrap gap-2"><button type="button" class="btn btn-outline" onclick="P.toast('Tautan gabung disalin: donasi.yayasan.org/santunan-yatim-ramadhan/gabung')"><i data-lucide="link"></i>Salin tautan gabung</button><a class="btn btn-outline" href="app-payout.html"><i data-lucide="hand-coins"></i>Payout</a></div>
         </div>
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" id="fr-stats"></div>
-        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div class="grid grid-cols-1 gap-6 min-[1700px]:grid-cols-[minmax(0,1fr)_22rem]">
           <div class="space-y-3">
             <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="fr-q" class="input h-9 pl-8" placeholder="Cari nama atau kode…"></div>
             <div class="overflow-x-auto rounded-md border"><table class="tbl">
@@ -231,7 +228,7 @@
               <tbody id="fr-rows"></tbody></table></div>
             <p class="text-xs text-muted-foreground">Kunjungan dihitung dari tautan referral; pengajuan dan lunas dari donasi yang membawa kode penggalang.</p>
           </div>
-          <div class="card gap-4 py-5 xl:self-start"><div class="space-y-4 px-5">
+          <div class="card gap-4 py-5 min-[1700px]:self-start"><div class="space-y-4 px-5">
             <h3 class="font-semibold">Pengaturan penggalangan</h3>
             <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="fr-on" checked class="mt-0.5 size-4 accent-primary"><span>Buka penggalangan untuk kampanye ini<span class="block text-xs text-muted-foreground">Kalau ditutup, tautan yang sudah ada tetap tercatat, tetapi tidak ada penggalang baru.</span></span></label>
             <div class="space-y-4" id="fr-settings">
@@ -597,7 +594,7 @@ function drawDonor() {
   const sapaan = optText('sapaan').split(',').map((s) => s.trim()).filter(Boolean)
   document.getElementById('donor-preview').innerHTML = [
     opt('login') ? '<p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Donatur diminta masuk dulu sebelum mengisi.</p>' : '',
-    `<div class="flex gap-2">${opt('sapaan') && sapaan.length ? `<select class="input w-24" aria-label="Sapaan">${sapaan.map((s) => `<option>${esc(s)}</option>`).join('')}</select>` : ''}<input class="input" placeholder="Nama lengkap" aria-label="Nama"></div>`,
+    `<div class="flex gap-2">${opt('sapaan') && sapaan.length ? `<select class="input w-28 shrink-0" aria-label="Sapaan">${sapaan.map((s) => `<option>${esc(s)}</option>`).join('')}</select>` : ''}<input class="input" placeholder="Nama lengkap" aria-label="Nama"></div>`,
     '<input class="input" placeholder="Nomor WhatsApp" inputmode="tel" aria-label="Nomor WhatsApp">',
     opt('email') ? '<input class="input" placeholder="Email (opsional)" aria-label="Email">' : '',
     ...fields.filter((f) => f.label).map((f) => { const k = keyOf(f.label); return `<div class="space-y-1.5"><label class="label">${esc(f.label)}${f.req ? '' : ' <span class="font-normal text-muted-foreground">(opsional)</span>'}</label>${f.type === 'pilihan' ? '<select class="input"><option>Pilihan 1</option><option>Pilihan 2</option></select>' : `<input class="input ${f.type === 'angka' ? 'tabular-nums' : ''}" ${f.type === 'angka' ? `inputmode="numeric" data-x="${k}" value="${extraValues[k] ?? ''}"` : ''}>`}</div>` }),
@@ -692,7 +689,7 @@ document.body.insertAdjacentHTML('beforeend', REPORTS.exportDialog)
 REPORTS.mount(document.getElementById('ws-report'), { campaign: 'Santunan Yatim Ramadhan' })
 
 // ---- Cerita & kabar: a constrained rich-text editor (bold, italic, heading, lists, link, image, video)
-const TOOLS = [['bold', 'bold', 'Tebal'], ['italic', 'italic', 'Miring'], ['h2', 'heading-2', 'Judul'], ['ul', 'list', 'Daftar'], ['ol', 'list-ordered', 'Daftar bernomor'], ['link', 'link', 'Tautan'], ['image', 'image', 'Gambar'], ['video', 'youtube', 'Video']]
+const TOOLS = [['bold', 'bold', 'Tebal'], ['italic', 'italic', 'Miring'], ['h2', 'heading-2', 'Judul'], ['ul', 'list', 'Daftar'], ['ol', 'list-ordered', 'Daftar bernomor'], ['link', 'link', 'Tautan'], ['image', 'image', 'Gambar'], ['video', 'square-play', 'Video']]
 document.querySelectorAll('[data-toolbar]').forEach((bar) => {
   const which = bar.dataset.toolbar
   bar.innerHTML = TOOLS.filter(([k]) => which === 'story' || !['video'].includes(k)).map(([k, icon, label]) => `<button type="button" class="btn btn-ghost btn-icon size-8" data-cmd="${k}" data-target="${which === 'story' ? 'story' : 'up-body'}" aria-label="${label}" title="${label}"><i data-lucide="${icon}"></i></button>`).join('')

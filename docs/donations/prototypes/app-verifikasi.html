@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verifikasi · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="verifikasi" data-role="admin" class="space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Verifikasi</h1><p class="text-sm text-muted-foreground">Identitas member dan lembaga, serta kepemilikan nomor WhatsApp. Verifikasi identitas dibutuhkan sebelum komisi bisa dicairkan.</p></div>
+    <div class="tabs-list" role="tablist" aria-label="Tampilan prototype"><button class="tabs-trigger" data-view="admin" aria-selected="true">Administrator</button><button class="tabs-trigger" data-view="cs" aria-selected="false">CS</button></div>
+  </div>
+
+  <div class="tabs-list max-w-full justify-start overflow-x-auto" id="kinds"></div>
+
+  <section id="docs-panel" class="space-y-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="q" class="input h-9 pl-8" placeholder="Cari nama atau nomor…"></div>
+      <div class="flex flex-wrap gap-1.5" id="statuses"></div>
+    </div>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl">
+      <thead id="head"></thead><tbody id="rows"></tbody>
+    </table></div>
+  </section>
+
+  <section id="wa-panel" class="space-y-4" hidden>
+    <div class="flex items-start gap-3 rounded-lg border bg-muted/30 p-4 text-sm"><i data-lucide="message-circle" class="mt-0.5 size-5 shrink-0 text-primary"></i>
+      <div class="space-y-1"><p class="font-medium">Cara mencocokkan</p><p class="text-muted-foreground">Member mengirim kode dari WhatsApp-nya ke nomor organisasi. Buka WhatsApp organisasi, cari pesan dari nomor di bawah, lalu cocokkan kodenya. Tandai cocok hanya kalau pesan itu benar-benar datang dari nomor tersebut; nomor yang sekadar disebut di dalam pesan tidak cukup.</p></div></div>
+    <div class="space-y-3" id="wa-list"></div>
+  </section>
+</main>
+<script>if (location.hash === '#nomor') document.getElementById('page').dataset.role = 'cs' // CS menu entry: CS sidebar</script>
+
+<!-- Review sheet -->
+<div id="sheet" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-xl">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold" id="s-title"></h2><span id="s-badge"></span></div><p class="text-sm text-muted-foreground" id="s-sub"></p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" id="s-body"></div>
+    <div class="space-y-3 border-t p-4" id="s-actions"></div>
+  </div>
+</div>
+
+<!-- Document viewer -->
+<div id="dlg-doc" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/70 p-4" hidden>
+  <div class="grid w-full max-w-2xl gap-3 rounded-lg border bg-background p-4 shadow-lg">
+    <div class="flex items-center justify-between gap-3"><p class="font-medium" id="doc-title"></p><button class="btn btn-ghost btn-icon size-8" data-close aria-label="Tutup"><i data-lucide="x"></i></button></div>
+    <div class="relative flex aspect-[3/2] items-center justify-center overflow-hidden rounded-md bg-muted text-sm text-muted-foreground" id="doc-view"></div>
+    <p class="text-xs text-muted-foreground">Dokumen privat: dibuka lewat tautan sementara, dan setiap pembukaan tercatat. Tidak ada tombol unduh di sini.</p>
+  </div>
+</div>
+
+<script>
+const STATUS = {
+  review: ['badge-warning', 'Menunggu tinjauan'], verified: ['badge-success', 'Terverifikasi'], rejected: ['badge-destructive', 'Ditolak'],
+  banned: ['badge-outline', 'Diblokir'], draft: ['badge-outline', 'Belum diajukan'],
+}
+const PERSONAL = [
+  { name: 'Rina Wulandari', wa: '0812-7890-7890', when: 'Hari ini 08.40', st: 'review', balance: 412500, docs: ['KTP', 'Swafoto dengan KTP'], fields: [['Nama di KTP', 'RINA WULANDARI'], ['Alamat profil', 'Kiaracondong, Kota Bandung, Jawa Barat'], ['Rekening', 'BCA 1234567890 a.n. Rina Wulandari']], log: [['Hari ini 08.40', 'Diajukan oleh member']] },
+  { name: 'Andi Wijaya', wa: '0821-3300-3300', when: 'Kemarin 19.02', st: 'review', balance: 112500, docs: ['KTP', 'Swafoto dengan KTP'], fields: [['Nama di KTP', 'ANDI WIJAYA'], ['Alamat profil', 'Cimahi Utara, Kota Cimahi, Jawa Barat'], ['Rekening', 'BRI 0123-01-000123-50-1 a.n. Andi Wijaya']], log: [['Kemarin 19.02', 'Diajukan ulang'], ['8 Mar 10.15', 'Ditolak oleh Fatimah Zahra: “Swafoto buram, wajah tidak terlihat.”'], ['7 Mar 21.30', 'Diajukan oleh member']] },
+  { name: 'Lina Marlina', wa: '0857-2290-2290', when: '10 Mar 13.20', st: 'review', balance: 0, docs: ['KTP', 'Swafoto dengan KTP'], fields: [['Nama di KTP', 'LINA MARLINA'], ['Alamat profil', '— (belum diisi)'], ['Rekening', '— (belum diisi)']], log: [['10 Mar 13.20', 'Diajukan oleh member']] },
+  { name: 'Ust. Hanif Maulana', wa: '0813-4420-4420', when: '2 Mar 09.00', st: 'verified', balance: 2000000, docs: ['KTP', 'Swafoto dengan KTP'], fields: [['Nama di KTP', 'HANIF MAULANA'], ['Alamat profil', 'Cicadas, Kota Bandung, Jawa Barat'], ['Rekening', 'BSI 7001234567 a.n. Hanif Maulana']], log: [['3 Mar 08.30', 'Disetujui oleh Fatimah Zahra'], ['2 Mar 09.00', 'Diajukan oleh member']] },
+  { name: 'Dedi Kurnia', wa: '0819-0030-0003', when: '28 Feb 22.41', st: 'rejected', balance: 0, docs: ['KTP'], fields: [['Nama di KTP', 'tidak terbaca'], ['Alamat profil', 'Bandung'], ['Rekening', '—']], log: [['1 Mar 09.10', 'Ditolak oleh Fatimah Zahra: “KTP tidak terbaca dan swafoto belum diunggah.”'], ['28 Feb 22.41', 'Diajukan oleh member']] },
+  { name: 'Akun Promo 88', wa: '0899-1111-2222', when: '20 Feb 03.12', st: 'banned', balance: 0, docs: ['KTP'], fields: [['Nama di KTP', 'tidak cocok dengan nama akun'], ['Alamat profil', '—'], ['Rekening', '—']], log: [['20 Feb 08.00', 'Diblokir oleh Fatimah Zahra: “Dokumen milik orang lain.”'], ['20 Feb 03.12', 'Diajukan oleh member']] },
+]
+const ORGS = [
+  { name: 'Komunitas Berbagi Bandung', wa: '0812-3301-3301', when: 'Hari ini 10.05', st: 'review', balance: 1000000, docs: ['Akta pendirian', 'SK Kemenkumham', 'NPWP lembaga', 'KTP ketua'], fields: [['Ketua', 'Hasan Basri'], ['Jabatan pengaju', 'Sekretaris'], ['Alamat', 'Jl. Cikutra 12, Kota Bandung'], ['Program', 'Santunan bulanan, beasiswa SD'], ['Profil', 'Komunitas relawan sejak 2018, 40 anggota aktif.']], log: [['Hari ini 10.05', 'Diajukan oleh member']] },
+  { name: 'Majelis Taklim Al-Ikhlas', wa: '0857-1120-1120', when: '5 Mar 16.40', st: 'verified', balance: 0, docs: ['Akta pendirian', 'Surat keterangan domisili', 'KTP ketua'], fields: [['Ketua', 'Ibu Hj. Nur Aini'], ['Jabatan pengaju', 'Ketua'], ['Alamat', 'Jl. Babakan Sari 5, Kota Bandung'], ['Program', 'Kajian pekanan, sedekah subuh'], ['Profil', 'Majelis taklim warga Kiaracondong.']], log: [['6 Mar 09.00', 'Disetujui oleh Fatimah Zahra'], ['5 Mar 16.40', 'Diajukan oleh member']] },
+]
+const CODES = [
+  { name: 'Rina Wulandari', wa: '0812-3456-0789', code: '4827-91', why: 'Verifikasi nomor akun', when: '14.02', until: '14.32', st: 'open' },
+  { name: 'Budi Santoso', wa: '0813-4420-0442', code: '1650-33', why: 'Klaim 3 donasi lama dengan nomor ini', when: '13.47', until: '14.17', st: 'open' },
+  { name: 'Hamba Allah (akun baru)', wa: '0852-1000-2000', code: '7712-08', why: 'Ganti nomor akun', when: '11.20', until: '11.50', st: 'expired' },
+]
+let view = 'admin', kind = 'personal', status = 'review', q = '', current = null
+const $ = (id) => document.getElementById(id)
+const list = () => (kind === 'personal' ? PERSONAL : ORGS)
+const KINDS = () => [['personal', 'Identitas pribadi', PERSONAL], ['org', 'Lembaga', ORGS], ['wa', 'Nomor WhatsApp', CODES.filter((c) => c.st === 'open')]].filter(([k]) => view === 'admin' || k === 'wa')
+
+function draw() {
+  if (view === 'cs') kind = 'wa'
+  $('kinds').innerHTML = KINDS().map(([k, l, arr]) => { const n = k === 'wa' ? arr.length : arr.filter((x) => x.st === 'review').length; return `<button class="tabs-trigger flex-none" data-kind="${k}" aria-selected="${kind === k}">${l}${n ? ` <span class="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">${n}</span>` : ''}</button>` }).join('')
+  $('docs-panel').hidden = kind === 'wa'; $('wa-panel').hidden = kind !== 'wa'
+  if (kind === 'wa') return drawCodes()
+  const counts = (s) => list().filter((x) => x.st === s).length
+  $('statuses').innerHTML = ['review', 'verified', 'rejected', 'banned'].map((s) => `<button type="button" data-status="${s}" class="rounded-full border px-3 py-1 text-sm ${status === s ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${STATUS[s][1]} <span class="tabular-nums text-muted-foreground">${counts(s)}</span></button>`).join('')
+  $('head').innerHTML = `<tr><th class="pl-3">${kind === 'org' ? 'Lembaga' : 'Member'}</th><th>WhatsApp</th><th>Dokumen</th><th class="text-right">Saldo komisi</th><th>${status === 'review' ? 'Diajukan' : 'Terakhir'}</th><th>Status</th></tr>`
+  const rows = list().map((x, i) => [x, i]).filter(([x]) => x.st === status && (!q || x.name.toLowerCase().includes(q) || x.wa.replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§')))
+  $('rows').innerHTML = rows.map(([x, i]) => `<tr class="cursor-pointer" data-open="${i}"><td class="pl-3 font-medium">${x.name}</td><td class="tabular-nums whitespace-nowrap">${x.wa}</td><td class="text-muted-foreground">${x.docs.length} berkas</td>
+    <td class="text-right tabular-nums">${x.balance ? P.rp(x.balance) : '<span class="text-muted-foreground">—</span>'}</td><td class="whitespace-nowrap text-muted-foreground">${status === 'review' ? x.when : x.log[0][0]}</td><td><span class="badge ${STATUS[x.st][0]}">${STATUS[x.st][1]}</span></td></tr>`).join('')
+    || `<tr><td colspan="6" class="py-10 text-center text-muted-foreground">${q ? 'Tidak ada yang cocok.' : status === 'review' ? 'Tidak ada pengajuan yang menunggu.' : 'Kosong.'}</td></tr>`
+  P.icons()
+}
+
+function drawCodes() {
+  $('wa-list').innerHTML = CODES.map((c, i) => `<div class="card gap-3 py-4 ${c.st !== 'open' ? 'opacity-60' : ''}"><div class="flex flex-wrap items-center gap-4 px-5">
+    <div class="min-w-0 flex-1 space-y-0.5"><p class="font-medium">${c.name}</p><p class="text-sm tabular-nums">${c.wa}</p><p class="text-xs text-muted-foreground">${c.why} · dibuat ${c.when}, berlaku sampai ${c.until}</p></div>
+    <div class="text-center"><p class="text-xs text-muted-foreground">Kode</p><p class="font-mono text-xl font-semibold tracking-widest">${c.code}</p></div>
+    <div class="flex flex-wrap gap-2">${c.st === 'open'
+      ? `<button type="button" class="btn btn-outline" data-code-none="${i}">Tidak ada pesan</button><button type="button" class="btn btn-primary" data-code-ok="${i}"><i data-lucide="check"></i>Cocok</button>`
+      : `<span class="badge ${c.st === 'matched' ? 'badge-success' : c.st === 'expired' ? 'badge-outline' : 'badge-secondary'}">${{ matched: 'Nomor terverifikasi', expired: 'Kedaluwarsa', none: 'Ditandai tidak ada pesan' }[c.st]}</span>`}</div>
+  </div></div>`).join('')
+  P.icons()
+}
+
+function openReview(i) {
+  const x = list()[i]; current = x
+  $('s-title').textContent = x.name
+  $('s-badge').innerHTML = `<span class="badge ${STATUS[x.st][0]}">${STATUS[x.st][1]}</span>`
+  $('s-sub').textContent = `${kind === 'org' ? 'Verifikasi lembaga' : 'Verifikasi pribadi'} · ${x.wa} · diajukan ${x.when}`
+  $('s-body').innerHTML = `
+    <div class="space-y-2"><p class="text-sm font-medium">Dokumen</p><div class="grid gap-2 sm:grid-cols-2">${x.docs.map((d) => `<button type="button" class="flex items-center gap-3 rounded-lg border p-3 text-left text-sm hover:bg-accent" data-doc="${d}"><i data-lucide="${/swafoto/i.test(d) ? 'camera' : /ktp/i.test(d) ? 'id-card' : 'file-text'}" class="size-5 text-muted-foreground"></i><span class="flex-1">${d}</span><i data-lucide="eye" class="size-4 text-muted-foreground"></i></button>`).join('')}</div></div>
+    <div class="space-y-1"><p class="text-sm font-medium">Data yang diajukan</p><div class="divide-y rounded-lg border px-3">${x.fields.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join('')}</div></div>
+    ${kind === 'personal' ? `<div class="space-y-2 rounded-lg border p-3 text-sm"><p class="font-medium">Periksa sebelum menyetujui</p>
+      ${['Nama di KTP sama dengan nama akun dan nama pemilik rekening', 'Wajah di swafoto sama dengan foto di KTP, dan KTP terbaca', 'Nomor WhatsApp akun sudah terverifikasi'].map((t) => `<label class="flex items-start gap-2"><input type="checkbox" data-check class="mt-0.5 size-4 accent-primary"><span>${t}</span></label>`).join('')}</div>` : ''}
+    ${x.balance ? `<p class="text-xs text-muted-foreground">Saldo komisi ${P.rp(x.balance)} baru bisa dicairkan setelah terverifikasi.</p>` : ''}
+    <div class="space-y-1"><p class="text-sm font-medium">Riwayat</p><ol class="space-y-1.5 text-sm">${x.log.map(([t, l]) => `<li class="flex gap-3"><span class="w-28 shrink-0 text-xs text-muted-foreground">${t}</span><span>${l}</span></li>`).join('')}</ol></div>`
+  const note = `<div class="space-y-2" id="s-note" hidden><label class="label" for="s-reason">Alasan</label><textarea id="s-reason" class="textarea" placeholder="Ditampilkan ke member. Misal: swafoto buram, wajah tidak terlihat."></textarea><p class="text-xs text-destructive" id="s-err" hidden>Isi alasannya.</p></div>`
+  $('s-actions').innerHTML = x.st === 'review'
+    ? `${note}<div class="flex flex-wrap justify-between gap-2"><button type="button" class="btn btn-ghost text-destructive" data-act="banned">Blokir…</button><div class="flex gap-2"><button type="button" class="btn btn-outline" data-act="rejected">Tolak…</button><button type="button" class="btn btn-primary" data-act="verified" id="s-approve"><i data-lucide="badge-check"></i>Setujui</button></div></div>`
+    : x.st === 'verified' || x.st === 'rejected'
+      ? `${note}<div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn btn-outline" data-act="${x.st === 'verified' ? 'revoke' : 'banned'}">${x.st === 'verified' ? 'Cabut verifikasi…' : 'Blokir…'}</button></div>`
+      : `${note}<div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn btn-outline" data-act="unban">Buka blokir…</button></div>`
+  syncApprove(); P.open('sheet'); P.icons()
+}
+function syncApprove() {
+  const b = $('s-approve'); if (!b) return
+  const checks = [...document.querySelectorAll('[data-check]')]
+  b.disabled = checks.length > 0 && checks.some((c) => !c.checked)
+  b.title = b.disabled ? 'Centang semua pemeriksaan dulu' : ''
+}
+let pending = null
+function act(a) {
+  const x = current, needsReason = a !== 'verified'
+  if (needsReason && pending !== a) {
+    pending = a; $('s-note').hidden = false; $('s-reason').focus()
+    const label = { rejected: 'Tolak dengan alasan ini', banned: 'Blokir', revoke: 'Cabut verifikasi', unban: 'Buka blokir' }[a]
+    document.querySelector(`[data-act="${a}"]`).textContent = label
+    return
+  }
+  const reason = needsReason ? $('s-reason').value.trim() : ''
+  if (needsReason && !reason) { $('s-err').hidden = false; return }
+  const next = { verified: 'verified', rejected: 'rejected', banned: 'banned', revoke: 'rejected', unban: 'rejected' }[a]
+  const who = 'Fatimah Zahra', text = { verified: `Disetujui oleh ${who}`, rejected: `Ditolak oleh ${who}: “${reason}”`, banned: `Diblokir oleh ${who}: “${reason}”`, revoke: `Verifikasi dicabut oleh ${who}: “${reason}”`, unban: `Blokir dibuka oleh ${who}: “${reason}”. Member bisa mengajukan ulang.` }[a]
+  x.log.unshift(['Baru saja', text]); x.st = next; pending = null
+  P.close('sheet'); draw()
+  P.toast({ verified: `${x.name} terverifikasi.${x.balance ? ' Saldo komisinya sekarang bisa dicairkan.' : ''} Tugas pemberitahuan dibuat untuk CS.`, rejected: `${x.name} ditolak. Alasannya tampil di halaman profil member; tugas pemberitahuan dibuat untuk CS.`, banned: `${x.name} diblokir dari pengajuan verifikasi dan pencairan.`, revoke: `Verifikasi ${x.name} dicabut. Pencairan berikutnya menunggu verifikasi ulang.`, unban: `Blokir ${x.name} dibuka.` }[a])
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-kind],[data-status],[data-open],[data-doc],[data-act],[data-code-ok],[data-code-none],[data-view]'); if (!t) return
+  const d = t.dataset
+  if (d.kind) { kind = d.kind; status = 'review'; q = ''; $('q').value = ''; draw() }
+  if (d.status) { status = d.status; draw() }
+  if (d.open !== undefined) { pending = null; openReview(Number(d.open)) }
+  if (d.doc) { $('doc-title').textContent = `${d.doc} · ${current.name}`; $('doc-view').innerHTML = `<i data-lucide="${/swafoto/i.test(d.doc) ? 'camera' : 'file-image'}" class="size-10"></i><span class="pointer-events-none absolute inset-0 flex items-center justify-center rotate-[-20deg] text-2xl font-semibold text-foreground/10 select-none">Hanya untuk verifikasi · ${new Date().toLocaleDateString('id-ID')}</span>`; P.open('dlg-doc'); P.icons() }
+  if (d.act) act(d.act)
+  if (d.codeOk !== undefined) { const c = CODES[Number(d.codeOk)]; c.st = 'matched'; draw(); P.toast(c.why.startsWith('Klaim') ? `Nomor ${c.wa} terverifikasi. Donasi lama dengan nomor itu sekarang bisa diklaim ${c.name}.` : `Nomor ${c.wa} milik ${c.name} terverifikasi.`) }
+  if (d.codeNone !== undefined) { const c = CODES[Number(d.codeNone)]; c.st = 'none'; draw(); P.toast('Ditandai tidak ada pesan. Member bisa meminta kode baru.') }
+  if (d.view) { view = d.view; if (view === 'admin' && kind === 'wa') kind = 'personal'; document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view))); draw() }
+})
+document.addEventListener('change', (e) => { if (e.target.matches('[data-check]')) syncApprove() })
+document.addEventListener('input', (e) => { if (e.target.id === 's-reason') $('s-err').hidden = true })
+$('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw() })
+// app-verifikasi.html#nomor (the CS menu entry) opens on the number tab, in the CS view.
+if (location.hash === '#nomor') { view = 'cs'; document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view))) }
+draw()
+</script>
+</body>
+</html>
