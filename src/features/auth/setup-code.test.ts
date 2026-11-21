@@ -42,6 +42,6 @@ describe('SETUP_CODE', () => {
   it('does not apply once an admin exists', async () => {
     expect('user' in await registerWith('owner', CODE)).toBe(true)
     // Later sign-ups are governed by auth.publicSignup (off by default), not by the code.
-    expect(await registerWith('member', CODE, CODE, 'client-2')).toEqual({ error: 'Pendaftaran ditutup.', status: 409 })
+    expect(await registerWith('member', CODE, CODE, 'client-2')).toMatchObject({ code: 'registration_closed', status: 409 })
   })
 })

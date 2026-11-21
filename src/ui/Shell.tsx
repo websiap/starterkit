@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 import { useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, ExternalLink, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
 import { useSiteTitle } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
-import { Avatar, AvatarFallback } from '@/ui/components/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/ui/components/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Separator } from '@/ui/components/separator'
@@ -68,6 +68,9 @@ async function signOut(user: AuthUser) {
 function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
   const { isMobile } = useSidebar()
   const [busy, setBusy] = useState(false)
+  const name = user.display_name || user.username
+  const { pathname } = useLocation()
+  const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
   async function logout() {
     if (busy) return
     setBusy(true)
@@ -80,16 +83,16 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
+          <Avatar className="size-8 rounded-lg">{user.avatar_url && <AvatarImage src={user.avatar_url} alt="" referrerPolicy="no-referrer" />}<AvatarFallback className="rounded-lg">{initials(name)}</AvatarFallback></Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
-        <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
