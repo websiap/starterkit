@@ -1,0 +1,33 @@
+# Project notes: donations
+
+Fundraising app replacing the DonasiAja WordPress plugin. One organization per deployment; campaigns are run by its internal team. Donors and fundraisers may have accounts.
+
+Read in this order: [docs/donations/HANDOFF.md](docs/donations/HANDOFF.md) (where the work stands), this file, [docs/donations/SPEC.md](docs/donations/SPEC.md), [docs/donations/DESIGN.md](docs/donations/DESIGN.md), [docs/donations/PLAN.md](docs/donations/PLAN.md).
+
+Status: documents only. Do not write application code, deploy, activate a service, or touch production without the user's explicit authorization for that step.
+
+## Domain terms
+
+| Term (code) | UI (Indonesian) | Meaning |
+|---|---|---|
+| campaign | Kampanye | A fundraising page with a form, target, and deadline. Lifecycle `draft`/`review`/`published`/`archived`; `listed` decides discovery. |
+| donation | Donasi | One gift, identified by its invoice id. Payment status `pending`/`paid`/`reversed`; trash is separate. |
+| party | Pihak | The retained person or organization behind a login. Survives account deletion. |
+| staff (CS) | CS | A member given operational access to assigned campaigns and donations. Not an admin. |
+| fundraiser | Penggalang | A member enrolled on a campaign with a referral link; earns commission. |
+| payment attempt | Percobaan bayar | One try to collect a donation through a provider or manual transfer. |
+| money event | Peristiwa uang | An immutable receipt or correction. Status is derived from these, never edited directly. |
+| invoice capability | Tautan invoice | The secret token that lets a guest open their own invoice. Distinct from the invoice id. |
+| job | Tugas | Durable work (sends, reconciliation, cleanup) run by the plugin's alarm. |
+
+## Rules specific to this project
+
+- **One plugin**, `src/features/donations/`, owning the only `alarm` hook. RPC methods start with `donations`, migrations with `donations_`, tables with `donations_`.
+- **Money is an integer in the currency's stored unit** (IDR exponent 0, MYR exponent 2), carried over HTTP as a decimal string, never a float. Never mix currencies in one total.
+- **Settlement goes through one function**, for callbacks and manual confirmation alike. A duplicate callback changes nothing; a second real receipt is recorded and flagged.
+- **No external call inside a write.** Provider and message calls run outside the lock; their result is applied conditionally afterwards. A send whose outcome is unknown is never retried automatically.
+- **External effects need both switches:** the `DONATIONS_EFFECTS_ENABLED` environment flag and the database pause. A restored database never resumes sends by itself.
+- **Access is checked in `server.ts`** for every list, detail, count, and export. A CS member sees only what they are assigned; a record outside the caller's scope answers 404.
+- **Legacy evidence** (DonasiAja source and SQL dump) stays outside the repository. Never commit donor records, dumps, password hashes, credentials, or private documents.
+- **Reference branches:** `usecase/event` for workspace and payment-screen interactions; `usecase/infaqlink` and `usecase/qris-bridge` for payments, webhooks, and alarms. Reuse ideas, not their domain tables.
+- **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/donations/HANDOFF.md` (replace it, do not append) in the same commit as the work.

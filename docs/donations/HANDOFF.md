@@ -9,9 +9,10 @@ Requirements, technical design and implementation plan are approved by the user;
 Reading order:
 
 1. This file
-2. [Requirements](SPEC.md)
-3. [Technical design](DESIGN.md)
-4. [Implementation plan and phase checklist](PLAN.md): step status lives there
+2. [Project notes](../../AGENTS.project.md): domain terms and project rules
+3. [Requirements](SPEC.md)
+4. [Technical design](DESIGN.md)
+5. [Implementation plan and phase checklist](PLAN.md): step status lives there
 
 ## Next
 
