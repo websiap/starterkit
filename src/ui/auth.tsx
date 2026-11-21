@@ -12,7 +12,7 @@ import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, LOGIN_LABEL, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
+import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
 
 /**
  * Only follow `?next=` to a path on this site (a public page may send a visitor to log in and come back), never to
@@ -28,7 +28,7 @@ const BY_EMAIL = LOGIN === 'email'
 const NAME_LABEL = LOGIN_LABEL
 
 const screens = {
-  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${NAME_LABEL.toLowerCase()} dan kata sandi akun Anda.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
+  '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${LOGIN_WORD} dan kata sandi akun Anda.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
   '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => { const next = nextPath(''); return next ? `/login?${new URLSearchParams({ next })}` : '/login' } },
 } as const
@@ -130,7 +130,7 @@ function AuthPage() {
   const screen = screens[path as keyof typeof screens] ?? screens['/login']
   const showGoogle = !admin && (path === '/login' || path === '/signup')
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
-    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${NAME_LABEL.toLowerCase()} dan kata sandi admin Anda.` : googleOnly ? 'Gunakan akun Google Anda untuk masuk.' : screen.intro}</p></div>
+    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${LOGIN_WORD} dan kata sandi admin Anda.` : googleOnly ? 'Gunakan akun Google Anda untuk masuk.' : screen.intro}</p></div>
     {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.' : 'Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.'}</AlertDescription></Alert>}
     {showGoogle && <>
       {googleError ? <Alert variant="destructive" role="alert"><AlertDescription className="space-y-3"><p>{googleError}</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></AlertDescription></Alert> : google === undefined ? <p role="status" className="text-sm text-muted-foreground">Memeriksa login Google…</p> : google ? <Button variant={googleOnly ? 'default' : 'outline'} className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>
