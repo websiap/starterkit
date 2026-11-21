@@ -11,6 +11,7 @@ Done in phase 0 (details in the PLAN log):
 - `main` gained `ProjectConfig.username` (`label`, `hint`, `inputMode`, `normalize`; commits `997628b`, `11cf78d`, pushed, `check-branches` green on all 13 branches) and the branch is synced to it.
 - Project setup: `init-project donasi` (Worker `donasi`, class `DonasiDb`, app "Donasi"), combined areas, `home`/`notes` disabled, login by WhatsApp number (`src/features/donations/whatsapp.ts`), R2 bindings `PUBLIC_FILES`/`PRIVATE_FILES`, `vars` `DONATIONS_EFFECTS_ENABLED="false"` (typed in `src/project/env.d.ts`), plugin `donations` with placeholder `/`, `/app`, `/admin`.
 - Alarm proof (`src/features/donations/alarm-proof.test.ts`): SQL and an unawaited `setAlarm` in one `transactionSync` are atomic; pattern chosen in DESIGN §5.
+- Durable job core (`jobs.ts`, `job-kinds.ts`, `schema.ts` migration `donations_0001_jobs`, `alarm` hook, `jobs.test.ts`): dedupe, re-arm from SQL, fair batches, leases, backoff, `unknown`/`failed`, dispatch fence. No job kind is registered yet.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -35,11 +36,12 @@ Reading order:
 
 ## Next
 
-Phase 0, continuing in plan order:
+Phase 0, remaining steps in plan order:
 
-1. Finish the alarm step with the job core: the plugin's `alarm` hook, an alarm handler that throws (`DbBusy` behind a backup) being retried, and re-arming from the next write when retries run out.
-2. Build the durable job core on the proven pattern (DESIGN §5: earliest due time recomputed from SQL and set inside the same `transactionSync`, never an awaited `getAlarm`→`setAlarm`).
-3. Money proof (integer storage, decimal-string transport, IDR 0 / MYR 2), then the sanitization and XLSX dependency proofs.
+1. Money proof: integer storage in the currency's stored unit, decimal-string transport, IDR exponent 0 / MYR 2, parsing and aggregate bounds without unsafe JS numbers (DESIGN §3 "Monetary representation").
+2. Dependency proofs: sanitization and XLSX libraries that run on Workers, pinned, each with a minimal runtime test; legacy password/QR libraries only if their real inputs need them.
+
+Then phase 0's exit asks for project-name/core-edit checks (passing) and the user's review before phase 1.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -71,6 +73,7 @@ Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that 
 - Viewing prototypes: they need internet (CDN, fonts). Serve `docs/donations/`, e.g. `python3 -m http.server 8765`, and open `/prototypes/` or `/spec-interactive.html#prototypes`. Chrome caches `assets/*.js` from that server; when re-checking, hard-reload or serve with `Cache-Control: no-store`. A `favicon.ico` 404 is expected.
 - Writing prototypes: `assets/shell.js` declares the globals `ORG`, `NAV` and `USERS`, so a page script must not reuse those names. Quick logic checks with happy-dom skip `shell.js` and miss such clashes; always finish with a real browser.
 - Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
+- Job tests: the object's real alarm (with `JOB_KINDS`) fires during a test when work is due now, so tests enqueue in the future and call `runJobs` with a clock an hour ahead. `setAlarm` with a time <= 0 rejects; unawaited, that rejection is silent.
 - A plugin's `alarm` hook runs outside the backup lock and takes it per step with `ctx.write(...)`; `init`, `fetch` and WebSocket hooks may not write.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
@@ -80,4 +83,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (39 files, 365 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (40 files, 384 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
