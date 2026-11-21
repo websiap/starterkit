@@ -104,6 +104,19 @@ describe('own account profile', () => {
 })
 
 describe('Google profile synchronization', () => {
+  it.skipIf(!SIGNUP_EDITABLE)('lets admins identify and find Google users by name, email or internal username without exposing credentials', async () => {
+    const admin = await googleSignup()
+    const { user } = await googleAccount('Nama Google', PHOTO)
+    for (const query of ['Nama Google', EMAIL, user.username]) {
+      const response = await call(`/api/admin/users?q=${encodeURIComponent(query)}`, { cookie: admin })
+      expect(response.status).toBe(200)
+      const page = await response.json<{ items: AuthUser[]; total: number }>()
+      expect(page.total).toBe(1)
+      expect(page.items[0]).toMatchObject({ id: user.id, display_name: 'Nama Google', email: EMAIL })
+      expect(page.items[0]).not.toHaveProperty('password_hash')
+    }
+  })
+
   it.skipIf(!SIGNUP_EDITABLE)('persists the Google name and picture and refreshes them until the name is edited', async () => {
     const admin = await googleSignup()
     const first = await googleAccount('  Nama Google  ', PHOTO)

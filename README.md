@@ -230,6 +230,10 @@ Finish normal first-admin setup, then enable **Pendaftaran publik** to let new G
 
 Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: name, username, read-only email, role and join date are displayed as account details. Editing the name and changing the password open dialogs without leaving the profile; a successful password change still revokes sessions and requires login again. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
 
+Admin user lists display the profile name (username fallback) and contact email. Search matches name, email and internal username; sorting the user column follows the displayed name. Verified Google contact email is stored in `users.profile_email`, separately from a project's login email. The profile password-change action is hidden for accounts without a password.
+
+Admin reset-password dialogs identify the user by name and email and offer **Generate acak** for a cryptographically random temporary password. Generation fills the field without saving; submit **Reset kata sandi** to apply it. The user must replace the temporary password on their next password login.
+
 The redirect flow uses PKCE S256 and ten-minute, single-use, browser-bound state. Only verified Google email is accepted; identity is Google's `sub`, not email. Google tokens are used server-side and discarded, and login creates the starter's normal session. No popup, provider registry, Google API access or refresh-token storage. See [Google's server flow documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ### Password hashing and the Free plan

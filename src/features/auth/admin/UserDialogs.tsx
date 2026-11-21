@@ -75,16 +75,19 @@ export function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onD
   </FormDialog>
 }
 
-export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<AuthUser, 'id' | 'username'>; onClose: () => void; onDone: Done }) {
-  return <FormDialog title={`Reset kata sandi ${user.username}`} description="Kata sandi sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir."
+export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<AuthUser, 'id' | 'username' | 'display_name' | 'email'>; onClose: () => void; onDone: Done }) {
+  const [password, setPassword] = useState('')
+  const [generated, setGenerated] = useState(false)
+  return <FormDialog title={`Reset kata sandi ${user.display_name || user.username}`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}Kata sandi sementara wajib diganti saat pengguna masuk berikutnya. Sesi aktifnya berakhir.</>}
     submit="Reset kata sandi" busyLabel="Menyimpan…" onClose={onClose}
     onSubmit={async (data) => {
       await request(`/api/admin/users/${user.id}`, 'PUT', { password: data.get('password') })
-      onDone(`Kata sandi ${user.username} direset.`)
+      onDone(`Kata sandi ${user.display_name || user.username} direset.`)
     }}>
     <div className="space-y-2">
       <Label htmlFor="reset-password">Kata sandi sementara baru</Label>
-      <Input id="reset-password" name="password" type="password" required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password" aria-describedby="reset-password-help" />
+      <Input id="reset-password" name="password" type={generated ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password" aria-describedby="reset-password-help" />
+      <Button type="button" variant="outline" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>Generate acak</Button>
       <p id="reset-password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>
     </div>
   </FormDialog>
@@ -93,11 +96,11 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<Auth
 /** Deleting is permanent and removes the user's data too, so the username must be typed. */
 export function DeleteUserDialog({ user, onClose, onDone }: { user: AuthUser; onClose: () => void; onDone: Done }) {
   const [typed, setTyped] = useState('')
-  return <FormDialog title={`Hapus ${user.username} secara permanen?`} description="Semua data dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan."
+  return <FormDialog title={`Hapus ${user.display_name || user.username} secara permanen?`} description={<>{user.email && <span className="mb-2 block break-words">{user.email}</span>}Semua data dan sesi milik pengguna ini ikut terhapus. Tindakan ini tidak bisa dibatalkan. Untuk menahan akses saja, pilih Nonaktifkan.</>}
     submit="Hapus pengguna" busyLabel="Menghapus…" destructive canSubmit={typed === user.username} onClose={onClose}
     onSubmit={async () => {
       await request(`/api/admin/users/${user.id}`, 'DELETE')
-      onDone(`Pengguna ${user.username} dihapus.`)
+      onDone(`Pengguna ${user.display_name || user.username} dihapus.`)
     }}>
     <div className="space-y-2">
       <Label htmlFor="confirm-username">Ketik <strong>{user.username}</strong> untuk konfirmasi</Label>

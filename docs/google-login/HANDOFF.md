@@ -2,7 +2,7 @@
 
 ## Status
 
-Base Google login/profile implementation committed on main as `92d332203a`; not pushed or deployed. Registration warnings, profile dialogs, password-action visibility and separator spacing are included in the subsequent account UX fix commit. Approved original scopes: `.issues/2026-11-21-google-login/spec.md` and `.issues/2026-11-21-account-profile/spec.md`.
+Base Google login/profile implementation committed on main as `92d332203a`; account UX fixes committed as `0006893736`. Admin identity display/search, compact name/email spacing, dialog identity and random temporary-password generation are included in the subsequent admin identity fix commit. Nothing pushed or deployed here. Approved original scopes: `.issues/2026-11-21-google-login/spec.md` and `.issues/2026-11-21-account-profile/spec.md`.
 
 ## Current behavior
 
@@ -14,6 +14,8 @@ Base Google login/profile implementation committed on main as `92d332203a`; not 
 - `/app/profile` and `/admin/profile` show name as a detail row with Edit opening a dialog. Save refreshes outlet context and closes; errors preserve input. Password change opens a dialog using shared PasswordForm; success still revokes sessions and redirects to login. Busy dialogs cannot close; reopening clears cancelled state.
 - Account dropdown no longer includes Ganti kata sandi; access is through Profil saya. Standalone `/password` remains for forced temporary-password changes.
 - Profile password action is hidden unless the server reports has_password. Google-only sentinel credentials report false; password accounts report true. No hash is exposed. Separator is a standalone border with 24px spacing above and below, verified in the browser.
+- Admin user listing now selects display_name and profile_email. It displays name (username fallback) with email below, searches name/email/internal username and sorts by displayed name. Existing stored data needs no migration or Google re-login for this display fix.
+- Reset/delete/deactivate dialogs identify accounts by display name (username fallback) and email. Delete confirmation still requires the exact internal username as its safety check. Reset dialog can generate a visible 32-character temporary password using crypto.randomUUID; generation does not save until Reset is submitted.
 
 ## Verification
 
@@ -22,6 +24,8 @@ Base Google login/profile implementation committed on main as `92d332203a`; not 
 - New callback regression proves closed signup creates no account/session and existing identities still log in after signup closes.
 - Browser confirmed the actual login error message. Temporary harness mounted real Profile and Settings with isolated intercepted API fixtures: name error retains input, success refreshes and closes, reopening loads latest name, password mismatch/current-password errors stay in dialog, reopening clears passwords. Desktop and 390px mobile visually inspected, no horizontal overflow. Settings warning visually confirmed. Harness removed.
 - Latest password-visibility change: bun run check and all 351 tests in 37 files passed. Profile regression checks password-account true and Google-only false. Isolated Vite SSR render proved button hidden/visible for both states; browser fixture confirmed Google-only button absent and separator gaps both 24px. Temporary harness removed.
+- Admin identity fix: typecheck and all 352 tests in 37 files passed. Regression covers real admin API listing/search by Google name, email and username without password hash exposure. Browser fixture mounted the real Users table and verified name/email, fallback username and accessible action labels; temporary harness removed.
+- Dialog identity/generator changes: typecheck and all 352 tests passed. Browser real-dialog fixture confirmed name/email, generation format, different values on regeneration and visible generated input; no password values logged or real account mutated. Harness removed.
 - Actual authenticated account dropdown not visually inspected: the app redirected to login. No credentials or existing local accounts changed. Skills were explicitly denied for this change.
 
 ## Next

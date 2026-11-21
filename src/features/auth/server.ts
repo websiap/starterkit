@@ -391,8 +391,8 @@ export async function changePassword(storage: Storage, pepper: string, token: st
 
 /** The accounts table in /admin/users. `search` is the raw query string of the request. */
 const USER_LIST: ListSpec = {
-  search: NAME,
-  sort: { username: NAME, role: 'role', status: 'active', created_at: 'created_at' },
+  search: `(username || ' ' || display_name || ' ' || profile_email${BY_EMAIL ? " || ' ' || coalesce(email, '')" : ''})`,
+  sort: { username: `coalesce(nullif(display_name, ''), ${NAME}) COLLATE NOCASE`, role: 'role', status: 'active', created_at: 'created_at' },
   defaultSort: '-created_at',
   facets: {
     role: { column: 'role', values: { admin: 'admin', member: 'member' } },
@@ -406,7 +406,7 @@ export async function listUsers(storage: Storage, token: string | null, search: 
   return storage.transactionSync(() => {
     const actor = administrator(storage.sql, hash)
     if ('error' in actor) return actor
-    const columns = `id, username, ${BY_EMAIL ? 'email, ' : ''}role, must_change_password, active, created_at`
+    const columns = `id, username, display_name, profile_email, ${BY_EMAIL ? 'email, ' : ''}role, must_change_password, active, created_at`
     const page = listPage<UserRow>(storage.sql, 'users', columns, USER_LIST, query)
     return { items: page.items.map(publicUser), total: page.total }
   })
