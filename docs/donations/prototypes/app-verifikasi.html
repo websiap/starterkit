@@ -11,7 +11,7 @@
 <body>
 <main id="page" data-page="verifikasi" data-role="admin" class="space-y-6">
   <div class="flex flex-wrap items-start justify-between gap-4">
-    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Verifikasi</h1><p class="text-sm text-muted-foreground">Identitas member dan lembaga, serta kepemilikan nomor WhatsApp. Verifikasi identitas dibutuhkan sebelum komisi bisa dicairkan.</p></div>
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Verifikasi</h1><p class="text-sm text-muted-foreground">Identitas member dan kepemilikan nomor WhatsApp. Verifikasi identitas adalah syarat pencairan komisi penggalang.</p></div>
     <div class="tabs-list" role="tablist" aria-label="Tampilan prototype"><button class="tabs-trigger" data-view="admin" aria-selected="true">Administrator</button><button class="tabs-trigger" data-view="cs" aria-selected="false">CS</button></div>
   </div>
 
@@ -67,10 +67,6 @@ const PERSONAL = [
   { name: 'Dedi Kurnia', wa: '0819-0030-0003', when: '28 Feb 22.41', st: 'rejected', balance: 0, docs: ['KTP'], fields: [['Nama di KTP', 'tidak terbaca'], ['Alamat profil', 'Bandung'], ['Rekening', '—']], log: [['1 Mar 09.10', 'Ditolak oleh Fatimah Zahra: “KTP tidak terbaca dan swafoto belum diunggah.”'], ['28 Feb 22.41', 'Diajukan oleh member']] },
   { name: 'Akun Promo 88', wa: '0899-1111-2222', when: '20 Feb 03.12', st: 'banned', balance: 0, docs: ['KTP'], fields: [['Nama di KTP', 'tidak cocok dengan nama akun'], ['Alamat profil', '—'], ['Rekening', '—']], log: [['20 Feb 08.00', 'Diblokir oleh Fatimah Zahra: “Dokumen milik orang lain.”'], ['20 Feb 03.12', 'Diajukan oleh member']] },
 ]
-const ORGS = [
-  { name: 'Komunitas Berbagi Bandung', wa: '0812-3301-3301', when: 'Hari ini 10.05', st: 'review', balance: 1000000, docs: ['Akta pendirian', 'SK Kemenkumham', 'NPWP lembaga', 'KTP ketua'], fields: [['Ketua', 'Hasan Basri'], ['Jabatan pengaju', 'Sekretaris'], ['Alamat', 'Jl. Cikutra 12, Kota Bandung'], ['Program', 'Santunan bulanan, beasiswa SD'], ['Profil', 'Komunitas relawan sejak 2018, 40 anggota aktif.']], log: [['Hari ini 10.05', 'Diajukan oleh member']] },
-  { name: 'Majelis Taklim Al-Ikhlas', wa: '0857-1120-1120', when: '5 Mar 16.40', st: 'verified', balance: 0, docs: ['Akta pendirian', 'Surat keterangan domisili', 'KTP ketua'], fields: [['Ketua', 'Ibu Hj. Nur Aini'], ['Jabatan pengaju', 'Ketua'], ['Alamat', 'Jl. Babakan Sari 5, Kota Bandung'], ['Program', 'Kajian pekanan, sedekah subuh'], ['Profil', 'Majelis taklim warga Kiaracondong.']], log: [['6 Mar 09.00', 'Disetujui oleh Fatimah Zahra'], ['5 Mar 16.40', 'Diajukan oleh member']] },
-]
 const CODES = [
   { name: 'Rina Wulandari', wa: '0812-3456-0789', code: '4827-91', why: 'Verifikasi nomor akun', when: '14.02', until: '14.32', st: 'open' },
   { name: 'Budi Santoso', wa: '0813-4420-0442', code: '1650-33', why: 'Klaim 3 donasi lama dengan nomor ini', when: '13.47', until: '14.17', st: 'open' },
@@ -78,8 +74,8 @@ const CODES = [
 ]
 let view = 'admin', kind = 'personal', status = 'review', q = '', current = null
 const $ = (id) => document.getElementById(id)
-const list = () => (kind === 'personal' ? PERSONAL : ORGS)
-const KINDS = () => [['personal', 'Identitas pribadi', PERSONAL], ['org', 'Lembaga', ORGS], ['wa', 'Nomor WhatsApp', CODES.filter((c) => c.st === 'open')]].filter(([k]) => view === 'admin' || k === 'wa')
+const list = () => PERSONAL
+const KINDS = () => [['personal', 'Identitas', PERSONAL], ['wa', 'Nomor WhatsApp', CODES.filter((c) => c.st === 'open')]].filter(([k]) => view === 'admin' || k === 'wa')
 
 function draw() {
   if (view === 'cs') kind = 'wa'
@@ -87,8 +83,8 @@ function draw() {
   $('docs-panel').hidden = kind === 'wa'; $('wa-panel').hidden = kind !== 'wa'
   if (kind === 'wa') return drawCodes()
   const counts = (s) => list().filter((x) => x.st === s).length
-  $('statuses').innerHTML = ['review', 'verified', 'rejected', 'banned'].map((s) => `<button type="button" data-status="${s}" class="rounded-full border px-3 py-1 text-sm ${status === s ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${STATUS[s][1]} <span class="tabular-nums text-muted-foreground">${counts(s)}</span></button>`).join('')
-  $('head').innerHTML = `<tr><th class="pl-3">${kind === 'org' ? 'Lembaga' : 'Member'}</th><th>WhatsApp</th><th>Dokumen</th><th class="text-right">Saldo komisi</th><th>${status === 'review' ? 'Diajukan' : 'Terakhir'}</th><th>Status</th></tr>`
+  $('statuses').innerHTML = ['review', 'verified', 'rejected', 'banned', 'draft'].map((s) => `<button type="button" data-status="${s}" class="rounded-full border px-3 py-1 text-sm ${status === s ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${STATUS[s][1]} <span class="tabular-nums text-muted-foreground">${counts(s)}</span></button>`).join('')
+  $('head').innerHTML = `<tr><th class="pl-3">Member</th><th>WhatsApp</th><th>Dokumen</th><th class="text-right">Saldo komisi</th><th>${status === 'review' ? 'Diajukan' : 'Terakhir'}</th><th>Status</th></tr>`
   const rows = list().map((x, i) => [x, i]).filter(([x]) => x.st === status && (!q || x.name.toLowerCase().includes(q) || x.wa.replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§')))
   $('rows').innerHTML = rows.map(([x, i]) => `<tr class="cursor-pointer" data-open="${i}"><td class="pl-3 font-medium">${x.name}</td><td class="tabular-nums whitespace-nowrap">${x.wa}</td><td class="text-muted-foreground">${x.docs.length} berkas</td>
     <td class="text-right tabular-nums">${x.balance ? P.rp(x.balance) : '<span class="text-muted-foreground">—</span>'}</td><td class="whitespace-nowrap text-muted-foreground">${status === 'review' ? x.when : x.log[0][0]}</td><td><span class="badge ${STATUS[x.st][0]}">${STATUS[x.st][1]}</span></td></tr>`).join('')
@@ -111,19 +107,21 @@ function openReview(i) {
   const x = list()[i]; current = x
   $('s-title').textContent = x.name
   $('s-badge').innerHTML = `<span class="badge ${STATUS[x.st][0]}">${STATUS[x.st][1]}</span>`
-  $('s-sub').textContent = `${kind === 'org' ? 'Verifikasi lembaga' : 'Verifikasi pribadi'} · ${x.wa} · diajukan ${x.when}`
+  $('s-sub').textContent = `Verifikasi identitas · ${x.wa} · diajukan ${x.when}`
   $('s-body').innerHTML = `
     <div class="space-y-2"><p class="text-sm font-medium">Dokumen</p><div class="grid gap-2 sm:grid-cols-2">${x.docs.map((d) => `<button type="button" class="flex items-center gap-3 rounded-lg border p-3 text-left text-sm hover:bg-accent" data-doc="${d}"><i data-lucide="${/swafoto/i.test(d) ? 'camera' : /ktp/i.test(d) ? 'id-card' : 'file-text'}" class="size-5 text-muted-foreground"></i><span class="flex-1">${d}</span><i data-lucide="eye" class="size-4 text-muted-foreground"></i></button>`).join('')}</div></div>
     <div class="space-y-1"><p class="text-sm font-medium">Data yang diajukan</p><div class="divide-y rounded-lg border px-3">${x.fields.map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join('')}</div></div>
-    ${kind === 'personal' ? `<div class="space-y-2 rounded-lg border p-3 text-sm"><p class="font-medium">Periksa sebelum menyetujui</p>
+    ${x.st === 'review' ? `<div class="space-y-2 rounded-lg border p-3 text-sm"><p class="font-medium">Periksa sebelum menyetujui</p>
       ${['Nama di KTP sama dengan nama akun dan nama pemilik rekening', 'Wajah di swafoto sama dengan foto di KTP, dan KTP terbaca', 'Nomor WhatsApp akun sudah terverifikasi'].map((t) => `<label class="flex items-start gap-2"><input type="checkbox" data-check class="mt-0.5 size-4 accent-primary"><span>${t}</span></label>`).join('')}</div>` : ''}
     ${x.balance ? `<p class="text-xs text-muted-foreground">Saldo komisi ${P.rp(x.balance)} baru bisa dicairkan setelah terverifikasi.</p>` : ''}
     <div class="space-y-1"><p class="text-sm font-medium">Riwayat</p><ol class="space-y-1.5 text-sm">${x.log.map(([t, l]) => `<li class="flex gap-3"><span class="w-28 shrink-0 text-xs text-muted-foreground">${t}</span><span>${l}</span></li>`).join('')}</ol></div>`
   const note = `<div class="space-y-2" id="s-note" hidden><label class="label" for="s-reason">Alasan</label><textarea id="s-reason" class="textarea" placeholder="Ditampilkan ke member. Misal: swafoto buram, wajah tidak terlihat."></textarea><p class="text-xs text-destructive" id="s-err" hidden>Isi alasannya.</p></div>`
   $('s-actions').innerHTML = x.st === 'review'
     ? `${note}<div class="flex flex-wrap justify-between gap-2"><button type="button" class="btn btn-ghost text-destructive" data-act="banned">Blokir…</button><div class="flex gap-2"><button type="button" class="btn btn-outline" data-act="rejected">Tolak…</button><button type="button" class="btn btn-primary" data-act="verified" id="s-approve"><i data-lucide="badge-check"></i>Setujui</button></div></div>`
-    : x.st === 'verified' || x.st === 'rejected'
-      ? `${note}<div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn btn-outline" data-act="${x.st === 'verified' ? 'revoke' : 'banned'}">${x.st === 'verified' ? 'Cabut verifikasi…' : 'Blokir…'}</button></div>`
+    : x.st === 'verified'
+      ? `${note}<div class="flex flex-wrap justify-between gap-2"><button type="button" class="btn btn-ghost text-destructive" data-act="banned">Blokir…</button><button type="button" class="btn btn-outline" data-act="revoke">Cabut verifikasi…</button></div>`
+      : x.st === 'rejected' || x.st === 'draft'
+      ? `${note}<div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn btn-outline" data-act="banned">Blokir…</button></div>`
       : `${note}<div class="flex flex-wrap justify-end gap-2"><button type="button" class="btn btn-outline" data-act="unban">Buka blokir…</button></div>`
   syncApprove(); P.open('sheet'); P.icons()
 }
@@ -144,7 +142,7 @@ function act(a) {
   }
   const reason = needsReason ? $('s-reason').value.trim() : ''
   if (needsReason && !reason) { $('s-err').hidden = false; return }
-  const next = { verified: 'verified', rejected: 'rejected', banned: 'banned', revoke: 'rejected', unban: 'rejected' }[a]
+  const next = { verified: 'verified', rejected: 'rejected', banned: 'banned', revoke: 'rejected', unban: 'draft' }[a]
   const who = 'Fatimah Zahra', text = { verified: `Disetujui oleh ${who}`, rejected: `Ditolak oleh ${who}: “${reason}”`, banned: `Diblokir oleh ${who}: “${reason}”`, revoke: `Verifikasi dicabut oleh ${who}: “${reason}”`, unban: `Blokir dibuka oleh ${who}: “${reason}”. Member bisa mengajukan ulang.` }[a]
   x.log.unshift(['Baru saja', text]); x.st = next; pending = null
   P.close('sheet'); draw()

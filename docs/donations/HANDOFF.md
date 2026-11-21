@@ -62,7 +62,7 @@ Fifteen static pages in `prototypes/` in the starter's look (Tailwind v4 browser
 - Shared code in `prototypes/assets/`: `theme.js` (theme and helpers `P.*`), `shell.js` (sidebar per role; a `csOnly` entry shows only to CS), `public.js`, `forms.js` (the eight form variants, structured settings), `reports.js` (the report used by the reports page and the workspace).
 - Several pages have an "Administrator / CS" switch that shows the CS view.
 
-Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that day; the others on 2026-11-21): no horizontal page overflow, no console errors. Remaining console notes are form-label accessibility issues, mostly on older pages. The paste preview wraps long values because the starter's `PasteImport` does (`whitespace-pre-wrap`); a fix belongs on `main`.
+`app-verifikasi.html` changed again on 2026-11-22 (organization verification removed) and has not been rechecked in a browser since: only its scripts were syntax-checked. Before that, last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that day; the others on 2026-11-21): no horizontal page overflow, no console errors. Remaining console notes are form-label accessibility issues, mostly on older pages. The paste preview wraps long values because the starter's `PasteImport` does (`whitespace-pre-wrap`); a fix belongs on `main`.
 
 ## Good to know
 
