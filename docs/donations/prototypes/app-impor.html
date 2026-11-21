@@ -293,6 +293,13 @@ function drawHistory() {
   P.icons()
 }
 drawHistory()
+
+// Arriving from Kontak & grup (app-impor.html?grup=…#kontak): open the contacts tab with that group chosen.
+if (location.hash === '#kontak') {
+  document.querySelector('[data-tab="kontak"]').click()
+  const g = new URLSearchParams(location.search).get('grup'), sel = document.getElementById('target-kontak')
+  if (g && [...sel.options].some((o) => o.value === g)) sel.value = g
+}
 </script>
 </body>
 </html>

@@ -9,7 +9,7 @@ const NAV = {
       { id: 'beranda', label: 'Beranda', icon: 'layout-dashboard', href: 'app-beranda.html' },
       { id: 'kampanye', label: 'Kampanye', icon: 'heart-handshake', href: 'app-kampanye.html' },
       { id: 'tugas', label: 'Tindak lanjut', icon: 'message-circle', href: 'app-tugas.html', badge: 5 },
-      { id: 'kontak', label: 'Kontak & grup', icon: 'contact', href: '#' },
+      { id: 'kontak', label: 'Kontak & grup', icon: 'contact', href: 'app-kontak.html' },
       { id: 'laporan', label: 'Laporan', icon: 'chart-column', href: 'app-laporan.html' },
     ] },
   ],

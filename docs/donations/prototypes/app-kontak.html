@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontak &amp; grup · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="kontak" data-role="admin" class="space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Kontak &amp; grup</h1><p class="text-sm text-muted-foreground">Daftar penerima kabar dan siaran. Pesan ke grup dikirim CS sendiri lewat tugas di Tindak lanjut.</p></div>
+    <div class="tabs-list" role="tablist" aria-label="Tampilan prototype"><button class="tabs-trigger" data-view="admin" aria-selected="true">Administrator</button><button class="tabs-trigger" data-view="cs" aria-selected="false">CS</button></div>
+  </div>
+
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <!-- Groups: list from lg, select on mobile -->
+    <div class="space-y-3">
+      <div class="lg:hidden"><label class="sr-only" for="group-select">Grup</label><select id="group-select" class="input"></select></div>
+      <nav id="groups" aria-label="Grup" class="hidden space-y-1 lg:block"></nav>
+      <button type="button" class="btn btn-outline w-full" data-admin data-new-group><i data-lucide="plus"></i>Grup baru</button>
+    </div>
+
+    <div class="min-w-0 space-y-6">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0 space-y-1"><h2 class="text-lg font-semibold" id="g-title"></h2><p class="text-sm text-muted-foreground" id="g-sub"></p></div>
+        <div class="flex flex-wrap gap-2" id="g-actions"></div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="q" class="input h-9 pl-8" placeholder="Cari nama atau nomor…"></div>
+        <div class="flex flex-wrap gap-1.5" id="facets"></div>
+      </div>
+      <div class="overflow-x-auto rounded-md border"><table class="tbl">
+        <thead><tr><th class="pl-3">Nama</th><th>WhatsApp</th><th>Status</th><th>Sumber</th><th>Grup</th><th class="text-right">Donasi lunas</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="text-sm text-muted-foreground" id="count"></p>
+
+      <div class="card gap-3 py-5" id="schedules-card">
+        <div class="flex flex-wrap items-start justify-between gap-3 px-5"><div><h3 class="font-semibold">Jadwal pesan ke grup ini</h3><p class="text-sm text-muted-foreground">Saat jatuh tempo, jadwal membuat tugas untuk CS di Tindak lanjut. Kontak yang berhenti berlangganan dilewati.</p></div><button type="button" class="btn btn-outline btn-sm" data-admin data-new-schedule><i data-lucide="calendar-plus"></i>Jadwal baru</button></div>
+        <div class="px-5" id="schedules"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Contact detail / new contact -->
+<div id="sheet" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-md">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold" id="s-title"></h2><p class="text-sm text-muted-foreground" id="s-sub"></p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" id="s-body"></div>
+    <div class="flex flex-wrap justify-between gap-2 border-t p-4" id="s-actions"></div>
+  </div>
+</div>
+
+<!-- Group name (new / rename) -->
+<div id="dlg-group" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-md gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <h2 class="text-lg font-semibold" id="dg-title"></h2>
+    <div class="space-y-2"><label class="label" for="dg-name">Nama grup</label><input id="dg-name" class="input"><p class="text-xs text-destructive" id="dg-err" hidden></p></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="dg-save">Simpan</button></div>
+  </div>
+</div>
+
+<!-- Delete group -->
+<div id="dlg-delete" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-md gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-2"><h2 class="text-lg font-semibold" id="dd-title"></h2><p class="text-sm text-muted-foreground" id="dd-text"></p></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" id="dd-ok">Hapus grup</button></div>
+  </div>
+</div>
+
+<!-- New schedule -->
+<div id="dlg-schedule" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-1"><h2 class="text-lg font-semibold">Jadwal pesan baru</h2><p class="text-sm text-muted-foreground" id="ds-sub"></p></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="ds-name">Nama jadwal</label><input id="ds-name" class="input" placeholder="Misal: Kabar mingguan"></div>
+      <div class="space-y-2"><label class="label" for="ds-repeat">Ulangi</label><select id="ds-repeat" class="input"><option value="once">Sekali</option><option value="daily">Setiap hari</option><option value="weekly" selected>Setiap minggu</option><option value="monthly">Setiap bulan</option></select></div>
+      <div class="space-y-2"><label class="label" for="ds-day">Hari</label><select id="ds-day" class="input"><option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option selected>Jumat</option><option>Sabtu</option><option>Ahad</option></select></div>
+      <div class="space-y-2"><label class="label" for="ds-time">Jam (WIB)</label><input id="ds-time" type="time" class="input" value="09:00"></div>
+      <div class="space-y-2"><label class="label" for="ds-cs">Tugas untuk</label><select id="ds-cs" class="input"><option>Dibagi ke semua CS</option><option>Aisyah Putri</option><option>Bayu Nugroho</option><option>Citra Lestari</option></select></div>
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="ds-template">Template pesan</label><select id="ds-template" class="input"><option>Kabar terbaru kampanye</option><option>Ajakan donasi Jumat</option><option>Ucapan hari besar</option></select><p class="text-xs text-muted-foreground">Template diatur di Pengaturan → Pesan. Sapaan dan nama diisi per kontak.</p></div>
+    </div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="ds-save">Simpan jadwal</button></div>
+  </div>
+</div>
+
+<script>
+// ---- Sample data
+const GROUPS = [
+  { id: 'santunan', name: 'Donatur Santunan', cs: true, schedules: [{ name: 'Kabar mingguan', rule: 'Setiap Jumat 09.00 WIB', template: 'Kabar terbaru kampanye', to: 'Dibagi ke semua CS', st: 'paused' }] },
+  { id: 'majelis', name: 'Majelis Ahad', cs: true, schedules: [{ name: 'Ajakan sedekah Ahad', rule: 'Setiap Ahad 06.00 WIB', template: 'Ajakan donasi Jumat', to: 'Aisyah Putri', st: 'on' }] },
+  { id: 'qurban', name: 'Relawan Qurban', cs: false, schedules: [] },
+  { id: 'alumni', name: 'Alumni Beasiswa', cs: false, schedules: [] },
+]
+const SOURCES = { impor: 'Impor', donasi: 'Dari donasi', manual: 'Manual', migrasi: 'Migrasi DonasiAja' }
+const C = [
+  ['Ahmad Fauzi', '6281234504501', 'Bapak', 'on', 'donasi', ['santunan', 'majelis'], 6, 1750000],
+  ['Siti Aminah', '6281165606560', 'Ibu', 'on', 'migrasi', ['santunan'], 11, 9200000],
+  ['Budi Santoso', '628134420442', 'Bapak', 'off', 'donasi', ['santunan'], 1, 500000],
+  ['Dewi Kartika', '6281591909919', 'Ibu', 'on', 'impor', ['santunan', 'qurban'], 2, 300000],
+  ['Hasan Basri', '6281233013301', 'Bapak', 'on', 'impor', ['majelis'], 0, 0],
+  ['Nur Aini', '6285722902290', 'Ibu', 'on', 'impor', ['majelis'], 3, 450000],
+  ['Rahmat Hidayat', '6281311801180', '', 'off', 'manual', ['majelis', 'qurban'], 0, 0],
+  ['Rina Wulandari', '6281278907890', 'Kak', 'on', 'donasi', ['santunan', 'alumni'], 4, 2100000],
+  ['Joko Prasetyo', '6281900300003', 'Bapak', 'on', 'migrasi', ['qurban'], 2, 5600000],
+  ['Andi Wijaya', '6282133003300', 'Kak', 'on', 'manual', ['alumni'], 0, 0],
+].map(([name, wa, sapaan, st, source, groups, n, total], id) => ({ id, name, wa, sapaan, st, source, groups, n, total, optOut: st === 'off' ? 'Membalas “berhenti” (12 Mar)' : '' }))
+let nextId = C.length
+
+// ---- State
+let role = 'admin', current = 'santunan', q = '', facet = 'all'
+const groupsFor = () => GROUPS.filter((g) => role === 'admin' || g.cs)
+const inGroup = (c) => current === 'all' || c.groups.includes(current)
+const phone = (wa) => '+' + wa.replace(/^(\d{2})(\d{3})(\d{4})(\d+)$/, '$1 $2-$3-$4')
+const normal = (v) => { const d = v.replace(/\D/g, ''); return d.startsWith('0') ? '62' + d.slice(1) : d }
+const waOk = (v) => /^628\d{7,12}$/.test(normal(v))
+const group = (id) => GROUPS.find((g) => g.id === id)
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const $ = (id) => document.getElementById(id)
+
+function draw() {
+  const visible = groupsFor()
+  if (current !== 'all' && !visible.some((g) => g.id === current)) current = visible[0]?.id || 'all'
+  const scoped = C.filter((c) => role === 'admin' || c.groups.some((g) => group(g)?.cs))
+  const count = (id) => scoped.filter((c) => id === 'all' || c.groups.includes(id)).length
+  const items = [['all', 'Semua kontak', 'contact'], ...visible.map((g) => [g.id, g.name, 'users'])]
+  $('groups').innerHTML = items.map(([id, label, icon]) => `<a href="#" data-group="${id}" data-on="${id === current}" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent data-[on=true]:bg-accent data-[on=true]:font-medium"><i data-lucide="${icon}" class="size-4"></i><span class="min-w-0 flex-1 truncate">${esc(label)}</span><span class="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">${count(id)}</span></a>`).join('')
+  $('group-select').innerHTML = items.map(([id, label]) => `<option value="${id}" ${id === current ? 'selected' : ''}>${esc(label)} (${count(id)})</option>`).join('')
+
+  const g = group(current), members = scoped.filter(inGroup), off = members.filter((c) => c.st === 'off').length
+  $('g-title').textContent = g ? g.name : 'Semua kontak'
+  $('g-sub').textContent = `${members.length} kontak${off ? ` · ${off} berhenti berlangganan` : ''}${g ? '' : ' · satu nomor hanya tercatat sekali, meski ada di beberapa grup'}`
+  const admin = role === 'admin'
+  $('g-actions').innerHTML = [
+    `<button type="button" class="btn btn-outline" data-new-contact><i data-lucide="user-plus"></i>Tambah kontak</button>`,
+    admin ? `<a class="btn btn-outline" href="app-impor.html?grup=${encodeURIComponent(g ? g.name : '')}#kontak"><i data-lucide="clipboard-paste"></i>Tempel dari spreadsheet</a>` : '',
+    admin ? `<button type="button" class="btn btn-outline" data-export><i data-lucide="download"></i>Ekspor</button>` : '',
+    admin && g ? `<button type="button" class="btn btn-ghost btn-icon" data-rename aria-label="Ganti nama grup" title="Ganti nama grup"><i data-lucide="pencil"></i></button><button type="button" class="btn btn-ghost btn-icon" data-delete-group aria-label="Hapus grup" title="Hapus grup"><i data-lucide="trash-2"></i></button>` : '',
+  ].join('')
+  document.querySelectorAll('[data-admin]').forEach((el) => { el.hidden = !admin })
+
+  $('facets').innerHTML = [['all', 'Semua'], ['on', 'Aktif'], ['off', 'Berhenti berlangganan']].map(([k, l]) => `<button type="button" data-facet="${k}" class="rounded-full border px-3 py-1 text-sm ${facet === k ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${l}</button>`).join('')
+  const rows = members.filter((c) => (facet === 'all' || c.st === facet) && (!q || c.name.toLowerCase().includes(q) || c.wa.includes(q.replace(/\D/g, '').replace(/^0/, '62') || '§')))
+  $('rows').innerHTML = rows.map((c) => `<tr class="cursor-pointer" data-contact="${c.id}"><td class="pl-3"><div class="font-medium">${esc(c.name)}</div>${c.sapaan ? `<div class="text-xs text-muted-foreground">${esc(c.sapaan)}</div>` : ''}</td>
+    <td class="tabular-nums whitespace-nowrap">${phone(c.wa)}</td>
+    <td>${c.st === 'on' ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-outline">Berhenti berlangganan</span>'}</td>
+    <td class="text-muted-foreground whitespace-nowrap">${SOURCES[c.source]}</td>
+    <td><div class="flex flex-wrap gap-1">${c.groups.filter((id) => group(id) && (role === 'admin' || group(id).cs)).map((id) => `<span class="badge badge-secondary">${esc(group(id).name)}</span>`).join('')}</div></td>
+    <td class="text-right tabular-nums">${c.n ? `${c.n} · ${P.rp(c.total)}` : '<span class="text-muted-foreground">—</span>'}</td></tr>`).join('') || `<tr><td colspan="6" class="py-10 text-center text-muted-foreground">${q || facet !== 'all' ? 'Tidak ada kontak yang cocok.' : 'Grup ini belum punya anggota.'}</td></tr>`
+  $('count').textContent = `${rows.length} dari ${members.length} kontak`
+
+  $('schedules-card').hidden = !g
+  if (g) {
+    const reach = members.filter((c) => c.st === 'on').length
+    $('schedules').innerHTML = g.schedules.length ? `<div class="divide-y rounded-lg border">${g.schedules.map((s, i) => `<div class="flex flex-wrap items-center gap-3 p-3 text-sm">
+      <div class="min-w-0 flex-1"><p class="font-medium">${esc(s.name)}</p><p class="text-xs text-muted-foreground">${s.rule} · ${s.template} · ${s.to} · ${reach} penerima${off ? `, ${off} dilewati` : ''}</p></div>
+      ${s.st === 'paused' ? '<span class="badge badge-warning">Dijeda (hasil impor)</span>' : '<span class="badge badge-success">Aktif</span>'}
+      ${admin ? `<button type="button" class="btn btn-ghost btn-sm" data-toggle-schedule="${i}">${s.st === 'paused' ? 'Aktifkan' : 'Jeda'}</button>` : ''}</div>`).join('')}</div>`
+      : '<p class="text-sm text-muted-foreground">Belum ada jadwal.</p>'
+  }
+  P.icons()
+}
+
+// ---- Contact sheet
+function openContact(id) {
+  const c = id === null ? { id: null, name: '', wa: '', sapaan: '', st: 'on', source: 'manual', groups: current === 'all' ? [] : [current], n: 0, total: 0, optOut: '' } : C.find((x) => x.id === id)
+  const admin = role === 'admin', fresh = c.id === null
+  $('s-title').textContent = fresh ? 'Tambah kontak' : c.name
+  $('s-sub').textContent = fresh ? 'Nomor yang sudah tercatat tidak dibuat ganda; kontaknya ditambahkan ke grup.' : `${SOURCES[c.source]} · ${phone(c.wa)}`
+  $('s-body').innerHTML = `
+    <div class="space-y-4">
+      <div class="grid grid-cols-[6rem_1fr] gap-2"><div class="space-y-2"><label class="label" for="f-sapaan">Sapaan</label><input id="f-sapaan" class="input" value="${esc(c.sapaan)}" placeholder="Bapak"></div>
+        <div class="space-y-2"><label class="label" for="f-name">Nama</label><input id="f-name" class="input" value="${esc(c.name)}"></div></div>
+      <div class="space-y-2"><label class="label" for="f-wa">Nomor WhatsApp</label><input id="f-wa" class="input tabular-nums" inputmode="tel" value="${fresh ? '' : '0' + c.wa.slice(2)}" placeholder="08…"><p class="text-xs" id="f-wa-msg"></p></div>
+    </div>
+    <div class="space-y-2"><p class="text-sm font-medium">Grup</p><div class="space-y-1.5">${groupsFor().map((g) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-in-group="${g.id}" ${c.groups.includes(g.id) ? 'checked' : ''} class="size-4 accent-primary">${esc(g.name)}</label>`).join('')}</div></div>
+    ${fresh ? '' : `<div class="space-y-2 rounded-lg border p-3">
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="f-off" ${c.st === 'off' ? 'checked' : ''} class="mt-0.5 size-4 accent-primary"><span><span class="font-medium">Berhenti berlangganan</span><span class="block text-xs text-muted-foreground">Tidak menerima pesan dari jadwal grup. Tugas terkait donasinya sendiri (invoice, terima kasih) tetap dibuat.</span></span></label>
+      ${c.optOut ? `<p class="text-xs text-muted-foreground">Dicatat: ${c.optOut}</p>` : ''}</div>
+    <div class="space-y-1"><p class="text-sm font-medium">Donasi dengan nomor ini</p><div class="divide-y rounded-lg border px-3 text-sm">${c.n ? `<div class="kv"><span>Donasi lunas</span><span class="tabular-nums">${c.n}</span></div><div class="kv"><span>Total</span><span class="tabular-nums">${P.rp(c.total)}</span></div><div class="kv"><span>Terakhir</span><span>Santunan Yatim Ramadhan · 11 Mar</span></div>` : '<div class="kv"><span class="text-muted-foreground">Belum ada donasi.</span><span></span></div>'}</div>
+      <p class="text-xs text-muted-foreground">Dicocokkan dari nomor WhatsApp. Kontak tidak otomatis menjadi akun donatur.</p></div>`}`
+  $('s-actions').innerHTML = `<div class="flex gap-2">${!fresh && admin ? '<button type="button" class="btn btn-ghost text-destructive" data-delete-contact>Hapus kontak</button>' : ''}</div>
+    <div class="flex gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button type="button" class="btn btn-primary" data-save-contact>Simpan</button></div>`
+  $('sheet').dataset.editing = fresh ? '' : c.id
+  P.open('sheet'); P.icons()
+  $('f-wa').addEventListener('input', checkWa)
+}
+function checkWa() {
+  const el = $('f-wa'), msg = $('f-wa-msg'), id = $('sheet').dataset.editing, v = el.value.trim()
+  if (!v) { msg.textContent = ''; return null }
+  if (!waOk(v)) { msg.className = 'text-xs text-destructive'; msg.textContent = 'Nomor WhatsApp belum benar. Contoh: 081234567890.'; return 'bad' }
+  const other = C.find((c) => c.wa === normal(v) && String(c.id) !== id)
+  if (other) { msg.className = 'text-xs text-muted-foreground'; msg.textContent = `Nomor ini milik ${other.name}. Menyimpan akan menambahkan ${other.name} ke grup yang dipilih, bukan membuat kontak baru.`; return other }
+  msg.className = 'text-xs text-muted-foreground'; msg.textContent = `Disimpan sebagai ${phone(normal(v))}.`
+  return null
+}
+function saveContact() {
+  const id = $('sheet').dataset.editing, name = $('f-name').value.trim(), wa = $('f-wa').value.trim()
+  const groups = [...document.querySelectorAll('[data-in-group]')].filter((x) => x.checked).map((x) => x.dataset.inGroup)
+  // A CS member keeps the contact's memberships in groups they cannot see.
+  const hidden = (c) => c.groups.filter((g) => !groupsFor().some((x) => x.id === g))
+  if (!name) return P.toast('Isi nama kontak.')
+  const res = checkWa(); if (!wa || res === 'bad') return P.toast('Periksa nomor WhatsApp.')
+  if (res && typeof res === 'object') { res.groups = [...new Set([...res.groups, ...groups])]; P.close('sheet'); draw(); return P.toast(`${res.name} ditambahkan ke grup yang dipilih.`) }
+  if (id === '') { C.push({ id: nextId++, name, wa: normal(wa), sapaan: $('f-sapaan').value.trim(), st: 'on', source: 'manual', groups, n: 0, total: 0, optOut: '' }); P.toast(`${name} ditambahkan.`) }
+  else {
+    const c = C.find((x) => String(x.id) === id), off = $('f-off').checked
+    Object.assign(c, { name, wa: normal(wa), sapaan: $('f-sapaan').value.trim(), groups: [...hidden(c), ...groups] })
+    if (off && c.st === 'on') { c.st = 'off'; c.optOut = 'Ditandai oleh Fatimah Zahra (baru saja)' }
+    if (!off && c.st === 'off') { c.st = 'on'; c.optOut = '' }
+    P.toast('Kontak disimpan.')
+  }
+  P.close('sheet'); draw()
+}
+
+// ---- Events
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-group],[data-facet],[data-contact],[data-new-contact],[data-save-contact],[data-delete-contact],[data-new-group],[data-rename],[data-delete-group],[data-new-schedule],[data-toggle-schedule],[data-export],[data-view]')
+  if (!t) return
+  const d = t.dataset
+  if (d.group !== undefined) { e.preventDefault(); current = d.group; q = ''; $('q').value = ''; draw() }
+  if (d.facet) { facet = d.facet; draw() }
+  if (d.contact !== undefined) openContact(Number(d.contact))
+  if (d.newContact !== undefined) openContact(null)
+  if (d.saveContact !== undefined) saveContact()
+  if (d.deleteContact !== undefined) { const i = C.findIndex((x) => String(x.id) === $('sheet').dataset.editing); const c = C.splice(i, 1)[0]; P.close('sheet'); draw(); P.toast(`${c.name} dihapus dari semua grup. Riwayat donasinya tetap ada.`) }
+  if (d.newGroup !== undefined || d.rename !== undefined) { $('dg-title').textContent = d.rename !== undefined ? 'Ganti nama grup' : 'Grup baru'; $('dg-name').value = d.rename !== undefined ? group(current).name : ''; $('dg-err').hidden = true; $('dlg-group').dataset.mode = d.rename !== undefined ? 'rename' : 'new'; P.open('dlg-group'); setTimeout(() => $('dg-name').focus(), 30) }
+  if (d.deleteGroup !== undefined) { const g = group(current), n = C.filter((c) => c.groups.includes(g.id)).length; $('dd-title').textContent = `Hapus grup ${g.name}?`; $('dd-text').textContent = `${n} kontak tidak ikut terhapus; mereka hanya keluar dari grup ini. ${g.schedules.length ? `${g.schedules.length} jadwal grup ini ikut dihapus. ` : ''}Tugas yang sudah dibuat tetap ada.`; P.open('dlg-delete') }
+  if (d.newSchedule !== undefined) { const g = group(current), m = C.filter((c) => c.groups.includes(g.id)), on = m.filter((c) => c.st === 'on').length; $('ds-sub').textContent = `Untuk ${g.name}: ${on} penerima${m.length - on ? `, ${m.length - on} berhenti berlangganan dilewati` : ''}.`; $('ds-name').value = ''; P.open('dlg-schedule') }
+  if (d.toggleSchedule !== undefined) { const s = group(current).schedules[Number(d.toggleSchedule)]; s.st = s.st === 'paused' ? 'on' : 'paused'; draw(); P.toast(s.st === 'on' ? 'Jadwal aktif. Kejadian yang terlewat saat dijeda tidak dibuat ulang.' : 'Jadwal dijeda.') }
+  if (d.export !== undefined) P.toast('Ekspor kontak sedang dibuat. Unduh di Impor & ekspor.')
+  if (d.view) { role = d.view; document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === role))); draw() }
+})
+$('group-select').addEventListener('change', (e) => { current = e.target.value; draw() })
+$('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw() })
+$('dg-save').addEventListener('click', () => {
+  const name = $('dg-name').value.trim(), mode = $('dlg-group').dataset.mode, err = $('dg-err')
+  const taken = GROUPS.some((g) => g.name.toLowerCase() === name.toLowerCase() && !(mode === 'rename' && g.id === current))
+  if (!name || taken) { err.textContent = name ? 'Nama grup sudah dipakai.' : 'Isi nama grup.'; err.hidden = false; return }
+  if (mode === 'rename') group(current).name = name
+  else { const id = 'g' + Date.now(); GROUPS.push({ id, name, cs: false, schedules: [] }); current = id }
+  P.close('dlg-group'); draw(); P.toast(mode === 'rename' ? 'Nama grup diganti.' : `Grup ${name} dibuat.`)
+})
+$('dd-ok').addEventListener('click', () => {
+  const g = group(current)
+  for (const c of C) c.groups = c.groups.filter((x) => x !== g.id)
+  GROUPS.splice(GROUPS.indexOf(g), 1); current = 'all'
+  P.close('dlg-delete'); draw(); P.toast(`Grup ${g.name} dihapus. Kontaknya tetap ada.`)
+})
+$('ds-save').addEventListener('click', () => {
+  const name = $('ds-name').value.trim() || 'Jadwal tanpa nama', rep = $('ds-repeat'), day = $('ds-day').value, time = $('ds-time').value.replace(':', '.')
+  const rule = { once: `Sekali, ${day} ${time} WIB`, daily: `Setiap hari ${time} WIB`, weekly: `Setiap ${day} ${time} WIB`, monthly: `Setiap bulan, ${day} pertama ${time} WIB` }[rep.value]
+  group(current).schedules.push({ name, rule, template: $('ds-template').value, to: $('ds-cs').value, st: 'on' })
+  P.close('dlg-schedule'); draw(); P.toast('Jadwal disimpan. Tugasnya muncul di Tindak lanjut saat jatuh tempo.')
+})
+$('ds-repeat').addEventListener('change', (e) => { $('ds-day').disabled = e.target.value === 'daily' })
+draw()
+</script>
+</body>
+</html>
