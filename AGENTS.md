@@ -84,6 +84,14 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
 - A branch made before plugins (it edits `src/server/db.ts`, `src/app.tsx`, ...) is migrated once, on a new branch, following "Migrating an existing project branch" in `docs/plugins/SPEC.md`: merge with `-Xno-renames`, never let git move project files into starter plugins, and test the upgrade of old data before replacing the branch.
 
+## Releasing a project branch
+
+- Before releasing, inspect remote tags and GitHub Releases, confirm the current `usecase/<project>` branch, and resolve the exact commit to release. Check that the commit is pushed before tagging it.
+- A project release is a lightweight tag named `<project>/v<version>`: `usecase/event` version `0.1.0` becomes `event/v0.1.0`. Follow this namespace even for a project's first release; a bare `v0.1.0` is not a project tag.
+- Create and push only that tag. Publishing a GitHub Release or deploying the Worker requires an explicit request; neither is implied by “release” or “rilis”.
+- Verify the remote tag points to the intended commit before reporting success. After an interrupted or aborted remote operation, inspect remote state before retrying: cancellation does not prove the operation had no effect. Ask before deleting or moving an existing remote tag or release.
+- Maintain these shared rules on `main`; project branches receive them through `bun run sync-main`.
+
 ## Project notes
 
 A project branch keeps its own rules (domain terms, features, decisions) in `AGENTS.project.md`, a file `main` does not have, so syncing never conflicts. Read it when it exists.
