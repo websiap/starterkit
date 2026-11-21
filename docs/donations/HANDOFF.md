@@ -2,9 +2,15 @@
 
 ## Current state
 
-Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents and prototypes; `init-project` has not been run and no application code exists. Everything is committed and pushed to `origin/usecase/donations`.
+Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`): documents, prototypes and the first phase 0 code. Everything is committed and pushed to `origin/usecase/donations`.
 
-Requirements, technical design, implementation plan and the feature inventory's dispositions are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
+Requirements, technical design, implementation plan and the feature inventory's dispositions are approved by the user. On 2026-11-22 the user authorized implementing phase 0, including the starter change on `main`. Deployment, service activation, spending and production changes each still need separate authorization.
+
+Done in phase 0 (details in the PLAN log):
+
+- `main` gained `ProjectConfig.username` (`label`, `hint`, `inputMode`, `normalize`; commits `997628b`, `11cf78d`, pushed, `check-branches` green on all 13 branches) and the branch is synced to it.
+- Project setup: `init-project donasi` (Worker `donasi`, class `DonasiDb`, app "Donasi"), combined areas, `home`/`notes` disabled, login by WhatsApp number (`src/features/donations/whatsapp.ts`), R2 bindings `PUBLIC_FILES`/`PRIVATE_FILES`, `vars` `DONATIONS_EFFECTS_ENABLED="false"` (typed in `src/project/env.d.ts`), plugin `donations` with placeholder `/`, `/app`, `/admin`.
+- Alarm proof (`src/features/donations/alarm-proof.test.ts`): SQL and an unawaited `setAlarm` in one `transactionSync` are atomic; pattern chosen in DESIGN §5.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -29,16 +35,21 @@ Reading order:
 
 ## Next
 
-Phase 0 of the plan. Its inventory step is done; the remaining steps write application code and wait for the user's implementation authorization: project setup (`init-project`, combined app, the WhatsApp-number login filter on `main` first), then reading `usecase/infaqlink` and `usecase/qris-bridge` before the job-core proof.
+Phase 0, continuing in plan order:
 
-Until then, prototype work can continue. Still without a screen: the "Pengguna" and "Backup" menu entries (`href: '#'` in `prototypes/assets/shell.js`; Pengguna is the starter's users page plus the domain profile and staff assignment, Backup is the operational runbook of phase 10).
+1. Finish the alarm step with the job core: the plugin's `alarm` hook, an alarm handler that throws (`DbBusy` behind a backup) being retried, and re-arming from the next write when retries run out.
+2. Build the durable job core on the proven pattern (DESIGN §5: earliest due time recomputed from SQL and set inside the same `transactionSync`, never an awaited `getAlarm`→`setAlarm`).
+3. Money proof (integer storage, decimal-string transport, IDR 0 / MYR 2), then the sanitization and XLSX dependency proofs.
+
+Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
 Open questions for the user:
 
 - Export downloads expire after 7 days in the prototypes: a proposed default, not a decision.
 - INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
 - A Duitku merchant account with sandbox access is needed before phase 4.
-- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility mapping from legacy `publish_status`, and the shape of the starter login filter.
+- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2) and the campaign lifecycle/visibility mapping from legacy `publish_status`.
+- App/Worker name `donasi` / "Donasi" was chosen at setup; it can still change before the first deploy (never after without a `renamed_classes` migration).
 
 ## Prototypes
 
@@ -56,10 +67,11 @@ Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that 
 
 - Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The main file is `donasiaja/donasiaja-plugins.php`; INVENTORY.md cites it as `P:<line>`. The dump has 27 of 29 plugin tables, no WordPress users/content/media and no uploads: complete exports are a cutover prerequisite.
 - Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end.
-- Starter facts checked 2026-11-21: usernames must match `[a-z0-9_-]{3,40}` and there is no filter for the login value or its label; an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
+- Starter facts checked 2026-11-21/22: usernames must match `[a-z0-9_-]{3,40}`, after `ProjectConfig.username.normalize` (added 2026-11-22); an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
 - Viewing prototypes: they need internet (CDN, fonts). Serve `docs/donations/`, e.g. `python3 -m http.server 8765`, and open `/prototypes/` or `/spec-interactive.html#prototypes`. Chrome caches `assets/*.js` from that server; when re-checking, hard-reload or serve with `Cache-Control: no-store`. A `favicon.ico` 404 is expected.
 - Writing prototypes: `assets/shell.js` declares the globals `ORG`, `NAV` and `USERS`, so a page script must not reuse those names. Quick logic checks with happy-dom skip `shell.js` and miss such clashes; always finish with a real browser.
 - Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
+- A plugin's `alarm` hook runs outside the backup lock and takes it per step with `ctx.write(...)`; `init`, `fetch` and WebSocket hooks may not write.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
 ## Key implementation constraints
@@ -68,4 +80,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-Documentation only: no build, typecheck, tests or provider calls have run on this branch. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (39 files, 365 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
