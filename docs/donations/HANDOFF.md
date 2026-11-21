@@ -46,7 +46,7 @@ Open questions for the user:
 - Export downloads expire after 7 days in the prototypes: a proposed default, not a decision.
 - INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
 - A Duitku merchant account with sandbox access is needed before phase 4.
-- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2; `money.ts` and its proof use them) and the campaign lifecycle/visibility mapping from legacy `publish_status`.
+- To confirm during phase 0 (proposed defaults in DESIGN): the campaign lifecycle/visibility mapping from legacy `publish_status`.
 - App/Worker name `donasi` / "Donasi" was chosen at setup; it can still change before the first deploy (never after without a `renamed_classes` migration).
 
 ## Prototypes
