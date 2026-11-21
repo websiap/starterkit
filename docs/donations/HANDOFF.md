@@ -12,6 +12,7 @@ Done in phase 0 (details in the PLAN log):
 - Project setup: `init-project donasi` (Worker `donasi`, class `DonasiDb`, app "Donasi"), combined areas, `home`/`notes` disabled, login by WhatsApp number (`src/features/donations/whatsapp.ts`), R2 bindings `PUBLIC_FILES`/`PRIVATE_FILES`, `vars` `DONATIONS_EFFECTS_ENABLED="false"` (typed in `src/project/env.d.ts`), plugin `donations` with placeholder `/`, `/app`, `/admin`.
 - Alarm proof (`src/features/donations/alarm-proof.test.ts`): SQL and an unawaited `setAlarm` in one `transactionSync` are atomic; pattern chosen in DESIGN §5.
 - Durable job core (`jobs.ts`, `job-kinds.ts`, `schema.ts` migration `donations_0001_jobs`, `alarm` hook, `jobs.test.ts`): dedupe, re-arm from SQL, fair batches, leases, backoff, `unknown`/`failed`, dispatch fence. No job kind is registered yet.
+- Money proof (`money.ts`, `money.test.ts`): bigint stored units, decimal strings over HTTP, `STRICT` INTEGER columns bound as text and read with `CAST(... AS TEXT)`.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -36,12 +37,7 @@ Reading order:
 
 ## Next
 
-Phase 0, remaining steps in plan order:
-
-1. Money proof: integer storage in the currency's stored unit, decimal-string transport, IDR exponent 0 / MYR 2, parsing and aggregate bounds without unsafe JS numbers (DESIGN §3 "Monetary representation").
-2. Dependency proofs: sanitization and XLSX libraries that run on Workers, pinned, each with a minimal runtime test; legacy password/QR libraries only if their real inputs need them.
-
-Then phase 0's exit asks for project-name/core-edit checks (passing) and the user's review before phase 1.
+Phase 0, last step: dependency proofs. Pick sanitization (constrained rich text: http(s) links, YouTube/Vimeo embeds) and XLSX export libraries that run on Workers, pin them, and give each a minimal runtime test; legacy password/QR libraries only if their real inputs need them. Then phase 0's exit: the user's review before phase 1.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -50,7 +46,7 @@ Open questions for the user:
 - Export downloads expire after 7 days in the prototypes: a proposed default, not a decision.
 - INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
 - A Duitku merchant account with sandbox access is needed before phase 4.
-- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2) and the campaign lifecycle/visibility mapping from legacy `publish_status`.
+- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2; `money.ts` and its proof use them) and the campaign lifecycle/visibility mapping from legacy `publish_status`.
 - App/Worker name `donasi` / "Donasi" was chosen at setup; it can still change before the first deploy (never after without a `renamed_classes` migration).
 
 ## Prototypes
@@ -83,4 +79,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (40 files, 384 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (41 files, 399 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
