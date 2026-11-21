@@ -2,7 +2,7 @@
 
 ## Status
 
-Working on main. Prior commits: Google login/profile `92d332203a`, account UX `0006893736`, admin identity/generator `806e10887a`, Google-only mode `a36cd8a930`. The subsequent UI commit includes the user-supplied four-color Google SVG on the shared login button: decorative aria-hidden, 20px with existing button gap. Actual login browser screenshot and DOM confirmed size/colors and unchanged accessible label; typecheck and all 360 tests passed. User requested commit and push; no deployment requested.
+Working on main. Google login/profile `92d332203a`, account UX `0006893736`, admin identity/generator `806e10887a`, Google-only mode `a36cd8a930`, and Google button logo `a76932c166` were pushed to origin/main. Actual login browser screenshot and DOM confirmed the decorative 20px logo and unchanged accessible label; typecheck and all 360 tests passed. No deployment requested. Cross-branch checks originally passed 11/13 projects. Local usecase/catatbareng and usecase/resto now merge this main commit and pass identity/core-edit checks, typecheck, and their full suites (350 passed/15 skipped and 565 passed respectively). Repairs remove a wording-only assertion and cap resto's test script at two workers. User requested committing and pushing both repairs and this status update. Resto's slowest test still approached the five-second timeout; exact evidence and limits are in its project handoff.
 
 Read `.issues/2026-11-21-google-only/spec.md` for the approved behavior and `plan.md` there for implementation status, verification and UI delivery gate. Earlier scopes remain in `.issues/2026-11-21-google-login/` and `.issues/2026-11-21-account-profile/`.
 
@@ -27,4 +27,4 @@ Read `.issues/2026-11-21-google-only/spec.md` for the approved behavior and `pla
 
 ## Next
 
-Before pushing/syncing, run cross-branch checks against the feature commit. Before enabling on a real deployment, review password-only members; configure/save Google first, select Google-only in Akun & Login, and open public signup only if new Google members are allowed. No automatic account migration/linking.
+Branch repair status lives in `docs/catatbareng/HANDOFF.md` and `docs/resto/HANDOFF.md` in their respective worktrees. Before enabling Google-only on a real deployment, review password-only members; configure/save Google first, select Google-only in Akun & Login, and open public signup only if new Google members are allowed. No automatic account migration/linking.
