@@ -148,7 +148,7 @@
       </div>
       <div data-panel="bayar" class="space-y-3" hidden>
         <div class="rounded-lg border p-3 text-sm"><div class="flex items-center justify-between"><span class="font-medium">Transfer manual · BCA 123-456-7890</span><span class="badge badge-warning">Menunggu</span></div><p class="mt-1 text-muted-foreground">Kode unik 173 · berlaku sampai 13 Mar 08.52</p></div>
-        <div class="rounded-lg border p-3 text-sm opacity-70"><div class="flex items-center justify-between"><span class="font-medium">QRIS · Midtrans</span><span class="badge badge-outline">Diganti</span></div><p class="mt-1 text-muted-foreground">Donatur pindah ke transfer manual</p></div>
+        <div class="rounded-lg border p-3 text-sm opacity-70"><div class="flex items-center justify-between"><span class="font-medium">QRIS · Duitku</span><span class="badge badge-outline">Diganti</span></div><p class="mt-1 text-muted-foreground">Donatur pindah ke transfer manual</p></div>
         <p class="text-xs text-muted-foreground">Status pembayaran dihitung dari penerimaan uang yang tercatat, tidak pernah diubah langsung.</p>
       </div>
       <div data-panel="bukti" class="space-y-3" hidden>
@@ -218,7 +218,7 @@ const DATA = [
   { inv: 'INV-24112-0191', name: 'Budi Santoso', wa: '0813•••••442', principal: 500000, code: 88, fee: 0, st: 'pending', method: 'Transfer BSI', cs: 'Aisyah', when: '12 Mar 08.21' },
   { inv: 'INV-24112-0189', name: 'Joko Prasetyo', wa: '0819•••••003', principal: 100000, code: 42, fee: 0, st: 'expired', method: 'Transfer BCA', cs: 'Citra', when: '11 Mar 21.05' },
   { inv: 'INV-24112-0187', name: 'Siti Aminah', wa: '0811•••••656', principal: 2000000, code: 0, fee: 4000, st: 'paid', method: 'VA Mandiri', cs: 'Bayu', when: '11 Mar 19.40' },
-  { inv: 'INV-24112-0185', name: 'Dewi Kartika', wa: '0815•••••919', principal: 150000, code: 0, fee: 0, st: 'review', method: 'Moota', cs: 'Aisyah', when: '11 Mar 16.12' },
+  { inv: 'INV-24112-0185', name: 'Dewi Kartika', wa: '0815•••••919', principal: 150000, code: 0, fee: 0, st: 'review', method: 'QRIS', cs: 'Aisyah', when: '11 Mar 16.12' },
   { inv: 'INV-24112-0184', name: 'Hamba Allah', wa: '0821•••••330', principal: 50000, code: 0, fee: 350, st: 'paid', method: 'QRIS', cs: 'Citra', when: '11 Mar 15.02' },
 ]
 const ST = { paid: ['badge-success', 'Lunas'], pending: ['badge-warning', 'Menunggu'], proof: ['badge-secondary', 'Bukti masuk'], expired: ['badge-outline', 'Kedaluwarsa'], review: ['badge-destructive', 'Perlu ditinjau'] }

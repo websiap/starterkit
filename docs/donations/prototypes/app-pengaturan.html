@@ -21,6 +21,7 @@
   <section data-panel="bayar" class="space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-4"><div class="space-y-1"><h2 class="text-lg font-semibold">Akun &amp; metode pembayaran</h2><p class="text-sm text-muted-foreground">Perubahan hanya berlaku untuk pembayaran baru. Metode tidak bisa diaktifkan sebelum uji sandbox lulus.</p></div><button class="btn btn-outline" onclick="P.open('sheet')"><i data-lucide="plus"></i>Tambah akun</button></div>
     <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Metode</th><th>Penyedia</th><th>Lingkungan</th><th>Biaya</th><th>Aktif</th></tr></thead><tbody id="gw"></tbody></table></div>
+    <div class="card gap-3 py-5 opacity-70"><div class="flex items-center justify-between gap-3 px-5"><div><h2 class="font-semibold">Gateway lain &amp; cek mutasi</h2><p class="text-sm text-muted-foreground">Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota.</p></div><span class="badge badge-outline">Fase 13 · belum tersedia</span></div></div>
   </section>
 
   <section data-panel="org" class="grid grid-cols-1 gap-6 lg:grid-cols-2" hidden>
@@ -61,10 +62,11 @@
     <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold">Tambah akun pembayaran</h2><p class="text-sm text-muted-foreground">Mulai di sandbox. Aktifkan setelah uji bayar → callback → lunas berhasil.</p></div>
     <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
     <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-      <div class="space-y-2"><label class="label">Penyedia</label><select class="input"><option>Transfer manual</option><option>Moota (cek mutasi)</option><option>Flip</option><option>iPaymu</option><option>Tripay</option><option>Midtrans</option><option>Remit Cepat</option></select></div>
+      <div class="space-y-2"><label class="label">Penyedia</label><select class="input"><option>Transfer manual</option><option>Duitku (QRIS, POP)</option><optgroup label="Fase 13 · belum tersedia"><option disabled>Flip</option><option disabled>iPaymu</option><option disabled>Tripay</option><option disabled>Midtrans</option><option disabled>Remit Cepat</option><option disabled>Moota (cek mutasi)</option></optgroup></select></div>
       <div class="space-y-2"><label class="label">Lingkungan</label><select class="input"><option>Sandbox</option><option disabled>Live (setelah uji sandbox)</option></select></div>
-      <div class="space-y-2"><label class="label">Merchant ID</label><input class="input"></div>
+      <div class="space-y-2"><label class="label">Merchant code</label><input class="input"></div>
       <div class="space-y-2"><label class="label">Kunci API</label><input class="input" type="password" placeholder="Disimpan terenkripsi"></div>
+      <div class="space-y-2"><label class="label">Kode channel QRIS</label><input class="input" placeholder="SP"></div>
       <div class="space-y-2"><label class="label">Biaya ditanggung</label><select class="input"><option>Donatur</option><option>Organisasi</option></select></div>
     </div>
     <div class="flex justify-end gap-2 border-t p-4"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-close onclick="P.toast('Akun sandbox disimpan. Jalankan uji pembayaran untuk mengaktifkan.')">Simpan</button></div>
@@ -73,11 +75,9 @@
 <script>
 const G = [
   ['Transfer BCA (kode unik)', 'Manual', 'Live', 'Donatur (kode unik)', true],
-  ['Cek mutasi BCA', 'Moota', 'Live', '—', true],
-  ['QRIS', 'Midtrans', 'Live', 'Donatur 0,7%', true],
-  ['Virtual account', 'Tripay', 'Live', 'Organisasi', true],
-  ['E-wallet', 'Flip', 'Sandbox', 'Donatur', false],
-  ['Kartu kredit', 'iPaymu', 'Belum diuji', '—', false],
+  ['Transfer BSI (kode unik)', 'Manual', 'Live', 'Donatur (kode unik)', true],
+  ['QRIS', 'Duitku', 'Live', 'Donatur 0,7%', true],
+  ['POP (VA, e-wallet)', 'Duitku', 'Sandbox', 'Organisasi', false],
 ]
 document.getElementById('gw').innerHTML = G.map(([m, p, env, fee, on]) => `<tr><td class="pl-3 font-medium">${m}</td><td>${p}</td>
   <td><span class="badge ${env === 'Live' ? 'badge-success' : env === 'Sandbox' ? 'badge-warning' : 'badge-outline'}">${env}</span></td><td class="text-muted-foreground">${fee}</td>

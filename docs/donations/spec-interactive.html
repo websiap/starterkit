@@ -152,6 +152,7 @@
     <span class="badge b-ok">✓ Desain &amp; plan disetujui</span>
     <span class="badge b-warn">⚠ Implementasi belum diotorisasi</span>
     <span class="badge b-info">Tanpa email/WA gateway di rilis (fase 12 opsional)</span>
+    <span class="badge b-info">Pembayaran rilis: transfer manual + Duitku (gateway lain fase 13 opsional)</span>
     <span class="badge b-acc">1 organisasi / instalasi</span>
   </div>
 </header>
@@ -237,9 +238,9 @@
     <text x="40" y="364" font-weight="700" font-size="12" fill="#64708a">EKSTERNAL — dipanggil di luar lock; hasil diterapkan conditional terhadap versi entitas</text>
     <g class="archnode" data-k="gw" style="cursor:pointer">
       <rect x="40" y="380" width="330" height="92" rx="10" fill="#fff" stroke="#c2373f" stroke-width="1.3"/>
-      <text x="205" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#c2373f">Payment gateways (7)</text>
-      <text x="205" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Flip · iPaymu · Tripay · Midtrans · Remit Cepat</text>
-      <text x="205" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Moota (mutasi bank) · Transfer manual</text>
+      <text x="205" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#c2373f">Pembayaran rilis: Duitku + transfer manual</text>
+      <text x="205" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Duitku: QRIS · POP (VA, e-wallet) · cek status</text>
+      <text x="205" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Fase 13 (opsional): gateway lain + Moota</text>
       <text x="205" y="458" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">sandbox gate per provider — tidak ada yang “siap” tanpa bukti sandbox</text>
     </g>
     <g class="archnode" data-k="msg" style="cursor:pointer">
@@ -426,7 +427,7 @@
     <div id="seqList">
       <div class="seq-row" data-i="1"><div class="seq-n">1</div><div class="seq-body"><b>Checkout — idempotency key + intent tervalidasi</b>Satu transaksi: validasi state/deadline kampanye &amp; input kontak/line; assign CS/referral; hitung amount; alokasi kode unik transfer manual bila perlu; buat donation/items/answers, capability privat, dan audit intent. Key sama + intent sama → donasi yang sama; key dipakai untuk intent beda → conflict 409.</div></div>
       <div class="seq-row" data-i="2"><div class="seq-n">2</div><div class="seq-body"><b>Payment-start — persist attempt + merchant operation id</b>Satu attempt aktif dan operation id stabil disimpan <i>sebelum</i> menghubungi gateway. Start konkuren dengan request identity sama memakai ulang id yang sama; create ambigu direkonsiliasi lewat operation id — tidak pernah buat charge baru hanya karena timeout.</div></div>
-      <div class="seq-row" data-i="3"><div class="seq-n">3</div><div class="seq-body"><b>Gateway call di luar lock</b>Provider dipanggil di luar transaksi SQL dan backup-held step, dengan timeout &amp; response size terbatas. Pemilihan provider lewat fungsi eksplisit per provider — bukan class hierarchy generik, bukan juga meniru kontrak Duitku milik event.</div></div>
+      <div class="seq-row" data-i="3"><div class="seq-n">3</div><div class="seq-body"><b>Gateway call di luar lock</b>Provider dipanggil di luar transaksi SQL dan backup-held step, dengan timeout &amp; response size terbatas. Pemilihan provider lewat fungsi eksplisit per provider — bukan class hierarchy generik, Duitku di rilis mengikuti pola <code>usecase/event</code>, disesuaikan ke kontrak attempt/settlement donasi.</div></div>
       <div class="seq-row" data-i="4"><div class="seq-n">4</div><div class="seq-body"><b>Webhook — autentikasi raw request dulu</b>Cocokkan merchant/environment/reference/amount/currency. Bila kontrak provider tak punya signature tepercaya → query independen via API terautentikasi sebelum settlement. Callback invalid/inkonklusif tidak bisa menandai paid. Event durable boleh di-ack begitu intent prosesnya tersimpan aman.</div></div>
       <div class="seq-row" data-i="5"><div class="seq-n">5</div><div class="seq-body"><b>Settlement — satu transaksi, idempoten</b>Insert payment event + money receipt unik; settle donasi conditional; award komisi sekali (constraint unik); batalkan followup yang tak lagi valid; enqueue satu intent notifikasi sukses; tulis audit. Callback duplikat = no-op finansial &amp; notifikasi.</div></div>
       <div class="seq-row" data-i="6"><div class="seq-n">6</div><div class="seq-body"><b>Dua receipt nyata untuk satu invoice</b>Keduanya dicatat; yang kedua adalah isu overpayment/review — bukan duplikasi delivery. Attempt paid tidak pernah jadi failed/expired karena respons poll/create datang terlambat; receipt asli untuk attempt expired/cancelled disimpan dan ditandai review.</div></div>
@@ -435,7 +436,7 @@
     </div>
   </div>
   <div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3 style="margin-top:0">Kode unik transfer manual</h3><ul class="tight" style="font-size:13px"><li>Alokasi transaksional, scoped bank/currency/amount/waktu.</li><li>Exhaustion → error aksi eksplisit atau ajak ganti metode; <b>tidak ada fallback random collision</b>.</li><li>Moota: verifikasi signature + match account+currency+amount+waktu+reference ke <b>tepat satu</b> kandidat. Ambigu/tanpa kandidat → review.</li><li>Field callback tertandatangani saja tidak cukup mencocokkan transfer bernilai sama yang tak berkaitan.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">Kode unik transfer manual</h3><ul class="tight" style="font-size:13px"><li>Alokasi transaksional, scoped bank/currency/amount/waktu.</li><li>Exhaustion → error aksi eksplisit atau ajak ganti metode; <b>tidak ada fallback random collision</b>.</li><li>Konfirmasi transfer manual oleh CS/admin, dibantu kode unik.</li><li>Fase 13 (opsional) Moota: verifikasi signature + match account+currency+amount+waktu+reference ke <b>tepat satu</b> kandidat. Ambigu/tanpa kandidat → review.</li><li>Field callback tertandatangani saja tidak cukup mencocokkan transfer bernilai sama yang tak berkaitan.</li></ul></div>
     <div class="card"><h3 style="margin-top:0">Snapshot &amp; kredensial</h3><ul class="tight" style="font-size:13px"><li>Perubahan config gateway hanya berlaku untuk attempt baru; attempt lama menyimpan snapshot provider/environment/account/amount.</li><li>Kredensial bisa dirotasi; attempt lama yang belum selesai butuh kredensial rekonsiliasi dipertahankan.</li><li>Log menyimpan id/result code aman — bukan secret, data kartu, atau payload mentah tak disensor. Kartu tetap di surface hosted provider.</li></ul></div>
   </div>
 </section>
@@ -509,7 +510,7 @@
 
 <!-- ============================================================ PLAN -->
 <section id="plan">
-  <h2>Rencana implementasi — fase 0–11 + fase 12 opsional</h2>
+  <h2>Rencana implementasi — fase 0–11 + fase 12–13 opsional</h2>
   <p class="lede">Centang bisa diklik untuk simulasi progres (tidak menggantikan checklist di PLAN.md — status resmi tetap di dokumen). Setiap fase punya exit gate runtime/browser/sandbox, bukan sekadar "kode ada".</p>
   <div class="card" style="margin-bottom:12px"><b>Progres keseluruhan: <span id="progAll">0%</span></b><div class="prog" style="margin-top:6px"><i id="progAllBar" style="width:0%"></i></div></div>
   <details open><summary>Fase 0 — Setup proyek &amp; runtime proof <span class="pill" data-count>0/6</span></summary><div class="body">
@@ -539,14 +540,12 @@
     <label class="ck"><input type="checkbox"><span>Capability invoice: exchange/revocation/expiry, cookie scoped, bukti/lapor transfer, kwitansi + QR publik minimal</span></label>
     <label class="ck"><input type="checkbox"><span>Konfirmasi manual via satu settlement function beraudit; reversal eksplisit</span></label>
   </div></details>
-  <details><summary>Fase 4 — Gateway pembayaran &amp; Moota <span class="pill" data-count>0/7</span></summary><div class="body">
-    <label class="ck"><input type="checkbox"><span>Flip — kontrak resmi + sandbox create→return→settlement terautentikasi</span></label>
-    <label class="ck"><input type="checkbox"><span>iPaymu — gate end-to-end yang sama</span></label>
-    <label class="ck"><input type="checkbox"><span>Tripay — gate end-to-end yang sama</span></label>
-    <label class="ck"><input type="checkbox"><span>Midtrans — gate end-to-end yang sama</span></label>
-    <label class="ck"><input type="checkbox"><span>Remit Cepat — gate end-to-end yang sama</span></label>
-    <label class="ck"><input type="checkbox"><span>Moota — rekonsiliasi account/currency/time/reference, tepat satu kandidat atau review</span></label>
-    <label class="ck"><input type="checkbox"><span>Sandbox/live terpisah, fee payer, override channel, rotasi kredensial, log tersensor</span></label>
+  <details><summary>Fase 4 — Pembayaran Duitku <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Pengaturan Duitku: merchant code, API key (secret), sandbox/production, channel QRIS, tes kredensial; on/off per kampanye. IDR saja</span></label>
+    <label class="ck"><input type="checkbox"><span>Mulai bayar: QRIS di halaman invoice dan POP (halaman Duitku untuk VA, e-wallet); attempt + merchant order id dipersist sebelum memanggil Duitku</span></label>
+    <label class="ck"><input type="checkbox"><span>Callback: verifikasi signature &amp; merchant code, cocokkan order id &amp; nominal, satu settlement function; duplikat = no-op</span></label>
+    <label class="ck"><input type="checkbox"><span>Cek status attempt lewat API Duitku (alarm) bila callback terlewat; pembayaran terlambat disimpan &amp; ditandai</span></label>
+    <label class="ck"><input type="checkbox"><span>Kembali dari halaman hosted lewat link status first-party; fee payer; log tersensor</span></label>
   </div></details>
   <details><summary>Fase 5 — Kontak, tugas follow-up, scheduling <span class="pill" data-count>0/4</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Layar operator job: antre, unknown/failed review, peringatan risiko duplikat sebelum resend manual</span></label>
@@ -565,7 +564,7 @@
     <label class="ck"><input type="checkbox"><span>Enam field UTM + metadata perangkat berbasis submission; kunjungan ≠ submission</span></label>
     <label class="ck"><input type="checkbox"><span>Import XLSX 13-kolom donasi & 3-kolom grup: mapping/preview/error, resumable, tanpa efek eksternal historis</span></label>
     <label class="ck"><input type="checkbox"><span>Export XLSX 30-kolom terfilter, aman formula injection, artefak privat bounded</span></label>
-    <label class="ck"><input type="checkbox"><span>Kwitansi/sertifikat printable aman via browser print — tanpa server PDF spekulatif</span></label>
+    <label class="ck"><input type="checkbox"><span>Kwitansi printable aman via browser print (sertifikat belum dibuat) — tanpa server PDF spekulatif</span></label>
   </div></details>
   <details><summary>Fase 8 — Embed, tracking, settings institusi <span class="pill" data-count>0/5</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Listing list/grid/slider/expandable + fragmen kampanye/form/progress/totals/donatur/update + kalkulator kekayaan</span></label>
@@ -599,6 +598,12 @@
     <label class="ck"><input type="checkbox"><span>Sender Telegram untuk notifikasi tim</span></label>
     <label class="ck"><input type="checkbox"><span>Sender Wanotif: follow-up &amp; broadcast otomatis menggantikan tugas, ambigu → unknown; validasi nomor</span></label>
   </div></details>
+  <details><summary>Fase 13 — Opsional: gateway lain &amp; Moota <span class="pill" data-count>0/4</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Flip — kontrak resmi + sandbox create→return→settlement terautentikasi</span></label>
+    <label class="ck"><input type="checkbox"><span>iPaymu, Tripay, Midtrans, Remit Cepat — gate end-to-end yang sama, masing-masing</span></label>
+    <label class="ck"><input type="checkbox"><span>Moota — rekonsiliasi transfer manual: account/currency/time/reference, tepat satu kandidat atau review</span></label>
+    <label class="ck"><input type="checkbox"><span>Channel per kampanye, sandbox/live terpisah, rotasi kredensial, log tersensor</span></label>
+  </div></details>
 </section>
 
 <!-- ============================================================ DISPOSITION -->
@@ -611,12 +616,12 @@
       <tr><td>Kampanye: lifecycle/konten/kategori/CS</td><td>Semua fungsi internal evidenced + override default/custom; tanpa self-publishing luar</td></tr>
       <tr><td>8 form / zakat / qurban / paket</td><td>Varian tervalidasi server + kalkulasi; pertanian di dalam kalkulator; tipe 9 ditolak/diarsipkan eksplisit</td></tr>
       <tr><td>List publik/profil/doa/share/SEO</td><td>Perilaku publik dipertahankan dengan anonimitas, privasi, moderasi, akses mobile</td></tr>
-      <tr><td>Pembayaran manual/Moota/5 gateway</td><td>Setiap provider terpilih mengautentikasi/merekonsiliasi uang nyata + gate sandbox; tanpa omit diam-diam</td></tr>
+      <tr><td>Pembayaran</td><td>Rilis: transfer manual + Duitku, uang nyata terautentikasi/terekonsiliasi, Duitku lulus gate sandbox. Fase 13 opsional: Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota. Riwayat dari gateway lama dimigrasi</td></tr>
       <tr><td>Member/verifikasi/donasi-saya</td><td>Akun/party/riwayat/profil dengan recovery aman; core roles + izin domain eksplisit</td></tr>
       <tr><td>Notifikasi/followup/grup/scheduler</td><td>Rilis: tugas compose manual untuk donatur, in-app untuk tim, jadwal → tugas. Fase 12 opsional: Wanotif, Resend &amp; Telegram</td></tr>
       <tr><td>Fundraiser/komisi/payout</td><td>Referral/funnel/pembukuan payout + transfer manusia, reservasi transaksional</td></tr>
       <tr><td>Analytics/UTM/tracking</td><td>Metrik submission berlabel benar, formula rata-rata terkoreksi, consent, dedupe event</td></tr>
-      <tr><td>XLSX/import/export/kwitansi/sertifikat</td><td>Coverage data & template dipertahankan, layout printable terkendali, apply resumable aman</td></tr>
+      <tr><td>XLSX/import/export/kwitansi</td><td>Coverage data & template dipertahankan, layout printable terkendali, apply resumable aman</td></tr>
       <tr><td>Embed/social proof/kalkulator</td><td>Snippet/listing setara + proof dari data publik nyata; tanpa runtime WordPress</td></tr>
       <tr><td>Keamanan/lokalisasi</td><td>IDR/MYR/bahasa/timezone/bank; block/allow IP-WA & spam; Turnstile server-verified; validasi nomor Wanotif di fase 12</td></tr>
       <tr><td>Migrasi/backup</td><td>Seluruh riwayat & media yang tersedia, disposition/rekonsiliasi, id/link dipertahankan, recovery effects-suspended teruji</td></tr>
@@ -655,7 +660,7 @@ const archInfo={
  do:['Durable Object “Db”','Semua SQL & invariant domain di sini. Setiap RPC yang menulis dibungkus write() (backup write lock); yang hanya baca memakai read(). afterWrite memberi tahu socket terbuka. Satu alarm untuk seluruh job. transactionSync tanpa await untuk invariant multi-row. Migrasi append-only prefix donations_.'],
  r2:['R2 — dua binding','PUBLIC_FILES untuk media yang sengaja publik (cache hanya lewat route media publik); PRIVATE_FILES untuk bukti, dokumen identitas/legal/payout, export, arsip migrasi. Kedua bucket non-publik; route Worker menegakkan kebijakan. Tidak ada transaksi atomik SQL+R2: attach gagal meninggalkan objek staged untuk cleanup; cleanup menghormati riwayat finansial & manifest backup.'],
  mig:['Offline migration','Transform berjalan di proses MySQL-compatible terisolasi (scripts/donations/) — tidak pernah mengeksekusi SQL sumber di Worker/produksi. Menghasilkan manifest berversi + batch ternormalisasi + legacy_map + arsip restricted. Checksum & cutoff dicatat; dump/hash/data donor tidak pernah masuk Git.'],
- gw:['Payment gateways (7)','Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota, transfer manual. Kontrak resmi tiap provider diambil saat slice-nya; tidak ada yang “siap” tanpa bukti sandbox. Attempt menyimpan snapshot provider/environment/account/amount untuk rekonsiliasi lintas rotasi kredensial.'],
+ gw:['Pembayaran','Rilis: transfer manual + Duitku (QRIS, POP, callback bertanda tangan, cek status), mengikuti usecase/event. Fase 13 opsional: Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota. Kontrak resmi tiap provider diambil saat slice-nya; tidak ada yang “siap” tanpa bukti sandbox. Attempt menyimpan snapshot provider/environment/account/amount untuk rekonsiliasi lintas rotasi kredensial.'],
  msg:['Pesan','Rilis tanpa email/WA gateway: pesan donatur = tugas CS (link wa.me, ditandai terkirim manual). Notifikasi tim in-app. Fase 12 opsional: Resend (Idempotency-Key, window 24 jam), Wanotif dan Telegram; bila API tak mendukung idempotensi, accepted-but-unconfirmed → unknown.'],
  track:['Tracking opsional','Meta Pixel/CAPI, TikTok, GTM — consent-aware, schema override berversi. Browser & CAPI memakai satu event id untuk dedupe. Tanpa data pembayaran/dokumen/kontak penuh di tag. Halaman invoice privat bebas tracker pihak ketiga.']};
 document.querySelectorAll('.archnode').forEach(n=>n.addEventListener('click',()=>{const i=archInfo[n.dataset.k];document.getElementById('archdetail').innerHTML='<b>'+i[0]+'</b><p class="note" style="margin:4px 0 0">'+i[1]+'</p>';}));

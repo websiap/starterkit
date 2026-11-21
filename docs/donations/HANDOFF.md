@@ -8,6 +8,10 @@ Requirements, technical design and implementation plan are approved by the user.
 
 2026-11-21 decision: no automated donor messaging in the release. No email and no Wanotif; donor messages are CS compose tasks (`wa.me` links marked sent by hand), team alerts are in-app only (no Telegram), login is by WhatsApp number, password reset goes through CS and an administrator. Resend, Wanotif and Telegram are optional phase 12, outside the release gate. DESIGN, PLAN, SPEC, the project notes and `spec-interactive.html` reflect this; where they disagree, the markdown wins.
 
+2026-11-22 decisions: payments in the release are manual transfer and Duitku only (QRIS and POP, modelled on `usecase/event`); Flip, iPaymu, Tripay, Midtrans, Remit Cepat and Moota are optional phase 13. Regions use the `wilayah.id` API, the UI is Indonesian only, no certificate at first, no `/en` `/id` prefixes. Migration of the one existing DonasiAja site stays in scope.
+
+The feature inventory is rebuilt in [INVENTORY.md](INVENTORY.md) and its dispositions are approved by the user (2026-11-22).
+
 Reading order:
 
 1. This file
@@ -15,12 +19,17 @@ Reading order:
 3. [Requirements](SPEC.md)
 4. [Technical design](DESIGN.md)
 5. [Implementation plan and phase checklist](PLAN.md): step status lives there
-6. [Interactive spec](spec-interactive.html): visual companion (diagrams, state machines, permission matrix) that embeds the UI prototypes. A presentation aid only — the markdown documents remain the source of truth.
-7. [UI prototypes](prototypes/index.html): static pages in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` workspace and public-page patterns). Eleven pages: team home, campaign list and workspace, CS follow-up tasks, payouts, settings, member area, public listing `/` (`pub-beranda.html`), campaign and donate, invoice states, login. Shared code in `prototypes/assets/` (`theme.js`, `shell.js`, `public.js`, `forms.js` with the eight form variants). Sample data is illustrative and not kept consistent across pages. Pre-implementation reference: once real screens exist, they win and the prototypes may be retired.
+6. [Feature inventory](INVENTORY.md): every DonasiAja feature with evidence, disposition and phase
+7. [Interactive spec](spec-interactive.html): visual companion (diagrams, state machines, permission matrix) that embeds the UI prototypes. A presentation aid only — the markdown documents remain the source of truth.
+8. [UI prototypes](prototypes/index.html): static pages in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` workspace and public-page patterns). Eleven pages (settings and workspace show only manual transfer and Duitku; other gateways appear as "Fase 13 · belum tersedia"): team home, campaign list and workspace, CS follow-up tasks, payouts, settings, member area, public listing `/` (`pub-beranda.html`), campaign and donate, invoice states, login. Shared code in `prototypes/assets/` (`theme.js`, `shell.js`, `public.js`, `forms.js` with the eight form variants). Sample data is illustrative and not kept consistent across pages. Pre-implementation reference: once real screens exist, they win and the prototypes may be retired.
 
 ## Next
 
-Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild the feature inventory into `INVENTORY.md` and get the user's approval of its dispositions, then read `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
+Phase 0 of the plan. The inventory step is done. The remaining phase 0 steps write application code and need the user's implementation authorization: project setup, then reading `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
+
+Prototype gap found 2026-11-22: the campaign workspace's "Pengaturan" section (`prototypes/app-workspace.html`) is still an empty placeholder; target, deadline, stop-at-target, slug, category and per-campaign payment methods have no designed screen yet.
+
+Open points in INVENTORY.md: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`. A Duitku merchant account with sandbox access is needed before phase 4.
 
 Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
 

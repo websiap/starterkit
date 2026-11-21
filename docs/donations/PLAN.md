@@ -2,7 +2,7 @@
 
 Status: approved by the user. Approval covers the documents only; application implementation, deployment, paid-service activation and production migration require separate authorization.
 
-Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the full scope; they do not defer disabled DonasiAja features out of the release. One exception, decided by the user: automated email and WhatsApp delivery (Resend, Wanotif) is phase 12, optional and outside the release gate; phases 0–11 run those flows as manual compose tasks.
+Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the full scope; they do not defer disabled DonasiAja features out of the release. Two exceptions, decided by the user: automated email and WhatsApp delivery (Resend, Wanotif) is phase 12, and payment gateways other than Duitku, plus Moota, are phase 13. Both are optional and outside the release gate. Phases 0–11 run those flows as manual compose tasks and manual transfer confirmation.
 
 ## Execution rules
 
@@ -21,7 +21,7 @@ Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md
 Depends on: approved design/plan and explicit implementation authorization.
 
 - [ ] Establish project branch/names/config, combined app, WhatsApp-number login (DESIGN §2: normalized digits as `username`; the smallest login-normalization/label filter is added on `main` first, then `sync-main`), disabled starter home/notes with the plugin's own `/`, `/app` and `/admin` pages (DESIGN §1; minimal at first, filled by phases 2 and 7), typed R2 bindings and the `DONATIONS_EFFECTS_ENABLED="false"` `vars` entry. No new Worker secret: credentials are `secret` settings under the starter's `SETTINGS_KEY`. Confirm extension APIs against installed source/types before changing callers.
-- [ ] Rebuild the DonasiAja feature inventory from the legacy source into `docs/donations/INVENTORY.md` (feature, evidence location, disposition, phase), without donor records, hashes or credentials. The earlier session-local artifacts were lost; this file is the checklist for "no feature silently omitted".
+- [x] Rebuild the DonasiAja feature inventory from the legacy source into `docs/donations/INVENTORY.md` (feature, evidence location, disposition, phase), without donor records, hashes or credentials. The earlier session-local artifacts were lost; this file is the checklist for "no feature silently omitted".
 - [ ] Prove SQL job intent + alarm scheduling atomicity/rollback and earliest-deadline race under the pinned workerd and existing backup lock. Include restart/DbBusy behavior; do not assume the backup lock serializes all writers. Compare the alarm scheduling already shipped in `usecase/infaqlink` (`src/features/infaqlink/server.ts`) and `usecase/qris-bridge` (`src/features/gb/bridge.ts`) and record why the chosen pattern differs where it does.
 - [ ] Build the durable job core on that proof: `jobs` table, dedupe key, lease/conditional completion, fair bounded batches, backoff, explicit `unknown`/`failed` outcomes, earliest-deadline re-arm, and the environment + database dispatch fence. Phases 1–4 enqueue work through it (asset cleanup, invoice/allocation expiry, success-notice tasks, payment reconciliation); phase 5 adds schedules, the CS task list and operator screens; phase 12 adds the optional Resend, Wanotif and Telegram senders.
 - [ ] Prove exact integer money transport/storage, decimal parsing, currency scaling and aggregate bounds without unsafe JS numbers.
@@ -63,19 +63,17 @@ Depends on: phases 1–2 and exact-money proof.
 
 Exit: complete every form on mobile through manual invoice/proof; reject tampered totals/formulas/beneficiaries; concurrent identical checkout returns one invoice; different payload with reused key conflicts; unauthorized/expired links fail; two genuine receipts remain auditable. Observe no-store private surfaces and payment controls.
 
-### 4. Gateway payments and Moota
+### 4. Duitku payments
 
-Depends on: phase 3 and the durable job core built in phase 0. Provider slices may proceed independently after the shared attempt/event contract is fixed.
+Depends on: phase 3 and the durable job core built in phase 0. Model: the Duitku integration of `usecase/event` (`src/features/event/duitku.ts`, `payments.ts`, `routes/api/webhook/duitku.ts`), adapted to the donation attempt/settlement contract (DESIGN §4); also compare `usecase/infaqlink`.
 
-- [ ] Flip: channel/fee/account configuration, stable creation identity, hosted instructions, callback authentication, reconciliation and expiry.
-- [ ] iPaymu: the same end-to-end provider-specific contract and sandbox proof.
-- [ ] Tripay: the same end-to-end provider-specific contract and sandbox proof.
-- [ ] Midtrans: the same end-to-end provider-specific contract and sandbox proof.
-- [ ] Remit Cepat: the same end-to-end provider-specific contract and sandbox proof.
-- [ ] Moota: authenticated account/currency/time/reference-aware reconciliation; exactly one eligible match or explicit review. Ambiguous amount-only matches cannot settle.
-- [ ] Preserve sandbox/live separation, fee payer, per-campaign channels, QR/deeplinks/return/status, credential rotation/reconciliation needs and redacted payment logs.
+- [ ] Duitku settings: merchant code, API key as a `secret` setting, sandbox/production mode, QRIS channel; a credentials test that creates nothing; per-campaign on/off. IDR only: MYR campaigns offer manual transfer only.
+- [ ] Payment start: QRIS (QR shown on the invoice page) and POP (Duitku-hosted page for VA, e-wallet and other channels). Persist the attempt and its merchant order id before calling Duitku; bounded expiry; retry limit per donation.
+- [ ] Callback: verify the signature and merchant code, match merchant order id and amount, settle through the one settlement function; duplicate callback is a no-op; wrong amount is logged for review.
+- [ ] Status check of overdue or unknown attempts through Duitku's transaction status API (alarm), so a missed callback still settles; late genuine payment on an expired or replaced attempt is kept and flagged.
+- [ ] Return from the hosted page through the first-party status link; fee payer setting; redacted payment log.
 
-Exit per provider: official authentication/ack contract recorded; sandbox create→return→authenticated settlement observed; duplicate callback, callback-before-create-result, stale poll, timeout/unknown creation, wrong merchant/amount/currency, expired attempt and late real receipt exercised. No gateway is ready based solely on a fake callback. Invoice polling never overwrites a confirmed receipt.
+Exit: official Duitku contract recorded; sandbox create→return→authenticated settlement observed for QRIS and POP; duplicate callback, callback-before-create-result, stale status check, timeout/unknown creation, wrong merchant/amount, expired attempt and late real payment exercised. Not ready based solely on a fake callback. Invoice polling never overwrites a confirmed receipt.
 
 ### 5. Contacts, follow-up tasks and scheduling
 
@@ -107,7 +105,7 @@ Depends on: phases 2–6 and XLSX proof.
 - [ ] Implement all six UTM inputs with limits and submission-based device/source reporting; visits remain distinct from submissions.
 - [ ] Implement legacy 13-column donation/3-column group XLSX mapping/preview/apply with resumable row identities, limits, duplicate policy and source-row errors; historical paid imports generate no external effects.
 - [ ] Implement filtered 30-field-coverage XLSX exports, explicit monetary columns, formula-injection safety and private bounded large-export artifacts. Do not promise compatibility with the narrower legacy importer.
-- [ ] Implement safe configurable printable receipts/certificates and browser print/download; no speculative server PDF service.
+- [ ] Implement safe configurable printable receipts and browser print/download; no speculative server PDF service. No certificate at first (user, 2026-11-21).
 
 Exit: reports/export share filters and reconcile with stored money events/currency; CS scoped totals cannot leak other assignments; repeated import does not duplicate gifts; malformed/archive-bomb/formula inputs fail safely; export formulas cannot execute. Observe filters, import preview/errors and printable document output.
 
@@ -119,7 +117,7 @@ Depends on: phases 2–7.
 - [ ] Provide copyable links/iframe snippets with origin-restricted sizing messages, publication-aware render endpoints and CSP appropriate to public embeds; migrate known shortcode placements without a WordPress runtime.
 - [ ] Implement real paid-donation social-proof styles/position/timing, read-more/popup/floating/external CTA options, sharing/SEO/canonical/OG/sitemap with anonymity and no private tokens.
 - [ ] Implement consent-aware optional Meta Pixel/CAPI/TikTok/GTM with deduped event ids and constrained campaign overrides; no third-party tracking on private invoice pages.
-- [ ] Complete brand/layout/language/timezone/IDR/MYR/bank settings, login/signup controls, IP/WA block/allow and spam controls, server-verified Turnstile (Wanotif number validation is phase 12). Do not copy vendor/license/PHP/jQuery plumbing.
+- [ ] Complete brand/layout/timezone/IDR/MYR/bank settings (UI in Indonesian only), login/signup controls, IP/WA block/allow and spam controls, server-verified Turnstile (Wanotif number validation is phase 12). Do not copy vendor/license/PHP/jQuery plumbing.
 
 Exit: embed cannot expose draft/private data or accept arbitrary-origin control messages; social proof is genuine and anonymous when required; refused consent sends no optional tags; browser/server conversion dedupes; invalid/expired Turnstile is rejected server-side; legacy currency is never relabelled. Observe embed on a separate local origin and public settings variants.
 
@@ -150,8 +148,8 @@ Exit: actual SQL+file restore succeeds, retains historical/private documents aft
 Depends on: phases 0–10; explicit separate authorization for production operations.
 
 - [ ] Run final repository check/test once after release changes and the agreed cross-role, financial-race, notification, migration and recovery scenarios; fix failures before claiming readiness. Observe all changed end-user paths on desktop/mobile and keyboard.
-- [ ] Confirm each payment-provider sandbox proof, production account/channel mappings, deployment limits/costs, retention/consent text, support and unresolved-operation ownership.
-- [ ] Agree old-site write freeze/final snapshot, callback authority for existing attempts, DNS/provider routing, dispatch fence, reconciliation and go/no-go owner. No two active dispatchers may process the same legacy work.
+- [ ] Confirm the Duitku sandbox proof and production merchant account/channels, deployment limits/costs, retention/consent text, support and unresolved-operation ownership.
+- [ ] Agree old-site write freeze/final snapshot, resolution of attempts still open on the old gateways (settled on the old site or reconciled by hand from the provider dashboard; the new app has no callback for them until phase 13), DNS/provider routing, dispatch fence, reconciliation and go/no-go owner. No two active dispatchers may process the same legacy work.
 - [ ] Apply final snapshot/delta with effects off, reconcile and obtain go-live approval, then enable writes/sends under observation. Preserve old source and rollback evidence securely.
 - [ ] Exercise rollback decision against newly received funds: reconcile those operations before returning to the old system. DNS reversal or stale SQL restore alone is not accepted as rollback.
 
@@ -168,6 +166,17 @@ Depends on: phase 11, or any time after phases 0, 1 and 5 when the user asks for
 
 Exit: Resend retries respect the 24-hour dedupe window; ambiguous Wanotif/Telegram send is not automatically resent; duplicate settlement sends one success message; reset expiry/replay pass; authorized test-recipient deliveries observed for each transport. Turning a sender off returns its flows to manual tasks.
 
+### 13. Optional: other payment gateways and Moota
+
+Depends on: phase 4, or any time after it when the user asks for a provider. Outside the release gate; needs separate authorization and a merchant account with sandbox access. Each provider is its own slice on the phase 4 attempt/settlement contract.
+
+- [ ] Flip: channel/fee/account configuration, stable creation identity, hosted instructions, callback authentication, reconciliation and expiry.
+- [ ] iPaymu, Tripay, Midtrans, Remit Cepat: the same end-to-end provider-specific contract and sandbox proof each.
+- [ ] Moota: authenticated account/currency/time/reference-aware reconciliation of manual transfers; exactly one eligible match or explicit review. Ambiguous amount-only matches cannot settle.
+- [ ] Per-campaign channels, sandbox/live separation, credential rotation and redacted logs as in phase 4.
+
+Exit per provider: the phase 4 exit scenarios pass against that provider's sandbox. Turning a provider off hides it from new checkouts; its open attempts keep reconciling.
+
 ## Design approval points
 
 Approval includes these proposed choices, not claims that they were individually approved earlier:
@@ -176,6 +185,7 @@ Approval includes these proposed choices, not claims that they were individually
 - Domain CS permissions over core admin/member, retained financial identity, exact IDR/MYR accounting and correction ledger.
 - Invoice capability expiry/recovery, constrained content/formulas, real XLSX support and manual bank payout bookkeeping.
 - Ambiguous messaging outcomes stop for reconciliation rather than automatic resend: universal exactly-once external delivery is not promised without provider support.
+- Initial payments are manual transfer and Duitku; other gateways and Moota are optional phase 13 (decided by the user 2026-11-22).
 - No automated donor messaging until optional phase 12 (decided by the user 2026-11-21; replaces the earlier Resend selection). Operational defaults in the design (token lifetime, upload limits, batch/time budgets and schedule rules) are proposed defaults to verify during implementation, not historical DonasiAja requirements.
 
 Design approval does not authorize a production cutover, service expenditure or immediate application implementation. Implementation starts on explicit instruction after approval.
@@ -190,3 +200,5 @@ Design approval does not authorize a production cutover, service expenditure or 
 - 2026-11-21 review follow-up: landing pages `/`, `/app`, `/admin` owned by the plugin; no new Worker secret (effects flag is a `vars` entry, credentials are `secret` settings); `rowlessTables` named; no `userDeleted` hook needed at first; local legacy path no longer spelled out.
 - 2026-11-21: UI prototypes moved out of the interactive spec into `docs/donations/prototypes/` (10 pages in the starter's look, embedded in the spec by iframe), reflecting the decisions above: CS compose tasks, in-app team alerts, WhatsApp-number login, CS/administrator reset, reverse number verification.
 - 2026-11-21: prototype of the public campaign listing `/` (`prototypes/pub-beranda.html`): categories, search, grid/list/slider/expandable styles, load more; linked from the public header and the app's "Lihat situs".
+- 2026-11-22: payments start as in `usecase/event`: manual transfer and Duitku (QRIS, POP) only. Phase 4 becomes Duitku; Flip, iPaymu, Tripay, Midtrans, Remit Cepat and Moota move to optional phase 13. Manual transfers are confirmed by hand; open attempts on the old gateways are resolved before cutover.
+- 2026-11-22: feature inventory rebuilt in `INVENTORY.md` (about 180 feature rows, legacy tables, settings keys, legacy security findings) and its dispositions approved by the user. Decisions recorded with it: regions through the `wilayah.id` API, Indonesian UI only, no certificate at first, no `/en` `/id` path prefixes; migration of the one existing DonasiAja site stays in scope. Two open points remain: a fresh export for the missing data, and the meaning of `payment_error_handling`.
