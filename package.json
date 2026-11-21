@@ -10,7 +10,7 @@
     "predev": "bun scripts/setup-dev-vars.mjs",
     "dev": "vite",
     "check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "auth:recover": "bun scripts/recover-admin.mjs",
     "build": "vite build",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
