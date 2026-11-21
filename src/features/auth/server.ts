@@ -7,7 +7,7 @@ import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult,
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 // `email` is a project's login identifier; profile_email stores Google's verified contact email separately.
-type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null }
+type UserRow = Omit<AuthUser, 'must_change_password' | 'active' | 'email' | 'has_password'> & { must_change_password: number; active: number; display_name_custom: number; profile_email: string; email?: string | null; password_hash?: string }
 type Credentials = UserRow & { password_hash: string }
 
 const encoder = new TextEncoder()
@@ -22,7 +22,7 @@ const NAME_LABEL = BY_EMAIL ? 'Email' : 'Nama pengguna'
 const PASSWORD_RULE = `${PASSWORD_MIN}–128 karakter`
 const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
 const invalidCredentials: AuthError = { error: `${NAME_LABEL} atau kata sandi salah.`, status: 401 }
-const registrationClosed: AuthError = { error: 'Pendaftaran ditutup.', status: 409 }
+const registrationClosed: AuthError = { error: 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.', status: 409, code: 'registration_closed' }
 const wrongSetupCode: AuthError = { error: 'Kode setup salah.', status: 403 }
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
 const usernameTaken: AuthError = { error: `${NAME_LABEL} sudah dipakai.`, status: 409 }
@@ -34,7 +34,7 @@ export function accountName(user: { username: string; email?: string | null }): 
 
 function publicUser(user: UserRow): AuthUser {
   const email = user.profile_email || user.email
-  return { id: user.id, username: accountName(user), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
+  return { id: user.id, username: accountName(user), ...(user.password_hash !== undefined ? { has_password: user.password_hash !== '!google-oauth-only' } : {}), ...(user.display_name ? { display_name: user.display_name } : {}), ...(user.avatar_url ? { avatar_url: user.avatar_url } : {}), ...(email ? { email } : {}), role: user.role, must_change_password: user.must_change_password === 1, active: user.active === 1, created_at: user.created_at }
 }
 
 /** A valid username, lowercased, or null. For plugins that create accounts. */

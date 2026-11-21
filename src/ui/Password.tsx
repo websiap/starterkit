@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { PASSWORD_MIN } from '@/app.config'
 import { request } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
@@ -8,8 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { PasswordInput } from '@/ui/PasswordInput'
 
-/** `forced`: the account still has a temporary password from an admin, and must change it before anything else. */
-export default function Password({ forced = false }: { forced?: boolean }) {
+export function PasswordForm({ forced = false, onBusyChange }: { forced?: boolean; onBusyChange?: (busy: boolean) => void }) {
+  const saving = useRef(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [next, setNext] = useState('')
@@ -19,26 +19,23 @@ export default function Password({ forced = false }: { forced?: boolean }) {
   const mismatch = confirmation !== '' && confirmation !== next && (confirmTouched || confirmation.length >= next.length)
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (saving.current) return
     if (next !== confirmation) { setConfirmTouched(true); return }
     const form = new FormData(event.currentTarget)
+    saving.current = true
+    onBusyChange?.(true)
     setBusy(true); setError('')
     try {
       await request('/api/auth/password', 'POST', { currentPassword: form.get('currentPassword'), newPassword: next })
       window.location.assign('/login')
-    } catch (error) { setError(error instanceof Error ? error.message : 'Gagal mengganti kata sandi.'); setBusy(false) }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Gagal mengganti kata sandi.')
+      saving.current = false
+      setBusy(false)
+      onBusyChange?.(false)
+    }
   }
-  return <div className="mx-auto max-w-xl space-y-6">
-    <div>
-      <h1 className="text-3xl font-semibold">{forced ? 'Buat kata sandi baru' : 'Ganti kata sandi'}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{forced
-        ? 'Akun Anda masih memakai kata sandi sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan kata sandi baru.'
-        : 'Setelah berhasil, masuk kembali dengan kata sandi baru.'}</p>
-    </div>
-    <Card>
-      <CardHeader><CardTitle>Kata sandi akun</CardTitle></CardHeader>
-      <CardContent>
-        <form onSubmit={save}><fieldset disabled={busy} className="space-y-5">
+  return <form onSubmit={save} aria-busy={busy}><fieldset disabled={busy} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="current-password">{forced ? 'Kata sandi sementara' : 'Kata sandi saat ini'}</Label>
             <PasswordInput id="current-password" name="currentPassword" autoComplete="current-password" required maxLength={128} />
@@ -58,8 +55,21 @@ export default function Password({ forced = false }: { forced?: boolean }) {
           </div>
           {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
           <Button type="submit" className="w-full sm:w-auto">{busy ? 'Menyimpan…' : 'Simpan kata sandi baru'}</Button>
-        </fieldset></form>
-      </CardContent>
+  </fieldset></form>
+}
+
+/** `forced`: the account still has a temporary password from an admin, and must change it before anything else. */
+export default function Password({ forced = false }: { forced?: boolean }) {
+  return <div className="mx-auto max-w-xl space-y-6">
+    <div>
+      <h1 className="text-3xl font-semibold">{forced ? 'Buat kata sandi baru' : 'Ganti kata sandi'}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">{forced
+        ? 'Akun Anda masih memakai kata sandi sementara dari admin. Ganti dulu sebelum melanjutkan. Setelah berhasil, masuk kembali dengan kata sandi baru.'
+        : 'Setelah berhasil, masuk kembali dengan kata sandi baru.'}</p>
+    </div>
+    <Card>
+      <CardHeader><CardTitle>Kata sandi akun</CardTitle></CardHeader>
+      <CardContent><PasswordForm forced={forced} /></CardContent>
     </Card>
   </div>
 }

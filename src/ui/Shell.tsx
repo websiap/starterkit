@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon, UserRound } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, ExternalLink, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
@@ -93,7 +93,6 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
         <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>

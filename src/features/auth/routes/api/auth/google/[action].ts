@@ -48,7 +48,7 @@ export const GET: Handler<Env> = async c => {
     const user = await profile.json<{ sub?: unknown; email?: unknown; email_verified?: unknown; name?: unknown; picture?: unknown }>()
     if (user.email_verified !== true) throw new Error('Google email not verified')
     const result = await db.authGoogleLogin(user.sub, user.email, user.name, user.picture)
-    if ('error' in result) return c.redirect('/login?google_error=1')
+    if ('error' in result) return c.redirect(result.code === 'registration_closed' ? '/login?google_error=registration_closed' : '/login?google_error=1')
     sessionCookie(c, result.token)
     return c.redirect(safeNext(flow.next))
   } catch {

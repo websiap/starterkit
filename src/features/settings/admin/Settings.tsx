@@ -31,6 +31,8 @@ function SectionCard({ section, settings, onStatus }: {
   const [busy, setBusy] = useState(false)
   const keys = section.keys.filter((key) => key in settings)
   const dirty = Object.keys(edits).length > 0
+  const signup = settings['auth.publicSignup']
+  const signupClosed = signup && !isSecret(signup) && signup.value === false
 
   useEffect(() => { onStatus(section.id, { dirty, busy }) }, [section.id, dirty, busy, onStatus])
   useEffect(() => () => onStatus(section.id, { dirty: false, busy: false }), [section.id, onStatus])
@@ -84,7 +86,7 @@ function SectionCard({ section, settings, onStatus }: {
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
-    {section.id === 'auth-google' && <CardContent><GoogleGuide /></CardContent>}
+    {section.id === 'auth-google' && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
     <CardContent className="space-y-6">
       {keys.map((key) => {
         const definition = registry.settings[key as keyof typeof registry.settings]!

@@ -39,6 +39,7 @@ describe('own account profile', () => {
   it('trims the display name and persists it in the authenticated session without changing account fields', async () => {
     const { cookie } = await bootstrapAdmin()
     const before = await me(cookie)
+    expect(before.has_password).toBe(true)
     const response = await save(cookie, { display_name: '  Nama Saya É  ' })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ user: { ...before, display_name: 'Nama Saya É' } })
@@ -107,6 +108,7 @@ describe('Google profile synchronization', () => {
     const admin = await googleSignup()
     const first = await googleAccount('  Nama Google  ', PHOTO)
     expect(first.user).toMatchObject({ display_name: 'Nama Google', avatar_url: PHOTO, email: EMAIL, role: 'member' })
+    expect(first.user.has_password).toBe(false)
     expect(await me(googleCookie(admin, first.token))).toEqual(first.user)
     expect(await db().authStatus(first.token)).toMatchObject({ user: first.user })
 
