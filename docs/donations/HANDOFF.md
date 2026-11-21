@@ -16,7 +16,7 @@ Reading order:
 4. [Technical design](DESIGN.md)
 5. [Implementation plan and phase checklist](PLAN.md): step status lives there
 6. [Interactive spec](spec-interactive.html): visual companion (diagrams, state machines, permission matrix) that embeds the UI prototypes. A presentation aid only — the markdown documents remain the source of truth.
-7. [UI prototypes](prototypes/index.html): static pages in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` workspace and public-page patterns). Shared code in `prototypes/assets/` (`theme.js`, `shell.js`, `public.js`, `forms.js` with the eight form variants). Pre-implementation reference: once real screens exist, they win and the prototypes may be retired.
+7. [UI prototypes](prototypes/index.html): static pages in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` workspace and public-page patterns). Eleven pages: team home, campaign list and workspace, CS follow-up tasks, payouts, settings, member area, public listing `/` (`pub-beranda.html`), campaign and donate, invoice states, login. Shared code in `prototypes/assets/` (`theme.js`, `shell.js`, `public.js`, `forms.js` with the eight form variants). Sample data is illustrative and not kept consistent across pages. Pre-implementation reference: once real screens exist, they win and the prototypes may be retired.
 
 ## Next
 
@@ -24,7 +24,7 @@ Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild
 
 Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
 
-All review points of 2026-11-21 are applied (see the PLAN log); the Indonesian interactive spec is a recorded exception in `AGENTS.project.md`.
+All review points of 2026-11-21 are applied (see the PLAN log); the Indonesian interactive spec and prototypes are a recorded exception in `AGENTS.project.md`.
 
 ## Good to know
 
@@ -32,7 +32,7 @@ All review points of 2026-11-21 are applied (see the PLAN log); the Indonesian i
 - The detailed discovery notes of the first session were session-local and are gone. Rederive details from the legacy source; do not rely on them.
 - Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end. `usecase/event` was read as an interaction reference only.
 - Starter facts checked 2026-11-21: usernames must match `[a-z0-9_-]{3,40}` and there is no filter for the login value or its label; an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
-- Prototypes need internet (CDN, fonts). View them through a local server, e.g. `python3 -m http.server 8765` in `docs/donations/`, then `/spec-interactive.html#prototypes` or `/prototypes/`. Checked 2026-11-21 in Chrome at 1440px and 360px: no console errors, no horizontal overflow.
+- Prototypes need internet (CDN, fonts). View them through a local server, e.g. `python3 -m http.server 8765` in `docs/donations/`, then `/spec-interactive.html#prototypes` or `/prototypes/`. Checked 2026-11-21 in Chrome at 1440px and 360px, every page and all four listing styles: no console errors (only a `favicon.ico` 404 from the local server), no horizontal overflow; the task, donate and mark-paid flows work. Opening the files directly without a server was not tried.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
 ## Key implementation constraints
