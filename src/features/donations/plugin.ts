@@ -1,4 +1,6 @@
-import { definePlugin, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import * as accounts from './accounts'
+import type { BankInput, ProfileInput } from './contract'
 import { JOB_KINDS } from './job-kinds'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import { migrations } from './schema'
@@ -17,6 +19,12 @@ const plugin = definePlugin({
     donationsSetDispatchPaused: write(({ storage, env }: RpcContext, paused: boolean, userId: number | null) => setDispatchPaused(storage, env, paused, userId)),
     /** Points the alarm at due work again: after a restore, or after the effects flag changed. */
     donationsRearmJobs: write(({ storage, env, sql }: RpcContext) => rearmJobs(storage, fenceOf(sql, env))),
+
+    /** The public signup form (`donations.signupOpen`): account, party and session in one transaction. */
+    donationsSignup: write(({ storage, env }: RpcContext, input: unknown, clientKey: string) => accounts.signup(storage, env.AUTH_PEPPER, input, clientKey)),
+    donationsMyProfile: read(({ sql }: RpcContext, userId: number) => accounts.myProfile(sql, userId)),
+    donationsSaveMyProfile: write(({ storage }: RpcContext, userId: number, input: ProfileInput) => accounts.saveMyProfile(storage, userId, input)),
+    donationsSaveMyBank: write(({ storage, env }: RpcContext, userId: number, input: BankInput) => accounts.saveMyBank(storage, env.AUTH_PEPPER, userId, input)),
   },
 })
 

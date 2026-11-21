@@ -36,4 +36,28 @@ export const migrations = [
   );
   INSERT INTO donations_dispatch (id, paused) VALUES (1, 0);`,
   },
+  {
+    // The retained person or organization behind a login (DESIGN §2). Deleting the login keeps the party.
+    name: 'donations_0002_parties',
+    sql: `CREATE TABLE donations_parties (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL DEFAULT 'person' CHECK(kind IN ('person', 'organization')),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    salutation TEXT NOT NULL DEFAULT '' CHECK(length(salutation) <= 20),
+    whatsapp TEXT CHECK(whatsapp IS NULL OR (whatsapp NOT GLOB '*[^0-9]*' AND length(whatsapp) BETWEEN 8 AND 15)),
+    whatsapp_verified_at INTEGER,
+    email TEXT NOT NULL DEFAULT '' CHECK(length(email) <= 254),
+    bio TEXT NOT NULL DEFAULT '' CHECK(length(bio) <= 1000),
+    address TEXT NOT NULL DEFAULT '' CHECK(length(address) <= 500),
+    bank_name TEXT NOT NULL DEFAULT '' CHECK(length(bank_name) <= 60),
+    bank_account TEXT NOT NULL DEFAULT '' CHECK(length(bank_account) <= 40),
+    bank_holder TEXT NOT NULL DEFAULT '' CHECK(length(bank_holder) <= 120),
+    bank_changed_at INTEGER,
+    consent_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_parties_whatsapp ON donations_parties(whatsapp);`,
+  },
 ]

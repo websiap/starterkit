@@ -14,6 +14,7 @@ Done in phase 0 (details in the PLAN log):
 - Durable job core (`jobs.ts`, `job-kinds.ts`, `schema.ts` migration `donations_0001_jobs`, `alarm` hook, `jobs.test.ts`): dedupe, re-arm from SQL, fair batches, leases, backoff, `unknown`/`failed`, dispatch fence. No job kind is registered yet.
 - Money proof (`money.ts`, `money.test.ts`): bigint stored units, decimal strings over HTTP, `STRICT` INTEGER columns bound as text and read with `CAST(... AS TEXT)`.
 - Sanitizer (`sanitize.ts`: `HTMLRewriter` as tokenizer, own output) and browser XLSX writer (`xlsx.ts`, `write-excel-file` 4.1.1 by dynamic import), each with its proof.
+- Phase 1 slice 1: `donations_parties`, `accounts.ts`, signup at `/daftar` (setting `donations.signupOpen`, default off), own profile and bank at `/app/akun`.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -38,7 +39,7 @@ Reading order:
 
 ## Next
 
-Every phase 0 step is done. Phase 0's exit is the user's review of what was built (PLAN phase 0 "Exit"); after that, phase 1 (accounts, permissions and retained identity) needs the user's go-ahead.
+Phase 0 is done. Phase 1 (authorized by the user 2026-11-22) runs in slices listed in the PLAN log; slice 1 (identity, signup, own profile and bank) is done. Next is slice 2: CS staff capability and per-campaign assignment groundwork, the domain permission check used by every later route, and the administrator's member page (starter users page stays for account operations). Still open in slice 1: `wilayah.id` regions, profile photo (needs the phase 2 asset store, or an earlier minimal one) and an audit row for bank changes once the audit table lands.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -70,6 +71,7 @@ Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that 
 - Writing prototypes: `assets/shell.js` declares the globals `ORG`, `NAV` and `USERS`, so a page script must not reuse those names. Quick logic checks with happy-dom skip `shell.js` and miss such clashes; always finish with a real browser.
 - Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
 - `HTMLRewriter` exists in the Worker and the Durable Object, not in the browser; `write-excel-file` needs the browser (fflate's Web Worker) for large files.
+- chrome-devtools-axi `screenshot` started failing with BROWSER_ERROR after an `emulate` call on 2026-11-22 (also after resetting the viewport); accessibility snapshots and `eval` kept working.
 - Job tests: the object's real alarm (with `JOB_KINDS`) fires during a test when work is due now, so tests enqueue in the future and call `runJobs` with a clock an hour ahead. `setAlarm` with a time <= 0 rejects; unawaited, that rejection is silent.
 - A plugin's `alarm` hook runs outside the backup lock and takes it per step with `ctx.write(...)`; `init`, `fetch` and WebSocket hooks may not write.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
@@ -80,4 +82,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (43 files, 410 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (45 files, 421 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
