@@ -186,7 +186,12 @@ export function clearAttemptKeys(sql: SqlStorage, keys: string[]) {
   for (const key of keys) sql.exec('DELETE FROM auth_attempts WHERE key = ?', key)
 }
 
-function addSession(sql: SqlStorage, userId: number, hash: string) {
+/**
+ * Signs `userId` in: stores the hash (`sessionHash`) of a new session token, 32 random bytes as 64 hex characters, which
+ * the caller sets as the cookie (`sessionCookie`). For
+ * plugins that create an account and sign it in, in the same `transactionSync` (a project's own signup).
+ */
+export function addSession(sql: SqlStorage, userId: number, hash: string) {
   const now = Date.now()
   sql.exec('DELETE FROM auth_sessions WHERE expires_at <= ?', now)
   sql.exec('INSERT INTO auth_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', hash, userId, now + SESSION_LIFETIME)
@@ -463,13 +468,14 @@ export async function createUser(storage: Storage, pepper: string, token: string
 }
 
 /**
- * Inserts an account that must change its password at first login. Shared by the admin screen and by plugins that
- * add accounts (a company admin adding staff). `username` is the name it signs in with (`loginValue`): an email
+ * Inserts an account that must change its password at first login, unless `mustChangePassword` is false (its owner
+ * chose the password: a project's own signup). Shared by the admin screen and by plugins that add accounts (a company
+ * admin adding staff). `username` is the name it signs in with (`loginValue`): an email
  * when the project signs in by email. Call inside `transactionSync`, after checking who may do this.
  */
-export function insertAccount(sql: SqlStorage, username: string, passwordHash: string, role: CreateUserInput['role']): AuthUserResult {
+export function insertAccount(sql: SqlStorage, username: string, passwordHash: string, role: CreateUserInput['role'], mustChangePassword = true): AuthUserResult {
   if (!passwordAllowed(sql, role)) return passwordDisabled
-  const user = insertUser(sql, username, passwordHash, role, true)
+  const user = insertUser(sql, username, passwordHash, role, mustChangePassword)
   return 'error' in user ? user : { user: publicUser(user) }
 }
 
