@@ -102,11 +102,17 @@ function PasswordPage() {
 }
 
 function AuthPage() {
+  const [google, setGoogle] = useState(false)
+  useEffect(() => {
+    request<{ google?: true }>('/api/auth/me').then(me => setGoogle(me.google === true), () => {})
+  }, [])
   const path = window.location.pathname
   if (path === '/password') return <PasswordPage />
   const screen = screens[path as keyof typeof screens] ?? screens['/login']
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{screen.title}</h1><p className="text-muted-foreground">{screen.intro}</p></div>
+    {new URLSearchParams(window.location.search).has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.</AlertDescription></Alert>}
+    {google && (path === '/login' || path === '/signup') && <Button variant="outline" className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>Masuk dengan Google</a></Button>}
     <CredentialsForm screen={screen} />
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {path === '/login' && getPublicSettings()['auth.publicSignup'] && <a className="underline" href="/signup">Buat akun</a>}

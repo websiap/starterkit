@@ -11,6 +11,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
+import GoogleGuide from '@/features/auth/admin/GoogleGuide'
 
 const ENDPOINT = '/api/admin/settings'
 type Listing = { settings: SettingsMap }
@@ -83,6 +84,7 @@ function SectionCard({ section, settings, onStatus }: {
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
+    {section.id === 'auth-google' && <CardContent><GoogleGuide /></CardContent>}
     <CardContent className="space-y-6">
       {keys.map((key) => {
         const definition = registry.settings[key as keyof typeof registry.settings]!

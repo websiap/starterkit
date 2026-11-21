@@ -212,13 +212,25 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 ## Authentication
 
-- **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
+- **Password accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+
+### Google login (optional)
+
+Create a **Web application** OAuth client in [Google Auth Platform](https://console.developers.google.com/auth/clients). Register the exact redirect URI `https://<your-domain>/api/auth/google/callback`; for local development register `http://localhost:<dev-port>/api/auth/google/callback` too. Configure the consent screen and test users if the Google app is in testing mode.
+
+In **Admin → Pengaturan → Login Google**, save the Client ID and Client Secret, enable Google login, and click **Simpan**. **Panduan konfigurasi** opens a right-hand sheet (full width on mobile) without leaving the form or discarding unsaved edits. It explains Google Console setup and shows this site's exact callback URI. No Google environment variables are used. The secret is encrypted using the existing `SETTINGS_KEY` and is never returned by settings APIs. Back up that key with the database. Until enabled with both credentials saved, Google routes are unavailable and the button is hidden.
+
+Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Once created, linked accounts can sign in even when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; an administrator may assign a temporary password using the existing reset flow.
+
+Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: users may edit their own display name and view username, read-only email, role, join date and password-change access. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
+
+The redirect flow uses PKCE S256 and ten-minute, single-use, browser-bound state. Only verified Google email is accepted; identity is Google's `sub`, not email. Google tokens are used server-side and discarded, and login creates the starter's normal session. No popup, provider registry, Google API access or refresh-token storage. See [Google's server flow documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ### Password hashing and the Free plan
 

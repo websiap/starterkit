@@ -5,6 +5,9 @@ export type AuthRole = 'admin' | 'member'
 export type AuthUser = {
   id: number
   username: string
+  display_name?: string
+  avatar_url?: string
+  email?: string
   role: AuthRole
   must_change_password: boolean
   active: boolean
