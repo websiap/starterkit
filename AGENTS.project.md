@@ -4,7 +4,7 @@ Fundraising app replacing the DonasiAja WordPress plugin. One organization per d
 
 Read in this order: [docs/donations/HANDOFF.md](docs/donations/HANDOFF.md) (where the work stands), this file, [docs/donations/SPEC.md](docs/donations/SPEC.md), [docs/donations/DESIGN.md](docs/donations/DESIGN.md), [docs/donations/PLAN.md](docs/donations/PLAN.md).
 
-Status: documents only. Do not write application code, deploy, activate a service, or touch production without the user's explicit authorization for that step.
+Status: implementation of phase 0 authorized by the user (2026-11-22). Deploying, activating a service, spending money, or touching production still needs the user's explicit authorization for that step.
 
 ## Domain terms
 
