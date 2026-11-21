@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The member's own data: profile, WhatsApp number status, and the payout bank account (changing it asks for the
-// password). Number verification and identity verification come in later slices of phase 1.
+// password), and identity verification for withdrawing commission. Number verification comes in a later slice.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Profile } from '@/features/donations/contract'
@@ -14,6 +14,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request } from '@/ui/shared'
+import { VerificationCard } from './Verifikasi'
 
 const KEY = ['/api/akun/profil']
 /** 6281234567890 → 0812-3456-7890 for Indonesian numbers; others with a +. */
@@ -90,7 +91,7 @@ export default function Akun() {
   const { data, error } = useQuery<{ profile: Profile | null }>({ queryKey: KEY })
   const profile = data?.profile ?? null
   return <div className="mx-auto max-w-3xl space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Profil &amp; rekening</h1><p className="text-sm text-muted-foreground">Data Anda dan rekening untuk pencairan.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Profil &amp; verifikasi</h1><p className="text-sm text-muted-foreground">Data Anda, rekening untuk pencairan, dan verifikasi identitas.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error ? <Skeleton className="h-64 w-full" /> : <>
       {profile?.whatsapp && <Card>
@@ -103,6 +104,7 @@ export default function Akun() {
       {!profile && data && <Alert role="status"><AlertDescription>Lengkapi data diri Anda untuk mulai.</AlertDescription></Alert>}
       <ProfileForm key={profile?.partyId ?? 'new'} profile={profile} />
       {profile && <BankForm profile={profile} />}
+      <VerificationCard hasProfile={!!profile} />
     </>}
   </div>
 }

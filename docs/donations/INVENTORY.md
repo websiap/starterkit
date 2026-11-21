@@ -208,9 +208,9 @@ Settings page tabs in `admin/f_donasiaja_settings.php`; callbacks in the router.
 | 9.10 | Malaysian region list (`dja_wilayah_malaysia`) | dump | Keep | 1 | Static reference data. |
 | 9.11 | Bank account on profile | P:16320 | Keep | 1 | Reauthentication to change. |
 | 9.12 | Profile picture permission (`pp_setting`) | settings | Keep | 1 | |
-| 9.13 | Personal verification: ID card, selfie with ID | P:16453, P:17760, P:17895 | Keep | 1 | Private documents. |
-| 9.14 | Organization verification: chair, position, address, programs, profile, legal documents | P:17827, `dja_verification_details` | Keep | 1 | |
-| 9.15 | Verification review by admin, statuses (on review, verified user, verified organization, rejected) | P:16076, `dja_verification_status` | Keep | 1 | |
+| 9.13 | Personal verification: ID card, selfie with ID | P:16453, P:17760, P:17895 | Keep | 1 | Private documents; the condition for a fundraiser's payout (user, 2026-11-22). |
+| 9.14 | Organization verification: chair, position, address, programs, profile, legal documents | P:17827, `dja_verification_details` | Drop | – | Not needed (user, 2026-11-22). Imported organization verification rows are archived (phase 9). |
+| 9.15 | Verification review by admin, statuses (on review, verified user, verified organization, rejected) | P:16076, `dja_verification_status` | Change | 1 | Personal statuses only, plus banned; every decision but approval gives a reason the member sees. |
 | 9.16 | Members page: list, add, edit, delete users, verification badge count | `admin/f_donasiaja_data_members.php`, P:15519, P:15757, P:15659 | Change | 1 | Starter users page plus domain profile; delete keeps financial history. |
 | 9.17 | User types/roles: administrator, CS, donor (`dja_user_type`), campaigner | P:28429 | Change | 1 | Core admin/member plus domain staff/fundraiser permissions. |
 | 9.18 | Deleted-user log (`dja_user_logs`) | dump | Archive | 9 | |

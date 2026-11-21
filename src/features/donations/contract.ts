@@ -70,3 +70,61 @@ export function staffInput(value: unknown): StaffInput | null {
 }
 
 export type Roles = { admin: boolean; cs: { canMarkPaid: boolean } | null }
+
+export type VerificationStatus = 'draft' | 'review' | 'verified' | 'rejected' | 'banned'
+
+/**
+ * Personal identity verification: what a fundraiser needs before a payout (user decision 2026-11-22; there is no
+ * organization verification). The documents in display order; `required` ones must be there to submit.
+ */
+export const VERIFICATION_SLOTS: { slot: string; label: string; required: boolean }[] = [
+  { slot: 'ktp', label: 'KTP', required: true },
+  { slot: 'selfie', label: 'Swafoto dengan KTP', required: true },
+]
+
+/** The typed fields, with labels; every field is required to submit. */
+export const VERIFICATION_FIELDS: { field: string; label: string; max: number }[] = [
+  { field: 'idName', label: 'Nama di KTP', max: 120 },
+]
+
+/** Keeps the known fields, trimmed; null when one is not text or too long. Empty fields are allowed in a draft. */
+export function verificationDetails(value: unknown): Record<string, string> | null {
+  const input = value && typeof value === 'object' ? value as Record<string, unknown> : null
+  if (!input) return null
+  const details: Record<string, string> = {}
+  for (const { field, max } of VERIFICATION_FIELDS) {
+    const text = input[field] ?? ''
+    if (typeof text !== 'string' || text.trim().length > max) return null
+    details[field] = text.trim()
+  }
+  return details
+}
+
+/** The member's own view: no document contents, only which slots are filled. */
+export type MyVerification = {
+  status: VerificationStatus
+  details: Record<string, string>
+  documents: string[]
+  reason: string
+}
+
+export type VerificationRow = {
+  id: number
+  status: VerificationStatus
+  name: string
+  whatsapp: string | null
+  documents: number
+  submittedAt: number | null
+  decidedAt: number | null
+}
+
+export type VerificationDetail = VerificationRow & {
+  details: Record<string, string>
+  reason: string
+  party: { address: string; bank: string | null; whatsappVerified: boolean }
+  slots: { slot: string; label: string; required: boolean; present: boolean }[]
+  log: { at: number; actor: string; action: string; note: string }[]
+}
+
+export type VerificationAction = 'approve' | 'reject' | 'ban' | 'revoke' | 'unban'
+export const isVerificationAction = (value: unknown): value is VerificationAction => ['approve', 'reject', 'ban', 'revoke', 'unban'].includes(value as string)

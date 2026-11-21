@@ -1,11 +1,12 @@
-import { Home, LayoutDashboard, UserRound, UsersRound } from 'lucide-react'
+import { BadgeCheck, Home, LayoutDashboard, UserRound, UsersRound } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
-    { area: 'app', path: '/app/akun', label: 'Profil & rekening', icon: UserRound, order: 90 },
+    { area: 'app', path: '/app/akun', label: 'Profil & verifikasi', icon: UserRound, order: 90 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/anggota', label: 'Anggota', icon: UsersRound, order: 15 },
+    { area: 'admin', path: '/admin/verifikasi', label: 'Verifikasi', icon: BadgeCheck, order: 16 },
   ],
 })

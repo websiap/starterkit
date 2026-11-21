@@ -71,4 +71,54 @@ export const migrations = [
     changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL
   ) STRICT;`,
   },
+  {
+    // Files in R2 (DESIGN §6) and personal identity verification, required before a fundraiser's payout (DESIGN §2,
+    // user decision 2026-11-22: no organization verification). A replaced document stays as an
+    // asset (`detached`): retention and deletion come with the operational backup work (phase 10).
+    name: 'donations_0004_assets_verification',
+    sql: `CREATE TABLE donations_assets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bucket TEXT NOT NULL CHECK(bucket IN ('public', 'private')),
+    object_key TEXT NOT NULL UNIQUE,
+    purpose TEXT NOT NULL,
+    content_type TEXT NOT NULL CHECK(content_type IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+    size INTEGER NOT NULL CHECK(size > 0),
+    sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+    state TEXT NOT NULL CHECK(state IN ('attached', 'detached')),
+    party_id INTEGER REFERENCES donations_parties(id),
+    uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_verifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    party_id INTEGER NOT NULL UNIQUE REFERENCES donations_parties(id),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'review', 'verified', 'rejected', 'banned')),
+    details TEXT NOT NULL DEFAULT '{}',
+    reason TEXT NOT NULL DEFAULT '',
+    submitted_at INTEGER,
+    decided_at INTEGER,
+    decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_verifications_status ON donations_verifications(status, submitted_at);
+
+  CREATE TABLE donations_verification_documents (
+    verification_id INTEGER NOT NULL REFERENCES donations_verifications(id),
+    slot TEXT NOT NULL,
+    asset_id INTEGER NOT NULL REFERENCES donations_assets(id),
+    PRIMARY KEY (verification_id, slot)
+  ) STRICT;
+
+  CREATE TABLE donations_verification_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    verification_id INTEGER NOT NULL REFERENCES donations_verifications(id),
+    at INTEGER NOT NULL,
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+  ) STRICT;
+  CREATE INDEX donations_verification_log_by ON donations_verification_log(verification_id, at);`,
+  },
 ]

@@ -16,6 +16,7 @@ Done in phase 0 (details in the PLAN log):
 - Sanitizer (`sanitize.ts`: `HTMLRewriter` as tokenizer, own output) and browser XLSX writer (`xlsx.ts`, `write-excel-file` 4.1.1 by dynamic import), each with its proof.
 - Phase 1 slice 1: `donations_parties`, `accounts.ts`, signup at `/daftar` (setting `donations.signupOpen`, default off), own profile and bank at `/app/akun`.
 - Phase 1 slice 2: `donations_staff`, `members.ts`, `/admin/anggota`, `/api/akun/peran`.
+- Phase 1 slice 3: `donations_assets`, `files.ts`, `verification.ts`, `/admin/verifikasi`, verification card on `/app/akun`.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -40,7 +41,7 @@ Reading order:
 
 ## Next
 
-Phase 0 is done. Phase 1 (authorized by the user 2026-11-22) runs in slices listed in the PLAN log; slices 1 (identity, signup, own profile and bank) and 2 (CS capability, `actorOf`/`canOperate`, the administrator's "Anggota" page) are done. Next is slice 3: personal and organization verification (submission with private documents in `PRIVATE_FILES`, administrator review with statuses and reasons, as drawn in `prototypes/app-verifikasi.html`). Still open in slice 1: `wilayah.id` regions, profile photo (needs the phase 2 asset store, or an earlier minimal one) and an audit row for bank changes once the audit table lands.
+Phase 0 is done. Phase 1 (authorized by the user 2026-11-22) runs in slices listed in the PLAN log; slices 1 (identity, signup, own profile and bank) 2 (CS capability, `actorOf`/`canOperate`, the administrator's "Anggota" page) and 3 (personal identity verification with private documents; organization verification dropped by the user) are done. Next is slice 4: reverse WhatsApp number verification (a short-lived hashed code the member sends from their WhatsApp to the organization's number, CS records the match; the "Nomor WhatsApp" tab of `prototypes/app-verifikasi.html`), number change, and the CS/administrator password reset with its review hold. Still open in slice 1: `wilayah.id` regions, profile photo (needs the phase 2 asset store, or an earlier minimal one) and an audit row for bank changes once the audit table lands.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -73,6 +74,7 @@ Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that 
 - Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
 - `HTMLRewriter` exists in the Worker and the Durable Object, not in the browser; `write-excel-file` needs the browser (fflate's Web Worker) for large files.
 - chrome-devtools-axi `screenshot` started failing with BROWSER_ERROR after an `emulate` call on 2026-11-22 (also after resetting the viewport); accessibility snapshots and `eval` kept working.
+- chrome-devtools-axi `upload` fails ("expected array" for `filePaths`); set a file input through `eval` with a `DataTransfer` and a `change` event instead.
 - Job tests: the object's real alarm (with `JOB_KINDS`) fires during a test when work is due now, so tests enqueue in the future and call `runJobs` with a clock an hour ahead. `setAlarm` with a time <= 0 rejects; unawaited, that rejection is silent.
 - A plugin's `alarm` hook runs outside the backup lock and takes it per step with `ctx.write(...)`; `init`, `fetch` and WebSocket hooks may not write.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
@@ -83,4 +85,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (46 files, 426 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (47 files, 433 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
