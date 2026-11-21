@@ -68,7 +68,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-// Every page (not /api) gets the public settings once per request: the site title and the signup flag.
+// Every page (not /api) gets public settings once per request, including account-screen policy.
 app.use(async (c, next) => {
   if (!under(c.req.path, '/api')) c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
   await next()
@@ -86,8 +86,12 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
-  if (screen === 'setup' || (screen === 'signup' && !c.get('publicSettings')?.['auth.publicSignup'])) return c.redirect('/login')
-  if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
+  const googleOnly = c.get('publicSettings')?.['auth.loginMode'] === 'google-only'
+  if (screen === 'setup' || (screen === 'signup' && (googleOnly || !c.get('publicSettings')?.['auth.publicSignup']))) {
+    const next = c.req.query('next')
+    return c.redirect(next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? `/login?${new URLSearchParams({ next })}` : '/login')
+  }
+  if (screen === 'password') return !user ? c.redirect('/login') : googleOnly && user.role !== 'admin' ? c.redirect('/app') : authScreen(c)
   if (user) return c.redirect(user.must_change_password ? '/password' : applyFilter('auth.homeAfterLogin', '/app', user))
   return authScreen(c)
 })
