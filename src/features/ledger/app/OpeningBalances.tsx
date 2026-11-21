@@ -130,28 +130,25 @@ function OpeningForm({ opening, accounts, stock }: { opening: Opening; accounts:
 
   async function save() {
     setBusy(true); setError(null); setBad(null)
-    let step: 'lines' | 'stock' = 'lines'
+    const filled = stockRows.filter((row) => row.quantity)
     try {
-      // The balances first (their refusals are the common ones), then the stock under the journal's new version.
-      let version = opening.version
-      if (linesDirty) version = (await request<Opening>('/api/ledger/opening-balances', 'PUT', { version, lines })).version
-      step = 'stock'
-      if (stockDirty) {
-        const filled = stockRows.filter((row) => row.quantity)
-        await request('/api/inventory/opening-stock', 'PUT', { version, lines: filled.map((row) => ({ itemId: row.itemId, quantity: row.quantity, value: row.value ?? 0 })) })
-      }
+      // One request: the balances and the stock are saved together, or neither is.
+      await request('/api/inventory/opening', 'PUT', {
+        version: opening.version,
+        balances: linesDirty ? lines : null,
+        stock: stockDirty ? filled.map((row) => ({ itemId: row.itemId, quantity: row.quantity, value: row.value ?? 0 })) : null,
+      })
       toast.success('Saldo awal disimpan dan diposting.')
     } catch (problem) {
-      if (step === 'stock') {
-        const field = problem instanceof RequestError ? (problem.data as { field?: string }).field : undefined
-        const index = field && /^lines\.(\d+)/.exec(field)
-        const row = index ? stockRows.filter((r) => r.quantity)[Number(index[1])] : undefined
+      const field = problem instanceof RequestError ? (problem.data as { field?: string }).field : undefined
+      const stockAt = field && /^stock\.(\d+)/.exec(field)
+      if (stockAt) {
+        const row = filled[Number(stockAt[1])]
         setBad(row ? `s:${row.itemId}` : null)
-        setError(`${row ? `${row.name}: ` : ''}${problem instanceof Error ? problem.message : 'Gagal menyimpan stok awal.'}${linesDirty ? ' Saldo akun sudah tersimpan.' : ''}`)
+        setError(`${row ? `${row.name}: ` : ''}${problem instanceof Error ? problem.message : 'Gagal menyimpan stok awal.'}`)
         return
       }
-      const field = problem instanceof RequestError ? (problem.data as { field?: string }).field : undefined
-      const index = field && /^lines\.(\d+)/.exec(field)
+      const index = field && /^balances\.(\d+)/.exec(field)
       const line = index ? lines[Number(index[1])] : undefined
       const account = line && line.contactId === null ? rows.find((row) => row.id === line.accountId) : undefined
       const contact = line && line.contactId !== null ? contactRows.find((row) => row.contactId === line.contactId) : undefined

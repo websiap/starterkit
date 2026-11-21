@@ -1,5 +1,5 @@
 // Shared by client and server: no React, Hono, or database imports.
-import { isDate, type FieldError } from '@/features/ledger/contract'
+import { isDate, parseOpening, type FieldError, type OpeningBalances, type OpeningLine } from '@/features/ledger/contract'
 
 /** The account an adjustment and a purchase return's difference post against (chosen on /admin/inventory). */
 export type InventoryAccounts = {
@@ -46,6 +46,27 @@ export function parseOpeningStock(value: unknown): OpeningStockInput | FieldErro
     parsed.push({ itemId: itemId as number, quantity, value: amount })
   }
   return { version: version as number | null, lines: parsed }
+}
+
+/**
+ * The opening balance screen's one save: the plain balances (`ledger`'s lines) and the opening stock, each null when it
+ * did not change, saved together under the opening journal's `version`.
+ */
+export type OpeningSaveInput = { version: number | null; balances: OpeningLine[] | null; stock: OpeningStockLine[] | null }
+export type OpeningSaved = { balances: OpeningBalances; stock: OpeningStock }
+
+/** `{ version, balances?, stock? }`; a refusal names `balances.N.*` or `stock.N.*`. */
+export function parseOpeningSave(value: unknown): OpeningSaveInput | FieldError {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'Data tidak valid.' }
+  const { version = null, balances = null, stock = null } = value as Record<string, unknown>
+  if (version !== null && !positiveId(version)) return { error: 'Versi tidak valid.', field: 'version' }
+  const part = <T extends { lines: unknown[] }>(name: string, parsed: T | FieldError): T | FieldError =>
+    'error' in parsed ? { error: parsed.error, field: parsed.field?.replace(/^lines/, name) ?? name } : parsed
+  const lines = balances === null ? null : part('balances', parseOpening({ version, lines: balances }))
+  if (lines && 'error' in lines) return lines
+  const items = stock === null ? null : part('stock', parseOpeningStock({ version, lines: stock }))
+  if (items && 'error' in items) return items
+  return { version: version as number | null, balances: lines?.lines ?? null, stock: items?.lines ?? null }
 }
 
 // ---- Adjustments ----

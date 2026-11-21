@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 import type { Item } from '@/features/items/contract'
 import type { Account, OpeningBalances } from '@/features/ledger/contract'
-import type { OpeningStock } from './contract'
+import type { OpeningSaved, OpeningStock } from './contract'
 
 const db = () => env.DB.get(env.DB.idFromName('main'))
 let cookie: string
@@ -127,5 +127,52 @@ describe('opening stock', () => {
 
   it('lets nobody but a signed-in account save it', async () => {
     expect((await call('/api/inventory/opening-stock', { method: 'PUT', body: { version: null, lines: [] } })).status).toBe(401)
+  })
+})
+
+describe('the opening screen\'s one save', () => {
+  const save = (body: unknown) => send<OpeningSaved>('/api/inventory/opening', 'PUT', body)
+  const cash = () => accounts.find((a) => a.type === 'cash' && a.children === 0)!
+
+  it('saves the balances and the stock together', async () => {
+    const kopi = await item('Kopi')
+    const saved = await save({ version: null, balances: [{ accountId: cash().id, debit: 500_000, credit: 0 }], stock: [{ itemId: kopi.id, quantity: 10_000, value: 300_000 }] })
+    expect(saved.status).toBe(200)
+    expect(saved.body.balances.lines).toEqual([{ accountId: cash().id, contactId: null, debit: 500_000, credit: 0 }])
+    expect(saved.body.stock.lines).toMatchObject([{ itemId: kopi.id, quantity: 10_000, value: 300_000 }])
+    expect(saved.body.balances.version).toBe(saved.body.stock.version)
+    expect(await balanceOf(named('1-10500'))).toBe(300_000)
+    expect(await balanceOf(cash())).toBe(500_000)
+    // A part left null stays as it is.
+    const stockOnly = await save({ version: saved.body.stock.version, balances: null, stock: [{ itemId: kopi.id, quantity: 5_000, value: 100_000 }] })
+    expect(stockOnly.status).toBe(200)
+    expect(stockOnly.body.balances.lines).toHaveLength(1)
+    expect(await balanceOf(named('1-10500'))).toBe(100_000)
+    const balancesOnly = await save({ version: stockOnly.body.stock.version, balances: [], stock: null })
+    expect(balancesOnly.status).toBe(200)
+    expect(balancesOnly.body.stock.lines).toHaveLength(1)
+    expect(await balanceOf(cash())).toBe(0)
+  })
+
+  it('saves neither when the stock is refused after the balances were accepted', async () => {
+    const service = (await send<{ item: Item }>('/api/items', 'POST', { kind: 'service', name: 'Jasa', sellable: true, purchasable: false, sellAccountId: named('4-10000').id })).body.item
+    const refused = await save({ version: null, balances: [{ accountId: cash().id, debit: 500_000, credit: 0 }], stock: [{ itemId: service.id, quantity: 1_000, value: 10_000 }] })
+    expect(refused).toMatchObject({ status: 400, body: { field: 'stock.0.itemId' } })
+    expect((await send<OpeningBalances>('/api/ledger/opening-balances')).body).toMatchObject({ version: null, lines: [] })
+    expect(await balanceOf(cash())).toBe(0)
+  })
+
+  it('names the balance line it refuses, and refuses a stale version or a bad body', async () => {
+    const kopi = await item('Kopi')
+    expect(await save({ version: null, balances: [{ accountId: named('1-10500').id, debit: 1000, credit: 0 }], stock: null })).toMatchObject({ status: 400, body: { field: 'balances.0.accountId' } })
+    expect(await save({ version: null, balances: [{ accountId: 'x' }], stock: null })).toMatchObject({ status: 400, body: { field: 'balances.0.accountId' } })
+    expect(await save({ version: null, balances: null, stock: [{ itemId: kopi.id, quantity: 0, value: 1 }] })).toMatchObject({ status: 400, body: { field: 'stock.0.quantity' } })
+    const saved = (await save({ version: null, balances: null, stock: [{ itemId: kopi.id, quantity: 1_000, value: 1 }] })).body
+    expect((await save({ version: null, balances: [], stock: null })).status).toBe(409)
+    expect((await save({ version: saved.stock.version, balances: null, stock: null })).status).toBe(200)
+  })
+
+  it('lets nobody but a signed-in account save it', async () => {
+    expect((await call('/api/inventory/opening', { method: 'PUT', body: { version: null, balances: null, stock: null } })).status).toBe(401)
   })
 })

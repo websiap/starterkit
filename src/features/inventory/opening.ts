@@ -2,10 +2,10 @@
 // movement of source `opening`. The opening journal is `ledger`'s: after the movements change it is posted again, and
 // it reads the stock's value per item by SQL (`ledger/server.ts`, `repostOpening`).
 import { accountType } from '@/features/ledger/account-types'
-import { getBooks, openingVersion, repostOpening } from '@/features/ledger/server'
+import { getBooks, openingBalances, openingVersion, repostOpening, saveOpeningBalances } from '@/features/ledger/server'
 import { LedgerError } from '@/features/ledger/posting'
 import { NOT_SET_UP } from '@/features/ledger/contract'
-import type { OpeningStock, OpeningStockInput } from './contract'
+import type { OpeningSaved, OpeningSaveInput, OpeningStock, OpeningStockInput } from './contract'
 import { afterChange } from './documents'
 import { changeStock } from './movements'
 
@@ -49,4 +49,26 @@ export function saveOpeningStock(sql: SqlStorage, userId: number, input: Opening
   afterChange(sql, plan, SOURCE)
   repostOpening(sql, userId)
   return openingStock(sql)!
+}
+
+/** Runs `save`, naming its refusal's `lines.N` field `<name>.N` (the combined save has two lists). */
+function renamed<T>(name: string, save: () => T): T {
+  try { return save() } catch (error) {
+    if (error instanceof LedgerError && error.field?.startsWith('lines')) throw new LedgerError(error.message, error.field.replace(/^lines/, name), error.status, error.confirm)
+    throw error
+  }
+}
+
+/**
+ * The opening balance screen's save: the plain balances, then the stock under the journal's new version, both or
+ * neither (a refusal of either throws, and `posting(...)` rolls back the other). A part that is null stays as it is.
+ */
+export function saveOpening(sql: SqlStorage, userId: number, input: OpeningSaveInput): OpeningSaved {
+  if (!getBooks(sql)) throw new LedgerError(NOT_SET_UP.error, undefined, 409)
+  if (input.version !== openingVersion(sql)) throw new LedgerError('Saldo awal baru saja diubah orang lain. Muat ulang lalu coba lagi.', undefined, 409)
+  const balances = input.balances
+  if (balances) renamed('balances', () => saveOpeningBalances(sql, userId, { version: input.version, lines: balances }))
+  const stock = input.stock
+  if (stock) renamed('stock', () => saveOpeningStock(sql, userId, { version: openingVersion(sql), lines: stock }))
+  return { balances: openingBalances(sql)!, stock: openingStock(sql)! }
 }

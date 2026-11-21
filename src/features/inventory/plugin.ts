@@ -1,7 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { posting } from '@/features/ledger/posting'
 import * as adjustments from './adjustments'
-import type { AdjustmentInput, InventoryAccountsInput, OpeningStockInput } from './contract'
+import type { AdjustmentInput, InventoryAccountsInput, OpeningSaveInput, OpeningStockInput } from './contract'
 import { inventoryAvailability } from './availability'
 import * as opening from './opening'
 import * as reports from './reports'
@@ -91,6 +91,7 @@ const plugin = definePlugin({
     inventoryItemMovements: read(({ sql }: RpcContext, itemId: number, from: string | null, to: string | null, limit: number) => reports.itemMovements(sql, itemId, from, to, limit)),
     inventoryOpeningStock: read(({ sql }: RpcContext) => opening.openingStock(sql)),
     inventorySaveOpeningStock: write(({ sql, storage }: RpcContext, userId: number, input: OpeningStockInput) => posting(storage, () => opening.saveOpeningStock(sql, userId, input))),
+    inventorySaveOpening: write(({ sql, storage }: RpcContext, userId: number, input: OpeningSaveInput) => posting(storage, () => opening.saveOpening(sql, userId, input))),
   },
 })
 export default plugin
