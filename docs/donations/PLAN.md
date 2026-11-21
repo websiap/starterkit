@@ -99,15 +99,15 @@ Exit: concurrent payout requests cannot reserve the same earnings; duplicate cal
 
 ### 7. Reports, spreadsheets and documents
 
-Depends on: phases 2–6 and XLSX proof.
+Depends on: phases 2–6 and the XLSX writer proof.
 
 - [ ] Build campaign/global scoped dashboards, dates/status/CS/fundraiser filters, currency-separated totals, conversion/device/UTM charts, time-to-pay and correctly labelled paid-average calculation.
 - [ ] Implement all six UTM inputs with limits and submission-based device/source reporting; visits remain distinct from submissions.
-- [ ] Implement legacy 13-column donation/3-column group XLSX mapping/preview/apply with resumable row identities, limits, duplicate policy and source-row errors; historical paid imports generate no external effects.
+- [ ] Implement donation and group imports by paste through the starter's `PasteImport` (user decision 2026-11-22: no file upload): fields with the legacy 13-column/3-column header names as aliases, server preview with per-cell errors and duplicates, all-or-nothing idempotent save of at most 1,000 rows; historical paid imports generate no external effects.
 - [ ] Implement filtered 30-field-coverage XLSX exports, explicit monetary columns, formula-injection safety and private bounded large-export artifacts. Do not promise compatibility with the narrower legacy importer.
 - [ ] Implement safe configurable printable receipts and browser print/download; no speculative server PDF service. No certificate at first (user, 2026-11-21).
 
-Exit: reports/export share filters and reconcile with stored money events/currency; CS scoped totals cannot leak other assignments; repeated import does not duplicate gifts; malformed/archive-bomb/formula inputs fail safely; export formulas cannot execute. Observe filters, import preview/errors and printable document output.
+Exit: reports/export share filters and reconcile with stored money events/currency; CS scoped totals cannot leak other assignments; repeated or retried import does not duplicate gifts; malformed pastes and decimal amounts are rejected per cell; export formulas cannot execute. Observe filters, import preview/errors and printable document output.
 
 ### 8. Embeds, tracking and institution settings
 
@@ -183,7 +183,7 @@ Approval includes these proposed choices, not claims that they were individually
 
 - Single donations plugin, singleton SQLite + two private R2 buckets + SQL jobs/one alarm; no new distributed infrastructure.
 - Domain CS permissions over core admin/member, retained financial identity, exact IDR/MYR accounting and correction ledger.
-- Invoice capability expiry/recovery, constrained content/formulas, real XLSX support and manual bank payout bookkeeping.
+- Invoice capability expiry/recovery, constrained content/formulas, XLSX exports and paste imports and manual bank payout bookkeeping.
 - Ambiguous messaging outcomes stop for reconciliation rather than automatic resend: universal exactly-once external delivery is not promised without provider support.
 - Initial payments are manual transfer and Duitku; other gateways and Moota are optional phase 13 (decided by the user 2026-11-22).
 - No automated donor messaging until optional phase 12 (decided by the user 2026-11-21; replaces the earlier Resend selection). Operational defaults in the design (token lifetime, upload limits, batch/time budgets and schedule rules) are proposed defaults to verify during implementation, not historical DonasiAja requirements.
@@ -202,3 +202,4 @@ Design approval does not authorize a production cutover, service expenditure or 
 - 2026-11-21: prototype of the public campaign listing `/` (`prototypes/pub-beranda.html`): categories, search, grid/list/slider/expandable styles, load more; linked from the public header and the app's "Lihat situs".
 - 2026-11-22: payments start as in `usecase/event`: manual transfer and Duitku (QRIS, POP) only. Phase 4 becomes Duitku; Flip, iPaymu, Tripay, Midtrans, Remit Cepat and Moota move to optional phase 13. Manual transfers are confirmed by hand; open attempts on the old gateways are resolved before cutover.
 - 2026-11-22: feature inventory rebuilt in `INVENTORY.md` (about 180 feature rows, legacy tables, settings keys, legacy security findings) and its dispositions approved by the user. Decisions recorded with it: regions through the `wilayah.id` API, Indonesian UI only, no certificate at first, no `/en` `/id` path prefixes; migration of the one existing DonasiAja site stays in scope. Two open points remain: a fresh export for the missing data, and the meaning of `payment_error_handling`.
+- 2026-11-22: imports are by paste only (the starter's `PasteImport`), not XLSX upload; the legacy templates' headers are aliases so an old sheet pastes as is. Exports stay XLSX. Prototypes added for reports (`app-laporan.html`, the workspace report) and imports/exports (`app-impor.html`).

@@ -190,7 +190,7 @@ Settings page tabs in `admin/f_donasiaja_settings.php`; callbacks in the router.
 |---|---|---|---|---|---|
 | 8.1 | Contact groups: create, rename, delete group, delete members | P:21295, P:11227–11274, `dja_group_list` | Keep | 5 | |
 | 8.2 | Group members (name, WhatsApp, salutation), edit | P:21349, `dja_group_data` | Keep | 5 | Normalized phone, consent/opt-out added. |
-| 8.3 | Group import from spreadsheet (3-column template) | `admin/f_upload_excel_group.php`, P:11051, P:11109 | Keep | 7 | |
+| 8.3 | Group import from spreadsheet (3-column template) | `admin/f_upload_excel_group.php`, P:11051, P:11109 | Change | 7 | By paste instead of file upload (user, 2026-11-22); legacy headers recognised. |
 
 ## 9. Accounts, profiles and verification
 
@@ -246,7 +246,7 @@ Page: `admin/f_donasiaja_data_fundraising.php`. Shown only when `fundraiser_on` 
 
 | # | Feature | Evidence | Disposition | Phase | Note |
 |---|---|---|---|---|---|
-| 12.1 | Donation import from spreadsheet (13-column template) | `admin/f_upload_excel_donasi.php`, P:11016, P:11091 | Keep | 7 | Preview, dedupe, no live effects. |
+| 12.1 | Donation import from spreadsheet (13-column template) | `admin/f_upload_excel_donasi.php`, P:11016, P:11091 | Change | 7 | By paste instead of file upload (user, 2026-11-22); legacy headers recognised; preview, dedupe, no live effects. |
 | 12.2 | Donation export (30 fields) | `admin/f_download_excel.php`, P:10838, P:10896 | Keep | 7 | Formula-injection safe. |
 | 12.3 | Printable receipt | see 1.13, 1.15 | Keep | 3 | Certificate dropped (1.14). |
 

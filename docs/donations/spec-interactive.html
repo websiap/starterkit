@@ -519,7 +519,7 @@
     <label class="ck"><input type="checkbox"><span>Proof: SQL job intent + <code>setAlarm</code> atomik/rollback + earliest-deadline race (bandingkan infaqlink &amp; qris-bridge)</span></label>
     <label class="ck"><input type="checkbox"><span>Durable job core: dedupe, lease, fair batch, backoff, unknown/failed, dispatch fence (env + DB)</span></label>
     <label class="ck"><input type="checkbox"><span>Proof uang eksak: integer, decimal parsing, scaling IDR/MYR, bound int64</span></label>
-    <label class="ck"><input type="checkbox"><span>Pilih dependensi pinned Workers-compatible: sanitizer, XLSX (password/QR bila perlu)</span></label>
+    <label class="ck"><input type="checkbox"><span>Pilih dependensi pinned Workers-compatible: sanitizer, penulis XLSX untuk ekspor (password/QR bila perlu)</span></label>
   </div></details>
   <details><summary>Fase 1 — Akun, izin, identitas retained <span class="pill" data-count>0/4</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Identitas nomor WA, parties, staff/assignment, enrollment fundraiser, verification, kode verifikasi balik</span></label>
@@ -562,7 +562,7 @@
   <details><summary>Fase 7 — Laporan, spreadsheet, dokumen <span class="pill" data-count>0/5</span></summary><div class="body">
     <label class="ck"><input type="checkbox"><span>Dashboard kampanye/global, filter, total per currency, funnel/UTM, time-to-pay, rata-rata paid terkoreksi</span></label>
     <label class="ck"><input type="checkbox"><span>Enam field UTM + metadata perangkat berbasis submission; kunjungan ≠ submission</span></label>
-    <label class="ck"><input type="checkbox"><span>Import XLSX 13-kolom donasi & 3-kolom grup: mapping/preview/error, resumable, tanpa efek eksternal historis</span></label>
+    <label class="ck"><input type="checkbox"><span>Impor lewat tempel (PasteImport starter): judul kolom template 13-kolom donasi & 3-kolom grup dikenali, error per sel, simpan semua atau tidak sama sekali, tanpa efek eksternal historis</span></label>
     <label class="ck"><input type="checkbox"><span>Export XLSX 30-kolom terfilter, aman formula injection, artefak privat bounded</span></label>
     <label class="ck"><input type="checkbox"><span>Kwitansi printable aman via browser print (sertifikat belum dibuat) — tanpa server PDF spekulatif</span></label>
   </div></details>
@@ -621,7 +621,7 @@
       <tr><td>Notifikasi/followup/grup/scheduler</td><td>Rilis: tugas compose manual untuk donatur, in-app untuk tim, jadwal → tugas. Fase 12 opsional: Wanotif, Resend &amp; Telegram</td></tr>
       <tr><td>Fundraiser/komisi/payout</td><td>Referral/funnel/pembukuan payout + transfer manusia, reservasi transaksional</td></tr>
       <tr><td>Analytics/UTM/tracking</td><td>Metrik submission berlabel benar, formula rata-rata terkoreksi, consent, dedupe event</td></tr>
-      <tr><td>XLSX/import/export/kwitansi</td><td>Coverage data & template dipertahankan, layout printable terkendali, apply resumable aman</td></tr>
+      <tr><td>Impor/ekspor/kwitansi</td><td>Coverage data & template dipertahankan; impor lewat tempel dari spreadsheet; ekspor XLSX; layout kwitansi printable terkendali</td></tr>
       <tr><td>Embed/social proof/kalkulator</td><td>Snippet/listing setara + proof dari data publik nyata; tanpa runtime WordPress</td></tr>
       <tr><td>Keamanan/lokalisasi</td><td>IDR/MYR/bahasa/timezone/bank; block/allow IP-WA & spam; Turnstile server-verified; validasi nomor Wanotif di fase 12</td></tr>
       <tr><td>Migrasi/backup</td><td>Seluruh riwayat & media yang tersedia, disposition/rekonsiliasi, id/link dipertahankan, recovery effects-suspended teruji</td></tr>
@@ -709,7 +709,7 @@ const PROTOS=[
  ['app-tugas.html','Tindak lanjut CS','Tugas pesan WhatsApp: buka wa.me, lalu tandai terkirim atau lewati.'],
  ['app-kampanye.html','Daftar kampanye','Status siklus dan "tampil di daftar", buat atau salin kampanye.'],
  ['app-laporan.html','Laporan','Filter, total per mata uang, waktu sampai lunas, metode, perangkat, UTM, per kampanye/CS/penggalang, ekspor XLSX. Ada tampilan CS.'],
- ['app-impor.html','Impor & ekspor','Impor donasi (template 13 kolom) dan kontak (3 kolom): unggah, cocokkan kolom, periksa, terapkan per batch; riwayat unduhan.'],
+ ['app-impor.html','Impor & ekspor','Impor donasi dan kontak dengan menempel dari spreadsheet (pola PasteImport starter): tempel, cocokkan kolom, periksa per sel, simpan; riwayat dan unduhan ekspor.'],
  ['app-payout.html','Payout penggalang','Antrean diminta → diproses → dibayar dengan referensi transfer.'],
  ['app-pengaturan.html','Pengaturan','Akun pembayaran dengan gerbang sandbox, organisasi, keamanan, template pesan.'],
  ['app-member.html','Area member','Donasi saya, penggalangan dan pencairan, profil, verifikasi nomor lewat WhatsApp.'],

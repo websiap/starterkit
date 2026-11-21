@@ -10,19 +10,19 @@
 </head>
 <body>
 <main id="page" data-page="impor" data-role="admin" class="space-y-6">
-  <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Impor &amp; ekspor</h1><p class="text-sm text-muted-foreground">Hanya administrator. Impor tidak pernah mengirim pesan, membuat tugas tindak lanjut, atau menghitung ulang komisi.</p></div>
+  <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Impor &amp; ekspor</h1><p class="text-sm text-muted-foreground">Hanya administrator. Impor dilakukan dengan menempel sel dari Excel atau Google Sheets. Impor tidak pernah mengirim pesan, membuat tugas tindak lanjut, atau menghitung ulang komisi.</p></div>
 
   <div class="tabs-list max-w-full justify-start overflow-x-auto" data-tabs>
     <button class="tabs-trigger flex-none" data-tab="donasi" aria-selected="true">Impor donasi</button>
     <button class="tabs-trigger flex-none" data-tab="kontak">Impor kontak</button>
-    <button class="tabs-trigger flex-none" data-tab="riwayat">Riwayat &amp; unduhan <span class="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">6</span></button>
+    <button class="tabs-trigger flex-none" data-tab="riwayat">Riwayat &amp; unduhan</button>
   </div>
 
-  <section data-panel="donasi" id="imp-donasi" class="space-y-4"></section>
-  <section data-panel="kontak" id="imp-kontak" class="space-y-4" hidden></section>
+  <section data-panel="donasi" id="start-donasi" class="space-y-4"></section>
+  <section data-panel="kontak" id="start-kontak" class="space-y-4" hidden></section>
 
   <section data-panel="riwayat" class="space-y-4" hidden>
-    <div class="space-y-1"><h2 class="text-lg font-semibold">Riwayat &amp; unduhan</h2><p class="text-sm text-muted-foreground">Berkas ekspor disimpan privat dan hanya bisa diunduh administrator. Tautan kedaluwarsa setelah 7 hari; ekspor bisa dibuat ulang.</p></div>
+    <div class="space-y-1"><h2 class="text-lg font-semibold">Riwayat &amp; unduhan</h2><p class="text-sm text-muted-foreground">Impor yang tersimpan, dan berkas ekspor XLSX. Berkas ekspor disimpan privat dan hanya bisa diunduh administrator; tautannya kedaluwarsa setelah 7 hari dan ekspor bisa dibuat ulang.</p></div>
     <div class="overflow-x-auto rounded-md border"><table class="tbl">
       <thead><tr><th class="pl-3">Jenis</th><th>Rincian</th><th>Oleh</th><th>Waktu</th><th>Status</th><th></th></tr></thead>
       <tbody id="history"></tbody>
@@ -30,143 +30,269 @@
   </section>
 </main>
 
-<script>
-// ---- Riwayat: exports and imports as background jobs
-const H = [
-  ['Ekspor donasi', '30 hari terakhir · semua kampanye · IDR · 30 kolom', 'Fatimah Zahra', 'Hari ini 09.12', ['badge-success', 'Siap'], '<button class="btn btn-outline btn-sm" onclick="P.toast(\'Mengunduh donasi-2026-03-12.xlsx\')"><i data-lucide="download"></i>Unduh</button><span class="block pt-1 text-xs text-muted-foreground">kedaluwarsa 7 hari lagi</span>'],
-  ['Ekspor donasi', 'Ramadhan 1447 H · Santunan Yatim Ramadhan · IDR', 'Fatimah Zahra', 'Hari ini 09.20', ['badge-secondary', 'Sedang dibuat'], '<div class="h-1.5 w-28 overflow-hidden rounded-full bg-muted"><div class="h-full w-3/5 rounded-full bg-primary"></div></div><span class="block pt-1 text-xs text-muted-foreground">1.200 dari 2.000 baris</span>'],
-  ['Impor donasi', 'donasi-lama.xlsx → Qurban 1447 H · 480 baris', 'Fatimah Zahra', 'Kemarin 21.03', ['badge-warning', 'Terhenti di batch 2 dari 5'], '<button class="btn btn-outline btn-sm" onclick="P.toast(\'Dilanjutkan dari batch 3. Baris yang sudah masuk tidak diimpor ulang.\')">Lanjutkan</button>'],
-  ['Impor donasi', 'donasi-februari.xlsx → Wakaf Sumur Desa Cikadu · 212 baris', 'Fatimah Zahra', '10 Mar 14.40', ['badge-success', 'Selesai · 3 error'], '<button class="btn btn-ghost btn-sm" onclick="P.toast(\'Mengunduh 3 baris error dengan alasannya.\')">Baris error</button>'],
-  ['Impor kontak', 'kontak-majelis.xlsx → Majelis Ahad · 340 baris', 'Fatimah Zahra', '8 Mar 10.02', ['badge-success', 'Selesai'], ''],
-  ['Ekspor donasi', 'Februari 2026 · semua kampanye · IDR', 'Fatimah Zahra', '1 Mar 08.00', ['badge-outline', 'Kedaluwarsa'], '<button class="btn btn-ghost btn-sm" onclick="P.toast(\'Ekspor dibuat ulang dengan filter yang sama.\')">Buat ulang</button>'],
-]
-document.getElementById('history').innerHTML = H.map(([k, d, by, when, [cls, st], act]) => `<tr><td class="pl-3 font-medium whitespace-nowrap">${k}</td><td class="min-w-64 text-muted-foreground">${d}</td><td class="whitespace-nowrap">${by}</td><td class="whitespace-nowrap text-muted-foreground">${when}</td><td><span class="badge ${cls}">${st}</span></td><td class="text-right">${act}</td></tr>`).join('')
+<!-- The paste import sheet, the starter's PasteImport (src/ui/paste/PasteImport.tsx): paste, match columns, check, done -->
+<div id="sheet" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-4xl">
+    <div class="space-y-1.5 border-b p-4 pr-12">
+      <h2 class="font-semibold" id="pi-title"></h2><p class="text-sm text-muted-foreground" id="pi-desc"></p>
+      <ol class="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs" id="pi-steps"></ol>
+    </div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" id="pi-body"></div>
+    <div class="flex items-center justify-between gap-2 border-t p-4" id="pi-foot"></div>
+  </div>
+</div>
 
-// ---- One import flow, configured for donations (legacy 13-column template) and contacts (3-column template)
-const IMPORTS = {
+<script>
+// ---- Paste parsing, as src/ui/paste/parse.ts: tabs (or semicolon CSV), quoted cells, trailing empty rows dropped
+function parsePaste(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim())
+  const delim = !text.includes('\t') && lines.length && lines.every((l) => l.includes(';')) ? ';' : '\t'
+  const rows = []; let row = [], cell = '', quoted = false, inQ = false, i = 0
+  const endCell = () => { row.push(quoted ? cell : cell.trim()); cell = ''; quoted = false }
+  const endRow = () => { endCell(); rows.push(row); row = [] }
+  while (i < text.length) {
+    const ch = text[i]
+    if (inQ) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i += 2; continue } if (ch === '"') { inQ = false; i++; continue } cell += ch; i++; continue }
+    if (ch === '"' && cell.trim() === '' && !quoted) { cell = ''; quoted = inQ = true; i++; continue }
+    if (ch === delim) { endCell(); i++; continue }
+    if (ch === '\r' && text[i + 1] === '\n') { endRow(); i += 2; continue }
+    if (ch === '\n') { endRow(); i++; continue }
+    cell += ch; i++
+  }
+  if (cell !== '' || quoted || row.length) endRow()
+  while (rows.length && rows.at(-1).every((v) => v === '')) rows.pop()
+  return rows
+}
+const toTsv = (rows) => rows.map((r) => r.map((v) => (/[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join('\t')).join('\r\n')
+const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '')
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+
+// ---- What each import reads. Aliases include the DonasiAja template headers, so a legacy sheet pastes as is.
+const waOk = (v) => /^(62|0)8\d{7,12}$/.test(v.replace(/[\s.+-]/g, ''))
+const KINDS = {
   donasi: {
     title: 'Impor donasi', target: 'Kampanye tujuan', targets: ['Santunan Yatim Ramadhan', 'Wakaf Sumur Desa Cikadu', 'Qurban 1447 H', 'Zakat Fitrah 1447 H'],
-    template: 'template_upload_donasi.xlsx', file: 'donasi-maret.xlsx', batch: 100,
-    cols: [['A', 'invoice_id', 'Nomor invoice', 'Kunci duplikat. Kosong = dibuatkan.'], ['B', 'user_id', 'ID pengguna lama', 'Dicocokkan ke akun hasil migrasi; boleh kosong.'], ['C', 'name', 'Nama donatur', 'Wajib.'], ['D', 'whatsapp', 'Nomor WhatsApp', '08… atau 62…'], ['E', 'email', 'Email', 'Opsional.'], ['F', 'comment', 'Doa / komentar', 'Opsional.'], ['G', 'anonim', 'Anonim', '1 atau 0.'], ['H', 'nominal', 'Nominal', 'Angka bulat, mata uang kampanye.'], ['I', 'status', 'Status', 'success / waiting.'], ['J', 'payment_code', 'Kode pembayaran', 'Misal: bca, bsi, qris.'], ['K', 'payment_number', 'Nomor rekening/referensi', 'Opsional.'], ['L', 'payment_account', 'Atas nama rekening', 'Opsional.'], ['M', 'date', 'Tanggal', 'YYYY-MM-DD HH:MM; kosong = waktu impor.']],
-    head: ['Baris', 'Invoice', 'Nama', 'WhatsApp', 'Nominal', 'Status', 'Tanggal'],
-    rows: [
-      [2, 'INV-0301-001', 'Ahmad Fauzi', '0812•••4501', 'Rp 250.000', 'Lunas', '1 Mar 2026 08.12', 'ok'],
-      [3, 'INV-0301-002', 'Hamba Allah', '0857•••1120', 'Rp 100.000', 'Lunas', '1 Mar 2026 09.40', 'ok'],
-      [4, 'INV-0215-118', 'Siti Aminah', '0811•••6560', 'Rp 2.000.000', 'Lunas', '15 Feb 2026 19.40', 'dup', 'Invoice sudah ada (diimpor 10 Mar).'],
-      [5, 'INV-0302-004', 'Budi Santoso', '0813•••442', 'Rp 500.000', 'Menunggu', '2 Mar 2026 08.21', 'ok'],
-      [6, 'INV-0302-005', '', '0819•••003', 'Rp 100.000', 'Lunas', '2 Mar 2026 10.05', 'err', 'Nama kosong.'],
-      [7, 'INV-0302-006', 'Dewi Kartika', '0815•••919', 'Rp 150.000', 'sukses?', '2 Mar 2026 16.12', 'err', 'Status “sukses?” tidak dikenal. Pakai success atau waiting.'],
-      [8, 'INV-0303-007', 'Joko Prasetyo', '12345', 'Rp 75.000', 'Lunas', '3 Mar 2026 21.05', 'err', 'Nomor WhatsApp tidak valid.'],
-      [9, 'INV-0303-008', 'Rina Wulandari', '0812•••789', 'Rp 1.000.000', 'Lunas', '3 Mar 2026 08.51', 'ok'],
-      [10, '', 'Andi Wijaya', '0821•••330', 'Rp 50.000', 'Lunas', '3 Mar 2026 15.02', 'ok', 'Invoice dibuatkan: INV-IMP-0010.'],
+    existing: new Set(['INV-0215-118', 'INV-0215-119']),
+    fields: [
+      { id: 'invoice', label: 'Invoice', aliases: ['invoice_id', 'no invoice'], hint: 'Kunci duplikat. Kosong = dibuatkan.' },
+      { id: 'user', label: 'ID pengguna lama', aliases: ['user_id'], hint: 'Dicocokkan ke akun hasil migrasi.' },
+      { id: 'name', label: 'Nama', required: true, aliases: ['name', 'nama donatur'] },
+      { id: 'wa', label: 'WhatsApp', required: true, aliases: ['whatsapp', 'no wa', 'nomor whatsapp', 'hp'], hint: '08… atau 62…' },
+      { id: 'email', label: 'Email', aliases: ['email'] },
+      { id: 'comment', label: 'Doa', aliases: ['comment', 'komentar'] },
+      { id: 'anon', label: 'Anonim', aliases: ['anonim'], hint: '1/0 atau ya/tidak.' },
+      { id: 'amount', label: 'Nominal', required: true, aliases: ['nominal', 'jumlah'], hint: 'Bilangan bulat dalam mata uang kampanye.' },
+      { id: 'status', label: 'Status', required: true, aliases: ['status'], hint: 'success/lunas atau waiting/menunggu.' },
+      { id: 'method', label: 'Metode', aliases: ['payment_code', 'bank'], hint: 'Misal bca, bsi, qris.' },
+      { id: 'account', label: 'Nomor rekening/referensi', aliases: ['payment_number'] },
+      { id: 'holder', label: 'Atas nama', aliases: ['payment_account'] },
+      { id: 'date', label: 'Tanggal', aliases: ['date', 'waktu'], hint: 'YYYY-MM-DD HH:MM atau DD/MM/YYYY. Kosong = waktu impor.' },
     ],
-    counts: { total: 186, ok: 179, dup: 4, err: 3 },
-    note: 'Donasi berstatus lunas dicatat sebagai riwayat: tidak membuat tugas tindak lanjut, pesan, atau komisi baru. Nominal tidak pernah dibulatkan; nilai di luar batas ditolak per baris.',
+    example: [['Invoice', 'Nama', 'WhatsApp', 'Nominal', 'Status', 'Tanggal', 'Doa'], ['INV-0401-001', 'Ahmad Fauzi', '081234567890', '250000', 'lunas', '2026-04-01 08:12', 'Semoga berkah']],
+    sample: 'invoice_id\tuser_id\tname\twhatsapp\temail\tcomment\tanonim\tnominal\tstatus\tpayment_code\tpayment_number\tpayment_account\tdate\n'
+      + 'INV-0301-001\t\tAhmad Fauzi\t081234504501\t\tSemoga berkah\t0\t250000\tsuccess\tbca\t\t\t2026-03-01 08:12\n'
+      + 'INV-0301-002\t\tHamba Allah\t085711201120\t\t\t1\t100000\tsuccess\tqris\t\t\t2026-03-01 09:40\n'
+      + 'INV-0215-118\t\tSiti Aminah\t081165606560\t\t\t0\t2000000\tsuccess\tbsi\t\t\t2026-02-15 19:40\n'
+      + 'INV-0302-004\t\tBudi Santoso\t08134420442\t\t\t0\t500000\twaiting\tbca\t\t\t2026-03-02 08:21\n'
+      + 'INV-0302-005\t\t\t081900300003\t\t\t0\t100000\tsuccess\tbca\t\t\t2026-03-02 10:05\n'
+      + 'INV-0302-006\t\tDewi Kartika\t081591909919\t\t\t0\t150.000,50\tsukses?\tbca\t\t\t2026-03-02 16:12\n'
+      + 'INV-0303-007\t\tJoko Prasetyo\t12345\t\t\t0\t75000\tsuccess\tbca\t\t\t03/03/2026\n'
+      + 'INV-0301-001\t\tRina Wulandari\t081278907890\t\t\t0\t1000000\tsuccess\tbsi\t\t\t2026-03-03 08:51\n'
+      + '\t\tAndi Wijaya\t082133003300\t\t\t0\t50000\tsuccess\tqris\t\t\t',
+    check(rec, seen) {
+      const out = []
+      if (rec.invoice) {
+        if (this.existing.has(rec.invoice)) out.push(['invoice', 'Invoice sudah ada di kampanye ini (diimpor 10 Mar).'])
+        else if (seen.has(rec.invoice)) out.push(['invoice', `Invoice ganda di tempelan (baris ${seen.get(rec.invoice)}).`])
+      }
+      if (!rec.name) out.push(['name', 'Nama kosong.'])
+      if (!waOk(rec.wa)) out.push(['wa', 'Nomor WhatsApp tidak valid.'])
+      if (rec.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(rec.email)) out.push(['email', 'Email tidak valid.'])
+      const amt = rec.amount.replace(/^rp\s*/i, '').replace(/\s/g, '')
+      if (!amt) out.push(['amount', 'Nominal kosong.'])
+      else if (/,\d/.test(amt) || !/^\d{1,3}(\.\d{3})*$|^\d+$/.test(amt)) out.push(['amount', 'Nominal harus bilangan bulat, tanpa sen.'])
+      if (!/^(success|lunas|paid|waiting|menunggu|pending)$/i.test(rec.status)) out.push(['status', `Status “${rec.status}” tidak dikenal.`])
+      if (rec.anon && !/^(1|0|ya|tidak|y|n)$/i.test(rec.anon)) out.push(['anon', 'Isi 1/0 atau ya/tidak.'])
+      if (rec.date && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$|^\d{1,2}\/\d{1,2}\/\d{4}$/.test(rec.date)) out.push(['date', 'Format tanggal tidak dikenal.'])
+      return out
+    },
+    done: (n, target) => `${n} donasi ditambahkan ke ${target}. Tidak ada pesan, tugas, atau komisi yang dibuat.`,
   },
   kontak: {
-    title: 'Impor kontak', target: 'Grup tujuan', targets: ['Donatur Santunan', 'Majelis Ahad', 'Relawan Qurban', '+ Grup baru…'],
-    template: 'template_upload_data_group.xlsx', file: 'kontak-relawan.xlsx', batch: 200,
-    cols: [['A', 'name', 'Nama', 'Wajib.'], ['B', 'whatsapp', 'Nomor WhatsApp', 'Kunci duplikat dalam grup.'], ['C', 'sapaan', 'Sapaan', 'Opsional, misal Bapak / Ibu.']],
-    head: ['Baris', 'Nama', 'WhatsApp', 'Sapaan'],
-    rows: [
-      [2, 'Hasan Basri', '0812•••3301', 'Bapak', 'ok'], [3, 'Nur Aini', '0857•••2290', 'Ibu', 'ok'],
-      [4, 'Rahmat', '0813•••1180', '', 'dup', 'Nomor sudah ada di grup ini.'], [5, 'Lina', '08-12', 'Kak', 'err', 'Nomor WhatsApp tidak valid.'],
+    title: 'Impor kontak', target: 'Grup tujuan', targets: ['Donatur Santunan', 'Majelis Ahad', 'Relawan Qurban'],
+    existing: new Set(['081311801180']),
+    fields: [
+      { id: 'name', label: 'Nama', required: true, aliases: ['name'] },
+      { id: 'wa', label: 'WhatsApp', required: true, aliases: ['whatsapp', 'no wa', 'hp'], hint: 'Kunci duplikat dalam grup.' },
+      { id: 'sapaan', label: 'Sapaan', aliases: ['salutation'], hint: 'Misal Bapak / Ibu.' },
     ],
-    counts: { total: 58, ok: 56, dup: 1, err: 1 },
-    note: 'Kontak yang sudah berhenti berlangganan tetap tidak menerima pesan siaran, meski diimpor ulang.',
+    example: [['Nama', 'WhatsApp', 'Sapaan'], ['Hasan Basri', '081233013301', 'Bapak']],
+    sample: 'name\twhatsapp\tsapaan\nHasan Basri\t081233013301\tBapak\nNur Aini\t085722902290\tIbu\nRahmat\t081311801180\t\nLina\t08-12\tKak',
+    check(rec, seen) {
+      const out = [], wa = rec.wa.replace(/\D/g, '')
+      if (!rec.name) out.push(['name', 'Nama kosong.'])
+      if (!waOk(rec.wa)) out.push(['wa', 'Nomor WhatsApp tidak valid.'])
+      else if (this.existing.has(wa)) out.push(['wa', 'Nomor sudah ada di grup ini.'])
+      else if (seen.has(wa)) out.push(['wa', `Nomor ganda di tempelan (baris ${seen.get(wa)}).`])
+      return out
+    },
+    keyOf: (rec) => rec.wa.replace(/\D/g, ''),
+    done: (n, target) => `${n} kontak ditambahkan ke grup ${target}.`,
   },
 }
-const RES = { ok: ['badge-success', 'Siap'], dup: ['badge-warning', 'Duplikat'], err: ['badge-destructive', 'Error'] }
+KINDS.donasi.keyOf = (rec) => rec.invoice
+const MAX_ROWS = 1000
+const history = []
 
-function importer(id) {
-  const c = IMPORTS[id], el = document.getElementById('imp-' + id)
-  let step = 1, filter = 'all', dupPolicy = 'skip', timer = null, target = c.targets[0]
-  const steps = () => `<ol class="flex flex-wrap items-center gap-2 text-sm">${['Unggah berkas', 'Periksa', 'Terapkan'].map((l, i) => `<li class="flex items-center gap-2 ${i + 1 === step ? 'font-medium' : 'text-muted-foreground'}"><span class="flex size-6 items-center justify-center rounded-full text-xs ${i + 1 < step ? 'bg-primary/15 text-primary' : i + 1 === step ? 'bg-primary text-primary-foreground' : 'bg-muted'}">${i + 1 < step ? '✓' : i + 1}</span>${l}${i < 2 ? '<i data-lucide="chevron-right" class="size-4 text-muted-foreground"></i>' : ''}</li>`).join('')}</ol>`
-  const colsTable = (mapping) => `<div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Kolom</th><th>Judul di berkas</th><th>${mapping ? 'Diisi ke' : 'Isian'}</th>${mapping ? '' : '<th>Keterangan</th>'}</tr></thead><tbody>${c.cols.map(([col, key, label, hint]) => `<tr><td class="pl-3 font-mono text-xs">${col}</td><td class="font-mono text-xs">${key}</td><td>${mapping ? `<select class="input h-8 w-56" aria-label="Isian untuk kolom ${col}">${c.cols.map(([, , l]) => `<option ${l === label ? 'selected' : ''}>${l}</option>`).join('')}<option>Abaikan kolom ini</option></select>` : label}</td>${mapping ? '' : `<td class="text-muted-foreground">${hint}</td>`}</tr>`).join('')}</tbody></table></div>`
-
-  function draw() {
-    clearInterval(timer)
-    let body = ''
-    if (step === 1) body = `
-      <div class="card gap-4 py-5"><div class="space-y-4 px-5">
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="space-y-2"><label class="label" for="${id}-target">${c.target}</label><select id="${id}-target" class="input" data-target>${c.targets.map((t) => `<option ${t === target ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-          <div class="space-y-2"><span class="label">Template</span><button type="button" class="btn btn-outline w-full sm:w-auto" onclick="P.toast('Mengunduh ${c.template}')"><i data-lucide="file-down"></i>Unduh template (${c.cols.length} kolom)</button></div>
-        </div>
-        <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center hover:bg-accent/50">
-          <i data-lucide="file-spreadsheet" class="size-8 text-muted-foreground"></i><span class="font-medium">Pilih berkas XLSX atau XLS</span><span class="text-xs text-muted-foreground">Maksimal 5 MB dan 5.000 baris. Rumus di dalam berkas tidak dijalankan; yang dibaca hanya nilainya.</span>
-          <input type="file" accept=".xlsx,.xls" class="sr-only" data-file></label>
-        <details class="text-sm"><summary class="cursor-pointer text-muted-foreground">Atau tempel dari spreadsheet</summary><textarea class="textarea mt-2 font-mono text-xs" rows="4" placeholder="Salin baris dari Excel atau Google Sheets, termasuk baris judul, lalu tempel di sini."></textarea></details>
-        <div class="flex justify-end"><button type="button" class="btn btn-primary" data-go="2">Periksa berkas</button></div>
-      </div></div>
-      <details class="card gap-3 py-5" open><summary class="cursor-pointer px-5 font-semibold">Isi template (${c.cols.length} kolom, sama dengan DonasiAja)</summary><div class="px-5 pt-3">${colsTable(false)}</div></details>`
-    if (step === 2) {
-      const shown = c.rows.filter((r) => filter === 'all' || r[c.head.length] === filter)
-      body = `
-      <div class="flex flex-wrap items-center gap-2 text-sm"><i data-lucide="file-spreadsheet" class="size-4 text-muted-foreground"></i><span class="font-medium">${c.file}</span><span class="text-muted-foreground">→ ${target}</span><span class="badge badge-secondary">Judul kolom dikenali: template DonasiAja</span></div>
-      <div class="grid gap-4 sm:grid-cols-4">
-        <div class="stat"><div class="text-sm text-muted-foreground">Baris</div><div class="text-2xl font-semibold tabular-nums">${c.counts.total}</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Siap diimpor</div><div class="text-2xl font-semibold tabular-nums text-success">${c.counts.ok}</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Duplikat</div><div class="text-2xl font-semibold tabular-nums">${c.counts.dup}</div></div>
-        <div class="stat"><div class="text-sm text-muted-foreground">Error</div><div class="text-2xl font-semibold tabular-nums text-destructive">${c.counts.err}</div></div>
+// ---- The start panel of each tab: target, what is read, and the button that opens the sheet
+for (const [id, k] of Object.entries(KINDS)) {
+  document.getElementById('start-' + id).innerHTML = `
+    <div class="card gap-4 py-5"><div class="space-y-4 px-5">
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,20rem)_1fr] sm:items-end">
+        <div class="space-y-2"><label class="label" for="target-${id}">${k.target}</label><select id="target-${id}" class="input">${k.targets.map((t) => `<option>${t}</option>`).join('')}</select></div>
+        <div class="flex flex-wrap gap-2 sm:justify-end"><button type="button" class="btn btn-outline" data-copy="${id}"><i data-lucide="copy"></i>Salin contoh</button><button type="button" class="btn btn-primary" data-open="${id}"><i data-lucide="clipboard-paste"></i>Tempel dari spreadsheet</button></div>
       </div>
-      <details class="card gap-3 py-5"><summary class="cursor-pointer px-5 font-semibold">Pencocokan kolom</summary><div class="px-5 pt-3">${colsTable(true)}</div></details>
-      <div class="card gap-4 py-5"><div class="space-y-4 px-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap gap-1.5">${[['all', 'Semua'], ['ok', 'Siap'], ['dup', 'Duplikat'], ['err', 'Error']].map(([k, l]) => `<button type="button" data-filter="${k}" class="rounded-full border px-3 py-1 text-sm ${filter === k ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${l}</button>`).join('')}</div>
-          <div class="flex items-center gap-2 text-sm"><label for="${id}-dup" class="text-muted-foreground">Duplikat:</label><select id="${id}-dup" class="input h-8 w-auto" data-dup><option value="skip" ${dupPolicy === 'skip' ? 'selected' : ''}>Lewati</option><option value="stop" ${dupPolicy === 'stop' ? 'selected' : ''}>Batalkan impor bila ada</option></select></div>
-        </div>
-        <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr>${c.head.map((h, i) => `<th class="${i === 0 ? 'pl-3' : ''}">${h}</th>`).join('')}<th>Hasil</th></tr></thead><tbody>
-          ${shown.map((r) => { const n = c.head.length, [cls, l] = RES[r[n]]; return `<tr>${r.slice(0, n).map((v, i) => `<td class="${i === 0 ? 'pl-3 tabular-nums text-muted-foreground' : ''} ${v === '' ? 'text-muted-foreground' : ''}">${v === '' ? '—' : v}</td>`).join('')}<td><span class="badge ${cls}">${l}</span>${r[n + 1] ? `<span class="block pt-1 text-xs ${r[n] === 'err' ? 'text-destructive' : 'text-muted-foreground'}">${r[n + 1]}</span>` : ''}</td></tr>` }).join('')}
-        </tbody></table></div>
-        <p class="text-xs text-muted-foreground">Menampilkan contoh ${shown.length} baris dari ${c.counts.total}. Baris error tidak diimpor; perbaiki di berkas lalu impor lagi, baris yang sudah masuk akan terdeteksi sebagai duplikat.</p>
-        <p class="proto-note">${c.note}</p>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="btn btn-outline" data-go="1">Kembali</button><button type="button" class="btn btn-primary" data-go="3" ${dupPolicy === 'stop' && c.counts.dup ? 'disabled' : ''}>Impor ${c.counts.ok} baris</button></div>
-        ${dupPolicy === 'stop' && c.counts.dup ? '<p class="text-right text-xs text-destructive">Ada duplikat. Pilih “Lewati” atau hapus barisnya dari berkas.</p>' : ''}
-      </div></div>`
-    }
-    if (step === 3) {
-      const batches = Math.ceil(c.counts.ok / c.batch)
-      body = `<div class="card gap-4 py-5"><div class="space-y-4 px-5" data-run>
-        <div class="flex items-center justify-between gap-3"><p class="font-medium" data-run-title>Mengimpor…</p><span class="text-sm tabular-nums text-muted-foreground" data-run-count></span></div>
-        <div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary transition-all" style="width:0%" data-run-bar></div></div>
-        <p class="text-xs text-muted-foreground">Diproses per batch ${c.batch} baris. Kalau terputus, impor dilanjutkan dari batch terakhir di Riwayat tanpa menggandakan baris.</p>
-        <div class="hidden flex-col-reverse gap-2 sm:flex-row sm:justify-end" data-run-done>
-          ${c.counts.err ? `<button type="button" class="btn btn-outline" onclick="P.toast('Mengunduh ${c.counts.err} baris error dengan alasannya.')"><i data-lucide="download"></i>Unduh baris error</button>` : ''}
-          <button type="button" class="btn btn-outline" data-go="1">Impor berkas lain</button>
-          <a class="btn btn-primary" href="${id === 'donasi' ? 'app-workspace.html#donasi' : '#'}">${id === 'donasi' ? 'Lihat donasi kampanye' : 'Lihat grup'}</a>
-        </div></div></div>`
-      el.innerHTML = `<div class="space-y-1"><h2 class="text-lg font-semibold">${c.title}</h2></div>${steps()}${body}`; P.icons()
-      let done = 0
-      const tick = () => {
-        done = Math.min(batches, done + 1)
-        const rowsDone = Math.min(c.counts.ok, done * c.batch)
-        el.querySelector('[data-run-bar]').style.width = (rowsDone / c.counts.ok * 100) + '%'
-        el.querySelector('[data-run-count]').textContent = `Batch ${done} dari ${batches} · ${rowsDone} baris`
-        if (done === batches) {
-          clearInterval(timer)
-          el.querySelector('[data-run-title]').textContent = `Selesai: ${c.counts.ok} diimpor, ${c.counts.dup} duplikat dilewati, ${c.counts.err} error.`
-          el.querySelector('[data-run-done]').classList.replace('hidden', 'flex')
-        }
-      }
-      tick(); timer = setInterval(tick, 700)
-      return
-    }
-    el.innerHTML = `<div class="space-y-1"><h2 class="text-lg font-semibold">${c.title}</h2></div>${steps()}${body}`
-    P.icons()
-  }
-  el.addEventListener('click', (e) => {
-    const go = e.target.closest('[data-go]'); if (go) { step = Number(go.dataset.go); filter = 'all'; draw() }
-    const fb = e.target.closest('[data-filter]'); if (fb) { filter = fb.dataset.filter; draw() }
-  })
-  el.addEventListener('change', (e) => {
-    if (e.target.matches('[data-target]')) target = e.target.value
-    if (e.target.matches('[data-dup]')) { dupPolicy = e.target.value; draw() }
-    if (e.target.matches('[data-file]') && e.target.files.length) { step = 2; draw() }
-  })
-  draw()
+      <div class="rounded-lg border bg-muted/30 p-3 text-sm"><p class="font-medium">Kolom yang dibaca</p>
+        <ul class="mt-1 grid gap-x-6 gap-y-0.5 text-muted-foreground sm:grid-cols-2">${k.fields.map((f) => `<li>${f.label}${f.required ? '<span class="text-destructive"> *</span>' : ''}${f.hint ? `<span class="text-xs"> — ${f.hint}</span>` : ''}</li>`).join('')}</ul></div>
+      <p class="text-sm text-muted-foreground">Punya berkas template DonasiAja lama? Buka di Excel atau Google Sheets, pilih semua sel termasuk baris judul, salin, lalu tempel. Judul kolom lamanya (${k.fields.filter((f) => f.aliases?.[0]).slice(0, 4).map((f) => `<code>${f.aliases[0]}</code>`).join(', ')}, …) dikenali otomatis.</p>
+      <p class="text-xs text-muted-foreground">Maksimal ${MAX_ROWS.toLocaleString('id-ID')} baris sekali tempel. Disimpan semua atau tidak sama sekali; baris bermasalah diperbaiki di spreadsheet atau dilewati.</p>
+    </div></div>`
 }
-importer('donasi'); importer('kontak')
+document.getElementById('page').addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-copy]')
+  if (c) { try { await navigator.clipboard.writeText(toTsv(KINDS[c.dataset.copy].example)); P.toast('Contoh disalin. Tempel di Excel atau Google Sheets, isi, lalu salin kembali ke sini.') } catch { P.toast('Gagal menyalin contoh.') } }
+  const o = e.target.closest('[data-open]'); if (o) openImport(o.dataset.open)
+})
+
+// ---- The sheet
+let K, kindId, target, step, text, hasHeader, mapping, excluded, issues, result
+const $ = (id) => document.getElementById(id)
+function openImport(id) {
+  kindId = id; K = KINDS[id]; target = $('target-' + id).value
+  step = 'paste'; text = ''; hasHeader = true; mapping = {}; excluded = new Set(); issues = []; result = ''
+  $('pi-title').textContent = `${K.title} ke ${target}`
+  $('pi-desc').textContent = 'Salin sel dari Excel atau Google Sheets, lalu tempel di sini.'
+  P.open('sheet'); draw()
+  setTimeout(() => $('pi-text')?.focus(), 50)
+}
+const cells = () => parsePaste(text)
+const width = () => Math.max(0, ...cells().map((r) => r.length))
+const headers = () => { const c = cells(); return Array.from({ length: width() }, (_, i) => (hasHeader && c[0]?.[i]) || `Kolom ${i + 1}`) }
+const body = () => (hasHeader ? cells().slice(1) : cells())
+const records = () => body().map((row) => Object.fromEntries(K.fields.map((f) => [f.id, mapping[f.id] == null ? '' : (row[mapping[f.id]] ?? '')])))
+function guess() {
+  const taken = new Set(), h = headers()
+  for (const f of K.fields) {
+    const names = [f.label, f.id, ...(f.aliases || [])].map(norm)
+    const i = h.findIndex((x, j) => !taken.has(j) && names.includes(norm(x)))
+    mapping[f.id] = i >= 0 ? i : null; if (i >= 0) taken.add(i)
+  }
+}
+function check() {
+  const seen = new Map(); issues = []
+  records().forEach((rec, row) => {
+    if (excluded.has(row)) return
+    for (const [field, message] of K.check(rec, seen)) issues.push({ row, field, message })
+    const key = K.keyOf(rec); if (key && !seen.has(key)) seen.set(key, row + 1)
+  })
+}
+const blocking = () => issues.filter((i) => !excluded.has(i.row))
+const included = () => records().filter((_, r) => !excluded.has(r)).length
+
+function draw(error = '') {
+  const STEPS = [['paste', 'Tempel'], ['map', 'Cocokkan kolom'], ['preview', 'Periksa'], ['done', 'Selesai']]
+  $('pi-steps').innerHTML = STEPS.map(([id, l], i) => `<li class="${step === id ? 'font-medium text-foreground' : 'text-muted-foreground'}">${i + 1}. ${l}</li>`).join('')
+  let html = error ? `<div class="flex items-start gap-2 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive"><i data-lucide="circle-alert" class="mt-0.5 size-4 shrink-0"></i>${error}</div>` : ''
+  let foot = ''
+  const back = (to) => `<button type="button" class="btn btn-ghost" data-step="${to}">Kembali</button>`
+  const cancel = '<button type="button" class="btn btn-outline" data-close>Batal</button>'
+  if (step === 'paste') {
+    const n = body().length
+    html += `<textarea id="pi-text" class="textarea font-mono text-xs whitespace-pre" rows="12" spellcheck="false" placeholder="Tempel di sini (Ctrl/⌘+V).&#10;&#10;Baris pertama berisi judul kolom, misalnya:&#10;${K.fields.map((f) => f.label).join('\t')}">${esc(text)}</textarea>
+      <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <label class="flex items-center gap-2"><input type="checkbox" id="pi-header" ${hasHeader ? 'checked' : ''} class="size-4 accent-primary">Baris pertama adalah judul kolom</label>
+        <span class="text-muted-foreground" id="pi-count">${cells().length ? `${n} baris, ${width()} kolom` : 'Belum ada data'}</span>
+      </div>
+      <p class="proto-note">Prototype: <button type="button" class="underline underline-offset-2" data-sample>isi contoh tempelan</button> (format template DonasiAja, dengan beberapa baris bermasalah), atau tempel data Anda sendiri.</p>`
+    foot = `<div></div><div class="flex gap-2">${cancel}<button type="button" class="btn btn-primary" data-next="map" ${cells().length ? '' : 'disabled'}><i data-lucide="clipboard-paste"></i>Lanjut</button></div>`
+  }
+  if (step === 'map') {
+    const h = headers(), first = body()[0] || [], missing = K.fields.filter((f) => f.required && mapping[f.id] == null)
+    html += `<p class="text-sm text-muted-foreground">Pilih kolom tempelan untuk setiap isian. Yang bertanda * wajib. Tebakan awal dari judul kolom.</p>
+      <div class="divide-y rounded-lg border">${K.fields.map((f) => `<div class="grid items-center gap-2 p-3 sm:grid-cols-[1fr_18rem]">
+        <div><div class="text-sm font-medium">${f.label}${f.required ? '<span class="text-destructive"> *</span>' : ''}</div>${f.hint ? `<div class="text-xs text-muted-foreground">${f.hint}</div>` : ''}</div>
+        <select class="input" data-map="${f.id}" aria-label="${f.label}"><option value="">— Tidak diisi —</option>${h.map((x, i) => `<option value="${i}" ${mapping[f.id] === i ? 'selected' : ''}>${esc(x)}${first[i] ? ` · ${esc(first[i]).slice(0, 24)}` : ''}</option>`).join('')}</select></div>`).join('')}</div>`
+    foot = `${back('paste')}<div class="flex gap-2">${cancel}<button type="button" class="btn btn-primary" data-next="preview" ${missing.length ? `disabled title="Belum dipilih: ${missing.map((f) => f.label).join(', ')}"` : ''}>Periksa</button></div>`
+  }
+  if (step === 'preview') {
+    const recs = records(), b = blocking(), shown = K.fields.filter((f) => f.required || mapping[f.id] != null)
+    const bad = new Set(b.map((i) => i.row)).size
+    html += b.length
+      ? `<div class="flex items-start gap-2 rounded-lg border border-destructive/50 px-4 py-3 text-sm text-destructive"><i data-lucide="circle-alert" class="mt-0.5 size-4 shrink-0"></i>${bad} baris bermasalah. Perbaiki di spreadsheet lalu tempel ulang, atau lewati baris itu.</div>`
+      : `<div class="flex items-start gap-2 rounded-lg border px-4 py-3 text-sm"><i data-lucide="circle-check" class="mt-0.5 size-4 shrink-0 text-success"></i>${included()} baris siap disimpan.</div>`
+    html += `<div class="overflow-x-auto rounded-lg border"><table class="w-full text-sm">
+      <thead class="bg-muted/50 text-xs text-muted-foreground"><tr><th class="w-10 p-2 text-left">Ikut</th><th class="w-10 p-2 text-right">#</th>${shown.map((f) => `<th class="p-2 text-left font-medium whitespace-nowrap">${f.label}</th>`).join('')}</tr></thead>
+      <tbody>${recs.map((rec, row) => { const skip = excluded.has(row); return `<tr class="border-t align-top ${skip ? 'opacity-40' : ''}">
+        <td class="p-2"><input type="checkbox" data-row="${row}" ${skip ? '' : 'checked'} class="size-4 accent-primary" aria-label="Ikutkan baris ${row + 1}"></td>
+        <td class="p-2 text-right tabular-nums text-muted-foreground">${row + 1}</td>
+        ${shown.map((f) => { const is = !skip && issues.find((i) => i.row === row && i.field === f.id); return `<td class="p-2 whitespace-pre-wrap ${is ? 'bg-destructive/10' : ''}">${rec[f.id] ? esc(rec[f.id]) : '<span class="text-muted-foreground">—</span>'}${is ? `<div class="mt-0.5 text-xs text-destructive">${is.message}</div>` : ''}</td>` }).join('')}</tr>` }).join('')}</tbody></table></div>
+      <p class="proto-note">${kindId === 'donasi' ? 'Donasi lunas dicatat sebagai riwayat: tidak membuat tugas, pesan, atau komisi baru. Nominal tidak pernah dibulatkan.' : 'Kontak yang sudah berhenti berlangganan tetap tidak menerima pesan siaran, meski diimpor ulang.'}</p>`
+    foot = `${back('map')}<div class="flex flex-wrap justify-end gap-2">${cancel}${b.length ? '<button type="button" class="btn btn-outline" data-skip>Lewati baris bermasalah</button>' : ''}<button type="button" class="btn btn-primary" data-save ${b.length || !included() ? 'disabled' : ''}>Simpan ${included()} baris</button></div>`
+  }
+  if (step === 'done') {
+    html += `<div class="flex flex-col items-center gap-3 py-12 text-center"><i data-lucide="circle-check" class="size-10 text-success"></i><p class="font-medium">${result}</p></div>`
+    foot = `<div></div><div class="flex gap-2"><button type="button" class="btn btn-outline" data-again>Impor lagi</button><button type="button" class="btn btn-primary" data-close>Tutup</button></div>`
+  }
+  $('pi-body').innerHTML = html; $('pi-foot').innerHTML = foot; P.icons()
+}
+
+const sheet = $('sheet')
+sheet.addEventListener('input', (e) => {
+  if (e.target.id === 'pi-text') {
+    text = e.target.value
+    const n = body().length
+    $('pi-count').textContent = cells().length ? `${n} baris, ${width()} kolom` : 'Belum ada data'
+    sheet.querySelector('[data-next="map"]').disabled = !cells().length
+  }
+})
+sheet.addEventListener('change', (e) => {
+  if (e.target.id === 'pi-header') { hasHeader = e.target.checked; draw() }
+  if (e.target.dataset.map !== undefined) { mapping[e.target.dataset.map] = e.target.value === '' ? null : Number(e.target.value); draw() }
+  if (e.target.dataset.row !== undefined) { const r = Number(e.target.dataset.row); if (e.target.checked) excluded.delete(r); else excluded.add(r); check(); draw() }
+})
+sheet.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.sample !== undefined) { text = K.sample; draw() }
+  if (t.dataset.step) { step = t.dataset.step; draw() }
+  if (t.dataset.next === 'map') {
+    if (!body().length) return draw('Tidak ada baris data. Tempel judul kolom dan datanya.')
+    if (body().length > MAX_ROWS) return draw(`Maksimal ${MAX_ROWS.toLocaleString('id-ID')} baris sekali impor; yang ditempel ${body().length.toLocaleString('id-ID')}. Bagi jadi beberapa kali.`)
+    guess(); step = 'map'; draw()
+  }
+  if (t.dataset.next === 'preview') { check(); step = 'preview'; draw() }
+  if (t.dataset.skip !== undefined) { for (const i of blocking()) excluded.add(i.row); check(); draw() }
+  if (t.dataset.save !== undefined) {
+    const n = included(); result = K.done(n, target); step = 'done'
+    history.unshift([K.title, `Tempelan → ${target} · ${n} baris${excluded.size ? `, ${excluded.size} dilewati` : ''}`, 'Fatimah Zahra', 'Baru saja', ['badge-success', 'Tersimpan'], ''])
+    drawHistory(); draw()
+  }
+  if (t.dataset.again !== undefined) openImport(kindId)
+})
+
+// ---- Riwayat: saved imports and XLSX exports
+history.push(
+  ['Ekspor donasi', '30 hari terakhir · semua kampanye · IDR · 30 kolom', 'Fatimah Zahra', 'Hari ini 09.12', ['badge-success', 'Siap'], '<button class="btn btn-outline btn-sm" onclick="P.toast(\'Mengunduh donasi-2026-03-12.xlsx\')"><i data-lucide="download"></i>Unduh</button><span class="block pt-1 text-xs text-muted-foreground">kedaluwarsa 7 hari lagi</span>'],
+  ['Ekspor donasi', 'Ramadhan 1447 H · Santunan Yatim Ramadhan · IDR', 'Fatimah Zahra', 'Hari ini 09.20', ['badge-secondary', 'Sedang dibuat'], '<div class="ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted"><div class="h-full w-3/5 rounded-full bg-primary"></div></div><span class="block pt-1 text-xs text-muted-foreground">1.200 dari 2.000 baris</span>'],
+  ['Impor donasi', 'Tempelan → Wakaf Sumur Desa Cikadu · 209 baris, 3 dilewati', 'Fatimah Zahra', '10 Mar 14.40', ['badge-success', 'Tersimpan'], ''],
+  ['Impor kontak', 'Tempelan → Majelis Ahad · 340 baris', 'Fatimah Zahra', '8 Mar 10.02', ['badge-success', 'Tersimpan'], ''],
+  ['Ekspor donasi', 'Februari 2026 · semua kampanye · IDR', 'Fatimah Zahra', '1 Mar 08.00', ['badge-outline', 'Kedaluwarsa'], '<button class="btn btn-ghost btn-sm" onclick="P.toast(\'Ekspor dibuat ulang dengan filter yang sama.\')">Buat ulang</button>'],
+)
+function drawHistory() {
+  document.getElementById('history').innerHTML = history.map(([k, d, by, when, [cls, st], act]) => `<tr><td class="pl-3 font-medium whitespace-nowrap">${k}</td><td class="min-w-64 text-muted-foreground">${d}</td><td class="whitespace-nowrap">${by}</td><td class="whitespace-nowrap text-muted-foreground">${when}</td><td><span class="badge ${cls}">${st}</span></td><td class="text-right">${act}</td></tr>`).join('')
+  P.icons()
+}
+drawHistory()
 </script>
 </body>
 </html>
