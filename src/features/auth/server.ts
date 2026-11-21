@@ -2,7 +2,7 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, LOGIN_LABEL, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
+import { LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
 import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -20,7 +20,7 @@ const BY_EMAIL = LOGIN === 'email'
 const NAME = BY_EMAIL ? 'email' : 'username'
 const NAME_LABEL = LOGIN_LABEL
 /** The field named inside a sentence: `email`, `username`, or the project's label. */
-const NAME_WORD = BY_EMAIL ? 'email' : PROJECT.username?.label?.toLowerCase() ?? 'username'
+const NAME_WORD = BY_EMAIL ? 'email' : PROJECT.username?.label ? LOGIN_WORD : 'username'
 const PASSWORD_RULE = `${PASSWORD_MIN}–128 karakter`
 const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
 const invalidCredentials: AuthError = { error: `${NAME_LABEL} atau kata sandi salah.`, status: 401 }
