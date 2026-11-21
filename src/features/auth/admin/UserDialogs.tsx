@@ -43,11 +43,11 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
   </Dialog>
 }
 
-export function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: Done }) {
-  return <FormDialog title="Tambah pengguna" description="Akun baru memakai kata sandi sementara yang wajib diganti saat masuk pertama kali."
-    submit="Tambah pengguna" busyLabel="Menambah…" onClose={onClose}
+export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
+  return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description="Akun baru memakai kata sandi sementara yang wajib diganti saat masuk pertama kali."
+    submit={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} busyLabel="Menambah…" onClose={onClose}
     onSubmit={async (data) => {
-      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role: data.get('role') })
+      await request('/api/admin/users', 'POST', { username: data.get('username'), password: data.get('password'), role: adminOnly ? 'admin' : data.get('role') })
       onDone(`Pengguna ${data.get('username')} ditambahkan.`)
     }}>
     <div className="space-y-2">
@@ -65,13 +65,13 @@ export function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onD
       <Input id="new-password" name="password" type="password" required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password" aria-describedby="new-password-help" />
       <p id="new-password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>
     </div>
-    <div className="space-y-2">
+    {!adminOnly && <div className="space-y-2">
       <Label htmlFor="new-role">Peran</Label>
       <Select name="role" defaultValue="member">
         <SelectTrigger id="new-role" className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
       </Select>
-    </div>
+    </div>}
   </FormDialog>
 }
 

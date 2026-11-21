@@ -30,7 +30,7 @@ const NAME_LABEL = BY_EMAIL ? 'Email' : 'Nama pengguna'
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${NAME_LABEL.toLowerCase()} dan kata sandi akun Anda.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
   '/setup': { title: 'Buat admin pertama', intro: 'Akun pertama menjadi admin. Selesaikan sebelum membagikan URL situs.', action: 'register', submit: 'Daftar sebagai admin', target: () => ADMIN_HOME },
-  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => '/login' },
+  '/signup': { title: `Daftar di ${siteTitle(getPublicSettings())}`, intro: 'Buat akun member baru.', action: 'register', submit: 'Daftar', target: () => { const next = nextPath(''); return next ? `/login?${new URLSearchParams({ next })}` : '/login' } },
 } as const
 
 /**
@@ -102,21 +102,44 @@ function PasswordPage() {
 }
 
 function AuthPage() {
-  const [google, setGoogle] = useState(false)
+  const [google, setGoogle] = useState<boolean | undefined>(undefined)
+  const [googleError, setGoogleError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    request<{ google?: true }>('/api/auth/me').then(me => setGoogle(me.google === true), () => {})
-  }, [])
+    let active = true
+    setGoogle(undefined)
+    setGoogleError('')
+    request<{ google?: true }>('/api/auth/me').then(me => {
+      if (active) setGoogle(me.google === true)
+    }, () => {
+      if (active) setGoogleError('Tidak dapat memeriksa login Google. Coba lagi.')
+    })
+    return () => { active = false }
+  }, [attempt])
   const path = window.location.pathname
   if (path === '/password') return <PasswordPage />
+  const settings = getPublicSettings()
+  const googleOnly = settings['auth.loginMode'] === 'google-only' && (path === '/login' || path === '/signup')
+  const params = new URLSearchParams(window.location.search)
+  const admin = googleOnly && params.get('admin') === '1'
+  const next = nextPath('')
+  const loginParams = new URLSearchParams(next ? { next } : {})
+  const backLink = `/login${loginParams.size ? `?${loginParams}` : ''}`
+  loginParams.set('admin', '1')
   const screen = screens[path as keyof typeof screens] ?? screens['/login']
+  const showGoogle = !admin && (path === '/login' || path === '/signup')
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
-    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{screen.title}</h1><p className="text-muted-foreground">{screen.intro}</p></div>
-    {new URLSearchParams(window.location.search).has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{new URLSearchParams(window.location.search).get('google_error') === 'registration_closed' ? 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.' : 'Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.'}</AlertDescription></Alert>}
-    {google && (path === '/login' || path === '/signup') && <Button variant="outline" className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>Masuk dengan Google</a></Button>}
-    <CredentialsForm screen={screen} />
+    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${NAME_LABEL.toLowerCase()} dan kata sandi admin Anda.` : googleOnly ? 'Gunakan akun Google Anda untuk masuk.' : screen.intro}</p></div>
+    {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.' : 'Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.'}</AlertDescription></Alert>}
+    {showGoogle && <>
+      {googleError ? <Alert variant="destructive" role="alert"><AlertDescription className="space-y-3"><p>{googleError}</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></AlertDescription></Alert> : google === undefined ? <p role="status" className="text-sm text-muted-foreground">Memeriksa login Google…</p> : google ? <Button variant={googleOnly ? 'default' : 'outline'} className="w-full" asChild><a href={`/api/auth/google/start?${new URLSearchParams({ next: nextPath('/login') })}`}>Masuk dengan Google</a></Button> : googleOnly ? <Alert role="alert"><AlertDescription className="space-y-3"><p>Login Google belum tersedia. Coba lagi atau hubungi admin.</p><Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>Coba lagi</Button></AlertDescription></Alert> : null}
+      {googleOnly && <p className="text-sm text-muted-foreground">{settings['auth.publicSignup'] ? 'Belum punya akun? Akun member akan dibuat saat pertama kali masuk dengan Google.' : 'Hanya akun terdaftar yang dapat masuk. Untuk akun baru, hubungi admin.'}</p>}
+    </>}
+    {(!googleOnly || admin) && <CredentialsForm screen={admin ? screens['/login'] : screen} />}
     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {path === '/login' && getPublicSettings()['auth.publicSignup'] && <a className="underline" href="/signup">Buat akun</a>}
-      {path === '/signup' && <a className="underline" href="/login">Sudah punya akun? Masuk</a>}
+      {googleOnly && (admin ? <a className="underline" href={backLink}>Kembali ke login Google</a> : <a className="underline" href={`/login?${loginParams}`}>Masuk sebagai admin</a>)}
+      {!googleOnly && path === '/login' && settings['auth.publicSignup'] && <a className="underline" href={`/signup${next ? `?${new URLSearchParams({ next })}` : ''}`}>Buat akun</a>}
+      {!googleOnly && path === '/signup' && <a className="underline" href={backLink}>Sudah punya akun? Masuk</a>}
       <a className="underline" href="/">Kembali ke situs</a>
     </div>
   </main>

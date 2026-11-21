@@ -226,7 +226,7 @@ Create a **Web application** OAuth client in [Google Auth Platform](https://cons
 
 In **Admin → Pengaturan → Login Google**, save the Client ID and Client Secret, enable Google login, and click **Simpan**. **Panduan konfigurasi** opens a right-hand sheet (full width on mobile) without leaving the form or discarding unsaved edits. It explains Google Console setup and shows this site's exact callback URI. No Google environment variables are used. The secret is encrypted using the existing `SETTINGS_KEY` and is never returned by settings APIs. Back up that key with the database. Until enabled with both credentials saved, Google routes are unavailable and the button is hidden.
 
-Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; an administrator may assign a temporary password using the existing reset flow.
+Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
 
 Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: name, username, read-only email, role and join date are displayed as account details. Editing the name and changing the password open dialogs without leaving the profile; a successful password change still revokes sessions and requires login again. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
 
@@ -235,6 +235,18 @@ Admin user lists display the profile name (username fallback) and contact email.
 Admin reset-password dialogs identify the user by name and email and offer **Generate acak** for a cryptographically random temporary password. Generation fills the field without saving; submit **Reset kata sandi** to apply it. The user must replace the temporary password on their next password login.
 
 The redirect flow uses PKCE S256 and ten-minute, single-use, browser-bound state. Only verified Google email is accepted; identity is Google's `sub`, not email. Google tokens are used server-side and discarded, and login creates the starter's normal session. No popup, provider registry, Google API access or refresh-token storage. See [Google's server flow documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+### Google-only member mode
+
+The default **Mode login** (`auth.loginMode = password`) keeps password login and optional Google login. To allow passwords only for administrators:
+
+1. Configure, enable and save **Login Google** first.
+2. In **Akun & Login**, choose **Google-only untuk pengguna**, then save. The server requires enabled Google, Client ID and a decryptable Client Secret. Google cannot be disabled or its credentials removed until the mode is changed back.
+3. Enable **Pendaftaran publik** if new Google identities may create member accounts. This never opens username/password registration in Google-only mode.
+
+`/login` then shows Google login and **Masuk sebagai admin**; the latter opens the admin password form at `/login?admin=1`. `/signup` redirects to login. First-admin setup and the existing admin recovery command remain available. Member password login, password changes, password-account creation and password resets are rejected by the server, not merely hidden. The users page offers **Tambah admin**, while members join through Google. Admin password management is unchanged.
+
+**Cutover warning:** enabling this mode ends all member sessions, but preserves accounts, passwords, identities and data. Password-only members have no login path until the mode is changed back; there is no automatic email-based linking. A linked Google member's old temporary-password requirement is ignored while Google-only mode is active and restored if the mode changes back. Review existing accounts before enabling the mode. Protect `SETTINGS_KEY`: an unreadable Google secret stops Google login, though the admin password path remains available.
 
 ### Password hashing and the Free plan
 

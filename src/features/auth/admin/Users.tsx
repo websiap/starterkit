@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { date, request, type Workspace } from '@/ui/shared'
+import { getPublicSettings } from '@/ui/site'
 import { CreateUserDialog, DeleteUserDialog, ResetPasswordDialog } from './UserDialogs'
 
 const FACETS: Facet[] = [
@@ -24,6 +25,7 @@ type Dialog = { kind: 'create' } | { kind: 'password' | 'deactivate' | 'delete';
 
 export default function Users() {
   const { user: me } = useOutletContext<Workspace>()
+  const googleOnly = getPublicSettings()['auth.loginMode'] === 'google-only'
   const table = useDataTable<AuthUser>({ endpoint: '/api/admin/users', facets: FACET_IDS, defaultSort: '-created_at' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
@@ -52,8 +54,8 @@ export default function Users() {
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1><p className="text-sm text-muted-foreground">Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus.</p></div>
-      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />Tambah pengguna</Button>
+      <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1><p className="text-sm text-muted-foreground">{googleOnly ? 'Member masuk melalui Google. Untuk menerima member baru, buka pendaftaran publik. Akun dengan kata sandi hanya tersedia untuk admin.' : 'Buat akun dengan kata sandi sementara, ubah peran, nonaktifkan, atau hapus.'}</p></div>
+      <Button onClick={() => setDialog({ kind: 'create' })}><Plus />{googleOnly ? 'Tambah admin' : 'Tambah pengguna'}</Button>
     </div>
 
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(u) => u.id} searchPlaceholder="Cari nama, email, atau username…" empty="Belum ada pengguna."
@@ -72,7 +74,7 @@ export default function Users() {
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuItem onSelect={() => setDialog({ kind: 'password', user: u })}><KeyRound />Reset kata sandi</DropdownMenuItem>
+            {(!googleOnly || u.role === 'admin') && <DropdownMenuItem onSelect={() => setDialog({ kind: 'password', user: u })}><KeyRound />Reset kata sandi</DropdownMenuItem>}
             <DropdownMenuSeparator />
             {u.active
               ? <DropdownMenuItem disabled={self} onSelect={() => setDialog({ kind: 'deactivate', user: u })}><UserX />Nonaktifkan</DropdownMenuItem>
@@ -83,8 +85,8 @@ export default function Users() {
         </DropdownMenu>
       }} />
 
-    {dialog?.kind === 'create' && <CreateUserDialog onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
-    {dialog?.kind === 'password' && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
+    {dialog?.kind === 'create' && <CreateUserDialog adminOnly={googleOnly} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
+    {dialog?.kind === 'password' && (!googleOnly || dialog.user.role === 'admin') && <ResetPasswordDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message, dialog.user)} />}
     {dialog?.kind === 'delete' && <DeleteUserDialog user={dialog.user} onClose={() => setDialog(null)} onDone={(message) => done(message)} />}
     <AlertDialog open={dialog?.kind === 'deactivate'} onOpenChange={(open) => { if (!open) setDialog(null) }}>
       <AlertDialogContent>

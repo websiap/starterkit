@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { roleLabel } from '@/app.config'
 import { date, request, type Workspace } from '@/ui/shared'
+import { getPublicSettings } from '@/ui/site'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
 import { Button } from '@/ui/components/button'
@@ -120,7 +121,7 @@ export default function Profile() {
           <div><dt className="text-muted-foreground">Peran</dt><dd className="mt-1 font-medium">{roleLabel(user.role)}</dd></div>
           <div><dt className="text-muted-foreground">Bergabung</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
         </dl>
-        {user.has_password && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
+        {user.has_password && (user.role === 'admin' || getPublicSettings()['auth.loginMode'] !== 'google-only') && <Dialog open={passwordOpen} onOpenChange={changePasswordOpen}>
           <DialogTrigger asChild><Button variant="outline">Ganti kata sandi</Button></DialogTrigger>
           <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!passwordBusy}>
             <DialogHeader>

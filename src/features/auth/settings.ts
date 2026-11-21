@@ -2,15 +2,20 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
 const declaration = defineSettings({
   sections: [
-    { id: 'auth', title: 'Akun & Login', description: 'Aturan pembuatan akun.', order: 100 },
+    { id: 'auth', title: 'Akun & Login', description: 'Aturan login dan pembuatan akun.', order: 100 },
     { id: 'auth-google', title: 'Login Google', description: 'Konfigurasi login Google untuk pengguna.', order: 110 },
   ],
   settings: {
+    'auth.loginMode': {
+      section: 'auth', type: 'select', label: 'Mode login', default: 'password', public: true,
+      options: [{ value: 'password', label: 'Password dan Google (opsional)' }, { value: 'google-only', label: 'Google-only untuk pengguna' }],
+      description: 'Pada mode Google-only, pengguna masuk lewat Google dan password hanya untuk admin.',
+    },
     'auth.publicSignup': {
       section: 'auth',
       type: 'boolean',
       label: 'Pendaftaran publik',
-      description: 'Izinkan siapa saja membuat akun member. Akun admin pertama selalu bisa dibuat.',
+      description: 'Izinkan akun member baru. Pada mode Google-only, akun dibuat saat login Google pertama. Setup admin pertama tetap tersedia.',
       default: false,
       public: true,
     },
