@@ -21,11 +21,13 @@ Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md
 Depends on: approved design/plan and explicit implementation authorization.
 
 - [ ] Establish project branch/names/config, combined app, email-login option, disabled starter home/notes, typed R2 bindings and disabled-effects environment flag. Confirm extension APIs against installed source/types before changing callers.
-- [ ] Prove SQL job intent + alarm scheduling atomicity/rollback and earliest-deadline race under the pinned workerd and existing backup lock. Include restart/DbBusy behavior; do not assume the backup lock serializes all writers.
+- [ ] Rebuild the DonasiAja feature inventory from the legacy source into `docs/donations/INVENTORY.md` (feature, evidence location, disposition, phase), without donor records, hashes or credentials. The earlier session-local artifacts were lost; this file is the checklist for "no feature silently omitted".
+- [ ] Prove SQL job intent + alarm scheduling atomicity/rollback and earliest-deadline race under the pinned workerd and existing backup lock. Include restart/DbBusy behavior; do not assume the backup lock serializes all writers. Compare the alarm scheduling already shipped in `usecase/infaqlink` (`src/features/infaqlink/server.ts`) and `usecase/qris-bridge` (`src/features/gb/bridge.ts`) and record why the chosen pattern differs where it does.
+- [ ] Build the durable job core on that proof: `jobs` table, dedupe key, lease/conditional completion, fair bounded batches, backoff, explicit `unknown`/`failed` outcomes, earliest-deadline re-arm, and the environment + database dispatch fence. Phases 1–4 enqueue work through it (reset emails, asset cleanup, invoice/allocation expiry, success notices, payment reconciliation); phase 5 adds senders, schedules and operator screens.
 - [ ] Prove exact integer money transport/storage, decimal parsing, currency scaling and aggregate bounds without unsafe JS numbers.
 - [ ] Select pinned Workers-compatible sanitization and XLSX dependencies through minimal runtime proofs; select legacy password/QR dependencies only when their actual inputs require them. Native fetch/WebCrypto remain preferred for provider HTTP/signatures.
 
-Exit: runnable checks demonstrate rollback/wake-up and exact monetary boundaries; project-name/core-edit checks pass. No service is live and no external effects are enabled. If the proposed alarm transaction is not supported by installed APIs, revise that design before dependent implementation.
+Exit: inventory committed; runnable checks demonstrate rollback/wake-up, lease loss/restart and dispatch fence of the job core, and exact monetary boundaries; project-name/core-edit checks pass. No service is live and no external effects are enabled. If the proposed alarm transaction is not supported by installed APIs, revise that design before dependent implementation.
 
 ### 1. Accounts, permissions and retained identity
 
@@ -42,7 +44,7 @@ Exit: guest/donor/fundraiser/CS/admin matrix passes; wrong-owner records appear 
 
 Depends on: phases 0–1.
 
-- [ ] Implement create/edit/clone, draft/pending/published/archived/unlisted, categories/privacy, slug/short link, target/unlimited/deadline/location, updates and weighted CS assignment.
+- [ ] Implement create/edit/clone, lifecycle `draft`/`review`/`published`/`archived` with separate `listed` visibility (DESIGN §3), categories/privacy, slug/short link, target/unlimited/deadline/location, updates and weighted CS assignment.
 - [ ] Implement native workspace header, grouped navigation/mobile select, global/per-campaign override editors, constrained rich-text editing and safe previews; no arbitrary HTML/scripts/settings execution.
 - [ ] Implement staged immutable public/private R2 assets, attach/delete claims and access checks, upload type/size validation and deferred cleanup. Retained history/backup references prevent premature deletion.
 - [ ] Render public campaign/profile/story/progress/update/donor/prayer surfaces with publication, anonymity, moderation and reaction limits; draft preview requires authorization.
@@ -63,7 +65,7 @@ Exit: complete every form on mobile through manual invoice/proof; reject tampere
 
 ### 4. Gateway payments and Moota
 
-Depends on: phase 3 and durable job core from phase 0. Provider slices may proceed independently after the shared attempt/event contract is fixed.
+Depends on: phase 3 and the durable job core built in phase 0. Provider slices may proceed independently after the shared attempt/event contract is fixed.
 
 - [ ] Flip: channel/fee/account configuration, stable creation identity, hosted instructions, callback authentication, reconciliation and expiry.
 - [ ] iPaymu: the same end-to-end provider-specific contract and sandbox proof.
@@ -77,9 +79,9 @@ Exit per provider: official authentication/ack contract recorded; sandbox create
 
 ### 5. Notifications, contacts and scheduling
 
-Depends on: phases 1, 3–4; shared outbox/alarm contract from phase 0.
+Depends on: phases 1, 3–4; the job core built in phase 0.
 
-- [ ] Implement durable deduped job intents, leases/conditional completion, fair bounded batches, backoff and explicit unknown/failed outcomes, environment + database dispatch fence and operator status/actions.
+- [ ] Add operator job status/actions (queue, unknown/failed review, duplicate-risk warning before manual resend) on top of the phase 0 job core.
 - [ ] Implement Wanotif/default and CS senders, Telegram, Resend; channel-safe templates/tokens, new-donation/proof/success/payout messages, email CC/BCC and receipt links. Distinguish provider acceptance from delivery.
 - [ ] Implement five manual/waiting follow-up stages, separate compose actions, automatic reminders and once/daily/weekly/monthly schedules with timezone/start/batch/delay/target options.
 - [ ] Implement groups/contacts, salutation, normalized phone, group membership, consent/opt-out, blocklists and safe recipient expansion. Recheck eligibility before dispatch; paid donors are removed from not-yet-started waiting reminders.
@@ -171,3 +173,4 @@ Design approval does not authorize a production cutover, service expenditure or 
 
 - Design/planning session: technical design and this full-scope sequence drafted; no application code, provider operations, build/typecheck or workerd tests performed. Earlier Git branch inspection failed against unavailable worktree metadata; no repair attempted. Documentation validation is recorded in the handoff after it is run.
 - Documentation check passed: 4 documents, 8 relative links, 12 ordered phases, all 9 named integrations present, no TODO/TBD placeholders. This checks document structure only; implementation and provider verification remain unperformed.
+- 2026-11-21 review: documents moved from `main` to `usecase/donations` (project docs stay off the starter). Durable job core moved from phase 5 into phase 0, because phases 1–4 already enqueue work. Phase 0 gains the feature inventory rebuild and a comparison with the alarm patterns of `usecase/infaqlink` and `usecase/qris-bridge`. DESIGN fixed: currency exponents, campaign lifecycle vs visibility (from legacy `publish_status` 0–4), signup mechanism, alarm transaction stated as a hypothesis.
