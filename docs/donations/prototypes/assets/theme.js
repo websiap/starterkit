@@ -84,6 +84,8 @@ const THEME = String.raw`
 @utility tabs-trigger { @apply inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap text-foreground/70 aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm [&_svg]:size-4; }
 @utility stat { @apply space-y-2 rounded-lg border bg-card p-4; }
 @utility kv { @apply flex items-center justify-between gap-3 py-1.5 text-sm [&>span:first-child]:text-muted-foreground [&>span:last-child]:text-right [&>span:last-child]:whitespace-nowrap; }
+/* Stored campaign story/update HTML (the constrained subset of DESIGN §6) */
+@utility prose-story { @apply space-y-2 leading-relaxed [&_h2]:pt-1 [&_h2]:text-base [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2; }
 @utility proto-note { @apply rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-2 text-xs text-muted-foreground; }
 `
 

@@ -163,9 +163,92 @@
         <p class="proto-note">Fase 12 (opsional): dengan Wanotif, aturan yang sama bisa mengirim otomatis alih-alih membuat tugas.</p>
       </section>
 
-      <!-- Sections not drawn in detail -->
-      <section data-section="konten" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="file-pen-line" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Cerita &amp; kabar terbaru</p><p class="text-sm text-muted-foreground">Editor teks kaya terbatas (paragraf, judul, daftar, tautan, gambar, video yang diizinkan), sampul, dan kabar terbaru.</p></div></div></section>
-      <section data-section="penggalang" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="megaphone" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Penggalang kampanye ini</p><p class="text-sm text-muted-foreground">Daftar penggalang, kunjungan → pengajuan → lunas, dan komisi per penggalang.</p></div></div></section>
+      <!-- Cerita & kabar: cover, constrained rich-text story, page options, updates (INVENTORY 2.5, 2.9, 2.25) -->
+      <section data-section="konten" class="space-y-4" hidden data-tabs-root>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1"><h2 class="text-lg font-semibold">Cerita &amp; kabar</h2><p class="text-sm text-muted-foreground">Isi halaman kampanye. Teks dibersihkan saat disimpan: skrip, gaya, dan sisipan sembarang dibuang.</p></div>
+          <a class="btn btn-outline" href="pub-kampanye.html" target="_blank"><i data-lucide="eye"></i>Lihat halaman</a>
+        </div>
+        <div class="tabs-list" data-tabs>
+          <button class="tabs-trigger" data-tab="cerita" aria-selected="true">Cerita</button>
+          <button class="tabs-trigger" data-tab="kabar">Kabar terbaru <span class="rounded-full bg-muted px-1.5 text-xs tabular-nums" id="n-updates"></span></button>
+        </div>
+
+        <div data-panel="cerita" class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div class="card gap-4 py-5"><div class="space-y-4 px-5">
+            <div class="space-y-2"><span class="label">Sampul</span>
+              <div class="relative aspect-[16/9] overflow-hidden rounded-lg border bg-gradient-to-br from-primary/30 via-primary/10 to-accent" id="cover">
+                <div class="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-black/50 p-3 text-xs text-white"><span id="cover-name">sampul-santunan.webp · 1600×900 · 312 KB</span>
+                  <label class="btn btn-secondary btn-sm cursor-pointer"><i data-lucide="image-up"></i>Ganti sampul<input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" id="cover-file"></label></div>
+              </div>
+              <p class="text-xs text-muted-foreground">JPEG, PNG, atau WebP, maksimal 5 MB. Rasio 16:9 tampil paling baik; gambar ini juga dipakai saat tautan dibagikan.</p></div>
+            <div class="space-y-2"><span class="label" id="story-label">Cerita</span>
+              <div class="rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50">
+                <div class="flex flex-wrap items-center gap-0.5 border-b p-1" data-toolbar="story"></div>
+                <div class="prose-story min-h-64 px-3 py-2 text-sm outline-none" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="story-label" id="story">
+                  <h2>Mereka menunggu uluran tangan kita</h2>
+                  <p>Di Bandung, <strong>312 anak yatim</strong> binaan yayasan akan menyambut Ramadhan tahun ini. Santunan Anda dipakai untuk perlengkapan sekolah, sembako keluarga, dan baju lebaran.</p>
+                  <ul><li>Rp 350.000 menyantuni satu anak</li><li>Rp 1.000.000 menanggung biaya sekolah satu bulan</li></ul>
+                  <p>Penyaluran dilaporkan di tab Kabar setiap pekan.</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2" id="link-row" hidden><input class="input h-8" id="link-url" placeholder="https://…" aria-label="Alamat tautan"><button type="button" class="btn btn-outline btn-sm" id="link-ok">Pasang</button><button type="button" class="btn btn-ghost btn-sm" id="link-cancel">Batal</button></div>
+              <div class="flex items-center gap-2" id="video-row" hidden><input class="input h-8" id="video-url" placeholder="Tautan YouTube atau Vimeo" aria-label="Tautan video"><button type="button" class="btn btn-outline btn-sm" id="video-ok">Sisipkan</button><button type="button" class="btn btn-ghost btn-sm" id="video-cancel">Batal</button></div>
+              <p class="text-xs" id="story-msg"></p>
+            </div>
+            <div class="flex justify-end gap-2"><button class="btn btn-outline">Batal</button><button class="btn btn-primary" onclick="P.toast('Cerita disimpan.')">Simpan</button></div>
+          </div></div>
+          <div class="space-y-4">
+            <div class="card gap-3 py-5"><div class="space-y-3 px-5"><h3 class="font-semibold">Tampilan halaman</h3>
+              <fieldset class="space-y-2"><legend class="label mb-2">Susunan bagian</legend>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="layout" checked class="mt-0.5 size-4 accent-primary"><span>Tab<span class="block text-xs text-muted-foreground">Cerita, Kabar, Donatur, Doa sebagai tab.</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="layout" class="mt-0.5 size-4 accent-primary"><span>Bersusun<span class="block text-xs text-muted-foreground">Semua bagian berurutan ke bawah.</span></span></label></fieldset>
+              <label class="flex items-start gap-2 border-t pt-3 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>Potong cerita panjang<span class="block text-xs text-muted-foreground">Tampilkan tombol “Baca selengkapnya”.</span></span></label>
+            </div></div>
+            <div class="card gap-3 py-5"><div class="space-y-2 px-5 text-sm"><h3 class="font-semibold">Yang diizinkan</h3>
+              <p class="text-muted-foreground">Paragraf, judul, tebal/miring, daftar, tautan, gambar yang diunggah, dan video YouTube/Vimeo.</p>
+              <p class="text-muted-foreground">Teks yang ditempel dari Word atau web masuk sebagai teks biasa.</p></div></div>
+          </div>
+        </div>
+
+        <div data-panel="kabar" class="space-y-3" hidden>
+          <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-muted-foreground">Tampil di tab Kabar, terbaru di atas. Tanggal tampil boleh diisi mundur, misalnya untuk kabar penyaluran yang terlambat ditulis.</p><button type="button" class="btn btn-primary" data-update-new><i data-lucide="plus"></i>Tulis kabar</button></div>
+          <div class="space-y-3" id="updates"></div>
+        </div>
+      </section>
+      <!-- Penggalang: per-campaign fundraising settings, fundraiser table and detail (INVENTORY 2.19, 2.27, 10.x) -->
+      <section data-section="penggalang" class="space-y-4" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1"><h2 class="text-lg font-semibold">Penggalang</h2><p class="text-sm text-muted-foreground">Member yang mengajak orang lain berdonasi lewat tautannya sendiri. Pencairan komisi diurus di Payout penggalang.</p></div>
+          <div class="flex flex-wrap gap-2"><button type="button" class="btn btn-outline" onclick="P.toast('Tautan gabung disalin: donasi.yayasan.org/santunan-yatim-ramadhan/gabung')"><i data-lucide="link"></i>Salin tautan gabung</button><a class="btn btn-outline" href="app-payout.html"><i data-lucide="hand-coins"></i>Payout</a></div>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" id="fr-stats"></div>
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div class="space-y-3">
+            <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="fr-q" class="input h-9 pl-8" placeholder="Cari nama atau kode…"></div>
+            <div class="overflow-x-auto rounded-md border"><table class="tbl">
+              <thead><tr><th class="pl-3">Penggalang</th><th class="text-right">Kunjungan</th><th class="text-right">Pengajuan</th><th class="text-right">Lunas</th><th class="text-right">Terkumpul</th><th class="text-right">Komisi</th></tr></thead>
+              <tbody id="fr-rows"></tbody></table></div>
+            <p class="text-xs text-muted-foreground">Kunjungan dihitung dari tautan referral; pengajuan dan lunas dari donasi yang membawa kode penggalang.</p>
+          </div>
+          <div class="card gap-4 py-5 xl:self-start"><div class="space-y-4 px-5">
+            <h3 class="font-semibold">Pengaturan penggalangan</h3>
+            <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="fr-on" checked class="mt-0.5 size-4 accent-primary"><span>Buka penggalangan untuk kampanye ini<span class="block text-xs text-muted-foreground">Kalau ditutup, tautan yang sudah ada tetap tercatat, tetapi tidak ada penggalang baru.</span></span></label>
+            <div class="space-y-4" id="fr-settings">
+              <div class="space-y-2"><label class="label" for="fr-type">Komisi</label><select id="fr-type" class="input"><option value="inherit">Ikuti pengaturan institusi (5%)</option><option value="percent" selected>Persen dari donasi</option><option value="fixed">Nominal tetap per donasi</option><option value="none">Tanpa komisi</option></select>
+                <div id="fr-value-row"><input id="fr-value" class="input tabular-nums" inputmode="numeric" value="5" aria-label="Besar komisi"></div>
+                <p class="text-xs text-muted-foreground" id="fr-hint"></p></div>
+              <div class="space-y-2"><label class="label" for="fr-text">Teks ajakan</label><textarea id="fr-text" class="textarea">Ajak keluarga dan teman ikut menyantuni anak yatim. Bagikan tautan Anda sendiri.</textarea></div>
+              <div class="space-y-2"><label class="label" for="fr-button">Teks tombol</label><input id="fr-button" class="input" value="Jadi penggalang"></div>
+              <div class="space-y-2 border-t pt-4">
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Tampilkan jumlah penggalang di halaman</label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Tampilkan daftar penggalang di halaman</label>
+              </div>
+            </div>
+            <div class="flex justify-end"><button type="button" class="btn btn-primary" onclick="P.toast('Pengaturan penggalangan disimpan. Komisi baru berlaku untuk donasi berikutnya.')">Simpan</button></div>
+          </div></div>
+        </div>
+      </section>
       <!-- Laporan: the shared report, fixed to this campaign (assets/reports.js) -->
       <section data-section="laporan" class="space-y-4" hidden>
         <div class="space-y-1"><h2 class="text-lg font-semibold">Laporan kampanye</h2><p class="text-sm text-muted-foreground">Sama dengan halaman Laporan, terkunci ke kampanye ini.</p></div>
@@ -294,6 +377,32 @@
   <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
     <div class="space-y-2"><h2 class="text-lg font-semibold">Arsipkan kampanye?</h2><p class="text-sm text-muted-foreground">Halaman tidak lagi menerima donasi baru. Pembayaran yang sedang berjalan tetap dicatat.</p></div>
     <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-close onclick="P.toast('Kampanye diarsipkan.')">Arsipkan</button></div>
+  </div>
+</div>
+
+<!-- Kabar: write / edit -->
+<div id="sheet-update" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-lg">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold" id="up-title-h"></h2><p class="text-sm text-muted-foreground">Tampil di tab Kabar di halaman kampanye.</p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div class="space-y-2"><label class="label" for="up-title">Judul</label><input id="up-title" class="input"></div>
+      <div class="space-y-2"><label class="label" for="up-date">Tanggal tampil</label><input id="up-date" type="date" class="input"></div>
+      <div class="space-y-2"><span class="label" id="up-body-label">Isi</span>
+        <div class="rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50"><div class="flex flex-wrap items-center gap-0.5 border-b p-1" data-toolbar="update"></div>
+          <div class="prose-story min-h-48 px-3 py-2 text-sm outline-none" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="up-body-label" id="up-body"></div></div></div>
+    </div>
+    <div class="flex justify-between gap-2 border-t p-4"><div><button type="button" class="btn btn-ghost text-destructive" id="up-delete">Hapus</button></div><div class="flex gap-2"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="up-save">Simpan</button></div></div>
+  </div>
+</div>
+
+<!-- Penggalang: detail -->
+<div id="sheet-fr" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-md">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold" id="fr-s-title"></h2><p class="text-sm text-muted-foreground" id="fr-s-sub"></p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" id="fr-s-body"></div>
+    <div class="flex justify-end gap-2 border-t p-4"><button class="btn btn-outline" data-close>Tutup</button><button class="btn btn-primary" id="fr-s-save">Simpan</button></div>
   </div>
 </div>
 
@@ -581,6 +690,149 @@ document.getElementById('set-slug').addEventListener('input', (e) => { e.target.
 // ---- Laporan (assets/reports.js), scoped to this campaign
 document.body.insertAdjacentHTML('beforeend', REPORTS.exportDialog)
 REPORTS.mount(document.getElementById('ws-report'), { campaign: 'Santunan Yatim Ramadhan' })
+
+// ---- Cerita & kabar: a constrained rich-text editor (bold, italic, heading, lists, link, image, video)
+const TOOLS = [['bold', 'bold', 'Tebal'], ['italic', 'italic', 'Miring'], ['h2', 'heading-2', 'Judul'], ['ul', 'list', 'Daftar'], ['ol', 'list-ordered', 'Daftar bernomor'], ['link', 'link', 'Tautan'], ['image', 'image', 'Gambar'], ['video', 'youtube', 'Video']]
+document.querySelectorAll('[data-toolbar]').forEach((bar) => {
+  const which = bar.dataset.toolbar
+  bar.innerHTML = TOOLS.filter(([k]) => which === 'story' || !['video'].includes(k)).map(([k, icon, label]) => `<button type="button" class="btn btn-ghost btn-icon size-8" data-cmd="${k}" data-target="${which === 'story' ? 'story' : 'up-body'}" aria-label="${label}" title="${label}"><i data-lucide="${icon}"></i></button>`).join('')
+})
+let savedRange = null
+const remember = () => { const s = getSelection(); if (s.rangeCount) savedRange = s.getRangeAt(0).cloneRange() }
+const restore = (el) => { el.focus(); if (savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange) } }
+let editorTarget = 'story'
+document.addEventListener('mousedown', (e) => { if (e.target.closest('[data-cmd]')) e.preventDefault() })
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cmd]'); if (!b) return
+  const el = document.getElementById(b.dataset.target); editorTarget = b.dataset.target
+  el.focus()
+  const cmd = b.dataset.cmd
+  if (cmd === 'bold' || cmd === 'italic') document.execCommand(cmd)
+  if (cmd === 'h2') document.execCommand('formatBlock', false, document.queryCommandValue('formatBlock') === 'h2' ? 'p' : 'h2')
+  if (cmd === 'ul') document.execCommand('insertUnorderedList')
+  if (cmd === 'ol') document.execCommand('insertOrderedList')
+  if (cmd === 'link') { remember(); $id('link-row').hidden = false; $id('link-url').focus() }
+  if (cmd === 'video') { remember(); $id('video-row').hidden = false; $id('video-url').focus() }
+  if (cmd === 'image') { remember(); const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/jpeg,image/png,image/webp'; f.onchange = () => { restore(el); document.execCommand('insertHTML', false, `<figure><div class="flex aspect-video items-center justify-center rounded-md bg-muted text-xs text-muted-foreground">${f.files[0]?.name || 'gambar'}</div></figure><p></p>`) }; f.click() }
+})
+const $id = (id) => document.getElementById(id)
+$id('link-ok').addEventListener('click', () => {
+  const url = $id('link-url').value.trim(), msg = $id('story-msg')
+  if (!/^https?:\/\//i.test(url)) { msg.className = 'text-xs text-destructive'; msg.textContent = 'Tautan harus diawali http:// atau https://.'; return }
+  restore($id(editorTarget)); document.execCommand('createLink', false, url); $id('link-row').hidden = true; $id('link-url').value = ''; msg.textContent = ''
+})
+$id('link-cancel').addEventListener('click', () => { $id('link-row').hidden = true })
+$id('video-ok').addEventListener('click', () => {
+  const url = $id('video-url').value.trim(), msg = $id('story-msg')
+  const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([\w-]{11})/), vm = url.match(/vimeo\.com\/(\d+)/)
+  if (!yt && !vm) { msg.className = 'text-xs text-destructive'; msg.textContent = 'Hanya video YouTube atau Vimeo.'; return }
+  restore($id('story'))
+  document.execCommand('insertHTML', false, `<figure contenteditable="false" class="my-2 flex aspect-video items-center justify-center gap-2 rounded-md bg-muted text-xs text-muted-foreground">▶ Video ${yt ? 'YouTube ' + yt[1] : 'Vimeo ' + vm[1]}</figure><p></p>`)
+  $id('video-row').hidden = true; $id('video-url').value = ''; msg.className = 'text-xs text-muted-foreground'; msg.textContent = 'Video disisipkan sebagai pemutar aman dari penyedianya, bukan kode sisipan.'
+})
+$id('video-cancel').addEventListener('click', () => { $id('video-row').hidden = true })
+// Pasted content arrives as plain text (the server sanitises again on save).
+document.querySelectorAll('[contenteditable="true"]').forEach((el) => el.addEventListener('paste', (e) => {
+  e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain')
+  document.execCommand('insertText', false, t)
+}))
+$id('cover-file').addEventListener('change', (e) => {
+  const f = e.target.files[0]; if (!f) return
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return P.toast('Sampul harus JPEG, PNG, atau WebP.')
+  if (f.size > 5 * 1024 * 1024) return P.toast('Sampul maksimal 5 MB.')
+  $id('cover-name').textContent = `${f.name} · ${Math.round(f.size / 1024)} KB`; P.toast('Sampul diganti. Sampul lama tetap tersimpan untuk riwayat.')
+})
+
+// Kabar terbaru
+const UPDATES = [
+  { title: 'Penyaluran pekan ke-2: 80 paket sembako', date: '2026-03-12', body: '<p>Alhamdulillah, 80 paket sembako sudah diterima keluarga yatim di Cicadas dan Kiaracondong.</p>' },
+  { title: 'Perlengkapan sekolah untuk 120 anak', date: '2026-03-05', body: '<p>Tas, seragam, dan buku tulis dibagikan di aula yayasan. Terima kasih para donatur.</p>' },
+  { title: 'Kampanye dimulai', date: '2026-02-20', body: '<p>Bismillah, penggalangan Santunan Yatim Ramadhan dibuka hari ini.</p>' },
+]
+const fmtDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+let editingUpdate = null
+function drawUpdates() {
+  UPDATES.sort((a, b) => b.date.localeCompare(a.date))
+  $id('n-updates').textContent = UPDATES.length
+  $id('updates').innerHTML = UPDATES.map((u, i) => `<button type="button" class="card w-full gap-1 py-4 text-left hover:border-primary/50" data-update="${i}"><div class="flex flex-wrap items-center justify-between gap-2 px-5"><span class="font-medium">${u.title.replace(/</g, '&lt;')}</span><span class="text-xs text-muted-foreground">${fmtDate(u.date)}${u.date > new Date().toISOString().slice(0, 10) ? ' · terjadwal' : ''}</span></div><p class="line-clamp-2 px-5 text-sm text-muted-foreground">${(new DOMParser().parseFromString(u.body, 'text/html').body.textContent || '').slice(0, 220)}</p></button>`).join('') || '<p class="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">Belum ada kabar.</p>'
+}
+function openUpdate(i) {
+  editingUpdate = i
+  const u = i === null ? { title: '', date: new Date().toISOString().slice(0, 10), body: '<p></p>' } : UPDATES[i]
+  $id('up-title-h').textContent = i === null ? 'Tulis kabar' : 'Ubah kabar'
+  $id('up-title').value = u.title; $id('up-date').value = u.date; $id('up-body').innerHTML = u.body
+  $id('up-delete').hidden = i === null
+  P.open('sheet-update'); P.icons(); setTimeout(() => $id('up-title').focus(), 30)
+}
+document.addEventListener('click', (e) => {
+  const u = e.target.closest('[data-update]'); if (u) openUpdate(Number(u.dataset.update))
+  if (e.target.closest('[data-update-new]')) openUpdate(null)
+})
+$id('up-save').addEventListener('click', () => {
+  const title = $id('up-title').value.trim(), date = $id('up-date').value, body = $id('up-body').innerHTML
+  if (!title) return P.toast('Isi judul kabar.')
+  if (!date) return P.toast('Isi tanggal tampil.')
+  if (editingUpdate === null) UPDATES.push({ title, date, body }); else Object.assign(UPDATES[editingUpdate], { title, date, body })
+  P.close('sheet-update'); drawUpdates(); P.toast(date > new Date().toISOString().slice(0, 10) ? 'Kabar disimpan dan akan tampil pada tanggalnya.' : 'Kabar diterbitkan.')
+})
+$id('up-delete').addEventListener('click', () => { UPDATES.splice(editingUpdate, 1); P.close('sheet-update'); drawUpdates(); P.toast('Kabar dihapus.') })
+drawUpdates()
+
+// ---- Penggalang
+const FR = [
+  { name: 'Ust. Hanif Maulana', code: 'HNF-07', visits: 1840, subs: 214, paid: 168, amount: 31250000, rate: null },
+  { name: 'Rina Wulandari', code: 'RNW-02', visits: 922, subs: 120, paid: 86, amount: 12900000, rate: null },
+  { name: 'Komunitas Berbagi', code: 'KMB-11', visits: 640, subs: 71, paid: 52, amount: 9400000, rate: { type: 'percent', value: 7 } },
+  { name: 'Andi Wijaya', code: 'ADW-05', visits: 315, subs: 22, paid: 15, amount: 2250000, rate: null },
+  { name: 'Lina Marlina', code: 'LNM-21', visits: 48, subs: 3, paid: 0, amount: 0, rate: null },
+]
+const frCfg = { type: 'percent', value: 5 }
+const commissionOf = (f) => { const r = f.rate || frCfg; return r.type === 'fixed' ? f.paid * r.value : r.type === 'none' ? 0 : Math.round(f.amount * r.value / 100) }
+const rateLabel = (r) => (r.type === 'fixed' ? P.rp(r.value) + ' per donasi' : r.type === 'none' ? 'tanpa komisi' : r.value + '%')
+function drawFr() {
+  const q = $id('fr-q').value.trim().toLowerCase()
+  const total = FR.reduce((a, f) => ({ v: a.v + f.visits, p: a.p + f.paid, amt: a.amt + f.amount, c: a.c + commissionOf(f) }), { v: 0, p: 0, amt: 0, c: 0 })
+  $id('fr-stats').innerHTML = [['Penggalang', FR.length, `${FR.filter((f) => f.paid).length} sudah menghasilkan donasi`], ['Kunjungan dari tautan', total.v.toLocaleString('id-ID'), 'Semua penggalang'], ['Terkumpul lewat penggalang', P.rp(total.amt), `${total.p} donasi lunas · 26% dari kampanye`], ['Komisi', P.rp(total.c), `${P.rp(Math.round(total.c * 0.6))} sudah dicairkan`]]
+    .map(([l, v, s]) => `<div class="stat"><div class="text-sm text-muted-foreground">${l}</div><div class="text-2xl font-semibold tabular-nums">${v}</div><div class="text-xs text-muted-foreground">${s}</div></div>`).join('')
+  const rows = FR.map((f, i) => [f, i]).filter(([f]) => !q || f.name.toLowerCase().includes(q) || f.code.toLowerCase().includes(q))
+  $id('fr-rows').innerHTML = rows.map(([f, i]) => `<tr class="cursor-pointer" data-fr="${i}"><td class="pl-3"><div class="font-medium">${f.name}</div><div class="text-xs text-muted-foreground">${f.code}${f.rate ? ` · komisi khusus ${rateLabel(f.rate)}` : ''}</div></td><td class="text-right tabular-nums">${f.visits.toLocaleString('id-ID')}</td><td class="text-right tabular-nums">${f.subs}</td><td class="text-right tabular-nums">${f.paid}</td><td class="text-right tabular-nums">${P.rp(f.amount)}</td><td class="text-right tabular-nums">${P.rp(commissionOf(f))}</td></tr>`).join('') || '<tr><td colspan="6" class="py-10 text-center text-muted-foreground">Tidak ada penggalang yang cocok.</td></tr>'
+}
+function frHint() {
+  const t = $id('fr-type').value; frCfg.type = t === 'inherit' ? 'percent' : t; if (t === 'inherit') frCfg.value = 5
+  $id('fr-value-row').hidden = t === 'inherit' || t === 'none'
+  const v = P.digits($id('fr-value').value); if (t === 'percent' || t === 'fixed') frCfg.value = v
+  $id('fr-hint').textContent = { inherit: 'Ikut angka di Pengaturan institusi.', percent: `${v}% dari pokok donasi lunas. Kode unik dan biaya tidak dihitung.`, fixed: `${P.rp(v)} untuk setiap donasi lunas.`, none: 'Penggalang tetap mendapat tautan dan statistik, tanpa komisi.' }[t]
+  drawFr()
+}
+$id('fr-type').addEventListener('change', () => { $id('fr-value').value = $id('fr-type').value === 'fixed' ? 'Rp 5.000' : '5'; frHint() })
+$id('fr-value').addEventListener('input', (e) => { if ($id('fr-type').value === 'fixed') { const v = P.digits(e.target.value); e.target.value = v ? P.rp(v) : '' } frHint() })
+$id('fr-on').addEventListener('change', (e) => { $id('fr-settings').classList.toggle('opacity-50', !e.target.checked); $id('fr-settings').inert = !e.target.checked })
+$id('fr-q').addEventListener('input', drawFr)
+let frOpen = null
+document.addEventListener('click', (e) => {
+  const r = e.target.closest('[data-fr]'); if (!r) return
+  const f = FR[Number(r.dataset.fr)]; frOpen = f
+  $id('fr-s-title').textContent = f.name; $id('fr-s-sub').textContent = `Kode ${f.code} · bergabung 2 Mar 2026`
+  $id('fr-s-body').innerHTML = `
+    <div class="space-y-2"><span class="label">Tautan referral</span><div class="flex gap-2"><input class="input font-mono text-xs" readonly value="donasi.yayasan.org/santunan-yatim-ramadhan?ref=${f.code}" aria-label="Tautan referral"><button type="button" class="btn btn-outline btn-icon" onclick="P.toast('Tautan disalin.')" aria-label="Salin tautan"><i data-lucide="copy"></i></button></div></div>
+    <div class="space-y-1"><p class="text-sm font-medium">Corong</p><div class="divide-y rounded-lg border px-3 text-sm">
+      <div class="kv"><span>Kunjungan</span><span class="tabular-nums">${f.visits.toLocaleString('id-ID')}</span></div><div class="kv"><span>Pengajuan</span><span class="tabular-nums">${f.subs} (${f.visits ? (f.subs / f.visits * 100).toFixed(1).replace('.', ',') : 0}%)</span></div>
+      <div class="kv"><span>Lunas</span><span class="tabular-nums">${f.paid} (${f.subs ? Math.round(f.paid / f.subs * 100) : 0}% dari pengajuan)</span></div><div class="kv"><span>Terkumpul</span><span class="tabular-nums">${P.rp(f.amount)}</span></div></div></div>
+    <div class="space-y-2"><label class="label" for="fr-own">Komisi untuk penggalang ini</label><select id="fr-own" class="input"><option value="">Ikuti kampanye (${rateLabel(frCfg)})</option><option value="percent" ${f.rate?.type === 'percent' ? 'selected' : ''}>Persen khusus</option><option value="fixed" ${f.rate?.type === 'fixed' ? 'selected' : ''}>Nominal tetap khusus</option></select>
+      <input id="fr-own-value" class="input tabular-nums" inputmode="numeric" value="${f.rate ? (f.rate.type === 'fixed' ? P.rp(f.rate.value) : f.rate.value) : ''}" ${f.rate ? '' : 'hidden'} aria-label="Besar komisi khusus">
+      <p class="text-xs text-muted-foreground">Berlaku untuk donasi lunas berikutnya. Komisi yang sudah tercatat tidak dihitung ulang.</p></div>
+    <div class="space-y-1"><p class="text-sm font-medium">Komisi</p><div class="divide-y rounded-lg border px-3 text-sm">
+      <div class="kv"><span>Total</span><span class="tabular-nums">${P.rp(commissionOf(f))}</span></div><div class="kv"><span>Sudah dicairkan</span><span class="tabular-nums">${P.rp(Math.round(commissionOf(f) * 0.6))}</span></div><div class="kv"><span>Saldo</span><span class="tabular-nums">${P.rp(commissionOf(f) - Math.round(commissionOf(f) * 0.6))}</span></div></div>
+      <a class="text-xs text-primary underline-offset-4 hover:underline" href="app-payout.html">Lihat permintaan pencairan</a></div>`
+  $id('fr-own').addEventListener('change', (ev) => { const inp = $id('fr-own-value'); inp.hidden = !ev.target.value; inp.value = ev.target.value === 'fixed' ? 'Rp 5.000' : ev.target.value ? '7' : '' })
+  P.open('sheet-fr'); P.icons()
+})
+$id('fr-s-save').addEventListener('click', () => {
+  const t = $id('fr-own').value, v = P.digits($id('fr-own-value').value)
+  frOpen.rate = t ? { type: t, value: v } : null
+  P.close('sheet-fr'); drawFr(); P.toast(t ? `Komisi khusus ${rateLabel(frOpen.rate)} untuk ${frOpen.name}.` : `${frOpen.name} kembali memakai komisi kampanye.`)
+})
+frHint()
 </script>
 </body>
 </html>
