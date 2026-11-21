@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Donasi INV-24112-0194 · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<main id="public" class="space-y-6">
+  <div class="proto-note flex flex-wrap items-center gap-2 print:hidden"><span>Prototype · keadaan:</span><span class="flex flex-wrap gap-1" id="states"></span></div>
+  <div class="mx-auto max-w-xl space-y-5" id="view"></div>
+</main>
+<script>
+const total = Number(new URLSearchParams(location.search).get('total')) || 250000
+const code = 173, payable = total + code
+const head = (badge, title, sub) => `<div class="space-y-2 text-center"><div class="flex justify-center">${badge}</div><h1 class="text-2xl font-semibold tracking-tight">${title}</h1><p class="text-muted-foreground">${sub}</p></div>`
+const summary = (rows) => `<div class="divide-y rounded-xl border bg-background px-4">${rows.map(([k, v, strong]) => `<div class="kv ${strong ? 'font-medium' : ''}"><span ${strong ? 'class="!text-foreground"' : ''}>${k}</span><span class="tabular-nums">${v}</span></div>`).join('')}</div>`
+const base = [['Invoice', 'INV-24112-0194'], ['Kampanye', 'Santunan Yatim Ramadhan'], ['Donasi', P.rp(total)]]
+const save = `<div class="flex items-start gap-3 rounded-xl border bg-background p-4 text-sm"><i data-lucide="link" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><div class="flex-1 space-y-2"><p><span class="font-medium">Simpan tautan halaman ini.</span> Tautan ini pribadi dan berlaku 30 hari. Bila hilang, minta tautan baru ke CS kami.</p><div class="flex flex-wrap gap-2"><button class="btn btn-outline btn-sm" onclick="P.toast('Tautan disalin.')"><i data-lucide="copy"></i>Salin tautan</button><button class="btn btn-outline btn-sm" onclick="P.toast('Prototype: membuka menu bagikan perangkat.')"><i data-lucide="share-2"></i>Bagikan ke diri sendiri</button></div></div></div>`
+const help = `<p class="text-center text-sm text-muted-foreground">Butuh bantuan? <a class="underline" href="#" onclick="P.toast('Prototype: membuka WhatsApp CS dengan nomor invoice terisi.');return false">Hubungi CS lewat WhatsApp</a></p>`
+const waiting = `<p class="inline-flex items-center gap-2 text-sm text-muted-foreground"><i data-lucide="loader-circle" class="size-4 animate-spin"></i>Halaman ini berubah sendiri setelah pembayaran diterima.</p>`
+
+const STATES = {
+  transfer: ['Menunggu transfer', () => head('<span class="badge badge-warning">Menunggu pembayaran</span>', 'Transfer tepat sampai 3 digit terakhir', 'Bayar sebelum 13 Mar 2026, 08.52 WIB') + `
+    <div class="space-y-4 rounded-xl border bg-background p-5 text-center">
+      <p class="text-sm text-muted-foreground">Jumlah transfer</p>
+      <p class="text-3xl font-semibold tracking-tight tabular-nums">Rp ${payable.toLocaleString('id-ID').replace(/(\d{3})$/, '<span class="rounded bg-warning/15 px-1 text-warning">$1</span>')}</p>
+      <button class="btn btn-outline btn-sm" onclick="P.toast('Jumlah disalin.')"><i data-lucide="copy"></i>Salin jumlah</button>
+      <div class="divide-y rounded-lg border px-3 text-left"><div class="kv"><span>Bank</span><span>BCA</span></div><div class="kv"><span>Nomor rekening</span><span class="font-mono">123 456 7890 <button class="ml-1 text-primary" onclick="P.toast('Nomor rekening disalin.')"><i data-lucide="copy" class="inline size-3.5"></i></button></span></div><div class="kv"><span>Atas nama</span><span>Yayasan Amal Sejahtera</span></div></div>
+      ${waiting}
+    </div>
+    <div class="space-y-3 rounded-xl border bg-background p-5">
+      <p class="font-medium">Sudah transfer?</p><p class="text-sm text-muted-foreground">Unggah bukti agar tim kami lebih cepat mengecek. Donasi tercatat lunas setelah uang masuk ke rekening.</p>
+      <input type="file" class="input py-1.5" accept="image/jpeg,image/png,image/webp,application/pdf"><button class="btn btn-primary w-full" onclick="P.toast('Bukti terkirim. Kami kabari setelah dicek.')">Kirim bukti transfer</button>
+    </div>
+    <button class="btn btn-ghost w-full" onclick="go('ganti')">Ganti cara bayar</button>` + summary([...base, ['Kode unik', P.rp(code)], ['Total transfer', P.rp(payable), true]]) + save + help],
+  qris: ['QRIS', () => head('<span class="badge badge-warning">Menunggu pembayaran</span>', 'Pindai untuk membayar', 'Kode berlaku sampai 09.21 WIB') + `
+    <div class="space-y-3 rounded-xl border bg-background p-5 text-center">
+      <div class="mx-auto grid aspect-square w-60 grid-cols-[repeat(21,1fr)] gap-px rounded-lg bg-white p-3" role="img" aria-label="Kode QRIS" id="qr"></div>
+      <p class="text-lg font-semibold tabular-nums">${P.rp(total + 1750)}</p><p class="text-sm text-muted-foreground">Termasuk biaya QRIS Rp 1.750 yang Anda tanggung.</p>${waiting}
+    </div>
+    <button class="btn btn-ghost w-full" onclick="go('ganti')">Ganti cara bayar</button>` + summary([...base, ['Biaya QRIS', P.rp(1750)], ['Total', P.rp(total + 1750), true]]) + save + help],
+  va: ['Virtual account', () => head('<span class="badge badge-warning">Menunggu pembayaran</span>', 'Bayar ke virtual account', 'Berlaku sampai 13 Mar 2026, 08.52 WIB') + `
+    <div class="space-y-3 rounded-xl border bg-background p-5 text-center"><p class="text-sm text-muted-foreground">BCA Virtual Account</p><p class="font-mono text-2xl font-semibold tracking-wider">8077 0812 3456 0789</p><button class="btn btn-outline btn-sm" onclick="P.toast('Nomor VA disalin.')"><i data-lucide="copy"></i>Salin</button>${waiting}</div>` + summary([...base, ['Total', P.rp(total + 4000), true]]) + save + help],
+  ganti: ['Ganti cara bayar', () => head('<span class="badge badge-warning">Menunggu pembayaran</span>', 'Pilih cara bayar lain', 'Cara bayar sebelumnya dibatalkan. Bila Anda sudah membayar dengannya, pembayaran itu tetap kami catat.') + `
+    <div class="space-y-2 rounded-xl border bg-background p-5">${[['landmark', 'Transfer bank', 'transfer'], ['qr-code', 'QRIS', 'qris'], ['building-2', 'Virtual account', 'va']].map(([i, l, s]) => `<button class="flex w-full items-center gap-3 rounded-lg border p-3 text-left hover:bg-accent" onclick="go('${s}')"><i data-lucide="${i}" class="size-5"></i><span class="font-medium">${l}</span></button>`).join('')}</div>` + help],
+  tinjau: ['Sedang ditinjau', () => head('<span class="badge badge-secondary">Sedang dicek</span>', 'Pembayaran Anda sedang kami cek', 'Kami menerima transfer yang mirip, tetapi perlu dicocokkan manual. Anda tidak perlu membayar lagi.') + summary([...base, ['Total transfer', P.rp(payable), true]]) + help],
+  kedaluwarsa: ['Kedaluwarsa', () => head('<span class="badge badge-outline">Batas waktu lewat</span>', 'Batas waktu pembayaran sudah lewat', 'Belum ada pembayaran yang kami terima. Bila Anda sudah transfer, hubungi CS: uangnya tetap tercatat setelah dicek.') + `
+    <button class="btn btn-primary btn-lg w-full" onclick="go('ganti')">Bayar lagi</button>` + summary(base) + help],
+  lunas: ['Lunas', () => head('<span class="flex size-14 items-center justify-center rounded-full bg-success/15 text-success"><i data-lucide="check" class="size-7"></i></span>', 'Jazakallah khair, donasi Anda diterima', 'Diterima 12 Mar 2026, 09.10 WIB') + summary([...base, ['Diterima', P.rp(payable), true]]) + `
+    <div class="flex flex-col gap-2 sm:flex-row"><button class="btn btn-outline flex-1" onclick="print()"><i data-lucide="printer"></i>Cetak kwitansi</button><a class="btn btn-outline flex-1" href="pub-kampanye.html"><i data-lucide="share-2"></i>Ajak teman berdonasi</a></div>
+    <div class="flex items-center gap-4 rounded-xl border bg-background p-4 text-sm"><div class="grid size-16 shrink-0 grid-cols-7 gap-px rounded bg-white p-1" id="qr-mini"></div><p class="text-muted-foreground">Kode QR di kwitansi membuktikan nomor, tanggal, nominal, dan kampanye donasi ini, tanpa data pribadi Anda.</p></div>` + help],
+}
+function qr(id, n) { const el = document.getElementById(id); if (!el) return; let seed = 7; el.innerHTML = Array.from({ length: n * n }, (_, i) => { seed = (seed * 9301 + 49297) % 233280; const x = i % n, y = Math.floor(i / n), finder = (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7); const on = finder ? (x % (n - 7) === 0 || y % (n - 7) === 0 || x % (n - 7) === 6 || y % (n - 7) === 6 || ((x % (n - 7)) > 1 && (x % (n - 7)) < 5 && (y % (n - 7)) > 1 && (y % (n - 7)) < 5)) : seed / 233280 > 0.5; return `<span class="${on ? 'bg-foreground' : ''}"></span>` }).join('') }
+function go(s) { location.hash = s }
+function render() {
+  const s = STATES[location.hash.slice(1)] ? location.hash.slice(1) : 'transfer'
+  document.getElementById('states').innerHTML = Object.entries(STATES).map(([k, [l]]) => `<a href="#${k}" class="rounded-md border px-2 py-0.5 ${k === s ? 'border-primary bg-background font-medium text-foreground' : 'bg-background/60'}">${l}</a>`).join('')
+  document.getElementById('view').innerHTML = STATES[s][1]()
+  qr('qr', 21); qr('qr-mini', 7); P.icons(); scrollTo(0, 0)
+}
+addEventListener('hashchange', render)
+document.addEventListener('DOMContentLoaded', render)
+</script>
+</body>
+</html>

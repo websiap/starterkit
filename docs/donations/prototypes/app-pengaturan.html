@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengaturan" data-role="admin" class="space-y-6" data-tabs-root>
+  <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Pengaturan</h1><p class="text-sm text-muted-foreground">Pembayaran, organisasi, dan keamanan. Kunci rahasia disimpan terenkripsi dan tidak pernah ditampilkan lagi.</p></div>
+  <div class="tabs-list max-w-full overflow-x-auto" data-tabs>
+    <button class="tabs-trigger flex-none" data-tab="bayar" aria-selected="true">Pembayaran</button>
+    <button class="tabs-trigger flex-none" data-tab="org">Organisasi</button>
+    <button class="tabs-trigger flex-none" data-tab="aman">Keamanan &amp; akun</button>
+    <button class="tabs-trigger flex-none" data-tab="pesan">Pesan</button>
+  </div>
+
+  <section data-panel="bayar" class="space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-4"><div class="space-y-1"><h2 class="text-lg font-semibold">Akun &amp; metode pembayaran</h2><p class="text-sm text-muted-foreground">Perubahan hanya berlaku untuk pembayaran baru. Metode tidak bisa diaktifkan sebelum uji sandbox lulus.</p></div><button class="btn btn-outline" onclick="P.open('sheet')"><i data-lucide="plus"></i>Tambah akun</button></div>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Metode</th><th>Penyedia</th><th>Lingkungan</th><th>Biaya</th><th>Aktif</th></tr></thead><tbody id="gw"></tbody></table></div>
+  </section>
+
+  <section data-panel="org" class="grid grid-cols-1 gap-6 lg:grid-cols-2" hidden>
+    <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Identitas</h2></div>
+      <div class="space-y-4 px-5"><div class="space-y-2"><label class="label">Nama organisasi</label><input class="input" value="Yayasan Amal Sejahtera"></div>
+      <div class="space-y-2"><label class="label">Nomor WhatsApp organisasi</label><input class="input" value="0811-2233-4455"><p class="text-xs text-muted-foreground">Tujuan kode verifikasi nomor donatur dan kontak bantuan di invoice.</p></div>
+      <div class="space-y-2"><label class="label">Logo</label><input type="file" class="input py-1.5"></div></div></div>
+    <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Lokalisasi</h2></div>
+      <div class="space-y-1 px-5"><div class="kv"><span>Bahasa</span><span>Indonesia</span></div><div class="kv"><span>Zona waktu</span><span>Asia/Jakarta</span></div><div class="kv"><span>Mata uang donasi baru</span><span>IDR</span></div>
+      <p class="pt-2 text-xs text-muted-foreground">Mengganti mata uang tidak mengubah riwayat. Laporan memisahkan total per mata uang.</p></div></div>
+  </section>
+
+  <section data-panel="aman" class="grid grid-cols-1 gap-6 lg:grid-cols-2" hidden>
+    <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Pendaftaran &amp; login</h2></div>
+      <div class="space-y-3 px-5 text-sm">
+        <label class="flex items-center justify-between gap-3"><span>Donatur boleh mendaftar akun</span><input type="checkbox" checked class="size-4 accent-primary"></label>
+        <div class="kv"><span>Login dengan</span><span>Nomor WhatsApp</span></div>
+        <div class="kv"><span>Lupa kata sandi</span><span>Lewat CS, direset admin</span></div>
+        <p class="text-xs text-muted-foreground">Reset: CS memastikan identitas lewat nomor yang tercatat, admin memberi kata sandi sementara di Pengguna, pengguna wajib menggantinya saat login.</p>
+      </div></div>
+    <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Spam &amp; blokir</h2></div>
+      <div class="space-y-3 px-5 text-sm">
+        <div class="kv"><span>Turnstile</span><span class="badge badge-success">Aktif · diverifikasi server</span></div>
+        <div class="space-y-2"><label class="label">Kunci rahasia Turnstile</label><div class="flex gap-2"><input class="input" value="Tersimpan" disabled><button class="btn btn-outline">Ganti</button></div></div>
+        <div class="kv"><span>Blokir IP / nomor WA</span><span>2 diblokir · 1 diizinkan</span></div>
+      </div></div>
+  </section>
+
+  <section data-panel="pesan" class="space-y-4" hidden>
+    <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Template pesan</h2><p class="text-sm text-muted-foreground">Dipakai untuk tugas tindak lanjut CS. Token seperti {nama}, {invoice}, {total}, {tautan_kwitansi} diisi otomatis.</p></div>
+      <div class="divide-y px-5 text-sm"><div class="flex items-center justify-between py-2.5"><span>Pengingat tahap 1–5</span><button class="btn btn-ghost btn-sm">Ubah</button></div><div class="flex items-center justify-between py-2.5"><span>Terima kasih</span><button class="btn btn-ghost btn-sm">Ubah</button></div><div class="flex items-center justify-between py-2.5"><span>Tautan invoice</span><button class="btn btn-ghost btn-sm">Ubah</button></div><div class="flex items-center justify-between py-2.5"><span>Payout dibayar</span><button class="btn btn-ghost btn-sm">Ubah</button></div></div></div>
+    <div class="card gap-3 py-5 opacity-70"><div class="flex items-center justify-between gap-3 px-5"><div><h2 class="font-semibold">Pengiriman otomatis</h2><p class="text-sm text-muted-foreground">Email (Resend), WhatsApp (Wanotif), Telegram untuk tim.</p></div><span class="badge badge-outline">Fase 12 · belum tersedia</span></div></div>
+  </section>
+</main>
+
+<div id="sheet" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-md">
+    <div class="flex flex-col gap-1.5 p-4 pr-12"><h2 class="font-semibold">Tambah akun pembayaran</h2><p class="text-sm text-muted-foreground">Mulai di sandbox. Aktifkan setelah uji bayar → callback → lunas berhasil.</p></div>
+    <button class="absolute top-4 right-4 opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div class="space-y-2"><label class="label">Penyedia</label><select class="input"><option>Transfer manual</option><option>Moota (cek mutasi)</option><option>Flip</option><option>iPaymu</option><option>Tripay</option><option>Midtrans</option><option>Remit Cepat</option></select></div>
+      <div class="space-y-2"><label class="label">Lingkungan</label><select class="input"><option>Sandbox</option><option disabled>Live (setelah uji sandbox)</option></select></div>
+      <div class="space-y-2"><label class="label">Merchant ID</label><input class="input"></div>
+      <div class="space-y-2"><label class="label">Kunci API</label><input class="input" type="password" placeholder="Disimpan terenkripsi"></div>
+      <div class="space-y-2"><label class="label">Biaya ditanggung</label><select class="input"><option>Donatur</option><option>Organisasi</option></select></div>
+    </div>
+    <div class="flex justify-end gap-2 border-t p-4"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-close onclick="P.toast('Akun sandbox disimpan. Jalankan uji pembayaran untuk mengaktifkan.')">Simpan</button></div>
+  </div>
+</div>
+<script>
+const G = [
+  ['Transfer BCA (kode unik)', 'Manual', 'Live', 'Donatur (kode unik)', true],
+  ['Cek mutasi BCA', 'Moota', 'Live', '—', true],
+  ['QRIS', 'Midtrans', 'Live', 'Donatur 0,7%', true],
+  ['Virtual account', 'Tripay', 'Live', 'Organisasi', true],
+  ['E-wallet', 'Flip', 'Sandbox', 'Donatur', false],
+  ['Kartu kredit', 'iPaymu', 'Belum diuji', '—', false],
+]
+document.getElementById('gw').innerHTML = G.map(([m, p, env, fee, on]) => `<tr><td class="pl-3 font-medium">${m}</td><td>${p}</td>
+  <td><span class="badge ${env === 'Live' ? 'badge-success' : env === 'Sandbox' ? 'badge-warning' : 'badge-outline'}">${env}</span></td><td class="text-muted-foreground">${fee}</td>
+  <td><button role="switch" aria-checked="${on}" ${env === 'Live' ? '' : 'disabled title="Lulus uji sandbox dulu"'} onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"
+    class="peer inline-flex h-[1.15rem] w-8 shrink-0 items-center rounded-full border border-transparent shadow-xs transition-all bg-input aria-checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50 [&>span]:translate-x-0 aria-checked:[&>span]:translate-x-[calc(100%-2px)]"><span class="pointer-events-none block size-4 rounded-full bg-background ring-0 transition-transform"></span></button></td></tr>`).join('')
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santunan Yatim Ramadhan · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/forms.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<main id="public" class="space-y-6">
+  <div class="proto-note flex flex-wrap items-center gap-2 print:hidden"><span>Prototype · jenis formulir:</span><select id="variant" class="input h-8 w-auto bg-background text-xs"></select></div>
+
+  <div class="h-40 rounded-2xl bg-gradient-to-br from-primary/30 via-primary/10 to-accent sm:h-56"></div>
+
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <article class="space-y-8">
+      <header class="space-y-3">
+        <p class="text-sm font-medium text-primary">Santunan</p>
+        <h1 class="text-3xl font-semibold tracking-tight">Santunan Yatim Ramadhan 1447 H</h1>
+        <div class="space-y-2 rounded-xl border bg-background p-4">
+          <div class="flex items-end justify-between gap-3"><div><p class="text-2xl font-semibold tabular-nums">Rp 128.450.000</p><p class="text-sm text-muted-foreground">terkumpul dari Rp 200.000.000</p></div><p class="text-sm text-muted-foreground">18 hari lagi</p></div>
+          <div class="h-2.5 overflow-hidden rounded-full bg-muted"><div class="h-full w-[64%] rounded-full bg-primary"></div></div>
+          <p class="text-sm text-muted-foreground">842 donatur</p>
+        </div>
+      </header>
+
+      <div data-tabs-root class="space-y-4">
+        <div class="tabs-list w-full sm:w-fit" data-tabs>
+          <button class="tabs-trigger" data-tab="cerita" aria-selected="true">Cerita</button>
+          <button class="tabs-trigger" data-tab="kabar">Kabar <span class="text-xs text-muted-foreground">3</span></button>
+          <button class="tabs-trigger" data-tab="donatur">Donatur</button>
+          <button class="tabs-trigger" data-tab="doa">Doa</button>
+        </div>
+        <section data-panel="cerita" class="space-y-3 leading-relaxed">
+          <p>Ramadhan tahun ini, kami ingin memastikan 300 anak yatim di Bandung Raya bisa berbuka dan berlebaran dengan layak. Setiap paket santunan berisi uang saku, perlengkapan sekolah, dan pakaian lebaran.</p>
+          <h2 class="pt-2 text-lg font-semibold">Penyaluran</h2>
+          <ul class="list-disc space-y-1 pl-5"><li>Pekan 1–2: pendataan bersama pengurus panti dan RT/RW</li><li>Pekan 3: penyaluran paket di 6 titik</li><li>Pekan 4: laporan penyaluran dan foto dibagikan ke donatur</li></ul>
+          <p class="text-sm text-muted-foreground">Kelebihan dana disalurkan ke program santunan berikutnya.</p>
+        </section>
+        <section data-panel="kabar" class="space-y-4" hidden>
+          <div class="rounded-xl border bg-background p-4"><p class="text-xs text-muted-foreground">10 Mar 2026</p><p class="mt-1 font-medium">128 anak sudah menerima paket pertama</p><p class="mt-1 text-sm text-muted-foreground">Alhamdulillah, penyaluran tahap pertama di Cimahi dan Lembang selesai…</p></div>
+          <div class="rounded-xl border bg-background p-4"><p class="text-xs text-muted-foreground">1 Mar 2026</p><p class="mt-1 font-medium">Pendataan selesai: 312 anak</p></div>
+        </section>
+        <section data-panel="donatur" hidden><div class="divide-y rounded-xl border bg-background" id="donors"></div></section>
+        <section data-panel="doa" class="space-y-3" hidden>
+          <div class="rounded-xl border bg-background p-4 text-sm"><p class="font-medium">Hamba Allah</p><p class="mt-1 text-muted-foreground">Semoga adik-adik tumbuh sehat, pintar, dan sholeh. Aamiin.</p><button class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><i data-lucide="heart" class="size-3.5"></i>Aamiin · 24</button></div>
+          <div class="rounded-xl border bg-background p-4 text-sm"><p class="font-medium">Siti Aminah</p><p class="mt-1 text-muted-foreground">Untuk almarhum ayah, semoga menjadi amal jariyah.</p><button class="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><i data-lucide="heart" class="size-3.5"></i>Aamiin · 11</button></div>
+        </section>
+      </div>
+    </article>
+
+    <!-- Donation box -->
+    <aside id="donate" class="scroll-mt-4 lg:sticky lg:top-6 lg:self-start">
+      <form id="form" class="space-y-5 rounded-xl border bg-background p-5" novalidate>
+        <div class="flex items-center gap-2 text-sm"><span class="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">1</span><span class="font-semibold">Nominal</span></div>
+        <div id="amount" class="space-y-4"></div>
+
+        <div class="flex items-center gap-2 border-t pt-4 text-sm"><span class="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">2</span><span class="font-semibold">Data Anda</span></div>
+        <div class="space-y-3">
+          <div class="grid grid-cols-[6rem_1fr] gap-2"><div class="space-y-2"><label class="label" for="sal">Sapaan</label><select id="sal" class="input"><option>Bapak</option><option>Ibu</option><option>Kak</option></select></div><div class="space-y-2"><label class="label" for="nm">Nama</label><input id="nm" class="input" autocomplete="name" required></div></div>
+          <div class="space-y-2"><label class="label" for="wa">Nomor WhatsApp</label><input id="wa" class="input" inputmode="tel" autocomplete="tel" placeholder="08xx" required><p class="text-xs text-muted-foreground">Untuk konfirmasi pembayaran dari tim kami.</p></div>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Sembunyikan nama saya (Hamba Allah)</label>
+          <div class="space-y-2"><label class="label" for="doa">Doa (opsional, tampil publik)</label><textarea id="doa" class="textarea" maxlength="280"></textarea></div>
+        </div>
+
+        <div class="flex items-center gap-2 border-t pt-4 text-sm"><span class="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">3</span><span class="font-semibold">Cara bayar</span></div>
+        <div class="space-y-2" id="methods"></div>
+
+        <div class="flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"><i data-lucide="shield-check" class="size-4 text-success"></i>Verifikasi keamanan (Turnstile) berhasil</div>
+        <p id="err" class="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive" hidden></p>
+        <button class="btn btn-primary btn-lg w-full" id="submit">Donasi <span id="btn-total" class="tabular-nums"></span></button>
+        <p class="text-center text-xs text-muted-foreground">Total dihitung ulang di server sebelum invoice dibuat.</p>
+      </form>
+    </aside>
+  </div>
+</main>
+
+<!-- Mobile sticky CTA -->
+<div id="cta" class="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 p-3 backdrop-blur lg:hidden">
+  <a href="#donate" class="btn btn-primary btn-lg w-full">Donasi sekarang</a>
+</div>
+
+<script>
+const METHODS = [
+  ['transfer', 'landmark', 'Transfer bank (BCA, BSI)', 'Transfer sesuai nominal unik, lunas setelah dicek.'],
+  ['qris', 'qr-code', 'QRIS', 'Pindai dengan aplikasi bank atau e-wallet. Lunas otomatis.'],
+  ['va', 'building-2', 'Virtual account', 'BCA, BNI, BRI, Mandiri, Permata.'],
+]
+let method = 'transfer'
+const methods = document.getElementById('methods')
+const drawMethods = () => { methods.innerHTML = METHODS.map(([id, icon, l, h]) => `<button type="button" data-m="${id}" class="flex w-full items-start gap-3 rounded-lg border p-3 text-left hover:bg-accent ${method === id ? 'border-primary bg-primary/5' : ''}"><i data-lucide="${icon}" class="mt-0.5 size-5 shrink-0"></i><span><span class="block text-sm font-medium">${l}</span><span class="block text-sm text-muted-foreground">${h}</span></span></button>`).join(''); P.icons() }
+methods.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) { method = b.dataset.m; drawMethods() } })
+drawMethods()
+
+const amount = document.getElementById('amount'), select = document.getElementById('variant')
+select.innerHTML = FORMS.types.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')
+const onTotal = (t) => { document.getElementById('btn-total').textContent = t ? P.rp(t) : '' }
+const mount = () => FORMS.mount(amount, select.value, onTotal)
+select.addEventListener('change', mount)
+mount()
+
+document.getElementById('form').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const err = document.getElementById('err')
+  const problem = amount.error || (!amount.total ? 'Isi nominal donasi.' : !document.getElementById('nm').value.trim() ? 'Isi nama Anda.' : !/^(\+?62|0)8\d{7,12}$/.test(document.getElementById('wa').value.replace(/[\s-]/g, '')) ? 'Nomor WhatsApp belum benar.' : '')
+  err.textContent = problem; err.hidden = !problem
+  if (!problem) location.href = `pub-invoice.html?total=${amount.total}#${method === 'transfer' ? 'transfer' : method === 'qris' ? 'qris' : 'va'}`
+})
+
+new IntersectionObserver(([e]) => { document.getElementById('cta').hidden = e.isIntersecting }).observe(document.getElementById('donate'))
+document.getElementById('donors').innerHTML = [['Hamba Allah', 250000, '2 menit lalu'], ['Siti Aminah', 312500, '32 menit lalu'], ['Hamba Allah', 100000, '1 jam lalu'], ['Andi W.', 500000, '3 jam lalu']]
+  .map(([n, a, w]) => `<div class="flex items-center justify-between gap-3 p-4 text-sm"><div><p class="font-medium">${n}</p><p class="text-xs text-muted-foreground">${w}</p></div><p class="tabular-nums">${P.rp(a)}</p></div>`).join('')
+</script>
+</body>
+</html>

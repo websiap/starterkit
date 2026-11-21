@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+<!-- src/ui/auth.tsx layout, with the WhatsApp-number login of DESIGN §2 (needs the small login filter on main) -->
+<main class="mx-auto max-w-md space-y-6 px-6 py-20">
+  <div class="space-y-3"><h1 class="text-3xl font-semibold tracking-tight">Masuk ke Yayasan Amal Sejahtera</h1><p class="text-muted-foreground">Gunakan nomor WhatsApp dan kata sandi akun Anda.</p></div>
+  <form class="grid gap-5" onsubmit="event.preventDefault(); location.href = this.wa.value.startsWith('0811') ? 'app-beranda.html' : 'app-member.html'">
+    <div class="space-y-2"><label class="label" for="wa">Nomor WhatsApp</label><input id="wa" name="wa" class="input" inputmode="tel" autocomplete="username" placeholder="0812 3456 7890" required><p class="text-xs text-muted-foreground">Boleh diawali 0, 62, atau +62.</p></div>
+    <div class="space-y-2"><label class="label" for="pw">Kata sandi</label><input id="pw" class="input" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn-primary w-full">Masuk</button>
+  </form>
+  <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm"><button class="underline" onclick="document.getElementById('forgot').hidden = false">Lupa kata sandi?</button><a class="underline" href="#">Buat akun</a><a class="underline" href="pub-kampanye.html">Kembali ke situs</a></div>
+  <div id="forgot" class="space-y-3 rounded-lg border bg-card p-4 text-sm" hidden>
+    <p class="font-medium">Atur ulang kata sandi lewat CS</p>
+    <p class="text-muted-foreground">Kirim pesan dari nomor yang terdaftar. CS memastikan nomor Anda, lalu admin memberi kata sandi sementara yang harus Anda ganti saat masuk.</p>
+    <a class="btn btn-outline w-full" href="#" onclick="P.toast('Prototype: membuka WhatsApp organisasi dengan pesan permintaan reset.');return false"><i data-lucide="message-circle"></i>Hubungi CS lewat WhatsApp</a>
+  </div>
+  <p class="proto-note">Prototype. Nomor diawali 0811 masuk sebagai tim; nomor lain sebagai member.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kampanye · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="kampanye" data-role="admin" class="space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Kampanye</h1><p class="text-sm text-muted-foreground">Semua kampanye organisasi. Kampanye dibuat dan diterbitkan oleh tim internal.</p></div>
+    <button class="btn btn-primary" onclick="P.open('dlg-new')"><i data-lucide="plus"></i>Buat kampanye</button>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input class="input h-9 pl-8" placeholder="Cari kampanye…"></div>
+    <button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>Status</button>
+    <button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>Kategori</button>
+  </div>
+  <div class="overflow-x-auto rounded-md border">
+    <table class="tbl">
+      <thead><tr><th class="pl-3">Kampanye</th><th>Status</th><th>Terkumpul</th><th class="hidden lg:table-cell">Donasi</th><th class="hidden lg:table-cell">Berakhir</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="proto-note">Status siklus: Draf → Menunggu tinjauan → Terbit → Diarsipkan. "Tampil di daftar" terpisah dari status: kampanye terbit bisa tidak tampil di daftar (hanya lewat tautan).</p>
+</main>
+
+<div id="dlg-new" data-overlay class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-1.5"><h2 class="text-lg font-semibold">Buat kampanye</h2><p class="text-sm text-muted-foreground">Mulai sebagai draf. Anda bisa melengkapi cerita, formulir, dan pembayaran sebelum terbit.</p></div>
+    <div class="space-y-2"><label class="label">Judul</label><input class="input" placeholder="cth: Santunan Yatim Ramadhan"></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-2"><label class="label">Kategori</label><select class="input"><option>Santunan</option><option>Wakaf</option><option>Zakat</option><option>Qurban</option></select></div>
+      <div class="space-y-2"><label class="label">Jenis formulir</label><select class="input"><option>Nominal pilihan (kartu)</option><option>Nominal bebas</option><option>Paket</option><option>Qurban</option><option>Kalkulator zakat</option></select></div>
+    </div>
+    <div class="space-y-2"><label class="label">Salin dari kampanye lain (opsional)</label><select class="input"><option>— Tidak —</option><option>Santunan Yatim Ramadhan</option></select><p class="text-xs text-muted-foreground">Menyalin isi, formulir, dan pengaturan; riwayat donasi tidak ikut.</p></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><a class="btn btn-primary" href="app-workspace.html">Buat draf</a></div>
+  </div>
+</div>
+<script>
+const C = [
+  ['Santunan Yatim Ramadhan', 'Santunan', 'published', true, 128450000, 200000000, 842, '30 Mar 2026'],
+  ['Wakaf Sumur Desa Sukamaju', 'Wakaf', 'published', true, 41200000, 60000000, 311, '15 Apr 2026'],
+  ['Qurban 1447 H', 'Qurban', 'published', true, 89600000, null, 64, '26 Mei 2026'],
+  ['Zakat Penghasilan', 'Zakat', 'published', false, 23125000, null, 98, 'Tanpa batas'],
+  ['Renovasi Musala Al-Ikhlas', 'Wakaf', 'review', true, 0, 85000000, 0, '30 Jun 2026'],
+  ['Beasiswa Santri Tahfiz', 'Santunan', 'draft', true, 0, 120000000, 0, '—'],
+  ['Banjir Bandang Sumbar 2025', 'Darurat', 'archived', true, 312800000, 300000000, 2210, 'Selesai'],
+]
+const S = { draft: ['badge-outline', 'Draf'], review: ['badge-warning', 'Menunggu tinjauan'], published: ['badge-success', 'Terbit'], archived: ['badge-secondary', 'Diarsipkan'] }
+document.getElementById('rows').innerHTML = C.map(([t, cat, st, listed, got, target, n, end]) => `<tr class="cursor-pointer" onclick="location.href='app-workspace.html'">
+  <td class="pl-3"><div class="font-medium">${t}</div><div class="text-xs text-muted-foreground">${cat}</div></td>
+  <td><div class="flex flex-wrap gap-1"><span class="badge ${S[st][0]}">${S[st][1]}</span>${st === 'published' && !listed ? '<span class="badge badge-outline">Tidak di daftar</span>' : ''}</div></td>
+  <td class="min-w-44"><div class="tabular-nums">${P.rp(got)}</div>${target ? `<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary" style="width:${Math.min(100, got / target * 100)}%"></div></div>` : '<div class="text-xs text-muted-foreground">tanpa target</div>'}</td>
+  <td class="hidden tabular-nums lg:table-cell">${n}</td><td class="hidden text-muted-foreground lg:table-cell">${end}</td>
+  <td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('')
+</script>
+</body>
+</html>

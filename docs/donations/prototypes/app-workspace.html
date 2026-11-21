@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace kampanye · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/forms.js"></script>
+</head>
+<body>
+<main id="page" data-page="kampanye" data-role="admin" data-title="Santunan Yatim Ramadhan" class="space-y-6">
+  <!-- Workspace header (EventWorkspace.tsx pattern) -->
+  <div class="space-y-3">
+    <a href="app-kampanye.html" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="chevron-left" class="size-4"></i>Semua kampanye</a>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0 space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2"><h1 class="text-2xl font-semibold tracking-tight">Santunan Yatim Ramadhan</h1><span class="badge badge-success">Terbit</span><span class="badge badge-outline">Tampil di daftar</span></div>
+        <p class="flex items-center gap-1.5 text-sm text-muted-foreground"><i data-lucide="calendar-clock" class="size-4"></i>Berakhir 30 Mar 2026 · Target Rp 200.000.000 · Formulir nominal pilihan</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a class="btn btn-outline" href="pub-kampanye.html" target="_blank"><i data-lucide="eye"></i>Lihat halaman</a>
+        <button class="btn btn-outline" onclick="P.toast('Tautan kampanye disalin.')"><i data-lucide="share-2"></i>Bagikan</button>
+        <button class="btn btn-outline" onclick="P.open('dlg-archive')">Arsipkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <!-- Section nav: select on mobile, grouped list from lg -->
+    <div class="lg:hidden">
+      <select id="nav-select" class="input" aria-label="Bagian kampanye"></select>
+    </div>
+    <nav id="nav" aria-label="Bagian kampanye" class="hidden space-y-5 lg:block"></nav>
+
+    <div class="min-w-0">
+      <!-- Ringkasan -->
+      <section data-section="" class="space-y-6">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="stat"><div class="text-sm text-muted-foreground">Terkumpul (lunas)</div><div class="text-2xl font-semibold tabular-nums">Rp 128.450.000</div><div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full w-[64%] rounded-full bg-primary"></div></div><div class="text-xs text-muted-foreground">64% dari Rp 200.000.000</div></div>
+          <div class="stat"><div class="text-sm text-muted-foreground">Donasi lunas</div><div class="text-2xl font-semibold tabular-nums">842</div><div class="text-xs text-muted-foreground">Rata-rata Rp 152.553 (pokok ÷ jumlah lunas)</div></div>
+          <div class="stat"><div class="text-sm text-muted-foreground">Menunggu</div><div class="text-2xl font-semibold tabular-nums">97</div><div class="text-xs text-muted-foreground">Rp 18.900.000 belum masuk</div></div>
+          <div class="stat"><div class="text-sm text-muted-foreground">Closing rate</div><div class="text-2xl font-semibold tabular-nums">78,6%</div><div class="text-xs text-muted-foreground">Lunas ÷ semua pengajuan (tanpa sampah)</div></div>
+        </div>
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div class="card gap-3 py-5"><div class="px-5"><h2 class="font-semibold">Donasi per hari</h2><p class="text-sm text-muted-foreground">14 hari terakhir · IDR</p></div>
+            <div class="flex h-40 items-end gap-1.5 px-5" id="bars"></div></div>
+          <div class="card gap-3 py-5"><div class="px-5"><h2 class="font-semibold">Sumber pengajuan</h2><p class="text-sm text-muted-foreground">Berdasarkan pengajuan, bukan kunjungan</p></div>
+            <div class="space-y-3 px-5 text-sm" id="sources"></div></div>
+        </div>
+      </section>
+
+      <!-- Donasi: DataTable + DetailDrawer -->
+      <section data-section="donasi" class="space-y-4" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1"><h2 class="text-lg font-semibold">Donasi</h2><p class="text-sm text-muted-foreground">Klik baris untuk rincian, bukti, dan aksi pembayaran.</p></div>
+          <div class="flex flex-wrap gap-2"><button class="btn btn-outline" onclick="P.toast('Ekspor XLSX disiapkan sebagai tugas; tautan muncul di Impor & ekspor.')"><i data-lucide="download"></i>Ekspor</button><button class="btn btn-outline"><i data-lucide="plus"></i>Donasi manual</button></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="q" class="input h-9 pl-8" placeholder="Cari invoice, nama, nomor…"></div>
+          <div class="flex flex-wrap gap-2" id="facets"></div>
+        </div>
+        <div class="overflow-x-auto rounded-md border">
+          <table class="tbl">
+            <thead><tr><th class="pl-3">Invoice</th><th>Donatur</th><th class="text-right">Total bayar</th><th>Status</th><th>Metode</th><th>CS</th><th>Waktu</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"><span id="count"></span><div class="flex gap-1"><button class="btn btn-outline btn-sm" disabled>Sebelumnya</button><button class="btn btn-outline btn-sm">Berikutnya</button></div></div>
+      </section>
+
+      <!-- Konten & formulir -->
+      <section data-section="formulir" class="space-y-4" hidden>
+        <div class="space-y-1"><h2 class="text-lg font-semibold">Formulir donasi</h2><p class="text-sm text-muted-foreground">Pilih jenis formulir dan atur nilainya. Pratinjau tidak mengirim donasi; server tetap menghitung ulang total.</p></div>
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div class="card gap-4 py-5">
+            <div class="space-y-2 px-5"><label class="label" for="form-type">Jenis formulir</label><select id="form-type" class="input"></select></div>
+            <div class="space-y-4 px-5" id="form-config"></div>
+            <div class="mx-5 space-y-3 border-t pt-4">
+              <p class="text-sm font-medium">Isian donatur</p>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Nama &amp; nomor WhatsApp wajib</label>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Boleh sembunyikan nama (Hamba Allah)</label>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Kolom doa publik</label>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Email (opsional)</label>
+              <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Wajib login untuk berdonasi</label>
+            </div>
+            <div class="flex justify-end gap-2 px-5"><button class="btn btn-outline">Batal</button><button class="btn btn-primary" onclick="P.toast('Formulir disimpan sebagai versi baru. Donasi lama tetap memakai versi lamanya.')">Simpan</button></div>
+          </div>
+          <div class="space-y-2">
+            <p class="text-sm font-medium">Pratinjau</p>
+            <div class="rounded-xl border bg-muted/40 p-4"><div id="form-preview" class="space-y-4 rounded-xl border bg-background p-4"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CS -->
+      <section data-section="cs" class="space-y-4" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-4"><div class="space-y-1"><h2 class="text-lg font-semibold">Penugasan CS</h2><p class="text-sm text-muted-foreground">Donasi baru dibagi ke CS menurut bobot. CS hanya melihat donasi yang ditugaskan kepadanya.</p></div><button class="btn btn-outline"><i data-lucide="user-plus"></i>Tambah CS</button></div>
+        <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">CS</th><th>Bobot</th><th>Ditugaskan</th><th>Boleh tandai lunas</th><th></th></tr></thead><tbody>
+          <tr><td class="pl-3">Aisyah Putri</td><td>3</td><td class="tabular-nums">612</td><td><span class="badge badge-success">Ya</span></td><td class="text-right"><button class="btn btn-ghost btn-sm">Ubah</button></td></tr>
+          <tr><td class="pl-3">Bayu Nugroho</td><td>2</td><td class="tabular-nums">402</td><td><span class="badge badge-outline">Tidak</span></td><td class="text-right"><button class="btn btn-ghost btn-sm">Ubah</button></td></tr>
+          <tr><td class="pl-3">Citra Lestari</td><td>1</td><td class="tabular-nums">198</td><td><span class="badge badge-outline">Tidak</span></td><td class="text-right"><button class="btn btn-ghost btn-sm">Ubah</button></td></tr>
+        </tbody></table></div>
+      </section>
+
+      <!-- Tindak lanjut -->
+      <section data-section="tindak-lanjut" class="space-y-4" hidden>
+        <div class="flex flex-wrap items-start justify-between gap-4"><div class="space-y-1"><h2 class="text-lg font-semibold">Tindak lanjut</h2><p class="text-sm text-muted-foreground">Aturan ini membuat tugas untuk CS. CS mengirim pesannya sendiri lewat WhatsApp.</p></div><a class="btn btn-primary" href="app-tugas.html"><i data-lucide="message-circle"></i>Buka daftar tugas</a></div>
+        <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Aturan</th><th>Kapan</th><th>Penerima</th><th>Status</th></tr></thead><tbody>
+          <tr><td class="pl-3">Tahap 1 · Pengingat awal</td><td>1 jam setelah checkout</td><td>Donasi menunggu</td><td><span class="badge badge-success">Aktif</span></td></tr>
+          <tr><td class="pl-3">Tahap 2 · Follow-up</td><td>H+1</td><td>Donasi menunggu</td><td><span class="badge badge-success">Aktif</span></td></tr>
+          <tr><td class="pl-3">Tahap 3–5</td><td>H+3, H+5, H+7</td><td>Donasi menunggu</td><td><span class="badge badge-success">Aktif</span></td></tr>
+          <tr><td class="pl-3">Ucapan terima kasih</td><td>Saat lunas</td><td>Donatur lunas</td><td><span class="badge badge-success">Aktif</span></td></tr>
+          <tr><td class="pl-3">Kabar mingguan</td><td>Jumat 09.00 WIB</td><td>Grup: Donatur Santunan</td><td><span class="badge badge-warning">Dijeda (hasil impor)</span></td></tr>
+        </tbody></table></div>
+        <p class="proto-note">Fase 12 (opsional): dengan Wanotif, aturan yang sama bisa mengirim otomatis alih-alih membuat tugas.</p>
+      </section>
+
+      <!-- Sections not drawn in detail -->
+      <section data-section="konten" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="file-pen-line" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Cerita &amp; kabar terbaru</p><p class="text-sm text-muted-foreground">Editor teks kaya terbatas (paragraf, judul, daftar, tautan, gambar, video yang diizinkan), sampul, dan kabar terbaru.</p></div></div></section>
+      <section data-section="penggalang" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="megaphone" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Penggalang kampanye ini</p><p class="text-sm text-muted-foreground">Daftar penggalang, kunjungan → pengajuan → lunas, dan komisi per penggalang.</p></div></div></section>
+      <section data-section="laporan" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="chart-column" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Laporan kampanye</p><p class="text-sm text-muted-foreground">Total per mata uang, perangkat, UTM, waktu sampai lunas; filter sama dengan ekspor.</p></div></div></section>
+      <section data-section="pengaturan" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="settings" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Pengaturan kampanye</p><p class="text-sm text-muted-foreground">Slug, kategori, target, batas waktu, metode pembayaran per kampanye, berhenti saat target tercapai.</p></div></div></section>
+    </div>
+  </div>
+</main>
+
+<!-- DetailDrawer: right sheet -->
+<div id="sheet" data-overlay class="fixed inset-0 z-50 bg-black/50" hidden>
+  <div class="fixed inset-y-0 right-0 flex h-full w-full flex-col border-l bg-background shadow-lg sm:max-w-lg" data-tabs-root>
+    <div class="flex flex-col gap-1.5 p-4 pr-12">
+      <div class="flex flex-wrap items-center gap-2"><h2 class="font-semibold text-foreground" id="sh-title"></h2><span id="sh-badge"></span></div>
+      <p class="text-sm text-muted-foreground" id="sh-sub"></p>
+    </div>
+    <button class="absolute top-4 right-4 rounded-xs opacity-70 hover:opacity-100" data-close aria-label="Tutup"><i data-lucide="x" class="size-4"></i></button>
+    <div class="border-b px-4 pb-2"><div class="tabs-list max-w-full justify-start overflow-x-auto" data-tabs>
+      <button class="tabs-trigger flex-none" data-tab="rincian" aria-selected="true">Rincian</button>
+      <button class="tabs-trigger flex-none" data-tab="bayar">Pembayaran</button>
+      <button class="tabs-trigger flex-none" data-tab="bukti">Bukti</button>
+      <button class="tabs-trigger flex-none" data-tab="jejak">Jejak</button>
+    </div></div>
+    <div class="min-h-0 flex-1 overflow-y-auto p-4">
+      <div data-panel="rincian" class="space-y-5">
+        <div class="divide-y rounded-lg border px-3" id="sh-amounts"></div>
+        <div class="space-y-1"><p class="text-sm font-medium">Donatur</p><div class="divide-y rounded-lg border px-3" id="sh-donor"></div></div>
+        <div class="space-y-1"><p class="text-sm font-medium">Sumber</p><div class="divide-y rounded-lg border px-3 text-sm"><div class="kv"><span>Penggalang</span><span>Ust. Hanif (HNF-07)</span></div><div class="kv"><span>UTM</span><span>instagram / social / ramadhan</span></div><div class="kv"><span>Perangkat</span><span>Android · Chrome</span></div></div></div>
+      </div>
+      <div data-panel="bayar" class="space-y-3" hidden>
+        <div class="rounded-lg border p-3 text-sm"><div class="flex items-center justify-between"><span class="font-medium">Transfer manual · BCA 123-456-7890</span><span class="badge badge-warning">Menunggu</span></div><p class="mt-1 text-muted-foreground">Kode unik 173 · berlaku sampai 13 Mar 08.52</p></div>
+        <div class="rounded-lg border p-3 text-sm opacity-70"><div class="flex items-center justify-between"><span class="font-medium">QRIS · Midtrans</span><span class="badge badge-outline">Diganti</span></div><p class="mt-1 text-muted-foreground">Donatur pindah ke transfer manual</p></div>
+        <p class="text-xs text-muted-foreground">Status pembayaran dihitung dari penerimaan uang yang tercatat, tidak pernah diubah langsung.</p>
+      </div>
+      <div data-panel="bukti" class="space-y-3" hidden>
+        <div class="flex items-center gap-3 rounded-lg border p-3 text-sm"><div class="flex size-12 items-center justify-center rounded-md bg-muted"><i data-lucide="image" class="size-5 text-muted-foreground"></i></div><div class="min-w-0 flex-1"><p class="font-medium">bukti-transfer.jpg</p><p class="text-muted-foreground">Diunggah donatur 12 Mar 09.14 · 412 KB</p></div><button class="btn btn-outline btn-sm">Buka</button></div>
+        <p class="text-xs text-muted-foreground">Bukti dan laporan "sudah transfer" tidak membuat donasi lunas. Periksa mutasi rekening, lalu tandai lunas.</p>
+      </div>
+      <div data-panel="jejak" class="space-y-3 text-sm" hidden>
+        <div class="flex gap-3"><span class="mt-1.5 size-2 rounded-full bg-primary"></span><div><p>Bukti diunggah donatur</p><p class="text-xs text-muted-foreground">12 Mar 09.14</p></div></div>
+        <div class="flex gap-3"><span class="mt-1.5 size-2 rounded-full bg-muted-foreground"></span><div><p>Tugas tindak lanjut tahap 1 ditandai terkirim oleh Aisyah</p><p class="text-xs text-muted-foreground">12 Mar 09.02</p></div></div>
+        <div class="flex gap-3"><span class="mt-1.5 size-2 rounded-full bg-muted-foreground"></span><div><p>Metode diganti: QRIS → transfer manual</p><p class="text-xs text-muted-foreground">12 Mar 08.53</p></div></div>
+        <div class="flex gap-3"><span class="mt-1.5 size-2 rounded-full bg-muted-foreground"></span><div><p>Donasi dibuat, ditugaskan ke Aisyah</p><p class="text-xs text-muted-foreground">12 Mar 08.51</p></div></div>
+      </div>
+    </div>
+    <div class="flex flex-wrap justify-end gap-2 border-t p-4" id="sh-actions"></div>
+  </div>
+</div>
+
+<!-- ConfirmDialog: mark paid -->
+<div id="dlg-paid" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-2"><h2 class="text-lg font-semibold">Tandai donasi lunas?</h2><p class="text-sm text-muted-foreground">Catat uang yang benar-benar diterima. Tindakan ini tercatat di jejak dan memicu komisi penggalang sekali saja.</p></div>
+    <div class="space-y-2"><label class="label" for="recv">Jumlah diterima</label><input id="recv" class="input tabular-nums"></div>
+    <div class="space-y-2"><label class="label" for="acct">Rekening penerima</label><select id="acct" class="input"><option>BCA 123-456-7890 a.n. Yayasan Amal Sejahtera</option><option>BSI 700-111-2222</option></select></div>
+    <div class="space-y-2"><label class="label" for="note">Catatan (opsional)</label><input id="note" class="input" placeholder="cth: cocok dengan mutasi 12 Mar 09.10"></div>
+    <p id="recv-warn" class="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm" hidden>Jumlah berbeda dari total tagihan. Donasi tetap dicatat dan ditandai untuk ditinjau.</p>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="confirm-paid">Tandai lunas</button></div>
+  </div>
+</div>
+<div id="dlg-archive" data-overlay class="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-2"><h2 class="text-lg font-semibold">Arsipkan kampanye?</h2><p class="text-sm text-muted-foreground">Halaman tidak lagi menerima donasi baru. Pembayaran yang sedang berjalan tetap dicatat.</p></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-close onclick="P.toast('Kampanye diarsipkan.')">Arsipkan</button></div>
+  </div>
+</div>
+
+<script>
+// ---- Section navigation (grouped, select on mobile), driven by the URL hash
+const GROUPS = [
+  { label: 'Ringkasan', items: [['', 'Dasbor', 'layout-dashboard'], ['laporan', 'Laporan', 'chart-column']] },
+  { label: 'Penggalangan', items: [['donasi', 'Donasi', 'receipt-text', 939], ['tindak-lanjut', 'Tindak lanjut', 'message-circle'], ['penggalang', 'Penggalang', 'megaphone']] },
+  { label: 'Halaman & formulir', items: [['konten', 'Cerita & kabar', 'file-pen-line'], ['formulir', 'Formulir donasi', 'list-checks']] },
+  { label: 'Tim', items: [['cs', 'Penugasan CS', 'headset'], ['pengaturan', 'Pengaturan', 'settings']] },
+]
+const nav = document.getElementById('nav'), select = document.getElementById('nav-select')
+nav.innerHTML = GROUPS.map((g) => `<div class="space-y-1"><p class="px-2 text-xs font-medium text-muted-foreground">${g.label}</p>${g.items.map(([id, label, icon, badge]) =>
+  `<a href="#${id}" data-nav="${id}" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent data-[on=true]:bg-accent data-[on=true]:font-medium data-[on=true]:text-accent-foreground"><i data-lucide="${icon}" class="size-4"></i>${label}${badge ? `<span class="ml-auto rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">${badge}</span>` : ''}</a>`).join('')}</div>`).join('')
+select.innerHTML = GROUPS.map((g) => `<optgroup label="${g.label}">${g.items.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</optgroup>`).join('')
+select.addEventListener('change', () => { location.hash = select.value })
+function route() {
+  const id = location.hash.slice(1)
+  document.querySelectorAll('[data-section]').forEach((s) => { s.hidden = s.dataset.section !== id })
+  nav.querySelectorAll('[data-nav]').forEach((a) => { a.dataset.on = String(a.dataset.nav === id) })
+  select.value = id
+}
+addEventListener('hashchange', route); route()
+
+// ---- Ringkasan
+const days = [3.1, 4.2, 2.8, 5.6, 6.1, 4.9, 7.4, 8.2, 6.6, 5.1, 9.3, 7.7, 8.8, 10.2]
+document.getElementById('bars').innerHTML = days.map((v) => `<div class="flex-1 rounded-t bg-primary/80 hover:bg-primary" style="height:${v * 9}%" title="Rp ${v} jt"></div>`).join('')
+document.getElementById('sources').innerHTML = [['Instagram (UTM)', 41], ['WhatsApp (tanpa UTM)', 28], ['Penggalang', 19], ['Langsung', 12]].map(([k, v]) =>
+  `<div class="space-y-1"><div class="flex justify-between"><span>${k}</span><span class="tabular-nums text-muted-foreground">${v}%</span></div><div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary/70" style="width:${v}%"></div></div></div>`).join('')
+
+// ---- Donasi table
+const DATA = [
+  { inv: 'INV-24112-0192', name: 'Rina Wulandari', wa: '0812•••••789', principal: 1000000, code: 173, fee: 0, st: 'proof', method: 'Transfer BCA', cs: 'Aisyah', when: '12 Mar 08.51' },
+  { inv: 'INV-24112-0193', name: 'Hamba Allah', wa: '0857•••••201', principal: 250000, code: 0, fee: 1750, st: 'paid', method: 'QRIS', cs: 'Bayu', when: '12 Mar 08.40' },
+  { inv: 'INV-24112-0191', name: 'Budi Santoso', wa: '0813•••••442', principal: 500000, code: 88, fee: 0, st: 'pending', method: 'Transfer BSI', cs: 'Aisyah', when: '12 Mar 08.21' },
+  { inv: 'INV-24112-0189', name: 'Joko Prasetyo', wa: '0819•••••003', principal: 100000, code: 42, fee: 0, st: 'expired', method: 'Transfer BCA', cs: 'Citra', when: '11 Mar 21.05' },
+  { inv: 'INV-24112-0187', name: 'Siti Aminah', wa: '0811•••••656', principal: 2000000, code: 0, fee: 4000, st: 'paid', method: 'VA Mandiri', cs: 'Bayu', when: '11 Mar 19.40' },
+  { inv: 'INV-24112-0185', name: 'Dewi Kartika', wa: '0815•••••919', principal: 150000, code: 0, fee: 0, st: 'review', method: 'Moota', cs: 'Aisyah', when: '11 Mar 16.12' },
+  { inv: 'INV-24112-0184', name: 'Hamba Allah', wa: '0821•••••330', principal: 50000, code: 0, fee: 350, st: 'paid', method: 'QRIS', cs: 'Citra', when: '11 Mar 15.02' },
+]
+const ST = { paid: ['badge-success', 'Lunas'], pending: ['badge-warning', 'Menunggu'], proof: ['badge-secondary', 'Bukti masuk'], expired: ['badge-outline', 'Kedaluwarsa'], review: ['badge-destructive', 'Perlu ditinjau'] }
+const total = (d) => d.principal + d.code + d.fee
+let filter = { q: '', st: null }
+document.getElementById('facets').innerHTML = `<button class="btn btn-outline h-9 border-dashed" id="f-st"><i data-lucide="circle-plus"></i>Status</button><button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>Metode</button><button class="btn btn-outline h-9 border-dashed"><i data-lucide="circle-plus"></i>CS</button><button class="btn btn-outline h-9 border-dashed"><i data-lucide="calendar"></i>Periode</button>`
+document.getElementById('f-st').addEventListener('click', (e) => {
+  const order = [null, 'pending', 'proof', 'paid', 'review']
+  filter.st = order[(order.indexOf(filter.st) + 1) % order.length]
+  e.currentTarget.innerHTML = `<i data-lucide="circle-plus"></i>Status${filter.st ? `<span class="mx-1 h-4 w-px bg-border"></span><span class="badge badge-secondary rounded-sm px-1 font-normal">${ST[filter.st][1]}</span>` : ''}`
+  draw()
+})
+document.getElementById('q').addEventListener('input', (e) => { filter.q = e.target.value.toLowerCase(); draw() })
+function draw() {
+  const rows = DATA.filter((d) => (!filter.st || d.st === filter.st) && (!filter.q || (d.inv + d.name).toLowerCase().includes(filter.q)))
+  document.getElementById('rows').innerHTML = rows.length ? rows.map((d, i) => `<tr class="cursor-pointer" onclick="openSheet('${d.inv}')">
+    <td class="pl-3 font-mono text-xs">${d.inv}</td><td>${d.name}</td><td class="text-right tabular-nums">${P.rp(total(d))}</td>
+    <td><span class="badge ${ST[d.st][0]}">${ST[d.st][1]}</span></td><td class="text-muted-foreground">${d.method}</td><td>${d.cs}</td><td class="text-muted-foreground">${d.when}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="h-24 text-center text-muted-foreground">Tidak ada donasi yang cocok.</td></tr>'
+  document.getElementById('count').textContent = `${rows.length} dari 939 donasi`
+  P.icons()
+}
+draw()
+
+function openSheet(inv) {
+  const d = DATA.find((x) => x.inv === inv)
+  document.getElementById('sh-title').textContent = d.inv
+  document.getElementById('sh-badge').innerHTML = `<span class="badge ${ST[d.st][0]}">${ST[d.st][1]}</span>`
+  document.getElementById('sh-sub').textContent = `${d.when} · ${d.method} · CS ${d.cs}`
+  document.getElementById('sh-amounts').innerHTML = `<div class="kv"><span>Pokok donasi</span><span class="tabular-nums">${P.rp(d.principal)}</span></div>
+    <div class="kv"><span>Kode unik</span><span class="tabular-nums">${P.rp(d.code)}</span></div><div class="kv"><span>Biaya ditanggung donatur</span><span class="tabular-nums">${P.rp(d.fee)}</span></div>
+    <div class="kv font-medium"><span class="!text-foreground">Total bayar</span><span class="tabular-nums">${P.rp(total(d))}</span></div>`
+  document.getElementById('sh-donor').innerHTML = `<div class="kv"><span>Nama</span><span>${d.name}</span></div><div class="kv"><span>WhatsApp</span><span>${d.wa}</span></div><div class="kv"><span>Doa publik</span><span class="max-w-56 truncate">Semoga berkah untuk adik-adik…</span></div>`
+  const actions = d.st === 'paid'
+    ? `<button class="btn btn-outline" onclick="P.toast('Koreksi butuh alasan dan tercatat di jejak.')">Koreksi status…</button><a class="btn btn-outline" href="app-tugas.html"><i data-lucide="message-circle"></i>Tugas terima kasih</a><button class="btn btn-outline"><i data-lucide="printer"></i>Kwitansi</button>`
+    : d.st === 'expired' ? `<a class="btn btn-outline" href="app-tugas.html"><i data-lucide="message-circle"></i>Buat tindak lanjut</a>`
+    : `<a class="btn btn-outline" href="app-tugas.html"><i data-lucide="message-circle"></i>Buat tindak lanjut</a><button class="btn btn-primary" onclick="openPaid('${d.inv}')"><i data-lucide="check"></i>Tandai lunas…</button>`
+  document.getElementById('sh-actions').innerHTML = actions
+  document.querySelector('#sheet [data-tab="rincian"]').click()
+  P.open('sheet')
+}
+let paying = null
+function openPaid(inv) {
+  paying = DATA.find((x) => x.inv === inv)
+  const recv = document.getElementById('recv'); recv.value = P.rp(total(paying)); document.getElementById('recv-warn').hidden = true
+  P.open('dlg-paid')
+}
+document.getElementById('recv').addEventListener('input', (e) => { const v = P.digits(e.target.value); e.target.value = v ? P.rp(v) : ''; document.getElementById('recv-warn').hidden = v === total(paying) })
+document.getElementById('confirm-paid').addEventListener('click', () => {
+  paying.st = P.digits(document.getElementById('recv').value) === total(paying) ? 'paid' : 'review'
+  P.close('dlg-paid'); P.close('sheet'); draw()
+  P.toast(paying.st === 'paid' ? `${paying.inv} lunas. Tugas terima kasih dibuat untuk ${paying.cs}.` : `${paying.inv} dicatat dan ditandai untuk ditinjau.`)
+})
+
+// ---- Formulir: editor + preview (assets/forms.js)
+const type = document.getElementById('form-type')
+type.innerHTML = FORMS.types.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')
+const drawForm = () => { document.getElementById('form-config').innerHTML = FORMS.config(type.value); FORMS.mount(document.getElementById('form-preview'), type.value); P.icons() }
+type.addEventListener('change', drawForm)
+document.getElementById('form-config').addEventListener('input', (e) => { FORMS.setConfig(type.value, e.target.dataset.cfg, e.target.value); FORMS.mount(document.getElementById('form-preview'), type.value) })
+drawForm()
+</script>
+</body>
+</html>

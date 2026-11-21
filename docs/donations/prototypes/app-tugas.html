@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tindak lanjut · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tugas" data-role="cs" class="space-y-6" data-tabs-root>
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Tindak lanjut</h1>
+      <p class="text-sm text-muted-foreground">Pesan yang perlu Anda kirim sendiri lewat WhatsApp. Membuka WhatsApp belum dihitung terkirim: tandai setelah pesan benar-benar terkirim.</p>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="tabs-list" data-tabs>
+      <button class="tabs-trigger" data-tab="open" aria-selected="true">Perlu dikirim <span class="rounded-full bg-muted px-1.5 text-xs tabular-nums" id="n-open"></span></button>
+      <button class="tabs-trigger" data-tab="later">Terjadwal</button>
+      <button class="tabs-trigger" data-tab="done">Selesai</button>
+    </div>
+    <div class="flex flex-wrap gap-2" id="kinds"></div>
+  </div>
+
+  <section data-panel="open" class="space-y-3"><div id="list-open" class="space-y-3"></div></section>
+  <section data-panel="later" hidden>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Tugas</th><th>Penerima</th><th>Muncul</th></tr></thead><tbody>
+      <tr><td class="pl-3">Tahap 3 · Pengingat akhir</td><td>Budi Santoso</td><td class="text-muted-foreground">Besok 08.21</td></tr>
+      <tr><td class="pl-3">Kabar mingguan · Santunan Yatim</td><td>Grup Donatur Santunan (52)</td><td class="text-muted-foreground">Jumat 09.00</td></tr>
+      <tr><td class="pl-3">Tahap 2 · Follow-up</td><td>Dewi Kartika</td><td class="text-muted-foreground">Besok 16.12</td></tr>
+    </tbody></table></div>
+  </section>
+  <section data-panel="done" hidden>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Tugas</th><th>Penerima</th><th>Hasil</th><th>Oleh</th></tr></thead><tbody id="list-done">
+      <tr><td class="pl-3">Tahap 2 · Follow-up</td><td>Joko Prasetyo</td><td><span class="badge badge-outline">Gugur: donasi sudah lunas</span></td><td class="text-muted-foreground">Sistem</td></tr>
+      <tr><td class="pl-3">Ucapan terima kasih</td><td>Siti Aminah</td><td><span class="badge badge-success">Terkirim</span></td><td class="text-muted-foreground">Aisyah · 08.12</td></tr>
+      <tr><td class="pl-3">Tahap 1 · Pengingat awal</td><td>Andi Wijaya</td><td><span class="badge badge-secondary">Dilewati: nomor tidak aktif</span></td><td class="text-muted-foreground">Aisyah · 07.58</td></tr>
+    </tbody></table></div>
+  </section>
+  <p class="proto-note">Prototype. Tugas dibuat oleh aturan tindak lanjut, jadwal, pembayaran lunas, dan permintaan perpanjangan tautan invoice. Kelayakan dicek ulang saat tugas tampil dan saat ditandai. Fase 12 (opsional): Wanotif mengirim otomatis.</p>
+</main>
+
+<!-- Compose dialog -->
+<div id="dlg" data-overlay class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid max-h-[calc(100svh-2rem)] w-full max-w-lg gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-1.5"><h2 class="text-lg font-semibold" id="d-title"></h2><p class="text-sm text-muted-foreground" id="d-sub"></p></div>
+    <div class="space-y-2 rounded-lg border p-3 text-sm" id="d-checks"></div>
+    <div class="space-y-2"><label class="label" for="d-msg">Pesan</label><textarea id="d-msg" class="textarea min-h-48"></textarea><p class="text-xs text-muted-foreground">Dari template "<span id="d-tpl"></span>". Perubahan di sini hanya untuk pesan ini.</p></div>
+    <div id="d-step1" class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button class="btn btn-ghost" id="d-skip">Lewati…</button>
+      <a class="btn btn-primary" id="d-open" target="_blank" rel="noreferrer"><i data-lucide="message-circle"></i>Buka WhatsApp</a>
+    </div>
+    <div id="d-step2" class="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3" hidden>
+      <p class="text-sm font-medium">Sudah terkirim di WhatsApp?</p>
+      <div class="flex flex-wrap justify-end gap-2"><button class="btn btn-outline" data-close>Belum, nanti</button><button class="btn btn-primary" id="d-sent"><i data-lucide="check"></i>Tandai terkirim</button></div>
+    </div>
+    <div id="d-skipbox" class="space-y-2" hidden>
+      <label class="label" for="d-reason">Alasan dilewati</label>
+      <select id="d-reason" class="input"><option>Nomor tidak aktif / salah</option><option>Donatur minta tidak dihubungi (opt-out)</option><option>Sudah dihubungi lewat kanal lain</option><option>Lainnya</option></select>
+      <div class="flex justify-end gap-2"><button class="btn btn-outline" id="d-skipcancel">Batal</button><button class="btn btn-primary" id="d-skipok">Lewati tugas</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const KINDS = { remind: ['Pengingat bayar', 'badge-warning'], thanks: ['Terima kasih', 'badge-success'], link: ['Tautan invoice', 'badge-secondary'], news: ['Kabar kampanye', 'badge-outline'] }
+const TASKS = [
+  { id: 1, kind: 'remind', stage: 'Tahap 1 · Pengingat awal', name: 'Budi Santoso', wa: '6281300004442', masked: '0813•••••442', camp: 'Santunan Yatim Ramadhan', inv: 'INV-24112-0191', amount: 500088, due: 'Jatuh tempo 09.21', tpl: 'Pengingat tahap 1',
+    msg: (t) => `Assalamu'alaikum Bapak ${t.name.split(' ')[0]},\n\nTerima kasih sudah berniat berdonasi untuk *${t.camp}*. Donasi Anda ${t.inv} sebesar *${P.rp(t.amount)}* belum kami terima.\n\nTransfer ke BCA 123-456-7890 a.n. Yayasan Amal Sejahtera, tepat sampai 3 digit terakhir.\n\nAbaikan pesan ini bila sudah transfer. Jazakallah khair.` },
+  { id: 2, kind: 'thanks', stage: 'Ucapan terima kasih', name: 'Hamba Allah', realName: 'Hendra', wa: '6285700000201', masked: '0857•••••201', camp: 'Santunan Yatim Ramadhan', inv: 'INV-24112-0193', amount: 251750, due: 'Lunas 08.40', tpl: 'Terima kasih',
+    msg: (t) => `Assalamu'alaikum Bapak Hendra,\n\nDonasi Anda ${t.inv} sebesar *${P.rp(t.amount)}* untuk *${t.camp}* sudah kami terima. Semoga Allah membalas dengan kebaikan yang berlipat.\n\nKwitansi: https://donasi.example/kwitansi/K-7Q2M9\n\nSalam, Aisyah · Yayasan Amal Sejahtera` },
+  { id: 3, kind: 'link', stage: 'Tautan invoice baru', name: 'Rina Wulandari', wa: '6281200000789', masked: '0812•••••789', camp: 'Wakaf Sumur Desa Sukamaju', inv: 'INV-24112-0192', amount: 1000173, due: 'Diminta 09.30', tpl: 'Tautan invoice',
+    note: 'Donatur meminta tautan baru. Nomor ini sama dengan nomor di donasi; pastikan Anda membalas di percakapan yang sama.',
+    msg: (t) => `Assalamu'alaikum Ibu Rina,\n\nBerikut tautan baru untuk melihat donasi ${t.inv}:\nhttps://donasi.example/invoice#k=Vb8x…\n\nTautan ini pribadi, mohon tidak dibagikan. Berlaku 30 hari.` },
+  { id: 4, kind: 'remind', stage: 'Tahap 2 · Follow-up', name: 'Dewi Kartika', wa: '6281500000919', masked: '0815•••••919', camp: 'Qurban 1447 H', inv: 'INV-24112-0185', amount: 2800000, due: 'Jatuh tempo 10.00', tpl: 'Pengingat tahap 2',
+    msg: (t) => `Assalamu'alaikum Ibu Dewi,\n\nKami ingin memastikan qurban Anda (${t.inv}, ${P.rp(t.amount)}) bisa kami catat sebelum kuota penuh. Ada kendala saat pembayaran? Balas pesan ini, kami bantu.` },
+  { id: 5, kind: 'news', stage: 'Kabar mingguan · 52 penerima', name: 'Grup Donatur Santunan', wa: '6281100000656', masked: 'Penerima 1 dari 52: Siti Aminah', camp: 'Santunan Yatim Ramadhan', due: 'Jumat 09.00', tpl: 'Kabar kampanye', batch: 52,
+    msg: () => `Assalamu'alaikum Ibu Siti,\n\nAlhamdulillah, 128 anak sudah menerima santunan pekan ini berkat donasi Anda. Kabar lengkap dan foto: https://donasi.example/santunan-yatim\n\nBalas BERHENTI bila tidak ingin menerima kabar.` },
+]
+let kind = null, current = null
+const open = () => TASKS.filter((t) => !t.done && (!kind || t.kind === kind))
+document.getElementById('kinds').innerHTML = Object.entries(KINDS).map(([k, [l]]) => `<button class="btn btn-outline btn-sm border-dashed" data-kind="${k}">${l}</button>`).join('')
+document.getElementById('kinds').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-kind]'); if (!b) return
+  kind = kind === b.dataset.kind ? null : b.dataset.kind
+  document.querySelectorAll('[data-kind]').forEach((x) => x.classList.toggle('bg-accent', x.dataset.kind === kind)); draw()
+})
+function draw() {
+  const list = open()
+  document.getElementById('n-open').textContent = TASKS.filter((t) => !t.done).length
+  document.getElementById('list-open').innerHTML = list.length ? list.map((t) => `<div class="flex flex-wrap items-center gap-4 rounded-lg border bg-card p-4">
+    <div class="min-w-0 flex-1 space-y-1">
+      <div class="flex flex-wrap items-center gap-2"><span class="badge ${KINDS[t.kind][1]}">${KINDS[t.kind][0]}</span><span class="text-sm font-medium">${t.stage}</span></div>
+      <p class="text-sm"><span class="font-medium">${t.name}</span> <span class="text-muted-foreground">· ${t.masked}</span></p>
+      <p class="text-xs text-muted-foreground">${t.camp}${t.inv ? ' · ' + t.inv + ' · ' + P.rp(t.amount) : ''} · ${t.due}</p>
+    </div>
+    <button class="btn btn-primary" onclick="compose(${t.id})"><i data-lucide="${t.batch ? 'list-ordered' : 'message-circle'}"></i>${t.batch ? 'Mulai kirim (1/' + t.batch + ')' : 'Kirim'}</button>
+  </div>`).join('') : `<div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="check-check" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Tidak ada tugas</p><p class="text-sm text-muted-foreground">Semua pesan untuk saat ini sudah ditangani.</p></div></div>`
+  P.icons()
+}
+function compose(id) {
+  current = TASKS.find((t) => t.id === id)
+  document.getElementById('d-title').textContent = current.stage
+  document.getElementById('d-sub').textContent = `${current.name} · ${current.masked}`
+  document.getElementById('d-tpl').textContent = current.tpl
+  document.getElementById('d-msg').value = current.msg(current)
+  const checks = [['Belum berhenti berlangganan', true], ['Nomor tidak diblokir', true]]
+  if (current.kind === 'remind') checks.push(['Donasi masih menunggu pembayaran', true])
+  document.getElementById('d-checks').innerHTML = checks.map(([l, ok]) => `<p class="flex items-center gap-2"><i data-lucide="${ok ? 'circle-check' : 'circle-x'}" class="size-4 ${ok ? 'text-success' : 'text-destructive'}"></i>${l}</p>`).join('')
+    + (current.note ? `<p class="text-xs text-muted-foreground">${current.note}</p>` : '')
+  setLink(); show('d-step1')
+  P.open('dlg')
+}
+function setLink() { document.getElementById('d-open').href = `https://wa.me/${current.wa}?text=${encodeURIComponent(document.getElementById('d-msg').value)}` }
+function show(id) { ['d-step1', 'd-step2', 'd-skipbox'].forEach((x) => { document.getElementById(x).hidden = x !== id }) }
+document.getElementById('d-msg').addEventListener('input', setLink)
+document.getElementById('d-open').addEventListener('click', (e) => { e.preventDefault(); show('d-step2'); P.toast('Prototype: di aplikasi, WhatsApp terbuka di tab atau aplikasi baru.') })
+document.getElementById('d-skip').addEventListener('click', () => show('d-skipbox'))
+document.getElementById('d-skipcancel').addEventListener('click', () => show('d-step1'))
+function finish(result) {
+  current.done = true; P.close('dlg'); draw()
+  document.getElementById('list-done').insertAdjacentHTML('afterbegin', `<tr><td class="pl-3">${current.stage}</td><td>${current.name}</td><td>${result}</td><td class="text-muted-foreground">Aisyah · baru saja</td></tr>`)
+}
+document.getElementById('d-sent').addEventListener('click', () => { finish('<span class="badge badge-success">Terkirim</span>'); P.toast(current.batch ? 'Penerima 1 ditandai terkirim. Lanjutkan ke penerima berikutnya dari daftar.' : 'Ditandai terkirim.') })
+document.getElementById('d-skipok').addEventListener('click', () => { finish(`<span class="badge badge-secondary">Dilewati: ${document.getElementById('d-reason').value}</span>`); P.toast('Tugas dilewati.') })
+draw()
+</script>
+</body>
+</html>

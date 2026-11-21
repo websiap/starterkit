@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype aplikasi donasi</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototype aplikasi donasi</h1>
+    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>) dan pola <code>usecase/event</code>. Isi dan angka hanya contoh; yang berlaku tetap DESIGN.md dan PLAN.md.</p>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+</main>
+<script>
+const PAGES = [
+  ['Tim', 'app-beranda.html', 'Beranda tim', 'Ringkasan, donasi terbaru, dan antrean "perlu tindakan" sebagai pengganti notifikasi otomatis.', 'layout-dashboard'],
+  ['Tim', 'app-kampanye.html', 'Daftar kampanye', 'Status siklus dan tampil di daftar, buat atau salin kampanye.', 'heart-handshake'],
+  ['Tim', 'app-workspace.html', 'Workspace kampanye', 'Navigasi bergrup, tabel donasi dengan sheet rincian, tandai lunas, editor dan pratinjau 8 formulir.', 'panels-top-left'],
+  ['Tim', 'app-tugas.html', 'Tindak lanjut CS', 'Tugas pesan WhatsApp: buka wa.me, tandai terkirim atau lewati.', 'message-circle'],
+  ['Tim', 'app-payout.html', 'Payout penggalang', 'Antrean diminta → diproses → dibayar dengan referensi transfer.', 'hand-coins'],
+  ['Tim', 'app-pengaturan.html', 'Pengaturan', 'Akun pembayaran dengan gerbang sandbox, organisasi, keamanan, template pesan.', 'settings'],
+  ['Member', 'app-member.html', 'Area member', 'Donasi saya, penggalangan dan pencairan, profil, verifikasi nomor lewat WhatsApp.', 'user'],
+  ['Publik', 'pub-kampanye.html', 'Halaman kampanye & donasi', 'Cerita, progres, donatur, doa, formulir 3 langkah, CTA tetap di mobile.', 'globe'],
+  ['Publik', 'pub-invoice.html', 'Invoice & status', 'Menunggu transfer, QRIS, VA, ganti cara bayar, ditinjau, kedaluwarsa, lunas.', 'receipt-text'],
+  ['Publik', 'masuk.html', 'Masuk', 'Login dengan nomor WhatsApp; lupa kata sandi lewat CS.', 'log-in'],
+]
+document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+  <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Area member · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="beranda" data-role="member" class="space-y-6">
+  <!-- Beranda member -->
+  <section data-view="beranda" class="space-y-6">
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Assalamu'alaikum, Rina</h1><p class="text-sm text-muted-foreground">Donasi Anda, penggalangan, dan status akun.</p></div>
+    <div class="grid gap-4 sm:grid-cols-3">
+      <div class="stat"><div class="text-sm text-muted-foreground">Total donasi lunas</div><div class="text-2xl font-semibold tabular-nums">Rp 3.750.000</div><div class="text-xs text-muted-foreground">12 donasi sejak 2023</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Saldo komisi</div><div class="text-2xl font-semibold tabular-nums">Rp 412.500</div><div class="text-xs text-muted-foreground">Dari 3 kampanye</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Status akun</div><div class="flex items-center gap-2 pt-1"><span class="badge badge-warning">Nomor belum terverifikasi</span></div><a href="#profil" class="text-xs text-primary underline-offset-4 hover:underline">Verifikasi sekarang</a></div>
+    </div>
+    <div class="card gap-3 py-5"><div class="flex items-center justify-between px-5"><h2 class="font-semibold">Donasi terakhir</h2><a class="btn btn-outline btn-sm" href="#donasi">Semua</a></div><div class="overflow-x-auto px-3"><table class="tbl"><tbody id="mine-short"></tbody></table></div></div>
+  </section>
+
+  <!-- Donasi saya -->
+  <section data-view="donasi" class="space-y-4" hidden>
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Donasi saya</h1><p class="text-sm text-muted-foreground">Donasi yang terhubung ke akun Anda. Donasi lama dengan nomor lain bisa diklaim setelah nomor itu terverifikasi.</p></div>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Kampanye</th><th class="text-right">Total</th><th>Status</th><th>Tanggal</th><th></th></tr></thead><tbody id="mine"></tbody></table></div>
+  </section>
+
+  <!-- Penggalangan -->
+  <section data-view="penggalangan" class="space-y-6" hidden>
+    <div class="flex flex-wrap items-start justify-between gap-4"><div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Penggalangan</h1><p class="text-sm text-muted-foreground">Bagikan tautan Anda. Komisi dihitung dari donasi yang lunas.</p></div><button class="btn btn-primary" onclick="P.open('dlg-payout')"><i data-lucide="hand-coins"></i>Cairkan komisi</button></div>
+    <div class="grid gap-4 sm:grid-cols-3">
+      <div class="stat"><div class="text-sm text-muted-foreground">Tersedia</div><div class="text-2xl font-semibold tabular-nums">Rp 412.500</div><div class="text-xs text-muted-foreground">Minimal pencairan Rp 100.000</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Sedang dicairkan</div><div class="text-2xl font-semibold tabular-nums">Rp 1.250.000</div><div class="text-xs text-muted-foreground">Diminta kemarin · diproses keuangan</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Sudah diterima</div><div class="text-2xl font-semibold tabular-nums">Rp 2.900.000</div><div class="text-xs text-muted-foreground">4 pencairan</div></div>
+    </div>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Kampanye</th><th>Tautan</th><th class="text-right">Kunjungan</th><th class="text-right">Pengajuan</th><th class="text-right">Lunas</th><th class="text-right">Komisi</th></tr></thead><tbody>
+      <tr><td class="pl-3">Santunan Yatim Ramadhan</td><td><button class="btn btn-outline btn-sm" onclick="P.toast('Tautan disalin.')"><i data-lucide="copy"></i>/s/santunan?ref=RNW-02</button></td><td class="text-right tabular-nums">1.204</td><td class="text-right tabular-nums">88</td><td class="text-right tabular-nums">71</td><td class="text-right tabular-nums">Rp 355.000</td></tr>
+      <tr><td class="pl-3">Wakaf Sumur Desa Sukamaju</td><td><button class="btn btn-outline btn-sm" onclick="P.toast('Tautan disalin.')"><i data-lucide="copy"></i>/s/wakaf-sumur?ref=RNW-02</button></td><td class="text-right tabular-nums">312</td><td class="text-right tabular-nums">14</td><td class="text-right tabular-nums">9</td><td class="text-right tabular-nums">Rp 57.500</td></tr>
+    </tbody></table></div>
+    <p class="text-xs text-muted-foreground">Anda tidak melihat kontak donatur. Donasi yang dikoreksi setelah komisi dicairkan muncul sebagai penyesuaian negatif, tidak diam-diam dipotong.</p>
+  </section>
+
+  <!-- Profil & verifikasi -->
+  <section data-view="profil" class="space-y-6" hidden>
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Profil &amp; verifikasi</h1><p class="text-sm text-muted-foreground">Data Anda, rekening untuk pencairan, dan verifikasi.</p></div>
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Nomor WhatsApp</h2><p class="text-sm text-muted-foreground">Nomor ini dipakai untuk login dan dihubungi CS.</p></div>
+        <div class="space-y-4 px-5">
+          <div class="flex items-center justify-between gap-3 rounded-lg border p-3"><div><p class="font-medium tabular-nums">0812-3456-0789</p><p class="text-xs text-muted-foreground">Belum terverifikasi</p></div><span class="badge badge-warning">Belum</span></div>
+          <div id="verify" class="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+            <p class="font-medium">Verifikasi dengan mengirim kode</p>
+            <p class="text-muted-foreground">Tekan tombol di bawah. WhatsApp terbuka dengan pesan berisi kode <span class="font-mono font-medium text-foreground">VRF-4821</span> ke nomor organisasi. Kirim pesannya dari nomor Anda; CS akan mengonfirmasi. Kode berlaku 15 menit.</p>
+            <button class="btn btn-primary" onclick="verifySent()"><i data-lucide="message-circle"></i>Kirim kode lewat WhatsApp</button>
+          </div>
+        </div></div>
+      <div class="card gap-4 py-5"><div class="px-5"><h2 class="font-semibold">Rekening pencairan</h2><p class="text-sm text-muted-foreground">Mengubah rekening meminta kata sandi Anda lagi.</p></div>
+        <div class="space-y-4 px-5"><div class="space-y-2"><label class="label">Bank</label><select class="input"><option>BCA</option><option>BSI</option><option>Mandiri</option></select></div><div class="space-y-2"><label class="label">Nomor rekening</label><input class="input" value="1234567890"></div><div class="space-y-2"><label class="label">Atas nama</label><input class="input" value="Rina Wulandari"></div><div class="flex justify-end"><button class="btn btn-primary">Simpan</button></div></div></div>
+      <div class="card gap-4 py-5 lg:col-span-2"><div class="flex flex-wrap items-center justify-between gap-3 px-5"><div><h2 class="font-semibold">Verifikasi identitas</h2><p class="text-sm text-muted-foreground">Dibutuhkan untuk mencairkan komisi. Dokumen hanya dilihat admin.</p></div><span class="badge badge-secondary">Sedang ditinjau</span></div>
+        <div class="grid gap-3 px-5 sm:grid-cols-2"><div class="flex items-center gap-3 rounded-lg border p-3 text-sm"><i data-lucide="id-card" class="size-5 text-muted-foreground"></i><span class="flex-1">KTP</span><span class="text-muted-foreground">Diunggah</span></div><div class="flex items-center gap-3 rounded-lg border p-3 text-sm"><i data-lucide="camera" class="size-5 text-muted-foreground"></i><span class="flex-1">Swafoto dengan KTP</span><span class="text-muted-foreground">Diunggah</span></div></div></div>
+    </div>
+  </section>
+</main>
+
+<div id="dlg-payout" data-overlay class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" hidden>
+  <div class="grid w-full max-w-lg gap-4 rounded-lg border bg-background p-6 shadow-lg">
+    <div class="space-y-1.5"><h2 class="text-lg font-semibold">Cairkan komisi</h2><p class="text-sm text-muted-foreground">Seluruh saldo tersedia dicairkan ke rekening di bawah. Rekening tidak bisa diubah setelah permintaan dibuat.</p></div>
+    <div class="divide-y rounded-lg border px-3"><div class="kv"><span>Jumlah</span><span class="font-medium">Rp 412.500</span></div><div class="kv"><span>Rekening</span><span>BCA 1234567890 a.n. Rina Wulandari</span></div></div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" data-close onclick="P.toast('Permintaan dikirim. Statusnya tampil di halaman ini.')">Ajukan pencairan</button></div>
+  </div>
+</div>
+<script>
+const M = [['Santunan Yatim Ramadhan', 250000, 'paid', '12 Mar 2026'], ['Wakaf Sumur Desa Sukamaju', 1000173, 'pending', '12 Mar 2026'], ['Zakat Penghasilan', 262500, 'paid', '2 Mar 2026'], ['Qurban 1446 H', 2800000, 'paid', '10 Jun 2025']]
+const S = { paid: ['badge-success', 'Lunas'], pending: ['badge-warning', 'Menunggu'] }
+const row = ([c, a, s, d], full) => `<tr><td class="pl-3">${c}</td><td class="text-right tabular-nums">${P.rp(a)}</td><td><span class="badge ${S[s][0]}">${S[s][1]}</span></td>${full ? `<td class="text-muted-foreground">${d}</td>` : ''}<td class="text-right"><a class="btn btn-ghost btn-sm" href="pub-invoice.html${s === 'paid' ? '#lunas' : ''}">${s === 'paid' ? 'Kwitansi' : 'Bayar'}</a></td></tr>`
+document.getElementById('mine').innerHTML = M.map((m) => row(m, true)).join('')
+document.getElementById('mine-short').innerHTML = M.slice(0, 3).map((m) => row(m, false)).join('')
+function verifySent() { document.getElementById('verify').innerHTML = '<p class="flex items-center gap-2 font-medium"><i data-lucide="hourglass" class="size-4"></i>Menunggu konfirmasi CS</p><p class="text-muted-foreground">Setelah CS mencocokkan pesan Anda, status nomor berubah menjadi terverifikasi.</p>'; P.icons() }
+const IDS = { '': 'beranda', donasi: 'donasi-saya', penggalangan: 'penggalangan', profil: 'profil' }
+function route() {
+  const v = location.hash.slice(1) || 'beranda'
+  document.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== v })
+  document.querySelectorAll('#sidebar a[data-active]').forEach((a) => { a.dataset.active = String(a.getAttribute('href').endsWith(v === 'beranda' ? 'app-member.html' : '#' + v)) })
+}
+addEventListener('hashchange', route)
+document.addEventListener('DOMContentLoaded', () => setTimeout(route))
+</script>
+</body>
+</html>
