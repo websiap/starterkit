@@ -16,7 +16,7 @@
 
 ## Discovery and safety constraints
 
-- Evidence: DonasiAja 2.2.5 source in `/Users/fadlee/Resources/donasiaja/donasiaja`, plugin SQL dump in `/Users/fadlee/Resources/donasiaja/tadabbur_wakaf.sql`, and read-only observation of the live installation.
+- Evidence: DonasiAja 2.2.5 source (`donasiaja/`) and the plugin SQL dump (the single `.sql` file) in the user's local `Resources/donasiaja/` folder, whose location differs per computer, and read-only observation of the live installation.
 - Discovery did not submit donations, change payment states/settings, send notifications, import records, or process payouts. Ordinary navigation may update server logs or counters.
 - Eight public form variants are supported in inspected code. Agricultural zakat works within the zakat-calculator subtype; the extra type-9 admin option is persistable but has no corresponding public rendering branch.
 - Payment providers, callbacks, imports, scheduled sends and payouts were inspected in source, not end-to-end exercised. Behavioral verification requires an authorized isolated environment.

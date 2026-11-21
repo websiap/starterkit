@@ -6,7 +6,7 @@ Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf
 
 Requirements, technical design and implementation plan are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
 
-2026-11-21 decision: no automated donor messaging in the release. No email and no Wanotif; donor messages are CS compose tasks (`wa.me` links marked sent by hand), team alerts are in-app plus Telegram, login is by WhatsApp number, password reset goes through CS and an administrator. Resend and Wanotif are optional phase 12, outside the release gate. DESIGN, PLAN, SPEC, the project notes and `spec-interactive.html` reflect this; where they disagree, the markdown wins.
+2026-11-21 decision: no automated donor messaging in the release. No email and no Wanotif; donor messages are CS compose tasks (`wa.me` links marked sent by hand), team alerts are in-app only (no Telegram), login is by WhatsApp number, password reset goes through CS and an administrator. Resend, Wanotif and Telegram are optional phase 12, outside the release gate. DESIGN, PLAN, SPEC, the project notes and `spec-interactive.html` reflect this; where they disagree, the markdown wins.
 
 Reading order:
 
@@ -23,7 +23,7 @@ Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild
 
 Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
 
-Open review points from 2026-11-21, not yet applied: who serves `/` and `/app` once `home` is disabled; the list of Worker secrets (encryption key, Turnstile, Telegram); which tables are `rowlessTables` (`invoice_capabilities`, `unique_allocations`); the `userDeleted` hook for R2 objects; English text in `spec-interactive.html` (AGENTS.md language rule), its phase count and checkboxes; the absolute legacy path in SPEC.md.
+Open review point: `spec-interactive.html` explains the design in Indonesian, while AGENTS.md wants docs in English (UI text in its mockups stays Indonesian). The user decides between translating its prose and recording an exception in `AGENTS.project.md`. The other review points of 2026-11-21 are applied (see the PLAN log).
 
 ## Good to know
 

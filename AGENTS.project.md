@@ -27,7 +27,7 @@ Status: documents only. Do not write application code, deploy, activate a servic
 - **Money is an integer in the currency's stored unit** (IDR exponent 0, MYR exponent 2), carried over HTTP as a decimal string, never a float. Never mix currencies in one total.
 - **Settlement goes through one function**, for callbacks and manual confirmation alike. A duplicate callback changes nothing; a second real receipt is recorded and flagged.
 - **No external call inside a write.** Provider and message calls run outside the lock; their result is applied conditionally afterwards. A send whose outcome is unknown is never retried automatically.
-- **No automated donor messaging** until optional phase 12: no email or WhatsApp gateway sends. Donor messages are CS tasks opened as `wa.me` compose links and marked sent by hand; Telegram is for the team only.
+- **No automated messaging** until optional phase 12: no email, WhatsApp gateway or Telegram sends. Donor messages are CS tasks opened as `wa.me` compose links and marked sent by hand; team alerts are in-app.
 - **External effects need both switches:** the `DONATIONS_EFFECTS_ENABLED` environment flag and the database pause. A restored database never resumes sends by itself.
 - **Access is checked in `server.ts`** for every list, detail, count, and export. A CS member sees only what they are assigned; a record outside the caller's scope answers 404.
 - **Legacy evidence** (DonasiAja source and SQL dump) stays outside the repository. Never commit donor records, dumps, password hashes, credentials, or private documents.
