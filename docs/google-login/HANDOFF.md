@@ -2,7 +2,7 @@
 
 ## Status
 
-Working on main. Prior commits: Google login/profile `92d332203a`, account UX `0006893736`, admin identity/generator `806e10887a`. Optional Google-only member mode is included in the subsequent feature commit. No push or deployment requested; live settings/accounts were not changed.
+Working on main. Prior commits: Google login/profile `92d332203a`, account UX `0006893736`, admin identity/generator `806e10887a`, Google-only mode `a36cd8a930`. The subsequent UI commit includes the user-supplied four-color Google SVG on the shared login button: decorative aria-hidden, 20px with existing button gap. Actual login browser screenshot and DOM confirmed size/colors and unchanged accessible label; typecheck and all 360 tests passed. User requested commit and push; no deployment requested.
 
 Read `.issues/2026-11-21-google-only/spec.md` for the approved behavior and `plan.md` there for implementation status, verification and UI delivery gate. Earlier scopes remain in `.issues/2026-11-21-google-login/` and `.issues/2026-11-21-account-profile/`.
 
