@@ -119,6 +119,15 @@ export type ProjectConfig = {
    * `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE; CREATE UNIQUE INDEX ... ON users(email);`.
    */
   login?: 'username' | 'email'
+  /**
+   * With `login: 'username'`, what the field is called and what a typed value becomes (a phone number as the login,
+   * say). `label` replaces "Nama pengguna" on the login, setup, signup, users, and profile screens and in their
+   * errors; `hint` replaces the rule shown under the users page's field; `inputMode` picks the keyboard phones show.
+   * `normalize` turns what was typed into the username wherever one is typed (login, setup, signup, adding an
+   * account, `auth:recover`), before the usual check: 3–40 of `a-z 0-9 _ -`. It runs on the server and in the
+   * browser, so it stays pure. Default: "Nama pengguna", typed as it is stored.
+   */
+  username?: { label?: string; hint?: string; inputMode?: 'text' | 'tel' | 'numeric'; normalize?: (typed: string) => string }
   /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
   passwordMinLength?: number
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */

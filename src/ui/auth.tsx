@@ -12,7 +12,7 @@ import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, PASSWORD_MIN } from '@/app.config'
+import { ADMIN_HOME, LOGIN, LOGIN_LABEL, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
 
 /**
  * Only follow `?next=` to a path on this site (a public page may send a visitor to log in and come back), never to
@@ -25,7 +25,7 @@ function nextPath(fallback: string) {
 }
 
 const BY_EMAIL = LOGIN === 'email'
-const NAME_LABEL = BY_EMAIL ? 'Email' : 'Nama pengguna'
+const NAME_LABEL = LOGIN_LABEL
 
 const screens = {
   '/login': { title: `Masuk ke ${siteTitle(getPublicSettings())}`, intro: `Gunakan ${NAME_LABEL.toLowerCase()} dan kata sandi akun Anda.`, action: 'login', submit: 'Masuk', target: () => nextPath('/login') },
@@ -69,7 +69,8 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
   return <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-5">
     <div className="space-y-2"><Label htmlFor="username">{NAME_LABEL}</Label>{BY_EMAIL
       ? <Input id="username" name="username" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
-      : <Input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={40} pattern="[A-Za-z0-9_\-]+" />}</div>
+      : <Input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required inputMode={PROJECT.username?.inputMode}
+        {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[A-Za-z0-9_\\-]+' }} />}</div>
     <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label><PasswordInput id="password" name="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? PASSWORD_MIN : 1} maxLength={128} aria-describedby={creating ? 'password-help' : undefined} />{creating && <p id="password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>}</div>
     {askCode && <div className="space-y-2"><Label htmlFor="setupCode">Kode setup</Label><Input id="setupCode" name="setupCode" defaultValue={codeFromInstaller} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} aria-describedby="setup-code-help" /><p id="setup-code-help" className="text-xs text-muted-foreground">Ada di kit pemulihan dari installer.</p></div>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}

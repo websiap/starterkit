@@ -8,7 +8,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
-import { LOGIN, PASSWORD_MIN } from '@/app.config'
+import { LOGIN, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, USERNAME_LABEL } from '@/app.config'
 
 type Done = (message: string) => void
 
@@ -55,9 +55,10 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
         <Label htmlFor="new-username">Email</Label>
         <Input id="new-username" name="username" type="email" required maxLength={254} autoComplete="off" />
       </> : <>
-        <Label htmlFor="new-username">Nama pengguna</Label>
-        <Input id="new-username" name="username" required minLength={3} maxLength={40} pattern="[a-z0-9_\-]{3,40}" autoComplete="off" aria-describedby="new-username-help" />
-        <p id="new-username-help" className="text-xs text-muted-foreground">3–40 karakter: huruf kecil, angka, _ atau -.</p>
+        <Label htmlFor="new-username">{USERNAME_LABEL}</Label>
+        <Input id="new-username" name="username" required inputMode={PROJECT.username?.inputMode} autoComplete="off" aria-describedby="new-username-help"
+          {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[a-z0-9_\\-]{3,40}' }} />
+        <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? '3–40 karakter: huruf kecil, angka, _ atau -.'}</p>
       </>}
     </div>
     <div className="space-y-2">

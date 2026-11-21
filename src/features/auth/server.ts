@@ -2,7 +2,7 @@ import { getSetting } from '@/features/settings/read'
 import { getSecret } from '@/features/settings/server'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import { applyFilter } from '@/server/filters'
-import { LOGIN, PASSWORD_MIN } from '@/app.config'
+import { LOGIN, LOGIN_LABEL, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
 import type { AuthError, AuthMutationResult, AuthSessionResult, AuthStatsResult, AuthStatus, AuthUser, AuthUserResult, AuthUsersResult, CreateUserInput, UpdateUserInput, UserStats } from './contract'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -18,7 +18,9 @@ const GOOGLE_FLOW_LIFETIME = 10 * 60 * 1000
 const BY_EMAIL = LOGIN === 'email'
 /** The column an account signs in with. */
 const NAME = BY_EMAIL ? 'email' : 'username'
-const NAME_LABEL = BY_EMAIL ? 'Email' : 'Nama pengguna'
+const NAME_LABEL = LOGIN_LABEL
+/** The field named inside a sentence: `email`, `username`, or the project's label. */
+const NAME_WORD = BY_EMAIL ? 'email' : PROJECT.username?.label?.toLowerCase() ?? 'username'
 const PASSWORD_RULE = `${PASSWORD_MIN}–128 karakter`
 const unauthorized: AuthError = { error: 'Silakan login.', status: 401 }
 const invalidCredentials: AuthError = { error: `${NAME_LABEL} atau kata sandi salah.`, status: 401 }
@@ -52,9 +54,14 @@ export function emailValue(value: unknown): string | null {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null
 }
 
-/** The name an account signs in with (a username, or an email when the project signs in by email), normalized, or null. */
-export function loginValue(value: unknown): string | null {
-  return BY_EMAIL ? emailValue(value) : usernameValue(value)
+/**
+ * The name an account signs in with (a username, or an email when the project signs in by email), normalized, or null.
+ * A typed username goes through ProjectConfig `username.normalize` first.
+ */
+export function loginValue(value: unknown, normalize = NORMALIZE_USERNAME): string | null {
+  if (BY_EMAIL) return emailValue(value)
+  if (normalize && typeof value === 'string' && value.length <= 80) value = normalize(value)
+  return usernameValue(value)
 }
 
 /** Whether a new password is acceptable (`passwordMinLength`, 12 by default, to 128 characters). */
@@ -442,7 +449,7 @@ function createInput(value: unknown): CreateUserInput | null {
 
 export async function createUser(storage: Storage, pepper: string, token: string | null, value: unknown): Promise<AuthUserResult> {
   const input = createInput(value)
-  if (!input) return { error: `Isi ${BY_EMAIL ? 'email' : 'username'} yang valid, password ${PASSWORD_RULE}, dan peran admin atau member.`, status: 400 }
+  if (!input) return { error: `Isi ${NAME_WORD} yang valid, password ${PASSWORD_RULE}, dan peran admin atau member.`, status: 400 }
   const tokenHash = await sessionHash(token)
   const actor = administrator(storage.sql, tokenHash)
   if ('error' in actor) return actor
@@ -544,7 +551,7 @@ export async function deleteUser(storage: Storage, token: string | null, id: unk
 
 export async function recoverAdmin(storage: Storage, pepper: string, usernameInput: unknown, password: unknown): Promise<AuthMutationResult> {
   const username = loginValue(usernameInput)
-  if (!username || !validPassword(password)) return { error: `Isi ${BY_EMAIL ? 'email' : 'username'} admin yang sudah ada dan password ${PASSWORD_RULE}.`, status: 400 }
+  if (!username || !validPassword(password)) return { error: `Isi ${NAME_WORD} admin yang sudah ada dan password ${PASSWORD_RULE}.`, status: 400 }
   const existing = storage.sql.exec<Credentials>(`SELECT * FROM users WHERE ${NAME} = ? AND role = 'admin'`, username).toArray()[0]
   if (!existing) return { error: 'Admin tidak ditemukan.', status: 404 }
   const hash = await hashPassword(password, pepper)

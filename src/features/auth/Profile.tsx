@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useRef, useState, type FormEvent } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { roleLabel } from '@/app.config'
+import { roleLabel, USERNAME_LABEL } from '@/app.config'
 import { date, request, type Workspace } from '@/ui/shared'
 import { getPublicSettings } from '@/ui/site'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -94,7 +94,7 @@ export default function Profile() {
               <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" showCloseButton={!busy}>
                 <DialogHeader>
                   <DialogTitle>Edit nama tampilan</DialogTitle>
-                  <DialogDescription>Ubah nama yang ditampilkan pada akun Anda. Nama pengguna tidak berubah.</DialogDescription>
+                  <DialogDescription>Ubah nama yang ditampilkan pada akun Anda. {USERNAME_LABEL} tidak berubah.</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={save} aria-busy={busy}>
                   <fieldset disabled={busy} className="space-y-5">
@@ -116,7 +116,7 @@ export default function Profile() {
             </Dialog>
             </dd>
           </div>
-          <div><dt className="text-muted-foreground">Nama pengguna</dt><dd className="mt-1 break-words font-medium">{user.username}</dd></div>
+          <div><dt className="text-muted-foreground">{USERNAME_LABEL}</dt><dd className="mt-1 break-words font-medium">{user.username}</dd></div>
           <div><dt className="text-muted-foreground">Email</dt><dd className="mt-1 break-words font-medium">{user.email || 'Belum tersedia'}</dd></div>
           <div><dt className="text-muted-foreground">Peran</dt><dd className="mt-1 font-medium">{roleLabel(user.role)}</dd></div>
           <div><dt className="text-muted-foreground">Bergabung</dt><dd className="mt-1 font-medium">{date.format(new Date(user.created_at))}</dd></div>
