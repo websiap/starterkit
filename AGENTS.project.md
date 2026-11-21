@@ -44,7 +44,8 @@ The UX target is Bigcapital (open source, NestJS + React). Its source is cached 
 - **Totals are computed on the server** from lines (`src/features/ledger/money.ts` helpers). The client's totals are a preview only.
 - **Documents carry a `version`**; updates send it and get 409 when it changed (someone else edited).
 - **The books are shared** by every signed-in account. There is no per-user ownership; `created_by`/`updated_by` are for history only. Missing ids answer 404.
-- **Plugins of this project**: `ledger`, `contacts`, `items`, `sales`, `purchases`, `banking`, `reports`, `inventory`, `automation`. RPC methods are prefixed with the plugin name (`salesCreateInvoice`). Migrations start with the plugin name (`sales_0001_invoices`).
+- **Plugins of this project**: `ledger`, `contacts`, `items`, `sales`, `purchases`, `banking`, `reports`, `inventory`, `automation`, and `demo` (demo data only, nothing in the Worker). RPC methods are prefixed with the plugin name (`salesCreateInvoice`). Migrations start with the plugin name (`sales_0001_invoices`).
 - **Paste import, not file upload.** Every import reads text pasted from Excel or Google Sheets (tab-separated) through the shared `PasteImport` component.
+- **Demo data goes through the API.** `src/features/demo/seed.ts` builds a business's year day by day with the same requests the app sends (`bun run seed`, local or remote). When a request body or a rule changes, `demo/seed.test.ts` fails: update the seed with it, so the demo keeps working.
 - Reusable UI (drawer, line editor, money input, report table, paste import, command palette) goes to `src/ui` on `main` first, then `bun run sync-main`.
 - **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/akuntansi/HANDOFF.md` (replace it, do not append) in the same commit as the work.

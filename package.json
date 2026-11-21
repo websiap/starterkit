@@ -19,7 +19,8 @@
     "init-project": "bun scripts/init-project.mjs",
     "sync-main": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
-    "bench:inventory": "vitest run --config vitest.bench.config.ts"
+    "bench:inventory": "vitest run --config vitest.bench.config.ts",
+    "seed": "bun scripts/seed.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
