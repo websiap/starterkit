@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Donations — Interactive Spec</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --ink:#1e2433; --muted:#64708a; --line:#e3e7f0;
+    --acc:#4f46e5; --acc-soft:#eef0ff; --ok:#0d9463; --ok-soft:#e6f7f0;
+    --warn:#b45309; --warn-soft:#fdf3e3; --bad:#c2373f; --bad-soft:#fdeaea;
+    --info:#0b6fa4; --info-soft:#e6f3fa; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--acc)}
+  .layout{display:flex;min-height:100vh}
+  /* sidebar */
+  aside{width:230px;flex:0 0 230px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  aside .brand{font-weight:800;font-size:16px;margin-bottom:2px}
+  aside .sub{font-size:11.5px;color:var(--muted);margin-bottom:18px}
+  aside nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px;margin-bottom:2px}
+  aside nav a:hover{background:var(--acc-soft)}
+  aside nav a.active{background:var(--acc);color:#fff;font-weight:600}
+  aside nav .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 6px 4px}
+  main{flex:1;min-width:0;padding:28px clamp(16px,4vw,48px) 90px;max-width:1180px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:21px;margin:0 0 4px;scroll-margin-top:20px}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  .lede{color:var(--muted);max-width:70ch;margin:0 0 18px}
+  section{margin-bottom:56px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;vertical-align:middle}
+  .b-ok{background:var(--ok-soft);color:var(--ok)} .b-warn{background:var(--warn-soft);color:var(--warn)}
+  .b-bad{background:var(--bad-soft);color:var(--bad)} .b-info{background:var(--info-soft);color:var(--info)}
+  .b-acc{background:var(--acc-soft);color:var(--acc)}
+  .banner{border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+  ul.tight{margin:6px 0;padding-left:18px} ul.tight li{margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  code{font-family:var(--mono);font-size:12px;background:#eef1f7;padding:1px 5px;border-radius:5px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:99px;background:#eef1f7;color:var(--muted);white-space:nowrap}
+  .note{font-size:12.5px;color:var(--muted)}
+  /* tabs / chips */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .panel{display:none}.panel.on{display:block}
+  /* state machine */
+  .stnode{cursor:pointer}
+  .stnode circle,.stnode rect{transition:all .15s}
+  .stnode:hover rect,.stnode:hover circle{stroke-width:2.5}
+  .stnode.sel rect,.stnode.sel circle{stroke:var(--acc);stroke-width:3;filter:drop-shadow(0 0 4px rgba(79,70,229,.4))}
+  .stnode.sel text{font-weight:700}
+  /* sequence */
+  .seq-row{display:flex;gap:10px;padding:9px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent;align-items:flex-start}
+  .seq-row:hover{background:var(--acc-soft)}
+  .seq-row.on{background:var(--acc-soft);border-color:var(--acc)}
+  .seq-n{flex:0 0 26px;height:26px;border-radius:50%;background:#eef1f7;color:var(--muted);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .seq-row.on .seq-n{background:var(--acc);color:#fff}
+  .seq-body{font-size:13px}
+  .seq-body b{display:block;font-size:13.5px}
+  /* mockups */
+  .frame{border:1.5px solid #d6dbe6;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 8px 30px rgba(30,36,51,.08)}
+  .frame .bar{background:#f0f2f8;border-bottom:1px solid var(--line);padding:8px 14px;display:flex;gap:6px;align-items:center}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .phone{width:375px;max-width:100%;margin:0 auto;border:8px solid #1e2433;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 12px 40px rgba(30,36,51,.18)}
+  .phone .scr{height:640px;overflow:auto;font-size:13px}
+  .m-nav{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:3}
+  .m-nav button{border:0;background:none;padding:6px 11px;border-radius:8px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;cursor:pointer}
+  .m-nav button.on{background:var(--acc-soft);color:var(--acc)}
+  .m-tab{display:none}.m-tab.on{display:block}
+  .mscr{display:none}.mscr.on{display:block}
+  .sideitem{padding:7px 10px;border-radius:8px;color:var(--muted);cursor:pointer}
+  .sideitem.on{background:var(--acc-soft);color:var(--acc);font-weight:700}
+  .sideitem:hover{background:#eef1f7}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .stat .v{font-size:19px;font-weight:800}
+  .stat .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .btn{display:inline-block;border:0;border-radius:9px;padding:8px 15px;font-size:13px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff}
+  .btn.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+  .btn.gray{background:#eef1f7;color:var(--ink)}
+  .btn.sm{padding:5px 10px;font-size:11.5px;border-radius:7px}
+  .tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .tbl th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+  .tbl td{padding:7px 8px;border-bottom:1px solid var(--line)}
+  .tbl tr.click{cursor:pointer}.tbl tr.click:hover{background:var(--acc-soft)}
+  .drawer{position:absolute;inset:0;background:rgba(30,36,51,.35);display:none;z-index:9}
+  .drawer.on{display:block}
+  .drawer .sheet{position:absolute;right:0;top:0;bottom:0;width:min(400px,88%);background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.15);overflow:auto;padding:16px}
+  .pos{position:relative}
+  .krow{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+  .prog{height:9px;border-radius:99px;background:#e8ebf3;overflow:hidden}
+  .prog>i{display:block;height:100%;background:linear-gradient(90deg,#4f46e5,#7c6cf0);border-radius:99px}
+  .inp{width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;background:#fff}
+  .fld{margin-bottom:10px}.fld label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  .amt{display:flex;flex-wrap:wrap;gap:6px}
+  .amt button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer}
+  .amt button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .hero{height:120px;background:linear-gradient(120deg,#312e81,#4f46e5 60%,#7c6cf0);color:#fff;padding:14px;display:flex;flex-direction:column;justify-content:flex-end}
+  /* accordion */
+  details{border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:8px}
+  details summary{padding:12px 16px;cursor:pointer;font-weight:700;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  details summary::-webkit-details-marker{display:none}
+  details .body{padding:0 16px 14px;font-size:13px}
+  .ck{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:13px;cursor:pointer}
+  .ck input{margin-top:3px;accent-color:var(--acc)}
+  .ck.done span{color:var(--muted);text-decoration:line-through}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin:8px 0}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:860px){.two{grid-template-columns:1fr}}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .scrollx{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand">Donations Spec</div>
+  <div class="sub">usecase/donations · dokumen disetujui</div>
+  <nav id="nav">
+    <div class="grp">Ringkasan</div>
+    <a href="#overview">Ikhtisar &amp; batasan</a>
+    <a href="#arch">Arsitektur</a>
+    <div class="grp">Desain</div>
+    <a href="#data">Model data</a>
+    <a href="#states">State machine</a>
+    <a href="#payflow">Alur pembayaran</a>
+    <a href="#jobs">Jobs &amp; notifikasi</a>
+    <a href="#perm">Matriks izin</a>
+    <a href="#migration">Migrasi legacy</a>
+    <div class="grp">Prototype</div>
+    <a href="#mock-ws">Workspace kampanye</a>
+    <a href="#mock-donate">Donasi publik (8 form)</a>
+    <a href="#mock-inv">Invoice &amp; status</a>
+    <a href="#mock-fr">Fundraiser</a>
+    <div class="grp">Rencana</div>
+    <a href="#plan">11 fase</a>
+    <a href="#disposition">Disposition fitur</a>
+    <a href="#accept">Acceptance &amp; risiko</a>
+  </nav>
+</aside>
+<main>
+
+<header>
+  <h1>Fundraising Application — Interactive Spec</h1>
+  <p class="lede">Visualisasi interaktif dari <a href="SPEC.md">SPEC.md</a>, <a href="DESIGN.md">DESIGN.md</a>, dan <a href="PLAN.md">PLAN.md</a>. Semua teks spec dalam bahasa Inggris mengikuti dokumen sumber; mockup memakai bahasa UI aplikasi (Indonesia).</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="badge b-ok">✓ Desain &amp; plan disetujui</span>
+    <span class="badge b-warn">⚠ Implementasi belum diotorisasi</span>
+    <span class="badge b-info">Resend dipilih untuk email</span>
+    <span class="badge b-acc">1 organisasi / instalasi</span>
+  </div>
+</header>
+
+<!-- ============================================================ OVERVIEW -->
+<section id="overview">
+  <h2>Ikhtisar &amp; batasan produk</h2>
+  <p class="lede">Pengganti DonasiAja (WordPress) di atas starterkit Hono/React/Cloudflare yang sudah ada — bukan port admin WordPress. Kampanye dikelola tim internal; donor &amp; fundraiser tetap punya akun.</p>
+  <div class="banner"><b>Batas persetujuan:</b> persetujuan pengguna hanya mencakup dokumen. Implementasi aplikasi, deployment, aktivasi layanan berbayar, migrasi produksi, dan cutover masing-masing butuh otorisasi terpisah.</div>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">🏢 Satu organisasi</h3><p class="note" style="font-size:13px">Satu organisasi per instalasi. Tidak ada self-publishing kampanye oleh pihak luar. Peran inti tetap <code>admin | member</code>; izin domain (CS, fundraiser) terpisah dari peran inti.</p></div>
+    <div class="card"><h3 style="margin-top:0">💰 Uang eksak</h3><p class="note" style="font-size:13px">Integer + currency eksplisit. IDR exponent 0 (rupiah utuh), MYR exponent 2 (sen). Serialisasi HTTP sebagai decimal string — bukan float JSON. Agregat dibatasi signed 64-bit.</p></div>
+    <div class="card"><h3 style="margin-top:0">🔒 Exactly-once finansial</h3><p class="note" style="font-size:13px">Satu settlement function idempoten untuk callback gateway &amp; konfirmasi manual. Callback duplikat = no-op. Dua bukti uang nyata untuk satu invoice → keduanya dicatat (overpayment review), bukan dibuang.</p></div>
+    <div class="card"><h3 style="margin-top:0">📨 Pesan: berhenti saat ambigu</h3><p class="note" style="font-size:13px">Resend (idempotency 24 jam), Wanotif, Telegram. Kiriman ambigu menjadi <code>unknown</code> untuk rekonsiliasi operator — tidak pernah auto-resend berisiko duplikat.</p></div>
+    <div class="card"><h3 style="margin-top:0">🗄 SQLite + 2 bucket R2</h3><p class="note" style="font-size:13px">Singleton Durable Object SQLite = sumber kebenaran. <code>PUBLIC_FILES</code> media kampanye, <code>PRIVATE_FILES</code> bukti/dokumen. Tidak ada D1/KV/Queue/Workflow/service pembayaran terpisah di awal.</p></div>
+    <div class="card"><h3 style="margin-top:0">🚩 Dispatch fence</h3><p class="note" style="font-size:13px">Flag environment <code>DONATIONS_EFFECTS_ENABLED</code> (default false di luar produksi) + pause database. Restore SQL lama tidak bisa diam-diam melanjutkan pengiriman eksternal.</p></div>
+  </div>
+  <h3>Batas keamanan yang disetujui</h3>
+  <ul class="tight">
+    <li>Rekonsiliasi jumlah/jumlah/status/riwayat yang dimigrasikan harus cocok dengan sumber.</li>
+    <li>Pengguna tidak bisa mengakses data di luar izinnya; record milik orang lain dijawab seperti 404.</li>
+    <li>Callback pembayaran duplikat tidak menduplikasi donasi/komisi; proses notifikasi tidak mengirim ganda.</li>
+    <li>Alur donasi harus selesai di mobile; klaim donasi historis butuh verifikasi kepemilikan kontak (bukan auto-link WhatsApp).</li>
+  </ul>
+</section>
+
+<!-- ============================================================ ARCHITECTURE -->
+<section id="arch">
+  <h2>Arsitektur runtime</h2>
+  <p class="lede">Worker + Hono + React + singleton Durable Object SQLite. Plugin <code>donations</code> memiliki seluruh domain dan satu-satunya hook <code>alarm</code>. Klik komponen untuk detail.</p>
+  <div class="card scrollx">
+  <svg viewBox="0 0 960 520" width="100%" style="min-width:820px" id="archsvg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a93a8"/></marker>
+      <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2373f"/></marker>
+      <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0d9463"/></marker>
+    </defs>
+    <!-- browser -->
+    <g class="archnode" data-k="browser" style="cursor:pointer">
+      <rect x="20" y="20" width="220" height="120" rx="12" fill="#eef0ff" stroke="#4f46e5" stroke-width="1.5"/>
+      <text x="130" y="45" text-anchor="middle" font-weight="700" font-size="13" fill="#3730a3">Browser</text>
+      <text x="130" y="66" text-anchor="middle" font-size="11" fill="#4b5578">SSR publik + SPA islands</text>
+      <text x="130" y="82" text-anchor="middle" font-size="11" fill="#4b5578">/app · /admin · invoice privat</text>
+      <text x="130" y="98" text-anchor="middle" font-size="11" fill="#4b5578">poll status · refresh on focus</text>
+      <text x="130" y="120" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">klik untuk detail</text>
+    </g>
+    <!-- worker -->
+    <g class="archnode" data-k="worker" style="cursor:pointer">
+      <rect x="300" y="20" width="300" height="150" rx="12" fill="#fff" stroke="#4f46e5" stroke-width="1.5"/>
+      <text x="450" y="45" text-anchor="middle" font-weight="700" font-size="13" fill="#3730a3">Worker — Hono + plugin routes</text>
+      <text x="450" y="66" text-anchor="middle" font-size="11" fill="#4b5578">routes/{api,public,app,admin} · serverApi</text>
+      <text x="450" y="82" text-anchor="middle" font-size="11" fill="#4b5578">thin: validasi + session, tanpa SQL</text>
+      <text x="450" y="98" text-anchor="middle" font-size="11" fill="#4b5578">webhook auth sebelum menerima truth</text>
+      <text x="450" y="118" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">/app/operasional untuk CS (bukan /admin)</text>
+    </g>
+    <!-- DO -->
+    <g class="archnode" data-k="do" style="cursor:pointer">
+      <rect x="660" y="20" width="280" height="150" rx="12" fill="#e6f7f0" stroke="#0d9463" stroke-width="1.5"/>
+      <text x="800" y="45" text-anchor="middle" font-weight="700" font-size="13" fill="#0b6b4d">Durable Object “Db” (singleton)</text>
+      <text x="800" y="66" text-anchor="middle" font-size="11" fill="#1f5c47">SQLite: tabel donations_* · invariant di SQL</text>
+      <text x="800" y="82" text-anchor="middle" font-size="11" fill="#1f5c47">write() lock · backup lock · 1 alarm</text>
+      <text x="800" y="98" text-anchor="middle" font-size="11" fill="#1f5c47">jobs: lease · dedupe · fair batch</text>
+      <text x="800" y="118" text-anchor="middle" font-size="10" fill="#3f7a63" font-style="italic">RPC: donations* — lock di setiap write</text>
+    </g>
+    <!-- R2 -->
+    <g class="archnode" data-k="r2" style="cursor:pointer">
+      <rect x="660" y="210" width="280" height="90" rx="12" fill="#fff" stroke="#0b6fa4" stroke-width="1.5"/>
+      <text x="800" y="234" text-anchor="middle" font-weight="700" font-size="12.5" fill="#0b6fa4">R2 — dua binding privat</text>
+      <text x="800" y="254" text-anchor="middle" font-size="11" fill="#4b5578">PUBLIC_FILES: cover/logo kampanye</text>
+      <text x="800" y="270" text-anchor="middle" font-size="11" fill="#4b5578">PRIVATE_FILES: bukti · identitas · export</text>
+      <text x="800" y="290" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">bucket non-publik; route Worker yang menegakkan akses</text>
+    </g>
+    <!-- offline migration -->
+    <g class="archnode" data-k="mig" style="cursor:pointer">
+      <rect x="20" y="210" width="220" height="90" rx="12" fill="#fdf3e3" stroke="#b45309" stroke-width="1.5"/>
+      <text x="130" y="234" text-anchor="middle" font-weight="700" font-size="12.5" fill="#8a4d08">Offline migration (scripts/)</text>
+      <text x="130" y="254" text-anchor="middle" font-size="11" fill="#7a5b2a">MySQL dump → manifest/batch</text>
+      <text x="130" y="270" text-anchor="middle" font-size="11" fill="#7a5b2a">transform terisolasi, tidak pernah di Worker</text>
+      <text x="130" y="290" text-anchor="middle" font-size="10" fill="#a1773c" font-style="italic">checksum · legacy_map · reconciliaton</text>
+    </g>
+    <!-- external -->
+    <rect x="20" y="340" width="920" height="150" rx="12" fill="#f0f2f8" stroke="#c8cede" stroke-dasharray="5 4"/>
+    <text x="40" y="364" font-weight="700" font-size="12" fill="#64708a">EKSTERNAL — dipanggil di luar lock; hasil diterapkan conditional terhadap versi entitas</text>
+    <g class="archnode" data-k="gw" style="cursor:pointer">
+      <rect x="40" y="380" width="330" height="92" rx="10" fill="#fff" stroke="#c2373f" stroke-width="1.3"/>
+      <text x="205" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#c2373f">Payment gateways (7)</text>
+      <text x="205" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Flip · iPaymu · Tripay · Midtrans · Remit Cepat</text>
+      <text x="205" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Moota (mutasi bank) · Transfer manual</text>
+      <text x="205" y="458" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">sandbox gate per provider — tidak ada yang “siap” tanpa bukti sandbox</text>
+    </g>
+    <g class="archnode" data-k="msg" style="cursor:pointer">
+      <rect x="400" y="380" width="250" height="92" rx="10" fill="#fff" stroke="#0d9463" stroke-width="1.3"/>
+      <text x="525" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#0b6b4d">Pesan (3 transport)</text>
+      <text x="525" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Resend (email, idempotency 24h)</text>
+      <text x="525" y="438" text-anchor="middle" font-size="11" fill="#4b5578">Wanotif (WA) · Telegram</text>
+      <text x="525" y="458" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">accepted ≠ delivered; ambigu → unknown</text>
+    </g>
+    <g class="archnode" data-k="track" style="cursor:pointer">
+      <rect x="680" y="380" width="240" height="92" rx="10" fill="#fff" stroke="#8a93a8" stroke-width="1.3"/>
+      <text x="800" y="402" text-anchor="middle" font-weight="700" font-size="12" fill="#475069">Tracking opsional (consent)</text>
+      <text x="800" y="422" text-anchor="middle" font-size="11" fill="#4b5578">Meta Pixel/CAPI · TikTok · GTM</text>
+      <text x="800" y="438" text-anchor="middle" font-size="11" fill="#4b5578">1 event id browser+CAPI (dedupe)</text>
+      <text x="800" y="458" text-anchor="middle" font-size="10" fill="#64708a" font-style="italic">tidak ada tracker di halaman invoice privat</text>
+    </g>
+    <!-- arrows -->
+    <line x1="240" y1="80" x2="296" y2="80" stroke="#8a93a8" stroke-width="1.6" marker-end="url(#arr)"/>
+    <line x1="600" y1="80" x2="656" y2="80" stroke="#8a93a8" stroke-width="1.6" marker-end="url(#arr)"/>
+    <line x1="240" y1="255" x2="360" y2="170" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+    <line x1="800" y1="170" x2="800" y2="206" stroke="#0b6fa4" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text x="810" y="192" font-size="10" fill="#0b6fa4">staged → attach</text>
+    <line x1="620" y1="140" x2="500" y2="376" stroke="#c2373f" stroke-width="1.5" marker-end="url(#arrR)"/>
+    <text x="470" y="300" font-size="10" fill="#c2373f">create / poll (timeout bounded)</text>
+    <line x1="420" y1="376" x2="560" y2="150" stroke="#c2373f" stroke-width="1.5" marker-end="url(#arrR)"/>
+    <text x="530" y="270" font-size="10" fill="#c2373f">webhook (signed)</text>
+    <line x1="655" y1="430" x2="612" y2="150" stroke="#0d9463" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrG)"/>
+    <text x="618" y="330" font-size="10" fill="#0d9463">jobs via alarm</text>
+  </svg>
+  </div>
+  <div class="card" id="archdetail" style="margin-top:12px"><b>Pilih komponen pada diagram</b><p class="note" style="margin:4px 0 0">Setiap kotak bisa diklik untuk melihat kontrak dan aturan desainnya.</p></div>
+</section>
+
+<!-- ============================================================ DATA MODEL -->
+<section id="data">
+  <h2>Model data</h2>
+  <p class="lede">Semua tabel baru berprefix <code>donations_</code>, primary key integer row id, identifier keluar (invoice/referral) terpisah dan unik — bukan secret otorisasi. Klik grup untuk melihat tabel &amp; invariantnya.</p>
+  <div class="card scrollx">
+  <svg viewBox="0 0 960 430" width="100%" style="min-width:820px">
+    <g class="dmgrp" data-k="identity" style="cursor:pointer">
+      <rect x="16" y="16" width="290" height="120" rx="12" fill="#eef0ff" stroke="#4f46e5"/>
+      <text x="30" y="38" font-weight="700" font-size="12.5" fill="#3730a3">Identitas &amp; verifikasi</text>
+      <text x="30" y="60" font-size="11" fill="#4b5578">parties · staff · verification · reset_tokens</text>
+      <text x="30" y="78" font-size="10.5" fill="#64708a">party retained, nullable users link</text>
+      <text x="30" y="94" font-size="10.5" fill="#64708a">ON DELETE SET NULL + immutable snapshot</text>
+      <text x="30" y="118" font-size="10" fill="#4f46e5" font-style="italic">hapus login ≠ hapus donasi/komisi</text>
+    </g>
+    <g class="dmgrp" data-k="campaign" style="cursor:pointer">
+      <rect x="330" y="16" width="300" height="120" rx="12" fill="#e6f7f0" stroke="#0d9465"/>
+      <text x="344" y="38" font-weight="700" font-size="12.5" fill="#0b6b4d">Kampanye</text>
+      <text x="344" y="60" font-size="11" fill="#1f5c47">categories · campaigns · campaign_updates</text>
+      <text x="344" y="78" font-size="10.5" fill="#3f7a63">lifecycle × visibility = 2 kolom terpisah</text>
+      <text x="344" y="94" font-size="10.5" fill="#3f7a63">campaign_cs: weight + counter, pilih deterministik</text>
+      <text x="344" y="118" font-size="10" fill="#0b6b4d" font-style="italic">slug/short id unik &amp; stabil</text>
+    </g>
+    <g class="dmgrp" data-k="donation" style="cursor:pointer">
+      <rect x="654" y="16" width="290" height="120" rx="12" fill="#fdf3e3" stroke="#b45309"/>
+      <text x="668" y="38" font-weight="700" font-size="12.5" fill="#8a4d08">Donasi</text>
+      <text x="668" y="60" font-size="11" fill="#7a5b2a">donations · donation_items · donation_answers</text>
+      <text x="668" y="78" font-size="10.5" fill="#a1773c">invoice unik · snapshot kontak/harga/currency</text>
+      <text x="668" y="94" font-size="10.5" fill="#a1773c">anonymous/prayer flag · UTM · CS · referral</text>
+      <text x="668" y="118" font-size="10" fill="#8a4d08" font-style="italic">status: pending · paid · reversed</text>
+    </g>
+    <g class="dmgrp" data-k="payment" style="cursor:pointer">
+      <rect x="16" y="156" width="450" height="120" rx="12" fill="#fdeaea" stroke="#c2373f"/>
+      <text x="30" y="178" font-weight="700" font-size="12.5" fill="#a12b32">Pembayaran</text>
+      <text x="30" y="200" font-size="11" fill="#8a343a">payment_accounts · payment_attempts · payment_events · money_events</text>
+      <text x="30" y="218" font-size="10.5" fill="#a55a5f">invoice_capabilities · unique_allocations</text>
+      <text x="30" y="236" font-size="10.5" fill="#a55a5f">merchant op id stabil · event key unik · receipt immutable</text>
+      <text x="30" y="260" font-size="10" fill="#c2373f" font-style="italic">allocation kode unik: scoped bank/currency/amount/waktu — exhaustion = error eksplisit</text>
+    </g>
+    <g class="dmgrp" data-k="referral" style="cursor:pointer">
+      <rect x="490" y="156" width="220" height="120" rx="12" fill="#e6f3fa" stroke="#0b6fa4"/>
+      <text x="504" y="178" font-weight="700" font-size="12.5" fill="#0b6fa4">Referral &amp; payout</text>
+      <text x="504" y="200" font-size="11" fill="#2a6a8f">fundraiser_links · referral_visits</text>
+      <text x="504" y="218" font-size="11" fill="#2a6a8f">commissions · payouts · payout_items</text>
+      <text x="504" y="242" font-size="10" fill="#0b6fa4" font-style="italic">1 money event paid = 1 earning (unique)</text>
+    </g>
+    <g class="dmgrp" data-k="messaging" style="cursor:pointer">
+      <rect x="734" y="156" width="210" height="120" rx="12" fill="#f3eafd" stroke="#7c3aed"/>
+      <text x="748" y="178" font-weight="700" font-size="12.5" fill="#6d28d9">Kontak &amp; pesan</text>
+      <text x="748" y="200" font-size="11" fill="#5b21b6">contact_groups · contacts · group_contacts</text>
+      <text x="748" y="218" font-size="11" fill="#5b21b6">contact_preferences · message_templates</text>
+      <text x="748" y="236" font-size="11" fill="#5b21b6">schedules · schedule_runs · jobs</text>
+      <text x="748" y="260" font-size="10" fill="#6d28d9" font-style="italic">occurrence unik · recipient unik per run</text>
+    </g>
+    <g class="dmgrp" data-k="ops" style="cursor:pointer">
+      <rect x="16" y="296" width="928" height="110" rx="12" fill="#f0f2f8" stroke="#8a93a8"/>
+      <text x="30" y="318" font-weight="700" font-size="12.5" fill="#475069">Operasional &amp; migrasi</text>
+      <text x="30" y="340" font-size="11" fill="#4b5578">assets (staged/attached/deletion-claimed) · audit (actor/action/result snapshot) · blocked_identifiers · listing_definitions</text>
+      <text x="30" y="358" font-size="11" fill="#4b5578">migration_runs · legacy_map (source-table/key → target, unik) · legacy_records (arsip restricted, tanpa eksekusi)</text>
+      <text x="30" y="382" font-size="10" fill="#64708a" font-style="italic">jobs history di-backup; hanya rate/session/reset-token yang rowless</text>
+    </g>
+  </svg>
+  </div>
+  <div class="card" id="dmdetail" style="margin-top:12px"><b>Pilih grup tabel</b><p class="note" style="margin:4px 0 0">Detail constraint muncul di sini.</p></div>
+  <h3>Aturan uang</h3>
+  <ul class="tight">
+    <li>Pokok (principal), kode unik, fee donor/merchant, total payable, amount diterima, dan komisi = <b>kolom terpisah</b>. Laporan membedakan <i>gross paid</i> vs <i>principal</i> vs <i>net</i>.</li>
+    <li>Komisi &amp; zakat: basis poin integer / rasio eksplisit; pembulatan half-up sekali di boundary currency; snapshot konfigurasi + hasil disimpan.</li>
+    <li>Import IDR <code>decimal(21,0)</code> unscaled; MYR whole-ringgit ×100. Nilai 21 digit melebihi int64 → ditolak/diisolasi, tidak pernah dibulatkan.</li>
+    <li>Formula tambahan hanya subset aritmetika legacy di atas input bernama — tanpa <code>eval</code>/SQL arbitrer. Ekspresi tak didukung ditolak saat mapping.</li>
+    <li>Target kampanye = target progres. Opsi stop-at-target menolak checkout baru <i>setelah</i> paid confirmed ≥ target; pembayaran in-flight yang sah tetap dicatat.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ STATE MACHINES -->
+<section id="states">
+  <h2>State machine</h2>
+  <p class="lede">Klik sebuah state untuk membaca aturannya. Prinsip kunci: browser timer tidak pernah boleh menyatakan uang tidak diterima; attempt paid tidak pernah jadi failed/expired.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">Donation — status pembayaran</h3>
+      <svg viewBox="0 0 420 150" width="100%">
+        <g class="stnode" data-s="d-pending"><rect x="20" y="55" width="100" height="40" rx="20" fill="#fdf3e3" stroke="#b45309"/><text x="70" y="79" text-anchor="middle" font-size="12" font-weight="600">pending</text></g>
+        <g class="stnode" data-s="d-paid"><rect x="240" y="15" width="100" height="40" rx="20" fill="#e6f7f0" stroke="#0d9465"/><text x="290" y="39" text-anchor="middle" font-size="12" font-weight="600">paid</text></g>
+        <g class="stnode" data-s="d-reversed"><rect x="240" y="95" width="100" height="40" rx="20" fill="#fdeaea" stroke="#c2373f"/><text x="290" y="119" text-anchor="middle" font-size="12" font-weight="600">reversed</text></g>
+        <path d="M120 65 C170 40 190 38 236 33" fill="none" stroke="#0d9465" stroke-width="1.6" marker-end="url(#arrG)"/>
+        <text x="178" y="36" font-size="9.5" fill="#0b6b4d">settlement</text>
+        <path d="M120 90 C170 112 190 114 236 116" fill="none" stroke="#c2373f" stroke-width="1.6" marker-end="url(#arrR)"/>
+        <text x="150" y="122" font-size="9.5" fill="#a12b32">koreksi eksplisit</text>
+        <text x="210" y="145" text-anchor="middle" font-size="9.5" fill="#64708a">visibility &amp; trash independen dari status</text>
+      </svg>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Payment attempt</h3>
+      <svg viewBox="0 0 420 170" width="100%">
+        <g class="stnode" data-s="a-creating"><rect x="14" y="65" width="78" height="36" rx="18" fill="#eef0ff" stroke="#4f46e5"/><text x="53" y="87" text-anchor="middle" font-size="11" font-weight="600">creating</text></g>
+        <g class="stnode" data-s="a-pending"><rect x="118" y="65" width="78" height="36" rx="18" fill="#fdf3e3" stroke="#b45309"/><text x="157" y="87" text-anchor="middle" font-size="11" font-weight="600">pending</text></g>
+        <g class="stnode" data-s="a-paid"><rect x="330" y="15" width="76" height="34" rx="17" fill="#e6f7f0" stroke="#0d9465"/><text x="368" y="36" text-anchor="middle" font-size="11" font-weight="600">paid</text></g>
+        <g class="stnode" data-s="a-failed"><rect x="222" y="120" width="76" height="34" rx="17" fill="#fdeaea" stroke="#c2373f"/><text x="260" y="141" text-anchor="middle" font-size="11" font-weight="600">failed</text></g>
+        <g class="stnode" data-s="a-expired"><rect x="318" y="120" width="80" height="34" rx="17" fill="#fdeaea" stroke="#c2373f"/><text x="358" y="141" text-anchor="middle" font-size="11" font-weight="600">expired</text></g>
+        <g class="stnode" data-s="a-unknown"><rect x="118" y="120" width="80" height="34" rx="17" fill="#f0f2f8" stroke="#8a93a8"/><text x="158" y="141" text-anchor="middle" font-size="11" font-weight="600">unknown</text></g>
+        <g class="stnode" data-s="a-superseded"><rect x="14" y="120" width="86" height="34" rx="17" fill="#f0f2f8" stroke="#8a93a8"/><text x="57" y="141" text-anchor="middle" font-size="10.5" font-weight="600">superseded</text></g>
+        <line x1="92" y1="83" x2="114" y2="83" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <path d="M196 74 C250 50 290 38 326 32" fill="none" stroke="#0d9465" stroke-width="1.5" marker-end="url(#arrG)"/>
+        <path d="M196 96 C240 112 250 122 250 132" fill="none" stroke="#c2373f" stroke-width="1.5" marker-end="url(#arrR)"/>
+        <path d="M196 90 C280 100 320 118 348 132" fill="none" stroke="#c2373f" stroke-width="1.5" marker-end="url(#arrR)"/>
+        <path d="M196 86 C230 100 220 128 202 136" fill="none" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <path d="M118 92 C90 100 70 108 58 116" fill="none" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+      </svg>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Campaign — lifecycle × visibility</h3>
+      <svg viewBox="0 0 420 130" width="100%">
+        <g class="stnode" data-s="c-draft"><rect x="16" y="20" width="80" height="34" rx="17" fill="#f0f2f8" stroke="#8a93a8"/><text x="56" y="41" text-anchor="middle" font-size="11" font-weight="600">draft</text></g>
+        <g class="stnode" data-s="c-review"><rect x="122" y="20" width="84" height="34" rx="17" fill="#fdf3e3" stroke="#b45309"/><text x="164" y="41" text-anchor="middle" font-size="11" font-weight="600">review</text></g>
+        <g class="stnode" data-s="c-published"><rect x="232" y="20" width="92" height="34" rx="17" fill="#e6f7f0" stroke="#0d9465"/><text x="278" y="41" text-anchor="middle" font-size="11" font-weight="600">published</text></g>
+        <g class="stnode" data-s="c-archived"><rect x="350" y="20" width="56" height="34" rx="17" fill="#fdeaea" stroke="#c2373f"/><text x="378" y="41" text-anchor="middle" font-size="10.5" font-weight="600">archived</text></g>
+        <line x1="96" y1="37" x2="118" y2="37" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="206" y1="37" x2="228" y2="37" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="324" y1="37" x2="346" y2="37" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <g class="stnode" data-s="c-visibility"><rect x="122" y="78" width="202" height="34" rx="17" fill="#e6f3fa" stroke="#0b6fa4"/><text x="223" y="99" text-anchor="middle" font-size="11" font-weight="600">visibility: listed ⇄ unlisted (kolom terpisah)</text></g>
+        <text x="210" y="126" text-anchor="middle" font-size="9.5" fill="#64708a">legacy publish_status: 0→draft · 1→published+listed · 2→review · 3→archived · 4→published+unlisted</text>
+      </svg>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Payout</h3>
+      <svg viewBox="0 0 420 120" width="100%">
+        <g class="stnode" data-s="p-requested"><rect x="16" y="20" width="96" height="34" rx="17" fill="#eef0ff" stroke="#4f46e5"/><text x="64" y="41" text-anchor="middle" font-size="11" font-weight="600">requested</text></g>
+        <g class="stnode" data-s="p-processing"><rect x="138" y="20" width="104" height="34" rx="17" fill="#fdf3e3" stroke="#b45309"/><text x="190" y="41" text-anchor="middle" font-size="11" font-weight="600">processing</text></g>
+        <g class="stnode" data-s="p-paid"><rect x="268" y="20" width="70" height="34" rx="17" fill="#e6f7f0" stroke="#0d9465"/><text x="303" y="41" text-anchor="middle" font-size="11" font-weight="600">paid</text></g>
+        <g class="stnode" data-s="p-cancel"><rect x="138" y="80" width="200" height="30" rx="15" fill="#fdeaea" stroke="#c2373f"/><text x="238" y="99" text-anchor="middle" font-size="10.5" font-weight="600">rejected / cancelled → reservation dilepas</text></g>
+        <line x1="112" y1="37" x2="134" y2="37" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="242" y1="37" x2="264" y2="37" stroke="#8a93a8" stroke-width="1.5" marker-end="url(#arr)"/>
+        <line x1="190" y1="54" x2="212" y2="76" stroke="#c2373f" stroke-width="1.5" marker-end="url(#arrR)"/>
+        <text x="60" y="105" font-size="9.5" fill="#64708a">transfer = aksi manusia finance, bukan API bank</text>
+      </svg>
+    </div>
+  </div>
+  <div class="card" id="stdetail" style="margin-top:14px"><b>Pilih sebuah state</b><p class="note" style="margin:4px 0 0">Aturan transisinya muncul di sini.</p></div>
+</section>
+
+<!-- ============================================================ PAYFLOW -->
+<section id="payflow">
+  <h2>Alur pembayaran</h2>
+  <p class="lede">Checkout → attempt → gateway → webhook → settlement. Klik langkah (atau tombol ◀ ▶) untuk menelusuri. Aturan emas: network I/O di luar transaksi SQL &amp; backup lock; hasil diterapkan <i>conditional</i> terhadap versi entitas.</p>
+  <div class="card">
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <button class="btn sm gray" id="seqPrev">◀</button>
+      <button class="btn sm" id="seqNext">▶</button>
+      <span class="note" id="seqPos">langkah 1 / 8</span>
+    </div>
+    <div id="seqList">
+      <div class="seq-row" data-i="1"><div class="seq-n">1</div><div class="seq-body"><b>Checkout — idempotency key + intent tervalidasi</b>Satu transaksi: validasi state/deadline kampanye &amp; input kontak/line; assign CS/referral; hitung amount; alokasi kode unik transfer manual bila perlu; buat donation/items/answers, capability privat, dan audit intent. Key sama + intent sama → donasi yang sama; key dipakai untuk intent beda → conflict 409.</div></div>
+      <div class="seq-row" data-i="2"><div class="seq-n">2</div><div class="seq-body"><b>Payment-start — persist attempt + merchant operation id</b>Satu attempt aktif dan operation id stabil disimpan <i>sebelum</i> menghubungi gateway. Start konkuren dengan request identity sama memakai ulang id yang sama; create ambigu direkonsiliasi lewat operation id — tidak pernah buat charge baru hanya karena timeout.</div></div>
+      <div class="seq-row" data-i="3"><div class="seq-n">3</div><div class="seq-body"><b>Gateway call di luar lock</b>Provider dipanggil di luar transaksi SQL dan backup-held step, dengan timeout &amp; response size terbatas. Pemilihan provider lewat fungsi eksplisit per provider — bukan class hierarchy generik, bukan juga meniru kontrak Duitku milik event.</div></div>
+      <div class="seq-row" data-i="4"><div class="seq-n">4</div><div class="seq-body"><b>Webhook — autentikasi raw request dulu</b>Cocokkan merchant/environment/reference/amount/currency. Bila kontrak provider tak punya signature tepercaya → query independen via API terautentikasi sebelum settlement. Callback invalid/inkonklusif tidak bisa menandai paid. Event durable boleh di-ack begitu intent prosesnya tersimpan aman.</div></div>
+      <div class="seq-row" data-i="5"><div class="seq-n">5</div><div class="seq-body"><b>Settlement — satu transaksi, idempoten</b>Insert payment event + money receipt unik; settle donasi conditional; award komisi sekali (constraint unik); batalkan followup yang tak lagi valid; enqueue satu intent notifikasi sukses; tulis audit. Callback duplikat = no-op finansial &amp; notifikasi.</div></div>
+      <div class="seq-row" data-i="6"><div class="seq-n">6</div><div class="seq-body"><b>Dua receipt nyata untuk satu invoice</b>Keduanya dicatat; yang kedua adalah isu overpayment/review — bukan duplikasi delivery. Attempt paid tidak pernah jadi failed/expired karena respons poll/create datang terlambat; receipt asli untuk attempt expired/cancelled disimpan dan ditandai review.</div></div>
+      <div class="seq-row" data-i="7"><div class="seq-n">7</div><div class="seq-body"><b>Konfirmasi manual = settlement function yang sama</b>Admin/CS (bila diizinkan &amp; di-assign) mengonfirmasi lewat action identity + audit sendiri — bukan UPDATE status langsung. Upload bukti atau laporan "sudah transfer" donor tidak pernah otomatis menandai paid.</div></div>
+      <div class="seq-row" data-i="8"><div class="seq-n">8</div><div class="seq-body"><b>Koreksi &amp; pembalikan</b>"Kembali ke menunggu" = reversal/koreksi eksplisit dengan alasan + audit; bukti receipt dipertahankan. Komisi yang sudah direservasi/dibayar tidak diam-diam di-re-award; koreksi pasca-payout jadi penyesuaian negatif yang terlihat. Reversal tidak melakukan refund bank.</div></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">Kode unik transfer manual</h3><ul class="tight" style="font-size:13px"><li>Alokasi transaksional, scoped bank/currency/amount/waktu.</li><li>Exhaustion → error aksi eksplisit atau ajak ganti metode; <b>tidak ada fallback random collision</b>.</li><li>Moota: verifikasi signature + match account+currency+amount+waktu+reference ke <b>tepat satu</b> kandidat. Ambigu/tanpa kandidat → review.</li><li>Field callback tertandatangani saja tidak cukup mencocokkan transfer bernilai sama yang tak berkaitan.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">Snapshot &amp; kredensial</h3><ul class="tight" style="font-size:13px"><li>Perubahan config gateway hanya berlaku untuk attempt baru; attempt lama menyimpan snapshot provider/environment/account/amount.</li><li>Kredensial bisa dirotasi; attempt lama yang belum selesai butuh kredensial rekonsiliasi dipertahankan.</li><li>Log menyimpan id/result code aman — bukan secret, data kartu, atau payload mentah tak disensor. Kartu tetap di surface hosted provider.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ JOBS -->
+<section id="jobs">
+  <h2>Durable jobs &amp; notifikasi</h2>
+  <p class="lede">SQLite jobs + satu-satunya hook <code>alarm</code> milik plugin. Hipotesis fase 0: <code>storage.transaction</code> bisa memuat SQL + <code>setAlarm</code> secara atomik; jika tidak, fallback recompute earliest-due dari SQL setelah commit (pola <code>infaqlink</code>/<code>qris-bridge</code>).</p>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">Anatomi job</h3><ul class="tight" style="font-size:12.5px"><li>Dedupe key unik · kind · entity/version · payload snapshot · due time.</li><li>State: <code>pending → leased → succeeded | failed | unknown | cancelled</code>.</li><li>Claim batch terbatas sinkron; set lease-expiry wake-up <i>sebelum</i> network I/O; finalize hanya dengan lease token + versi cocok.</li><li>Earliest deadline dihitung ulang dari SQL fresh dalam transaksi storage yang sama — alarm lama tidak menunda kerja baru.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">Budget awal</h3><ul class="tight" style="font-size:12.5px"><li>≤ 20 jobs, ≤ 500 contact-expansion rows, ≤ 2 request keluar konkuren.</li><li>Timeout provider 10 dtk, window handler 20 dtk sebelum persist continuation.</li><li>Fair share per kind — rekonsiliasi pembayaran tidak dilaparkan broadcast.</li><li>Timeout diklasifikasi semantik provider, bukan otomatis di-retry sebagai failure aman.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">Delivery semantics</h3><ul class="tight" style="font-size:12.5px"><li><code>succeeded</code> = provider <i>menerima</i>, bukan manusia membaca; delivered/bounced hanya dari callback yang didukung.</li><li>Resend: snapshot request immutable + <code>Idempotency-Key</code> stabil; retry ambigu tetap dalam window 24 jam + margin; di luarnya → <code>unknown</code>.</li><li>Wanotif/Telegram tanpa idempotency terdokumentasi → accepted-but-unconfirmed = <code>unknown</code> + peringatan risiko duplikat sebelum resend manual.</li><li>Followup flag update <i>setelah</i> acceptance, tidak sebelum kirim.</li></ul></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Reminder &amp; schedule</h3><ul class="tight" style="font-size:13px"><li>Lima stage reminder waiting-payment menjaga urutan &amp; eligibility; donasi yang baru terbayar dikeluarkan dari reminder yang <i>belum mulai</i> — kiriman yang sudah berjalan tidak bisa ditarik (audit race).</li><li>Aturan once/daily/weekly/monthly: timezone lokal, start date, target kampanye/status/grup, batch/delay, template. Run unik per schedule+occurrence; recipient unik per run+contact.</li><li>Mengubah rule = versioning + cancel work belum diklaim, bukan menghapus riwayat kirim. Hari invalid bulanan clamp ke hari terakhir; DST overlap sekali, gap maju ke instant lokal valid berikutnya.</li><li>Broadcast overdue hasil import tetap <b>paused</b> untuk review — tanpa blast catch-up kejutan. Compose WA manual terpisah; membuka link compose tidak tercatat sebagai terkirim.</li></ul></div>
+</section>
+
+<!-- ============================================================ PERMISSIONS -->
+<section id="perm">
+  <h2>Matriks izin</h2>
+  <p class="lede">Peran inti tetap <code>admin | member</code>; <code>staff</code> &amp; enrollment fundraiser adalah izin domain. Navigasi permission-aware bukan boundary otorisasi — setiap operasi SQL revalidasi. Record milik orang lain dijawab seperti 404. Klik sel untuk filter baris.</p>
+  <div class="card scrollx">
+    <table id="permTable">
+      <thead><tr><th>Kemampuan</th><th>Guest</th><th>Donor</th><th>Fundraiser</th><th>CS</th><th>Admin</th></tr></thead>
+      <tbody>
+        <tr><td>Lihat kampanye published/unlisted</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Buat donasi (checkout)</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Akses invoice sendiri via capability</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Riwayat donasi milik sendiri</td><td>—</td><td>✓</td><td>✓</td><td>—</td><td>✓</td></tr>
+        <tr><td>Profil/bank/verifikasi milik sendiri</td><td>—</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Link referral &amp; funnel milik sendiri</td><td>—</td><td>—</td><td>✓</td><td>—</td><td>✓</td></tr>
+        <tr><td>Saldo/komisi &amp; request payout milik sendiri</td><td>—</td><td>—</td><td>✓</td><td>—</td><td>✓</td></tr>
+        <tr><td>Donasi kampanye yang di-assign (scope)</td><td>—</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Kontak/tindak lanjut terbatas + laporan scoped</td><td>—</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Konfirmasi pembayaran manual (bila diizinkan admin)</td><td>—</td><td>—</td><td>—</td><td>opsional</td><td>✓</td></tr>
+        <tr><td>Manajemen kampanye &amp; publishing</td><td>—</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+        <tr><td>Verifikasi profil, import/export, trash, audit</td><td>—</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+        <tr><td>Approval payout &amp; koreksi finansial</td><td>—</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+        <tr><td>Settings, assignment staff</td><td>—</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">CS beroperasi di <code>/app/operasional</code> &amp; <code>/api/operasional</code> — <code>/admin</code> disediakan starter untuk core admin. ID actor dari klien tidak pernah menjadi dasar otoritas. Signup donor publik bisa dimatikan tanpa memblokir donasi guest; klaim donasi historis butuh verifikasi kepemilikan kontak atau mapping migrasi terautentikasi.</p>
+</section>
+
+<!-- ============================================================ MIGRATION -->
+<section id="migration">
+  <h2>Migrasi legacy &amp; cutover</h2>
+  <p class="lede">Delapan langkah wajib sebelum cutover. Dump yang ada: 27 dari 29 tabel plugin, tanpa users/media WordPress dan tanpa binary upload — export lengkap adalah prasyarat.</p>
+  <div class="grid g2">
+    <div class="card"><h3 style="margin-top:0">1–3 · Inventory &amp; transform offline</h3><ul class="tight" style="font-size:12.5px"><li>Snapshot immutabel: dump plugin + WordPress SQL lengkap + uploads + konfigurasi provider; catat checksum/kolom/charset/timezone/cutoff.</li><li>Transform di proses MySQL-compatible terisolasi — <b>tidak pernah dieksekusi di Worker/produksi</b>. Hanya hitungan skema password, bukan hash, di laporan.</li><li>Manifest privat berversi; rekonsiliasi duplikat/orphan/mata uang/media; partisipan tidak digabung hanya karena nama/email/telepon sama.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">4–5 · Apply dengan effects off</h3><ul class="tight" style="font-size:12.5px"><li>Urutan: identitas → kampanye/konten → donasi/pembayaran/trash → referral/komisi/payout → kontak/template/schedule/listing/settings → asset bytes (dengan checksum).</li><li>Session/reset token kedaluwarsa tetap revoked; schedule overdue tetap paused; lisensi vendor &amp; PHP/jQuery diarsipkan, tidak dieksekusi.</li><li>Re-run sumber sama = idempoten per checksum/table/key; snapshot berubah = run baru + rekonsiliasi, bukan upsert di atas financial truth hidup.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">6–7 · Reconcile &amp; freeze</h3><ul class="tight" style="font-size:12.5px"><li>Setiap row: migrated / archived / exception — total per kampanye/currency/status &amp; principal/unique/payable cocok persis ke sumber.</li><li>Cutover: write freeze diumumkan, snapshot final + delta, external-send fence; settle operasi provider lama sebelum payment start baru; callback lama → compatibility handler bertandatangan atau receiver lama tetap satu-satunya otoritas.</li><li>Tidak ada interval dengan dua situs mengirim schedule sama atau menerima status write konflik.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">8 · Validasi &amp; rollback</h3><ul class="tight" style="font-size:12.5px"><li>Staging: akun, slug/short/referral lama, invoice recovery, media publik, akses privat — termasuk memastikan invoice id legacy yang predictable tidak jadi bypass privasi.</li><li>Rollback pasca-receipt baru = rekonsiliasi operasi itu kembali ke sistem lama. Ganti DNS atau restore SQL lama saja <b>bukan</b> rollback yang aman.</li></ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ MOCKUP: WORKSPACE -->
+<section id="mock-ws">
+  <h2>Prototype — Admin internal (app gabungan)</h2>
+  <p class="lede">Aplikasi internal permission-aware ala <code>usecase/event</code>: sidebar berfungsi — klik Beranda tim, Kampanye (daftar → workspace), Kontak, Fundraiser, Laporan, Pengaturan, dan Operasional CS. Di dalam workspace: klik tab seksi dan klik baris donasi untuk membuka drawer.</p>
+  <div class="frame pos" id="wsFrame">
+    <div class="bar"><span class="dot" style="background:#f26d6d"></span><span class="dot" style="background:#f2c14e"></span><span class="dot" style="background:#61c554"></span><span style="font-size:11px;color:var(--muted);margin-left:8px">app.donasi.example — /app/kampanye/santunan-yatim</span></div>
+    <div style="display:flex;min-height:560px">
+      <div style="flex:0 0 190px;border-right:1px solid var(--line);padding:14px 10px;background:#fafbfe;font-size:13px" id="wsSide">
+        <div style="font-weight:800;margin-bottom:14px">💠 Donasi Admin</div>
+        <div class="sideitem" data-scr="beranda">🏠 Beranda tim</div>
+        <div class="sideitem on" data-scr="kamlist">📣 Kampanye</div>
+        <div class="sideitem" data-scr="kontak">👥 Kontak</div>
+        <div class="sideitem" data-scr="fundraiser">🤝 Fundraiser</div>
+        <div class="sideitem" data-scr="laporan">📊 Laporan</div>
+        <div class="sideitem" data-scr="pengaturan">⚙️ Pengaturan</div>
+        <div class="sideitem" data-scr="cs" style="margin-top:22px">🛟 Operasional CS</div>
+        <p class="note" style="margin-top:14px;padding:0 6px;font-size:10.5px">Navigasi permission-aware — bukan boundary otorisasi; setiap operasi SQL revalidasi scope.</p>
+      </div>
+      <div style="flex:1;min-width:0;background:var(--bg)">
+        <div class="mscr" id="scr-kampanye">
+        <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div>
+              <span class="note" style="cursor:pointer" onclick="goScr('kamlist')">← Semua kampanye</span>
+              <div style="font-weight:800;font-size:16px">Santunan Yatim Ramadhan 1447 <span class="badge b-ok">Published</span> <span class="badge b-acc">Listed</span></div>
+              <div class="note">Slug: <code>santunan-yatim-1447</code> · Target Rp 500.000.000 · Deadline 30 Mar</div>
+            </div>
+            <div style="display:flex;gap:6px"><button class="btn sm ghost">👁 Pratinjau</button><button class="btn sm ghost">🔗 Bagikan</button></div>
+          </div>
+          <div class="m-nav" style="border:0;padding:8px 0 0" id="wsTabs">
+            <button class="on" data-t="ws-ringkasan">Ringkasan</button>
+            <button data-t="ws-donasi">Donasi</button>
+            <button data-t="ws-konten">Konten &amp; update</button>
+            <button data-t="ws-form">Formulir</button>
+            <button data-t="ws-cs">Penugasan CS</button>
+            <button data-t="ws-followup">Tindak lanjut</button>
+            <button data-t="ws-fr">Fundraiser</button>
+            <button data-t="ws-lap">Laporan</button>
+            <button data-t="ws-set">Pengaturan</button>
+          </div>
+        </div>
+        <div style="padding:16px 18px">
+          <div class="m-tab on" id="ws-ringkasan">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+              <div class="stat"><div class="v">Rp 312,4 jt</div><div class="l">Terkumpul (gross paid)</div></div>
+              <div class="stat"><div class="v">1.204</div><div class="l">Donasi paid</div></div>
+              <div class="stat"><div class="v">87</div><div class="l">Menunggu bayar</div></div>
+              <div class="stat"><div class="v">Rp 259.565</div><div class="l">Rata-rata paid (principal)</div></div>
+            </div>
+            <div class="card" style="margin-top:12px;padding:12px 14px">
+              <div style="display:flex;justify-content:space-between;font-size:12px"><b>Progres target</b><span class="note">62,5% · sisa Rp 187,6 jt</span></div>
+              <div class="prog" style="margin-top:6px"><i style="width:62.5%"></i></div>
+              <div class="note" style="margin-top:6px">Stop-at-target aktif: checkout baru ditolak setelah paid confirmed ≥ target; pembayaran in-flight yang sah tetap dicatat.</div>
+            </div>
+            <div class="card" style="margin-top:12px;padding:12px 14px">
+              <b style="font-size:13px">Donasi terakhir</b>
+              <table class="tbl" style="margin-top:6px">
+                <tr><th>Invoice</th><th>Donatur</th><th>Nominal</th><th>Status</th></tr>
+                <tr><td>INV-2026-0184</td><td>Hamba Allah</td><td>Rp 500.000</td><td><span class="badge b-ok">paid</span></td></tr>
+                <tr><td>INV-2026-0183</td><td>Rina W.</td><td>Rp 1.002.317</td><td><span class="badge b-warn">pending</span></td></tr>
+                <tr><td>INV-2026-0182</td><td>Anonymous</td><td>Rp 250.000</td><td><span class="badge b-ok">paid</span></td></tr>
+              </table>
+            </div>
+          </div>
+          <div class="m-tab" id="ws-donasi">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+              <input class="inp" style="max-width:220px" placeholder="Cari invoice / nama…">
+              <span class="pill">Status: Semua ▾</span><span class="pill">Periode: Bulan ini ▾</span><span class="pill">CS: Semua ▾</span><span class="pill">Fundraiser: — ▾</span>
+              <button class="btn sm gray" style="margin-left:auto">⬇ Export XLSX (30 kolom)</button>
+            </div>
+            <div class="card" style="padding:0;overflow:hidden">
+            <table class="tbl">
+              <thead><tr><th>Invoice</th><th>Donatur</th><th>Pokok</th><th>Kode unik</th><th>Total</th><th>Metode</th><th>Status</th><th>Waktu</th></tr></thead>
+              <tbody>
+                <tr class="click" onclick="openDrawer()"><td>INV-2026-0184</td><td>Hamba Allah 🔒anon</td><td>Rp 500.000</td><td>—</td><td>Rp 500.000</td><td>QRIS · Midtrans</td><td><span class="badge b-ok">paid</span></td><td>12 Mar 09:14</td></tr>
+                <tr class="click" onclick="openDrawer()"><td>INV-2026-0183</td><td>Rina W.</td><td>Rp 1.000.000</td><td>317</td><td>Rp 1.002.317</td><td>Transfer BCA</td><td><span class="badge b-warn">pending</span></td><td>12 Mar 08:52</td></tr>
+                <tr class="click" onclick="openDrawer()"><td>INV-2026-0182</td><td>Anonymous</td><td>Rp 250.000</td><td>—</td><td>Rp 250.000</td><td>VA · Flip</td><td><span class="badge b-ok">paid</span></td><td>12 Mar 07:31</td></tr>
+                <tr class="click" onclick="openDrawer()"><td>INV-2026-0179</td><td>Joko P.</td><td>Rp 100.000</td><td>—</td><td>Rp 100.000</td><td>QRIS · Tripay</td><td><span class="badge b-bad">reversed</span></td><td>11 Mar 21:10</td></tr>
+                <tr class="click" onclick="openDrawer()"><td>INV-2026-0178</td><td>Sari (via fundraiser Dewi)</td><td>Rp 2.000.000</td><td>—</td><td>Rp 2.000.000</td><td>Transfer Mandiri</td><td><span class="badge b-ok">paid</span></td><td>11 Mar 19:44</td></tr>
+              </tbody>
+            </table>
+            </div>
+            <p class="note" style="margin-top:6px">Klik baris → detail sheet: rincian nominal, attempt pembayaran, bukti, audit, UTM, dan aksi finansial eksplisit (konfirmasi/koreksi) — bukan toggle status.</p>
+          </div>
+          <div class="m-tab" id="ws-konten">
+            <div class="card" style="padding:12px 14px">
+              <b style="font-size:13px">Cerita kampanye (rich text terkendali)</b>
+              <div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px;font-size:13px;background:#fff">
+                Paragraf · Heading · List · <b>Tebal</b> · <u>Garis bawah</u> · Tautan · Gambar · Embed video disetujui<br><span class="note">Sanitizer Workers-compatible aktif; script/event attribute/CSS arbitrer/iframe arbitrer ditolak. HTML legacy mentah hanya di arsip migrasi.</span>
+              </div>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Update kampanye</b>
+              <table class="tbl" style="margin-top:6px"><tr><th>Judul</th><th>Status</th><th>Tanggal</th></tr><tr><td>Distribusi tahap 1 — 120 paket</td><td><span class="badge b-ok">published</span></td><td>10 Mar</td></tr><tr><td>Laporan keuangan sementara</td><td><span class="badge b-warn">review</span></td><td>12 Mar</td></tr></table>
+            </div>
+          </div>
+          <div class="m-tab" id="ws-form">
+            <div class="card" style="padding:12px 14px">
+              <b style="font-size:13px">Editor varian formulir</b>
+              <div class="chips" id="admVarChips" style="margin:8px 0 0">
+                <button class="chip" data-v="preset">Kartu preset</button>
+                <button class="chip" data-v="bebas">Nominal bebas</button>
+                <button class="chip on" data-v="paket">Paket kuantitas</button>
+                <button class="chip" data-v="multi">Multi-paket</button>
+                <button class="chip" data-v="qurban">Qurban</button>
+                <button class="chip" data-v="zakat">Kalkulator zakat</button>
+                <button class="chip" data-v="fitrah">Zakat fitrah</button>
+                <button class="chip" data-v="t9" title="terkunci" style="opacity:.55">Tipe 9 ⛔</button>
+              </div>
+              <div class="two" style="margin-top:12px;align-items:start">
+                <div id="admEditor"></div>
+                <div>
+                  <div class="card" style="padding:8px 12px;background:var(--acc-soft);border-color:var(--acc)"><b style="font-size:12px;color:var(--acc)">🧪 Pratinjau donor — non-submitting</b><div class="note">Aman: tidak ada submit, tidak ada efek samping.</div></div>
+                  <div id="admPreview" style="border:1px dashed var(--line);border-radius:10px;padding:10px;margin-top:8px;background:#fff"></div>
+                  <div class="krow" style="margin-top:6px"><span>Total preview</span><b id="admTotal" style="color:var(--acc)">—</b></div>
+                  <div class="note" id="admErr" style="color:var(--bad);display:none"></div>
+                  <p class="note" style="margin-top:6px">Tanpa eval/SQL arbitrer; ekspresi di luar subset aritmetika ditolak saat mapping, bukan diubah diam-diam. Server otoritatif — pratinjau ini tidak mengirim apa pun.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="m-tab" id="ws-cs">
+            <div class="card" style="padding:12px 14px"><b style="font-size:13px">Penugasan CS berbobot</b><table class="tbl" style="margin-top:6px"><tr><th>CS</th><th>Bobot</th><th>Ter-assign</th></tr><tr><td>Aisyah</td><td>3</td><td>612</td></tr><tr><td>Bayu</td><td>2</td><td>401</td></tr><tr><td>Citra</td><td>1</td><td>191</td></tr></table><p class="note" style="margin-top:6px">Seleksi weighted deterministik di dalam transaksi donasi; counter assignment tersimpan.</p></div>
+          </div>
+          <div class="m-tab" id="ws-followup">
+            <div class="card" style="padding:12px 14px">
+              <b style="font-size:13px">5 stage manual</b>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+                <span class="pill">1 · Pengingat awal</span><span class="pill">2 · Follow-up</span><span class="pill">3 · Pengingat akhir</span><span class="pill">4 · Kontak personal</span><span class="pill">5 · Penutupan</span>
+              </div>
+              <p class="note" style="margin-top:6px">Compose WA manual terpisah dari otomatis; membuka layar/link compose tidak tercatat sebagai terkirim.</p>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Reminder &amp; schedule otomatis</b>
+              <table class="tbl" style="margin-top:6px">
+                <tr><th>Rule</th><th>Jadwal</th><th>Target</th><th>Status</th></tr>
+                <tr><td>Pengingat pembayaran H+1</td><td>1 hari setelah checkout</td><td>Donasi pending kampanye ini</td><td><span class="badge b-ok">aktif</span></td></tr>
+                <tr><td>Pengingat H+3 &amp; H+7</td><td>3/7 hari</td><td>pending only</td><td><span class="badge b-ok">aktif</span></td></tr>
+                <tr><td>Broadcast mingguan update</td><td>Jumat 09:00 WIB</td><td>Grup: Donatur Santunan</td><td><span class="badge b-warn">paused (import)</span></td></tr>
+              </table>
+              <p class="note" style="margin-top:6px">Eligibility dicek ulang tepat sebelum kirim; donor yang baru bayar dikeluarkan dari reminder yang belum mulai — kiriman yang sudah berjalan tidak bisa ditarik (diaudit). Broadcast overdue hasil import tetap paused untuk review. Occurrence unik per schedule; recipient unik per run+contact; mengubah rule = versioning + cancel work belum diklaim.</p>
+            </div>
+          </div>
+          <div class="m-tab" id="ws-fr">
+            <div class="card" style="padding:12px 14px"><b style="font-size:13px">Fundraiser kampanye</b><table class="tbl" style="margin-top:6px"><tr><th>Fundraiser</th><th>Kode</th><th>Klik</th><th>Submit</th><th>Paid</th><th>Komisi</th></tr><tr><td>Dewi</td><td>SANTIMAN-DEWI</td><td>1.204</td><td>214</td><td>96</td><td>Rp 4.800.000</td></tr><tr><td>Rizal</td><td>SANTIMAN-RZL</td><td>830</td><td>121</td><td>44</td><td>Rp 2.200.000</td></tr></table><p class="note" style="margin-top:6px">Atribusi klik→submit→paid tersimpan terpisah dari UTM; rate/komisi dikunci ke snapshot donasi.</p></div>
+          </div>
+          <div class="m-tab" id="ws-lap">
+            <div class="card" style="padding:12px 14px"><b style="font-size:13px">Laporan kampanye</b><p class="note" style="margin:6px 0">Filter identik dengan export; total dipisah per currency; closing rate = paid ÷ semua submission non-trash; rata-rata paid = principal ÷ jumlah paid (label dikoreksi dari legacy). Funnel: kunjungan ≠ submission.</p><button class="btn sm ghost" onclick="goScr('laporan')">Buka laporan global →</button></div>
+          </div>
+          <div class="m-tab" id="ws-set">
+            <div class="card" style="padding:12px 14px"><b style="font-size:13px">Override per kampanye</b><ul class="tight" style="font-size:12.5px;margin-top:6px"><li>Channel pembayaran &amp; fee payer khusus kampanye ini.</li><li>Stop-at-target: aktif · Expiry invoice: 24 jam.</li><li>Override memakai schema berversi — bukan script arbitrer.</li></ul><button class="btn sm ghost" onclick="goScr('pengaturan')">Buka pengaturan global →</button></div>
+          </div>
+        </div>
+        </div>
+                <div class="mscr" id="scr-beranda">
+          <div style="padding:14px 18px 0"><b style="font-size:16px">Beranda tim</b><div class="note">Semua angka di-scope ke izin Anda · 12 Mar 2026</div></div>
+          <div style="padding:12px 18px">
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+              <div class="stat"><div class="v">Rp 48,2 jt</div><div class="l">Terkumpul bulan ini (IDR)</div></div>
+              <div class="stat"><div class="v">312</div><div class="l">Donasi paid</div></div>
+              <div class="stat"><div class="v">14</div><div class="l">Bukti menunggu review</div></div>
+              <div class="stat"><div class="v">2</div><div class="l">Payout menunggu approval</div></div>
+            </div>
+            <div class="two" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Tugas menunggu</b>
+                <div class="krow"><span>Bukti transfer INV-2026-0171 <span class="badge b-warn">review</span></span><button class="btn sm ghost">Tinjau</button></div>
+                <div class="krow"><span>Verifikasi identitas — Rina W. <span class="badge b-info">draft</span></span><button class="btn sm ghost">Review</button></div>
+                <div class="krow"><span>Overpayment INV-2026-0166 <span class="badge b-bad">review</span></span><button class="btn sm ghost">Buka</button></div>
+                <div class="krow"><span>Kirim WA H+2 berstatus <span class="badge b-acc">unknown</span></span><button class="btn sm ghost">Antrean job</button></div>
+                <p class="note" style="margin-top:6px">Bukti/laporan donor tidak pernah otomatis menandai paid — selalu lewat settlement beraudit. Kiriman ambigu berhenti untuk rekonsiliasi, bukan auto-resend.</p>
+              </div>
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Kampanye aktif</b>
+                <div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>Santunan Yatim Ramadhan</span><span class="note">62,5%</span></div><div class="prog" style="margin-top:4px"><i style="width:62.5%"></i></div></div>
+                <div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>Renovasi Mushola Baiturrahim</span><span class="note">41,0%</span></div><div class="prog" style="margin-top:4px"><i style="width:41%"></i></div></div>
+                <div style="margin-top:8px"><div style="display:flex;justify-content:space-between;font-size:12px"><span>Wakaf Produksi Air</span><span class="note">88,3%</span></div><div class="prog" style="margin-top:4px"><i style="width:88.3%"></i></div></div>
+                <button class="btn sm ghost" style="margin-top:12px" onclick="goScr('kamlist')">Semua kampanye →</button>
+              </div>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Donasi terakhir (seluruh scope)</b>
+              <table class="tbl" style="margin-top:6px">
+                <tr><th>Invoice</th><th>Kampanye</th><th>Nominal</th><th>Status</th><th>Waktu</th></tr>
+                <tr><td>INV-2026-0184</td><td>Santunan Yatim</td><td>Rp 500.000</td><td><span class="badge b-ok">paid</span></td><td>09:14</td></tr>
+                <tr><td>INV-2026-0183</td><td>Santunan Yatim</td><td>Rp 1.002.317</td><td><span class="badge b-warn">pending</span></td><td>08:52</td></tr>
+                <tr><td>INV-2026-0181</td><td>Wakaf Produksi Air</td><td>Rp 2.500.000</td><td><span class="badge b-ok">paid</span></td><td>08:03</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="mscr on" id="scr-kamlist">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div><b style="font-size:16px">Kampanye</b><div class="note">Lifecycle: draft → review → published → archived · visibility listed terpisah</div></div>
+            <button class="btn sm">＋ Kampanye baru</button>
+          </div>
+          <div style="padding:14px 18px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="pill">Status: Semua ▾</span><span class="pill">Kategori: Semua ▾</span><input class="inp" style="max-width:200px" placeholder="Cari kampanye…"></div>
+            <div class="card" style="padding:0;overflow:hidden">
+            <table class="tbl">
+              <thead><tr><th>Kampanye</th><th>Status</th><th>Progres</th><th>Terkumpul</th><th>Deadline</th><th></th></tr></thead>
+              <tbody>
+                <tr class="click" onclick="goScr('kampanye')"><td><b>Santunan Yatim Ramadhan 1447</b><br><span class="note">santunan-yatim-1447</span></td><td><span class="badge b-ok">Published</span> <span class="badge b-acc">Listed</span></td><td>62,5%</td><td>Rp 312,4 jt</td><td>30 Mar</td><td><button class="btn sm ghost">Buka →</button></td></tr>
+                <tr class="click" onclick="goScr('kampanye')"><td><b>Renovasi Mushola Baiturrahim</b><br><span class="note">renovasi-mushola</span></td><td><span class="badge b-warn">Review</span></td><td>41,0%</td><td>Rp 82,0 jt</td><td>—</td><td><button class="btn sm ghost">Buka →</button></td></tr>
+                <tr class="click" onclick="goScr('kampanye')"><td><b>Qurban 1447 H</b><br><span class="note">qurban-1447</span></td><td><span class="badge">Draft</span></td><td>0%</td><td>Rp 0</td><td>27 Mei</td><td><button class="btn sm ghost">Buka →</button></td></tr>
+                <tr class="click" onclick="goScr('kampanye')"><td><b>Wakaf Produksi Air 2025</b><br><span class="note">wakaf-air</span></td><td><span class="badge b-ok">Published</span> <span class="badge">Unlisted</span></td><td>88,3%</td><td>Rp 441,5 jt</td><td>lewat</td><td><button class="btn sm ghost">Buka →</button></td></tr>
+                <tr class="click" onclick="goScr('kampanye')"><td><b>Zakat Fitrah 1445</b><br><span class="note">zakat-fitrah-1445</span></td><td><span class="badge b-bad">Archived</span></td><td>—</td><td>Rp 96,2 jt</td><td>—</td><td><button class="btn sm ghost">Buka →</button></td></tr>
+              </tbody>
+            </table>
+            </div>
+            <p class="note" style="margin-top:8px">Klik baris untuk membuka workspace. Unlisted tetap published tapi disembunyikan dari discovery; private-category mengecualikan dari listing. Clone tidak menyalin riwayat pembayaran.</p>
+          </div>
+        </div>
+        <div class="mscr" id="scr-kontak">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)"><b style="font-size:16px">Kontak &amp; pesan</b><div class="note">Grup, consent/opt-out, template, dan schedule — tanpa deduplikasi global diam-diam</div></div>
+          <div style="padding:14px 18px">
+            <div class="m-nav" id="ctTabs" data-p="ct-tab" style="border:1px solid var(--line);border-radius:10px;padding:4px">
+              <button class="on" data-t="ct-daftar">Kontak</button>
+              <button data-t="ct-grup">Grup</button>
+              <button data-t="ct-impor">Impor XLSX</button>
+              <button data-t="ct-blok">Blocklist</button>
+            </div>
+            <div class="ct-tab on" id="ct-daftar" style="margin-top:12px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><input class="inp" style="max-width:220px" placeholder="Cari nama / WhatsApp…"><span class="pill">Grup: Semua ▾</span><span class="pill">Consent: Semua ▾</span></div>
+              <div class="card" style="padding:0;overflow:hidden">
+              <table class="tbl">
+                <thead><tr><th>Nama</th><th>WhatsApp</th><th>Grup</th><th>Consent</th><th>Sumber</th></tr></thead>
+                <tbody>
+                  <tr><td>Rina W.</td><td>0812•••••789</td><td>Donatur Santunan</td><td><span class="badge b-ok">WA ✓</span> <span class="badge b-ok">Email ✓</span></td><td>checkout</td></tr>
+                  <tr><td>Joko P.</td><td>0857•••••201</td><td>Donatur Santunan</td><td><span class="badge b-ok">WA ✓</span> <span class="badge b-bad">Email ✗ opt-out</span></td><td>checkout</td></tr>
+                  <tr><td>Sari M.</td><td>0813•••••445</td><td>Muzakki 2025</td><td><span class="badge b-warn">WA belum verified</span></td><td>impor XLSX</td></tr>
+                  <tr><td>Hamba Allah</td><td>—</td><td>—</td><td><span class="badge">anonim</span></td><td>checkout</td></tr>
+                </tbody>
+              </table>
+              </div>
+              <p class="note" style="margin-top:8px">Telepon dinormalisasi; membership grup unik. Duplikat antar grup tak terkait tidak ditekan diam-diam — ditinjau lewat mapping.</p>
+            </div>
+            <div class="ct-tab" id="ct-grup" style="margin-top:12px">
+              <div class="grid g3">
+                <div class="card" style="padding:12px 14px"><b style="font-size:13px">Donatur Santunan</b><div class="stat" style="margin-top:6px"><div class="v">1.204</div><div class="l">anggota</div></div><p class="note">Sumber: checkout kampanye santunan</p></div>
+                <div class="card" style="padding:12px 14px"><b style="font-size:13px">Muzakki 2025</b><div class="stat" style="margin-top:6px"><div class="v">876</div><div class="l">anggota</div></div><p class="note">Sumber: impor XLSX (3 kolom legacy)</p></div>
+                <div class="card" style="padding:12px 14px"><b style="font-size:13px">Fundraiser aktif</b><div class="stat" style="margin-top:6px"><div class="v">12</div><div class="l">anggota</div></div><p class="note">Sumber: enrollment</p></div>
+              </div>
+            </div>
+            <div class="ct-tab" id="ct-impor" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Impor XLSX — donasi legacy 13 kolom</b>
+                <p class="note" style="margin:4px 0">donasi-feb.xlsx · 1.204 baris · template 13 kolom dikenali</p>
+                <table class="tbl" style="margin-top:6px">
+                  <tr><th>Kolom sumber</th><th>Target</th><th>Contoh</th><th>Status</th></tr>
+                  <tr><td>A — Invoice</td><td>invoice (unik)</td><td>INV-2025-0091</td><td>✓</td></tr>
+                  <tr><td>B — Tanggal</td><td>created (Asia/Jakarta)</td><td>2025-02-14</td><td>✓</td></tr>
+                  <tr><td>C — Nominal</td><td>principal (IDR exp 0)</td><td>250000</td><td>✓</td></tr>
+                  <tr><td>D — Kode unik</td><td>unique_code</td><td>317</td><td>✓</td></tr>
+                  <tr style="background:var(--bad-soft)"><td>—</td><td>—</td><td>baris 210: invoice duplikat</td><td>⛔ error</td></tr>
+                  <tr style="background:var(--bad-soft)"><td>—</td><td>—</td><td>baris 418: nominal bukan angka</td><td>⛔ error</td></tr>
+                </table>
+                <p class="note" style="margin-top:6px">Apply per batch dengan run/row identity — retry tidak menduplikasi gift. Baris historis paid tidak memicu receipt/reminder/komisi otomatis. Impor admin-only; formula &amp; referensi eksternal ditolak.</p>
+                <button class="btn sm" style="margin-top:6px">Terapkan 1.202 baris valid</button>
+                <button class="btn sm gray" style="margin-left:4px">⬇ Unduh template</button>
+              </div>
+            </div>
+            <div class="ct-tab" id="ct-blok" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Block / allow IP &amp; WhatsApp</b>
+                <table class="tbl" style="margin-top:6px"><tr><th>Identifier</th><th>Tipe</th><th>Alasan</th></tr><tr><td>114.10.••.••</td><td>block IP</td><td>spam checkout</td></tr><tr><td>0821•••••993</td><td>block WA</td><td>abuse form</td></tr><tr><td>0812•••••789</td><td>allow WA</td><td>pengecualian manual</td></tr></table>
+                <p class="note" style="margin-top:6px">Identifier dinormalisasi. Spam control + Turnstile server-verified di Pengaturan; captcha legacy client-only tidak dipertahankan.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+                <div class="mscr" id="scr-fundraiser">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)"><b style="font-size:16px">Fundraiser &amp; payout</b><div class="note">Antrean approval admin · transfer tetap aksi manusia finance, bukan API bank</div></div>
+          <div style="padding:14px 18px">
+            <div class="m-nav" id="poTabs" data-p="po-tab" style="border:1px solid var(--line);border-radius:10px;padding:4px">
+              <button class="on" data-t="po-req">Diajukan (2)</button>
+              <button data-t="po-proc">Diproses (1)</button>
+              <button data-t="po-paid">Dibayar</button>
+              <button data-t="po-canc">Dibatalkan</button>
+            </div>
+            <div class="po-tab on" id="po-req" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <table class="tbl">
+                  <thead><tr><th>ID</th><th>Fundraiser</th><th>Nominal</th><th>Bank snapshot</th><th>Diajukan</th><th>Aksi</th></tr></thead>
+                  <tbody>
+                    <tr><td>PO-006</td><td>Dewi</td><td>Rp 1.500.000</td><td>BCA · a.n. Dewi L.</td><td>12 Mar 08:10</td><td><button class="btn sm">→ Proses</button> <button class="btn sm" style="background:var(--bad)">Tolak</button></td></tr>
+                    <tr><td>PO-005</td><td>Rizal</td><td>Rp 800.000</td><td>Mandiri · a.n. Rizal A.</td><td>11 Mar 16:40</td><td><button class="btn sm">→ Proses</button> <button class="btn sm" style="background:var(--bad)">Tolak</button></td></tr>
+                  </tbody>
+                </table>
+                <p class="note" style="margin-top:6px">Snapshot bank terkunci sejak request — fundraiser tidak bisa mengeditnya; salah bank = batalkan &amp; ajukan ulang. Reservasi earning dilepas otomatis saat reject/cancel.</p>
+              </div>
+            </div>
+            <div class="po-tab" id="po-proc" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">PO-004 · Dewi · Rp 1.200.000</b>
+                <div class="two" style="margin-top:8px">
+                  <div class="fld"><label>Referensi transfer</label><input class="inp" placeholder="contoh: BCA 08031244567"></div>
+                  <div class="fld"><label>Bukti transfer (PRIVATE_FILES)</label><button class="btn sm gray" style="width:100%">📤 Unggah bukti (JPG/PNG/PDF ≤ 10 MB)</button></div>
+                </div>
+                <button class="btn sm">✓ Tandai dibayar + kirim notifikasi payout</button>
+                <button class="btn sm" style="background:var(--bad);margin-left:4px">Tolak</button>
+                <p class="note" style="margin-top:6px">Bukti &amp; rekening beneficiary privat. Menandai dibayar menyelesaikan reservasi; koreksi pasca-payout menghasilkan penyesuaian negatif yang terlihat, bukan penulisan ulang saldo.</p>
+              </div>
+            </div>
+            <div class="po-tab" id="po-paid" style="margin-top:12px">
+              <div class="card" style="padding:0;overflow:hidden">
+              <table class="tbl"><thead><tr><th>ID</th><th>Fundraiser</th><th>Nominal</th><th>Referensi</th><th>Bukti</th><th>Tanggal</th></tr></thead><tbody><tr><td>PO-002</td><td>Dewi</td><td>Rp 500.000</td><td>BCA 0799123345</td><td><span class="badge b-ok">ada</span></td><td>28 Feb</td></tr><tr><td>PO-001</td><td>Rizal</td><td>Rp 350.000</td><td>Mandiri 554301882</td><td><span class="badge b-ok">ada</span></td><td>14 Feb</td></tr></tbody></table>
+              </div>
+            </div>
+            <div class="po-tab" id="po-canc" style="margin-top:12px">
+              <div class="card" style="padding:0;overflow:hidden">
+              <table class="tbl"><thead><tr><th>ID</th><th>Fundraiser</th><th>Nominal</th><th>Alasan</th><th>Reservasi</th></tr></thead><tbody><tr><td>PO-003</td><td>Dewi</td><td>Rp 300.000</td><td>rekening salah — ajukan ulang</td><td><span class="badge b-ok">dilepas</span></td></tr></tbody></table>
+              </div>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Semua fundraiser</b>
+              <table class="tbl" style="margin-top:6px">
+                <thead><tr><th>Nama</th><th>Kampanye</th><th>Kode</th><th>Paid</th><th>Komisi</th><th>Tersedia</th><th>Dicadangkan</th></tr></thead>
+                <tbody>
+                  <tr><td>Dewi</td><td>Santunan Yatim</td><td>SANTIMAN-DEWI</td><td>96</td><td>Rp 4.800.000</td><td>Rp 3.100.000</td><td>Rp 1.200.000</td></tr>
+                  <tr><td>Rizal</td><td>Santunan Yatim</td><td>SANTIMAN-RZL</td><td>44</td><td>Rp 2.200.000</td><td>Rp 1.400.000</td><td>Rp 0</td></tr>
+                </tbody>
+              </table>
+              <p class="note" style="margin-top:6px">Saldo dihitung dari ledger (earned − reversal − reserved − paid) per currency — bukan counter mutable. Admin tidak melihat halaman ini untuk kontak donor per fundraiser (fundraiser tidak melihat kontak donor pihak lain).</p>
+            </div>
+          </div>
+        </div>
+        <div class="mscr" id="scr-laporan">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)"><b style="font-size:16px">Laporan</b><div class="note">Filter identik dengan export · total dipisah per currency</div></div>
+          <div style="padding:14px 18px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"><span class="pill">Periode: Ramadhan 1447 ▾</span><span class="pill">Kampanye: Semua ▾</span><span class="pill">Status: Semua ▾</span><span class="pill">CS: Semua ▾</span><span class="pill">Fundraiser: Semua ▾</span><span class="pill">Currency: IDR ▾</span><button class="btn sm gray" style="margin-left:auto">⬇ Export XLSX</button></div>
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+              <div class="stat"><div class="v">Rp 486,9 jt</div><div class="l">Gross paid (IDR)</div></div>
+              <div class="stat"><div class="v">Rp 471,2 jt</div><div class="l">Principal</div></div>
+              <div class="stat"><div class="v">Rp 15,7 jt</div><div class="l">Fee + kode unik</div></div>
+              <div class="stat"><div class="v">Rp 24,1 jt</div><div class="l">Komisi fundraiser</div></div>
+            </div>
+            <div class="two" style="margin-top:12px">
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Terkumpul per pekan</b>
+                <div style="display:flex;align-items:flex-end;gap:8px;height:110px;margin-top:10px">
+                  <div style="flex:1;background:var(--acc-soft);border-radius:6px 6px 0 0;height:38%"></div>
+                  <div style="flex:1;background:#c9cdf5;border-radius:6px 6px 0 0;height:55%"></div>
+                  <div style="flex:1;background:var(--acc);border-radius:6px 6px 0 0;height:92%"></div>
+                  <div style="flex:1;background:#c9cdf5;border-radius:6px 6px 0 0;height:70%"></div>
+                  <div style="flex:1;background:var(--acc-soft);border-radius:6px 6px 0 0;height:46%"></div>
+                </div>
+                <div style="display:flex;gap:8px;font-size:10px;color:var(--muted);margin-top:4px"><span style="flex:1;text-align:center">P1</span><span style="flex:1;text-align:center">P2</span><span style="flex:1;text-align:center">P3</span><span style="flex:1;text-align:center">P4</span><span style="flex:1;text-align:center">P5</span></div>
+              </div>
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">Funnel &amp; metrik (submission-based)</b>
+                <div class="krow"><span>Kunjungan link</span><b>12.480</b></div>
+                <div class="krow"><span>Submission</span><b>1.842</b></div>
+                <div class="krow"><span>Paid</span><b>1.204 · closing rate 65,4%</b></div>
+                <div class="krow"><span>Rata-rata paid (principal)</span><b>Rp 259.565</b></div>
+                <div class="krow"><span>Time-to-pay median</span><b>3 jam 12 mnt</b></div>
+                <p class="note" style="margin-top:6px">Closing rate = paid ÷ semua submission non-trash; rata-rata = principal ÷ jumlah paid — label dikoreksi dari legacy yang memakai semua submission. Kunjungan ≠ submission.</p>
+              </div>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Sumber teratas (UTM + perangkat, submission-based)</b>
+              <table class="tbl" style="margin-top:6px">
+                <thead><tr><th>utm_source</th><th>Submission</th><th>Paid</th><th>Perangkat teratas</th></tr></thead>
+                <tbody>
+                  <tr><td>whatsapp</td><td>1.102</td><td>731</td><td>Android · WA in-app</td></tr>
+                  <tr><td>instagram bio</td><td>402</td><td>244</td><td>iOS · Safari</td></tr>
+                  <tr><td>direct</td><td>338</td><td>229</td><td>Desktop · Chrome</td></tr>
+                </tbody>
+              </table>
+              <p class="note" style="margin-top:6px">Enam field UTM + metadata perangkat dengan limit panjang. MYR muncul sebagai grup terpisah bila ada — tidak pernah dicampur dalam satu total.</p>
+            </div>
+          </div>
+        </div>
+        <div class="mscr" id="scr-pengaturan">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)"><b style="font-size:16px">Pengaturan</b><div class="note">Settings sederhana lewat UI declared settings; editor domain untuk list berulang</div></div>
+          <div style="padding:14px 18px">
+            <div class="grid g2">
+              <div class="card" style="padding:12px 14px;grid-column:1/-1">
+                <b style="font-size:13px">💳 Akun &amp; gateway pembayaran</b> <span class="pill" id="gwCount" style="margin-left:4px"></span>
+                <div id="gwList" style="margin-top:8px"></div>
+                <p class="note" style="margin-top:6px">Kredensial write-only terenkripsi (bukan plaintext). Perubahan hanya berlaku untuk attempt baru; attempt lama menyimpan snapshot untuk rekonsiliasi. Mapping channel dicek ke dokumentasi resmi + gate sandbox sebelum disiapkan — status “live” tidak bisa di-set manual sebelum gate sandbox lolos.</p>
+                <button class="btn sm ghost" style="margin-top:6px" id="gwAdd">＋ Tambah akun/channel</button>
+              </div>
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">✉️ Email — Resend</b>
+                <div class="krow"><span>Domain sender</span><span class="badge b-ok">✓ terverifikasi</span></div>
+                <div class="krow"><span>Penerima donasi masuk</span><b>cs@donasi.example</b></div>
+                <div class="krow"><span>CC bukti review</span><b>finance@donasi.example</b></div>
+                <p class="note" style="margin-top:6px">Idempotency-Key stabil; retry ambigu dalam window dedupe 24 jam + margin; di luarnya → unknown untuk operator.</p>
+              </div>
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">🏛 Institusi &amp; lokalisasi</b>
+                <div class="fld" style="margin-top:6px"><label>Nama organisasi</label><input class="inp" value="Yayasan Amal Sejahtera"></div>
+                <div class="krow"><span>Bahasa</span><b>Indonesia</b></div>
+                <div class="krow"><span>Timezone</span><b>Asia/Jakarta</b></div>
+                <div class="krow"><span>Mata uang aktif</span><b>IDR (exp 0)</b></div>
+                <p class="note" style="margin-top:6px">Mengganti mata uang tidak merelabel riwayat — donasi baru memakai currency aktif; laporan/saldo grup mempertahankan currency historis.</p>
+              </div>
+              <div class="card" style="padding:12px 14px">
+                <b style="font-size:13px">🔐 Keamanan &amp; akses</b>
+                <div class="krow"><span>Turnstile (server-verified)</span><span class="badge b-ok">aktif</span></div>
+                <div class="krow"><span>Signup donor publik</span><span class="badge b-ok">aktif</span></div>
+                <div class="krow"><span>Validasi nomor Wanotif</span><span class="badge">opsional · off</span></div>
+                <div class="krow"><span>Blocklist IP/WA</span><b>2 blokir · 1 allow</b></div>
+                <p class="note" style="margin-top:6px">Captcha legacy client-only tidak dipertahankan. Kebijakan retensi/consent teks institusi dapat diubah — kepatuhan hukum tidak dianggap otomatis dari toggle.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mscr" id="scr-cs">
+          <div style="padding:14px 18px;background:#fff;border-bottom:1px solid var(--line)">
+            <b style="font-size:16px">Operasional CS</b>
+            <div class="note">/app/operasional — bukan /admin. Scope: donasi kampanye yang di-assign · tanpa settings, publishing, staff, payout approval.</div>
+          </div>
+          <div style="padding:14px 18px">
+            <div class="banner" style="margin-top:0">👤 Masuk sebagai <b>Aisyah (CS)</b> — navigasi &amp; API sama-sama menegakkan scope; record di luar assignment dijawab seperti 404.</div>
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+              <div class="stat"><div class="v">38</div><div class="l">Donasi assigned hari ini</div></div>
+              <div class="stat"><div class="v">9</div><div class="l">Follow-up jatuh tempo</div></div>
+              <div class="stat"><div class="v">4</div><div class="l">Bukti menunggu review</div></div>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Antrean donasi assigned</b>
+              <table class="tbl" style="margin-top:6px">
+                <thead><tr><th>Invoice</th><th>Kontak</th><th>Nominal</th><th>Status</th><th>Tindak lanjut</th></tr></thead>
+                <tbody>
+                  <tr><td>INV-2026-0183</td><td>Rina W.</td><td>Rp 1.002.317</td><td><span class="badge b-warn">pending</span></td><td><span class="pill">Stage 1 terkirim ✓</span></td></tr>
+                  <tr><td>INV-2026-0180</td><td>Budi S.</td><td>Rp 300.317</td><td><span class="badge b-warn">pending</span></td><td><button class="btn sm ghost">Compose WA (manual)</button></td></tr>
+                  <tr><td>INV-2026-0177</td><td>Nur A.</td><td>Rp 75.000</td><td><span class="badge b-info">bukti review</span></td><td><button class="btn sm ghost">Tinjau bukti</button></td></tr>
+                </tbody>
+              </table>
+              <p class="note" style="margin-top:6px">Konfirmasi manual hanya bila administrator mengizinkan CS paid-status — tetap lewat settlement function yang sama &amp; beraudit. Compose manual terpisah dari reminder otomatis; membuka compose tidak tercatat terkirim.</p>
+            </div>
+            <div class="card" style="padding:12px 14px;margin-top:12px">
+              <b style="font-size:13px">Laporan scoped</b>
+              <p class="note" style="margin:6px 0">Total &amp; funnel hanya untuk kampanye yang di-assign. Export/count endpoint menerapkan scope yang sama dengan detail/list — tidak ada kebocoran lewat agregat.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="drawer" id="wsDrawer">
+      <div class="sheet">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>INV-2026-0183</b><button class="btn sm gray" onclick="closeDrawer()">✕</button></div>
+        <div class="badge b-warn" style="margin-top:6px">pending · attempt BCA aktif</div>
+        <div class="card" style="padding:10px 12px;margin-top:10px">
+          <div class="krow"><span>Pokok (principal)</span><b>Rp 1.000.000</b></div>
+          <div class="krow"><span>Kode unik</span><b>Rp 317</b></div>
+          <div class="krow"><span>Fee (donor borne)</span><b>Rp 2.000</b></div>
+          <div class="krow"><span>Total payable</span><b style="color:var(--acc)">Rp 1.002.317</b></div>
+          <div class="krow"><span>Currency</span><b>IDR (exp 0)</b></div>
+        </div>
+        <h3 style="font-size:13px">Attempt pembayaran</h3>
+        <div class="card" style="padding:10px 12px;font-size:12.5px">
+          <div class="krow"><span>#1 Transfer BCA · op id <code>MX-8812</code></span><span class="badge b-warn">pending</span></div>
+          <div class="krow"><span>Expiry</span><b>13 Mar 08:52</b></div>
+        </div>
+        <h3 style="font-size:13px">Audi &amp; jejak</h3>
+        <div class="card" style="padding:10px 12px;font-size:12px">
+          <div class="krow"><span>Checkout (idempotency key ok)</span><span class="note">12 Mar 08:51</span></div>
+          <div class="krow"><span>Attempt dibuat</span><span class="note">12 Mar 08:52</span></div>
+          <div class="krow"><span>UTM</span><span class="note">utm_source=wa · utm_campaign=santiman · ref=SANTIMAN-DEWI</span></div>
+        </div>
+        <h3 style="font-size:13px">Aksi finansial (eksplisit + audit)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button class="btn sm">✓ Konfirmasi manual</button>
+          <button class="btn sm ghost">📤 Upload bukti (tidak menandai paid)</button>
+          <button class="btn sm" style="background:var(--bad)">↩ Koreksi / reversal…</button>
+        </div>
+        <p class="note" style="margin-top:8px">Konfirmasi memakai settlement function yang sama dengan webhook — action identity &amp; audit sendiri. Reversal menyimpan alasan + bukti receipt; komisi yang sudah direservasi tidak di-re-award diam-diam.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ MOCKUP: DONATE -->
+<section id="mock-donate">
+  <h2>Prototype — Donasi publik (mobile)</h2>
+  <p class="lede">Halaman kampanye SSR dengan tab Cerita/Update/Donatur/Doa, CTA sticky, dan 8 varian formulir dari discovery (pilih chip untuk mengganti form; tipe-9 legacy ditolak/diarsipkan, bukan diimplementasi).</p>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+    <div class="phone">
+      <div class="scr">
+        <div id="pubHome">
+        <div class="hero">
+          <span class="badge" style="background:rgba(255,255,255,.2);color:#fff;align-self:flex-start">Santunan · Published</span>
+          <div style="font-weight:800;font-size:16px;margin-top:6px">Santunan Yatim Ramadhan 1447</div>
+        </div>
+        <div style="padding:12px 14px">
+          <div class="prog"><i style="width:62.5%"></i></div>
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:5px"><b>Rp 312.400.000 terkumpul</b><span class="note">dari Rp 500 jt · 1.204 donatur</span></div>
+          <div class="m-nav" style="border:0;border-bottom:1px solid var(--line);padding:8px 0;margin-top:10px">
+            <button class="on" onclick="pubTab(this,'pub-cerita')">Cerita</button>
+            <button onclick="pubTab(this,'pub-update')">Update</button>
+            <button onclick="pubTab(this,'pub-donatur')">Donatur</button>
+            <button onclick="pubTab(this,'pub-doa')">Doa</button>
+          </div>
+          <div class="m-tab on" id="pub-cerita" style="padding:10px 0;font-size:13px;color:#3a4358">
+            Setiap Ramadhan, yayasan menyalurkan paket santunan untuk 120 anak yatim di wilayah binaan…<br><span class="note">Social proof memakai donasi paid publik yang nyata; nama anonim dihormati; tanpa timestamp "baru saja donasi" yang direkayasa.</span>
+          </div>
+          <div class="m-tab" id="pub-update" style="padding:10px 0;font-size:13px">📦 <b>10 Mar</b> — Distribusi tahap 1: 120 paket tersalurkan. <span class="note">(moderasi &amp; reaksi rate-limited)</span></div>
+          <div class="m-tab" id="pub-donatur" style="padding:10px 0;font-size:13px">
+            <div class="krow"><span>Hamba Allah</span><b>Rp 500.000</b></div>
+            <div class="krow"><span>Hamba Allah</span><b>Rp 250.000</b></div>
+            <div class="krow"><span>Rina W.</span><b>Rp 1.000.000</b></div>
+          </div>
+          <div class="m-tab" id="pub-doa" style="padding:10px 0;font-size:13px;font-style:italic;color:#3a4358">"Semoga menjadi amal jariyah untuk seluruh donatur…" — Anonymous</div>
+        </div>
+        <div style="position:sticky;bottom:0;padding:10px 14px;background:#fff;border-top:1px solid var(--line)">
+          <button class="btn" style="width:100%" onclick="showDonate()">💜 Donasi Sekarang</button>
+        </div>
+        </div>
+        <div id="donateSheet" style="display:none;padding:12px 14px;border-top:2px solid var(--acc);background:#fff">
+          <div class="note" style="cursor:pointer;margin-bottom:6px" onclick="showHome()">← Kembali ke kampanye</div>
+          <b style="font-size:13.5px">Pilih bentuk donasi</b>
+          <div class="chips" id="variantChips">
+            <button class="chip on" data-v="preset">Kartu preset</button>
+            <button class="chip" data-v="bebas">Nominal bebas</button>
+            <button class="chip" data-v="paket">Paket kuantitas</button>
+            <button class="chip" data-v="multi">Multi-paket</button>
+            <button class="chip" data-v="qurban">Qurban</button>
+            <button class="chip" data-v="zakat">Kalkulator zakat</button>
+            <button class="chip" data-v="fitrah">Zakat fitrah</button>
+            <button class="chip" style="opacity:.5;cursor:not-allowed" title="Legacy type 9: tidak punya rendering publik — diarsipkan saat migrasi">Tipe 9 ⛔</button>
+          </div>
+          <div id="variantBody" style="min-height:150px"></div>
+          <div class="card" style="padding:8px 12px;margin:4px 0 8px;display:flex;justify-content:space-between;align-items:center;border-color:var(--acc)">
+            <span class="note">Total donasi (preview)</span><b id="totalVal" style="font-size:16px;color:var(--acc)">—</b>
+          </div>
+          <div class="note" id="totalErr" style="color:var(--bad);display:none;margin:-2px 0 8px"></div>
+          <div class="fld"><label>Nama (atau anonim)</label><input class="inp" value="Rina W."></div>
+          <div class="fld"><label>WhatsApp</label><input class="inp" value="0812•••••789"></div>
+          <div class="fld" style="display:flex;gap:14px;font-size:12.5px;align-items:center">
+            <label style="margin:0"><input type="checkbox"> Donasi anonim</label>
+            <label style="margin:0"><input type="checkbox" checked> Tampilkan doa</label>
+          </div>
+          <div class="fld"><label>Doa / pesan</label><input class="inp" placeholder="Semoga bermanfaat…"></div>
+          <button class="btn" style="width:100%" onclick="submitDonate()">Lanjut ke pembayaran →</button>
+          <p class="note" style="margin-top:6px">Semua nominal &amp; formula divalidasi ulang di server — kalkulasi klien hanya preview. Turnstile server-verified menggantikan captcha legacy client-only.</p>
+        </div>
+        <div id="paySheet" style="display:none;padding:12px 14px;border-top:2px solid var(--acc)">
+          <b style="font-size:13.5px">Metode pembayaran</b>
+          <div class="note" id="paySum" style="margin:2px 0 4px">Donasi Rp 250.000 · Santunan Yatim Ramadhan 1447</div>
+          <div class="card" style="padding:8px 12px;margin-top:8px;cursor:pointer" onclick="showInvoice()">
+            <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">🏦 Transfer manual — BCA</b><span class="pill">kode unik 317</span></div>
+            <div class="note">Instruksi + nomor rekening + batas waktu</div>
+          </div>
+          <div class="card" style="padding:8px 12px;margin-top:8px;cursor:pointer" onclick="showInvoice()">
+            <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">📱 QRIS</b><span class="pill">Midtrans</span></div>
+            <div class="note">QR + deeplink + status polling</div>
+          </div>
+          <div class="card" style="padding:8px 12px;margin-top:8px"><b style="font-size:13px">💳 Flip / iPaymu / Tripay / Remit Cepat</b><div class="note">Channel per provider — setiap mapping dicek ke dokumentasi resmi + gate sandbox sebelum disiapkan.</div></div>
+          <p class="note" style="margin-top:8px">Fee payer &amp; channel bisa dioverride per kampanye. Return URL hosted gateway tidak pernah membawa capability invoice.</p>
+          <button class="btn ghost sm" onclick="showDonate()" style="margin-top:8px">← kembali</button>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;min-width:260px">
+      <div class="card"><h3 style="margin-top:0">Varian formulir (server-validated)</h3><ul class="tight" style="font-size:13px" id="variantNotes">
+        <li data-v="preset"><b>Kartu preset</b> — nominal pilihan + suggested; min/max divalidasi server.</li>
+        <li data-v="bebas"><b>Nominal bebas</b> — input decimal diparse sebagai string; integer BigInt; tanpa float.</li>
+        <li data-v="paket"><b>Paket kuantitas</b> — harga paket × jumlah; stok bukan jaminan reservasi ceiling.</li>
+        <li data-v="multi"><b>Multi-paket</b> — beberapa item dalam satu donasi (donation_items).</li>
+        <li data-v="qurban"><b>Qurban</b> — nama/kepemilikan beneficiary &amp; share per peserta.</li>
+        <li data-v="zakat"><b>Kalkulator zakat</b> — semua parameter zakat evidenced, termasuk zakat pertanian di dalam subtype kalkulator.</li>
+        <li data-v="fitrah"><b>Zakat fitrah</b> — satuan jiwa × harga setempat, server otoritatif.</li>
+        <li data-v="t9"><b>Tipe 9 (ditolak)</b> — opsi admin legacy tanpa rendering publik; menjadi exception import eksplisit, bukan form kesembilan.</li>
+      </ul></div>
+      <div class="card" style="margin-top:12px"><h3 style="margin-top:0">Setelah submit</h3><ul class="tight" style="font-size:13px"><li>Checkout idempoten — key sama + intent sama → invoice yang sama.</li><li>Halaman status-first: nominal eksak, kode unik, QR/copy, expiry, tombol lapor transfer &amp; unggah bukti.</li><li>Polling status privat + refresh saat focus/reconnect — tanpa klaim instan.</li><li>Link invoice = capability high-entropy (digest tersimpan, expiry 30 hari, bisa dicabut); URL legacy predictable tetap butuh auth.</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ MOCKUP: INVOICE -->
+<section id="mock-inv">
+  <h2>Prototype — Invoice privat &amp; status</h2>
+  <p class="lede">Layar status-first. Ganti state untuk melihat bagaimana UI tidak pernah berbohong: attempt expired ≠ donasi gagal; state <i>tidak diketahui</i> tidak dikatakan paid maupun hilang. Halaman privat: <code>private, no-store</code>, noindex, tanpa tracker pihak ketiga.</p>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+    <div class="phone">
+      <div class="scr">
+        <div style="padding:12px 14px;background:#fff;border-bottom:1px solid var(--line)">
+          <div style="font-weight:800">Status donasi</div>
+          <div class="note">INV-2026-0183 · Santunan Yatim Ramadhan</div>
+          <div class="chips" id="invChips">
+            <button class="chip on" data-s="wait">Menunggu</button>
+            <button class="chip" data-s="paid">Berhasil</button>
+            <button class="chip" data-s="expired">Kedaluwarsa</button>
+            <button class="chip" data-s="unknown">Tak diketahui</button>
+          </div>
+        </div>
+        <div style="padding:14px">
+          <div class="inv" id="inv-wait">
+            <div class="card" style="text-align:center;padding:16px">
+              <div class="note">Total yang harus ditransfer</div>
+              <div style="font-size:26px;font-weight:800;color:var(--acc)">Rp 1.002.317</div>
+              <div class="note">BCA · a.n. Yayasan Amal · 8801 2345 6789</div>
+              <div class="note" style="margin-top:4px">+ kode unik <b>317</b> (wajib — verifikasi Moota match tepat 1 kandidat)</div>
+              <button class="btn sm gray" style="margin-top:8px">📋 Salin nominal &amp; rekening</button>
+              <div class="note" style="margin-top:8px">⏳ Bayar sebelum <b>13 Mar 08:52</b> (24 jam)</div>
+            </div>
+            <div class="card" style="padding:10px 12px;margin-top:10px;font-size:12.5px">
+              <b>Sudah transfer?</b>
+              <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+                <button class="btn sm ghost">📤 Unggah bukti</button>
+                <button class="btn sm ghost">✍️ Lapor sudah transfer</button>
+              </div>
+              <div class="note" style="margin-top:6px">Bukti/laporan tidak otomatis menandai paid — diverifikasi CS/admin lewat settlement beraudit.</div>
+            </div>
+          </div>
+          <div class="inv" id="inv-paid" style="display:none">
+            <div class="card" style="text-align:center;padding:16px;border-color:var(--ok)">
+              <div style="font-size:30px">✅</div>
+              <div style="font-weight:800;color:var(--ok)">Donasi diterima — Rp 1.002.317</div>
+              <div class="note">Dikonfirmasi 12 Mar 11:03 · bukti receipt tersimpan</div>
+              <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap">
+                <button class="btn sm ghost">🧾 Kwitansi (print)</button>
+                <button class="btn sm ghost">🔗 Bagikan link status</button>
+              </div>
+              <div class="note" style="margin-top:6px">QR kwitansi publik hanya menegaskan assertion minimal (id/status/nominal/kampanye) — tanpa kontak donor atau capability privat.</div>
+            </div>
+          </div>
+          <div class="inv" id="inv-expired" style="display:none">
+            <div class="card" style="padding:14px;border-color:var(--warn)">
+              <div style="font-weight:800;color:var(--warn)">⌛ Attempt pembayaran kedaluwarsa</div>
+              <p style="font-size:12.5px;margin:6px 0">Donasi kamu masih <b>tercatat &amp; belum terbayar</b> — attempt VA yang kedaluwarsa bukan berarti donasi gagal. Buat attempt baru dengan metode lain, atau hubungi CS bila kamu sudah transfer.</p>
+              <button class="btn sm">🔁 Buat attempt baru</button>
+              <button class="btn sm ghost" style="margin-left:4px">💬 Hubungi CS</button>
+            </div>
+          </div>
+          <div class="inv" id="inv-unknown" style="display:none">
+            <div class="card" style="padding:14px;border-color:var(--info)">
+              <div style="font-weight:800;color:var(--info)">🔎 Status sedang direkonsiliasi</div>
+              <p style="font-size:12.5px;margin:6px 0">Kami menerima sinyal yang belum bisa dipastikan. Tim kami akan memeriksa bukti mutasi bank secara manual — donasi tidak dianggap gagal dan tidak dianggap lunas sampai terkonfirmasi.</p>
+              <div class="note">Timer browser tidak pernah menyatakan uang tidak diterima; receipt asli yang datang terlambat tetap dicatat &amp; ditandai review.</div>
+            </div>
+          </div>
+          <div class="card" style="padding:10px 12px;margin-top:10px;font-size:11.5px;color:var(--muted)">
+            🔐 Halaman ini memakai capability privat (expiry 30 hari, dapat dicabut). Akses pemilik akun dicek terpisah. Tanpa tracker pihak ketiga; token/PII tidak pernah masuk OG/sitemap/log.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;min-width:260px">
+      <div class="card"><h3 style="margin-top:0">Aturan akses capability</h3><ul class="tight" style="font-size:13px"><li>Link berbagi = disclosure data privat eksplisit; hanya scope baca/bayar/upload bukti untuk invoice itu.</li><li>Exchange: fragment URL dibaca halaman first-party → POST → cookie HttpOnly/Secure/SameSite scoped invoice; fragment dibuang.</li><li>Renewal hanya ke kontak terverifikasi atau pemilik terautentikasi — invoice id + kebetulan tahu email/HP tidak pernah mengembalikan akses.</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ MOCKUP: FUNDRAISER -->
+<section id="mock-fr">
+  <h2>Prototype — Dashboard fundraiser</h2>
+  <p class="lede">Fundraiser melihat funnel &amp; saldo miliknya saja — bukan kontak donor orang lain. Payout: reservasi transaksional, snapshot bank terkunci setelah request, transfer tetap aksi manusia finance.</p>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+    <div class="phone">
+      <div class="scr">
+        <div style="padding:14px;background:linear-gradient(120deg,#312e81,#4f46e5);color:#fff">
+          <div style="font-weight:800">Halo, Dewi 👋</div>
+          <div class="note" style="color:#c7d2fe">Fundraiser · 2 kampanye aktif</div>
+        </div>
+        <div style="padding:12px 14px">
+          <div class="card" style="padding:10px 12px">
+            <div class="note">Link referral kamu</div>
+            <div style="font-family:var(--mono);font-size:12px;word-break:break-all">donasi.example/c/santunan-yatim-1447?ref=SANTIMAN-DEWI</div>
+            <button class="btn sm gray" style="margin-top:6px">📋 Salin link</button>
+          </div>
+          <div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+            <div class="stat"><div class="v">1.204</div><div class="l">Klik</div></div>
+            <div class="stat"><div class="v">214</div><div class="l">Submit</div></div>
+            <div class="stat"><div class="v">96</div><div class="l">Paid</div></div>
+          </div>
+          <div class="card" style="padding:12px;margin-top:10px">
+            <div class="note">Saldo komisi (IDR)</div>
+            <div style="font-size:22px;font-weight:800;color:var(--acc)">Rp 4.800.000</div>
+            <div class="krow"><span>Tersedia</span><b>Rp 3.100.000</b></div>
+            <div class="krow"><span>Dicadangkan (payout berjalan)</span><b>Rp 1.200.000</b></div>
+            <div class="krow"><span>Sudah dibayar</span><b>Rp 500.000</b></div>
+            <div class="note" style="margin-top:6px">Saldo dihitung dari ledger (earned − reversal − reserved − paid), bukan counter mutable. Minimum payout Rp 500.000 (sama dengan minimum diperbolehkan).</div>
+            <button class="btn" style="width:100%;margin-top:8px" onclick="frReq()">Ajukan payout</button>
+            <div id="frMsg" class="note" style="margin-top:6px;display:none;color:var(--ok)">✓ Payout diajukan — bank snapshot terkunci (tidak bisa diedit; batalkan &amp; ajukan ulang bila salah).</div>
+          </div>
+          <div class="card" style="padding:12px;margin-top:10px">
+            <b style="font-size:13px">Riwayat payout</b>
+            <table class="tbl" style="margin-top:6px">
+              <tr><th>ID</th><th>Nominal</th><th>Status</th></tr>
+              <tr><td>PO-004</td><td>Rp 1.200.000</td><td><span class="badge b-warn">processing</span></td></tr>
+              <tr><td>PO-002</td><td>Rp 500.000</td><td><span class="badge b-ok">paid · bukti</span></td></tr>
+              <tr><td>PO-001</td><td>Rp 300.000</td><td><span class="badge b-bad">cancelled · dilepas</span></td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="flex:1;min-width:260px">
+      <div class="card"><h3 style="margin-top:0">Aturan payout</h3><ul class="tight" style="font-size:13px"><li>Request atomik: reservasi earning eligible + snapshot beneficiary/bank; tolak saldo kurang &amp; reservasi ganda.</li><li>1 money event paid = 1 earning (constraint unik); reversal pasca-payout = penyesuaian negatif yang terlihat / review hold.</li><li>Admin: antrean requested → processing → paid dengan referensi transfer &amp; bukti privat; aplikasi <b>tidak</b> memanggil API disbursement bank.</li><li>Hapus akun tidak menghapus beneficiary/earning/payout history.</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ PLAN -->
+<section id="plan">
+  <h2>Rencana implementasi — 11 fase</h2>
+  <p class="lede">Centang bisa diklik untuk simulasi progres (tidak menggantikan checklist di PLAN.md — status resmi tetap di dokumen). Setiap fase punya exit gate runtime/browser/sandbox, bukan sekadar "kode ada".</p>
+  <div class="card" style="margin-bottom:12px"><b>Progres keseluruhan: <span id="progAll">0%</span></b><div class="prog" style="margin-top:6px"><i id="progAllBar" style="width:0%"></i></div></div>
+  <details open><summary>Fase 0 — Setup proyek &amp; runtime proof <span class="pill" data-count>0/6</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Branch/names/config, combined app, email login, disable home/notes, binding R2, flag effects</span></label>
+    <label class="ck"><input type="checkbox"><span>Rebuild inventory DonasiAja → <code>INVENTORY.md</code> (tanpa data donor/hash/kredensial)</span></label>
+    <label class="ck"><input type="checkbox"><span>Proof: SQL job intent + <code>setAlarm</code> atomik/rollback + earliest-deadline race (bandingkan infaqlink &amp; qris-bridge)</span></label>
+    <label class="ck"><input type="checkbox"><span>Durable job core: dedupe, lease, fair batch, backoff, unknown/failed, dispatch fence (env + DB)</span></label>
+    <label class="ck"><input type="checkbox"><span>Proof uang eksak: integer, decimal parsing, scaling IDR/MYR, bound int64</span></label>
+    <label class="ck"><input type="checkbox"><span>Pilih dependensi pinned Workers-compatible: sanitizer, XLSX (password/QR bila perlu)</span></label>
+  </div></details>
+  <details><summary>Fase 1 — Akun, izin, identitas retained <span class="pill" data-count>0/4</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Email identity, parties, staff/assignment, enrollment fundraiser, verification, reset tokens</span></label>
+    <label class="ck"><input type="checkbox"><span>Registrasi/profil/bank, review verifikasi, enforcement scope di semua route (termasuk export/count)</span></label>
+    <label class="ck"><input type="checkbox"><span>Reset via Resend: expiry, replay, respons generik, throttle, revocation session</span></label>
+    <label class="ck"><input type="checkbox"><span>Legacy hash verifiers + rehash-on-login; hash tak didukung → secure reset</span></label>
+  </div></details>
+  <details><summary>Fase 2 — Workspace kampanye, konten, aset <span class="pill" data-count>0/4</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>CRUD/clone, lifecycle draft/review/published/archived + visibility listed terpisah</span></label>
+    <label class="ck"><input type="checkbox"><span>Workspace native, nav bergrup + mobile select, rich text terkendali + pratinjau aman</span></label>
+    <label class="ck"><input type="checkbox"><span>Aset R2 staged immutable, attach/delete claims, validasi tipe/ukuran, cleanup deferred</span></label>
+    <label class="ck"><input type="checkbox"><span>Render publik kampanye/profil/doa dengan anonimitas, moderasi, reaction limit; preview draft terotorisasi</span></label>
+  </div></details>
+  <details><summary>Fase 3 — Delapan form &amp; checkout manual <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Preset, nominal bebas, paket, multi-paket, qurban, kalkulator zakat (termasuk pertanian), fitrah</span></label>
+    <label class="ck"><input type="checkbox"><span>Min/max/suggested, kontak/anonim/doa, field kustom, formula aritmetika terbatas; tipe 9 = exception</span></label>
+    <label class="ck"><input type="checkbox"><span>Checkout idempoten, snapshot immutable, invoice unik, atribusi CS/referral, alokasi kode unik</span></label>
+    <label class="ck"><input type="checkbox"><span>Capability invoice: exchange/revocation/expiry, cookie scoped, bukti/lapor transfer, kwitansi + QR publik minimal</span></label>
+    <label class="ck"><input type="checkbox"><span>Konfirmasi manual via satu settlement function beraudit; reversal eksplisit</span></label>
+  </div></details>
+  <details><summary>Fase 4 — Gateway pembayaran &amp; Moota <span class="pill" data-count>0/7</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Flip — kontrak resmi + sandbox create→return→settlement terautentikasi</span></label>
+    <label class="ck"><input type="checkbox"><span>iPaymu — gate end-to-end yang sama</span></label>
+    <label class="ck"><input type="checkbox"><span>Tripay — gate end-to-end yang sama</span></label>
+    <label class="ck"><input type="checkbox"><span>Midtrans — gate end-to-end yang sama</span></label>
+    <label class="ck"><input type="checkbox"><span>Remit Cepat — gate end-to-end yang sama</span></label>
+    <label class="ck"><input type="checkbox"><span>Moota — rekonsiliasi account/currency/time/reference, tepat satu kandidat atau review</span></label>
+    <label class="ck"><input type="checkbox"><span>Sandbox/live terpisah, fee payer, override channel, rotasi kredensial, log tersensor</span></label>
+  </div></details>
+  <details><summary>Fase 5 — Notifikasi, kontak, scheduling <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Layar operator job: antre, unknown/failed review, peringatan risiko duplikat sebelum resend manual</span></label>
+    <label class="ck"><input type="checkbox"><span>Sender Wanotif/Telegram/Resend, template token aman per channel, CC/BCC, tautan receipt</span></label>
+    <label class="ck"><input type="checkbox"><span>5 stage follow-up manual + reminder otomatis once/daily/weekly/monthly (timezone, batch, target)</span></label>
+    <label class="ck"><input type="checkbox"><span>Grup/kontak, salam, telepon normal, consent/opt-out, blocklist, ekspansi penerima aman</span></label>
+    <label class="ck"><input type="checkbox"><span>Race: restart/lease loss, duplikat settlement → satu intent, Resend 24h window, opt-out hold</span></label>
+  </div></details>
+  <details><summary>Fase 6 — Referral, komisi, payout <span class="pill" data-count>0/4</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Join/link/profil, atribusi klik→submit→paid, daftar fundraiser kampanye, snapshot komisi</span></label>
+    <label class="ck"><input type="checkbox"><span>Saldo available/reserved/paid per currency, minimum-equality, reservasi payout transaksional</span></label>
+    <label class="ck"><input type="checkbox"><span>Antrean admin requested/processing/paid/rejected/cancelled + referensi/bukti transfer</span></label>
+    <label class="ck"><input type="checkbox"><span>Koreksi sebelum/sesudah reservasi/paid, event earning/reversal unik, penyesuaian negatif terlihat</span></label>
+  </div></details>
+  <details><summary>Fase 7 — Laporan, spreadsheet, dokumen <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Dashboard kampanye/global, filter, total per currency, funnel/UTM, time-to-pay, rata-rata paid terkoreksi</span></label>
+    <label class="ck"><input type="checkbox"><span>Enam field UTM + metadata perangkat berbasis submission; kunjungan ≠ submission</span></label>
+    <label class="ck"><input type="checkbox"><span>Import XLSX 13-kolom donasi & 3-kolom grup: mapping/preview/error, resumable, tanpa efek eksternal historis</span></label>
+    <label class="ck"><input type="checkbox"><span>Export XLSX 30-kolom terfilter, aman formula injection, artefak privat bounded</span></label>
+    <label class="ck"><input type="checkbox"><span>Kwitansi/sertifikat printable aman via browser print — tanpa server PDF spekulatif</span></label>
+  </div></details>
+  <details><summary>Fase 8 — Embed, tracking, settings institusi <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Listing list/grid/slider/expandable + fragmen kampanye/form/progress/totals/donatur/update + kalkulator kekayaan</span></label>
+    <label class="ck"><input type="checkbox"><span>Snippet iframe origin-restricted, render endpoint publication-aware, CSP embed terpisah dari halaman privat</span></label>
+    <label class="ck"><input type="checkbox"><span>Social proof dari paid nyata + SEO/canonical/OG/sitemap tanpa token privat</span></label>
+    <label class="ck"><input type="checkbox"><span>Pixel/CAPI/TikTok/GTM consent-aware, dedupe event id, tanpa tracker di invoice privat</span></label>
+    <label class="ck"><input type="checkbox"><span>Brand/bahasa/timezone/IDR/MYR/bank, kontrol signup, block/allow IP-WA, Turnstile server-verified</span></label>
+  </div></details>
+  <details><summary>Fase 9 — Tooling migrasi &amp; rehearsal staging <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Obtain export lengkap WordPress (identitas/konten/option/media) + uploads; inventory checksum</span></label>
+    <label class="ck"><input type="checkbox"><span>Ekstraksi offline → manifest/batch, legacy_map, arsip restricted; resolve duplikat/orphan/ambigu</span></label>
+    <label class="ck"><input type="checkbox"><span>Apply berurutan dengan effects disabled; session/token tetap revoked; schedule overdue paused</span></label>
+    <label class="ck"><input type="checkbox"><span>Reconcile per-row disposition + totals + balances + checksum objek</span></label>
+    <label class="ck"><input type="checkbox"><span>Rehearsal: second apply idempoten, login hash legacy, recovery slug/short/referral/invoice lama</span></label>
+  </div></details>
+  <details><summary>Fase 10 — Backup operasional &amp; recovery rehearsal <span class="pill" data-count>0/3</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>CLI/runbook backup operasional: pause dispatch/cleanup, klasifikasi in-flight, SQL + manifest objek + checksum</span></label>
+    <label class="ck"><input type="checkbox"><span>Restore ke target terisolasi effects-off; revoke akses warisan; repair lease; re-arm alarm; resume terkendali</span></label>
+    <label class="ck"><input type="checkbox"><span>Counter operasional aman: job age/unknown/failure, callback mismatch, storage bound — tanpa PII diagnostik</span></label>
+  </div></details>
+  <details><summary>Fase 11 — Release acceptance &amp; cutover terkendali <span class="pill" data-count>0/5</span></summary><div class="body">
+    <label class="ck"><input type="checkbox"><span>Check/test final + skenario lintas-role, financial-race, notifikasi, migrasi, recovery; observasi browser desktop/360px</span></label>
+    <label class="ck"><input type="checkbox"><span>Konfirmasi sandbox proof tiap provider/transport, kredensial domain sender, limit/cost deployment</span></label>
+    <label class="ck"><input type="checkbox"><span>Kesepakatan write freeze, otoritas callback lama, routing DNS/provider, dispatch fence, go/no-go owner</span></label>
+    <label class="ck"><input type="checkbox"><span>Apply snapshot final effects-off → reconcile → go-live approval → enable writes/sends di bawah observasi</span></label>
+    <label class="ck"><input type="checkbox"><span>Latihan rollback terhadap dana baru: rekonsiliasi operasi baru sebelum kembali ke sistem lama</span></label>
+  </div></details>
+</section>
+
+<!-- ============================================================ DISPOSITION -->
+<section id="disposition">
+  <h2>Disposition fitur (baseline discovery DonasiAja)</h2>
+  <p class="lede">Tidak ada modul yang menjadi "nanti saja" hanya karena situs contoh mematikannya. Rencana fase adalah urutan implementasi target penuh, bukan pemangkasan MVP.</p>
+  <div class="card scrollx"><table>
+    <thead><tr><th>Area discovery</th><th>Kontrak delivery</th></tr></thead>
+    <tbody>
+      <tr><td>Kampanye: lifecycle/konten/kategori/CS</td><td>Semua fungsi internal evidenced + override default/custom; tanpa self-publishing luar</td></tr>
+      <tr><td>8 form / zakat / qurban / paket</td><td>Varian tervalidasi server + kalkulasi; pertanian di dalam kalkulator; tipe 9 ditolak/diarsipkan eksplisit</td></tr>
+      <tr><td>List publik/profil/doa/share/SEO</td><td>Perilaku publik dipertahankan dengan anonimitas, privasi, moderasi, akses mobile</td></tr>
+      <tr><td>Pembayaran manual/Moota/5 gateway</td><td>Setiap provider terpilih mengautentikasi/merekonsiliasi uang nyata + gate sandbox; tanpa omit diam-diam</td></tr>
+      <tr><td>Member/verifikasi/donasi-saya</td><td>Akun/party/riwayat/profil dengan recovery aman; core roles + izin domain eksplisit</td></tr>
+      <tr><td>Notifikasi/followup/grup/scheduler</td><td>Wanotif, Telegram, Resend; alur durable, outcome delivery, penanganan risiko duplikat</td></tr>
+      <tr><td>Fundraiser/komisi/payout</td><td>Referral/funnel/pembukuan payout + transfer manusia, reservasi transaksional</td></tr>
+      <tr><td>Analytics/UTM/tracking</td><td>Metrik submission berlabel benar, formula rata-rata terkoreksi, consent, dedupe event</td></tr>
+      <tr><td>XLSX/import/export/kwitansi/sertifikat</td><td>Coverage data & template dipertahankan, layout printable terkendali, apply resumable aman</td></tr>
+      <tr><td>Embed/social proof/kalkulator</td><td>Snippet/listing setara + proof dari data publik nyata; tanpa runtime WordPress</td></tr>
+      <tr><td>Keamanan/lokalisasi</td><td>IDR/MYR/bahasa/timezone/bank; block/allow IP-WA & spam; Turnstile server-verified; validasi nomor Wanotif opsional</td></tr>
+      <tr><td>Migrasi/backup</td><td>Seluruh riwayat & media yang tersedia, disposition/rekonsiliasi, id/link dipertahankan, recovery effects-suspended teruji</td></tr>
+      <tr><td>Plumbing yang dihapus</td><td>Lisensi vendor/aktivasi, cek PHP, kompatibilitas jQuery, runtime role/editor/shortcode WordPress; nilai sumbernya hanya di arsip migrasi</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ ACCEPTANCE -->
+<section id="accept">
+  <h2>Release acceptance &amp; batas yang diketahui</h2>
+  <div class="grid g2">
+    <div class="card"><h3 style="margin-top:0">🔐 Security</h3><ul class="tight" style="font-size:12.5px"><li>Matriks guest/donor/fundraiser/CS/admin termasuk cross-account id, agregat export, file privat, link yang dicabut.</li><li>HTML/URL import & spreadsheet injection; reset expiry/replay/revocation; keaslian callback & mismatch amount/currency/merchant.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">💸 Financial races</h3><ul class="tight" style="font-size:12.5px"><li>Double checkout/start, callback sebelum respons create, callback saat poll, event duplikat, dua receipt nyata, late payment, koreksi manual pasca reservasi/payout.</li><li>Tepat satu earning per settlement eligible; setiap receipt nyata tetap auditable.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">⏰ Scheduling</h3><ul class="tight" style="font-size:12.5px"><li>Race enqueue paling awal, restart/lease expired, backup DbBusy, batch parsial/outage, opt-out/pembayaran saat reminder pending.</li><li>Resend dedupe expiry & kirim WA/Telegram ambigu: tanpa intent hilang, tanpa kirim ganda otomatis; operator melihat pekerjaan unresolved.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">🗄 Migration</h3><ul class="tight" style="font-size:12.5px"><li>Counts/sums/status/id relationship & byte objek reconcile; apply kedua tidak berubah; riwayat import tidak pernah mengirim/menagih.</li><li>Akun lama berfungsi atau reset aman terdokumentasi; route lama tidak bisa mem-bypass privasi baru.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">🖥 Runtime/UI</h3><ul class="tight" style="font-size:12.5px"><li>Kedelapan form, return pembayaran manual/hosted, layar pending/expired/unknown/sukses, kwitansi, alur tim & fundraiser di desktop/360px + keyboard.</li><li>Bukti browser nyata per surface yang selesai.</li></ul></div>
+    <div class="card"><h3 style="margin-top:0">📈 Batas kapasitas</h3><ul class="tight" style="font-size:12.5px"><li>Ceiling: beban terkoordinasi satu organisasi, bukan skala tak terbatas. Alarm bounded; pantau ukuran DB, umur job, unknown count, timeout provider, callback mismatch.</li><li>Queues/partitioning hanya bila latensi due-work atau bound storage/CPU singleton menuntut. Limit Cloudflare dicek ulang saat deployment; jangan janjikan gratis tier.</li></ul></div>
+  </div>
+  <p class="note" style="margin-top:12px">Sumber verifikasi: <code>docs/plugins/SPEC.md</code>, <code>docs/backup/SPEC.md</code>, sumber auth starter, <code>usecase/event</code> (referensi interaksi), <code>usecase/infaqlink</code> &amp; <code>usecase/qris-bridge</code> (akan dibaca sebelum fase 0/4), sumber DonasiAja 2.2.5 + dump SQL, docs Cloudflare alarms/SQLite/R2, docs idempotency Resend.</p>
+</section>
+
+<script>
+// ---- scroll spy
+const links=[...document.querySelectorAll('#nav a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+function spy(){let i=secs.findIndex(s=>s&&s.getBoundingClientRect().bottom>120);if(i<0)i=secs.length-1;links.forEach((a,j)=>a.classList.toggle('active',j===i));}
+addEventListener('scroll',spy,{passive:true});spy();
+// ---- generic tab groups (panel class via data-p, scoped per grup)
+function tabs(navId){const nav=document.getElementById(navId);if(!nav)return;const cls=nav.dataset.p||'m-tab';nav.addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.'+cls).forEach(p=>p.classList.toggle('on',p.id===b.dataset.t));});}
+tabs('wsTabs');tabs('ctTabs');tabs('poTabs');
+// ---- admin screens (sidebar)
+const side=document.getElementById('wsSide');
+function goScr(s){document.querySelectorAll('#wsFrame .mscr').forEach(p=>p.classList.toggle('on',p.id==='scr-'+s));const map={kampanye:'kamlist'};side.querySelectorAll('.sideitem').forEach(x=>x.classList.toggle('on',x.dataset.scr===(map[s]||s)));}
+side.addEventListener('click',e=>{const b=e.target.closest('.sideitem[data-scr]');if(b)goScr(b.dataset.scr);});
+// ---- drawer
+function openDrawer(){document.getElementById('wsDrawer').classList.add('on');}
+function closeDrawer(){document.getElementById('wsDrawer').classList.remove('on');}
+// ---- arch detail
+const archInfo={
+ browser:['Browser','SSR untuk halaman publik; islands untuk interaksi. Halaman privat no-store/noindex tanpa tracker. Poll status invoice saat menunggu + refresh saat focus/reconnect — tanpa klaim instan. Return dari hosted payment memakai link status first-party/cookie, bukan token di URL gateway.'],
+ worker:['Worker — Hono + plugin routes','Route tipis: baca request, validasi lewat contract.ts, panggil database(c.env).<method>(), kembalikan JSON/view — tanpa SQL. Webhook mengautentikasi raw request sebelum menerima kebenaran finansial. CS di /app/operasional; /admin milik core admin. serverApi bertandatangan untuk server-to-server.'],
+ do:['Durable Object “Db”','Semua SQL & invariant domain di sini. Setiap RPC yang menulis dibungkus write() (backup write lock); yang hanya baca memakai read(). afterWrite memberi tahu socket terbuka. Satu alarm untuk seluruh job. transactionSync tanpa await untuk invariant multi-row. Migrasi append-only prefix donations_.'],
+ r2:['R2 — dua binding','PUBLIC_FILES untuk media yang sengaja publik (cache hanya lewat route media publik); PRIVATE_FILES untuk bukti, dokumen identitas/legal/payout, export, arsip migrasi. Kedua bucket non-publik; route Worker menegakkan kebijakan. Tidak ada transaksi atomik SQL+R2: attach gagal meninggalkan objek staged untuk cleanup; cleanup menghormati riwayat finansial & manifest backup.'],
+ mig:['Offline migration','Transform berjalan di proses MySQL-compatible terisolasi (scripts/donations/) — tidak pernah mengeksekusi SQL sumber di Worker/produksi. Menghasilkan manifest berversi + batch ternormalisasi + legacy_map + arsip restricted. Checksum & cutoff dicatat; dump/hash/data donor tidak pernah masuk Git.'],
+ gw:['Payment gateways (7)','Flip, iPaymu, Tripay, Midtrans, Remit Cepat, Moota, transfer manual. Kontrak resmi tiap provider diambil saat slice-nya; tidak ada yang “siap” tanpa bukti sandbox. Attempt menyimpan snapshot provider/environment/account/amount untuk rekonsiliasi lintas rotasi kredensial.'],
+ msg:['Pesan (3 transport)','Resend: snapshot immutable + Idempotency-Key stabil (window dedupe 24 jam; ambigu di luarnya → unknown). Wanotif/Telegram: bila API tak mendukung idempotensi, accepted-but-unconfirmed → unknown + peringatan risiko duplikat sebelum resend manual. succeeded = accepted, bukan delivered.'],
+ track:['Tracking opsional','Meta Pixel/CAPI, TikTok, GTM — consent-aware, schema override berversi. Browser & CAPI memakai satu event id untuk dedupe. Tanpa data pembayaran/dokumen/kontak penuh di tag. Halaman invoice privat bebas tracker pihak ketiga.']};
+document.querySelectorAll('.archnode').forEach(n=>n.addEventListener('click',()=>{const i=archInfo[n.dataset.k];document.getElementById('archdetail').innerHTML='<b>'+i[0]+'</b><p class="note" style="margin:4px 0 0">'+i[1]+'</p>';}));
+// ---- data model detail
+const dmInfo={
+ identity:['Identitas & verifikasi','parties (party retained + nullable unique users link), staff (capability CS), verification (draft/review/verified/rejected/banned terpisah untuk personal & organisasi, review notes, akses dokumen), reset_tokens (hash high-entropy, purpose-bound, 30 menit). Hapus login → SET NULL + snapshot immutable; donasi/komisi/payout tidak pernah cascade.'],
+ campaign:['Kampanye','categories (privat, mengecualikan dari discovery), campaigns (slug/short unik, lifecycle × visibility, target/deadline/lokasi, form type + config berversi, override setting per kampanye), campaign_updates (rich text tersanitasi), campaign_cs (membership unik, bobot positif, counter assignment; seleksi weighted deterministik di transaksi donasi).'],
+ donation:['Donasi','donations: invoice unik, party/account link + snapshot kontak/kampanye/harga immutable, principal + kode unik + fee + payable + currency, anonymous/prayer flag, assigned CS, device/UTM/referral, created/paid/deleted times. donation_items (paket/qurban/fitrah beneficiaries), donation_answers (jawaban field kustom).'],
+ payment:['Pembayaran','payment_accounts (bank/channel allowed), payment_attempts (op id merchant unik, state, expiry, expected amount/currency immutable), payment_events (event key unik terautentikasi), money_events (receipt/koreksi immutable, terpisah dari status donasi), invoice_capabilities (digest token, scope, expiry, revocation), unique_allocations (alokasi aktif unik per bank/amount dengan expiry eksplisit).'],
+ referral:['Referral & payout','fundraiser_links (kode unik party/campaign), referral_visits (view count scoped), commissions (snapshot rate/fixed per gift; earning & reversal event unik), payouts + payout_items (snapshot bank/beneficiary, status, proof; reservasi unik komisi ke payout non-cancelled). Saldo dihitung dari ledger, bukan counter.'],
+ messaging:['Kontak & pesan','contact_groups/contacts/group_contacts (telepon normal, membership unik), contact_preferences (consent/opt-out + source), message_templates (channel/event/override kampanye), schedules (rule recurring local-time) + schedule_runs (occurrence unik) , jobs (dedupe key unik, lease, outcome; history di-backup).'],
+ ops:['Operasional & migrasi','assets (staged/attached/deletion-claimed + checksum), audit (actor/action/result snapshot), blocked_identifiers (tipe+identifer normal), listing_definitions (layout/urutan manual/pagination), migration_runs (checksum sumber, status rekonsiliasi), legacy_map (source-table/key→target unik), legacy_records (row sumber restricted, tanpa eksekusi).']};
+document.querySelectorAll('.dmgrp').forEach(n=>n.addEventListener('click',()=>{const i=dmInfo[n.dataset.k];document.getElementById('dmdetail').innerHTML='<b>'+i[0]+'</b><p class="note" style="margin:4px 0 0">'+i[1]+'</p>';}));
+// ---- state machine detail
+const stInfo={
+ 'd-pending':'Menunggu pembayaran. Visibility & trash independen — donasi pending tetap terlihat di daftar sesuai filter. Attempt boleh expired/failed tanpa mengubah status donasi.',
+ 'd-paid':'Diterima. Hanya lewat settlement function idempoten (webhook terautentikasi ATAU konfirmasi manual beraudit). Memicu satu earning komisi (constraint unik) + satu intent notifikasi sukses.',
+ 'd-reversed':'Koreksi eksplisit dengan alasan + audit; bukti receipt dipertahankan. "Kembali ke menunggu" bukan penghapusan receipt. Komisi terreservasi/terbayar tidak di-re-award diam-diam; pasca-payout jadi penyesuaian negatif terlihat.',
+ 'a-creating':'Attempt sedang dibuat; operation id merchant stabil dipersist sebelum memanggil gateway. Start konkuren dengan identity sama memakai ulang id.',
+ 'a-pending':'Menunggu hasil. UI invoice boleh menampilkan expiry countdown, tapi timer browser tidak pernah menyatakan uang tidak diterima.',
+ 'a-paid':'Attempt terbayar (settlement). Tidak pernah berubah menjadi failed/expired karena respons poll/create datang terlambat.',
+ 'a-failed':'Ditolak provider secara pasti. Invoice tetap unpaid; donor bisa membuat attempt baru.',
+ 'a-expired':'Batas waktu lewat. Donasi tetap unpaid & tercatat; receipt asli yang datang terlambat untuk attempt expired disimpan + ditandai review.',
+ 'a-unknown':'Hasil tidak pasti (timeout/inkonklusif). Tidak otomatis gagal; masuk rekonsiliasi operator.',
+ 'a-superseded':'Digantikan attempt baru (ganti metode). Attempt lama tetap dengan snapshotnya untuk audit.',
+ 'c-draft':'Draf internal. CS & staff draft menunggu di review sebelum administrator mempublikasikan.',
+ 'c-review':'Menunggu persetujuan internal administrator sebelum published.',
+ 'c-published':'Tayang. Visibility listed/unlisted diatur kolom terpisah; private-category tetap mengecualikan dari discovery.',
+ 'c-archived':'Diarsipkan; tidak menerima donasi baru. Riwayat & snapshot tetap.',
+ 'c-visibility':'Dua kolom terpisah: lifecycle (draft/review/published/archived) dan visibility (listed true/false). Legacy publish_status 0–4 dipetakan ke keduanya.',
+ 'p-requested':'Diajukan fundraiser; reservasi earning atomik + snapshot bank terkunci (tidak bisa diedit — batalkan & ajukan ulang).',
+ 'p-processing':'Diproses finance manusia; referensi transfer & bukti dicatat admin.',
+ 'p-paid':'Transfer selesai manusia — aplikasi tidak memanggil API disbursement bank.',
+ 'p-cancel':'Ditolak/dibatalkan: reservasi komisi dilepas otomatis; fundraiser bisa mengajukan ulang.'};
+document.querySelectorAll('.stnode').forEach(n=>n.addEventListener('click',()=>{document.querySelectorAll('.stnode').forEach(x=>x.classList.remove('sel'));n.classList.add('sel');const t=stInfo[n.dataset.s];document.getElementById('stdetail').innerHTML='<b>'+n.textContent.trim()+'</b><p class="note" style="margin:4px 0 0">'+t+'</p>';}));
+// ---- sequence stepper
+const seqRows=[...document.querySelectorAll('.seq-row')];let seqI=0;
+function seqShow(i){seqI=Math.max(0,Math.min(seqRows.length-1,i));seqRows.forEach((r,j)=>r.classList.toggle('on',j===seqI));document.getElementById('seqPos').textContent='langkah '+(seqI+1)+' / '+seqRows.length;const r=seqRows[seqI];r.scrollIntoView({block:'nearest',behavior:'smooth'});}
+document.getElementById('seqPrev').onclick=()=>seqShow(seqI-1);
+document.getElementById('seqNext').onclick=()=>seqShow(seqI+1);
+seqRows.forEach((r,i)=>r.addEventListener('click',()=>seqShow(i)));seqShow(0);
+// ---- public donate
+function pubTab(btn,id){btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));['pub-cerita','pub-update','pub-donatur','pub-doa'].forEach(t=>document.getElementById(t).classList.toggle('on',t===id));}
+function showHome(){const p=document.getElementById('pubHome');p.style.display='block';document.getElementById('donateSheet').style.display='none';document.getElementById('paySheet').style.display='none';document.querySelector('#mock-donate .scr').scrollTop=0;}
+function showDonate(){document.getElementById('pubHome').style.display='none';document.getElementById('donateSheet').style.display='block';document.getElementById('paySheet').style.display='none';document.querySelector('#mock-donate .scr').scrollTop=0;}
+function showPay(){document.getElementById('donateSheet').style.display='none';document.getElementById('paySheet').style.display='block';document.querySelector('#mock-donate .scr').scrollTop=0;}
+function showInvoice(){document.getElementById('paySheet').style.display='none';document.getElementById('mock-inv').scrollIntoView({behavior:'smooth'});}
+// ---- public donate: varian formulir interaktif (server tetap otoritatif; klien hanya preview)
+const fmtRp=n=>'Rp '+Number(n).toLocaleString('id-ID');
+const parseRp=s=>{const d=String(s).replace(/[^\d]/g,'');return d?parseInt(d,10):0;};
+const DV={variant:'preset',preset:250000,custom:'',bebas:250000,qty:2,mqty:[1,0],share:1,jiwa:4,income:10000000,debt:0,benefit:''};
+const GOLD=1350000; // harga emas ilustratif per gram untuk nisab
+function stepper(k,val){return '<div style="display:flex;gap:10px;align-items:center"><button class="btn sm gray" data-act="step" data-key="'+k+'" data-step="-1">−</button><b style="min-width:26px;text-align:center;font-size:15px">'+val+'</b><button class="btn sm gray" data-act="step" data-key="'+k+'" data-step="1">＋</button></div>';}
+function variantHTML(v){switch(v){
+ case 'preset':return '<div class="fld"><label>Pilih nominal</label><div class="amt">'+[50000,100000,250000,500000,1000000].map(n=>'<button data-act="preset" data-n="'+n+'"'+(n===DV.preset&&!DV.custom?' class="on"':'')+'>'+(n===1000000?'1jt':(n/1000)+'rb')+'</button>').join('')+'</div></div><div class="fld"><label>Nominal lain</label><input class="inp" data-key="custom" inputmode="numeric" placeholder="cth: 75.000" value="'+DV.custom+'"></div>';
+ case 'bebas':return '<div class="fld"><label>Nominal (IDR, tanpa sen)</label><input class="inp" data-key="bebas" inputmode="numeric" value="'+fmtRp(DV.bebas)+'"></div><p class="note">Min Rp 10.000 · maks Rp 100.000.000 — dicek ulang di server; klien hanya preview.</p>';
+ case 'paket':return '<div class="fld"><label>Paket santunan — Rp 250.000 / paket</label>'+stepper('qty',DV.qty)+'</div>';
+ case 'multi':return (AV.cfg.multi.items.length?'':'<p class="note">Belum ada paket dikonfigurasi admin.</p>')+AV.cfg.multi.items.map((it,i)=>'<div class="fld"><label>'+(it.name||'Paket '+(i+1))+' — '+fmtRp(it.price)+' / paket</label>'+stepper('m'+i,DV.mqty[i]||0)+'</div>').join('');
+ case 'qurban':return '<div class="fld"><label>Bagian qurban — Rp 2.800.000 / bagian (kambing, 7 bagian)</label>'+stepper('share',DV.share)+'</div><div class="fld"><label>Atas nama beneficiary</label><input class="inp" data-key="benefit" placeholder="Nama penyembelihan…" value="'+DV.benefit+'"></div>';
+ case 'zakat':return '<div class="fld"><label>Penghasilan bulanan</label><input class="inp" data-key="income" inputmode="numeric" value="'+fmtRp(DV.income)+'"></div><div class="fld"><label>Hutang / cicilan bulanan</label><input class="inp" data-key="debt" inputmode="numeric" value="'+fmtRp(DV.debt)+'"></div><div class="krow"><span>Penghasilan bersih</span><b id="zkBase">—</b></div><div class="krow"><span>Nisab bulanan (85 g emas ÷ 12)</span><b id="zkNisab">—</b></div><div class="krow"><span>Zakat 2,5% (half-up)</span><b id="zkZakat">—</b></div><p class="note" id="zkNote">Termasuk subtype zakat pertanian; semua parameter evidenced dan divalidasi server.</p>';
+ case 'fitrah':return '<div class="fld"><label>Jumlah jiwa</label><input class="inp" data-key="jiwa" type="number" min="0" value="'+DV.jiwa+'"></div><div class="krow"><span>Harga bahan pokok / jiwa (server)</span><b>Rp 40.000</b></div>';
+ case 't9':return '<p class="note" style="color:var(--bad)">⛔ Tipe 9 legacy tidak punya rendering publik — menjadi exception import eksplisit, bukan form kesembilan.</p>';
+}return '';}
+function updateTotal(){
+ let t=null,msg='';
+ switch(DV.variant){
+  case 'preset':t=DV.custom?parseRp(DV.custom):DV.preset;if(DV.custom&&!t)msg='Nominal tidak valid.';break;
+  case 'bebas':t=parseRp(DV.bebas);if(t<10000)msg='Minimal Rp 10.000';else if(t>100000000)msg='Maksimal Rp 100.000.000';break;
+  case 'paket':t=DV.qty*250000;break;
+  case 'multi':t=AV.cfg.multi.items.reduce((s,it,i)=>s+(DV.mqty[i]||0)*it.price,0);break;
+  case 'qurban':t=DV.share*2800000;break;
+  case 'zakat':{const base=Math.max(0,parseRp(DV.income)-parseRp(DV.debt)),nisab=Math.round(85*GOLD/12);t=base>=nisab?Math.round(base*0.025):0;if(base>=nisab)msg='';else msg='Di bawah nisab bulanan ('+fmtRp(nisab)+') — zakat Rp 0; donasi tetap bisa dilanjutkan sebagai infak.';const g=id=>document.getElementById(id);if(g('zkBase')){g('zkBase').textContent=fmtRp(base);g('zkNisab').textContent=fmtRp(nisab);g('zkZakat').textContent=fmtRp(t);g('zkNote').textContent=msg||'Termasuk subtype zakat pertanian; semua parameter evidenced dan divalidasi server.';}break;}
+  case 'fitrah':t=DV.jiwa*40000;break;
+  case 't9':msg='Tipe 9 legacy tidak tersedia untuk donasi.';break;
+ }
+ DV.total=t;DV.err=msg;
+ document.getElementById('totalVal').textContent=t==null?'—':fmtRp(t);
+ const e=document.getElementById('totalErr');e.textContent=msg;e.style.display=msg?'block':'none';
+}
+function renderVariant(){document.getElementById('variantBody').innerHTML=variantHTML(DV.variant);updateTotal();}
+const chipBox=document.getElementById('variantChips');
+function setVariant(v){DV.variant=v;chipBox.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.v===v));renderVariant();document.querySelectorAll('#variantNotes li').forEach(li=>li.style.background=li.dataset.v===v?'var(--acc-soft)':'');}
+chipBox.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b&&!b.title)setVariant(b.dataset.v);});
+const vb=document.getElementById('variantBody');
+vb.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(!b)return;
+ if(b.dataset.act==='preset'){DV.preset=+b.dataset.n;DV.custom='';renderVariant();}
+ if(b.dataset.act==='step'){const k=b.dataset.key;
+  if(/^m\d+$/.test(k)){const i=+k.slice(1);DV.mqty[i]=Math.max(0,(DV.mqty[i]||0)+(+b.dataset.step));}
+  else{DV[k]=Math.max(0,(+DV[k]||0)+(+b.dataset.step));if(k==='share')DV.share=Math.min(7,Math.max(1,DV.share));}
+  renderVariant();}
+});
+vb.addEventListener('input',e=>{const i=e.target,k=i.dataset.key;if(!k)return;
+ if(k==='benefit'){DV.benefit=i.value;return;}
+ if(k==='jiwa'){DV.jiwa=Math.max(0,parseInt(i.value||'0',10));updateTotal();return;}
+ DV[k]=i.value;i.value=i.value?fmtRp(parseRp(i.value)):'';updateTotal();
+});
+function submitDonate(){
+ if(DV.err){return;}
+ if(DV.total==null||DV.total<=0){DV.err='Nominal belum terisi.';const e=document.getElementById('totalErr');e.textContent=DV.err;e.style.display='block';return;}
+ document.getElementById('paySum').textContent='Donasi '+fmtRp(DV.total)+' · Santunan Yatim Ramadhan 1447'+(DV.variant==='qurban'?' · '+DV.share+' bagian qurban':'')+(DV.variant==='fitrah'?' · '+DV.jiwa+' jiwa':'');
+ showPay();
+}
+setVariant('preset');
+// ---- admin: editor + pratinjau varian form (non-submitting, server tetap otoritatif)
+const AV={variant:'paket',cfg:{preset:{sug:'50000,100000,250000,500000,1000000'},bebas:{min:50000,max:100000000},paket:{price:250000},multi:{items:[{name:'Sembako',price:250000},{name:'Santunan anak',price:500000}]},qurban:{price:2800000,shares:7},zakat:{gold:1350000,rate:2.5},fitrah:{price:40000}},common:{customField:'Nama penerima doa (teks, wajib)',formula:'jumlah * 250000',loginReq:false},rt:{sel:250000,bebas:250000,qty:2,mqty:[1,0],share:1,jiwa:4,income:10000000,debt:0}};
+const shortRp=n=>n>=1e6?(n/1e6).toLocaleString('id-ID')+'jt':(n/1000)+'rb';
+const aFld=(l,k,v)=>'<div class="fld"><label>'+l+'</label><input class="inp" data-ek="'+k+'" value="'+v+'"></div>';
+const aStep=(k,val)=>'<div style="display:flex;gap:10px;align-items:center"><button class="btn sm gray" data-ap="step" data-key="'+k+'" data-step="-1">−</button><b style="min-width:26px;text-align:center;font-size:15px">'+val+'</b><button class="btn sm gray" data-ap="step" data-key="'+k+'" data-step="1">＋</button></div>';
+function admEditorHTML(){const c=AV.cfg[AV.variant];switch(AV.variant){
+ case 'preset':return aFld('Nominal suggested (pisah koma)','sug',c.sug);
+ case 'bebas':return aFld('Minimum','min',fmtRp(c.min))+aFld('Maksimum','max',fmtRp(c.max));
+ case 'paket':return aFld('Harga paket','price',fmtRp(c.price));
+ case 'multi':return '<div class="fld"><label>Paket (repeater dinamis)</label></div>'+c.items.map((it,i)=>'<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><input class="inp" data-mi="'+i+'" data-mf="name" value="'+it.name+'" style="flex:1" placeholder="Nama paket"><input class="inp" data-mi="'+i+'" data-mf="price" inputmode="numeric" value="'+fmtRp(it.price)+'" style="flex:0 0 110px"><button class="btn sm" style="background:var(--bad)" data-mact="del" data-mi="'+i+'">✕</button></div>').join('')+'<button class="btn sm ghost" data-mact="add">＋ Tambah paket</button>';
+ case 'qurban':return aFld('Harga per bagian','price',fmtRp(c.price))+aFld('Jumlah bagian','shares',c.shares);
+ case 'zakat':return aFld('Harga emas / gram','gold',fmtRp(c.gold))+aFld('Rate zakat (%)','rate',c.rate);
+ case 'fitrah':return aFld('Harga per jiwa','price',fmtRp(c.price));
+ case 't9':return '<p class="note" style="color:var(--bad)">⛔ Tipe 9: opsi admin legacy tanpa rendering publik — diarsipkan saat migrasi, tidak dapat dikonfigurasi.</p>';
+}return '';}
+function admPreviewHTML(){const c=AV.cfg[AV.variant],r=AV.rt;switch(AV.variant){
+ case 'preset':return '<div class="fld"><label>Pilih nominal</label><div class="amt">'+c.sug.split(',').map(s=>{const n=parseInt(s.trim(),10)||0;return '<button data-ap="psel" data-n="'+n+'"'+(r.sel===n?' class="on"':'')+'>'+(n?shortRp(n):'?')+'</button>';}).join('')+'</div>';
+ case 'bebas':return '<div class="fld"><label>Nominal</label><input class="inp" data-ap-in="bebas" inputmode="numeric" value="'+fmtRp(r.bebas)+'"></div>';
+ case 'paket':return '<div class="fld"><label>Paket — '+fmtRp(c.price)+' / paket</label>'+aStep('qty',r.qty)+'</div>';
+ case 'multi':return (c.items.length?'':'<p class="note">Belum ada paket.</p>')+c.items.map((it,i)=>'<div class="fld"><label>'+(it.name||'Paket '+(i+1))+' — '+fmtRp(it.price)+'</label>'+aStep('m'+i,r.mqty[i]||0)+'</div>').join('');
+ case 'qurban':return '<div class="fld"><label>Bagian — '+fmtRp(c.price)+' / bagian</label>'+aStep('share',r.share)+'</div>';
+ case 'zakat':return '<div class="fld"><label>Penghasilan bulanan</label><input class="inp" data-ap-in="income" inputmode="numeric" value="'+fmtRp(r.income)+'"></div><div class="fld"><label>Hutang / cicilan</label><input class="inp" data-ap-in="debt" inputmode="numeric" value="'+fmtRp(r.debt)+'"></div>';
+ case 'fitrah':return '<div class="fld"><label>Jumlah jiwa</label>'+aStep('jiwa',r.jiwa)+'</div>';
+ case 't9':return '<p class="note">Tidak ada pratinjau — varian tidak tersedia.</p>';
+}return '';}
+function admCalc(){const c=AV.cfg[AV.variant],r=AV.rt;let t=null,vmsg='';
+ const fmsg=(AV.variant!=='t9'&&!/^[\w\s+\-*/().,]*$/.test(AV.common.formula||''))?'Formula di luar subset aritmetika — akan ditolak saat mapping.':'';
+ switch(AV.variant){
+  case 'preset':t=r.sel||null;break;
+  case 'bebas':t=r.bebas;if(t<c.min)msg='Di bawah minimum '+fmtRp(c.min);else if(t>c.max)msg='Di atas maksimum '+fmtRp(c.max);break;
+  case 'paket':t=r.qty*c.price;break;
+  case 'multi':t=c.items.length?c.items.reduce((s,it,i)=>s+(r.mqty[i]||0)*it.price,0):null;break;
+  case 'qurban':t=r.share*c.price;break;
+  case 'zakat':{const base=Math.max(0,r.income-r.debt),nisab=Math.round(85*c.gold/12);t=base>=nisab?Math.round(base*c.rate/100):0;if(base<nisab)msg='Di bawah nisab ('+fmtRp(nisab)+') — zakat 0.';break;}
+  case 'fitrah':t=r.jiwa*c.price;break;
+ }
+ return{t,msg:[fmsg,vmsg].filter(Boolean).join(' · ')};}
+function admTotal(){const r=admCalc();document.getElementById('admTotal').textContent=r.t==null?'—':fmtRp(r.t);const e=document.getElementById('admErr');e.textContent=r.msg;e.style.display=r.msg?'block':'none';}
+function admRender(){document.getElementById('admEditor').innerHTML=admEditorHTML()+(AV.variant!=='t9'?'<div class="fld"><label>Field kustom</label><input class="inp" data-ek="customField" value="'+AV.common.customField+'"></div><div class="fld"><label>Formula tambahan</label><input class="inp" data-ek="formula" style="font-family:var(--mono)" value="'+AV.common.formula+'"></div><div class="fld"><label>Login wajib</label> <button class="pill" id="admLogin" style="cursor:pointer">'+(AV.common.loginReq?'Aktif':'Nonaktif')+'</button></div>':'');
+ document.getElementById('admPreview').innerHTML=admPreviewHTML();admTotal();}
+const avChips=document.getElementById('admVarChips');
+avChips.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b||b.title)return;AV.variant=b.dataset.v;avChips.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));admRender();});
+document.getElementById('admEditor').addEventListener('input',e=>{const i=e.target;
+ const mi=i.dataset.mi;
+ if(mi!==undefined){const f=i.dataset.mf,it=AV.cfg.multi.items[+mi];if(!it)return;if(f==='name'){it.name=i.value;}else{it.price=parseRp(i.value);i.value=i.value?fmtRp(it.price):'';}document.getElementById('admPreview').innerHTML=admPreviewHTML();admTotal();return;}
+ const k=i.dataset.ek;if(!k)return;
+ if(k==='customField'){AV.common.customField=i.value;return;}
+ if(k==='formula'){AV.common.formula=i.value;admTotal();return;}
+ const c=AV.cfg[AV.variant];
+ if(k==='sug'){c.sug=i.value;document.getElementById('admPreview').innerHTML=admPreviewHTML();return;}
+ if(k==='shares'||k==='rate'){c[k]=Math.max(0,parseFloat(i.value)||0);}
+ else{c[k]=parseRp(i.value);i.value=i.value?fmtRp(c[k]):'';}
+ admTotal();});
+document.getElementById('admEditor').addEventListener('click',e=>{
+ if(e.target.id==='admLogin'){AV.common.loginReq=!AV.common.loginReq;e.target.textContent=AV.common.loginReq?'Aktif':'Nonaktif';return;}
+ const m=e.target.closest('[data-mact]');if(!m)return;
+ if(m.dataset.mact==='add'){AV.cfg.multi.items.push({name:'Paket baru',price:0});AV.rt.mqty.push(0);}
+ if(m.dataset.mact==='del'){const i=+m.dataset.mi;AV.cfg.multi.items.splice(i,1);AV.rt.mqty.splice(i,1);}
+ admRender();});
+const apv=document.getElementById('admPreview');
+apv.addEventListener('click',e=>{const b=e.target.closest('button[data-ap]');if(!b)return;
+ if(b.dataset.ap==='psel'){AV.rt.sel=+b.dataset.n;apv.querySelectorAll('.amt button').forEach(x=>x.classList.toggle('on',x===b));admTotal();}
+ if(b.dataset.ap==='step'){const k=b.dataset.key;
+  if(/^m\d+$/.test(k)){const i=+k.slice(1);AV.rt.mqty[i]=Math.max(0,(AV.rt.mqty[i]||0)+(+b.dataset.step));}
+  else{AV.rt[k]=Math.max(0,(+AV.rt[k]||0)+(+b.dataset.step));if(k==='share')AV.rt.share=Math.min(AV.cfg.qurban.shares,Math.max(1,AV.rt.share));}
+  apv.innerHTML=admPreviewHTML();admTotal();}
+});
+apv.addEventListener('input',e=>{const i=e.target,k=i.dataset.apIn;if(!k)return;AV.rt[k]=parseRp(i.value);i.value=i.value?fmtRp(AV.rt[k]):'';admTotal();});
+admRender();
+// ---- settings: repeater channel/gateway
+const GATEWAYS=['Transfer manual','Flip','iPaymu','Tripay','Midtrans','Remit Cepat','Moota'];
+const GV=[{gw:'Transfer manual',label:'Transfer manual — BCA',status:'terhubung',on:true},{gw:'Midtrans',label:'Midtrans',status:'live',on:true},{gw:'Flip',label:'Flip',status:'sandbox',on:false},{gw:'Moota',label:'Moota — mutasi BCA',status:'terhubung',on:true}];
+function gwRender(){
+ const l=document.getElementById('gwList');
+ l.innerHTML=GV.map((g,i)=>'<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><select class="inp" data-gi="'+i+'" data-gf="gw" style="flex:1 1 130px">'+GATEWAYS.map(n=>'<option'+(n===g.gw?' selected':'')+'>'+n+'</option>').join('')+'</select><input class="inp" data-gi="'+i+'" data-gf="label" value="'+g.label+'" style="flex:1 1 120px" placeholder="label / akun"><select class="inp" data-gi="'+i+'" data-gf="status" style="flex:0 0 100px"><option'+(g.status==='sandbox'?' selected':'')+'>sandbox</option><option'+(g.status==='live'?' selected':'')+'>live</option><option'+(g.status==='terhubung'?' selected':'')+'>terhubung</option></select><button class="pill" data-gact="toggle" data-gi="'+i+'" style="cursor:pointer;'+(g.on?'background:var(--ok-soft);color:var(--ok)':'')+'">'+(g.on?'aktif ✓':'nonaktif')+'</button><button class="btn sm" style="background:var(--bad)" data-gact="del" data-gi="'+i+'">✕</button></div>').join('');
+ const on=GV.filter(g=>g.on).length;document.getElementById('gwCount').textContent=GV.length+' channel · '+on+' aktif';
+}
+document.getElementById('gwAdd').addEventListener('click',()=>{GV.push({gw:'Flip',label:'',status:'sandbox',on:false});gwRender();});
+document.getElementById('gwList').addEventListener('click',e=>{const b=e.target.closest('[data-gact]');if(!b)return;const g=GV[+b.dataset.gi];
+ if(b.dataset.gact==='toggle')g.on=!g.on;
+ if(b.dataset.gact==='del')GV.splice(+b.dataset.gi,1);
+ gwRender();});
+document.getElementById('gwList').addEventListener('input',e=>{const i=e.target.dataset.gi;if(i===undefined)return;GV[+i][e.target.dataset.gf]=e.target.value;});
+document.getElementById('gwList').addEventListener('change',e=>{const i=e.target.dataset.gi;if(i===undefined)return;GV[+i][e.target.dataset.gf]=e.target.value;});
+gwRender();
+// ---- invoice states
+document.getElementById('invChips').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;document.querySelectorAll('#invChips .chip').forEach(c=>c.classList.toggle('on',c===b));['wait','paid','expired','unknown'].forEach(s=>document.getElementById('inv-'+s).style.display=s===b.dataset.s?'block':'none');});
+// ---- fundraiser
+function frReq(){const m=document.getElementById('frMsg');m.style.display='block';}
+// ---- checklist progress
+function recount(){let done=0,total=0;document.querySelectorAll('details').forEach(d=>{const cks=[...d.querySelectorAll('.ck input')];const dn=cks.filter(c=>c.checked).length;total+=cks.length;done+=dn;const pill=d.querySelector('[data-count]');if(pill)pill.textContent=dn+'/'+cks.length;});const pct=total?Math.round(done/total*100):0;document.getElementById('progAll').textContent=pct+'%';document.getElementById('progAllBar').style.width=pct+'%';}
+document.querySelectorAll('.ck input').forEach(c=>c.addEventListener('change',()=>{c.closest('.ck').classList.toggle('done',c.checked);recount();}));recount();
+</script>
+</main>
+</div>
+</body>
+</html>

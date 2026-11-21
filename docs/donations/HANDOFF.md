@@ -13,6 +13,7 @@ Reading order:
 3. [Requirements](SPEC.md)
 4. [Technical design](DESIGN.md)
 5. [Implementation plan and phase checklist](PLAN.md): step status lives there
+6. [Interactive spec](spec-interactive.html): visual companion (diagrams, state machines, permission matrix, UI mockups). A presentation aid only — the markdown documents remain the source of truth.
 
 ## Next
 
