@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impor &amp; ekspor · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="impor" data-role="admin" class="space-y-6">
+  <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Impor &amp; ekspor</h1><p class="text-sm text-muted-foreground">Hanya administrator. Impor tidak pernah mengirim pesan, membuat tugas tindak lanjut, atau menghitung ulang komisi.</p></div>
+
+  <div class="tabs-list max-w-full justify-start overflow-x-auto" data-tabs>
+    <button class="tabs-trigger flex-none" data-tab="donasi" aria-selected="true">Impor donasi</button>
+    <button class="tabs-trigger flex-none" data-tab="kontak">Impor kontak</button>
+    <button class="tabs-trigger flex-none" data-tab="riwayat">Riwayat &amp; unduhan <span class="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">6</span></button>
+  </div>
+
+  <section data-panel="donasi" id="imp-donasi" class="space-y-4"></section>
+  <section data-panel="kontak" id="imp-kontak" class="space-y-4" hidden></section>
+
+  <section data-panel="riwayat" class="space-y-4" hidden>
+    <div class="space-y-1"><h2 class="text-lg font-semibold">Riwayat &amp; unduhan</h2><p class="text-sm text-muted-foreground">Berkas ekspor disimpan privat dan hanya bisa diunduh administrator. Tautan kedaluwarsa setelah 7 hari; ekspor bisa dibuat ulang.</p></div>
+    <div class="overflow-x-auto rounded-md border"><table class="tbl">
+      <thead><tr><th class="pl-3">Jenis</th><th>Rincian</th><th>Oleh</th><th>Waktu</th><th>Status</th><th></th></tr></thead>
+      <tbody id="history"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script>
+// ---- Riwayat: exports and imports as background jobs
+const H = [
+  ['Ekspor donasi', '30 hari terakhir · semua kampanye · IDR · 30 kolom', 'Fatimah Zahra', 'Hari ini 09.12', ['badge-success', 'Siap'], '<button class="btn btn-outline btn-sm" onclick="P.toast(\'Mengunduh donasi-2026-03-12.xlsx\')"><i data-lucide="download"></i>Unduh</button><span class="block pt-1 text-xs text-muted-foreground">kedaluwarsa 7 hari lagi</span>'],
+  ['Ekspor donasi', 'Ramadhan 1447 H · Santunan Yatim Ramadhan · IDR', 'Fatimah Zahra', 'Hari ini 09.20', ['badge-secondary', 'Sedang dibuat'], '<div class="h-1.5 w-28 overflow-hidden rounded-full bg-muted"><div class="h-full w-3/5 rounded-full bg-primary"></div></div><span class="block pt-1 text-xs text-muted-foreground">1.200 dari 2.000 baris</span>'],
+  ['Impor donasi', 'donasi-lama.xlsx → Qurban 1447 H · 480 baris', 'Fatimah Zahra', 'Kemarin 21.03', ['badge-warning', 'Terhenti di batch 2 dari 5'], '<button class="btn btn-outline btn-sm" onclick="P.toast(\'Dilanjutkan dari batch 3. Baris yang sudah masuk tidak diimpor ulang.\')">Lanjutkan</button>'],
+  ['Impor donasi', 'donasi-februari.xlsx → Wakaf Sumur Desa Cikadu · 212 baris', 'Fatimah Zahra', '10 Mar 14.40', ['badge-success', 'Selesai · 3 error'], '<button class="btn btn-ghost btn-sm" onclick="P.toast(\'Mengunduh 3 baris error dengan alasannya.\')">Baris error</button>'],
+  ['Impor kontak', 'kontak-majelis.xlsx → Majelis Ahad · 340 baris', 'Fatimah Zahra', '8 Mar 10.02', ['badge-success', 'Selesai'], ''],
+  ['Ekspor donasi', 'Februari 2026 · semua kampanye · IDR', 'Fatimah Zahra', '1 Mar 08.00', ['badge-outline', 'Kedaluwarsa'], '<button class="btn btn-ghost btn-sm" onclick="P.toast(\'Ekspor dibuat ulang dengan filter yang sama.\')">Buat ulang</button>'],
+]
+document.getElementById('history').innerHTML = H.map(([k, d, by, when, [cls, st], act]) => `<tr><td class="pl-3 font-medium whitespace-nowrap">${k}</td><td class="min-w-64 text-muted-foreground">${d}</td><td class="whitespace-nowrap">${by}</td><td class="whitespace-nowrap text-muted-foreground">${when}</td><td><span class="badge ${cls}">${st}</span></td><td class="text-right">${act}</td></tr>`).join('')
+
+// ---- One import flow, configured for donations (legacy 13-column template) and contacts (3-column template)
+const IMPORTS = {
+  donasi: {
+    title: 'Impor donasi', target: 'Kampanye tujuan', targets: ['Santunan Yatim Ramadhan', 'Wakaf Sumur Desa Cikadu', 'Qurban 1447 H', 'Zakat Fitrah 1447 H'],
+    template: 'template_upload_donasi.xlsx', file: 'donasi-maret.xlsx', batch: 100,
+    cols: [['A', 'invoice_id', 'Nomor invoice', 'Kunci duplikat. Kosong = dibuatkan.'], ['B', 'user_id', 'ID pengguna lama', 'Dicocokkan ke akun hasil migrasi; boleh kosong.'], ['C', 'name', 'Nama donatur', 'Wajib.'], ['D', 'whatsapp', 'Nomor WhatsApp', '08… atau 62…'], ['E', 'email', 'Email', 'Opsional.'], ['F', 'comment', 'Doa / komentar', 'Opsional.'], ['G', 'anonim', 'Anonim', '1 atau 0.'], ['H', 'nominal', 'Nominal', 'Angka bulat, mata uang kampanye.'], ['I', 'status', 'Status', 'success / waiting.'], ['J', 'payment_code', 'Kode pembayaran', 'Misal: bca, bsi, qris.'], ['K', 'payment_number', 'Nomor rekening/referensi', 'Opsional.'], ['L', 'payment_account', 'Atas nama rekening', 'Opsional.'], ['M', 'date', 'Tanggal', 'YYYY-MM-DD HH:MM; kosong = waktu impor.']],
+    head: ['Baris', 'Invoice', 'Nama', 'WhatsApp', 'Nominal', 'Status', 'Tanggal'],
+    rows: [
+      [2, 'INV-0301-001', 'Ahmad Fauzi', '0812•••4501', 'Rp 250.000', 'Lunas', '1 Mar 2026 08.12', 'ok'],
+      [3, 'INV-0301-002', 'Hamba Allah', '0857•••1120', 'Rp 100.000', 'Lunas', '1 Mar 2026 09.40', 'ok'],
+      [4, 'INV-0215-118', 'Siti Aminah', '0811•••6560', 'Rp 2.000.000', 'Lunas', '15 Feb 2026 19.40', 'dup', 'Invoice sudah ada (diimpor 10 Mar).'],
+      [5, 'INV-0302-004', 'Budi Santoso', '0813•••442', 'Rp 500.000', 'Menunggu', '2 Mar 2026 08.21', 'ok'],
+      [6, 'INV-0302-005', '', '0819•••003', 'Rp 100.000', 'Lunas', '2 Mar 2026 10.05', 'err', 'Nama kosong.'],
+      [7, 'INV-0302-006', 'Dewi Kartika', '0815•••919', 'Rp 150.000', 'sukses?', '2 Mar 2026 16.12', 'err', 'Status “sukses?” tidak dikenal. Pakai success atau waiting.'],
+      [8, 'INV-0303-007', 'Joko Prasetyo', '12345', 'Rp 75.000', 'Lunas', '3 Mar 2026 21.05', 'err', 'Nomor WhatsApp tidak valid.'],
+      [9, 'INV-0303-008', 'Rina Wulandari', '0812•••789', 'Rp 1.000.000', 'Lunas', '3 Mar 2026 08.51', 'ok'],
+      [10, '', 'Andi Wijaya', '0821•••330', 'Rp 50.000', 'Lunas', '3 Mar 2026 15.02', 'ok', 'Invoice dibuatkan: INV-IMP-0010.'],
+    ],
+    counts: { total: 186, ok: 179, dup: 4, err: 3 },
+    note: 'Donasi berstatus lunas dicatat sebagai riwayat: tidak membuat tugas tindak lanjut, pesan, atau komisi baru. Nominal tidak pernah dibulatkan; nilai di luar batas ditolak per baris.',
+  },
+  kontak: {
+    title: 'Impor kontak', target: 'Grup tujuan', targets: ['Donatur Santunan', 'Majelis Ahad', 'Relawan Qurban', '+ Grup baru…'],
+    template: 'template_upload_data_group.xlsx', file: 'kontak-relawan.xlsx', batch: 200,
+    cols: [['A', 'name', 'Nama', 'Wajib.'], ['B', 'whatsapp', 'Nomor WhatsApp', 'Kunci duplikat dalam grup.'], ['C', 'sapaan', 'Sapaan', 'Opsional, misal Bapak / Ibu.']],
+    head: ['Baris', 'Nama', 'WhatsApp', 'Sapaan'],
+    rows: [
+      [2, 'Hasan Basri', '0812•••3301', 'Bapak', 'ok'], [3, 'Nur Aini', '0857•••2290', 'Ibu', 'ok'],
+      [4, 'Rahmat', '0813•••1180', '', 'dup', 'Nomor sudah ada di grup ini.'], [5, 'Lina', '08-12', 'Kak', 'err', 'Nomor WhatsApp tidak valid.'],
+    ],
+    counts: { total: 58, ok: 56, dup: 1, err: 1 },
+    note: 'Kontak yang sudah berhenti berlangganan tetap tidak menerima pesan siaran, meski diimpor ulang.',
+  },
+}
+const RES = { ok: ['badge-success', 'Siap'], dup: ['badge-warning', 'Duplikat'], err: ['badge-destructive', 'Error'] }
+
+function importer(id) {
+  const c = IMPORTS[id], el = document.getElementById('imp-' + id)
+  let step = 1, filter = 'all', dupPolicy = 'skip', timer = null, target = c.targets[0]
+  const steps = () => `<ol class="flex flex-wrap items-center gap-2 text-sm">${['Unggah berkas', 'Periksa', 'Terapkan'].map((l, i) => `<li class="flex items-center gap-2 ${i + 1 === step ? 'font-medium' : 'text-muted-foreground'}"><span class="flex size-6 items-center justify-center rounded-full text-xs ${i + 1 < step ? 'bg-primary/15 text-primary' : i + 1 === step ? 'bg-primary text-primary-foreground' : 'bg-muted'}">${i + 1 < step ? '✓' : i + 1}</span>${l}${i < 2 ? '<i data-lucide="chevron-right" class="size-4 text-muted-foreground"></i>' : ''}</li>`).join('')}</ol>`
+  const colsTable = (mapping) => `<div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr><th class="pl-3">Kolom</th><th>Judul di berkas</th><th>${mapping ? 'Diisi ke' : 'Isian'}</th>${mapping ? '' : '<th>Keterangan</th>'}</tr></thead><tbody>${c.cols.map(([col, key, label, hint]) => `<tr><td class="pl-3 font-mono text-xs">${col}</td><td class="font-mono text-xs">${key}</td><td>${mapping ? `<select class="input h-8 w-56" aria-label="Isian untuk kolom ${col}">${c.cols.map(([, , l]) => `<option ${l === label ? 'selected' : ''}>${l}</option>`).join('')}<option>Abaikan kolom ini</option></select>` : label}</td>${mapping ? '' : `<td class="text-muted-foreground">${hint}</td>`}</tr>`).join('')}</tbody></table></div>`
+
+  function draw() {
+    clearInterval(timer)
+    let body = ''
+    if (step === 1) body = `
+      <div class="card gap-4 py-5"><div class="space-y-4 px-5">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="space-y-2"><label class="label" for="${id}-target">${c.target}</label><select id="${id}-target" class="input" data-target>${c.targets.map((t) => `<option ${t === target ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="space-y-2"><span class="label">Template</span><button type="button" class="btn btn-outline w-full sm:w-auto" onclick="P.toast('Mengunduh ${c.template}')"><i data-lucide="file-down"></i>Unduh template (${c.cols.length} kolom)</button></div>
+        </div>
+        <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center hover:bg-accent/50">
+          <i data-lucide="file-spreadsheet" class="size-8 text-muted-foreground"></i><span class="font-medium">Pilih berkas XLSX atau XLS</span><span class="text-xs text-muted-foreground">Maksimal 5 MB dan 5.000 baris. Rumus di dalam berkas tidak dijalankan; yang dibaca hanya nilainya.</span>
+          <input type="file" accept=".xlsx,.xls" class="sr-only" data-file></label>
+        <details class="text-sm"><summary class="cursor-pointer text-muted-foreground">Atau tempel dari spreadsheet</summary><textarea class="textarea mt-2 font-mono text-xs" rows="4" placeholder="Salin baris dari Excel atau Google Sheets, termasuk baris judul, lalu tempel di sini."></textarea></details>
+        <div class="flex justify-end"><button type="button" class="btn btn-primary" data-go="2">Periksa berkas</button></div>
+      </div></div>
+      <details class="card gap-3 py-5" open><summary class="cursor-pointer px-5 font-semibold">Isi template (${c.cols.length} kolom, sama dengan DonasiAja)</summary><div class="px-5 pt-3">${colsTable(false)}</div></details>`
+    if (step === 2) {
+      const shown = c.rows.filter((r) => filter === 'all' || r[c.head.length] === filter)
+      body = `
+      <div class="flex flex-wrap items-center gap-2 text-sm"><i data-lucide="file-spreadsheet" class="size-4 text-muted-foreground"></i><span class="font-medium">${c.file}</span><span class="text-muted-foreground">→ ${target}</span><span class="badge badge-secondary">Judul kolom dikenali: template DonasiAja</span></div>
+      <div class="grid gap-4 sm:grid-cols-4">
+        <div class="stat"><div class="text-sm text-muted-foreground">Baris</div><div class="text-2xl font-semibold tabular-nums">${c.counts.total}</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Siap diimpor</div><div class="text-2xl font-semibold tabular-nums text-success">${c.counts.ok}</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Duplikat</div><div class="text-2xl font-semibold tabular-nums">${c.counts.dup}</div></div>
+        <div class="stat"><div class="text-sm text-muted-foreground">Error</div><div class="text-2xl font-semibold tabular-nums text-destructive">${c.counts.err}</div></div>
+      </div>
+      <details class="card gap-3 py-5"><summary class="cursor-pointer px-5 font-semibold">Pencocokan kolom</summary><div class="px-5 pt-3">${colsTable(true)}</div></details>
+      <div class="card gap-4 py-5"><div class="space-y-4 px-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">${[['all', 'Semua'], ['ok', 'Siap'], ['dup', 'Duplikat'], ['err', 'Error']].map(([k, l]) => `<button type="button" data-filter="${k}" class="rounded-full border px-3 py-1 text-sm ${filter === k ? 'border-primary bg-primary/5 font-medium text-primary' : 'hover:bg-accent'}">${l}</button>`).join('')}</div>
+          <div class="flex items-center gap-2 text-sm"><label for="${id}-dup" class="text-muted-foreground">Duplikat:</label><select id="${id}-dup" class="input h-8 w-auto" data-dup><option value="skip" ${dupPolicy === 'skip' ? 'selected' : ''}>Lewati</option><option value="stop" ${dupPolicy === 'stop' ? 'selected' : ''}>Batalkan impor bila ada</option></select></div>
+        </div>
+        <div class="overflow-x-auto rounded-md border"><table class="tbl"><thead><tr>${c.head.map((h, i) => `<th class="${i === 0 ? 'pl-3' : ''}">${h}</th>`).join('')}<th>Hasil</th></tr></thead><tbody>
+          ${shown.map((r) => { const n = c.head.length, [cls, l] = RES[r[n]]; return `<tr>${r.slice(0, n).map((v, i) => `<td class="${i === 0 ? 'pl-3 tabular-nums text-muted-foreground' : ''} ${v === '' ? 'text-muted-foreground' : ''}">${v === '' ? '—' : v}</td>`).join('')}<td><span class="badge ${cls}">${l}</span>${r[n + 1] ? `<span class="block pt-1 text-xs ${r[n] === 'err' ? 'text-destructive' : 'text-muted-foreground'}">${r[n + 1]}</span>` : ''}</td></tr>` }).join('')}
+        </tbody></table></div>
+        <p class="text-xs text-muted-foreground">Menampilkan contoh ${shown.length} baris dari ${c.counts.total}. Baris error tidak diimpor; perbaiki di berkas lalu impor lagi, baris yang sudah masuk akan terdeteksi sebagai duplikat.</p>
+        <p class="proto-note">${c.note}</p>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="btn btn-outline" data-go="1">Kembali</button><button type="button" class="btn btn-primary" data-go="3" ${dupPolicy === 'stop' && c.counts.dup ? 'disabled' : ''}>Impor ${c.counts.ok} baris</button></div>
+        ${dupPolicy === 'stop' && c.counts.dup ? '<p class="text-right text-xs text-destructive">Ada duplikat. Pilih “Lewati” atau hapus barisnya dari berkas.</p>' : ''}
+      </div></div>`
+    }
+    if (step === 3) {
+      const batches = Math.ceil(c.counts.ok / c.batch)
+      body = `<div class="card gap-4 py-5"><div class="space-y-4 px-5" data-run>
+        <div class="flex items-center justify-between gap-3"><p class="font-medium" data-run-title>Mengimpor…</p><span class="text-sm tabular-nums text-muted-foreground" data-run-count></span></div>
+        <div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary transition-all" style="width:0%" data-run-bar></div></div>
+        <p class="text-xs text-muted-foreground">Diproses per batch ${c.batch} baris. Kalau terputus, impor dilanjutkan dari batch terakhir di Riwayat tanpa menggandakan baris.</p>
+        <div class="hidden flex-col-reverse gap-2 sm:flex-row sm:justify-end" data-run-done>
+          ${c.counts.err ? `<button type="button" class="btn btn-outline" onclick="P.toast('Mengunduh ${c.counts.err} baris error dengan alasannya.')"><i data-lucide="download"></i>Unduh baris error</button>` : ''}
+          <button type="button" class="btn btn-outline" data-go="1">Impor berkas lain</button>
+          <a class="btn btn-primary" href="${id === 'donasi' ? 'app-workspace.html#donasi' : '#'}">${id === 'donasi' ? 'Lihat donasi kampanye' : 'Lihat grup'}</a>
+        </div></div></div>`
+      el.innerHTML = `<div class="space-y-1"><h2 class="text-lg font-semibold">${c.title}</h2></div>${steps()}${body}`; P.icons()
+      let done = 0
+      const tick = () => {
+        done = Math.min(batches, done + 1)
+        const rowsDone = Math.min(c.counts.ok, done * c.batch)
+        el.querySelector('[data-run-bar]').style.width = (rowsDone / c.counts.ok * 100) + '%'
+        el.querySelector('[data-run-count]').textContent = `Batch ${done} dari ${batches} · ${rowsDone} baris`
+        if (done === batches) {
+          clearInterval(timer)
+          el.querySelector('[data-run-title]').textContent = `Selesai: ${c.counts.ok} diimpor, ${c.counts.dup} duplikat dilewati, ${c.counts.err} error.`
+          el.querySelector('[data-run-done]').classList.replace('hidden', 'flex')
+        }
+      }
+      tick(); timer = setInterval(tick, 700)
+      return
+    }
+    el.innerHTML = `<div class="space-y-1"><h2 class="text-lg font-semibold">${c.title}</h2></div>${steps()}${body}`
+    P.icons()
+  }
+  el.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]'); if (go) { step = Number(go.dataset.go); filter = 'all'; draw() }
+    const fb = e.target.closest('[data-filter]'); if (fb) { filter = fb.dataset.filter; draw() }
+  })
+  el.addEventListener('change', (e) => {
+    if (e.target.matches('[data-target]')) target = e.target.value
+    if (e.target.matches('[data-dup]')) { dupPolicy = e.target.value; draw() }
+    if (e.target.matches('[data-file]') && e.target.files.length) { step = 2; draw() }
+  })
+  draw()
+}
+importer('donasi'); importer('kontak')
+</script>
+</body>
+</html>

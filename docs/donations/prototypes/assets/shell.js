@@ -10,14 +10,14 @@ const NAV = {
       { id: 'kampanye', label: 'Kampanye', icon: 'heart-handshake', href: 'app-kampanye.html' },
       { id: 'tugas', label: 'Tindak lanjut', icon: 'message-circle', href: 'app-tugas.html', badge: 5 },
       { id: 'kontak', label: 'Kontak & grup', icon: 'contact', href: '#' },
-      { id: 'laporan', label: 'Laporan', icon: 'chart-column', href: '#' },
+      { id: 'laporan', label: 'Laporan', icon: 'chart-column', href: 'app-laporan.html' },
     ] },
   ],
   admin: [
     { label: 'Pengelolaan', items: [
       { id: 'payout', label: 'Payout penggalang', icon: 'hand-coins', href: 'app-payout.html', badge: 3 },
       { id: 'verifikasi', label: 'Verifikasi', icon: 'badge-check', href: '#' },
-      { id: 'impor', label: 'Impor & ekspor', icon: 'file-spreadsheet', href: '#' },
+      { id: 'impor', label: 'Impor & ekspor', icon: 'file-spreadsheet', href: 'app-impor.html' },
       { id: 'pengguna', label: 'Pengguna', icon: 'users', href: '#' },
       { id: 'pengaturan', label: 'Pengaturan', icon: 'settings', href: 'app-pengaturan.html' },
       { id: 'backup', label: 'Backup', icon: 'database-backup', href: '#' },

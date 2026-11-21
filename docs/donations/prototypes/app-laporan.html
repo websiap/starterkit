@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/shell.js"></script>
+<script src="assets/reports.js"></script>
+</head>
+<body>
+<main id="page" data-page="laporan" data-role="admin" class="space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="min-w-0 space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Laporan</h1><p class="text-sm text-muted-foreground">Semua kampanye. Untuk satu kampanye, buka Laporan di workspace-nya.</p></div>
+    <div class="tabs-list" role="tablist" aria-label="Tampilan prototype"><button class="tabs-trigger" data-view="admin" aria-selected="true">Administrator</button><button class="tabs-trigger" data-view="cs" aria-selected="false">CS</button></div>
+  </div>
+  <div id="report" class="space-y-6"></div>
+</main>
+<script>
+document.body.insertAdjacentHTML('beforeend', REPORTS.exportDialog)
+let report = document.getElementById('report')
+const show = (role) => {
+  // Re-create the container so the report binds its listeners once per view.
+  const fresh = report.cloneNode(false); report.replaceWith(fresh); report = fresh
+  REPORTS.mount(report, { role })
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === role)))
+}
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)))
+show('admin')
+</script>
+</body>
+</html>

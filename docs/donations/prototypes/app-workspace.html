@@ -8,6 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
 <script src="assets/shell.js"></script>
 <script src="assets/forms.js"></script>
+<script src="assets/reports.js"></script>
 </head>
 <body>
 <main id="page" data-page="kampanye" data-role="admin" data-title="Santunan Yatim Ramadhan" class="space-y-6">
@@ -165,7 +166,11 @@
       <!-- Sections not drawn in detail -->
       <section data-section="konten" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="file-pen-line" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Cerita &amp; kabar terbaru</p><p class="text-sm text-muted-foreground">Editor teks kaya terbatas (paragraf, judul, daftar, tautan, gambar, video yang diizinkan), sampul, dan kabar terbaru.</p></div></div></section>
       <section data-section="penggalang" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="megaphone" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Penggalang kampanye ini</p><p class="text-sm text-muted-foreground">Daftar penggalang, kunjungan → pengajuan → lunas, dan komisi per penggalang.</p></div></div></section>
-      <section data-section="laporan" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="chart-column" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Laporan kampanye</p><p class="text-sm text-muted-foreground">Total per mata uang, perangkat, UTM, waktu sampai lunas; filter sama dengan ekspor.</p></div></div></section>
+      <!-- Laporan: the shared report, fixed to this campaign (assets/reports.js) -->
+      <section data-section="laporan" class="space-y-4" hidden>
+        <div class="space-y-1"><h2 class="text-lg font-semibold">Laporan kampanye</h2><p class="text-sm text-muted-foreground">Sama dengan halaman Laporan, terkunci ke kampanye ini.</p></div>
+        <div id="ws-report" class="space-y-6"></div>
+      </section>
       <!-- Pengaturan -->
       <section data-section="pengaturan" class="space-y-4" hidden>
         <div class="space-y-1"><h2 class="text-lg font-semibold">Pengaturan kampanye</h2><p class="text-sm text-muted-foreground">Perubahan berlaku untuk donasi baru. Donasi yang sudah ada tetap memakai nilai saat dibuat.</p></div>
@@ -572,6 +577,10 @@ noTarget.addEventListener('change', () => {
 noEnd.addEventListener('change', () => { document.getElementById('set-end').disabled = noEnd.checked })
 document.getElementById('set-target').addEventListener('input', (e) => { const v = P.digits(e.target.value); e.target.value = v ? P.rp(v) : ''; document.getElementById('set-progress').textContent = v ? `Terkumpul Rp 128.450.000 (${Math.floor(12845000000 / v)}%).` : 'Isi target, atau pilih Tanpa target.' })
 document.getElementById('set-slug').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') })
+
+// ---- Laporan (assets/reports.js), scoped to this campaign
+document.body.insertAdjacentHTML('beforeend', REPORTS.exportDialog)
+REPORTS.mount(document.getElementById('ws-report'), { campaign: 'Santunan Yatim Ramadhan' })
 </script>
 </body>
 </html>
