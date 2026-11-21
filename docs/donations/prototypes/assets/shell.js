@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ${g.label ? `<div class="flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70">${g.label}</div>` : ''}
       <div class="flex flex-col gap-1">${g.items.map(item).join('')}</div></div>`).join('')}
       <div class="relative mt-auto flex w-full min-w-0 flex-col p-2"><div class="flex flex-col gap-1">
-        <a href="pub-kampanye.html" class="flex h-8 items-center gap-2 rounded-md p-2 text-sm hover:bg-sidebar-accent [&>svg]:size-4"><i data-lucide="globe"></i>Lihat situs<i data-lucide="external-link" class="ml-auto size-3.5 opacity-60"></i></a>
+        <a href="pub-beranda.html" class="flex h-8 items-center gap-2 rounded-md p-2 text-sm hover:bg-sidebar-accent [&>svg]:size-4"><i data-lucide="globe"></i>Lihat situs<i data-lucide="external-link" class="ml-auto size-3.5 opacity-60"></i></a>
       </div></div>
     </nav>
     <div class="flex flex-col gap-2 p-2">

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yayasan Amal Sejahtera · Prototype</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/public.js"></script>
+</head>
+<body>
+<!-- `/`: the public campaign listing (DESIGN §1, §6). Published and listed campaigns only; private categories and
+     unlisted campaigns never appear here. The same listing styles serve embeds and stored listing definitions. -->
+<main id="public" class="space-y-8">
+  <div class="proto-note flex flex-wrap items-center gap-2 print:hidden"><span>Prototype · gaya daftar:</span><span class="flex flex-wrap gap-1" id="layouts"></span></div>
+
+  <section class="space-y-4">
+    <p class="text-sm font-medium text-primary">Yayasan Amal Sejahtera</p>
+    <h1 class="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">Bersama menebar manfaat untuk yatim, dhuafa, dan umat</h1>
+    <p class="max-w-2xl text-muted-foreground">Donasi Anda disalurkan langsung oleh tim kami, dengan laporan penyaluran di setiap kampanye.</p>
+    <div class="flex flex-wrap gap-6 pt-2 text-sm">
+      <div><p class="text-xl font-semibold tabular-nums">Rp 1,2 M</p><p class="text-muted-foreground">tersalurkan 2025</p></div>
+      <div><p class="text-xl font-semibold tabular-nums">14.380</p><p class="text-muted-foreground">donatur</p></div>
+      <div><p class="text-xl font-semibold tabular-nums">36</p><p class="text-muted-foreground">kampanye selesai</p></div>
+    </div>
+  </section>
+
+  <section class="space-y-4" id="listing">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold">Kampanye berjalan</h2>
+      <div class="relative w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"></i><input id="q" class="input h-9 bg-background pl-8" placeholder="Cari kampanye…"></div>
+    </div>
+    <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" id="cats" role="tablist" aria-label="Kategori"></div>
+    <div id="items"></div>
+    <div class="flex justify-center" id="more-wrap"><button class="btn btn-outline bg-background" id="more">Muat lebih banyak</button></div>
+  </section>
+
+  <section class="grid grid-cols-1 gap-6 rounded-2xl border bg-background p-6 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div class="space-y-1"><h2 class="text-lg font-semibold">Ingin menghitung zakat?</h2><p class="text-sm text-muted-foreground">Kalkulator zakat penghasilan, maal, dan pertanian. Hasilnya bisa langsung ditunaikan.</p></div>
+    <a class="btn btn-primary" href="pub-kampanye.html"><i data-lucide="calculator"></i>Hitung zakat</a>
+  </section>
+
+  <section class="space-y-3">
+    <h2 class="text-lg font-semibold">Donasi terbaru</h2>
+    <div class="divide-y rounded-xl border bg-background" id="recent"></div>
+  </section>
+</main>
+<script>
+const CAMPAIGNS = [
+  { t: 'Santunan Yatim Ramadhan 1447 H', cat: 'Santunan', got: 128450000, target: 200000000, days: 18, donors: 842, tone: 'from-primary/30 via-primary/10 to-accent', urgent: true },
+  { t: 'Wakaf Sumur Desa Sukamaju', cat: 'Wakaf', got: 41200000, target: 60000000, days: 34, donors: 311, tone: 'from-sky-300/40 via-sky-100/30 to-accent' },
+  { t: 'Qurban 1447 H', cat: 'Qurban', got: 89600000, target: null, days: 66, donors: 64, tone: 'from-amber-300/40 via-amber-100/30 to-accent' },
+  { t: 'Zakat Penghasilan', cat: 'Zakat', got: 23125000, target: null, days: null, donors: 98, tone: 'from-emerald-300/40 via-emerald-100/30 to-accent' },
+  { t: 'Beasiswa Santri Tahfiz', cat: 'Pendidikan', got: 18300000, target: 120000000, days: 52, donors: 117, tone: 'from-violet-300/40 via-violet-100/30 to-accent' },
+  { t: 'Renovasi Musala Al-Ikhlas', cat: 'Wakaf', got: 52750000, target: 85000000, days: 40, donors: 203, tone: 'from-orange-300/40 via-orange-100/30 to-accent' },
+  { t: 'Sembako Lansia Dhuafa', cat: 'Santunan', got: 9800000, target: 30000000, days: 21, donors: 76, tone: 'from-rose-300/40 via-rose-100/30 to-accent' },
+  { t: 'Ambulans Gratis Kecamatan', cat: 'Kesehatan', got: 210400000, target: 450000000, days: 120, donors: 1290, tone: 'from-red-300/40 via-red-100/30 to-accent' },
+]
+const LAYOUTS = { grid: 'Grid', list: 'Daftar', slider: 'Slider', expand: 'Bisa diperluas' }
+let layout = 'grid', cat = 'Semua', q = '', shown = 6
+const pct = (c) => c.target ? Math.min(100, Math.round(c.got / c.target * 100)) : null
+const short = (n) => n >= 1e9 ? 'Rp ' + (n / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' M' : n >= 1e6 ? 'Rp ' + (n / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' jt' : P.rp(n)
+const left = (c) => c.days == null ? 'Tanpa batas waktu' : c.days + ' hari lagi'
+const bar = (c) => `<div class="h-2 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full bg-primary ${c.target ? '' : 'opacity-35'}" style="width:${pct(c) ?? 100}%"></div></div>`
+const amounts = (c) => `<div class="flex items-end justify-between gap-2 text-sm"><div><p class="font-semibold tabular-nums">${short(c.got)}</p><p class="text-xs text-muted-foreground">${c.target ? 'dari ' + short(c.target) : 'terkumpul'}</p></div><p class="text-xs text-muted-foreground">${left(c)}</p></div>`
+const cover = (c, cls) => `<div class="relative bg-gradient-to-br ${c.tone} ${cls}">${c.urgent ? '<span class="badge badge-default absolute top-3 left-3">Mendesak</span>' : ''}</div>`
+
+const card = (c) => `<a href="pub-kampanye.html" class="group flex flex-col overflow-hidden rounded-xl border bg-background transition-shadow hover:shadow-md">
+  ${cover(c, 'aspect-[16/9]')}
+  <div class="flex flex-1 flex-col gap-3 p-4"><p class="text-xs font-medium text-primary">${c.cat}</p><h3 class="line-clamp-2 font-semibold leading-snug group-hover:text-primary">${c.t}</h3>
+  <div class="mt-auto space-y-2">${bar(c)}${amounts(c)}</div></div></a>`
+const row = (c) => `<a href="pub-kampanye.html" class="group flex gap-4 rounded-xl border bg-background p-3 hover:shadow-md">
+  ${cover(c, 'aspect-square w-24 shrink-0 self-start rounded-lg sm:aspect-[4/3] sm:w-40')}
+  <div class="flex min-w-0 flex-1 flex-col gap-2 py-1"><p class="text-xs font-medium text-primary">${c.cat}</p><h3 class="line-clamp-2 font-semibold leading-snug group-hover:text-primary">${c.t}</h3>
+  <div class="mt-auto space-y-1.5">${bar(c)}${amounts(c)}</div></div></a>`
+const expand = (c) => `<details class="group rounded-xl border bg-background">
+  <summary class="flex cursor-pointer list-none items-center gap-3 p-4 marker:hidden [&::-webkit-details-marker]:hidden">
+    <div class="min-w-0 flex-1"><p class="text-xs font-medium text-primary">${c.cat}</p><p class="truncate font-semibold">${c.t}</p></div>
+    <span class="hidden text-sm tabular-nums text-muted-foreground sm:block">${pct(c) != null ? pct(c) + '%' : short(c.got)}</span>
+    <i data-lucide="chevron-down" class="size-4 text-muted-foreground transition-transform group-open:rotate-180"></i></summary>
+  <div class="space-y-3 border-t p-4">${bar(c)}${amounts(c)}<p class="text-sm text-muted-foreground">${c.donors.toLocaleString('id-ID')} donatur. Laporan penyaluran dibagikan di halaman kampanye.</p>
+  <div class="flex gap-2"><a class="btn btn-primary btn-sm" href="pub-kampanye.html#donate">Donasi</a><a class="btn btn-outline btn-sm" href="pub-kampanye.html">Lihat cerita</a></div></div></details>`
+
+function draw() {
+  document.getElementById('layouts').innerHTML = Object.entries(LAYOUTS).map(([k, l]) => `<button data-layout="${k}" class="rounded-md border px-2 py-0.5 ${k === layout ? 'border-primary bg-background font-medium text-foreground' : 'bg-background/60'}">${l}</button>`).join('')
+  const cats = ['Semua', ...new Set(CAMPAIGNS.map((c) => c.cat))]
+  document.getElementById('cats').innerHTML = cats.map((k) => `<button role="tab" aria-selected="${k === cat}" data-cat="${k}" class="shrink-0 rounded-full border px-3 py-1 text-sm ${k === cat ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-accent'}">${k}</button>`).join('')
+  const list = CAMPAIGNS.filter((c) => (cat === 'Semua' || c.cat === cat) && (!q || c.t.toLowerCase().includes(q)))
+  const visible = layout === 'slider' ? list : list.slice(0, shown)
+  const items = document.getElementById('items')
+  items.className = { grid: 'grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-3', list: 'grid grid-cols-1 gap-3 lg:grid-cols-2', slider: '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:scroll-px-0 sm:px-0 [&>a]:w-72 [&>a]:shrink-0 [&>a]:snap-start', expand: 'space-y-2' }[layout]
+  items.innerHTML = visible.length ? visible.map({ grid: card, list: row, slider: card, expand }[layout]).join('')
+    : `<div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-background px-6 py-12 text-center"><p class="font-medium">Tidak ada kampanye yang cocok</p><p class="text-sm text-muted-foreground">Coba kategori lain atau kata kunci yang berbeda.</p></div>`
+  document.getElementById('more-wrap').hidden = layout === 'slider' || list.length <= shown
+  P.icons()
+}
+document.addEventListener('click', (e) => {
+  const l = e.target.closest('[data-layout]'); if (l) { layout = l.dataset.layout; draw() }
+  const c = e.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; shown = 6; draw() }
+})
+document.getElementById('q').addEventListener('input', (e) => { q = e.target.value.toLowerCase(); draw() })
+document.getElementById('more').addEventListener('click', () => { shown += 6; draw() })
+document.getElementById('recent').innerHTML = [['Hamba Allah', 'Santunan Yatim Ramadhan', 250000, '2 menit lalu'], ['Siti Aminah', 'Zakat Penghasilan', 312500, '32 menit lalu'], ['Andi W.', 'Ambulans Gratis Kecamatan', 500000, '1 jam lalu']]
+  .map(([n, c, a, w]) => `<div class="flex items-center justify-between gap-3 p-4 text-sm"><div class="min-w-0"><p class="font-medium">${n}</p><p class="truncate text-xs text-muted-foreground">${c} · ${w}</p></div><p class="tabular-nums">${P.rp(a)}</p></div>`).join('')
+draw()
+</script>
+</body>
+</html>
