@@ -2,7 +2,7 @@
 
 ## Current state
 
-Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents; `init-project` has not been run and no application code exists. `origin/usecase/donations` is at `6b8d2c3`; later commits (interactive spec, messaging decision) are local until pushed.
+Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents; `init-project` has not been run and no application code exists. Everything is pushed to `origin/usecase/donations`.
 
 Requirements, technical design and implementation plan are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
 
@@ -23,7 +23,7 @@ Phase 0 of the plan, once implementation is authorized. Its first steps: rebuild
 
 Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
 
-Open review point: `spec-interactive.html` explains the design in Indonesian, while AGENTS.md wants docs in English (UI text in its mockups stays Indonesian). The user decides between translating its prose and recording an exception in `AGENTS.project.md`. The other review points of 2026-11-21 are applied (see the PLAN log).
+All review points of 2026-11-21 are applied (see the PLAN log); the Indonesian interactive spec is a recorded exception in `AGENTS.project.md`.
 
 ## Good to know
 
