@@ -2,15 +2,19 @@
 
 ## Current state
 
-Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents; `init-project` has not been run and no application code exists. Everything is pushed to `origin/usecase/donations`.
+Documents only, on branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). The branch is `main` plus the donations documents and prototypes; `init-project` has not been run and no application code exists. Everything is committed and pushed to `origin/usecase/donations`.
 
-Requirements, technical design and implementation plan are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
+Requirements, technical design, implementation plan and the feature inventory's dispositions are approved by the user. Approval covers documents only: implementation, deployment, service activation and production changes each need separate authorization.
 
-2026-11-21 decision: no automated donor messaging in the release. No email and no Wanotif; donor messages are CS compose tasks (`wa.me` links marked sent by hand), team alerts are in-app only (no Telegram), login is by WhatsApp number, password reset goes through CS and an administrator. Resend, Wanotif and Telegram are optional phase 12, outside the release gate. DESIGN, PLAN, SPEC, the project notes and `spec-interactive.html` reflect this; where they disagree, the markdown wins.
+User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
-2026-11-22 decisions: payments in the release are manual transfer and Duitku only (QRIS and POP, modelled on `usecase/event`); Flip, iPaymu, Tripay, Midtrans, Remit Cepat and Moota are optional phase 13. Regions use the `wilayah.id` API, the UI is Indonesian only, no certificate at first, no `/en` `/id` prefixes. Migration of the one existing DonasiAja site stays in scope.
-
-The feature inventory is rebuilt in [INVENTORY.md](INVENTORY.md) and its dispositions are approved by the user (2026-11-22).
+- No automated messaging: donor messages are CS tasks opened as `wa.me` compose links and marked sent by hand; team alerts are in-app. Email, Wanotif and Telegram are optional phase 12.
+- Login by WhatsApp number; password reset through CS and an administrator; a member's number is verified in reverse (the member sends a code from their WhatsApp, CS records the match).
+- Payments: manual transfer and Duitku (QRIS, POP), modelled on `usecase/event`. Flip, iPaymu, Tripay, Midtrans, Remit Cepat and Moota are optional phase 13.
+- Imports by paste from a spreadsheet only (the starter's `PasteImport`), with the DonasiAja template headers as aliases; exports stay XLSX.
+- Indonesian UI only; regions through the `wilayah.id` API; no certificate at first; no `/en` `/id` prefixes.
+- Categories: a category in use is deleted only after its campaigns move; display order is set by the team.
+- Migration of the one existing DonasiAja site stays in scope (phase 9).
 
 Reading order:
 
@@ -18,31 +22,44 @@ Reading order:
 2. [Project notes](../../AGENTS.project.md): domain terms and project rules
 3. [Requirements](SPEC.md)
 4. [Technical design](DESIGN.md)
-5. [Implementation plan and phase checklist](PLAN.md): step status lives there
+5. [Implementation plan and phase checklist](PLAN.md): step status and the dated log live there
 6. [Feature inventory](INVENTORY.md): every DonasiAja feature with evidence, disposition and phase
-7. [Interactive spec](spec-interactive.html): visual companion (diagrams, state machines, permission matrix) that embeds the UI prototypes. A presentation aid only — the markdown documents remain the source of truth.
-8. [UI prototypes](prototypes/index.html): static pages in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` workspace and public-page patterns). Fourteen pages (settings and workspace show only manual transfer and Duitku; other gateways appear as "Fase 13 · belum tersedia"): team home, campaign list and workspace, CS follow-up tasks, contacts and groups (`app-kontak.html`), payouts, reports (`app-laporan.html`), imports and exports (`app-impor.html`), settings, member area, public listing `/` (`pub-beranda.html`), campaign and donate, invoice states, login. Shared code in `prototypes/assets/` (`theme.js`, `shell.js`, `public.js`, `forms.js` with the eight form variants, `reports.js` with the report shared by the reports page and the workspace). Sample data is illustrative and not kept consistent across pages. Pre-implementation reference: once real screens exist, they win and the prototypes may be retired.
+7. [Interactive spec](spec-interactive.html): visual companion that embeds the prototypes; a presentation aid only
+8. [UI prototypes](prototypes/index.html): see below
 
 ## Next
 
-Phase 0 of the plan. The inventory step is done. The remaining phase 0 steps write application code and need the user's implementation authorization: project setup, then reading `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
+Phase 0 of the plan. Its inventory step is done; the remaining steps write application code and wait for the user's implementation authorization: project setup (`init-project`, combined app, the WhatsApp-number login filter on `main` first), then reading `usecase/infaqlink` and `usecase/qris-bridge` before the job-core proof.
 
-The campaign workspace's "Pengaturan" section (`prototypes/app-workspace.html#pengaturan`, its own "Kampanye" nav group) was drawn 2026-11-22: basics (title, slug, category, location), target and deadline (no-target, no-deadline, stop at target, show progress; currency locked once donations exist), per-campaign payment methods (bank accounts, unique code, Duitku QRIS/POP) and status/visibility (draft, review, published; listed). The workspace's "Formulir donasi" section was redesigned the same day at the user's request: the eight types as cards with icon and description; per-type editors with add/remove/reorder rows and Rupiah inputs instead of comma-separated text (`assets/forms.js` now holds structured settings); donor fields with salutation, anonymous label, extra fields and an opt-in total formula ("Hitung total bayar dari isian donatur": insertable names, the formula spelled out with the preview's numbers, parsed and never eval'd); form texts; a sticky preview. Both sections were checked without a browser: HTML balance, script syntax, and a happy-dom run of the editor and of the public donate page (every type mounts, edits and the formula update the preview). Also drawn 2026-11-22: the reports page and the workspace "Laporan" section (one shared report: period/campaign/CS/fundraiser/status filters, per-currency totals, daily chart, time to pay, payment methods, devices, UTM, per campaign/CS/fundraiser tables, export dialog; a CS view), and the imports and exports page (imports by paste only, user decision 2026-11-22, following the starter's `PasteImport`: paste, match columns, per-cell check, all-or-nothing save of at most 1,000 rows; the DonasiAja 13-column donation and 3-column contact headers are recognised as aliases; history with expiring private XLSX export downloads). The 7-day download expiry is a proposed default, not a decision. Checked with happy-dom like the form editor, including a pasted legacy-format sample with duplicate, empty, decimal and bad-number rows. Also drawn 2026-11-22: contacts and groups (`app-kontak.html`): group list with create/rename/delete (deleting a group keeps its contacts), members table with search and opt-out filter, contact sheet (salutation, normalized number, groups, opt-out, donations matched by number; an existing number joins the group instead of duplicating), group schedules that create CS tasks and skip opted-out contacts, a CS view, and "Tempel dari spreadsheet" opening the import page on the contacts tab with the group chosen. Checked with happy-dom. The workspace's "Cerita & kabar" and "Penggalang" sections are drawn too (story editor with cover and updates; per-campaign fundraising settings, fundraiser funnel table and per-fundraiser commission override); every workspace section now has a screen. Verification is drawn too (`app-verifikasi.html`): identity and organization review queues and the CS number-match tab, which CS reaches from a CS-only "Verifikasi nomor" menu entry. Category management is in the campaign list (`app-kampanye.html`, "Kelola kategori"), with working Status/Kategori filters; category names are the same on every prototype page. Browser check done 2026-11-22 in Chrome (chrome-devtools-axi, viewport emulated at 1440×900 and 360×780) on verification, contacts, reports, imports (including the paste preview), campaign list (including Kelola kategori) and every workspace section: no horizontal page overflow, no console errors after fixes. It caught a real bug the happy-dom runs missed (a page constant `ORG` clashing with the one in `assets/shell.js`, which stopped the whole verification script) and layout issues since fixed (report tiles wrapping, fundraiser table cut off, a duplicate button, a truncated salutation select).
+Until then, prototype work can continue. Still without a screen: the "Pengguna" and "Backup" menu entries (`href: '#'` in `prototypes/assets/shell.js`; Pengguna is the starter's users page plus the domain profile and staff assignment, Backup is the operational runbook of phase 10).
 
-Open points in INVENTORY.md: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`. A Duitku merchant account with sandbox access is needed before phase 4.
+Open questions for the user:
 
-Decisions to confirm during phase 0, recorded as proposed defaults in the design: currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility split mapped from legacy `publish_status`, and the shape of the starter filter for WhatsApp-number login (normalize the typed value, relabel the field), which is a change on `main` first.
+- Export downloads expire after 7 days in the prototypes: a proposed default, not a decision.
+- INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
+- A Duitku merchant account with sandbox access is needed before phase 4.
+- To confirm during phase 0 (proposed defaults in DESIGN): currency exponents (IDR 0, MYR 2), the campaign lifecycle/visibility mapping from legacy `publish_status`, and the shape of the starter login filter.
 
-All review points of 2026-11-21 are applied (see the PLAN log); the Indonesian interactive spec and prototypes are a recorded exception in `AGENTS.project.md`.
+## Prototypes
+
+Fifteen static pages in `prototypes/` in the starter's look (Tailwind v4 browser CDN with the theme of `src/ui/style.css`, shadcn class recipes, `usecase/event` patterns). Sample data is illustrative and not kept consistent across pages; once real screens exist they win and the prototypes may be retired.
+
+- Team: home (`app-beranda`), campaign list with category management and filters (`app-kampanye`), campaign workspace with every section drawn (`app-workspace`: dashboard, report, donations, follow-up, fundraisers, story and updates, form editor, CS assignment, settings), CS follow-up tasks (`app-tugas`), contacts and groups (`app-kontak`), reports (`app-laporan`), payouts (`app-payout`), verification with the CS number-match tab (`app-verifikasi`), imports and exports (`app-impor`), settings (`app-pengaturan`).
+- Member: `app-member` (own donations, fundraising and payouts, profile and verification).
+- Public: listing `/` (`pub-beranda`), campaign and donate (`pub-kampanye`), invoice states (`pub-invoice`), login (`masuk`).
+- Shared code in `prototypes/assets/`: `theme.js` (theme and helpers `P.*`), `shell.js` (sidebar per role; a `csOnly` entry shows only to CS), `public.js`, `forms.js` (the eight form variants, structured settings), `reports.js` (the report used by the reports page and the workspace).
+- Several pages have an "Administrator / CS" switch that shows the CS view.
+
+Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that day; the others on 2026-11-21): no horizontal page overflow, no console errors. Remaining console notes are form-label accessibility issues, mostly on older pages. The paste preview wraps long values because the starter's `PasteImport` does (`whitespace-pre-wrap`); a fix belongs on `main`.
 
 ## Good to know
 
-- Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The dump has 27 of 29 plugin tables, no WordPress users/content/media and no uploads: complete exports are a cutover prerequisite.
-- The detailed discovery notes of the first session were session-local and are gone. Rederive details from the legacy source; do not rely on them.
-- Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end. `usecase/event` was read as an interaction reference only.
+- Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The main file is `donasiaja/donasiaja-plugins.php`; INVENTORY.md cites it as `P:<line>`. The dump has 27 of 29 plugin tables, no WordPress users/content/media and no uploads: complete exports are a cutover prerequisite.
+- Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end.
 - Starter facts checked 2026-11-21: usernames must match `[a-z0-9_-]{3,40}` and there is no filter for the login value or its label; an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
-- Prototypes need internet (CDN, fonts). View them through a local server, e.g. `python3 -m http.server 8765` in `docs/donations/`, then `/spec-interactive.html#prototypes` or `/prototypes/`. Checked 2026-11-21 in Chrome at 1440px and 360px, every page and all four listing styles: no console errors (only a `favicon.ico` 404 from the local server), no horizontal overflow; the task, donate and mark-paid flows work. Opening the files directly without a server was not tried.
-- Prototype checks: `assets/shell.js` declares globals `ORG`, `NAV` and `USERS`; a page script must not reuse those names. happy-dom runs that skip `shell.js` do not catch such clashes, so check pages in a real browser. Chrome caches `assets/*.js` from `python3 -m http.server`; serve with `Cache-Control: no-store` or hard-reload when re-checking. With chrome-devtools-axi, `resize` stops at the window's minimum width (500px): use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, wrap the command in a function rather than a `$VAR` holding several words.
+- Viewing prototypes: they need internet (CDN, fonts). Serve `docs/donations/`, e.g. `python3 -m http.server 8765`, and open `/prototypes/` or `/spec-interactive.html#prototypes`. Chrome caches `assets/*.js` from that server; when re-checking, hard-reload or serve with `Cache-Control: no-store`. A `favicon.ico` 404 is expected.
+- Writing prototypes: `assets/shell.js` declares the globals `ORG`, `NAV` and `USERS`, so a page script must not reuse those names. Quick logic checks with happy-dom skip `shell.js` and miss such clashes; always finish with a real browser.
+- Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
 
 ## Key implementation constraints
