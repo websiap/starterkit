@@ -13,6 +13,7 @@ Done in phase 0 (details in the PLAN log):
 - Alarm proof (`src/features/donations/alarm-proof.test.ts`): SQL and an unawaited `setAlarm` in one `transactionSync` are atomic; pattern chosen in DESIGN §5.
 - Durable job core (`jobs.ts`, `job-kinds.ts`, `schema.ts` migration `donations_0001_jobs`, `alarm` hook, `jobs.test.ts`): dedupe, re-arm from SQL, fair batches, leases, backoff, `unknown`/`failed`, dispatch fence. No job kind is registered yet.
 - Money proof (`money.ts`, `money.test.ts`): bigint stored units, decimal strings over HTTP, `STRICT` INTEGER columns bound as text and read with `CAST(... AS TEXT)`.
+- Sanitizer (`sanitize.ts`: `HTMLRewriter` as tokenizer, own output) and browser XLSX writer (`xlsx.ts`, `write-excel-file` 4.1.1 by dynamic import), each with its proof.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -37,13 +38,12 @@ Reading order:
 
 ## Next
 
-Phase 0, last step: dependency proofs. Pick sanitization (constrained rich text: http(s) links, YouTube/Vimeo embeds) and XLSX export libraries that run on Workers, pin them, and give each a minimal runtime test; legacy password/QR libraries only if their real inputs need them. Then phase 0's exit: the user's review before phase 1.
+Every phase 0 step is done. Phase 0's exit is the user's review of what was built (PLAN phase 0 "Exit"); after that, phase 1 (accounts, permissions and retained identity) needs the user's go-ahead.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
 Open questions for the user:
 
-- Export downloads expire after 7 days in the prototypes: a proposed default, not a decision.
 - INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
 - A Duitku merchant account with sandbox access is needed before phase 4.
 - To confirm during phase 0 (proposed defaults in DESIGN): the campaign lifecycle/visibility mapping from legacy `publish_status`.
@@ -69,6 +69,7 @@ Last checked 2026-11-22 in Chrome at 1440×900 and 360×780 (pages changed that 
 - Viewing prototypes: they need internet (CDN, fonts). Serve `docs/donations/`, e.g. `python3 -m http.server 8765`, and open `/prototypes/` or `/spec-interactive.html#prototypes`. Chrome caches `assets/*.js` from that server; when re-checking, hard-reload or serve with `Cache-Control: no-store`. A `favicon.ico` 404 is expected.
 - Writing prototypes: `assets/shell.js` declares the globals `ORG`, `NAV` and `USERS`, so a page script must not reuse those names. Quick logic checks with happy-dom skip `shell.js` and miss such clashes; always finish with a real browser.
 - Browser tool (chrome-devtools-axi): `resize` stops at the window's 500px minimum, so use `emulate --viewport 360x780x2,mobile,touch`; `eval` takes one expression (wrap statements in an arrow function). In zsh, call it through a shell function, not a `$VAR` holding several words.
+- `HTMLRewriter` exists in the Worker and the Durable Object, not in the browser; `write-excel-file` needs the browser (fflate's Web Worker) for large files.
 - Job tests: the object's real alarm (with `JOB_KINDS`) fires during a test when work is due now, so tests enqueue in the future and call `runJobs` with a clock an hour ahead. `setAlarm` with a time <= 0 rejects; unawaited, that rejection is silent.
 - A plugin's `alarm` hook runs outside the backup lock and takes it per step with `ctx.write(...)`; `init`, `fetch` and WebSocket hooks may not write.
 - Never commit donor records, source dumps, password hashes, credentials or private documents.
@@ -79,4 +80,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (41 files, 399 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (43 files, 410 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
