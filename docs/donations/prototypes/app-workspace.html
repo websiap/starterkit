@@ -70,26 +70,71 @@
         <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"><span id="count"></span><div class="flex gap-1"><button class="btn btn-outline btn-sm" disabled>Sebelumnya</button><button class="btn btn-outline btn-sm">Berikutnya</button></div></div>
       </section>
 
-      <!-- Konten & formulir -->
+      <!-- Formulir donasi: four steps on the left, sticky preview on the right -->
       <section data-section="formulir" class="space-y-4" hidden>
-        <div class="space-y-1"><h2 class="text-lg font-semibold">Formulir donasi</h2><p class="text-sm text-muted-foreground">Pilih jenis formulir dan atur nilainya. Pratinjau tidak mengirim donasi; server tetap menghitung ulang total.</p></div>
-        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <div class="card gap-4 py-5">
-            <div class="space-y-2 px-5"><label class="label" for="form-type">Jenis formulir</label><select id="form-type" class="input"></select></div>
-            <div class="space-y-4 px-5" id="form-config"></div>
-            <div class="mx-5 space-y-3 border-t pt-4">
-              <p class="text-sm font-medium">Isian donatur</p>
-              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Nama &amp; nomor WhatsApp wajib</label>
-              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Boleh sembunyikan nama (Hamba Allah)</label>
-              <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked class="size-4 accent-primary">Kolom doa publik</label>
-              <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Email (opsional)</label>
-              <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Wajib login untuk berdonasi</label>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1"><h2 class="text-lg font-semibold">Formulir donasi</h2><p class="text-sm text-muted-foreground">Pratinjau tidak mengirim donasi; server tetap menghitung ulang total.</p></div>
+          <span class="badge badge-outline">Versi 3 · dipakai sejak 1 Mar 2026</span>
+        </div>
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div class="space-y-6">
+            <div class="card gap-4 py-5">
+              <div class="flex items-center gap-3 px-5"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">1</span><div><h3 class="font-semibold">Jenis formulir</h3><p class="text-sm text-muted-foreground">Mengganti jenis membuat versi baru. Donasi lama tetap memakai versinya.</p></div></div>
+              <div class="grid grid-cols-1 gap-2 px-5 sm:grid-cols-2 2xl:grid-cols-4" id="form-types" role="radiogroup" aria-label="Jenis formulir"></div>
             </div>
-            <div class="flex justify-end gap-2 px-5"><button class="btn btn-outline">Batal</button><button class="btn btn-primary" onclick="P.toast('Formulir disimpan sebagai versi baru. Donasi lama tetap memakai versi lamanya.')">Simpan</button></div>
+
+            <div class="card gap-4 py-5">
+              <div class="flex items-center gap-3 px-5"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">2</span><div><h3 class="font-semibold" id="form-step2">Nominal</h3><p class="text-sm text-muted-foreground">Nilai dalam Rupiah. Urutan di sini sama dengan urutan di halaman.</p></div></div>
+              <div class="space-y-4 px-5" id="form-editor"></div>
+            </div>
+
+            <div class="card gap-4 py-5">
+              <div class="flex items-center gap-3 px-5"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">3</span><div><h3 class="font-semibold">Isian donatur</h3><p class="text-sm text-muted-foreground">Nama dan nomor WhatsApp selalu diminta.</p></div></div>
+              <div class="space-y-4 px-5" id="donor-config">
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" data-opt="sapaan" checked class="mt-0.5 size-4 accent-primary"><span class="flex-1">Sapaan<span class="block text-xs text-muted-foreground">Pilihan dipisah koma, tampil sebelum nama.</span><input class="input mt-2" data-opt-text="sapaan" value="Bapak, Ibu, Kak"></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" data-opt="anonim" checked class="mt-0.5 size-4 accent-primary"><span class="flex-1">Boleh sembunyikan nama<span class="block text-xs text-muted-foreground">Nama yang tampil di daftar donatur:</span><input class="input mt-2" data-opt-text="anonim" value="Hamba Allah"></span></label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-opt="doa" checked class="size-4 accent-primary">Kolom doa (tampil publik setelah moderasi)</label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-opt="email" class="size-4 accent-primary">Email (opsional, hanya disimpan)</label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" data-opt="login" class="size-4 accent-primary">Wajib masuk akun untuk berdonasi</label>
+                <div class="space-y-3 border-t pt-4">
+                  <div class="flex items-center justify-between gap-3"><p class="text-sm font-medium">Field tambahan</p><button type="button" class="btn btn-outline btn-sm" data-field-add><i data-lucide="plus"></i>Tambah field</button></div>
+                  <div class="space-y-2" id="extra-fields"></div>
+                  <div class="space-y-3 rounded-lg border bg-muted/30 p-3">
+                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="formula-on" class="mt-0.5 size-4 accent-primary"><span><span class="font-medium">Hitung total bayar dari isian donatur</span><span class="block text-xs text-muted-foreground">Pakai kalau total bergantung pada jawaban donatur, misalnya Rp 50.000 untuk setiap anak yang disantuni. Tanpa ini, total bayar sama dengan total donasi di langkah 2.</span></span></label>
+                    <div class="space-y-2" id="formula-box" hidden>
+                      <div class="flex flex-wrap items-center gap-1.5 text-xs"><span class="text-muted-foreground">Sisipkan:</span><span id="formula-names" class="contents"></span><span class="ml-1 text-muted-foreground">tanda: + − × ÷ ( )</span></div>
+                      <input id="formula" class="input font-mono" autocomplete="off" aria-label="Rumus total bayar" value="total + jumlah_anak × 50000">
+                      <p class="text-xs" id="formula-msg"></p>
+                      <p class="text-xs text-muted-foreground" id="formula-example"></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card gap-4 py-5">
+              <div class="flex items-center gap-3 px-5"><span class="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">4</span><div><h3 class="font-semibold">Teks formulir</h3><p class="text-sm text-muted-foreground">Kosongkan untuk memakai teks bawaan institusi.</p></div></div>
+              <div class="grid gap-4 px-5 sm:grid-cols-2" id="text-config">
+                <div class="space-y-2"><label class="label" for="tx-title">Judul formulir</label><input id="tx-title" class="input" data-tx="title" value="Pilih nominal donasi"></div>
+                <div class="space-y-2"><label class="label" for="tx-alloc">Judul alokasi</label><select id="tx-alloc" class="input" data-tx="alloc"><option>Donasi</option><option>Infak</option><option>Sedekah</option><option>Zakat</option><option>Qurban</option></select></div>
+                <div class="space-y-2 sm:col-span-2"><label class="label" for="tx-intro">Teks pengantar</label><textarea id="tx-intro" class="textarea" data-tx="intro">Setiap rupiah disalurkan untuk santunan anak yatim di Bandung.</textarea></div>
+                <div class="space-y-2 sm:col-span-2"><label class="label" for="tx-info">Info tambahan (popup)</label><textarea id="tx-info" class="textarea" data-tx="info" placeholder="Misal: cara penyaluran atau ketentuan qurban">Penyaluran dilaporkan di kabar terbaru setiap pekan.</textarea></div>
+                <div class="space-y-2"><label class="label" for="tx-button">Teks tombol</label><input id="tx-button" class="input" data-tx="button" value="Donasi sekarang"></div>
+              </div>
+            </div>
+
+            <div class="flex justify-end gap-2"><button class="btn btn-outline">Batal</button><button class="btn btn-primary" id="form-save">Simpan</button></div>
           </div>
-          <div class="space-y-2">
-            <p class="text-sm font-medium">Pratinjau</p>
-            <div class="rounded-xl border bg-muted/40 p-4"><div id="form-preview" class="space-y-4 rounded-xl border bg-background p-4"></div></div>
+
+          <div class="xl:sticky xl:top-4 xl:self-start">
+            <p class="mb-2 text-sm font-medium">Pratinjau</p>
+            <div class="rounded-xl border bg-muted/40 p-4"><div class="space-y-4 rounded-xl border bg-background p-4">
+              <div class="space-y-1"><div class="flex items-center justify-between gap-2"><p class="font-semibold" id="pv-title"></p><span class="badge badge-outline" id="pv-alloc"></span></div><p class="text-sm text-muted-foreground" id="pv-intro"></p><button type="button" class="text-xs text-primary underline-offset-4 hover:underline" id="pv-info" onclick="P.toast(document.getElementById('tx-info').value)">Info selengkapnya</button></div>
+              <div id="form-preview" class="space-y-4"></div>
+              <div id="donor-preview" class="space-y-3 border-t pt-4"></div>
+              <div class="flex items-center justify-between gap-3 rounded-md bg-muted px-3 py-2" id="pv-formula" hidden><span class="text-sm text-muted-foreground">Total bayar</span><span class="font-semibold tabular-nums" id="pv-formula-total"></span></div>
+              <button type="button" class="btn btn-primary w-full" id="pv-button"></button>
+            </div></div>
           </div>
         </div>
       </section>
@@ -337,13 +382,184 @@ document.getElementById('confirm-paid').addEventListener('click', () => {
   P.toast(paying.st === 'paid' ? `${paying.inv} lunas. Tugas terima kasih dibuat untuk ${paying.cs}.` : `${paying.inv} dicatat dan ditandai untuk ditinjau.`)
 })
 
-// ---- Formulir: editor + preview (assets/forms.js)
-const type = document.getElementById('form-type')
-type.innerHTML = FORMS.types.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')
-const drawForm = () => { document.getElementById('form-config').innerHTML = FORMS.config(type.value); FORMS.mount(document.getElementById('form-preview'), type.value); P.icons() }
-type.addEventListener('change', drawForm)
-document.getElementById('form-config').addEventListener('input', (e) => { FORMS.setConfig(type.value, e.target.dataset.cfg, e.target.value); FORMS.mount(document.getElementById('form-preview'), type.value) })
-drawForm()
+// ---- Formulir: type cards, row editors, donor fields, formula, texts and the live preview (assets/forms.js)
+const C = FORMS.cfg
+let formType = 'preset-card'
+const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+const money = (label, key, hint = '') => `<div class="space-y-2"><label class="label">${label}</label><input class="input tabular-nums" inputmode="numeric" data-cfg="${key}" data-money value="${C[formType][key] ? P.rp(C[formType][key]) : ''}">${hint ? `<p class="text-xs text-muted-foreground">${hint}</p>` : ''}</div>`
+const count = (label, key, hint = '') => `<div class="space-y-2"><label class="label">${label}</label><input class="input tabular-nums" inputmode="numeric" data-cfg="${key}" data-count value="${C[formType][key] || ''}">${hint ? `<p class="text-xs text-muted-foreground">${hint}</p>` : ''}</div>`
+const text = (label, key) => `<div class="space-y-2"><label class="label">${label}</label><input class="input" data-cfg="${key}" value="${esc(C[formType][key])}"></div>`
+const check = (label, key) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-cfg="${key}" data-check ${C[formType][key] ? 'checked' : ''} class="size-4 accent-primary">${label}</label>`
+const grid = (...cells) => `<div class="grid gap-4 sm:grid-cols-2">${cells.join('')}</div>`
+
+/** An add/remove/reorder list. `cols`: [key, label, kind ('money' | 'text' | 'pop' | options array), width class]. */
+function rows(list, cols, addLabel) {
+  const items = C[formType][list]
+  const cell = (row, i, [k, label, kind, w]) => {
+    const name = `${list}:${i}:${k}`
+    if (kind === 'pop') return `<label class="flex h-9 items-center gap-1.5 text-xs whitespace-nowrap"><input type="checkbox" data-row="${name}" ${row[k] ? 'checked' : ''} class="size-4 accent-primary">Sering dipilih</label>`
+    if (Array.isArray(kind)) return `<select class="input ${w}" data-row="${name}" aria-label="${label}">${kind.map(([v, l]) => `<option value="${v}" ${row[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+    return `<input class="input ${w} ${kind === 'money' ? 'tabular-nums' : ''}" ${kind === 'money' ? 'inputmode="numeric" data-money' : ''} data-row="${name}" aria-label="${label}" placeholder="${label}" value="${kind === 'money' ? (row[k] ? P.rp(row[k]) : '') : esc(row[k])}">`
+  }
+  const btn = (act, i, icon, label, off) => `<button type="button" class="btn btn-ghost btn-icon size-8" data-act="${act}" data-list="${list}" data-i="${i}" aria-label="${label}" ${off ? 'disabled' : ''}><i data-lucide="${icon}"></i></button>`
+  return `<div class="space-y-2">
+    <div class="hidden gap-2 px-1 text-xs text-muted-foreground sm:flex">${cols.map(([, label, , w]) => `<span class="${w}">${label}</span>`).join('')}</div>
+    ${items.map((row, i) => `<div class="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap sm:border-0 sm:p-0">${cols.map((c) => cell(row, i, c)).join('')}
+      <div class="ml-auto flex shrink-0">${btn('up', i, 'arrow-up', 'Naikkan', i === 0)}${btn('down', i, 'arrow-down', 'Turunkan', i === items.length - 1)}${btn('del', i, 'trash-2', 'Hapus', items.length === 1)}</div></div>`).join('')}
+    <button type="button" class="btn btn-outline btn-sm" data-act="add" data-list="${list}"><i data-lucide="plus"></i>${addLabel}</button></div>`
+}
+
+const SHARES = [['1', '1 ekor'], ['1/7', '1/7 bagian'], ['1/9', '1/9 bagian'], ['1/10', '1/10 bagian']]
+const UNITS = ['paket', 'orang', 'box', 'porsi']
+const EDITORS = {
+  'preset-card': ['Nominal pilihan', () => rows('amounts', [['n', 'Nominal', 'money', 'w-full sm:w-48'], ['pop', '', 'pop', '']], 'Tambah nominal') + `<div class="space-y-3 border-t pt-4">${check('Izinkan nominal lain', 'other')}${grid(money('Minimal', 'min'), money('Maksimal', 'max'))}</div>`],
+  'preset-list': ['Nominal berlabel', () => rows('amounts', [['l', 'Label', 'text', 'w-full sm:flex-1'], ['n', 'Nominal', 'money', 'w-full sm:w-40'], ['pop', '', 'pop', '']], 'Tambah pilihan') + `<div class="space-y-3 border-t pt-4">${check('Izinkan nominal lain', 'other')}${grid(money('Minimal', 'min'), money('Maksimal', 'max'))}</div>`],
+  bebas: ['Batas nominal', () => grid(money('Minimal', 'min'), money('Maksimal', 'max'), money('Nominal awal', 'suggest', 'Terisi saat formulir dibuka.'))],
+  paket: ['Paket', () => grid(text('Nama paket', 'name'), money('Harga per satuan', 'price'),
+    `<div class="space-y-2"><label class="label">Satuan</label><select class="input" data-cfg="unit">${UNITS.map((u) => `<option ${C.paket.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>`, count('Jumlah maksimal per donasi', 'max'))],
+  multi: ['Daftar paket', () => rows('items', [['l', 'Nama paket', 'text', 'w-full sm:flex-1'], ['n', 'Harga', 'money', 'w-full sm:w-40']], 'Tambah paket') + `<div class="border-t pt-4">${grid(count('Jumlah maksimal per paket', 'max'))}</div>`],
+  qurban: ['Hewan qurban', () => rows('animals', [['l', 'Hewan', 'text', 'w-full sm:flex-1'], ['share', 'Bagian', SHARES, 'w-full sm:w-36'], ['n', 'Harga per bagian', 'money', 'w-full sm:w-40']], 'Tambah hewan') + '<p class="text-xs text-muted-foreground">Donatur mengisi satu nama pequrban per bagian.</p>'],
+  zakat: ['Kalkulator zakat', () => `<div class="space-y-2"><p class="text-sm font-medium">Jenis zakat yang ditawarkan</p><div class="grid gap-2 sm:grid-cols-3">${Object.entries(FORMS.ZAKAT).map(([k, z]) => `<label class="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"><input type="checkbox" data-kind-opt="${k}" ${C.zakat.kinds.includes(k) ? 'checked' : ''} class="size-4 accent-primary">${z.label}</label>`).join('')}</div></div>`
+    + grid(money('Harga emas per gram', 'gold', 'Nisab = 85 g emas. Perbarui berkala.'), money('Harga gabah per kg', 'grain', 'Untuk zakat pertanian (nisab 653 kg).'))],
+  fitrah: ['Zakat fitrah', () => grid(money('Nilai per jiwa', 'price', 'Sesuai ketetapan BAZNAS/daerah tahun ini.'), count('Jumlah jiwa maksimal', 'max'))],
+}
+const BLANK = { amounts: { n: 0 }, items: { l: '', n: 0 }, animals: { l: '', n: 0, share: '1' } }
+
+const typesEl = document.getElementById('form-types'), editor = document.getElementById('form-editor'), preview = document.getElementById('form-preview')
+const drawTypes = () => { typesEl.innerHTML = FORMS.types.map((t) => `<button type="button" role="radio" aria-checked="${t.id === formType}" data-type="${t.id}" class="flex items-start gap-3 rounded-lg border p-3 text-left text-sm hover:bg-accent aria-checked:border-primary aria-checked:bg-primary/5 aria-checked:ring-1 aria-checked:ring-primary"><i data-lucide="${t.icon}" class="mt-0.5 size-4 shrink-0 text-primary"></i><span><span class="block font-medium">${t.label}</span><span class="block text-xs text-muted-foreground">${t.desc}</span></span></button>`).join('') }
+const drawEditor = () => { const [title, fn] = EDITORS[formType]; document.getElementById('form-step2').textContent = title; editor.innerHTML = fn(); P.icons() }
+const drawAmount = () => FORMS.mount(preview, formType, drawFormula)
+const drawAll = () => { drawTypes(); drawEditor(); drawAmount(); drawDonor(); drawTexts(); P.icons() }
+
+typesEl.addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b && b.dataset.type !== formType) { formType = b.dataset.type; drawAll() } })
+editor.addEventListener('input', (e) => {
+  const i = e.target, c = C[formType]
+  const value = i.dataset.money !== undefined ? P.digits(i.value) : i.dataset.count !== undefined ? P.digits(i.value) : i.dataset.check !== undefined || i.type === 'checkbox' ? i.checked : i.value
+  if (i.dataset.money !== undefined) i.value = value ? P.rp(value) : ''
+  if (i.dataset.cfg) c[i.dataset.cfg] = value
+  if (i.dataset.row) { const [list, idx, k] = i.dataset.row.split(':'); c[list][idx][k] = value }
+  if (i.dataset.kindOpt) c.kinds = Object.keys(FORMS.ZAKAT).filter((k) => editor.querySelector(`[data-kind-opt="${k}"]`).checked)
+  drawAmount()
+})
+editor.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return
+  const list = C[formType][b.dataset.list], i = Number(b.dataset.i)
+  if (b.dataset.act === 'add') list.push({ ...BLANK[b.dataset.list] })
+  if (b.dataset.act === 'del') list.splice(i, 1)
+  if (b.dataset.act === 'up') list.splice(i - 1, 0, list.splice(i, 1)[0])
+  if (b.dataset.act === 'down') list.splice(i + 1, 0, list.splice(i, 1)[0])
+  drawEditor(); drawAmount()
+  if (b.dataset.act === 'add') editor.querySelectorAll(`[data-row^="${b.dataset.list}:${list.length - 1}:"]`)[0]?.focus()
+})
+
+// Donor fields and extra fields
+const fields = [{ label: 'Jumlah anak', type: 'angka', req: true }]
+const keyOf = (label) => label.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+const donorEl = document.getElementById('donor-config'), extraEl = document.getElementById('extra-fields')
+const drawFields = () => {
+  extraEl.innerHTML = fields.map((f, i) => `<div class="space-y-2 rounded-lg border p-3">
+    <input class="input" data-f="${i}:label" value="${esc(f.label)}" placeholder="Pertanyaan, misal: Jumlah anak yang disantuni" aria-label="Label field">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <select class="input h-8 w-28" data-f="${i}:type" aria-label="Tipe field">${[['angka', 'Angka'], ['teks', 'Teks'], ['pilihan', 'Pilihan']].map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" data-f="${i}:req" ${f.req ? 'checked' : ''} class="size-4 accent-primary">Wajib</label>
+      ${f.type === 'angka' ? `<span class="text-xs text-muted-foreground">Nama di rumus: <code class="rounded bg-muted px-1.5 py-0.5 text-foreground">${keyOf(f.label) || '—'}</code></span>` : ''}
+      <button type="button" class="btn btn-ghost btn-icon ml-auto size-8" data-f-del="${i}" aria-label="Hapus field"><i data-lucide="trash-2"></i></button></div></div>`).join('') || '<p class="text-sm text-muted-foreground">Belum ada field tambahan.</p>'
+  P.icons()
+}
+donorEl.addEventListener('input', (e) => {
+  const i = e.target
+  if (i.dataset.f) { const [idx, k] = i.dataset.f.split(':'); fields[idx][k] = i.type === 'checkbox' ? i.checked : i.value; if (k !== 'label') drawFields(); else { const c = i.parentElement.querySelector('code'); if (c) c.textContent = keyOf(i.value) || '—' } drawFormula() }
+  drawDonor()
+})
+donorEl.addEventListener('change', (e) => { if (e.target.dataset.f?.endsWith(':label')) drawFields() })
+donorEl.addEventListener('click', (e) => {
+  if (e.target.closest('[data-field-add]')) { fields.push({ label: '', type: 'teks', req: false }); drawFields(); extraEl.querySelector(`[data-f="${fields.length - 1}:label"]`).focus(); drawDonor() }
+  const d = e.target.closest('[data-f-del]'); if (d) { fields.splice(Number(d.dataset.fDel), 1); drawFields(); drawDonor() }
+})
+
+const opt = (k) => donorEl.querySelector(`[data-opt="${k}"]`).checked, optText = (k) => donorEl.querySelector(`[data-opt-text="${k}"]`).value
+const extraValues = { jumlah_anak: 3 }
+function drawDonor() {
+  const sapaan = optText('sapaan').split(',').map((s) => s.trim()).filter(Boolean)
+  document.getElementById('donor-preview').innerHTML = [
+    opt('login') ? '<p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Donatur diminta masuk dulu sebelum mengisi.</p>' : '',
+    `<div class="flex gap-2">${opt('sapaan') && sapaan.length ? `<select class="input w-24" aria-label="Sapaan">${sapaan.map((s) => `<option>${esc(s)}</option>`).join('')}</select>` : ''}<input class="input" placeholder="Nama lengkap" aria-label="Nama"></div>`,
+    '<input class="input" placeholder="Nomor WhatsApp" inputmode="tel" aria-label="Nomor WhatsApp">',
+    opt('email') ? '<input class="input" placeholder="Email (opsional)" aria-label="Email">' : '',
+    ...fields.filter((f) => f.label).map((f) => { const k = keyOf(f.label); return `<div class="space-y-1.5"><label class="label">${esc(f.label)}${f.req ? '' : ' <span class="font-normal text-muted-foreground">(opsional)</span>'}</label>${f.type === 'pilihan' ? '<select class="input"><option>Pilihan 1</option><option>Pilihan 2</option></select>' : `<input class="input ${f.type === 'angka' ? 'tabular-nums' : ''}" ${f.type === 'angka' ? `inputmode="numeric" data-x="${k}" value="${extraValues[k] ?? ''}"` : ''}>`}</div>` }),
+    opt('anonim') ? `<label class="flex items-center gap-2 text-sm"><input type="checkbox" class="size-4 accent-primary">Tampilkan sebagai “${esc(optText('anonim') || 'Hamba Allah')}”</label>` : '',
+    opt('doa') ? '<textarea class="textarea" placeholder="Tulis doa atau dukungan (opsional)" aria-label="Doa"></textarea>' : '',
+  ].join('')
+  drawFormula()
+}
+document.getElementById('donor-preview').addEventListener('input', (e) => { const k = e.target.dataset.x; if (k) { extraValues[k] = P.digits(e.target.value); drawFormula() } })
+
+// The formula: + - * / and parentheses over `total` and numeric fields. Parsed, never eval'd (as on the server).
+function evaluate(src, vars) {
+  const tokens = src.match(/\d+(?:\.\d+)?|[a-z_][a-z0-9_]*|[-+*/()]|\S/g) || []
+  let p = 0
+  const peek = () => tokens[p], take = () => tokens[p++]
+  const atom = () => {
+    const t = take()
+    if (t === undefined) throw 'Rumus belum lengkap.'
+    if (t === '(') { const v = sum(); if (take() !== ')') throw 'Kurung tutup kurang.'; return v }
+    if (t === '-') return -atom()
+    if (/^\d/.test(t)) return Number(t)
+    if (/^[a-z_]/.test(t)) { if (!(t in vars)) throw `“${t}” tidak ada. Klik salah satu nama di atas untuk menyisipkannya.`; return vars[t] }
+    throw `Tanda “${t}” tidak diizinkan.`
+  }
+  const product = () => { let v = atom(); while (peek() === '*' || peek() === '/') { const op = take(), r = atom(); if (op === '/' && r === 0) throw 'Pembagian dengan nol.'; v = op === '*' ? v * r : v / r } return v }
+  const sum = () => { let v = product(); while (peek() === '+' || peek() === '-') v = take() === '+' ? v + product() : v - product(); return v }
+  const v = sum()
+  if (p < tokens.length) throw `Tanda “${tokens[p]}” tidak diharapkan.`
+  return Math.round(v)
+}
+const formulaEl = document.getElementById('formula'), formulaOn = document.getElementById('formula-on')
+const numberNames = () => fields.filter((f) => f.type === 'angka' && f.label).map((f) => keyOf(f.label))
+function drawFormula() {
+  const on = formulaOn.checked, msg = document.getElementById('formula-msg'), row = document.getElementById('pv-formula'), ex = document.getElementById('formula-example')
+  document.getElementById('formula-box').hidden = !on
+  const names = numberNames()
+  document.getElementById('formula-names').innerHTML = ['total', ...names].map((n) => `<button type="button" data-insert="${n}" class="rounded border bg-background px-1.5 py-0.5 font-mono hover:bg-accent" title="${n === 'total' ? 'Total donasi dari langkah 2' : 'Jawaban donatur'}">${n}</button>`).join('')
+  row.hidden = true; ex.textContent = ''
+  if (!on) return
+  const src = formulaEl.value.trim().toLowerCase().replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
+  const vars = Object.fromEntries([['total', preview.total || 0], ...names.map((k) => [k, extraValues[k] || 0])])
+  if (!src) { msg.className = 'text-xs text-muted-foreground'; msg.textContent = 'Tulis rumusnya, atau matikan pilihan ini.'; return }
+  try {
+    const v = Math.max(0, evaluate(src, vars))
+    msg.className = 'text-xs text-success'; msg.textContent = 'Rumus bisa dipakai.'
+    // Spell the formula out with the preview's numbers, so its effect is plain.
+    const spelled = formulaEl.value.replace(/[a-z_][a-z0-9_]*/gi, (n) => (n.toLowerCase() === 'total' ? P.rp(vars.total) : String(vars[n.toLowerCase()] ?? n)))
+    ex.textContent = `Dengan isian di pratinjau: ${spelled} = ${P.rp(v)}. Ini yang dibayar donatur.`
+    row.hidden = false; document.getElementById('pv-formula-total').textContent = P.rp(v)
+  } catch (err) { msg.className = 'text-xs text-destructive'; msg.textContent = err }
+}
+formulaEl.addEventListener('input', drawFormula)
+formulaOn.addEventListener('change', drawFormula)
+document.getElementById('formula-names').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-insert]'); if (!b) return
+  const at = formulaEl.selectionStart ?? formulaEl.value.length, v = formulaEl.value
+  formulaEl.value = v.slice(0, at) + b.dataset.insert + v.slice(formulaEl.selectionEnd ?? at)
+  formulaEl.focus(); drawFormula()
+})
+
+// Texts
+const textEl = document.getElementById('text-config')
+function drawTexts() {
+  const v = (k) => textEl.querySelector(`[data-tx="${k}"]`).value.trim()
+  document.getElementById('pv-title').textContent = v('title') || 'Pilih nominal donasi'
+  document.getElementById('pv-alloc').textContent = v('alloc')
+  document.getElementById('pv-intro').textContent = v('intro'); document.getElementById('pv-intro').hidden = !v('intro')
+  document.getElementById('pv-info').hidden = !v('info')
+  document.getElementById('pv-button').textContent = v('button') || 'Donasi sekarang'
+}
+textEl.addEventListener('input', drawTexts)
+document.getElementById('form-save').addEventListener('click', () => {
+  const bad = formulaOn.checked && document.getElementById('formula-msg').classList.contains('text-destructive')
+  P.toast(bad ? 'Periksa rumus total dulu.' : 'Formulir disimpan sebagai versi 4. Donasi lama tetap memakai versinya.')
+})
+drawFields(); drawAll()
 
 // ---- Pengaturan: target and deadline switches
 const noTarget = document.getElementById('set-notarget'), noEnd = document.getElementById('set-noend')
