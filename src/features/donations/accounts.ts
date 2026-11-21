@@ -10,18 +10,29 @@ import { whatsappNumber } from './whatsapp'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
-export type Actor = { userId: number; role: 'admin' | 'member'; partyId: number | null }
+/**
+ * Who is acting. `cs` is the CS capability (a member's, never an admin's: an admin can do everything CS can).
+ * Fundraiser enrollment is per campaign and arrives with phase 6.
+ */
+export type Actor = { userId: number; role: 'admin' | 'member'; partyId: number | null; cs: { canMarkPaid: boolean } | null }
 
 /** The account behind a request, re-read from SQL, or null when it is gone, inactive or must change its password. */
 export function actorOf(sql: SqlStorage, userId: number): Actor | null {
-  const row = sql.exec<{ id: number; role: 'admin' | 'member'; party_id: number | null }>(
-    `SELECT users.id, users.role, donations_parties.id AS party_id FROM users
+  const row = sql.exec<{ id: number; role: 'admin' | 'member'; party_id: number | null; staff: number | null; can_mark_paid: number | null }>(
+    `SELECT users.id, users.role, donations_parties.id AS party_id, donations_staff.user_id AS staff, donations_staff.can_mark_paid FROM users
      LEFT JOIN donations_parties ON donations_parties.user_id = users.id
+     LEFT JOIN donations_staff ON donations_staff.user_id = users.id
      WHERE users.id = ? AND users.active = 1 AND users.must_change_password = 0`, userId).toArray()[0]
-  return row ? { userId: row.id, role: row.role, partyId: row.party_id } : null
+  if (!row) return null
+  const cs = row.role === 'member' && row.staff !== null ? { canMarkPaid: row.can_mark_paid === 1 } : null
+  return { userId: row.id, role: row.role, partyId: row.party_id, cs }
 }
 
-const signedOut: DomainError = { error: 'Silakan login.', status: 403 }
+/** Administrators and CS: who may open operational screens. Row scope (assigned campaigns) is checked per query. */
+export const canOperate = (actor: Actor) => actor.role === 'admin' || actor.cs !== null
+
+export const signedOut: DomainError = { error: 'Silakan login.', status: 403 }
+export const adminOnly: DomainError = { error: 'Hanya admin.', status: 403 }
 
 /** Validates the signup form. The number is read the same way the login reads it. */
 export function signupInput(value: unknown): SignupInput | DomainError {
@@ -135,4 +146,11 @@ export async function saveMyBank(storage: Storage, pepper: string, userId: numbe
       input.name, input.account, input.holder, Date.now(), Date.now(), read.partyId)
     return toProfile(sql.exec<PartyRow>('SELECT * FROM donations_parties WHERE id = ?', read.partyId).one())
   })
+}
+
+/** What the signed-in person may do in the domain, for the browser to choose menus (never an authorization). */
+export function myRoles(sql: SqlStorage, userId: number): { admin: boolean; cs: { canMarkPaid: boolean } | null } | DomainError {
+  const actor = actorOf(sql, userId)
+  if (!actor) return signedOut
+  return { admin: actor.role === 'admin', cs: actor.cs }
 }

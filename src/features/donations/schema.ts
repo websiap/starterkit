@@ -60,4 +60,15 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_parties_whatsapp ON donations_parties(whatsapp);`,
   },
+  {
+    // CS: a member given operational access (DESIGN §2). Never an admin; goes with the login.
+    name: 'donations_0003_staff',
+    sql: `CREATE TABLE donations_staff (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    can_mark_paid INTEGER NOT NULL DEFAULT 0 CHECK(can_mark_paid IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  ) STRICT;`,
+  },
 ]

@@ -1,7 +1,8 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as accounts from './accounts'
-import type { BankInput, ProfileInput } from './contract'
+import type { BankInput, ProfileInput, StaffInput } from './contract'
 import { JOB_KINDS } from './job-kinds'
+import * as members from './members'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import { migrations } from './schema'
 
@@ -25,6 +26,10 @@ const plugin = definePlugin({
     donationsMyProfile: read(({ sql }: RpcContext, userId: number) => accounts.myProfile(sql, userId)),
     donationsSaveMyProfile: write(({ storage }: RpcContext, userId: number, input: ProfileInput) => accounts.saveMyProfile(storage, userId, input)),
     donationsSaveMyBank: write(({ storage, env }: RpcContext, userId: number, input: BankInput) => accounts.saveMyBank(storage, env.AUTH_PEPPER, userId, input)),
+    donationsMyRoles: read(({ sql }: RpcContext, userId: number) => accounts.myRoles(sql, userId)),
+
+    donationsListMembers: read(({ sql }: RpcContext, userId: number, search: string) => members.listMembers(sql, userId, search)),
+    donationsSetStaff: write(({ storage }: RpcContext, userId: number, targetId: number, input: StaffInput) => members.setStaff(storage, userId, targetId, input)),
   },
 })
 

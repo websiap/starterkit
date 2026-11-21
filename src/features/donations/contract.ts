@@ -46,3 +46,27 @@ export function bankInput(value: unknown): BankInput | null {
   if (!name || !account || !holder || !/^[0-9 -]{4,40}$/.test(account) || typeof input.password !== 'string' || input.password.length > 128) return null
   return { name, account: account.replace(/[ -]/g, ''), holder, password: input.password }
 }
+
+/** A row of the administrator's member list: an account, or a party whose login was deleted (`kind` none). */
+export type Member = {
+  key: string
+  userId: number | null
+  partyId: number | null
+  name: string
+  whatsapp: string | null
+  whatsappVerified: boolean
+  kind: 'admin' | 'cs' | 'member' | 'none'
+  active: boolean
+  canMarkPaid: boolean
+}
+
+export type StaffInput = { cs: boolean; canMarkPaid: boolean }
+
+export function staffInput(value: unknown): StaffInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  if (typeof input.cs !== 'boolean' || (input.canMarkPaid !== undefined && typeof input.canMarkPaid !== 'boolean')) return null
+  return { cs: input.cs, canMarkPaid: input.cs && input.canMarkPaid === true }
+}
+
+export type Roles = { admin: boolean; cs: { canMarkPaid: boolean } | null }

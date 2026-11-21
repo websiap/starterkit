@@ -15,6 +15,7 @@ Done in phase 0 (details in the PLAN log):
 - Money proof (`money.ts`, `money.test.ts`): bigint stored units, decimal strings over HTTP, `STRICT` INTEGER columns bound as text and read with `CAST(... AS TEXT)`.
 - Sanitizer (`sanitize.ts`: `HTMLRewriter` as tokenizer, own output) and browser XLSX writer (`xlsx.ts`, `write-excel-file` 4.1.1 by dynamic import), each with its proof.
 - Phase 1 slice 1: `donations_parties`, `accounts.ts`, signup at `/daftar` (setting `donations.signupOpen`, default off), own profile and bank at `/app/akun`.
+- Phase 1 slice 2: `donations_staff`, `members.ts`, `/admin/anggota`, `/api/akun/peran`.
 
 User decisions that shape the release (details and dates in the PLAN log; where documents disagree, the markdown wins over the HTML):
 
@@ -39,7 +40,7 @@ Reading order:
 
 ## Next
 
-Phase 0 is done. Phase 1 (authorized by the user 2026-11-22) runs in slices listed in the PLAN log; slice 1 (identity, signup, own profile and bank) is done. Next is slice 2: CS staff capability and per-campaign assignment groundwork, the domain permission check used by every later route, and the administrator's member page (starter users page stays for account operations). Still open in slice 1: `wilayah.id` regions, profile photo (needs the phase 2 asset store, or an earlier minimal one) and an audit row for bank changes once the audit table lands.
+Phase 0 is done. Phase 1 (authorized by the user 2026-11-22) runs in slices listed in the PLAN log; slices 1 (identity, signup, own profile and bank) and 2 (CS capability, `actorOf`/`canOperate`, the administrator's "Anggota" page) are done. Next is slice 3: personal and organization verification (submission with private documents in `PRIVATE_FILES`, administrator review with statuses and reasons, as drawn in `prototypes/app-verifikasi.html`). Still open in slice 1: `wilayah.id` regions, profile photo (needs the phase 2 asset store, or an earlier minimal one) and an audit row for bank changes once the audit table lands.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -82,4 +83,4 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (45 files, 421 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (46 files, 426 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Checked in Chrome on 2026-11-22 against `vite --port 5191` (5173 was taken by another project): first admin created from `0812-3456 7890`, login with `+62 812 3456 7890`, users page, add-user dialog with the hint, login intro and error text. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
