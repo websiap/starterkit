@@ -27,7 +27,7 @@ Reading order:
 
 Phase 0 of the plan. The inventory step is done. The remaining phase 0 steps write application code and need the user's implementation authorization: project setup, then reading `usecase/infaqlink` and `usecase/qris-bridge` (alarm scheduling, webhooks, encrypted provider settings) before the job-core proof.
 
-Prototype gap found 2026-11-22: the campaign workspace's "Pengaturan" section (`prototypes/app-workspace.html`) is still an empty placeholder; target, deadline, stop-at-target, slug, category and per-campaign payment methods have no designed screen yet.
+The campaign workspace's "Pengaturan" section (`prototypes/app-workspace.html#pengaturan`, its own "Kampanye" nav group) was drawn 2026-11-22: basics (title, slug, category, location), target and deadline (no-target, no-deadline, stop at target, show progress; currency locked once donations exist), per-campaign payment methods (bank accounts, unique code, Duitku QRIS/POP) and status/visibility (draft, review, published; listed). Checked statically only (HTML balance, script syntax); the browser check was not run.
 
 Open points in INVENTORY.md: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`. A Duitku merchant account with sandbox access is needed before phase 4.
 

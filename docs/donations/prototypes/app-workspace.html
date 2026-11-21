@@ -121,7 +121,70 @@
       <section data-section="konten" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="file-pen-line" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Cerita &amp; kabar terbaru</p><p class="text-sm text-muted-foreground">Editor teks kaya terbatas (paragraf, judul, daftar, tautan, gambar, video yang diizinkan), sampul, dan kabar terbaru.</p></div></div></section>
       <section data-section="penggalang" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="megaphone" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Penggalang kampanye ini</p><p class="text-sm text-muted-foreground">Daftar penggalang, kunjungan → pengajuan → lunas, dan komisi per penggalang.</p></div></div></section>
       <section data-section="laporan" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="chart-column" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Laporan kampanye</p><p class="text-sm text-muted-foreground">Total per mata uang, perangkat, UTM, waktu sampai lunas; filter sama dengan ekspor.</p></div></div></section>
-      <section data-section="pengaturan" hidden><div class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center"><div class="flex size-11 items-center justify-center rounded-full bg-muted"><i data-lucide="settings" class="size-5 text-muted-foreground"></i></div><div class="max-w-sm space-y-1"><p class="font-medium">Pengaturan kampanye</p><p class="text-sm text-muted-foreground">Slug, kategori, target, batas waktu, metode pembayaran per kampanye, berhenti saat target tercapai.</p></div></div></section>
+      <!-- Pengaturan -->
+      <section data-section="pengaturan" class="space-y-4" hidden>
+        <div class="space-y-1"><h2 class="text-lg font-semibold">Pengaturan kampanye</h2><p class="text-sm text-muted-foreground">Perubahan berlaku untuk donasi baru. Donasi yang sudah ada tetap memakai nilai saat dibuat.</p></div>
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div class="card gap-4 py-5">
+            <div class="px-5"><h3 class="font-semibold">Dasar</h3></div>
+            <div class="space-y-4 px-5">
+              <div class="space-y-2"><label class="label" for="set-title">Judul</label><input id="set-title" class="input" value="Santunan Yatim Ramadhan"></div>
+              <div class="space-y-2"><label class="label" for="set-slug">Alamat halaman</label>
+                <div class="flex min-w-0 items-center rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50"><span class="shrink-0 border-r bg-muted px-3 py-1.5 text-sm text-muted-foreground">donasi.yayasan.org/</span><input id="set-slug" class="h-9 w-full min-w-0 bg-transparent px-3 text-base outline-none md:text-sm" value="santunan-yatim-ramadhan"></div>
+                <p class="text-xs text-muted-foreground">Huruf kecil, angka, dan tanda hubung. Alamat lama tetap dialihkan ke alamat baru.</p></div>
+              <div class="space-y-2"><label class="label" for="set-cat">Kategori</label><select id="set-cat" class="input"><option selected>Yatim &amp; dhuafa</option><option>Pendidikan</option><option>Zakat</option><option>Kemanusiaan</option><option>Internal (privat, tidak tampil di daftar)</option></select></div>
+              <div class="space-y-2"><label class="label" for="set-loc">Lokasi</label><input id="set-loc" class="input" value="Bandung, Jawa Barat"><input class="input" placeholder="Tautan Google Maps (opsional)" aria-label="Tautan Google Maps"></div>
+            </div>
+          </div>
+
+          <div class="card gap-4 py-5">
+            <div class="px-5"><h3 class="font-semibold">Target &amp; waktu</h3></div>
+            <div class="space-y-4 px-5">
+              <div class="space-y-2"><label class="label" for="set-cur">Mata uang</label><select id="set-cur" class="input" disabled><option>IDR (Rupiah)</option><option>MYR (Ringgit)</option></select><p class="text-xs text-muted-foreground">Terkunci karena kampanye ini sudah menerima donasi.</p></div>
+              <div class="space-y-2"><label class="label" for="set-target">Target donasi</label><input id="set-target" class="input tabular-nums" inputmode="numeric" value="Rp 200.000.000">
+                <label class="flex items-center gap-2 text-sm"><input id="set-notarget" type="checkbox" class="size-4 accent-primary">Tanpa target</label>
+                <p class="text-xs text-muted-foreground" id="set-progress">Terkumpul Rp 128.450.000 (64%).</p></div>
+              <div class="space-y-2"><label class="label" for="set-end">Batas waktu</label><input id="set-end" type="date" class="input" value="2026-03-30">
+                <label class="flex items-center gap-2 text-sm"><input id="set-noend" type="checkbox" class="size-4 accent-primary">Tanpa batas waktu</label></div>
+              <div class="space-y-3 border-t pt-4">
+                <label class="flex items-start gap-2 text-sm"><input id="set-stop" type="checkbox" class="mt-0.5 size-4 accent-primary"><span>Berhenti menerima donasi saat target tercapai<span class="block text-xs text-muted-foreground">Dihitung dari donasi lunas. Pembayaran yang sedang berjalan tetap dicatat, meski melewati target.</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>Tampilkan progres dan sisa hari di halaman kampanye</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card gap-4 py-5">
+            <div class="px-5"><h3 class="font-semibold">Metode pembayaran</h3><p class="text-sm text-muted-foreground">Hanya metode yang aktif di Pengaturan institusi yang bisa dipilih.</p></div>
+            <div class="space-y-4 px-5">
+              <div class="space-y-2"><p class="text-sm font-medium">Transfer manual</p>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>BCA 123-456-7890<span class="block text-xs text-muted-foreground">a.n. Yayasan Peduli Umat</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>BSI 701-234-5678<span class="block text-xs text-muted-foreground">a.n. Yayasan Peduli Umat</span></span></label>
+                <div class="space-y-2 pt-1"><label class="label" for="set-unique">Kode unik</label><select id="set-unique" class="input"><option>Ikuti pengaturan institusi (aktif, 1–500)</option><option>Aktif untuk kampanye ini</option><option>Nonaktif untuk kampanye ini</option></select><p class="text-xs text-muted-foreground">Membantu CS mencocokkan transfer dengan donasi.</p></div>
+              </div>
+              <div class="space-y-2 border-t pt-4"><p class="text-sm font-medium">Duitku</p>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>QRIS<span class="block text-xs text-muted-foreground">QR tampil di halaman invoice</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="checkbox" disabled class="mt-0.5 size-4 accent-primary"><span class="opacity-60">POP: VA, e-wallet, dan lainnya<span class="block text-xs text-muted-foreground">Belum lulus uji sandbox di Pengaturan institusi</span></span></label>
+                <p class="text-xs text-muted-foreground">Duitku hanya untuk kampanye IDR.</p>
+              </div>
+              <p class="proto-note">Fase 13 (opsional): Flip, iPaymu, Tripay, Midtrans, Remit Cepat, dan Moota muncul di sini setelah ditambahkan.</p>
+            </div>
+          </div>
+
+          <div class="card gap-4 py-5">
+            <div class="px-5"><h3 class="font-semibold">Status &amp; visibilitas</h3></div>
+            <div class="space-y-4 px-5">
+              <fieldset class="space-y-2"><legend class="label mb-2">Status</legend>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="set-status" class="mt-0.5 size-4 accent-primary"><span>Draf<span class="block text-xs text-muted-foreground">Hanya tim yang bisa melihat pratinjau.</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="set-status" class="mt-0.5 size-4 accent-primary"><span>Menunggu tinjauan<span class="block text-xs text-muted-foreground">Administrator yang menerbitkan.</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="set-status" checked class="mt-0.5 size-4 accent-primary"><span>Terbit<span class="block text-xs text-muted-foreground">Halaman menerima donasi.</span></span></label>
+                <p class="text-xs text-muted-foreground">Untuk mengarsipkan, pakai tombol Arsipkan di atas.</p>
+              </fieldset>
+              <div class="border-t pt-4"><label class="flex items-start gap-2 text-sm"><input type="checkbox" checked class="mt-0.5 size-4 accent-primary"><span>Tampil di daftar kampanye publik<span class="block text-xs text-muted-foreground">Kalau mati, kampanye hanya bisa dibuka lewat tautan langsung. Kategori privat selalu tersembunyi dari daftar.</span></span></label></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2"><button class="btn btn-outline">Batal</button><button class="btn btn-primary" onclick="P.toast('Pengaturan kampanye disimpan.')">Simpan</button></div>
+      </section>
     </div>
   </div>
 </main>
@@ -190,7 +253,8 @@ const GROUPS = [
   { label: 'Ringkasan', items: [['', 'Dasbor', 'layout-dashboard'], ['laporan', 'Laporan', 'chart-column']] },
   { label: 'Penggalangan', items: [['donasi', 'Donasi', 'receipt-text', 939], ['tindak-lanjut', 'Tindak lanjut', 'message-circle'], ['penggalang', 'Penggalang', 'megaphone']] },
   { label: 'Halaman & formulir', items: [['konten', 'Cerita & kabar', 'file-pen-line'], ['formulir', 'Formulir donasi', 'list-checks']] },
-  { label: 'Tim', items: [['cs', 'Penugasan CS', 'headset'], ['pengaturan', 'Pengaturan', 'settings']] },
+  { label: 'Tim', items: [['cs', 'Penugasan CS', 'headset']] },
+  { label: 'Kampanye', items: [['pengaturan', 'Pengaturan', 'settings']] },
 ]
 const nav = document.getElementById('nav'), select = document.getElementById('nav-select')
 nav.innerHTML = GROUPS.map((g) => `<div class="space-y-1"><p class="px-2 text-xs font-medium text-muted-foreground">${g.label}</p>${g.items.map(([id, label, icon, badge]) =>
@@ -280,6 +344,18 @@ const drawForm = () => { document.getElementById('form-config').innerHTML = FORM
 type.addEventListener('change', drawForm)
 document.getElementById('form-config').addEventListener('input', (e) => { FORMS.setConfig(type.value, e.target.dataset.cfg, e.target.value); FORMS.mount(document.getElementById('form-preview'), type.value) })
 drawForm()
+
+// ---- Pengaturan: target and deadline switches
+const noTarget = document.getElementById('set-notarget'), noEnd = document.getElementById('set-noend')
+noTarget.addEventListener('change', () => {
+  document.getElementById('set-target').disabled = noTarget.checked
+  document.getElementById('set-stop').disabled = noTarget.checked
+  if (noTarget.checked) document.getElementById('set-stop').checked = false
+  document.getElementById('set-progress').textContent = noTarget.checked ? 'Terkumpul Rp 128.450.000. Halaman menampilkan total tanpa persentase.' : 'Terkumpul Rp 128.450.000 (64%).'
+})
+noEnd.addEventListener('change', () => { document.getElementById('set-end').disabled = noEnd.checked })
+document.getElementById('set-target').addEventListener('input', (e) => { const v = P.digits(e.target.value); e.target.value = v ? P.rp(v) : ''; document.getElementById('set-progress').textContent = v ? `Terkumpul Rp 128.450.000 (${Math.floor(12845000000 / v)}%).` : 'Isi target, atau pilih Tanpa target.' })
+document.getElementById('set-slug').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') })
 </script>
 </body>
 </html>
