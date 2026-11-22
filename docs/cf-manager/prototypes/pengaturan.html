@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengaturan" class="max-w-3xl space-y-6">
+  <div class="space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Pengaturan</h1><p class="text-sm text-muted-foreground">Halaman pengaturan starter; grup <b>Cloudflare</b> berasal dari <code>src/features/cf/settings.ts</code>.</p></div>
+  <form class="card px-6" onsubmit="event.preventDefault();P.toast('Pengaturan disimpan')">
+    <div class="space-y-1"><h2 class="font-semibold">Cloudflare</h2><p class="text-sm text-muted-foreground">Sinkronisasi snapshot dan perilaku bawaan.</p></div>
+    <div class="space-y-2"><label class="label" for="iv">Sinkron otomatis</label>
+      <select id="iv" class="input w-auto"><option>Mati</option><option>Tiap 1 jam</option><option>Tiap 3 jam</option><option selected>Tiap 6 jam</option><option>Tiap 12 jam</option><option>Tiap 24 jam</option></select>
+      <p class="text-xs text-muted-foreground">Dijalankan oleh alarm Durable Object, satu akun per langkah. Berikutnya: hari ini 15.00. Tombol "Sinkronkan" tetap bisa dipakai kapan saja.</p></div>
+    <div class="space-y-2"><label class="label" for="par">Akun disinkronkan bersamaan</label><input id="par" class="input w-24" type="number" value="3" min="1" max="6"><p class="text-xs text-muted-foreground">Lebih kecil = lebih lambat tetapi lebih jauh dari batas API (1200 permintaan / 5 menit per token).</p></div>
+    <label class="label font-normal"><input type="checkbox" class="chk" checked>Kelola DNS otomatis tercentang saat membuka editor tunnel</label>
+    <div class="kv border-t pt-4"><span>Retensi log aktivitas</span><span>90 hari (tetap)</span></div>
+    <div class="flex justify-end"><button class="btn btn-primary"><i data-lucide="save"></i>Simpan</button></div>
+  </form>
+  <div class="card px-6">
+    <div class="space-y-1"><h2 class="font-semibold">Situs</h2><p class="text-sm text-muted-foreground">Grup bawaan starter (nama aplikasi, dan seterusnya), tidak diubah.</p></div>
+    <div class="kv"><span>Nama aplikasi</span><span>CF Manager</span></div>
+    <div class="kv"><span>Pendaftaran</span><span>Tertutup (satu admin)</span></div>
+    <div class="kv"><span>Mesin pencari</span><span>noindex</span></div>
+  </div>
+</main>
+</body>
+</html>

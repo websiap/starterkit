@@ -19,6 +19,8 @@ Rules for every step:
 
 ### 0. Preparation
 - [x] Interview with the user, decisions in SPEC.md (2026-11-23).
+- [x] Visual spec `spec-interactive.html` and clickable prototypes in `prototypes/` (starter theme, made-up data). Checked in Chrome: no console errors, tunnel save/conflict, DNS save, token verify flows work.
+- [ ] User reviews the spec and prototypes.
 - [x] Worktree `~/Projects/fullstack-hono-react-cf-cf-manager`, branch `usecase/cf-manager` from `main`; `bun run init-project cf-manager` (Worker `cf-manager`, class `CfManagerDb`).
 - [ ] `src/project/config.ts` (`appName: 'CF Manager'`, `disabled: ['notes', 'home']`, `areas: 'combined'`, `/` to login or app), `noindex`, route `cf-manager.fadlee.my.id` in `wrangler.jsonc`.
 - [ ] Secret `CF_TOKEN_KEY`: `.dev.vars.example`, `secrets.required`, `src/project/env.d.ts`.
@@ -56,3 +58,4 @@ Rules for every step:
 ## Log
 
 - 2026-11-23: decisions made in an interview (SPEC.md).
+- 2026-11-23: while drawing the prototypes: Aktivitas gets its own page; URLs use the Cloudflare account ID; status check runs in the Worker; sync is a queue drained a few accounts per alarm run; settings for parallelism and the auto-DNS default; ingress save is preview then PUT with the version.

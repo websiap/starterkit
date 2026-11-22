@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNS · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="dns" class="space-y-6"></main>
+
+<div id="recDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <form class="card max-h-[90svh] w-full max-w-lg gap-4 overflow-auto px-6" onsubmit="saveRec(event)">
+    <div class="flex items-start justify-between"><h2 class="text-lg font-semibold" id="recTitle"></h2><button type="button" class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div class="grid gap-4 sm:grid-cols-[8rem_1fr]">
+      <div class="space-y-2"><label class="label" for="fType">Tipe</label><select id="fType" class="input" onchange="fields()"></select></div>
+      <div class="space-y-2"><label class="label" for="fName">Nama</label><div class="flex items-center gap-1"><input id="fName" class="input" placeholder="@ atau subdomain"><span class="shrink-0 text-sm text-muted-foreground" id="fSuffix"></span></div></div>
+    </div>
+    <div id="fExtra" class="grid gap-4 sm:grid-cols-2"></div>
+    <div class="space-y-2"><label class="label" for="fContent" id="fContentLbl">Isi</label><input id="fContent" class="input font-mono"></div>
+    <div class="flex flex-wrap items-center gap-6">
+      <label class="label" id="fProxWrap"><input type="checkbox" id="fProx" class="chk" onchange="fields()">Proxied (awan oranye)</label>
+      <div class="flex items-center gap-2"><label class="label" for="fTtl">TTL</label><select id="fTtl" class="input h-8 w-auto"><option value="1">Otomatis</option><option value="300">5 menit</option><option value="3600">1 jam</option><option value="86400">1 hari</option></select></div>
+    </div>
+    <p id="fErr" class="text-sm text-destructive" hidden></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary"><i data-lucide="save"></i>Simpan record</button></div>
+  </form>
+</div>
+
+<script>
+const { ACCOUNTS, ZONES, RECORDS } = CF
+const TYPES = ['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'NS', 'SRV', 'CAA']
+const accountId = P.q('account'), zoneId = P.q('zone')
+let type = '', q = '', editing = null
+
+function zoneList() {
+  P.crumbs('DNS')
+  const accs = ACCOUNTS.filter((a) => !accountId || a.id === accountId)
+  document.getElementById('page').innerHTML = `<div class="space-y-1"><h1 class="text-2xl font-semibold tracking-tight">DNS</h1><p class="text-sm text-muted-foreground">Pilih domain. Daftar ini dari snapshot; isi record selalu diambil langsung dari Cloudflare saat domain dibuka.</p></div>
+  ${accs.map((a) => { const zs = ZONES.filter((z) => z.account === a.id); return `<div class="card gap-0 py-0">
+    <div class="flex flex-wrap items-center gap-2 border-b px-5 py-3"><i data-lucide="building-2" class="size-4 text-muted-foreground"></i><b>${P.esc(a.name)}</b><span class="text-sm text-muted-foreground">${zs.length} domain</span><span class="ml-auto">${P.syncBadge(a)}</span></div>
+    <ul class="divide-y">${zs.map((z) => `<li><a href="?account=${a.id}&zone=${z.id}" class="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-muted/50"><i data-lucide="globe" class="size-4 text-muted-foreground"></i><span class="font-medium">${z.name}</span>${z.status !== 'active' ? '<span class="badge badge-warning">menunggu NS</span>' : ''}<span class="ml-auto text-muted-foreground">${RECORDS.filter((r) => r.zone === z.id).length} record · ${z.plan}</span><i data-lucide="chevron-right" class="size-4 text-muted-foreground"></i></a></li>`).join('')}</ul></div>` }).join('')}`
+  P.icons()
+}
+
+function zonePage() {
+  const z = CF.zone(zoneId), a = CF.account(z.account)
+  P.crumbs('DNS', a.name, z.name)
+  const canEdit = CF.can(a.id, 'dns')
+  document.getElementById('page').innerHTML = `
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1"><a href="dns.html" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="arrow-left" class="size-4"></i>Semua domain</a>
+      <h1 class="text-2xl font-semibold tracking-tight">${z.name}</h1>
+      <p class="text-sm text-muted-foreground">${P.esc(a.name)} · ${z.plan} · <span id="live" class="inline-flex items-center gap-1"><i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>mengambil dari Cloudflare…</span></p></div>
+    <div class="flex gap-2"><select class="input w-auto" onchange="location.search='?account=${a.id}&zone='+this.value">${ZONES.filter((x) => x.account === a.id).map((x) => `<option value="${x.id}" ${x.id === z.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
+      <button class="btn btn-primary" ${canEdit ? '' : 'disabled title="Token kurang izin: DNS Edit"'} onclick="openRec()"><i data-lucide="plus"></i>Tambah record</button></div>
+  </div>
+  <div class="flex flex-wrap items-center gap-3">
+    <div class="tabs-list flex-wrap h-auto" id="typeTabs"></div>
+    <div class="relative min-w-56 flex-1"><i data-lucide="search" class="absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari nama atau isi di domain ini"></div>
+  </div>
+  <div class="card gap-0 py-0"><div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Tipe</th><th>Nama</th><th>Isi</th><th>Proxy</th><th>TTL</th><th class="text-right"></th></tr></thead><tbody id="body"><tr><td colspan="6" class="py-10 text-center text-muted-foreground">Memuat…</td></tr></tbody></table></div>
+    <div class="border-t px-4 py-2 text-xs text-muted-foreground" id="pager"></div></div>
+  <p class="proto-note">Prototype: record CNAME milik tunnel hanya bisa dibaca di sini (kelola di Tunnel). Badge <b>Worker</b> = custom domain Worker. Setiap simpan/hapus tercatat di Aktivitas dan langsung memperbarui snapshot akun ini.</p>`
+  document.getElementById('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); records() })
+  P.icons()
+  setTimeout(() => { document.getElementById('live').innerHTML = '<i data-lucide="check" class="size-3.5 text-success"></i>data langsung, baru saja'; records() }, 600)
+}
+function records() {
+  const all = RECORDS.filter((r) => r.zone === zoneId)
+  const count = (t) => all.filter((r) => !t || r.type === t).length
+  document.getElementById('typeTabs').innerHTML = ['', ...TYPES].map((t) => `<button class="tabs-trigger flex-none" aria-selected="${t === type}" onclick="type='${t}';records()">${t || 'Semua'} <span class="text-xs tabular-nums text-muted-foreground">${count(t)}</span></button>`).join('')
+  const rs = all.filter((r) => (!type || r.type === type) && (!q || (r.name + ' ' + r.content).toLowerCase().includes(q)))
+    .sort((x, y) => TYPES.indexOf(x.type) - TYPES.indexOf(y.type) || x.name.localeCompare(y.name))
+  const canEdit = CF.can(CF.zone(zoneId).account, 'dns')
+  document.getElementById('body').innerHTML = rs.map((r) => {
+    const t = r.tunnel && CF.tunnel(r.tunnel)
+    const locked = !!t
+    return `<tr class="${locked ? 'bg-muted/30' : ''}"><td><span class="badge badge-secondary">${r.type}</span></td>
+    <td class="font-medium">${P.esc(r.name)}${r.worker ? ` <span class="badge badge-outline" title="Custom domain Worker ${r.worker}"><i data-lucide="cpu"></i>Worker ${r.worker}</span>` : ''}${t ? ` <a href="tunnel.html?account=${t.account}&tunnel=${t.id}" class="badge badge-outline hover:bg-muted" title="Dikelola oleh tunnel"><i data-lucide="cable"></i>Tunnel ${t.name}</a>` : ''}</td>
+    <td class="max-w-[22rem] truncate font-mono text-xs" title="${P.esc(r.content)}">${r.priority != null ? `<span class="text-muted-foreground">${r.priority}</span> ` : ''}${P.esc(r.content)}</td>
+    <td>${['A', 'AAAA', 'CNAME'].includes(r.type) ? (r.proxied ? '<span class="inline-flex items-center gap-1 text-xs text-warning"><i data-lucide="cloud" class="size-4 fill-current"></i>Proxied</span>' : '<span class="inline-flex items-center gap-1 text-xs text-muted-foreground"><i data-lucide="cloud-off" class="size-4"></i>DNS saja</span>') : '<span class="text-muted-foreground">—</span>'}</td>
+    <td class="text-xs text-muted-foreground">${r.ttl === 1 ? 'Otomatis' : r.ttl >= 3600 ? r.ttl / 3600 + ' jam' : r.ttl / 60 + ' menit'}</td>
+    <td class="text-right">${locked ? '<i data-lucide="lock" class="inline size-4 text-muted-foreground" title="Hanya baca: ubah dari halaman Tunnel"></i>' : canEdit ? `<button class="btn btn-ghost btn-icon size-8" title="Ubah" onclick="openRec('${r.id}')"><i data-lucide="pencil"></i></button><button class="btn btn-ghost btn-icon size-8 text-destructive" title="Hapus" onclick="delRec('${r.id}')"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`
+  }).join('') || `<tr><td colspan="6" class="py-10 text-center text-muted-foreground">${q ? 'Tidak ada record yang cocok.' : 'Belum ada record ' + (type || '')}.</td></tr>`
+  document.getElementById('pager').textContent = `${rs.length} dari ${all.length} record · semua halaman API sudah diambil (tanpa batas 100)`
+  P.icons()
+}
+
+function fields() {
+  const t = document.getElementById('fType').value
+  const extra = document.getElementById('fExtra')
+  const lbl = { A: 'Alamat IPv4', AAAA: 'Alamat IPv6', CNAME: 'Target', TXT: 'Isi teks', MX: 'Mail server', NS: 'Nameserver', SRV: 'Target', CAA: 'Isi (flags tag "value")' }
+  document.getElementById('fContentLbl').textContent = lbl[t]
+  extra.innerHTML = t === 'MX' ? `<div class="space-y-2"><label class="label" for="fPrio">Prioritas</label><input id="fPrio" class="input" type="number" value="${editing?.priority ?? 10}"></div>`
+    : t === 'SRV' ? `<div class="space-y-2"><label class="label">Prioritas · bobot · port</label><input class="input font-mono" value="10 5 5060"></div>` : ''
+  const proxiable = ['A', 'AAAA', 'CNAME'].includes(t)
+  document.getElementById('fProxWrap').hidden = !proxiable
+  document.getElementById('fTtl').disabled = proxiable && document.getElementById('fProx').checked
+}
+function openRec(id) {
+  const z = CF.zone(zoneId)
+  editing = id ? RECORDS.find((r) => r.id === id) : null
+  document.getElementById('recTitle').textContent = editing ? 'Ubah record' : 'Tambah record'
+  document.getElementById('fType').innerHTML = TYPES.map((t) => `<option ${t === (editing?.type || type || 'A') ? 'selected' : ''}>${t}</option>`).join('')
+  document.getElementById('fType').disabled = !!editing
+  document.getElementById('fSuffix').textContent = '.' + z.name
+  document.getElementById('fName').value = editing ? (editing.name === z.name ? '@' : editing.name.slice(0, -z.name.length - 1)) : ''
+  document.getElementById('fContent').value = editing?.content || ''
+  document.getElementById('fProx').checked = editing ? editing.proxied : true
+  document.getElementById('fTtl').value = editing?.ttl || 1
+  document.getElementById('fErr').hidden = true
+  fields(); P.open('recDlg')
+}
+function saveRec(ev) {
+  ev.preventDefault()
+  const z = CF.zone(zoneId), t = document.getElementById('fType').value, err = document.getElementById('fErr')
+  const nm = document.getElementById('fName').value.trim(), name = !nm || nm === '@' ? z.name : nm + '.' + z.name
+  const content = document.getElementById('fContent').value.trim()
+  err.hidden = true
+  const fail = (m) => { err.textContent = m; err.hidden = false }
+  if (!content) return fail('Isinya wajib diisi.')
+  if (t === 'A' && !/^\d{1,3}(\.\d{1,3}){3}$/.test(content)) return fail('Bukan alamat IPv4 yang valid.')
+  if (t === 'CNAME' && RECORDS.some((r) => r.zone === z.id && r.name === name && r !== editing && ['A', 'AAAA', 'CNAME'].includes(r.type))) return fail(`Cloudflare menolak: sudah ada record A/AAAA/CNAME dengan nama ${name}.`)
+  const data = { type: t, name, content, proxied: ['A', 'AAAA', 'CNAME'].includes(t) && document.getElementById('fProx').checked, ttl: +document.getElementById('fTtl').value }
+  if (t === 'MX') data.priority = +document.getElementById('fPrio').value
+  if (editing) Object.assign(editing, data); else RECORDS.push({ id: 'n' + Date.now(), zone: z.id, ...data })
+  P.close('recDlg'); records(); P.toast(`${editing ? 'Record diubah' : 'Record dibuat'}: ${t} ${name} · tercatat di Aktivitas`)
+}
+function delRec(id) {
+  const r = RECORDS.find((x) => x.id === id)
+  P.confirm({ title: 'Hapus record ini?', body: `<div class="rounded-md border bg-muted/40 p-3 font-mono text-xs text-foreground">${r.type} ${P.esc(r.name)} → ${P.esc(r.content)}</div><p class="mt-3">Penghapusan di Cloudflare permanen. Isi record disimpan di Aktivitas 90 hari, jadi bisa dibuat ulang secara manual.</p>`, ok: 'Hapus record', danger: true }, () => {
+    RECORDS.splice(RECORDS.indexOf(r), 1); records(); P.toast(`Record ${r.type} ${r.name} dihapus`)
+  })
+}
+document.addEventListener('DOMContentLoaded', () => (zoneId && CF.zone(zoneId) ? zonePage() : zoneList()))
+</script>
+</body>
+</html>

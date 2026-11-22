@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workers · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="workers" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Workers</h1><p class="text-sm text-muted-foreground">Daftar Worker beserta custom domain dan route-nya, hanya baca. Mengubah Worker menyusul di fase berikutnya.</p></div>
+    <select id="acc" class="input w-auto" onchange="location.search=this.value?'?account='+this.value:''"><option value="">Semua akun</option></select>
+  </div>
+  <div id="list" class="space-y-4"></div>
+  <p class="proto-note">Prototype: data dari snapshot (sinkron bersama DNS dan Tunnel). Butuh izin Workers Scripts: Read dan Workers Routes: Read; akun yang tokennya belum punya izin ini hanya menampilkan ajakan mengganti token.</p>
+</main>
+<script>
+const { ACCOUNTS, WORKERS } = CF
+document.addEventListener('DOMContentLoaded', () => {
+  const sel = P.q('account')
+  document.getElementById('acc').insertAdjacentHTML('beforeend', ACCOUNTS.map((a) => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${a.name}</option>`).join(''))
+  if (sel) P.crumbs('Workers', CF.account(sel).name)
+  document.getElementById('list').innerHTML = ACCOUNTS.filter((a) => !sel || a.id === sel).map((a) => {
+    const ws = WORKERS.filter((w) => w.account === a.id && !w.noPerm)
+    const head = `<div class="flex flex-wrap items-center gap-2 border-b px-5 py-3"><i data-lucide="building-2" class="size-4 text-muted-foreground"></i><b>${P.esc(a.name)}</b><span class="text-sm text-muted-foreground">${ws.length} Worker</span></div>`
+    if (!CF.can(a.id, 'workers')) return `<div class="card gap-0 py-0">${head}<div class="flex items-center gap-3 px-5 py-4 text-sm text-muted-foreground"><i data-lucide="lock" class="size-4"></i>${CF.token(a.token).status !== 'ok' ? 'Token akun ini kedaluwarsa.' : 'Token akun ini belum punya izin Workers.'}<a class="ml-auto btn btn-outline btn-sm" href="akun.html#${a.token}">Ganti token</a></div></div>`
+    return `<div class="card gap-0 py-0">${head}${ws.length ? `<div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Worker</th><th>Custom domain</th><th>Route</th><th>Deploy terakhir</th></tr></thead><tbody>
+      ${ws.map((w) => `<tr><td class="font-medium"><i data-lucide="cpu" class="mr-1 inline size-4 text-muted-foreground"></i>${w.name}</td>
+        <td>${w.domains.map((d) => `<a class="block hover:underline" href="https://${d}" target="_blank">${d}</a>`).join('') || '<span class="text-muted-foreground">—</span>'}</td>
+        <td class="font-mono text-xs">${w.routes.join('<br>') || '<span class="text-muted-foreground">—</span>'}</td><td class="text-muted-foreground">${w.modified}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="px-5 py-4 text-sm text-muted-foreground">Belum ada Worker di akun ini.</p>'}</div>`
+  }).join('')
+  P.icons()
+})
+</script>
+</body>
+</html>

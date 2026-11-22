@@ -42,7 +42,8 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 ## Snapshot and sync
 
 - Overview and search read a snapshot in the Durable Object: zones, DNS records (name, type, content, proxied), tunnels and ingress hostnames, Workers scripts and domains. Each account shows "terakhir disinkronkan …".
-- Sync runs: on the "Sinkronkan" button (one account or all), right after a write made from the app (that account and product), and on the `alarm` (default every 6 hours, a setting; can be off). One account per step, bounded parallelism, so a sync never becomes one huge request and stays under Cloudflare's rate limit (1200 requests / 5 minutes per token).
+- Sync runs: on the "Sinkronkan" button (one account or all), right after a write made from the app (that account and product), and on the `alarm` (default every 6 hours, a setting; can be off). Accounts wait in a queue; each alarm run takes a few of them (parallelism setting, default 3) and books the next run right away while the queue is not empty, so no single invocation nears the subrequest limit, and Cloudflare's rate limit (1200 requests / 5 minutes per token) is far away. A 401/403 marks the token; a 429 puts the account back in the queue.
+- Each product plugin registers a sync step with `cf`; `cf` runs only the steps the token has permissions for (status "sebagian" otherwise). A step replaces that account's snapshot in one transaction, so a failure keeps the old snapshot.
 - Editing pages (ingress, records) always read live from Cloudflare first; the snapshot is never the base of a write.
 - Full paging everywhere (no 50-zone or 100-record limit).
 
@@ -53,8 +54,9 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 - **DNS**: `/app/dns/<account>/<zone>`.
 - **Tunnel**: `/app/tunnel/<account>/<tunnel>`.
 - **Workers**: `/app/workers/<account>`.
-- **Pengaturan**, **Backup**: the starter's.
-- The account is in the URL (no global dropdown, no `x-account-id` header), so pages can be bookmarked and Back works.
+- **Aktivitas**: the activity log.
+- **Pengaturan**, **Backup**: the starter's. The `cf` settings group: sync interval (off, 1, 3, 6, 12, 24 hours; default 6), accounts synced together (default 3), "Kelola DNS otomatis" checked by default in the tunnel editor.
+- The account is in the URL as its Cloudflare account ID (`/app/dns/<account_id>/<zone_id>`; no global dropdown, no `x-account-id` header), so pages can be bookmarked, Back works, and replacing a token keeps the URLs.
 
 ## DNS (`cfdns`)
 
@@ -69,7 +71,8 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
   - The configuration's `version` is kept when the page opens; saving re-reads it and refuses if it changed ("Konfigurasi tunnel berubah di luar aplikasi, muat ulang dulu").
   - A preview before saving: routes added, changed, removed; DNS created, repointed, deleted. Saved after confirmation.
   - Locally managed tunnels (config in `cloudflared`) are read-only.
-- Status check is admin-only, in the overview; no public `/isup` page.
+- Status check is admin-only, in the overview; no public `/isup` page. It runs in the Worker (no token needed), only for hostnames in the snapshot, 8-second timeout, a few at a time.
+- Saving goes through `POST …/preview` (the plan, no writes) and then `PUT` with the version; the DNS actions are computed again from the configuration read at save time, not taken from the preview.
 
 ## Workers (`cfworkers`)
 
@@ -78,6 +81,11 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 ## Activity log
 
 - Every change the app makes on Cloudflare (DNS create/update/delete, ingress save, DNS reconciliation) is logged in the Durable Object: when, account, zone or tunnel, before and after. Kept 90 days (purged by the alarm), included in backups. Lets a mistake be undone by hand.
+
+## Visual spec and prototypes
+
+- `spec-interactive.html` (Indonesian): the decisions, architecture, data model, flows (token, sync, ingress save), DNS rules, permissions, proposed API routes.
+- `prototypes/` (starter theme, made-up data, in memory): Ringkasan, Akun & token, DNS, Tunnel (editor, preview, version conflict, local tunnel), Workers, Aktivitas, Pengaturan, Masuk. They are a reference for the look; this file wins where they differ.
 
 ## Tests
 

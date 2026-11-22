@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototype CF Manager</h1>
+    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Semua akun, domain, IP, dan token di sini fiktif; yang berlaku tetap <a class="text-primary underline underline-offset-2" href="../spec-interactive.html">spec</a> dan PLAN.md. Data hanya di memori: muat ulang halaman untuk mengulang.</p>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+</main>
+<script>
+const PAGES = [
+  ['Fase 1–4', 'ringkasan.html', 'Ringkasan', 'Satu pencarian lintas akun, tab Hostname tunnel / Domain / Workers, cek status hostname, sinkronkan semua akun dengan progres per akun.', 'layout-dashboard'],
+  ['Fase 1', 'akun.html', 'Akun & token', 'Tambah token (verifikasi, akun ditemukan otomatis, izin), ganti token, tanda "pernah plaintext" dari impor, link token pre-filled 6 izin.', 'key-round'],
+  ['Fase 2', 'dns.html', 'DNS: daftar domain', 'Domain per akun dari snapshot.', 'globe'],
+  ['Fase 2', 'dns.html?account=a1&zone=z1', 'DNS: record', 'Tab per tipe, cari, tambah/ubah/hapus dengan konfirmasi, CNAME tunnel terkunci, badge Worker.', 'list'],
+  ['Fase 3', 'tunnel.html', 'Tunnel: daftar', 'Semua tunnel, status koneksi, remote atau lokal.', 'cable'],
+  ['Fase 3', 'tunnel.html?account=a1&tunnel=6f2a9c1e-0b4d-4e8a-9c3f-1d2e3f4a5b6c', 'Tunnel: editor ingress', 'Route + catch-all, DNS otomatis, pratinjau perubahan, penolakan saat versi berubah (tombol Simulasi).', 'pencil-line'],
+  ['Fase 3', 'tunnel.html?account=a4&tunnel=5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b', 'Tunnel lokal', 'Tunnel yang dikelola cloudflared: hanya baca.', 'hard-drive'],
+  ['Fase 4', 'workers.html', 'Workers', 'Hanya baca: Worker, custom domain, route; akun tanpa izin diajak mengganti token.', 'cpu'],
+  ['Fase 1', 'aktivitas.html', 'Aktivitas', 'Log 90 hari, sebelum/sesudah setiap perubahan.', 'history'],
+  ['Fase 1', 'pengaturan.html', 'Pengaturan', 'Interval sinkron otomatis, paralelisme, DNS otomatis bawaan.', 'settings'],
+  ['Umum', 'masuk.html', 'Masuk', 'Login starter, satu admin, tanpa pendaftaran.', 'log-in'],
+]
+document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+  <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+</script>
+</body>
+</html>

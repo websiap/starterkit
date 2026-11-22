@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ringkasan · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="ringkasan" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Ringkasan</h1>
+      <p class="text-sm text-muted-foreground">Semua akun dalam satu tempat, dibaca dari snapshot. <span id="lastSync"></span></p>
+    </div>
+    <button id="syncAll" class="btn btn-outline" onclick="syncAll()"><i data-lucide="refresh-cw"></i>Sinkronkan semua</button>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" id="stats"></div>
+  <div id="syncBox" class="card hidden gap-3 px-6"></div>
+  <div id="warn"></div>
+
+  <div class="space-y-3" data-tabs-root>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="tabs-list" data-tabs role="tablist">
+        <button class="tabs-trigger" data-tab="host" aria-selected="true"><i data-lucide="cable"></i>Hostname tunnel <span class="text-xs tabular-nums text-muted-foreground" id="cHost"></span></button>
+        <button class="tabs-trigger" data-tab="domain"><i data-lucide="globe"></i>Domain <span class="text-xs tabular-nums text-muted-foreground" id="cDomain"></span></button>
+        <button class="tabs-trigger" data-tab="workers"><i data-lucide="cpu"></i>Workers <span class="text-xs tabular-nums text-muted-foreground" id="cWorkers"></span></button>
+      </div>
+      <div class="relative min-w-60 flex-1"><i data-lucide="search" class="absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari hostname, domain, IP, target, service…"></div>
+      <select id="acc" class="input w-auto"><option value="">Semua akun</option></select>
+    </div>
+
+    <div data-panel="host" class="card gap-0 py-0">
+      <div class="flex items-center justify-between gap-2 border-b px-4 py-2 text-sm text-muted-foreground"><span id="hostInfo"></span><button class="btn btn-ghost btn-sm" onclick="checkAll()"><i data-lucide="activity"></i>Cek semua</button></div>
+      <div class="overflow-x-auto"><table class="tbl"><thead><tr><th class="w-8"></th><th>Hostname</th><th>Service</th><th>Tunnel</th><th>Akun</th><th class="text-right">Status</th></tr></thead><tbody id="hostBody"></tbody></table></div>
+    </div>
+    <div data-panel="domain" class="card gap-0 py-0">
+      <div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Domain</th><th>Akun</th><th>Plan</th><th class="text-right">Record</th><th>Cocok di</th></tr></thead><tbody id="domBody"></tbody></table></div>
+    </div>
+    <div data-panel="workers" class="card gap-0 py-0">
+      <div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Worker</th><th>Custom domain</th><th>Route</th><th>Akun</th><th>Deploy terakhir</th></tr></thead><tbody id="wBody"></tbody></table></div>
+    </div>
+  </div>
+  <p class="proto-note">Prototype: "Cek" memanggil hostname dari Worker (status, latensi, colo) dan hanya untuk admin; tidak ada halaman publik <code>/isup</code>. Pencarian juga mencocokkan isi record, misalnya ketik <b>198.51.100.24</b>.</p>
+</main>
+<script>
+const { ACCOUNTS, ZONES, TUNNELS, RECORDS, WORKERS, TOKENS } = CF
+const status = {} // hostname -> { state, ms, code, colo }
+const STATUS = {
+  'kasir.tokosinar-contoh.id': { state: 'down', code: 530, ms: 210, colo: 'CGK', note: 'Error 1033: tunnel tidak terhubung' },
+  'rekam.kliniksehat-contoh.id': { state: 'up', code: 302, ms: 88, colo: 'CGK' },
+  'ssh.contoh.my.id': { state: 'warn', code: 400, ms: 64, colo: 'SIN', note: 'Service ssh:// tidak menjawab HTTP' },
+}
+const hosts = TUNNELS.flatMap((t) => t.ingress.map((r) => ({ ...r, tunnel: t })))
+function stats() {
+  const card = (icon, label, value, sub) => `<div class="stat"><div class="flex items-center justify-between text-sm text-muted-foreground">${label}<i data-lucide="${icon}" class="size-4"></i></div><div class="text-2xl font-semibold tabular-nums">${value}</div><div class="text-xs text-muted-foreground">${sub}</div></div>`
+  document.getElementById('stats').innerHTML =
+    card('building-2', 'Akun', ACCOUNTS.length, `${TOKENS.length} token · contoh dari ±20`) +
+    card('globe', 'Domain', ZONES.length, `${RECORDS.length} record DNS`) +
+    card('cable', 'Hostname tunnel', hosts.length, `${TUNNELS.length} tunnel · ${TUNNELS.filter((t) => t.status === 'down').length} terputus`) +
+    card('cpu', 'Workers', WORKERS.length, 'hanya baca')
+  const bad = ACCOUNTS.filter((a) => a.sync !== 'ok')
+  document.getElementById('warn').innerHTML = bad.length ? `<div class="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><div class="space-y-1">${bad.map((a) => `<div><b>${P.esc(a.name)}</b>: ${a.sync === 'error' ? 'token kedaluwarsa, data dari sinkron terakhir ' + a.synced : 'token kurang izin Tunnel dan Workers, bagian itu dilewati'}. <a class="underline underline-offset-2" href="akun.html#${a.token}">Ganti token</a></div>`).join('')}</div></div>` : ''
+  document.getElementById('lastSync').textContent = 'Sinkron otomatis tiap 6 jam; terakhir 12 menit lalu.'
+}
+function dot(h) {
+  const s = status[h.hostname]
+  if (!s) return `<button class="btn btn-ghost btn-sm" onclick="check('${h.hostname}')">Cek</button>`
+  if (s.state === 'loading') return `<span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>mengecek</span>`
+  const c = s.state === 'up' ? 'bg-success' : s.state === 'warn' ? 'bg-warning' : 'bg-destructive'
+  return `<span class="inline-flex items-center gap-2 text-xs" title="${s.note || ''}"><span class="size-2 rounded-full ${c}"></span><span class="tabular-nums">${s.code} · ${s.ms} ms · ${s.colo}</span><button class="btn btn-ghost btn-icon size-6" title="Cek ulang" onclick="check('${h.hostname}')"><i data-lucide="rotate-cw" class="size-3"></i></button></span>`
+}
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase(), acc = document.getElementById('acc').value
+  const ok = (a) => !acc || a === acc
+  const has = (...s) => !q || s.some((x) => String(x || '').toLowerCase().includes(q))
+  const hs = hosts.filter((h) => ok(h.tunnel.account) && has(h.hostname, h.service, h.tunnel.name, CF.account(h.tunnel.account).name))
+  document.getElementById('hostBody').innerHTML = hs.map((h) => {
+    const z = CF.zoneOf(h.hostname)
+    return `<tr><td>${h.tunnel.status === 'down' ? '<i data-lucide="unplug" class="size-4 text-destructive" title="Tunnel terputus"></i>' : ''}</td>
+    <td><a class="font-medium hover:underline" href="https://${h.hostname}" target="_blank">${h.hostname}</a>${h.path ? `<span class="text-muted-foreground">${h.path}</span>` : ''}${z ? '' : ' <span class="badge badge-warning" title="Domain tidak ada di akun ini, DNS harus diurus manual">di luar akun</span>'}</td>
+    <td class="font-mono text-xs text-muted-foreground">${P.esc(h.service)}</td>
+    <td><a class="hover:underline" href="tunnel.html?account=${h.tunnel.account}&tunnel=${h.tunnel.id}">${h.tunnel.name}</a>${h.tunnel.managed === 'local' ? ' <span class="badge badge-outline">lokal</span>' : ''}</td>
+    <td class="text-muted-foreground">${CF.account(h.tunnel.account).name}</td><td class="text-right">${dot(h)}</td></tr>`
+  }).join('') || `<tr><td colspan="6" class="py-8 text-center text-muted-foreground">Tidak ada hostname yang cocok.</td></tr>`
+  document.getElementById('hostInfo').textContent = `${hs.length} hostname`
+
+  const zs = ZONES.filter((z) => ok(z.account)).map((z) => {
+    const rs = RECORDS.filter((r) => r.zone === z.id)
+    const hit = q && !z.name.includes(q) ? rs.filter((r) => has(r.name, r.content)) : []
+    return { z, rs, hit, show: !q || z.name.includes(q) || hit.length || has(CF.account(z.account).name) }
+  }).filter((x) => x.show)
+  document.getElementById('domBody').innerHTML = zs.map(({ z, rs, hit }) => `<tr>
+    <td><a class="font-medium hover:underline" href="dns.html?account=${z.account}&zone=${z.id}">${z.name}</a>${z.status !== 'active' ? ' <span class="badge badge-warning">menunggu NS</span>' : ''}</td>
+    <td class="text-muted-foreground">${CF.account(z.account).name}</td><td>${z.plan}</td><td class="text-right tabular-nums">${rs.length}</td>
+    <td class="text-xs">${hit.slice(0, 3).map((r) => `<div><span class="badge badge-secondary">${r.type}</span> <span class="font-mono">${P.esc(r.name)}</span> → <span class="font-mono">${P.esc(r.content)}</span></div>`).join('') || '<span class="text-muted-foreground">—</span>'}</td></tr>`).join('') || `<tr><td colspan="5" class="py-8 text-center text-muted-foreground">Tidak ada domain atau record yang cocok.</td></tr>`
+
+  const ws = WORKERS.filter((w) => ok(w.account) && has(w.name, ...w.domains, ...w.routes))
+  document.getElementById('wBody').innerHTML = ws.map((w) => `<tr><td class="font-medium"><a class="hover:underline" href="workers.html?account=${w.account}">${w.name}</a></td>
+    <td class="text-xs">${w.domains.join('<br>') || '<span class="text-muted-foreground">—</span>'}</td><td class="font-mono text-xs">${w.routes.join('<br>') || '<span class="text-muted-foreground">—</span>'}</td>
+    <td class="text-muted-foreground">${CF.account(w.account).name}${w.noPerm ? ' <span class="badge badge-warning" title="Dari badge DNS; token akun ini belum punya izin Workers">kurang izin</span>' : ''}</td><td class="text-muted-foreground">${w.modified}</td></tr>`).join('') || `<tr><td colspan="5" class="py-8 text-center text-muted-foreground">Tidak ada Worker yang cocok.</td></tr>`
+
+  document.getElementById('cHost').textContent = hs.length
+  document.getElementById('cDomain').textContent = zs.length
+  document.getElementById('cWorkers').textContent = ws.length
+  P.icons()
+}
+function check(host) {
+  status[host] = { state: 'loading' }; render()
+  setTimeout(() => { status[host] = STATUS[host] || { state: 'up', code: 200, ms: 40 + Math.round(Math.random() * 160), colo: 'CGK' }; render() }, 500 + Math.random() * 900)
+}
+function checkAll() { hosts.forEach((h, i) => setTimeout(() => check(h.hostname), Math.floor(i / 4) * 700)); P.toast(`Mengecek ${hosts.length} hostname, 4 sekaligus`) }
+function syncAll() {
+  const box = document.getElementById('syncBox'), btn = document.getElementById('syncAll')
+  btn.disabled = true; box.classList.remove('hidden')
+  const st = Object.fromEntries(ACCOUNTS.map((a) => [a.id, 'wait']))
+  const paint = () => {
+    const done = Object.values(st).filter((s) => s !== 'wait' && s !== 'run').length
+    box.innerHTML = `<div class="flex items-center justify-between text-sm"><b>Sinkronisasi ${done}/${ACCOUNTS.length} akun</b><span class="text-muted-foreground">satu langkah per akun · 3 sekaligus</span></div>
+      <div class="h-1.5 overflow-hidden rounded-full bg-muted"><div class="h-full bg-primary transition-all" style="width:${done / ACCOUNTS.length * 100}%"></div></div>
+      <div class="grid gap-1 text-xs sm:grid-cols-2">${ACCOUNTS.map((a) => `<div class="flex items-center gap-2">${{ wait: '<i data-lucide="circle-dashed" class="size-3.5 text-muted-foreground"></i>', run: '<i data-lucide="loader-circle" class="size-3.5 animate-spin"></i>', ok: '<i data-lucide="circle-check" class="size-3.5 text-success"></i>', partial: '<i data-lucide="circle-alert" class="size-3.5 text-warning"></i>', error: '<i data-lucide="circle-x" class="size-3.5 text-destructive"></i>' }[st[a.id]]}${a.name}<span class="text-muted-foreground">${st[a.id] === 'partial' ? 'DNS saja (izin kurang)' : st[a.id] === 'error' ? 'token kedaluwarsa' : ''}</span></div>`).join('')}</div>`
+    P.icons()
+  }
+  paint()
+  ACCOUNTS.forEach((a, i) => {
+    setTimeout(() => { st[a.id] = 'run'; paint() }, Math.floor(i / 3) * 900)
+    setTimeout(() => { st[a.id] = a.sync; paint(); if (Object.values(st).every((s) => !['wait', 'run'].includes(s))) { btn.disabled = false; P.toast('Sinkronisasi selesai: 5 OK, 1 sebagian, 1 gagal'); document.getElementById('lastSync').textContent = 'Sinkron otomatis tiap 6 jam; terakhir baru saja.' } }, Math.floor(i / 3) * 900 + 800)
+  })
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('acc').insertAdjacentHTML('beforeend', ACCOUNTS.map((a) => `<option value="${a.id}">${a.name}</option>`).join(''))
+  document.getElementById('q').addEventListener('input', render)
+  document.getElementById('acc').addEventListener('change', render)
+  const t = P.q('tab'); if (t) document.querySelector(`[data-tab="${t}"]`)?.click()
+  stats(); render()
+})
+</script>
+</body>
+</html>

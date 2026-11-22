@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CF Manager — Spec interaktif</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f6f7f4; --card:#ffffff; --ink:#1f2622; --muted:#647066; --line:#e1e6df;
+    --acc:#296c4e; --acc-soft:#e6f0ea; --ok:#18794e; --ok-soft:#e4f4ec;
+    --warn:#a35a00; --warn-soft:#fbf0e0; --bad:#b3382b; --bad-soft:#fbe9e7;
+    --info:#0b6fa4; --info-soft:#e6f3fa; --r2:#c2570c; --r2-soft:#fdf0e6; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--acc)}
+  .layout{display:flex;min-height:100vh}
+  aside{width:232px;flex:0 0 232px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  aside .brand{font-weight:800;font-size:16px;margin-bottom:2px}
+  aside .sub{font-size:11.5px;color:var(--muted);margin-bottom:18px}
+  aside nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px;margin-bottom:2px}
+  aside nav a:hover{background:var(--acc-soft)}
+  aside nav a.active{background:var(--acc);color:#fff;font-weight:600}
+  aside nav .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 6px 4px}
+  main{flex:1;min-width:0;padding:28px clamp(16px,4vw,48px) 90px;max-width:1200px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:21px;margin:0 0 4px;scroll-margin-top:20px}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  .lede{color:var(--muted);max-width:75ch;margin:0 0 18px}
+  section{margin-bottom:60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;vertical-align:middle;white-space:nowrap}
+  .b-ok{background:var(--ok-soft);color:var(--ok)} .b-warn{background:var(--warn-soft);color:var(--warn)}
+  .b-bad{background:var(--bad-soft);color:var(--bad)} .b-info{background:var(--info-soft);color:var(--info)}
+  .b-acc{background:var(--acc-soft);color:var(--acc)} .b-mut{background:#eef1ec;color:var(--muted)}
+  .banner{border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+  .banner.info{border-color:var(--info);background:var(--info-soft)}
+  ul.tight{margin:6px 0;padding-left:18px} ul.tight li{margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  code{font-family:var(--mono);font-size:12px;background:#eef1ec;padding:1px 5px;border-radius:5px}
+  pre{font-family:var(--mono);font-size:12px;background:#1f2622;color:#e4ebe5;padding:12px 14px;border-radius:10px;overflow:auto;line-height:1.5}
+  .note{font-size:12.5px;color:var(--muted)}
+  .scroll{overflow-x:auto}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .detail{min-height:62px;margin-top:10px;border-left:3px solid var(--acc);background:var(--acc-soft);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13.5px}
+  /* svg */
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .node{cursor:pointer}
+  .node rect,.node polygon{transition:all .15s}
+  .node:hover rect,.node:hover polygon{stroke-width:2.5}
+  .node.sel rect,.node.sel polygon{stroke:var(--acc);stroke-width:3;filter:drop-shadow(0 0 4px rgba(41,108,78,.35))}
+  /* sequence */
+  .seq{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .seq-head,.seq-row{display:grid;grid-template-columns:44px repeat(var(--cols),1fr)}
+  .seq-head{background:#f1f4ef;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;text-align:center}
+  .seq-head div{padding:9px 4px}
+  .seq-row{position:relative;min-height:40px;cursor:pointer;border-bottom:1px dashed #edf0eb}
+  .seq-row:last-child{border-bottom:0}
+  .seq-row .n{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .seq-row .life{border-left:1px dashed #cfd6cc;margin-left:50%}
+  .seq-row .arrow{position:absolute;top:9px;height:22px;display:flex;align-items:center;font-size:11.5px;white-space:nowrap}
+  .seq-row .arrow .bar{position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--muted)}
+  .seq-row .arrow .bar.dash{border-top-style:dashed}
+  .seq-row .arrow .lbl{position:relative;background:#fff;padding:0 6px;margin:0 auto;border-radius:5px;color:var(--ink);transform:translateY(-11px);font-weight:600}
+  .seq-row .arrow .tip{position:absolute;top:50%;width:0;height:0;border:5px solid transparent;transform:translateY(-4px)}
+  .seq-row .self{position:absolute;top:8px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:7px;background:#f1f4ef;border:1px solid var(--line);white-space:nowrap;transform:translateX(-50%)}
+  .seq-row.on{background:var(--acc-soft)}
+  .seq-row.on .arrow .bar{border-top-color:var(--acc)} .seq-row.on .arrow .lbl{color:var(--acc);background:var(--acc-soft)}
+  .seq-row.on .self{background:var(--acc);border-color:var(--acc);color:#fff}
+  .seq-ctl{display:flex;align-items:center;gap:8px;margin:10px 0}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  .btn:hover{border-color:var(--acc);color:var(--acc)}
+  .kind-r2{color:var(--r2)!important} .kind-bad{color:var(--bad)!important}
+  /* layers */
+  .layer{border:2px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-top:10px;background:#fff}
+  .layer>.t{font-size:12.5px;font-weight:700;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .layer.l1{border-color:#c9d9cf;background:#f7faf8}.layer.l2{border-color:#9ec2ad}.layer.l3{border-color:var(--acc)}.layer.l4{border-style:dashed;border-color:#cbd3c8;background:#fbfcfa}
+  /* proto */
+  .frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;margin:0 auto;transition:width .2s}
+  .frame iframe{display:block;width:100%;height:700px;border:0}
+  /* matrix */
+  .yes{color:var(--ok);font-weight:700}.no{color:var(--bad);font-weight:700}.own{color:var(--info);font-weight:700}
+  .phase{position:relative;padding-left:22px}
+  .phase:before{content:"";position:absolute;left:6px;top:6px;bottom:-14px;border-left:2px solid var(--line)}
+  .phase:last-child:before{display:none}
+  .phase .dot{position:absolute;left:0;top:4px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--line)}
+  .phase.done .dot{border-color:var(--ok);background:var(--ok)} .phase.now .dot{border-color:var(--acc)}
+  @media (max-width:900px){aside{display:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand">☁️ CF Manager</div>
+  <div class="sub">usecase/cf-manager · spec interaktif<br>draf 23 Nov 2026</div>
+  <nav id="nav">
+    <div class="grp">Produk</div>
+    <a href="#overview">Ikhtisar</a>
+    <a href="#decisions">Keputusan</a>
+    <a href="#origin">Asal fitur</a>
+    <div class="grp">Sistem</div>
+    <a href="#arch">Arsitektur</a>
+    <a href="#data">Model data</a>
+    <a href="#token">Token &amp; enkripsi</a>
+    <a href="#sync">Sinkronisasi</a>
+    <a href="#ingress">Simpan ingress</a>
+    <a href="#reconcile">DNS otomatis</a>
+    <div class="grp">Aturan</div>
+    <a href="#perm">Izin token</a>
+    <a href="#api">API</a>
+    <a href="#limits">Batas platform</a>
+    <div class="grp">Rencana</div>
+    <a href="#prototypes">Prototype</a>
+    <a href="#plan">Fase</a>
+  </nav>
+</aside>
+<main>
+
+<!-- ============================================================ -->
+<section id="overview">
+  <h1>CF Manager</h1>
+  <p class="lede">Satu aplikasi untuk mengelola <b>±20 akun Cloudflare</b>: DNS, ingress Tunnel, dan (hanya baca dulu) Workers. Menggantikan <b>cf-dns-manager</b> dan <b>cf-tunnel-manager</b>, dibangun di atas starter Hono + React + Durable Object. Dokumen kanonis tetap <code>docs/cf-manager/SPEC.md</code>; halaman ini versi visualnya.</p>
+  <div class="banner"><b>Status:</b> keputusan dari wawancara 23 Nov 2026. Belum ada kode; branch <code>usecase/cf-manager</code>, Worker <code>cf-manager</code>, class <code>CfManagerDb</code>.</div>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">👤 Satu admin</h3><p class="note" style="font-size:13px">Login starter, tanpa pendaftaran, tanpa anggota, tanpa halaman publik. Cloudflare Access boleh dipasang di depan sebagai pagar tambahan, tapi aplikasi tidak bergantung padanya.</p></div>
+    <div class="card"><h3 style="margin-top:0">🔐 Token terenkripsi</h3><p class="note" style="font-size:13px">AES-GCM dengan secret <code>CF_TOKEN_KEY</code>. Didekripsi hanya di dalam Durable Object, sesaat sebelum memanggil API. Browser hanya melihat 4 karakter terakhir; backup hanya berisi ciphertext.</p></div>
+    <div class="card"><h3 style="margin-top:0">🧩 Satu plugin per produk</h3><p class="note" style="font-size:13px"><code>cf</code> (inti: token, akun, klien API, sinkron, log) lalu <code>cfdns</code>, <code>cftunnel</code>, <code>cfworkers</code>. Produk baru (R2, D1, Pages, Access) = plugin baru, tanpa menyentuh yang lain.</p></div>
+    <div class="card"><h3 style="margin-top:0">⚡ Ringkasan dari snapshot</h3><p class="note" style="font-size:13px">Pencarian lintas akun membaca SQLite lokal, instan. Snapshot diperbarui lewat tombol, setelah setiap simpan, dan alarm tiap 6 jam.</p></div>
+    <div class="card"><h3 style="margin-top:0">✍️ Tulis dari data langsung</h3><p class="note" style="font-size:13px">Halaman edit selalu mengambil dari Cloudflare dulu. Simpan ingress memeriksa <code>version</code>, menampilkan pratinjau, dan semua perubahan tercatat 90 hari.</p></div>
+    <div class="card"><h3 style="margin-top:0">🚫 Bukan dashboard penuh</h3><p class="note" style="font-size:13px">Tidak menambah zone, tidak deploy Worker, tidak ekspor/impor BIND, tidak ada operasi massal (ditunda), tidak ada <code>/isup</code> publik.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="decisions">
+  <h2>Keputusan</h2>
+  <p class="lede">Hasil wawancara dengan pengguna, satu pertanyaan per keputusan.</p>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <thead><tr><th>#</th><th>Topik</th><th>Keputusan</th><th>Alasan</th></tr></thead><tbody id="decTable"></tbody>
+  </table></div>
+  <h3>Ditentukan saat menyusun spec (boleh diubah)</h3>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <tbody>
+      <tr><td><span class="badge b-info">teknis</span></td><td>Tes memakai mock <code>fetch</code> untuk <code>api.cloudflare.com</code>; tidak ada tes yang menyentuh akun asli.</td></tr>
+      <tr><td><span class="badge b-info">teknis</span></td><td>Alarm sinkron default <b>tiap 6 jam</b>, paralelisme <b>3 akun</b> (dua-duanya setting).</td></tr>
+      <tr><td><span class="badge b-info">teknis</span></td><td>URL memakai <b>account ID Cloudflare</b> (<code>/app/dns/&lt;account_id&gt;/&lt;zone_id&gt;</code>), bukan id internal: tetap sama walau token diganti.</td></tr>
+      <tr><td><span class="badge b-info">teknis</span></td><td>Cek status hostname dijalankan di <b>Worker</b> (tidak butuh token), bukan di Durable Object.</td></tr>
+      <tr><td><span class="badge b-info">teknis</span></td><td>Halaman <b>Aktivitas</b> sendiri di sidebar untuk log 90 hari.</td></tr>
+      <tr><td><span class="badge b-info">teknis</span></td><td>Domain <code>cf-manager.fadlee.my.id</code> lewat <code>routes</code> di <code>wrangler.jsonc</code>.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="origin">
+  <h2>Asal fitur</h2>
+  <p class="lede">Apa yang dibawa dari kedua aplikasi lama, apa yang diubah, dan apa yang sengaja ditinggal.</p>
+  <div class="chips" id="originChips">
+    <button class="chip on" data-f="all">Semua</button><button class="chip" data-f="bawa">Dibawa</button><button class="chip" data-f="ubah">Diubah</button><button class="chip" data-f="baru">Baru</button><button class="chip" data-f="tidak">Tidak dibawa</button>
+  </div>
+  <div class="card scroll" style="padding:6px 10px"><table id="originTable">
+    <thead><tr><th>Fitur</th><th>dns-manager</th><th>tunnel-manager</th><th>Di cf-manager</th><th>Status</th></tr></thead><tbody></tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="arch">
+  <h2>Arsitektur</h2>
+  <p class="lede">Satu Worker, satu Durable Object. Semua panggilan ke API Cloudflare yang butuh token berangkat dari dalam Durable Object. Klik kotak untuk penjelasan.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 960 470" width="100%" style="min-width:840px">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#647066"/></marker>
+      <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#296c4e"/></marker>
+      <marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2570c"/></marker>
+    </defs>
+    <rect x="235" y="20" width="250" height="420" rx="16" fill="#f3f7f4" stroke="#9ec2ad" stroke-width="1.5"/>
+    <text x="360" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#296c4e">Worker “cf-manager”</text>
+    <!-- edges -->
+    <path d="M190 110 H 258" stroke="#647066" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="224" y="102" text-anchor="middle" font-size="10.5" fill="#647066">HTTPS · sesi</text>
+    <path d="M470 110 H 528" stroke="#296c4e" stroke-width="2" fill="none" marker-end="url(#aha)"/>
+    <text x="499" y="102" text-anchor="middle" font-size="10.5" fill="#296c4e">RPC</text>
+    <path d="M800 150 H 838" stroke="#c2570c" stroke-width="2" fill="none" marker-end="url(#ahc)"/>
+    <text x="819" y="142" text-anchor="middle" font-size="10.5" fill="#c2570c">Bearer</text>
+    <path d="M470 345 H 838" stroke="#647066" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#ah)"/>
+    <text x="655" y="364" text-anchor="middle" font-size="10.5" fill="#647066">GET https://&lt;hostname&gt; (cek status, tanpa token)</text>
+    <path d="M840 252 H 803" stroke="#296c4e" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#aha)"/>
+    <g font-size="11"><line x1="30" y1="458" x2="60" y2="458" stroke="#296c4e" stroke-width="2"/><text x="66" y="462" fill="#296c4e">RPC ke Durable Object (write di dalam lock backup)</text>
+      <line x1="380" y1="458" x2="410" y2="458" stroke="#c2570c" stroke-width="2"/><text x="416" y="462" fill="#c2570c">API Cloudflare dengan token yang didekripsi di DO</text></g>
+    <!-- nodes -->
+    <g class="node" data-k="browser"><rect x="20" y="70" width="170" height="90" rx="12" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="105" y="100" text-anchor="middle" font-size="13" font-weight="700">Browser admin</text><text x="105" y="120" text-anchor="middle" font-size="11" fill="#647066">SPA /app (combined)</text><text x="105" y="138" text-anchor="middle" font-size="11" fill="#647066">tidak pernah lihat token</text></g>
+    <g class="node" data-k="access"><rect x="20" y="200" width="170" height="60" rx="12" fill="#fff" stroke="#b9c4b6" stroke-width="1.5" stroke-dasharray="5 4"/><text x="105" y="226" text-anchor="middle" font-size="12.5" font-weight="700">Cloudflare Access</text><text x="105" y="244" text-anchor="middle" font-size="11" fill="#647066">opsional, di depan Worker</text></g>
+    <g class="node" data-k="routes"><rect x="260" y="70" width="210" height="80" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="365" y="96" text-anchor="middle" font-size="12.5" font-weight="700">Hono /api/cf*/…</text><text x="365" y="114" text-anchor="middle" font-size="10.5" fill="#647066">route tipis · contract.ts</text><text x="365" y="130" text-anchor="middle" font-size="10.5" fill="#647066">sesi admin wajib</text></g>
+    <g class="node" data-k="spa"><rect x="260" y="175" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="365" y="200" text-anchor="middle" font-size="12.5" font-weight="700">Halaman SPA plugin</text><text x="365" y="218" text-anchor="middle" font-size="10.5" fill="#647066">menu per plugin (client.ts)</text></g>
+    <g class="node" data-k="probe"><rect x="260" y="300" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="365" y="325" text-anchor="middle" font-size="12.5" font-weight="700">Cek status (Worker)</text><text x="365" y="343" text-anchor="middle" font-size="10.5" fill="#647066">hanya hostname dari snapshot</text></g>
+    <g class="node" data-k="do"><rect x="530" y="30" width="270" height="290" rx="14" fill="#eef5f0" stroke="#296c4e" stroke-width="1.8"/><text x="665" y="54" text-anchor="middle" font-size="13" font-weight="700">CfManagerDb “main”</text><text x="665" y="70" text-anchor="middle" font-size="10.5" fill="#647066">Durable Object SQLite</text>
+      <g font-size="11"><rect x="545" y="82" width="240" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="665" y="98" text-anchor="middle">auth · settings · backup (starter)</text>
+      <rect x="545" y="112" width="240" height="56" rx="6" fill="#fff" stroke="#296c4e"/><text x="665" y="130" text-anchor="middle" font-weight="700">plugin cf</text><text x="665" y="145" text-anchor="middle" fill="#647066">token (AES-GCM) · akun · zone · cfFetch</text><text x="665" y="160" text-anchor="middle" fill="#647066">sinkron · alarm · log aktivitas</text>
+      <rect x="545" y="174" width="76" height="40" rx="6" fill="#fff" stroke="#296c4e"/><text x="583" y="191" text-anchor="middle" font-weight="700">cfdns</text><text x="583" y="205" text-anchor="middle" fill="#647066" font-size="10">record</text>
+      <rect x="627" y="174" width="76" height="40" rx="6" fill="#fff" stroke="#296c4e"/><text x="665" y="191" text-anchor="middle" font-weight="700">cftunnel</text><text x="665" y="205" text-anchor="middle" fill="#647066" font-size="10">ingress</text>
+      <rect x="709" y="174" width="76" height="40" rx="6" fill="#fff" stroke="#296c4e" stroke-dasharray="4 3"/><text x="747" y="191" text-anchor="middle" font-weight="700">cfworkers</text><text x="747" y="205" text-anchor="middle" fill="#647066" font-size="10">hanya baca</text>
+      <rect x="545" y="220" width="240" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="665" y="236" text-anchor="middle">write lock (backup)</text>
+      <rect x="545" y="250" width="240" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="665" y="266" text-anchor="middle">alarm: sinkron per akun · purge log 90 hari</text>
+      <text x="665" y="300" text-anchor="middle" fill="#647066">semua SQL di server.ts tiap plugin</text></g></g>
+    <g class="node" data-k="secret"><rect x="840" y="225" width="110" height="55" rx="10" fill="#fff7ef" stroke="#e9b98c" stroke-width="1.5"/><text x="895" y="248" text-anchor="middle" font-size="11" font-weight="700">CF_TOKEN_KEY</text><text x="895" y="265" text-anchor="middle" font-size="10" fill="#647066">secret Worker</text></g>
+    <g class="node" data-k="cfapi"><rect x="840" y="90" width="110" height="120" rx="14" fill="#fdf0e6" stroke="#c2570c" stroke-width="1.8"/><text x="895" y="120" text-anchor="middle" font-size="12.5" font-weight="700">API</text><text x="895" y="136" text-anchor="middle" font-size="12.5" font-weight="700">Cloudflare</text><text x="895" y="158" text-anchor="middle" font-size="10" fill="#7a4a24">±20 akun</text><text x="895" y="174" text-anchor="middle" font-size="10" fill="#7a4a24">1200 req/5 mnt</text><text x="895" y="190" text-anchor="middle" font-size="10" fill="#7a4a24">per token</text></g>
+    <g class="node" data-k="hosts"><rect x="840" y="300" width="110" height="60" rx="12" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="895" y="326" text-anchor="middle" font-size="12" font-weight="700">Hostname</text><text x="895" y="343" text-anchor="middle" font-size="10.5" fill="#647066">tunnel · situs</text></g>
+  </svg>
+  <div class="detail" id="archdetail"><b>Klik kotak mana saja</b><p class="note" style="margin:4px 0 0">Setiap komponen menjelaskan tanggung jawabnya dan aturan starter yang berlaku.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="data">
+  <h2>Model data</h2>
+  <p class="lede">Tabel per plugin. Snapshot (zone, record, tunnel, Workers) boleh dibuang dan dibangun ulang dari Cloudflare; token, akun, dan log tidak. Klik tabel untuk kolomnya.</p>
+  <div class="chips" id="dataChips"></div>
+  <div class="detail" id="dataDetail"></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="token">
+  <h2>Token &amp; enkripsi</h2>
+  <p class="lede">Dari menempel token sampai akun-akunnya muncul. Klik baris atau gunakan tombol.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="tok" data-d="-1">‹ Sebelumnya</button><button class="btn" data-seq="tok" data-d="1">Berikutnya ›</button><span class="note" id="tokPos"></span></div>
+  <div class="seq" id="seqTok"></div>
+  <div class="detail" id="tokDetail"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">Kenapa kunci sendiri, bukan SETTINGS_KEY</h3><p class="note" style="font-size:13px">Merotasi kunci pengaturan tidak boleh membuat 20 token tak terbaca. Kunci yang hilang berarti token harus ditempel ulang; data lain (log, snapshot) tidak terpengaruh.</p></div>
+    <div class="card"><h3 style="margin-top:0">Impor dari aplikasi lama</h3><p class="note" style="font-size:13px"><code>bun run cf-import</code> membaca D1 <code>cf-tunnel-manager-db</code> lewat <code>wrangler d1 execute --remote --json</code> dan mengirim baris ke <code>POST /api/cf/import</code> (sesi admin). Setiap token dienkripsi, diverifikasi, dan diberi tanda <span class="badge b-warn">pernah plaintext</span> sampai diganti. Skrip dan route dihapus setelah peralihan.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="sync">
+  <h2>Sinkronisasi</h2>
+  <p class="lede">Alarm atau tombol "Sinkronkan semua". Satu akun per langkah, supaya tidak ada satu permintaan raksasa dan setiap akun yang gagal tidak menggagalkan yang lain.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="sync" data-d="-1">‹ Sebelumnya</button><button class="btn" data-seq="sync" data-d="1">Berikutnya ›</button><span class="note" id="syncPos"></span></div>
+  <div class="seq" id="seqSync"></div>
+  <div class="detail" id="syncDetail"></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="ingress">
+  <h2>Simpan ingress</h2>
+  <p class="lede">Dari membuka editor sampai DNS ikut diperbarui. Dua pengaman: cek <code>version</code> dan pratinjau.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="ing" data-d="-1">‹ Sebelumnya</button><button class="btn" data-seq="ing" data-d="1">Berikutnya ›</button><span class="note" id="ingPos"></span></div>
+  <div class="seq" id="seqIng"></div>
+  <div class="detail" id="ingDetail"></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="reconcile">
+  <h2>DNS otomatis</h2>
+  <p class="lede">Aturan yang dibawa dari tunnel-manager (<code>reconcileDns</code>), dihitung di pratinjau sebelum apa pun ditulis. Target: <code>&lt;tunnel-id&gt;.cfargotunnel.com</code>, proxied.</p>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <thead><tr><th>Hostname</th><th>Record yang ada</th><th>Tindakan</th><th>Alasan</th></tr></thead>
+    <tbody>
+      <tr><td>baru di tunnel</td><td>tidak ada</td><td><span class="badge b-ok">buat CNAME</span></td><td>Kasus biasa.</td></tr>
+      <tr><td>baru di tunnel</td><td>CNAME ke tunnel ini</td><td><span class="badge b-mut">lewati</span></td><td>Sudah benar.</td></tr>
+      <tr><td>baru di tunnel</td><td>A/AAAA/CNAME ke tempat lain</td><td><span class="badge b-warn">arahkan ulang</span></td><td>Seperti aplikasi lama. Ditampilkan jelas di pratinjau dengan isi lamanya, dan isi lama masuk log.</td></tr>
+      <tr><td>dihapus dari tunnel</td><td>CNAME ke tunnel ini</td><td><span class="badge b-bad">hapus</span></td><td>Record ini milik tunnel.</td></tr>
+      <tr><td>dihapus dari tunnel</td><td>ke tempat lain / tidak ada</td><td><span class="badge b-mut">lewati</span></td><td>Sudah diubah orang lain; jangan dirusak.</td></tr>
+      <tr><td>domain bukan zone akun ini</td><td>—</td><td><span class="badge b-mut">lewati + tanda</span></td><td>Zone dicocokkan dengan suffix terpanjang. Hostname ditandai "di luar akun".</td></tr>
+      <tr><td><code>*.contoh.id</code></td><td>—</td><td>seperti di atas</td><td>Wildcard dicocokkan ke zone <code>contoh.id</code>; record-nya <code>*.contoh.id</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="banner info">Di menu DNS, CNAME yang mengarah ke tunnel <b>hanya bisa dibaca</b> dan diberi link ke tunnel-nya: satu tempat untuk mengubahnya.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="perm">
+  <h2>Izin token</h2>
+  <p class="lede">Satu link pre-filled dengan 6 izin, supaya 20 token cukup dirotasi sekali. Izin setiap token diperiksa saat disimpan dan saat sinkron; menu yang tidak didukung disembunyikan atau memberi pesan "Token kurang izin: …".</p>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <thead><tr><th>Izin</th><th>Ringkasan</th><th>DNS</th><th>Tunnel</th><th>Workers</th><th>Tanpa izin ini</th></tr></thead>
+    <tbody>
+      <tr><td>Zone → Zone: Read</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td></td><td>Token ditolak saat disimpan (wajib).</td></tr>
+      <tr><td>Zone → DNS: Edit</td><td class="yes">✓</td><td class="yes">✓</td><td class="own">DNS otomatis</td><td></td><td>DNS hanya baca bila Read; tombol tulis mati.</td></tr>
+      <tr><td>Account → Cloudflare Tunnel: Edit</td><td class="yes">✓</td><td></td><td class="yes">✓</td><td></td><td>Tunnel akun ini tidak ditampilkan.</td></tr>
+      <tr><td>Account → Account Settings: Read</td><td>nama</td><td></td><td></td><td></td><td>Nama akun diambil dari zone.</td></tr>
+      <tr><td>Account → Workers Scripts: Read</td><td class="yes">✓</td><td class="own">badge Worker</td><td></td><td class="yes">✓</td><td>Menu Workers mengajak ganti token.</td></tr>
+      <tr><td>Zone → Workers Routes: Read</td><td></td><td></td><td></td><td class="yes">route</td><td>Kolom route kosong.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="api">
+  <h2>API</h2>
+  <p class="lede">Usulan route, semuanya butuh sesi admin. Route tipis: validasi dengan <code>contract.ts</code>, lalu satu RPC.</p>
+  <div class="chips" id="apiChips"><button class="chip on" data-g="all">Semua</button><button class="chip" data-g="cf">cf</button><button class="chip" data-g="cfdns">cfdns</button><button class="chip" data-g="cftunnel">cftunnel</button><button class="chip" data-g="cfworkers">cfworkers</button></div>
+  <div class="card scroll" style="padding:6px 10px"><table id="apiTable"><thead><tr><th>Metode</th><th>Path</th><th>Apa</th><th>RPC</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="limits">
+  <h2>Batas platform</h2>
+  <p class="lede">Yang membentuk desain sinkronisasi dan cek status. Angka pasti dicek lagi di fase 1 terhadap dokumentasi terbaru.</p>
+  <div class="grid g2">
+    <div class="card"><h3 style="margin-top:0">Subrequest per invokasi</h3><p class="note" style="font-size:13px">Setiap request dan setiap alarm punya batas jumlah <code>fetch</code> keluar. Satu akun bisa butuh puluhan panggilan (zone, record per halaman, tunnel, config per tunnel, Workers). Karena itu alarm mengerjakan <b>sebagian akun per invokasi</b> lalu menjadwalkan dirinya lagi segera, bukan semua akun sekaligus.</p></div>
+    <div class="card"><h3 style="margin-top:0">Rate limit API Cloudflare</h3><p class="note" style="font-size:13px">1200 permintaan / 5 menit per token. Karena tiap login punya token sendiri, batas ini jarang tercapai; paralelisme tetap dibatasi (setting) dan respons 429 membuat akun itu ditunda ke langkah berikutnya.</p></div>
+    <div class="card"><h3 style="margin-top:0">Paging</h3><p class="note" style="font-size:13px">Aplikasi lama berhenti di 50 zone dan 100 record (<code>ponytail</code>). <code>cfFetch</code> mengikuti <code>result_info</code> sampai halaman terakhir.</p></div>
+    <div class="card"><h3 style="margin-top:0">Ukuran snapshot</h3><p class="note" style="font-size:13px">±20 akun × puluhan zone × ratusan record tetap jauh di bawah batas penyimpanan SQLite Durable Object. Snapshot tidak perlu di-backup, tapi ikut karena kecil dan mempercepat pemulihan.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="prototypes">
+  <h2>Prototype</h2>
+  <p class="lede">Halaman HTML statis dengan tema dan resep komponen starter. Data fiktif, hanya di memori. Buka penuh di <a href="prototypes/index.html">prototypes/index.html</a>.</p>
+  <div class="chips" id="protoChips"></div>
+  <div class="chips" id="protoSize"><button class="chip on" data-w="100%">Desktop</button><button class="chip" data-w="390px">Ponsel 390 px</button><a class="chip" id="protoOpen" target="_blank" style="text-decoration:none">Buka di tab baru ↗</a></div>
+  <p class="note" id="protoNote"></p>
+  <div class="frame" id="protoFrame"><iframe id="protoIframe" title="Prototype"></iframe></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="plan">
+  <h2>Fase</h2>
+  <p class="lede">Status langkah ada di <code>PLAN.md</code>.</p>
+  <div id="phases"></div>
+</section>
+
+</main>
+</div>
+<script>
+// ---- scroll spy
+const links = [...document.querySelectorAll('#nav a')]
+const secs = links.map((a) => document.querySelector(a.getAttribute('href')))
+function spy() { let i = secs.findIndex((s) => s && s.getBoundingClientRect().bottom > 120); if (i < 0) i = secs.length - 1; links.forEach((a, j) => a.classList.toggle('active', j === i)) }
+addEventListener('scroll', spy, { passive: true }); spy()
+
+const detail = (el, title, text) => { el.innerHTML = '<b>' + title + '</b><p class="note" style="margin:4px 0 0;font-size:13px">' + text + '</p>' }
+function chips(id, fn) { const el = document.getElementById(id); el.addEventListener('click', (e) => { const b = e.target.closest('button.chip'); if (!b) return; el.querySelectorAll('button.chip').forEach((x) => x.classList.toggle('on', x === b)); fn(b) }) }
+
+// ---- decisions
+const DEC = [
+  ['Bentuk', 'Satu aplikasi <code>cf-manager</code>; plugin <code>cf</code> + satu plugin per produk', 'Kedua aplikasi lama sudah berbagi D1 dan tabel akun; tunnel-manager sudah menulis DNS. Workers dan produk lain menyusul.'],
+  ['Login', 'Login starter, satu admin, tanpa pendaftaran', 'Aplikasi tidak bergantung pada Access; token tetap aman walau Access salah konfigurasi.'],
+  ['Token', 'AES-GCM dengan secret <code>CF_TOKEN_KEY</code>; browser hanya melihat 4 karakter terakhir', 'Backup ikut menyimpan token; tanpa enkripsi file backup = kunci 20 akun.'],
+  ['Model', 'Token → akun (satu token bisa menjangkau beberapa akun)', '±20 login = ±20 token; rotasi di satu tempat per login.'],
+  ['Migrasi', 'Impor sekali dari D1 lama, tandai "pernah plaintext", rotasi bertahap', '20 token terlalu banyak untuk diisi ulang sekaligus; risiko tidak bertambah karena sudah plaintext.'],
+  ['Data', 'Hybrid: ringkasan dari snapshot, edit selalu dari data langsung', 'Puluhan–ratusan subrequest per buka halaman; menulis dari snapshot bisa menimpa perubahan dashboard.'],
+  ['Cek status', 'Hanya admin, di Ringkasan; tidak ada <code>/isup</code> publik', 'Halaman publik membuat Worker jadi alat probe gratis untuk siapa pun.'],
+  ['Urutan', '<code>cf</code> → <code>cfdns</code> → <code>cftunnel</code> → <code>cfworkers</code> (daftar + domain, hanya baca)', 'Inti dulu karena semua produk memakainya. Izin Workers sudah masuk link token supaya rotasi cukup sekali.'],
+  ['Navigasi', '<code>areas: \'combined\'</code>, satu Ringkasan dengan tab, akun di URL', 'Bisa di-bookmark, tombol Back bekerja; tidak ada dropdown akun global.'],
+  ['Keamanan tulis', 'Cek <code>version</code>, pratinjau, log 90 hari, tunnel lokal hanya baca', 'Simpan ingress menimpa seluruh array; hapus DNS permanen.'],
+  ['DNS', 'Fitur sama + paging, cari, konfirmasi hapus, log', 'Ekspor/impor BIND, operasi massal, salin antar-zone ditunda.'],
+]
+document.getElementById('decTable').innerHTML = DEC.map((d, i) => `<tr><td><span class="badge b-ok">${i + 1}</span></td><td><b>${d[0]}</b></td><td>${d[1]}</td><td class="note">${d[2]}</td></tr>`).join('')
+
+// ---- origin
+const ORIGIN = [
+  ['Banyak akun, token di D1', 'ya', 'ya (D1 yang sama)', 'tabel cf_tokens + cf_accounts di DO', 'ubah'],
+  ['Token tersimpan', 'plaintext', 'plaintext', 'AES-GCM, CF_TOKEN_KEY', 'ubah'],
+  ['Akun ditemukan dari token', 'discoverAccountsFromToken', 'sama (disalin)', 'satu implementasi di cf + cek izin', 'bawa'],
+  ['Pilih akun', 'dropdown + header x-account-id', 'sama', 'account ID di URL', 'ubah'],
+  ['Dashboard semua akun', 'Semua Domain', 'Semua Hostname', 'satu Ringkasan, tab, dari snapshot', 'ubah'],
+  ['CRUD record DNS, tab per tipe', 'ya', '—', 'ya', 'bawa'],
+  ['Batas 50 zone / 100 record', 'ya (ponytail)', 'ya', 'paging penuh', 'ubah'],
+  ['Badge custom domain Worker', 'ya', '—', 'ya (butuh izin Workers)', 'bawa'],
+  ['CNAME tunnel hanya baca di DNS', 'ya', '—', 'ya + link ke tunnel', 'bawa'],
+  ['Edit ingress + catch-all', '—', 'ya (PUT seluruh array)', 'ya + cek version + pratinjau', 'ubah'],
+  ['DNS otomatis dari ingress', '—', 'reconcileDns', 'sama, dihitung di pratinjau', 'bawa'],
+  ['Hostname dari zone aktif saja', '—', 'subdomain + dropdown domain', 'sama', 'bawa'],
+  ['Cek status hostname', '—', '/isup/<host> publik', 'di Ringkasan, admin saja', 'ubah'],
+  ['Tunnel dikelola lokal', '—', 'gagal saat simpan', 'hanya baca, dengan penjelasan', 'baru'],
+  ['Workers', '—', '—', 'daftar + domain + route, hanya baca', 'baru'],
+  ['Log aktivitas', '—', '—', '90 hari, sebelum/sesudah', 'baru'],
+  ['Sinkron berkala', '—', '—', 'alarm DO, default 6 jam', 'baru'],
+  ['Backup', '—', '—', 'backup starter', 'baru'],
+  ['Login', 'Cloudflare Access', 'Cloudflare Access', 'login starter (Access opsional)', 'ubah'],
+  ['Halaman publik /isup', '—', 'ya', 'dihapus', 'tidak'],
+  ['Header Cf-Access-Authenticated-User-Email', '/api/me', '/api/me', 'tidak dibaca', 'tidak'],
+]
+const ST = { bawa: ['b-ok', 'dibawa'], ubah: ['b-info', 'diubah'], baru: ['b-acc', 'baru'], tidak: ['b-bad', 'tidak'] }
+const esc = (s) => s.replace(/</g, '&lt;')
+function origin(f) {
+  document.querySelector('#originTable tbody').innerHTML = ORIGIN.filter((r) => f === 'all' || r[4] === f)
+    .map((r) => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td><span class="badge ${ST[r[4]][0]}">${ST[r[4]][1]}</span></td></tr>`).join('')
+}
+chips('originChips', (b) => origin(b.dataset.f)); origin('all')
+
+// ---- architecture
+const ARCH = {
+  browser: ['Browser admin', 'SPA starter dengan <code>areas: \'combined\'</code>. Hanya melihat label dan 4 karakter terakhir token. Halaman edit memanggil API yang mengambil data langsung; Ringkasan membaca snapshot.'],
+  access: ['Cloudflare Access (opsional)', 'Boleh dipasang di depan domain sebagai pagar tambahan. Aplikasi tidak membaca header Access dan tetap butuh login starter.'],
+  routes: ['Route Hono', 'File di <code>src/features/&lt;plugin&gt;/routes/api/</code>. Sesi wajib (middleware starter), JSON + Origin sama untuk tulis. Tidak ada SQL dan tidak ada token di sini: route memanggil RPC <code>database(c.env).cfdns…()</code>.'],
+  spa: ['Halaman SPA', 'Didaftarkan di <code>client.ts</code> tiap plugin (entri sidebar). Ringkasan milik <code>cf</code> dengan tab yang diisi plugin produk.'],
+  probe: ['Cek status hostname', 'Route admin di Worker: <code>fetch(https://host)</code> dengan timeout 8 detik, <code>redirect: manual</code>, mencatat status, latensi, colo dari <code>cf-ray</code>. Hanya hostname yang ada di snapshot (bukan sembarang URL). Tidak butuh token, jadi tidak lewat DO.'],
+  do: ['Durable Object CfManagerDb', 'Satu SQLite untuk starter dan keempat plugin. Token didekripsi di sini dan dipakai <code>cfFetch</code>. Method yang memanggil API lalu menulis (simpan record, simpan ingress, sinkron) adalah <code>steps(...)</code> dengan <code>ctx.write</code> per tulisan lokal; tidak ada fetch di dalam <code>write(...)</code>. <code>cf</code> memegang satu-satunya hook <code>alarm</code> dan memanggil langkah sinkron tiap plugin produk.'],
+  secret: ['Secret CF_TOKEN_KEY', 'Kunci AES-GCM 256-bit (base64). Didaftarkan di <code>.dev.vars.example</code>, <code>secrets.required</code>, dan <code>src/project/env.d.ts</code>. Tes mendapat nilai tetap.'],
+  cfapi: ['API Cloudflare', 'api.cloudflare.com/client/v4. Dipanggil dengan Bearer token per akun. Rate limit 1200 permintaan / 5 menit per token; error diterjemahkan ke pesan Indonesia oleh <code>cfFetch</code>.'],
+  hosts: ['Hostname yang dicek', 'Situs di balik tunnel atau proxy. Respons 2xx–4xx dianggap hidup; 5xx (mis. 530 / Error 1033 tunnel putus) dan timeout dianggap mati.'],
+}
+document.querySelectorAll('#arch .node').forEach((n) => n.addEventListener('click', () => {
+  document.querySelectorAll('#arch .node').forEach((x) => x.classList.remove('sel')); n.classList.add('sel')
+  const i = ARCH[n.dataset.k]; if (i) detail(document.getElementById('archdetail'), i[0], i[1])
+}))
+
+// ---- data model
+const DATA = [
+  ['cf_tokens', 'cf', 'id · label · ciphertext · iv · last4 · perms (JSON) · status (ok/invalid) · legacy_plaintext · verified_at · created_at', 'Satu baris per login Cloudflare. ciphertext tidak pernah keluar dari DO.'],
+  ['cf_accounts', 'cf', 'account_id (PK, id Cloudflare) · token_id · name · synced_at · sync_status · sync_error', 'Akun yang ditemukan lewat token. Mengganti token memindahkan akun ke token baru tanpa mengubah URL.'],
+  ['cf_zones', 'cf', 'zone_id · account_id · name · status · plan · synced_at', 'Snapshot. Dipakai semua plugin (pemilihan zone, pencocokan hostname).'],
+  ['cf_activity', 'cf', 'id · at · account_id · kind (dns/tunnel/token) · action · target · before (JSON) · after (JSON)', 'Log 90 hari, dipurge alarm. Ikut backup.'],
+  ['cfdns_records', 'cfdns', 'record_id · zone_id · type · name · content · proxied · ttl · priority · worker · tunnel_id', 'Snapshot untuk pencarian lintas akun (nama dan isi). Halaman zone tetap mengambil langsung.'],
+  ['cftunnel_tunnels', 'cftunnel', 'tunnel_id · account_id · name · status · managed (remote/local) · version · conns', 'Snapshot. <code>version</code> di sini hanya tampilan; cek konflik memakai versi saat editor dibuka.'],
+  ['cftunnel_routes', 'cftunnel', 'tunnel_id · position · hostname · path · service', 'Snapshot ingress untuk tab Hostname dan cek status.'],
+  ['cfworkers_scripts', 'cfworkers', 'account_id · name · modified_on · domains (JSON) · routes (JSON)', 'Snapshot, hanya baca.'],
+]
+const dc = document.getElementById('dataChips')
+dc.innerHTML = DATA.map((d, i) => `<button class="chip ${i ? '' : 'on'}" data-i="${i}">${d[0]}</button>`).join('')
+const showData = (i) => { const d = DATA[i]; detail(document.getElementById('dataDetail'), `${d[0]} <span class="badge b-acc">${d[1]}</span>`, `<code>${d[2]}</code><br>${d[3]}`) }
+chips('dataChips', (b) => showData(b.dataset.i)); showData(0)
+
+// ---- sequence engine: [from, to, label, detail, kind, dashed]
+function sequence(key, actors, steps) {
+  const root = document.getElementById('seq' + key[0].toUpperCase() + key.slice(1))
+  root.style.setProperty('--cols', actors.length)
+  root.innerHTML = `<div class="seq-head"><div>#</div>${actors.map((a) => `<div>${a}</div>`).join('')}</div>` + steps.map((s, i) => {
+    const lives = actors.map(() => '<div class="life"></div>').join('')
+    const col = (k) => `calc(44px + (100% - 44px) * ${(k + 0.5) / actors.length})`
+    let mark
+    if (s[0] === s[1]) mark = `<div class="self ${s[4] ? 'kind-' + s[4] : ''}" style="left:${col(s[0])}">${s[2]}</div>`
+    else {
+      const l = Math.min(s[0], s[1]), r = Math.max(s[0], s[1]), right = s[1] > s[0]
+      const c = s[4] === 'r2' ? '#c2570c' : s[4] === 'bad' ? '#b3382b' : '#647066'
+      mark = `<div class="arrow" style="left:${col(l)};width:calc((100% - 44px) * ${(r - l) / actors.length})"><span class="bar ${s[5] ? 'dash' : ''}" style="border-top-color:${c}"></span>
+        <span class="tip" style="${right ? 'right:-2px;border-left-color:' : 'left:-2px;border-right-color:'}${c}"></span><span class="lbl ${s[4] ? 'kind-' + s[4] : ''}">${s[2]}</span></div>`
+    }
+    return `<div class="seq-row" data-i="${i}"><div class="n">${i + 1}</div>${lives}${mark}</div>`
+  }).join('')
+  const rows = [...root.querySelectorAll('.seq-row')]
+  let cur = 0
+  const show = (i) => { cur = Math.max(0, Math.min(steps.length - 1, i)); rows.forEach((r, j) => r.classList.toggle('on', j === cur)); document.getElementById(key + 'Pos').textContent = 'langkah ' + (cur + 1) + ' / ' + steps.length; detail(document.getElementById(key + 'Detail'), (cur + 1) + '. ' + steps[cur][2], steps[cur][3]) }
+  rows.forEach((r, i) => r.addEventListener('click', () => show(i)))
+  document.querySelectorAll(`[data-seq="${key}"]`).forEach((b) => b.addEventListener('click', () => show(cur + Number(b.dataset.d))))
+  show(0)
+}
+// kind 'r2' is drawn in the Cloudflare API color here
+sequence('tok', ['Browser', 'Worker (route)', 'CfManagerDb', 'API Cloudflare'], [
+  [0, 1, 'POST /api/cf/tokens', 'Label + token dalam body JSON (HTTPS, sesi admin, Origin sama). Token tidak disimpan di state React setelah terkirim.'],
+  [1, 2, 'cfAddToken(label, token)', 'Route memvalidasi bentuk dengan contract.ts lalu satu RPC. Token mentah melewati RPC sekali ini saja.'],
+  [2, 3, 'GET /user/tokens/verify', 'Token aktif? Kalau ditolak: 422 "Cloudflare menolak token ini".', 'r2'],
+  [2, 3, 'GET /accounts · GET /zones', 'Menemukan akun (dari /accounts kalau ada Account Settings: Read, ditambah akun dari zone). Mengikuti semua halaman.', 'r2'],
+  [2, 3, 'probe izin', 'Satu panggilan baca kecil per izin (mis. GET cfd_tunnel?per_page=1, workers/scripts, workers/domains). Hasilnya jadi kolom perms.', 'r2'],
+  [2, 2, 'encrypt AES-GCM', 'iv acak 12 byte, kunci dari CF_TOKEN_KEY (importKey sekali per instance). Simpan ciphertext + iv + last4.'],
+  [2, 2, 'ctx.write: token + akun', 'Satu transaksi: baris cf_tokens dan cf_accounts. Tidak ada await antara cek "akun sudah dipakai token lain?" dan tulisannya. Log aktivitas: "Tambah token".'],
+  [2, 2, 'sinkron akun baru', 'Langkah sinkron pertama untuk setiap akun baru (lihat Sinkronisasi), supaya Ringkasan langsung terisi.'],
+  [2, 0, '{ label, last4, perms, accounts }', 'Respons tidak pernah memuat token atau ciphertext. Tes memeriksa ini untuk setiap route.', '', true],
+])
+sequence('sync', ['Alarm / tombol', 'cf (DO)', 'cfdns · cftunnel · cfworkers', 'API Cloudflare'], [
+  [0, 1, 'alarm() atau cfSyncAll()', 'Alarm dijadwalkan sesuai setting (default 6 jam). Tombol memasukkan semua akun ke antrean yang sama dan memicu alarm segera.'],
+  [1, 1, 'ambil N akun dari antrean', 'N = paralelisme (default 3). Sisa antrean dikerjakan di invokasi alarm berikutnya, supaya tiap invokasi jauh di bawah batas subrequest.'],
+  [1, 3, 'GET /zones?account.id=…', 'Dekripsi token sekali per akun. Semua halaman.', 'r2'],
+  [1, 2, 'langkah sinkron tiap plugin', 'cf memanggil fungsi sinkron yang didaftarkan plugin produk, hanya untuk izin yang dimiliki token. Tanpa izin = dilewati, status "sebagian".'],
+  [2, 3, 'record · tunnel+config · scripts', 'cfdns: dns_records per zone. cftunnel: cfd_tunnel lalu configurations per tunnel. cfworkers: workers/scripts, workers/domains, routes per zone.', 'r2'],
+  [2, 2, 'ctx.write: ganti snapshot akun', 'Satu transaksi per akun per plugin: hapus snapshot lama akun itu, tulis yang baru. Gagal di tengah = snapshot lama tetap utuh.'],
+  [1, 1, 'catat hasil', 'synced_at, sync_status (ok / partial / error) dan pesan error. Token yang ditolak (401/403) ditandai, akunnya tidak diulang sampai token diganti.'],
+  [1, 0, 'jadwalkan lagi', 'Antrean belum kosong: setAlarm(sekarang). Kosong: setAlarm(sekarang + interval). Purge log > 90 hari di invokasi yang sama.', '', true],
+])
+sequence('ing', ['Browser', 'Worker (route)', 'cftunnel (DO)', 'API Cloudflare'], [
+  [0, 1, 'GET …/tunnels/:id', 'Membuka editor.'],
+  [2, 3, 'GET configurations', 'Data langsung, bukan snapshot. Respons memuat config.ingress dan version. Tunnel lokal (config_src: local) → editor hanya baca.', 'r2'],
+  [1, 0, '{ ingress, version, zones }', 'Browser menyimpan version yang dilihatnya.', '', true],
+  [0, 1, 'POST …/preview', 'Body: ingress, catch-all, manageDns, version. Server menghitung rencana: route ditambah/diubah/dihapus dan aksi DNS (tabel DNS otomatis). Tidak menulis apa pun.'],
+  [1, 0, 'rencana', 'Dialog "Periksa perubahan". Error validasi (service tidak valid, baris dobel) menghentikan di sini.', '', true],
+  [0, 1, 'PUT …/tunnels/:id', 'Setelah konfirmasi. Body sama dengan preview.'],
+  [2, 3, 'GET configurations (lagi)', 'Kalau version ≠ version di body: 409 "Konfigurasi tunnel berubah di luar aplikasi, muat ulang dulu". Tidak ada yang ditulis.', 'r2'],
+  [2, 3, 'PUT configurations', 'Seluruh array ingress, catch-all dipastikan di akhir (withCatchAll).', 'r2'],
+  [2, 3, 'DNS: buat / arahkan ulang / hapus', 'Dihitung ulang dari config yang baru dibaca (bukan dari preview), dengan aturan yang sama. Kegagalan satu record tidak membatalkan ingress; dilaporkan per record.', 'r2'],
+  [2, 2, 'ctx.write: log + snapshot', 'Log aktivitas (ingress sebelum/sesudah, tiap record DNS), snapshot tunnel dan record akun ini diperbarui.'],
+  [1, 0, '{ version baru, dns: [...] }', 'Toast: "Tersimpan (versi 43) · 1 DNS dibuat, 0 dihapus".', '', true],
+])
+
+// ---- API
+const API = [
+  ['cf', 'GET', '/api/cf/tokens', 'Token (tanpa nilai) + akun + izin', 'cfListTokens'],
+  ['cf', 'POST', '/api/cf/tokens', 'Tambah: verifikasi, temukan akun, izin', 'cfAddToken'],
+  ['cf', 'PUT', '/api/cf/tokens/:id', 'Ganti token (akun harus sama)', 'cfReplaceToken'],
+  ['cf', 'DELETE', '/api/cf/tokens/:id', 'Hapus token + akun + snapshotnya', 'cfDeleteToken'],
+  ['cf', 'POST', '/api/cf/sync', 'Sinkronkan satu akun atau semua', 'cfSyncAccounts'],
+  ['cf', 'GET', '/api/cf/overview?tab=&q=&account=', 'Ringkasan dari snapshot', 'cfOverview'],
+  ['cf', 'POST', '/api/cf/check', 'Cek status hostname (dari snapshot)', '— (di Worker)'],
+  ['cf', 'GET', '/api/cf/activity?kind=&account=&cursor=', 'Log aktivitas', 'cfListActivity'],
+  ['cf', 'POST', '/api/cf/import', 'Sementara: impor dari D1 lama', 'cfImportTokens'],
+  ['cfdns', 'GET', '/api/cfdns/:account/zones/:zone/records', 'Record langsung (semua halaman)', 'cfdnsListRecords'],
+  ['cfdns', 'POST', '/api/cfdns/:account/zones/:zone/records', 'Buat record', 'cfdnsCreateRecord'],
+  ['cfdns', 'PATCH', '/api/cfdns/:account/zones/:zone/records/:id', 'Ubah record (bukan CNAME tunnel)', 'cfdnsUpdateRecord'],
+  ['cfdns', 'DELETE', '/api/cfdns/:account/zones/:zone/records/:id', 'Hapus record (bukan CNAME tunnel)', 'cfdnsDeleteRecord'],
+  ['cftunnel', 'GET', '/api/cftunnel/:account/tunnels/:id', 'Config langsung + version', 'cftunnelGetConfig'],
+  ['cftunnel', 'POST', '/api/cftunnel/:account/tunnels/:id/preview', 'Rencana perubahan, tanpa menulis', 'cftunnelPreview'],
+  ['cftunnel', 'PUT', '/api/cftunnel/:account/tunnels/:id', 'Simpan ingress + DNS (cek version)', 'cftunnelSaveIngress'],
+  ['cfworkers', 'GET', '/api/cfworkers/:account', 'Worker, domain, route dari snapshot', 'cfworkersList'],
+]
+function api(g) {
+  document.querySelector('#apiTable tbody').innerHTML = API.filter((r) => g === 'all' || r[0] === g)
+    .map((r) => `<tr><td><span class="badge ${r[1] === 'GET' ? 'b-info' : r[1] === 'DELETE' ? 'b-bad' : 'b-acc'}">${r[1]}</span></td><td><code>${r[2]}</code></td><td>${r[3]}</td><td><code>${r[4]}</code></td></tr>`).join('')
+}
+chips('apiChips', (b) => api(b.dataset.g)); api('all')
+
+// ---- prototypes
+const PROTOS = [
+  ['ringkasan.html', 'Ringkasan', 'Ketik 198.51.100.24 di pencarian (tab Domain), tekan "Cek semua", atau "Sinkronkan semua".'],
+  ['akun.html', 'Akun & token', 'Tambah token: ketik "kurang" atau "salah" di kolom token untuk melihat kasusnya.'],
+  ['dns.html?account=a1&zone=z1', 'DNS', 'Coba ubah record, buat CNAME bentrok, lihat CNAME tunnel yang terkunci.'],
+  ['tunnel.html?account=a1&tunnel=6f2a9c1e-0b4d-4e8a-9c3f-1d2e3f4a5b6c', 'Editor ingress', 'Tambah route lalu "Periksa & simpan". Tekan "Simulasi" dulu untuk melihat penolakan versi.'],
+  ['tunnel.html?account=a4&tunnel=5e4d3c2b-1a0f-4e9d-8c7b-6a5f4e3d2c1b', 'Tunnel lokal', 'Hanya baca.'],
+  ['workers.html', 'Workers', 'Akun tanpa izin Workers.'],
+  ['aktivitas.html', 'Aktivitas', 'Klik baris untuk sebelum/sesudah.'],
+  ['pengaturan.html', 'Pengaturan', 'Grup Cloudflare.'],
+  ['masuk.html', 'Masuk', 'Login starter.'],
+]
+const pc = document.getElementById('protoChips')
+pc.innerHTML = PROTOS.map((p, i) => `<button class="chip ${i ? '' : 'on'}" data-i="${i}">${p[1]}</button>`).join('')
+const setProto = (i) => { const p = PROTOS[i]; document.getElementById('protoIframe').src = 'prototypes/' + p[0]; document.getElementById('protoOpen').href = 'prototypes/' + p[0]; document.getElementById('protoNote').textContent = p[2] }
+chips('protoChips', (b) => setProto(b.dataset.i)); setProto(0)
+chips('protoSize', (b) => { if (b.dataset.w) document.getElementById('protoFrame').style.width = b.dataset.w })
+
+// ---- phases
+const PH = [
+  ['now', '0. Persiapan', 'Wawancara, SPEC, PLAN, spec interaktif, prototype. Lalu src/project/config.ts dan secret CF_TOKEN_KEY.'],
+  ['', '1. cf (inti)', 'Token terenkripsi, penemuan akun, izin, cfFetch dengan paging, sinkron + alarm, log aktivitas, halaman Akun dan kerangka Ringkasan, impor dari D1.'],
+  ['', '2. cfdns', 'Snapshot record, tab Domain, halaman zone (CRUD, tab tipe, cari, badge, CNAME tunnel terkunci).'],
+  ['', '3. cftunnel', 'Snapshot ingress, tab Hostname + cek status, editor dengan pratinjau, cek version, DNS otomatis.'],
+  ['', '4. cfworkers', 'Snapshot Worker, domain, route; tab Workers dan halaman per akun. Hanya baca.'],
+  ['', '5. Peralihan', 'Deploy, impor 20 token, bandingkan dengan aplikasi lama, hapus kedua Worker lama dan D1 (dengan pengguna).'],
+]
+document.getElementById('phases').innerHTML = PH.map((p) => `<div class="phase ${p[0]}"><span class="dot"></span><b>${p[1]}</b><p class="note" style="margin:2px 0 16px;font-size:13px">${p[2]}</p></div>`).join('')
+</script>
+</body>
+</html>

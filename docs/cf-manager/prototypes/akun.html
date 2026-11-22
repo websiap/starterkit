@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akun & token · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="akun" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Akun &amp; token</h1>
+      <p class="max-w-2xl text-sm text-muted-foreground">Satu token API per login Cloudflare. Akun ditemukan otomatis dari token. Token disimpan terenkripsi dan tidak pernah dikirim kembali ke browser; yang terlihat hanya 4 karakter terakhir.</p>
+    </div>
+    <div class="flex gap-2">
+      <a class="btn btn-outline" id="mkLink" target="_blank"><i data-lucide="external-link"></i>Buat token di Cloudflare</a>
+      <button class="btn btn-primary" onclick="openAdd()"><i data-lucide="plus"></i>Tambah token</button>
+    </div>
+  </div>
+  <div id="legacy"></div>
+  <div id="list" class="space-y-4"></div>
+  <p class="proto-note">Prototype: data contoh 6 dari ±20 token. "Ganti token" memverifikasi token baru dan memastikan akunnya sama sebelum menyimpan. Hapus token = hapus akun-akunnya dari snapshot (data di Cloudflare tidak tersentuh).</p>
+</main>
+
+<div id="addDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div class="card max-h-[90svh] w-full max-w-lg gap-5 overflow-auto px-6">
+    <div class="flex items-start justify-between"><div><h2 class="text-lg font-semibold" id="addTitle">Tambah token</h2><p class="text-sm text-muted-foreground" id="addSub">Tempel API Token (bukan Global API Key).</p></div><button class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div id="step1" class="space-y-4">
+      <div class="space-y-2"><label class="label" for="tLabel">Label</label><input id="tLabel" class="input" placeholder="mis. nama klien atau email login"></div>
+      <div class="space-y-2"><label class="label" for="tVal">API Token</label><input id="tVal" class="input font-mono" type="password" placeholder="tempel token di sini" autocomplete="off"><p class="text-xs text-muted-foreground">Coba ketik <code>kurang</code> untuk token tanpa izin Workers, atau <code>salah</code> untuk token yang ditolak.</p></div>
+      <div class="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground"><b class="text-foreground">Izin yang diminta</b><ul class="mt-1 grid gap-0.5 sm:grid-cols-2" id="permList"></ul><a class="mt-2 inline-flex items-center gap-1 text-primary underline underline-offset-2" id="mkLink2" target="_blank">Buat token dengan izin ini<i data-lucide="external-link" class="size-3"></i></a></div>
+      <p id="err" class="text-sm text-destructive" hidden></p>
+      <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" id="verifyBtn" onclick="verify()"><i data-lucide="shield-check"></i>Verifikasi</button></div>
+    </div>
+    <div id="step2" class="space-y-4" hidden></div>
+  </div>
+</div>
+
+<script>
+const { TOKENS, ACCOUNTS, PERMS } = CF
+let replacing = null
+function permChips(t) {
+  return PERMS.map((p) => { const ok = t.status === 'ok' && t.perms.includes(p.key)
+    return `<span class="badge ${ok ? 'badge-success' : 'badge-outline text-muted-foreground line-through decoration-muted-foreground/60'}" title="${p.scope} → ${p.label}: ${p.level} · dipakai untuk ${p.for}"><i data-lucide="${ok ? 'check' : 'minus'}"></i>${p.label}</span>` }).join('')
+}
+function render() {
+  const legacy = TOKENS.filter((t) => t.legacy).length
+  document.getElementById('legacy').innerHTML = legacy ? `<div class="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="shield-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><div><b>${legacy} token berasal dari aplikasi lama</b> dan pernah tersimpan tanpa enkripsi di D1. Token itu tetap berfungsi; ganti satu per satu saat sempat. Token baru sebaiknya langsung memakai 6 izin di atas supaya menu Workers ikut aktif.</div></div>` : ''
+  document.getElementById('list').innerHTML = TOKENS.map((t) => {
+    const accs = ACCOUNTS.filter((a) => a.token === t.id)
+    const missing = PERMS.filter((p) => !t.perms.includes(p.key))
+    return `<div id="${t.id}" class="card gap-4 px-6 target:ring-2 target:ring-ring">
+      <div class="flex flex-wrap items-start gap-3">
+        <span class="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="key-round" class="size-4"></i></span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2"><b>${P.esc(t.label)}</b><span class="font-mono text-xs text-muted-foreground">••••${t.last4}</span>
+            ${t.status === 'expired' ? '<span class="badge badge-destructive"><i data-lucide="circle-x"></i>kedaluwarsa / dicabut</span>' : '<span class="badge badge-success"><i data-lucide="check"></i>aktif</span>'}
+            ${t.legacy ? '<span class="badge badge-warning" title="Diimpor dari D1 aplikasi lama"><i data-lucide="shield-alert"></i>pernah plaintext</span>' : ''}</div>
+          <div class="text-xs text-muted-foreground">Diverifikasi ${t.verified}${missing.length && t.status === 'ok' ? ` · kurang ${missing.length} izin` : ''}</div>
+        </div>
+        <div class="flex gap-1"><button class="btn btn-outline btn-sm" onclick="openAdd('${t.id}')"><i data-lucide="replace"></i>Ganti token</button><button class="btn btn-ghost btn-icon size-8 text-destructive" title="Hapus token" onclick="del('${t.id}')"><i data-lucide="trash-2"></i></button></div>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${permChips(t)}</div>
+      <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Akun Cloudflare</th><th>Account ID</th><th>Sinkron</th><th class="text-right"></th></tr></thead><tbody>
+        ${accs.map((a) => `<tr><td class="font-medium">${P.esc(a.name)}</td><td class="font-mono text-xs text-muted-foreground">${a.cfId.slice(0, 8)}…</td><td>${P.syncBadge(a)}</td>
+          <td class="text-right"><button class="btn btn-ghost btn-sm" ${t.status === 'ok' ? '' : 'disabled'} onclick="syncOne(this,'${a.name}')"><i data-lucide="refresh-cw"></i>Sinkronkan</button></td></tr>`).join('')}
+      </tbody></table></div>
+    </div>`
+  }).join('')
+  P.icons()
+}
+function syncOne(btn, name) { btn.disabled = true; btn.innerHTML = '<i data-lucide="loader-circle" class="animate-spin"></i>Menyinkronkan'; P.icons(); setTimeout(() => { btn.disabled = false; btn.innerHTML = '<i data-lucide="check"></i>Baru saja'; P.icons(); P.toast(`${name}: zone, record, tunnel, dan Workers diperbarui`) }, 1200) }
+function openAdd(id) {
+  replacing = id ? CF.token(id) : null
+  document.getElementById('addTitle').textContent = replacing ? `Ganti token “${replacing.label}”` : 'Tambah token'
+  document.getElementById('addSub').textContent = replacing ? 'Token baru harus menjangkau akun yang sama. Token lama tidak dicabut otomatis: cabut di dashboard Cloudflare.' : 'Tempel API Token (bukan Global API Key).'
+  document.getElementById('tLabel').value = replacing ? replacing.label : ''
+  document.getElementById('tLabel').disabled = !!replacing
+  document.getElementById('tVal').value = ''
+  document.getElementById('err').hidden = true
+  document.getElementById('step1').hidden = false; document.getElementById('step2').hidden = true
+  P.open('addDlg')
+}
+function verify() {
+  const v = document.getElementById('tVal').value.trim(), err = document.getElementById('err'), label = document.getElementById('tLabel').value.trim()
+  err.hidden = true
+  if (!replacing && !label) { err.textContent = 'Isi labelnya.'; err.hidden = false; return }
+  if (v.length < 5) { err.textContent = 'Tempel tokennya dulu.'; err.hidden = false; return }
+  const b = document.getElementById('verifyBtn'); b.disabled = true; b.innerHTML = '<i data-lucide="loader-circle" class="animate-spin"></i>Memverifikasi…'; P.icons()
+  setTimeout(() => {
+    b.disabled = false; b.innerHTML = '<i data-lucide="shield-check"></i>Verifikasi'; P.icons()
+    if (v.includes('salah')) { err.textContent = 'Cloudflare menolak token ini: Invalid API Token. Periksa lagi atau buat token baru.'; err.hidden = false; return }
+    const perms = v.includes('kurang') ? ['tunnel', 'dns', 'zone', 'account'] : CF.ALL
+    const accs = replacing ? ACCOUNTS.filter((a) => a.token === replacing.id).map((a) => a.name) : ['Klien Baru', 'Klien Baru (staging)']
+    document.getElementById('step1').hidden = true
+    const s2 = document.getElementById('step2'); s2.hidden = false
+    s2.innerHTML = `<div class="flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm"><i data-lucide="circle-check" class="size-4 text-success"></i>Token aktif, ••••${v.slice(-4)}</div>
+      <div class="space-y-2"><div class="text-sm font-medium">Akun yang ditemukan (${accs.length})</div>${accs.map((n) => `<div class="flex items-center gap-2 text-sm"><i data-lucide="building-2" class="size-4 text-muted-foreground"></i>${n}${replacing ? ' <span class="badge badge-success">sama</span>' : ''}</div>`).join('')}</div>
+      <div class="space-y-2"><div class="text-sm font-medium">Izin</div><div class="flex flex-wrap gap-1.5">${permChips({ status: 'ok', perms })}</div>
+      ${perms.length < 6 ? '<p class="text-xs text-warning">Tanpa izin Workers, menu Workers dan badge Worker di DNS tidak tersedia untuk akun ini. Tetap bisa disimpan.</p>' : ''}</div>
+      <div class="flex justify-end gap-2"><button class="btn btn-outline" onclick="document.getElementById('step1').hidden=false;document.getElementById('step2').hidden=true">Kembali</button><button class="btn btn-primary" onclick="save(${JSON.stringify(perms).replace(/"/g, '&quot;')},'${v.slice(-4)}')"><i data-lucide="save"></i>Simpan &amp; sinkronkan</button></div>`
+    P.icons()
+  }, 1100)
+}
+function save(perms, last4) {
+  if (replacing) { Object.assign(replacing, { perms, last4, legacy: false, status: 'ok', verified: 'baru saja' }); ACCOUNTS.filter((a) => a.token === replacing.id).forEach((a) => { a.sync = 'ok'; a.synced = 'baru saja' }); P.toast(`Token “${replacing.label}” diganti. Cabut token lama di dashboard Cloudflare.`) }
+  else {
+    const id = 't' + Date.now(), label = document.getElementById('tLabel').value.trim()
+    TOKENS.push({ id, label, last4, perms, legacy: false, status: 'ok', verified: 'baru saja' })
+    ACCOUNTS.push({ id: id + 'a', cfId: 'f0e1d2c3b4a5968778695a4b3c2d1e0f', name: 'Klien Baru', token: id, synced: 'baru saja', sync: 'ok' }, { id: id + 'b', cfId: '0f1e2d3c4b5a69788796a5b4c3d2e1f0', name: 'Klien Baru (staging)', token: id, synced: 'baru saja', sync: 'ok' })
+    P.toast(`Token “${label}” disimpan, 2 akun disinkronkan`)
+  }
+  P.close('addDlg'); render()
+}
+function del(id) {
+  const t = CF.token(id), accs = ACCOUNTS.filter((a) => a.token === id)
+  P.confirm({ title: `Hapus token “${t.label}”?`, body: `${accs.length} akun (${accs.map((a) => P.esc(a.name)).join(', ')}) beserta snapshot-nya hilang dari aplikasi ini. Domain, record, dan tunnel di Cloudflare tidak tersentuh. Log aktivitas tetap disimpan.`, ok: 'Hapus token', danger: true }, () => {
+    TOKENS.splice(TOKENS.indexOf(t), 1); accs.forEach((a) => ACCOUNTS.splice(ACCOUNTS.indexOf(a), 1)); render(); P.toast(`Token “${t.label}” dihapus`)
+  })
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('mkLink').href = document.getElementById('mkLink2').href = CF.tokenLink
+  document.getElementById('permList').innerHTML = PERMS.map((p) => `<li>${p.scope} → ${p.label}: <b>${p.level}</b></li>`).join('')
+  render()
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView()
+})
+</script>
+</body>
+</html>

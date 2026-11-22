@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tunnel · CF Manager</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tunnel" class="space-y-6"></main>
+
+<div id="prevDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div class="card max-h-[90svh] w-full max-w-2xl gap-4 overflow-auto px-6">
+    <div class="flex items-start justify-between"><div><h2 class="text-lg font-semibold">Periksa perubahan</h2><p class="text-sm text-muted-foreground" id="prevSub"></p></div><button class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div id="prevBody" class="space-y-4"></div>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Kembali mengedit</button><button class="btn btn-primary" id="applyBtn" onclick="apply()"><i data-lucide="check"></i>Simpan ke Cloudflare</button></div>
+  </div>
+</div>
+
+<script>
+const { ACCOUNTS, ZONES, TUNNELS, RECORDS } = CF
+const accountId = P.q('account'), tunnelId = P.q('tunnel')
+let rows = [], catchAll = '', loadedVersion = null, manageDns = true
+
+const statusBadge = (t) => t.status === 'healthy' ? `<span class="badge badge-success"><span class="size-1.5 rounded-full bg-success"></span>sehat · ${t.conns} koneksi</span>` : t.status === 'down' ? '<span class="badge badge-destructive"><span class="size-1.5 rounded-full bg-destructive"></span>terputus</span>' : '<span class="badge badge-outline">tidak aktif</span>'
+
+function list() {
+  P.crumbs('Tunnel')
+  document.getElementById('page').innerHTML = `<div class="space-y-1"><h1 class="text-2xl font-semibold tracking-tight">Tunnel</h1><p class="text-sm text-muted-foreground">Cloudflare Tunnel di semua akun. Buka satu tunnel untuk mengedit route-nya.</p></div>
+  <div class="card gap-0 py-0"><div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Tunnel</th><th>Akun</th><th>Status</th><th>Konfigurasi</th><th class="text-right">Route</th><th></th></tr></thead><tbody>
+  ${TUNNELS.map((t) => `<tr class="cursor-pointer" onclick="location.search='?account=${t.account}&tunnel=${t.id}'"><td><div class="font-medium">${t.name}</div><div class="font-mono text-xs text-muted-foreground">${t.id.slice(0, 8)}…</div></td>
+    <td class="text-muted-foreground">${CF.account(t.account).name}</td><td>${statusBadge(t)}</td>
+    <td>${t.managed === 'local' ? '<span class="badge badge-outline" title="Config ada di cloudflared, tidak bisa diedit lewat API"><i data-lucide="hard-drive"></i>lokal · hanya baca</span>' : `<span class="badge badge-secondary"><i data-lucide="cloud"></i>remote · v${t.version}</span>`}</td>
+    <td class="text-right tabular-nums">${t.ingress.length}</td><td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('')}
+  </tbody></table></div></div>
+  ${ACCOUNTS.filter((a) => !CF.can(a.id, 'tunnel')).map((a) => `<p class="text-sm text-muted-foreground"><i data-lucide="info" class="inline size-4"></i> ${P.esc(a.name)}: token kurang izin Cloudflare Tunnel, tunnelnya tidak ditampilkan.</p>`).join('')}`
+  P.icons()
+}
+
+const split = (host, acc) => { const z = CF.zoneOf(host); return z && z.account === acc ? { sub: host === z.name ? '' : host.slice(0, -z.name.length - 1), zone: z.id } : { sub: host, zone: '' } }
+const join = (r) => { const z = CF.zone(r.zone); return z ? (r.sub ? r.sub + '.' + z.name : z.name) : r.sub }
+
+function editor() {
+  const t = CF.tunnel(tunnelId), a = CF.account(t.account), ro = t.managed === 'local'
+  P.crumbs('Tunnel', a.name, t.name)
+  loadedVersion = t.version
+  rows = t.ingress.map((r) => ({ ...split(r.hostname, t.account), path: r.path, service: r.service, orig: r.hostname + '|' + r.path }))
+  catchAll = t.catchAll
+  document.getElementById('page').innerHTML = `
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1"><a href="tunnel.html" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="arrow-left" class="size-4"></i>Semua tunnel</a>
+      <h1 class="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">${t.name} ${statusBadge(t)}</h1>
+      <p class="text-sm text-muted-foreground">${P.esc(a.name)} · <span class="font-mono text-xs">${t.id}</span> · <span id="live"><i data-lucide="loader-circle" class="inline size-3.5 animate-spin"></i> mengambil konfigurasi…</span></p></div>
+    ${ro ? '' : `<button class="btn btn-ghost btn-sm text-muted-foreground" onclick="external()" title="Prototype: meniru perubahan dari dashboard Cloudflare"><i data-lucide="flask-conical"></i>Simulasi: diubah di dashboard</button>`}
+  </div>
+  ${ro ? `<div class="flex items-start gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm"><i data-lucide="hard-drive" class="mt-0.5 size-4 shrink-0"></i><div><b>Tunnel ini dikelola lokal</b> (file config di <code>cloudflared</code>). Route di bawah hanya untuk dilihat; ubah di server-nya, atau migrasikan tunnel ke konfigurasi remote di dashboard Cloudflare.</div></div>` : ''}
+  <div class="card gap-0 py-0">
+    ${ro ? '' : `<label class="label flex-wrap gap-2 border-b px-5 py-3 font-normal"><input type="checkbox" class="chk" id="dnsT" ${manageDns ? 'checked' : ''} onchange="manageDns=this.checked">Kelola DNS otomatis <span class="text-xs text-muted-foreground">hostname baru → CNAME proxied ke tunnel ini; hostname dihapus → CNAME dihapus hanya jika masih mengarah ke tunnel ini</span></label>`}
+    <div class="overflow-x-auto"><table class="tbl"><thead><tr><th class="w-8">#</th><th>Hostname</th><th>Path</th><th>Service</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    ${ro ? '' : '<div class="border-t px-5 py-2"><button class="btn btn-ghost btn-sm" onclick="addRow()"><i data-lucide="plus"></i>Tambah route</button></div>'}
+    <div class="flex flex-wrap items-center gap-3 border-t bg-muted/30 px-5 py-3 text-sm"><span class="text-muted-foreground">Selain yang di atas</span><input id="catch" class="input h-8 max-w-64 font-mono text-xs" value="${catchAll}" ${ro ? 'disabled' : ''} oninput="catchAll=this.value;dirty()"><span class="text-xs text-muted-foreground">catch-all, selalu baris terakhir</span></div>
+  </div>
+  <div id="bar" class="sticky bottom-4 hidden items-center justify-between gap-3 rounded-xl border bg-popover px-4 py-3 shadow-lg"><span class="text-sm" id="barText">Ada perubahan yang belum disimpan</span><div class="flex gap-2"><button class="btn btn-outline btn-sm" onclick="editor()">Buang</button><button class="btn btn-primary btn-sm" onclick="preview()"><i data-lucide="eye"></i>Periksa &amp; simpan</button></div></div>
+  <p class="proto-note">Prototype: hostname dipilih dari domain aktif di akun ini (subdomain + domain). Simpan selalu lewat pratinjau. Sebelum menulis, Worker membaca ulang konfigurasi; kalau <code>version</code>-nya berubah sejak halaman dibuka, simpan ditolak. Coba tombol "Simulasi".</p>`
+  setTimeout(() => { const l = document.getElementById('live'); if (l) l.innerHTML = ro ? 'konfigurasi lokal' : `<i data-lucide="check" class="inline size-3.5 text-success"></i> versi ${loadedVersion}, diambil langsung`; P.icons() }, 500)
+  paintRows()
+}
+function paintRows() {
+  const t = CF.tunnel(tunnelId), ro = t.managed === 'local'
+  const zones = ZONES.filter((z) => z.account === t.account && z.status === 'active')
+  document.getElementById('rows').innerHTML = rows.map((r, i) => `<tr>
+    <td class="text-xs text-muted-foreground tabular-nums">${i + 1}</td>
+    <td><div class="flex items-center gap-1"><input class="input h-8 w-36 text-sm" placeholder="(apex)" value="${P.esc(r.sub)}" ${ro ? 'disabled' : ''} oninput="rows[${i}].sub=this.value.trim().toLowerCase();dirty()"><span class="text-muted-foreground">.</span>
+      <select class="input h-8 w-auto text-sm" ${ro ? 'disabled' : ''} onchange="rows[${i}].zone=this.value;dirty()">${zones.map((z) => `<option value="${z.id}" ${z.id === r.zone ? 'selected' : ''}>${z.name}</option>`).join('')}</select></div></td>
+    <td><input class="input h-8 w-28 font-mono text-xs" placeholder="—" value="${P.esc(r.path)}" ${ro ? 'disabled' : ''} oninput="rows[${i}].path=this.value.trim();dirty()"></td>
+    <td><input class="input h-8 min-w-56 font-mono text-xs" value="${P.esc(r.service)}" ${ro ? 'disabled' : ''} oninput="rows[${i}].service=this.value.trim();dirty()"></td>
+    <td class="text-right">${ro ? '' : `<button class="btn btn-ghost btn-icon size-8" title="Naik" ${i ? '' : 'disabled'} onclick="move(${i},-1)"><i data-lucide="arrow-up"></i></button><button class="btn btn-ghost btn-icon size-8 text-destructive" title="Hapus route" onclick="rows.splice(${i},1);paintRows();dirty()"><i data-lucide="trash-2"></i></button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="py-8 text-center text-muted-foreground">Belum ada route. Semua permintaan jatuh ke catch-all.</td></tr>'
+  P.icons()
+}
+function move(i, d) { const [r] = rows.splice(i, 1); rows.splice(i + d, 0, r); paintRows(); dirty() }
+function addRow() { const t = CF.tunnel(tunnelId); rows.push({ sub: '', zone: ZONES.find((z) => z.account === t.account && z.status === 'active').id, path: '', service: 'http://localhost:8080', orig: null }); paintRows(); dirty(); document.querySelector('#rows tr:last-child input').focus() }
+function dirty() { const b = document.getElementById('bar'); b.classList.remove('hidden'); b.classList.add('flex') }
+function external() { CF.tunnel(tunnelId).version++; P.toast(`Seseorang mengubah tunnel ini di dashboard (sekarang versi ${CF.tunnel(tunnelId).version})`, 'error') }
+
+function plan() {
+  const t = CF.tunnel(tunnelId), target = CF.tunnelTarget(t)
+  const now = rows.map((r) => ({ hostname: join(r), path: r.path, service: r.service }))
+  const key = (r) => r.hostname + '|' + r.path
+  const before = new Map(t.ingress.map((r) => [key(r), r])), after = new Map(now.map((r) => [key(r), r]))
+  const added = now.filter((r) => !before.has(key(r))), removed = t.ingress.filter((r) => !after.has(key(r)))
+  const changed = now.filter((r) => before.has(key(r)) && before.get(key(r)).service !== r.service)
+  const hb = new Set(t.ingress.map((r) => r.hostname)), ha = new Set(now.map((r) => r.hostname))
+  const dns = []
+  if (manageDns) {
+    for (const h of ha) if (!hb.has(h)) {
+      const ex = RECORDS.find((x) => x.name === h && ['A', 'AAAA', 'CNAME'].includes(x.type))
+      dns.push(!ex ? { op: 'create', h, note: 'CNAME → ' + target.slice(0, 8) + '….cfargotunnel.com · proxied' } : ex.content === target ? { op: 'skip', h, note: 'sudah mengarah ke tunnel ini' } : { op: 'repoint', h, note: `${ex.type} ${ex.content} → CNAME tunnel ini` })
+    }
+    for (const h of hb) if (!ha.has(h)) {
+      const ex = RECORDS.find((x) => x.name === h && x.type === 'CNAME')
+      dns.push(ex && ex.content === target ? { op: 'delete', h, note: 'CNAME ke tunnel ini' } : { op: 'skip', h, note: ex ? 'mengarah ke tempat lain, dibiarkan' : 'tidak ada record' })
+    }
+  }
+  const bad = now.filter((r) => !r.service || !/^(https?|ssh|rdp|tcp|unix|http_status):/.test(r.service))
+  const dup = now.filter((r, i) => now.findIndex((x) => key(x) === key(r)) !== i)
+  return { now, added, removed, changed, dns, bad, dup, catchChanged: catchAll !== t.catchAll }
+}
+function preview() {
+  const p = plan(), t = CF.tunnel(tunnelId)
+  const li = (icon, cls, text, note) => `<li class="flex items-start gap-2 text-sm"><i data-lucide="${icon}" class="mt-0.5 size-4 shrink-0 ${cls}"></i><span><span class="font-mono text-xs">${P.esc(text)}</span>${note ? ` <span class="text-muted-foreground">${P.esc(note)}</span>` : ''}</span></li>`
+  const errs = [...p.bad.map((r) => `Service "${r.service || '(kosong)'}" untuk ${r.hostname} tidak valid.`), ...p.dup.map((r) => `${r.hostname}${r.path} muncul dua kali.`)]
+  document.getElementById('prevSub').textContent = `${t.name} · versi ${loadedVersion} saat dibuka`
+  const routes = [...p.added.map((r) => li('plus', 'text-success', r.hostname + r.path, '→ ' + r.service)), ...p.changed.map((r) => li('pencil', 'text-warning', r.hostname + r.path, '→ ' + r.service)), ...p.removed.map((r) => li('minus', 'text-destructive', r.hostname + r.path, 'dihapus'))]
+  if (p.catchChanged) routes.push(li('pencil', 'text-warning', 'catch-all', '→ ' + catchAll))
+  const icon = { create: ['plus', 'text-success', 'Buat'], repoint: ['arrow-right-left', 'text-warning', 'Arahkan ulang'], delete: ['trash-2', 'text-destructive', 'Hapus'], skip: ['minus', 'text-muted-foreground', 'Lewati'] }
+  document.getElementById('prevBody').innerHTML = errs.length ? `<div class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">${errs.join('<br>')}</div>` : `
+    <div class="space-y-2"><div class="text-sm font-medium">Route (${routes.length} perubahan · urutan ${p.now.length} baris + catch-all)</div><ul class="space-y-1">${routes.join('') || '<li class="text-sm text-muted-foreground">Hanya urutan yang berubah.</li>'}</ul></div>
+    <div class="space-y-2"><div class="text-sm font-medium">DNS ${manageDns ? '' : '<span class="font-normal text-muted-foreground">(otomatis dimatikan)</span>'}</div><ul class="space-y-1">${p.dns.map((d) => li(icon[d.op][0], icon[d.op][1], icon[d.op][2] + ' ' + d.h, d.note)).join('') || '<li class="text-sm text-muted-foreground">Tidak ada perubahan DNS.</li>'}</ul></div>
+    <p class="text-xs text-muted-foreground">Semua perubahan dicatat di Aktivitas (isi sebelum dan sesudah) selama 90 hari.</p>`
+  document.getElementById('applyBtn').disabled = !!errs.length
+  P.open('prevDlg')
+}
+function apply() {
+  const t = CF.tunnel(tunnelId), b = document.getElementById('applyBtn')
+  b.disabled = true; b.innerHTML = '<i data-lucide="loader-circle" class="animate-spin"></i>Menyimpan…'; P.icons()
+  setTimeout(() => {
+    b.disabled = false; b.innerHTML = '<i data-lucide="check"></i>Simpan ke Cloudflare'
+    if (t.version !== loadedVersion) {
+      document.getElementById('prevBody').insertAdjacentHTML('afterbegin', `<div class="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"><i data-lucide="git-compare" class="mt-0.5 size-4 shrink-0 text-destructive"></i><div><b>Konfigurasi tunnel berubah di luar aplikasi</b> (versi ${loadedVersion} → ${t.version}). Tidak ada yang disimpan. Muat ulang untuk melihat versi terbaru, lalu ulangi perubahanmu.<div class="mt-2"><button class="btn btn-outline btn-sm" onclick="P.close('prevDlg');editor()"><i data-lucide="refresh-cw"></i>Muat ulang</button></div></div></div>`)
+      document.getElementById('applyBtn').disabled = true; P.icons(); return
+    }
+    const p = plan()
+    t.ingress = p.now; t.catchAll = catchAll; t.version++
+    for (const d of p.dns) {
+      if (d.op === 'create') { const z = CF.zoneOf(d.h); RECORDS.push({ id: 'n' + Math.random(), zone: z.id, type: 'CNAME', name: d.h, content: CF.tunnelTarget(t), proxied: true, ttl: 1, tunnel: t.id }) }
+      if (d.op === 'repoint') Object.assign(RECORDS.find((x) => x.name === d.h && ['A', 'AAAA', 'CNAME'].includes(x.type)), { type: 'CNAME', content: CF.tunnelTarget(t), proxied: true, tunnel: t.id })
+      if (d.op === 'delete') RECORDS.splice(RECORDS.findIndex((x) => x.name === d.h && x.type === 'CNAME'), 1)
+    }
+    const n = (op) => p.dns.filter((d) => d.op === op).length
+    P.close('prevDlg'); editor()
+    P.toast(`Tersimpan (versi ${t.version}) · ${n('create')} DNS dibuat, ${n('repoint')} diarahkan ulang, ${n('delete')} dihapus`)
+  }, 900)
+}
+document.addEventListener('DOMContentLoaded', () => (tunnelId && CF.tunnel(tunnelId) ? editor() : list()))
+</script>
+</body>
+</html>
