@@ -19,7 +19,7 @@ Rules for every step:
 
 ### 0. Preparation
 - [x] `email` hook on `main` (`ad9dce2`): one enabled plugin receives the Worker's `email` handler.
-- [ ] `bun run check-branches` on `main`, then push `main` (needs the user). Until then `init-project --check` on this branch counts the hook's files as core edits.
+- [x] `bun run check-branches` on `main`, then push `main` (2026-11-22).
 - [x] Branch `usecase/mailbox` from `main`; `bun run init-project mailbox` (Worker `mailbox`, class `MailboxDb`).
 - [x] Write SPEC.md and PLAN.md.
 - [x] Visual spec `spec-interactive.html` (diagrams) and clickable prototypes in `prototypes/` (starter theme, made-up data).
