@@ -33,3 +33,6 @@ lerna-debug.log*
 
 # misc
 .DS_Store
+
+# legacy evidence (donor records, credentials; see docs/donations/INVENTORY.md)
+docs/donations/incoming/

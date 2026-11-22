@@ -47,7 +47,7 @@ Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entrie
 
 Open questions for the user:
 
-- INVENTORY open points: a fresh export of the existing site for the missing data (blocked lists, Remit Cepat credentials, 27 newer settings keys, WordPress users and media), and the meaning of `payment_error_handling`.
+- INVENTORY open points: resolved 2026-11-22 by the fresh export `docs/donations/incoming/donasiaja-db.sql.gz` (kept out of git via `.gitignore`; contains donor records and WordPress password hashes): the blocked-list tables, Remit Cepat credentials and the 27 installer-only settings keys do not exist on the live site — nothing to migrate; WordPress users, options and posts are now available; media files remain a cutover prerequisite. `payment_error_handling` is `'0'` on the live site; its non-default meaning is still to confirm in the Duitku slice.
 - A Duitku merchant account with sandbox access is needed before phase 4.
 - To confirm during phase 0 (proposed defaults in DESIGN): the campaign lifecycle/visibility mapping from legacy `publish_status`.
 - App/Worker name `donasi` / "Donasi" was chosen at setup; it can still change before the first deploy (never after without a `renamed_classes` migration).
@@ -66,7 +66,7 @@ Fifteen static pages in `prototypes/` in the starter's look (Tailwind v4 browser
 
 ## Good to know
 
-- Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The main file is `donasiaja/donasiaja-plugins.php`; INVENTORY.md cites it as `P:<line>`. The dump has 27 of 29 plugin tables, no WordPress users/content/media and no uploads: complete exports are a cutover prerequisite.
+- Legacy evidence lives outside the repository: DonasiAja 2.2.5 source and a plugin SQL dump in the user's local `Resources/donasiaja/` folder (path in SPEC.md; it differs per computer). The main file is `donasiaja/donasiaja-plugins.php`; INVENTORY.md cites it as `P:<line>`. A fresh full phpMyAdmin export of the live database (2026-11-22, 84 tables including the WordPress core ones) sits at `docs/donations/incoming/donasiaja-db.sql.gz`, ignored by git because it holds donor records and password hashes; the earlier partial dump had 27 of 29 plugin tables and no WordPress tables. The live database has no `dja_blocked_ip`/`dja_blocked_whatsapp`, no Remit Cepat settings and none of the 27 installer-only settings keys.
 - Source and SQL were inspected statically and the live site was browsed read-only. Gateways, sends, imports, schedules and payouts were never exercised end to end.
 - Starter facts checked 2026-11-21/22: usernames must match `[a-z0-9_-]{3,40}`, after `ProjectConfig.username.normalize` (added 2026-11-22); an administrator can set a password that forces a change at next login; `auth.passwordVerifiers` exists for legacy hashes.
 - Viewing prototypes: they need internet (CDN, fonts). Serve `docs/donations/`, e.g. `python3 -m http.server 8765`, and open `/prototypes/` or `/spec-interactive.html#prototypes`. Chrome caches `assets/*.js` from that server; when re-checking, hard-reload or serve with `Cache-Control: no-store`. A `favicon.ico` 404 is expected.

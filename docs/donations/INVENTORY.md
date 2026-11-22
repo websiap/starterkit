@@ -288,8 +288,8 @@ Page: `admin/f_donasiaja_data_fundraising.php`. Shown only when `fundraiser_on` 
 
 | # | Feature | Evidence | Disposition | Phase | Note |
 |---|---|---|---|---|---|
-| 16.1 | IP block list and whitelist; add, edit, delete, delete all | P:5211, P:9876, `dja_blocked_ip` | Keep | 8 | Table missing from the dump (see 18). |
-| 16.2 | WhatsApp number block list and whitelist | P:5318, P:9763, `dja_blocked_whatsapp` | Keep | 8 | Table missing from the dump. |
+| 16.1 | IP block list and whitelist; add, edit, delete, delete all | P:5211, P:9876, `dja_blocked_ip` | Keep | 8 | Table absent from the fresh export too (see 18): never populated on the live site. |
+| 16.2 | WhatsApp number block list and whitelist | P:5318, P:9763, `dja_blocked_whatsapp` | Keep | 8 | Table absent from the fresh export too: never populated on the live site. |
 | 16.3 | Spammer detection: max submissions per IP and per number (`max_input_ip`, `max_input_whatsapp`), block mode (`blokir_mode`), on/off (`form_spammer_setting`) | P:5606, P:5795 | Keep | 8 | Rate limits in `rowlessTables`. |
 | 16.4 | Number variants 08/628 when matching | P:5525 | Keep | 1 | Normalization to `62…`. |
 | 16.5 | Client-side dynamic captcha | settings "Dynamic Captcha" | Change | 8 | Server-verified Turnstile. |
@@ -309,7 +309,7 @@ Page: `admin/f_donasiaja_data_fundraising.php`. Shown only when `fundraiser_on` 
 
 ## 18. Legacy tables
 
-The installer creates 29 tables; the dump has 27. Missing: `dja_blocked_ip`, `dja_blocked_whatsapp`. WordPress `users`, `usermeta`, `options` and posts/media are referenced but not in the dump.
+The installer creates 29 tables; the live database has 27 (confirmed again by the fresh export of 2026-11-22, `docs/donations/incoming/donasiaja-db.sql.gz`, kept out of git): `dja_blocked_ip` and `dja_blocked_whatsapp` were never created there, so their features never held data. The same export adds the WordPress core tables the earlier dump lacked (`users` 3 rows, `usermeta`, `options`, `posts`, `postmeta`); media files stay outside any SQL dump and remain a cutover prerequisite.
 
 | Table | Target | Disposition |
 |---|---|---|
@@ -329,7 +329,7 @@ The installer creates 29 tables; the dump has 27. Missing: `dja_blocked_ip`, `dj
 | `dja_register` (pending sign-ups) | – | Archive |
 | `dja_password_reset`, `dja_password_reset_log` | – | Archive, never reactivated |
 | `dja_user_logs` (deleted users) | – | Archive |
-| `dja_blocked_ip`, `dja_blocked_whatsapp` | blocked_identifiers | Migrate once exported (not in dump) |
+| `dja_blocked_ip`, `dja_blocked_whatsapp` | blocked_identifiers | Nothing to migrate: the tables do not exist on the live site (fresh export 2026-11-22) |
 
 ## 19. Settings keys
 
@@ -346,7 +346,7 @@ The 2.2.5 installer defines 155 keys (P:842); the dump holds 128 of them plus `a
 | Tripay | `tripay_mode`, `tripay_apikey`, `tripay_privatekey`, `tripay_merchant`, `tripay_*_sandbox`, `tripay_qris` | Later (13), secret |
 | Midtrans | `midtrans_mode`, `midtrans_serverkey`, `midtrans_clientkey`, `midtrans_merchant`, `midtrans_*_sandbox` | Later (13), secret |
 | Flip | `flip_mode`, `flip_apikey`, `flip_validation_token`, `flip_*_sandbox`, `flip_redirect`, `flip_charge_fee` | Later (13), secret |
-| Remit Cepat | `remitcepat_mode` (installer); the credential fields saved by P:17544 (`remitcepat_client`, `_partner`, `_private`, `_channel`, `_host`, `_user`, sandbox variants) are not separate rows in the dump | Later (13), secret; confirm storage at export |
+| Remit Cepat | `remitcepat_mode` (installer); the credential fields saved by P:17544 (`remitcepat_client`, `_partner`, `_private`, `_channel`, `_host`, `_user`, sandbox variants) are not separate rows in the dump | Later (13), secret; the fresh export of 2026-11-22 has no `remitcepat` row at all — the gateway was never configured on the live site |
 | Moota | `moota_secret_token`, `moota_range`, `signature_moota` | Later (13), secret |
 | Wanotif | `wanotif_url`, `wanotif_apikey`, `wanotif_apikey_cs`, `wanotif_on`, `wanotif_on_dashboard`, `wanotif_followup1_on` | Phase 12, imported unused |
 | Telegram | `telegram_bot_token`, `telegram_send_to`, `telegram_on`, `telegram_manual_confirmation` | Phase 12, imported unused |
@@ -356,7 +356,7 @@ The 2.2.5 installer defines 155 keys (P:842); the dump holds 128 of them plus `a
 | Social proof and reactions | `socialproof_text`, `socialproof_settings`, `max_love` | Keep (8, 2) |
 | Tracking | `fb_pixel`, `fb_event`, `metapixel_only`, `metapixel_convertion`, `metapixel_convertion_data`, `tiktok_pixel`, `gtm_id` | Keep (8) |
 | Campaign admin | `campaign_setting`, `del_campaign_setting`, `wa_column_setting` | Keep/Change (2, 3) |
-| In the installer, not in the dump | `baznas_referral_code`, `blokir_mode`, `button_confirmation_message`, `button_confirmation_setting`, `button_confirmation_text`, `button_confirmation_wa_settings`, `button_confirmation_whatsapp`, `data_fundraiser_settings`, `email_success_message`, `flying_button_bubble_text`, `flying_button_message`, `flying_button_number`, `flying_button_page_settings`, `flying_button_settings`, `form_captcha_setting`, `form_check_wa_setting`, `form_spammer_setting`, `fundraiser_email_text`, `fundraiser_wa_text`, `max_input_ip`, `max_input_whatsapp`, `maximum_donate`, `remitcepat_mode`, `text_f1`, `text_received`, `wanotif_message`, `wanotif_message2`, `whatsapp_admin` | Disposition of their feature row (2.24, 2.26, 2.27, 3.10, 4.13, 7.x, 15.7, 16.3, 16.5, 16.6); values need a fresh export |
+| In the installer, not in the dump | `baznas_referral_code`, `blokir_mode`, `button_confirmation_message`, `button_confirmation_setting`, `button_confirmation_text`, `button_confirmation_wa_settings`, `button_confirmation_whatsapp`, `data_fundraiser_settings`, `email_success_message`, `flying_button_bubble_text`, `flying_button_message`, `flying_button_number`, `flying_button_page_settings`, `flying_button_settings`, `form_captcha_setting`, `form_check_wa_setting`, `form_spammer_setting`, `fundraiser_email_text`, `fundraiser_wa_text`, `max_input_ip`, `max_input_whatsapp`, `maximum_donate`, `remitcepat_mode`, `text_f1`, `text_received`, `wanotif_message`, `wanotif_message2`, `whatsapp_admin` | Disposition of their feature row (2.24, 2.26, 2.27, 3.10, 4.13, 7.x, 15.7, 16.3, 16.5, 16.6); the fresh export of 2026-11-22 confirms none of the 27 exists on the live site, so the plugin defaults apply and there is nothing to migrate |
 | Vendor and plumbing | `apikey_local`, `apikey_server`, `apikey_server2`, `donasiaja`, `jquery_on`, `jquery_custom` | Drop, archived |
 
 ## 20. Legacy security findings (not to carry over)
@@ -373,7 +373,7 @@ The rebuild answers each with the authorization, capability-link and settlement 
 
 ## Open points for the user
 
-Answered 2026-11-21: regions keep the `wilayah.id` API (9.9); Indonesian only (15.3); no certificate at first (1.14); no language path prefixes (1.17). Migration stays: one existing DonasiAja site has data to move (phase 9). Answered 2026-11-22: payments start with manual transfer and Duitku only; the six legacy providers and Moota are optional phase 13 (6.3–6.8, 6.12).
+Answered 2026-11-21: regions keep the `wilayah.id` API (9.9); Indonesian only (15.3); no certificate at first (1.14); no language path prefixes (1.17). Migration stays: one existing DonasiAja site has data to move (phase 9). Answered 2026-11-22: payments start with manual transfer and Duitku only; the six legacy providers and Moota are optional phase 13 (6.3–6.8, 6.12). Answered 2026-11-22 by the fresh export (`docs/donations/incoming/donasiaja-db.sql.gz`, kept out of git): the blocked-list tables, Remit Cepat credentials and the 27 installer-only settings keys do not exist on the live site, so there is nothing to migrate for them; WordPress users, options and posts are now in the dump (media files are not — still a cutover prerequisite).
 
-1. **Missing data:** the blocked-list tables, Remit Cepat credentials (needed only for phase 13) and 27 newer settings keys are not in the dump; a fresh export is needed before migration (already a phase 9 prerequisite).
-2. **`payment_error_handling` (6.10):** its exact effect is not clear from a static read; confirm in the provider slice or from the live settings page.
+1. ~~**Missing data:** the blocked-list tables, Remit Cepat credentials (needed only for phase 13) and 27 newer settings keys are not in the dump; a fresh export is needed before migration (already a phase 9 prerequisite).~~ Resolved 2026-11-22 (above): the data never existed on the live site.
+2. **`payment_error_handling` (6.10):** its exact effect is not clear from a static read; the fresh export shows the live value is `'0'` (the default). Confirm the meaning of the non-default value in the provider slice or from the live settings page.
