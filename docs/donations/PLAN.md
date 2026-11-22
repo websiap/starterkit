@@ -44,10 +44,10 @@ Exit: guest/donor/fundraiser/CS/admin matrix passes; wrong-owner records appear 
 
 Depends on: phases 0–1.
 
-- [ ] Implement create/edit/clone, lifecycle `draft`/`review`/`published`/`archived` with separate `listed` visibility (DESIGN §3), category management (add, rename, private, order, delete after moving campaigns) and privacy, slug/short link, target/unlimited/deadline/location, updates and weighted CS assignment.
+- [x] Implement create/edit/clone, lifecycle `draft`/`review`/`published`/`archived` with separate `listed` visibility (DESIGN §3), category management (add, rename, private, order, delete after moving campaigns) and privacy, slug/short link, target/unlimited/deadline/location, updates and weighted CS assignment.
 - [x] Implement native workspace header, grouped navigation/mobile select, global/per-campaign override editors, constrained rich-text editing and safe previews; no arbitrary HTML/scripts/settings execution.
 - [x] Implement staged immutable public/private R2 assets, attach/delete claims and access checks, upload type/size validation and deferred cleanup. Retained history/backup references prevent premature deletion.
-- [ ] Render public campaign/profile/story/progress/update/donor/prayer surfaces with publication, anonymity, moderation and reaction limits; draft preview requires authorization.
+- [x] Render the public surfaces' frame: the listing at `/` (published, listed, public categories; search, category tabs, load-more as URL parameters) and the campaign page's zero-state progress with the permanent Donatur and Doa sections. The donation box, the donor and prayer lists with anonymity, moderation and reaction limits, and the draft preview arrive with the donation phase (phase 3); the form editor is checked under phase 3, where its checkout lands.
 
 Exit: clone does not copy payment history; unlisted/private-category behavior holds; malicious imported HTML/URLs cannot execute; private objects cannot be served through public routes; attach/delete races preserve retained files. Observe desktop/360px campaign/workspace and keyboard interactions.
 
