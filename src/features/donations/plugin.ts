@@ -17,6 +17,7 @@ import * as settlement from './settlement'
 import * as contacts from './contacts'
 import * as tasks from './tasks'
 import * as followup from './followup'
+import * as jobops from './jobops'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -180,6 +181,11 @@ const plugin = definePlugin({
     }),
     donationsScheduleSave: write(({ storage, env }: RpcContext, userId: number, id: number | null, value: unknown) => followup.saveSchedule(storage, env, userId, id, value)),
     donationsScheduleDelete: write(({ storage }: RpcContext, userId: number, id: number, groupId: number) => followup.deleteSchedule(storage, userId, id, groupId)),
+
+    donationsJobs: read(({ sql }: RpcContext, userId: number, state: 'open' | 'pending' | 'leased' | 'succeeded' | 'failed' | 'unknown' | 'cancelled' | 'settled') => jobops.jobOpsView(sql, userId, state)),
+    donationsJobRetry: write(({ storage, env }: RpcContext, userId: number, id: number, value: unknown) => jobops.retryJob(storage, env, userId, id, value)),
+    donationsJobCancel: write(({ storage, env }: RpcContext, userId: number, id: number) => jobops.cancelJobById(storage, env, userId, id)),
+    donationsDispatchSet: write(({ storage, env }: RpcContext, userId: number, paused: unknown) => jobops.setDispatch(storage, env, userId, paused)),
   },
 })
 

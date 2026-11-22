@@ -1139,3 +1139,27 @@ export const scheduleInput = (value: unknown): ScheduleInput | null => {
   return { name, groupId, templateId, rule, weekday, monthday,
     time, timezone, startAt, batchSize, batchDelayMinutes, assignee, paused: v.paused }
 }
+
+/** One row of the job queue (PLAN phase 5 item 1): what the alarm core holds about a piece of work. */
+export type JobRow = {
+  id: number; kind: string; effect: 'internal' | 'destructive' | 'external'; dedupeKey: string
+  state: 'pending' | 'leased' | 'succeeded' | 'failed' | 'unknown' | 'cancelled'
+  attempts: number; maxAttempts: number; dueAt: number; leaseUntil: number | null
+  lastError: string | null; providerRef: string | null; createdAt: number; updatedAt: number; finishedAt: number | null
+}
+
+/** The operator screen's data: the dispatch fence and the queue (filtered), with per-state counts. */
+export type JobOpsView = {
+  paused: boolean
+  jobs: JobRow[]
+  counts: Record<'pending' | 'leased' | 'succeeded' | 'failed' | 'unknown' | 'cancelled', number>
+}
+
+/** `{ action: 'retry', ack?: true }` — the retry of an `unknown` job needs the duplicate-risk acknowledgment. */
+export type JobActionInput = { action: 'retry'; ack?: boolean }
+export const jobActionInput = (value: unknown): JobActionInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (v.action !== 'retry') return null
+  return { action: 'retry', ack: v.ack === true }
+}

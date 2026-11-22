@@ -8,6 +8,7 @@
 // database state.
 import { enqueueJob, fenceOf, type Fence } from './jobs'
 import { UNIQUE_ALLOCATION_RELEASE } from './payments'
+import { FOLLOWUP_SCAN } from './followup'
 import { pickAssignee } from './assignment'
 import { formOf } from './forms'
 import { computeVariant, belowNisabMessage, type VariantAnswer } from './form-meta'
@@ -262,6 +263,14 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
 
     // The CS's new-donation message is born with the donation, in the same transaction (tasks.ts).
     taskForNewDonation(sql, donationId, now)
+
+    // The daily follow-up scan must exist for the stages to ever fire; the key is tomorrow's WIB day, so this is
+    // idempotent across donations and each scan re-arms the one after it (followup.ts).
+    {
+      const fence: Fence = fenceOf(sql, env)
+      const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(now + 86_400_000))
+      enqueueJob(storage, fence, FOLLOWUP_SCAN, { key: `followup-scan:${tomorrow}`, dueAt: Date.parse(`${tomorrow}T00:00:00+07:00`) }, now)
+    }
 
     const donation = donationOf(sql, donationId)
     return donation ? { donation, token } : conflict('Donasi tidak bisa dibuat.')

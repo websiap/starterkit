@@ -80,7 +80,7 @@ const placeholders = (values: unknown[]) => values.map(() => '?').join(', ')
  * Sets the alarm to the earliest due runnable job or lease end, or clears it. Call it inside the transaction that
  * changed the jobs: the unawaited alarm change commits or rolls back with it.
  */
-function arm(storage: Storage, fence: Fence) {
+export function arm(storage: Storage, fence: Fence) {
   const effects = runnable(fence)
   const { at } = storage.sql.exec<{ at: number | null }>(
     `SELECT min(at) AS at FROM (
