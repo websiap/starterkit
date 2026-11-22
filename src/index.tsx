@@ -8,7 +8,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
-import { plugins } from '@/server/plugins'
+import { emailHandlerOf, plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
@@ -129,4 +129,11 @@ app.onError((error, c) => {
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })
 
-export default app
+// Mail from Cloudflare Email Routing goes to the one enabled plugin with an `email` hook. Without one, the Worker
+// exports only `fetch`, as before.
+const email = emailHandlerOf(plugins.active)
+
+export default {
+  fetch: app.fetch,
+  ...(email ? { email } : {}),
+} satisfies ExportedHandler<Cloudflare.Env>

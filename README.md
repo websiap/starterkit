@@ -485,6 +485,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
+| Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
