@@ -7,6 +7,70 @@
 
 import { displayAmount, parseAmount, share, type Currency } from './money'
 
+const isInt = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : null
+
+/** Validates the answer the browser sent before anything computes with it (the checkout's first gate). The caps are
+ *  generous — the variant arithmetic enforces the real ones — but the shape must be exact: no unknown fields, no
+ *  negative or fractional counts, money answers as strings. Null when anything is off. Pure. */
+export function variantAnswerInput(value: unknown): VariantAnswer | null {
+  if (!value || typeof value !== 'object') return null
+  const answer = value as Record<string, unknown>
+  const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max ? v : null
+  const names = (v: unknown) =>
+    Array.isArray(v) && v.length <= 100 ? v.map(name => typeof name === 'string' ? name.trim().slice(0, 120) : '').filter(Boolean) : null
+  switch (answer.t) {
+    case 'preset': {
+      // `preset` is the picked card's amount value (the box sends `data-pick`), not an index.
+      const preset = answer.preset === null ? null : isInt(answer.preset, 0, 1e15)
+      const custom = str(answer.custom, 20)
+      return preset === null && custom === null ? null : { t: 'preset', preset, custom: custom ?? '' }
+    }
+    case 'bebas': {
+      const amount = str(answer.amount, 20)
+      return amount === null ? null : { t: 'bebas', amount }
+    }
+    case 'paket': {
+      const qty = isInt(answer.qty, 0, 10_000)
+      return qty === null ? null : { t: 'paket', qty }
+    }
+    case 'multi': {
+      if (!Array.isArray(answer.qtys) || answer.qtys.length > 20) return null
+      const qtys: number[] = []
+      for (const q of answer.qtys) {
+        const qty = isInt(q, 0, 10_000)
+        if (qty === null) return null
+        qtys.push(qty)
+      }
+      return { t: 'multi', qtys }
+    }
+    case 'qurban': {
+      const animal = isInt(answer.animal, 0, 99)
+      const qty = isInt(answer.qty, 0, 10_000)
+      const list = names(answer.names)
+      return animal === null || qty === null || list === null ? null : { t: 'qurban', animal, qty, names: list }
+    }
+    case 'zakat': {
+      const kind = ZAKAT_KINDS.includes(answer.kind as ZakatKind) ? answer.kind as ZakatKind : null
+      const income = str(answer.income, 20)
+      const debt = str(answer.debt, 20)
+      const grams = isInt(answer.grams, 0, 10_000_000)
+      const harvest = isInt(answer.harvest, 0, 10_000_000_000)
+      const irrigation = isInt(answer.irrigation, 0, 100)
+      return kind === null || income === null || debt === null || grams === null || harvest === null || irrigation === null
+        ? null
+        : { t: 'zakat', kind, income, debt, grams, harvest, irrigation }
+    }
+    case 'fitrah': {
+      const qty = isInt(answer.qty, 0, 10_000)
+      const list = names(answer.names)
+      return qty === null || list === null ? null : { t: 'fitrah', qty, names: list }
+    }
+    default:
+      return null
+  }
+}
+
 /** The variant ids, in the type cards' order. */
 export const FORM_TYPES = ['preset-card', 'preset-list', 'bebas', 'paket', 'multi', 'qurban', 'zakat', 'fitrah'] as const
 export type FormType = (typeof FORM_TYPES)[number]

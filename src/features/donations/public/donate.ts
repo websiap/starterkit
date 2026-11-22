@@ -8,7 +8,9 @@ import {
 } from '@/features/donations/form-meta'
 import { displayAmount } from '@/features/donations/money'
 
-type BoxData = { slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean }
+type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean; banks: { id: number; label: string; number: string; holder: string }[] }
+
+type CheckoutResponse = { donation: { invoice: string; payable: string; uniqueCode: number | null; bank: { label: string; number: string; holder: string } | null }; token: string }
 
 /** The donor side the box collects (step 2), already shaped like the checkout's `DonationDonor`. */
 export type BoxDonor = { salutation: string; name: string; whatsapp: string; email: string; anonim: boolean; prayer: string; answers: Record<string, string> }
@@ -246,10 +248,51 @@ function mount(root: HTMLElement, data: BoxData) {
   }
 
   const touch = () => { touched = true }
+
+  // The checkout (DESIGN §4.1): the browser keeps one idempotency key per tab across retries, so a lost response
+  // can be retried safely; the server recomputes every amount and refuses what the box would have missed.
+  const keyOf = () => {
+    const storageKey = `donate-key:${data.slug}`
+    let key = sessionStorage.getItem(storageKey)
+    if (!key) { key = crypto.randomUUID(); sessionStorage.setItem(storageKey, key) }
+    return key
+  }
+  const submit = async () => {
+    const result = computeVariant(form.config, answerOf(form), currency)
+    if (!result.ok || result.belowNisab) { touch(); update(); return }
+    const button = root.querySelector<HTMLButtonElement>('[data-submit]')!
+    const msg = root.querySelector<HTMLElement>('[data-msg]')!
+    button.disabled = true
+    const bank = root.querySelector('[data-bank]') as HTMLSelectElement | null
+    try {
+      const response = await fetch('/api/donasi/checkout', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: keyOf(), campaignId: data.id, answer: answerOf(form), donor,
+          bankAccountId: bank && bank.value ? Number(bank.value) : null,
+          referralCode: new URLSearchParams(location.search).get('ref') ?? '',
+        }),
+      })
+      const body = await response.json() as CheckoutResponse | { error: string }
+      if (!response.ok || !('donation' in body)) {
+        msg.textContent = 'error' in body ? body.error : 'Donasi gagal dikirim. Coba lagi.'
+        msg.hidden = false
+        button.disabled = false
+        return
+      }
+      sessionStorage.removeItem(`donate-key:${data.slug}`)
+      done(root, body)
+    } catch {
+      msg.textContent = 'Koneksi gagal. Periksa jaringan Anda dan kirim lagi.'
+      msg.hidden = false
+      button.disabled = false
+    }
+  }
   root.addEventListener('click', event => {
     touch()
     const target = (event.target as HTMLElement).closest('button')
     if (!target) return
+    if (target.dataset.submit !== undefined) { void submit(); return }
     if (target.dataset.pick) { setNum('pick', Number(target.dataset.pick)); setNum('custom', 0); render() }
     else if (target.dataset.step) {
       const key = target.dataset.step
@@ -297,7 +340,9 @@ const boot = () => {
     <p class="donate-msg" data-msg hidden></p>
     <p class="donate-hint donate-hint-row" data-hint hidden></p>
     <div class="donate-step donate-step-2"><span class="donate-step-n">2</span><span class="donate-step-t">Data Anda</span></div>
-    <div data-donor-body class="donate-variant"></div>`
+    <div data-donor-body class="donate-variant"></div>
+    ${data.banks.length > 1 ? `<label class="donate-bank"><span>Transfer ke rekening</span><select data-bank>${data.banks.map(bank => `<option value="${bank.id}">${esc(bank.label)} · ${esc(bank.number)}</option>`).join('')}</select></label>` : ''}
+    <button type="button" class="donate-submit" data-submit>${esc(data.form.texts.button)}</button>`
   mount(root, data)
   // The mobile CTA hides while the box itself is on screen (the prototype's IntersectionObserver).
   const cta = document.getElementById('donate-cta')
@@ -307,3 +352,21 @@ const boot = () => {
 }
 
 boot()
+
+/** The confirmation the box shows after the checkout (the invoice page itself arrives with the next slice): the
+ *  invoice number, the payable total with its unique code, and the bank to transfer to. */
+function done(root: HTMLElement, result: CheckoutResponse) {
+  const donation = result.donation
+  const kv = (label: string, value: string) => `<div class="donate-kv"><span>${esc(label)}</span><b>${esc(value)}</b></div>`
+  root.innerHTML = `
+    <div class="donate-done">
+      <p class="donate-done-title">Terima kasih. Donasi Anda tercatat.</p>
+      <p class="donate-done-invoice">Nomor invoice <b>${esc(donation.invoice)}</b></p>
+      <div class="donate-done-box">
+        ${kv('Total transfer', donation.payable)}
+        ${donation.uniqueCode === null ? '' : kv('Kode unik', String(donation.uniqueCode))}
+        ${donation.bank === null ? '' : kv('Bank', donation.bank.label) + kv('Nomor rekening', donation.bank.number) + kv('Atas nama', donation.bank.holder)}
+      </div>
+      <p class="donate-done-note">Transfer sesuai jumlah di atas (termasuk kode uniknya), lalu tim kami akan mencocokkan donasi Anda. Simpan nomor invoice ini.</p>
+    </div>`
+}

@@ -11,6 +11,8 @@ import * as resets from './resets'
 import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import * as forms from './forms'
+import * as checkout from './checkout'
+import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
@@ -102,6 +104,15 @@ const plugin = definePlugin({
     /** The donation form (INVENTORY 3.1–3.11): the current version, and its save as a new immutable version. */
     donationsForm: read(({ sql }: RpcContext, id: number) => forms.formOf(sql, id)),
     donationsSaveForm: write(({ storage }: RpcContext, userId: number, id: number, value: unknown) => forms.saveForm(storage, userId, id, value)),
+
+    /** The checkout (DESIGN §4.1): idempotent, server-computed, one transaction. The device data comes from the
+     *  request; the session is optional (a guest may donate where the form allows it). */
+    donationsCheckout: write(async ({ storage, env }: RpcContext, value: unknown, device: { ip: string; os: string; browser: string; kind: '' | 'mobile' | 'desktop' }, userId: number | null) => checkout.checkout(storage, env, value, device, userId)),
+
+    /** The manual-transfer bank accounts (INVENTORY 6.1): administrator work. */
+    donationsPaymentAccounts: read(({ sql }: RpcContext, userId: number) => payments.listPaymentAccounts(sql, userId)),
+    donationsSavePaymentAccount: write(({ storage }: RpcContext, userId: number, id: number | null, value: unknown) => payments.savePaymentAccount(storage, userId, id, value)),
+    donationsDeletePaymentAccount: write(({ storage }: RpcContext, userId: number, id: number) => payments.deletePaymentAccount(storage, userId, id)),
   },
 })
 

@@ -294,4 +294,106 @@ export const migrations = [
     UNIQUE(campaign_id, version)
   ) STRICT;`,
   },
+  {
+    // Checkout (DESIGN §3–§4, INVENTORY 4.1/4.2/4.5, 6.1): manual-transfer bank accounts, the donation and its
+    // immutable item/pricing snapshots, the transactional unique-code allocations, the private invoice capability
+    // the checkout creates, and the per-campaign unique-code setting (INVENTORY 2.15). Money is stored units as
+    // text (money.ts); the donation snapshots the bank account it asked for, so deleting the account later cannot
+    // rewrite history.
+    name: 'donations_0012_checkout',
+    sql: `CREATE TABLE donations_payment_accounts (
+    id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 60),
+    number TEXT NOT NULL CHECK(length(number) BETWEEN 1 AND 40),
+    holder TEXT NOT NULL CHECK(length(holder) BETWEEN 1 AND 120),
+    active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE donations_donations (
+    id INTEGER PRIMARY KEY,
+    invoice TEXT NOT NULL UNIQUE,
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE RESTRICT,
+    form_type TEXT NOT NULL,
+    form_version INTEGER NOT NULL,
+    party_id INTEGER REFERENCES donations_parties(id) ON DELETE SET NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    salutation TEXT NOT NULL DEFAULT '' CHECK(length(salutation) <= 20),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    whatsapp TEXT NOT NULL CHECK(whatsapp NOT GLOB '*[^0-9]*' AND length(whatsapp) BETWEEN 8 AND 15),
+    email TEXT NOT NULL DEFAULT '' CHECK(length(email) <= 254),
+    anonim INTEGER NOT NULL CHECK(anonim IN (0, 1)),
+    prayer TEXT NOT NULL DEFAULT '' CHECK(length(prayer) <= 280),
+    currency TEXT NOT NULL CHECK(currency IN ('IDR', 'MYR')),
+    principal TEXT NOT NULL,
+    unique_code INTEGER CHECK(unique_code IS NULL OR (unique_code >= 1 AND unique_code <= 999)),
+    fee TEXT NOT NULL DEFAULT '0',
+    payable TEXT NOT NULL,
+    bank_label TEXT,
+    bank_number TEXT,
+    bank_holder TEXT,
+    method TEXT NOT NULL CHECK(method IN ('manual-transfer')),
+    status TEXT NOT NULL CHECK(status IN ('pending', 'expired', 'paid', 'reversed')),
+    assigned_cs INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    device_ip TEXT NOT NULL DEFAULT '' CHECK(length(device_ip) <= 45),
+    device_os TEXT NOT NULL DEFAULT '' CHECK(length(device_os) <= 40),
+    device_browser TEXT NOT NULL DEFAULT '' CHECK(length(device_browser) <= 40),
+    device_kind TEXT NOT NULL DEFAULT '' CHECK(device_kind IN ('', 'mobile', 'desktop')),
+    referral_code TEXT NOT NULL DEFAULT '' CHECK(length(referral_code) <= 64),
+    idempotency_key TEXT NOT NULL UNIQUE,
+    intent TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER,
+    trashed_at INTEGER
+  ) STRICT;
+  CREATE INDEX donations_donations_campaign ON donations_donations (campaign_id, status, created_at);
+  CREATE INDEX donations_donations_party ON donations_donations (party_id, created_at);
+  CREATE INDEX donations_donations_cs ON donations_donations (assigned_cs, status, created_at);
+  CREATE TABLE donations_donation_items (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE CASCADE,
+    label TEXT NOT NULL CHECK(length(label) BETWEEN 1 AND 160),
+    qty INTEGER NOT NULL CHECK(qty > 0),
+    unit TEXT NOT NULL,
+    total TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE donations_donation_answers (
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE CASCADE,
+    key TEXT NOT NULL CHECK(length(key) BETWEEN 1 AND 60),
+    value TEXT NOT NULL CHECK(length(value) <= 280),
+    PRIMARY KEY (donation_id, key)
+  ) STRICT;
+  CREATE TABLE donations_donation_beneficiaries (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    share TEXT CHECK(share IS NULL OR length(share) <= 8)
+  ) STRICT;
+  CREATE TABLE donations_unique_allocations (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER REFERENCES donations_donations(id) ON DELETE SET NULL,
+    bank_account_id INTEGER NOT NULL REFERENCES donations_payment_accounts(id) ON DELETE CASCADE,
+    currency TEXT NOT NULL CHECK(currency IN ('IDR', 'MYR')),
+    code INTEGER NOT NULL CHECK(code >= 1),
+    payable TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    released_at INTEGER
+  ) STRICT;
+  CREATE UNIQUE INDEX donations_unique_allocations_active
+    ON donations_unique_allocations (bank_account_id, currency, payable) WHERE released_at IS NULL;
+  CREATE INDEX donations_unique_allocations_due
+    ON donations_unique_allocations (expires_at) WHERE released_at IS NULL;
+  CREATE TABLE donations_invoice_capabilities (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER,
+    revoked_at INTEGER,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  ALTER TABLE donations_campaigns ADD COLUMN unique_code_mode TEXT NOT NULL DEFAULT 'off' CHECK(unique_code_mode IN ('off', 'fixed', 'random'));
+  ALTER TABLE donations_campaigns ADD COLUMN unique_code_fixed INTEGER CHECK(unique_code_fixed IS NULL OR (unique_code_fixed >= 1 AND unique_code_fixed <= 999));
+  ALTER TABLE donations_campaigns ADD COLUMN unique_code_min INTEGER CHECK(unique_code_min IS NULL OR (unique_code_min >= 1 AND unique_code_min <= 999));
+  ALTER TABLE donations_campaigns ADD COLUMN unique_code_max INTEGER CHECK(unique_code_max IS NULL OR (unique_code_max >= 1 AND unique_code_max <= 999));`,
+  },
 ]

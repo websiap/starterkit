@@ -1,5 +1,5 @@
 // Shapes shared by the donations routes, the Durable Object and the browser. Pure.
-import { fieldKey, FORM_ALLOCS, FORM_TYPES, MONEY_LIMIT, moneyOk, PAKET_UNITS, QURBAN_SHARES, ZAKAT_KINDS, type FormAlloc, type FormConfig, type FormField, type FormType, type FormSpec, type ZakatKind } from './form-meta'
+import { fieldKey, FORM_ALLOCS, FORM_TYPES, MONEY_LIMIT, moneyOk, PAKET_UNITS, QURBAN_SHARES, ZAKAT_KINDS, variantAnswerInput, type FormAlloc, type FormConfig, type FormField, type FormSpec, type FormType, type VariantAnswer, type ZakatKind } from './form-meta'
 import { formatAmount, isCurrency, parseAmount, type Currency } from './money'
 import { whatsappNumber } from './whatsapp'
 
@@ -316,6 +316,8 @@ export type CampaignDetail = CampaignRow & {
   readmore: boolean | null
   /** The campaign's donation form type (INVENTORY 3.1), as configured in the workspace. */
   formType: FormType | null
+  /** The campaign's unique-code setting (INVENTORY 2.15). */
+  uniqueCode: UniqueCodeSetting
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   createdAt: number
@@ -334,6 +336,31 @@ export type CampaignInput = {
   location: string
   locationUrl: string
   listed: boolean
+  uniqueCode: UniqueCodeSetting
+}
+
+/** The per-campaign unique-code setting (INVENTORY 2.15): off, a fixed surcharge, or a random surcharge allocated
+ *  transactionally per bank account and amount (DESIGN §4). Codes live in 1–999; 0 would mean no surcharge. */
+export type UniqueCodeMode = 'off' | 'fixed' | 'random'
+export type UniqueCodeSetting = { mode: UniqueCodeMode; fixed: number | null; min: number | null; max: number | null }
+
+export function uniqueCodeInput(value: unknown): UniqueCodeSetting | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const mode = input.mode
+  const int = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= 999 ? v : null
+  if (mode === 'off') return { mode, fixed: null, min: null, max: null }
+  if (mode === 'fixed') {
+    const fixed = int(input.fixed)
+    return fixed === null ? null : { mode, fixed, min: null, max: null }
+  }
+  if (mode === 'random') {
+    const min = input.min === undefined || input.min === null || input.min === '' ? 1 : int(input.min)
+    const max = input.max === undefined || input.max === null || input.max === '' ? 999 : int(input.max)
+    if (min === null || max === null || min > max) return null
+    return { mode, fixed: null, min, max }
+  }
+  return null
 }
 
 /**
@@ -362,6 +389,7 @@ export function campaignInput(value: unknown): CampaignInput | null {
   return {
     slug, title, categoryId, currency, target: units === null ? null : formatAmount(units, currency), deadline, location, locationUrl,
     listed: input.listed !== false,
+    uniqueCode: uniqueCodeInput(input.uniqueCode) ?? { mode: 'off', fixed: null, min: null, max: null },
   }
 }
 
@@ -630,6 +658,7 @@ export type CampaignCsPage = { members: CampaignCs[]; eligible: { userId: number
  *  effective page options: the campaign's override, else the institution-wide default (INVENTORY 2.25). The donation
  *  form is the campaign's current version: the box renders it and the checkout re-reads the same version. */
 export type PublicCampaign = {
+  id: number
   slug: string
   title: string
   category: string
@@ -647,10 +676,18 @@ export type PublicCampaign = {
   cover: string | null
   updates: { id: number; title: string; shownAt: string; body: string }[]
   form: CampaignForm | null
+  /** The confirmed total (the payable of the paid donations) and how many paid donations there are. A campaign
+   *  without donations yet reports null and 0; the page shows an empty progress. */
+  collected: string | null
+  donors: number
+  /** The collected share of the target, 0–100 with one decimal; null without a target. */
+  progress: number | null
+  /** The active manual-transfer bank accounts donors may pay to (INVENTORY 6.1); public on the invoice. */
+  banks: { id: number; label: string; number: string; holder: string }[]
 }
 
 /** One card of the public campaign listing (the prototype's `pub-beranda.html`): published, listed, in a public
- *  category. The collected total and donor count arrive with the donation phase; the card shows an empty progress. */
+ *  category. The collected total is the payable of the paid donations; the card's progress uses it. */
 export type PublicCampaignCard = {
   slug: string
   title: string
@@ -662,6 +699,8 @@ export type PublicCampaignCard = {
   cover: string | null
   /** The campaign's donation form type; the listing's zakat card links to a zakat campaign. */
   formType: FormType | null
+  collected: string | null
+  donors: number
 }
 
 /** How much of the story is shown before "Baca selengkapnya" (INVENTORY 2.25 `readmore_description`). */
@@ -741,3 +780,62 @@ export function donationDonor(form: FormSpec, value: unknown, opts: { loggedIn: 
   }
   return { salutation, name, whatsapp: number, email, anonim, prayer, answers }
 }
+
+/** A manual-transfer bank account (INVENTORY 6.1): the label donors see, the account number and the holder. */
+export type PaymentAccount = { id: number; label: string; number: string; holder: string; active: boolean }
+export type PaymentAccountInput = { label: string; number: string; holder: string; active: boolean }
+
+export function paymentAccountInput(value: unknown): PaymentAccountInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const label = typeof input.label === 'string' ? input.label.trim() : ''
+  const number = typeof input.number === 'string' ? input.number.trim() : ''
+  const holder = typeof input.holder === 'string' ? input.holder.trim() : ''
+  if (!label || label.length > 60 || !number || number.length > 40 || /\n/.test(number) || !holder || holder.length > 120) return null
+  return { label, number, holder, active: input.active !== false }
+}
+
+/** What the box submits (DESIGN §4.1). The idempotency `key` is generated in the browser and kept across retries;
+ *  everything else is re-validated server-side. The device/attribution data is read from the request, not the body. */
+export type CheckoutInput = {
+  key: string
+  campaignId: number
+  answer: VariantAnswer
+  donor: unknown
+  bankAccountId: number | null
+  referralCode: string
+}
+
+const KEY_TEST = /^[A-Za-z0-9_-]{16,128}$/
+
+export function checkoutInput(value: unknown): CheckoutInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const key = input.key
+  if (typeof key !== 'string' || !KEY_TEST.test(key)) return null
+  const campaignId = input.campaignId
+  if (typeof campaignId !== 'number' || !Number.isSafeInteger(campaignId) || campaignId <= 0) return null
+  const answer = variantAnswerInput(input.answer)
+  if (!answer) return null
+  const bankAccountId = input.bankAccountId
+  if (bankAccountId !== null && (typeof bankAccountId !== 'number' || !Number.isSafeInteger(bankAccountId) || bankAccountId <= 0)) return null
+  const referral = typeof input.referralCode === 'string' ? input.referralCode.trim() : ''
+  return { key, campaignId, answer, donor: input.donor, bankAccountId, referralCode: referral.slice(0, 64) }
+}
+
+/** The checkout's answer: the invoice id and what the invoice page needs (the payable total, the bank to pay and
+ *  the immutable item lines). `token` is the private invoice capability (DESIGN §4.1); it is derived from the
+ *  idempotency key, so a retried request that lost its response gets the same token back. */
+export type CheckoutBank = { label: string; number: string; holder: string }
+export type CheckoutDonation = {
+  invoice: string
+  status: 'pending' | 'expired' | 'paid' | 'reversed'
+  currency: Currency
+  principal: string
+  uniqueCode: number | null
+  payable: string
+  bank: CheckoutBank | null
+  items: { label: string; qty: number; unit: string; total: string }[]
+  createdAt: number
+}
+export type CheckoutResult = { donation: CheckoutDonation; token: string }

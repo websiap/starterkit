@@ -180,6 +180,7 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
   const [noEnd, setNoEnd] = useState(campaign.deadline === null)
   const [listed, setListed] = useState(campaign.listed)
   const [status, setStatus] = useState<CampaignStatus>(campaign.status)
+  const [codeMode, setCodeMode] = useState(campaign.uniqueCode.mode)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -201,6 +202,12 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
         location: data.get('location'),
         locationUrl: data.get('locationUrl'),
         listed,
+        uniqueCode: {
+          mode: codeMode,
+          fixed: codeMode === 'fixed' ? Number(data.get('uniqueCodeFixed')) : null,
+          min: codeMode === 'random' ? (data.get('uniqueCodeMin') ? Number(data.get('uniqueCodeMin')) : null) : null,
+          max: codeMode === 'random' ? (data.get('uniqueCodeMax') ? Number(data.get('uniqueCodeMax')) : null) : null,
+        },
       })
       client.setQueryData([`/api/admin/kampanye/${campaign.id}`], { campaign: next })
       setState({ busy: false, error: '' })
@@ -278,6 +285,38 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
       </Card>
 
       <Card>
+        <CardHeader><CardTitle>Kode unik transfer</CardTitle></CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="campaign-code-mode">Cara menambahkan kode unik ke jumlah transfer</Label>
+            <Select name="uniqueCodeMode" value={codeMode} onValueChange={value => setCodeMode(value as typeof codeMode)}>
+              <SelectTrigger id="campaign-code-mode" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">Tanpa kode unik</SelectItem>
+                <SelectItem value="fixed">Kode tetap</SelectItem>
+                <SelectItem value="random">Kode acak unik per rekening &amp; jumlah</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Kode unik memudahkan CS mencocokan transfer dengan donasi. Donasi yang sudah ada tetap memakai kode saat dibuat.</p>
+          </div>
+          {codeMode === 'fixed' && <div className="space-y-2">
+            <Label htmlFor="campaign-code-fixed">Kode tetap (1–999)</Label>
+            <Input id="campaign-code-fixed" name="uniqueCodeFixed" type="number" min={1} max={999} defaultValue={campaign.uniqueCode.fixed ?? ''} required />
+          </div>}
+          {codeMode === 'random' && <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="campaign-code-min">Kode terkecil</Label>
+              <Input id="campaign-code-min" name="uniqueCodeMin" type="number" min={1} max={999} defaultValue={campaign.uniqueCode.min ?? 1} placeholder="1" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="campaign-code-max">Kode terbesar</Label>
+              <Input id="campaign-code-max" name="uniqueCodeMax" type="number" min={1} max={999} defaultValue={campaign.uniqueCode.max ?? 999} placeholder="999" />
+            </div>
+          </div>}
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader><CardTitle>Status &amp; visibilitas</CardTitle></CardHeader>
         <CardContent className="grid gap-4">
           <fieldset className="space-y-2">
@@ -310,7 +349,7 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
     <div className="flex justify-end gap-2">
       <Button type="button" variant="outline" disabled={state.busy} onClick={() => {
         setUnlimited(campaign.target === null); setNoEnd(campaign.deadline === null)
-        setListed(campaign.listed); setStatus(campaign.status); setState({ busy: false, error: '' })
+        setListed(campaign.listed); setStatus(campaign.status); setCodeMode(campaign.uniqueCode.mode); setState({ busy: false, error: '' })
       }}>Batal</Button>
       <Button type="submit" disabled={state.busy || busy}>{state.busy ? 'Menyimpan…' : 'Simpan'}</Button>
     </div>

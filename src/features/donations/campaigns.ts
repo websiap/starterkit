@@ -14,7 +14,7 @@ import { formOf, seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
-  type DomainError, type PageOptionsInput, type PublicCampaign, type PublicCampaignCard,
+  type DomainError, type PageOptionsInput, type PublicCampaign, type PublicCampaignCard, type UniqueCodeMode, type UniqueCodeSetting,
 } from './contract'
 import type { FormType } from './form-meta'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
@@ -191,18 +191,25 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at`
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at, campaigns.unique_code_mode, campaigns.unique_code_fixed, campaigns.unique_code_min, campaigns.unique_code_max`
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }): CampaignDetail => ({
+/** The stored unique-code columns as the setting the editor edits (nulls folded into the mode's defaults). */
+const toUniqueCode = (row: { unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): UniqueCodeSetting =>
+  row.unique_code_mode === 'fixed' && row.unique_code_fixed !== null ? { mode: 'fixed', fixed: row.unique_code_fixed, min: null, max: null }
+  : row.unique_code_mode === 'random' ? { mode: 'random', fixed: null, min: row.unique_code_min ?? 1, max: row.unique_code_max ?? 999 }
+  : { mode: 'off', fixed: null, min: null, max: null }
+
+const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): CampaignDetail => ({
   ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
   menuType: row.menu_type, readmore: row.readmore === null ? null : row.readmore === 1,
   formType: row.form_type,
+  uniqueCode: toUniqueCode(row),
   cover: row.cover_key === null ? null : mediaPath(row.cover_key),
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }>(
+  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }>(
     `SELECT ${DETAIL_COLUMNS}, cover.object_key AS cover_key FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.id = ?`, id).toArray().map(toDetail)[0] ?? null
@@ -283,9 +290,10 @@ export function saveCampaign(storage: Storage, userId: number, id: number, input
       sql.exec('INSERT INTO donations_campaign_slugs (slug, campaign_id, created_at) VALUES (?, ?, ?) ON CONFLICT(slug) DO UPDATE SET campaign_id = excluded.campaign_id', current.slug, id, now)
     }
     sql.exec(`UPDATE donations_campaigns SET slug = ?, title = ?, category_id = ?, currency = ?, target = ?, deadline = ?, location = ?,
-        location_url = ?, listed = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
+        location_url = ?, listed = ?, unique_code_mode = ?, unique_code_fixed = ?, unique_code_min = ?, unique_code_max = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
       input.slug, input.title, input.categoryId, input.currency, units === null ? null : units.toString(), input.deadline,
-      input.location, input.locationUrl, input.listed ? 1 : 0, now, userId, id)
+      input.location, input.locationUrl, input.listed ? 1 : 0,
+      input.uniqueCode.mode, input.uniqueCode.fixed, input.uniqueCode.min, input.uniqueCode.max, now, userId, id)
     return detailOf(sql, id)!
   })
 }
@@ -360,9 +368,11 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
  * memory; the listing definitions with their own limits and orders arrive with the embeds (phase 8).
  */
 export function publicList(sql: SqlStorage): PublicCampaignCard[] {
-  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null }>(
+  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number }>(
     `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.currency,
-       campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type
+       campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type,
+       (SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS collected,
+       (SELECT count(*) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS donors
      FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.status = 'published' AND campaigns.listed = 1 AND campaigns.category_private = 0
@@ -370,6 +380,7 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
       slug: row.slug, title: row.title, category: row.category_name, categorySlug: row.category_slug,
       currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
       deadline: row.deadline, cover: row.cover_key === null ? null : mediaPath(row.cover_key), formType: row.form_type,
+      collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency), donors: row.donors,
     }))
 }
 
@@ -380,11 +391,13 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
-  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null }>(
+  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null; collected: string | null; donors: number }>(
     `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
        donations_campaigns.location_url, donations_campaigns.story, donations_campaigns.menu_type, donations_campaigns.readmore,
-       donations_categories.name AS category_name, cover.object_key AS cover_key
+       donations_categories.name AS category_name, cover.object_key AS cover_key,
+       (SELECT sum(payable) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS collected,
+       (SELECT count(*) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS donors
      FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
      LEFT JOIN donations_assets AS cover ON cover.id = donations_campaigns.cover_asset_id
      WHERE (donations_campaigns.slug = ? OR donations_campaigns.id IN (SELECT campaign_id FROM donations_campaign_slugs WHERE slug = ?))
@@ -395,11 +408,18 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
   const menuType = row.menu_type ?? (getSetting(sql, 'donations.campaignMenuType') === 'list' ? 'list' : 'tab')
   const readmore = row.readmore === null ? getSetting(sql, 'donations.campaignReadmore') !== false : row.readmore === 1
   return {
+    id: row.id,
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
     story: row.story, menuType, readmore, cover: row.cover_key === null ? null : mediaPath(row.cover_key),
     updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
     form: formOf(sql, row.id),
+    collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency),
+    donors: row.donors,
+    progress: row.target_text === null || row.collected === null ? null
+      : Math.min(100, Math.round(Number(fromSqlMoney(row.collected)! * 1000n / fromSqlMoney(row.target_text)!) / 10)),
+    banks: sql.exec<{ id: number; label: string; number: string; holder: string }>(
+      'SELECT id, label, number, holder FROM donations_payment_accounts WHERE active = 1 ORDER BY id').toArray(),
   }
 }

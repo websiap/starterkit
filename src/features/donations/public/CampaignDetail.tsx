@@ -64,7 +64,8 @@ function deadlineNote(deadline: string | null, archived: boolean) {
 
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
 const boxConfig = (campaign: PublicCampaign, loggedIn: boolean) => JSON.stringify({
-  slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
+  id: campaign.id, slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
+  banks: campaign.banks,
 }).replace(/</g, '\\u003c')
 
 export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaign; loggedIn: boolean }) {
@@ -76,7 +77,9 @@ export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaig
   ].filter(Boolean) as { name: 'cerita' | 'kabar' | 'donatur' | 'doa'; label: string; count?: number }[]
   const tabbed = campaign.menuType === 'tab' && sections.length > 1
   const deadline = deadlineNote(campaign.deadline, campaign.status === 'archived')
-  const collected = displayAmount(0n, campaign.currency)
+  // The confirmed total and the donor count come from the paid donations (slice 3's checkout).
+  const collected = campaign.collected ?? displayAmount(0n, campaign.currency)
+  const progress = campaign.progress ?? 0
 
   return <PublicLayout><main class="campaign-page">
     {campaign.cover
@@ -96,9 +99,9 @@ export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaig
               {deadline && <p class="campaign-stats-note">{deadline}</p>}
             </div>
             <div class="progress-bar" role="img" aria-label={`Terkumpul ${collected}`}>
-              <div class="progress-fill" style={`width:0%${campaign.target ? '' : ';opacity:.35'}`}></div>
+              <div class="progress-fill" style={`width:${progress}%${campaign.target ? '' : ';opacity:.35'}`}></div>
             </div>
-            <p class="campaign-stats-note">Belum ada donatur</p>
+            <p class="campaign-stats-note">{campaign.donors > 0 ? `${campaign.donors} donatur` : 'Belum ada donatur'}</p>
             {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
           </div>
           {campaign.location && <p class="campaign-location">{campaign.location}
