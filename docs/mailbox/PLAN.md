@@ -65,7 +65,8 @@ Rules for every step:
 - [ ] Check with a real bot on the test deployment (needs the user): the test message, a forwarded message, a long one.
 
 ### 5. Routing rules (`mailbox-rules`)
-- [ ] Rules table, matching order, actions store, forward, reject, drop; admin page; tests.
+- [x] Rules table (`mailbox-rules_0001_rules`), first match in order, actions store, forward (with or without a copy), reject, drop; checked before the recipient is resolved; hit counts; `/admin/rules`; tests (`rules.test.ts`).
+- [ ] Check on the test deployment (needs the user): a forward to a verified address, and to an unverified one (does `message.forward` throw, as the code assumes?).
 
 ## Log
 
@@ -77,3 +78,4 @@ Rules for every step:
 - 2026-11-22: Asked by the user: a setup guide for Email Routing reachable from the domain settings. The starter's settings page has no slot, so the mailbox serves `/admin/settings` (the starter's `Settings` component under a banner) instead of changing `main`; a slot on `main` would be the alternative if more plugins need one.
 - 2026-11-22: Changed by the user, on the advice to simplify: **one shared inbox**. Everyone signed in sees and organises all mail; read, starred, archived, trashed are shared; labels are one set; aliases are admin-only; one combined menu. Per-person read state is deferred (it would need a table of reads). Reasons: it removes ownership checks, the account filter, per-account labels, the catch-all owner, and the question of how a member gets an alias; and one Telegram chat for the whole inbox makes global secret settings enough for phase 4.
 - 2026-11-23: Telegram: the Bot API calls run in the Worker (email handler, `waitUntil`; admin routes), the Durable Object only reads the settings. Plain text, parts of 4000, at most 5 (a long body would hit Telegram's rate limits). No retry: a failure is logged, the mail is already stored. The mailbox's handler calls the plugin only while it is enabled (`plugins.active`).
+- 2026-11-23: Rules run before the recipient is resolved (a reject must not create an alias) and on headers only (`forward` before `raw` is read). First match wins; `store` as an exception. A failed forward stores the message instead. A forwarded copy whose recipient the inbox would refuse is left unstored, not refused. Forwarding to the mail domain is refused when saved (loop). Not built: conditions on the body, several conditions per rule, adding a label (can come later as an action).

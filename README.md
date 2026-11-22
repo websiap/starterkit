@@ -37,7 +37,8 @@ Set it up after the first deploy:
 2. In `/admin/settings`, section Email, set the **mail domain** (the domain whose mail the Worker accepts; while it is empty every message is refused). Choose whether unknown addresses are created on first delivery (the catch-all).
 3. In the Cloudflare dashboard, enable **Email Routing** (the app has a step-by-step guide with live progress: `/admin/email`, "Panduan Email", also linked from `/admin/settings`) on that domain (it adds the MX and SPF records), then set the **catch-all address** action to *Send to a Worker* and pick the Worker `mailbox`. One domain per installation; mail for other domains is refused.
 4. Create aliases in `/admin/aliases` (admins), or send a message to any address on the domain: with the catch-all on, the alias is created on the first message.
-5. Optional: forward every message to one Telegram chat. `/admin/telegram` walks through it: a bot from @BotFather, its token and the chat id in `/admin/settings` (section Telegram; the token is stored encrypted with `SETTINGS_KEY`), then a test message. Plugin `mailbox-telegram`; disable it in `src/project/config.ts` to remove it.
+5. Optional: rules in `/admin/rules` (plugin `mailbox-rules`), checked in order on each message before it is stored: store, forward to another address (it must be verified under Email Routing's *Destination addresses*), reject, or drop, by recipient, sender, or subject.
+6. Optional: forward every message to one Telegram chat. `/admin/telegram` walks through it: a bot from @BotFather, its token and the chat id in `/admin/settings` (section Telegram; the token is stored encrypted with `SETTINGS_KEY`), then a test message. Plugin `mailbox-telegram`; disable it in `src/project/config.ts` to remove it.
 
 To try it locally: `bun run dev`, then `curl -X POST 'http://localhost:5173/cdn-cgi/handler/email?from=a@x.example&to=kerja@contoh.id' --data-binary @message.eml` (use the port `dev` prints, and the domain you set).
 

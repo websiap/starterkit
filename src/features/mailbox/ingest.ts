@@ -1,4 +1,5 @@
 import PostalMime, { type Address, type Email } from 'postal-mime'
+import { applyRules } from '@/features/mailbox-rules/apply'
 import { forwardEmail } from '@/features/mailbox-telegram/telegram'
 import { database } from '@/server/db'
 import { plugins } from '@/server/plugins'
@@ -11,11 +12,19 @@ import { countRemoteImages, htmlToText, stripActiveContent } from './html'
 const firstMailbox = (address: Address | undefined) => (address?.group ? address.group[0] : address)
 
 export async function receive(message: ForwardableEmailMessage, env: Cloudflare.Env, ctx: ExecutionContext): Promise<void> {
+  // Routing rules first, on the envelope and headers alone: a rule may reject, drop, or forward before anything is
+  // stored or an alias is created. `plugins` is read here, not at import (it imports this file).
+  const enabled = (name: string) => plugins.active.some(plugin => plugin.name === name)
+  const outcome = enabled('mailbox-rules') ? await applyRules(message, env) : 'store'
+  if (outcome === 'stop') return
+  // A forwarded message is delivered already: it is not refused afterwards, only left unstored.
+  const refuse = (reason: string) => (outcome === 'copy' ? undefined : message.setReject(reason))
+
   const recipient = splitRecipient(message.to)
-  if (!recipient) return message.setReject('Address not found')
+  if (!recipient) return refuse('Address not found')
   const db = database(env)
   const resolved = await db.mailboxResolveRecipient(recipient.local, recipient.domain)
-  if (!resolved.ok) return message.setReject(resolved.reason)
+  if (!resolved.ok) return refuse(resolved.reason)
 
   // The raw message first: if parsing fails, the original is still there to download.
   const id = crypto.randomUUID()
@@ -73,8 +82,8 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
   // The alias was deleted while this message was parsed: nothing points at the files, so they go too.
   if (!stored) return void await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
 
-  // After the delivery is accepted: Telegram's answer never decides it. `plugins` is read here, not at import (it imports this file).
-  if (plugins.active.some(plugin => plugin.name === 'mailbox-telegram')) {
+  // After the delivery is accepted: Telegram's answer never decides it.
+  if (enabled('mailbox-telegram')) {
     ctx.waitUntil(forwardEmail(env, id, { ...email, attachments: attachments.length }))
   }
 }

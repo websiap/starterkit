@@ -4,29 +4,30 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`): phases 0 to 2, the Email Routing guide, the shared inbox (pushed, `e5f4684`), and **phase 4, Telegram** (committed 2026-11-23, not pushed yet unless the log says otherwise).
-- Telegram is the plugin `mailbox-telegram` (`src/features/mailbox-telegram/`): settings `telegram.enabled`, `telegram.botToken` (secret), `telegram.chatId`. `/admin/telegram` shows status and setup steps, and has chat search and a test message. The mailbox's `ingest.ts` hands `forwardEmail` to `ctx.waitUntil` after a successful store, only while the plugin is in `plugins.active`. SPEC "Telegram" has the rules (plain text, parts of 4000, at most 5, no retry). `check`, `test` (424), `build`, and `init-project --check` pass. **Not checked in a browser**: the local dev server (port 5175) needs the admin's password, which this session did not have. **Not tried with a real bot.**
+- `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`): phases 0 to 2, the Email Routing guide, the shared inbox, phase 4 Telegram (pushed, `7cf75de`), and **phase 5, routing rules** (committed 2026-11-23; pushed only if `git status` says the branch is up to date).
+- Telegram is the plugin `mailbox-telegram`; rules are `mailbox-rules` (`/admin/rules`, table `mailbox_rules`). Both are called from the mailbox's `ingest.ts` while they are in `plugins.active`: rules first (before the recipient is resolved, on headers only), Telegram last (`waitUntil`, after the store). SPEC "Telegram" and "Routing rules" have the rules. `check`, `test` (435), `build`, and `init-project --check` pass.
+- **Not checked in a browser**: `/admin/telegram`, `/admin/rules`, the Telegram section of `/admin/settings`. The local dev server (port 5175) needs the admin's password, which this session did not have. **Not tried for real**: a Telegram bot, `message.forward` (the tests stub it; that it throws for an unverified address is an assumption).
 - The test deployment still runs the version before the shared inbox.
 
 ## Next
 
-1. **Deploy to the user's test domain** (shared inbox and Telegram together). Take a backup from `/admin` first: migration `mailbox_0002_shared_inbox` runs by itself when the new Worker starts, and the only way back is restoring that backup. Then check:
-   - old mail still opens (its R2 keys are the old `<user_id>/...` ones);
-   - a second account sees the same inbox;
-   - `/admin/telegram` works with a real bot: chat search, the test message, a forwarded message, a long one (split into parts);
-   - what the sender gets when the hook throws (a message sent while a backup runs; SPEC, open question 3);
-   - a large HTML message on the Free plan.
-2. Browser check of `/admin/telegram` and the Telegram section of `/admin/settings` (desktop and phone width).
-3. Phase 5 (rules, plugin `mailbox-rules`): PLAN step 5, SPEC "Later phases". It will hook into `ingest.ts` like Telegram does (before the store for reject/drop/forward).
+1. **Deploy to the user's test domain** (shared inbox, Telegram, rules together). Take a backup from `/admin` first: migration `mailbox_0002_shared_inbox` runs by itself when the new Worker starts, and the only way back is restoring that backup. Then check:
+   - old mail still opens (its R2 keys are the old `<user_id>/...` ones), and a second account sees the same inbox;
+   - Telegram with a real bot: chat search, the test message, a forwarded message, a long one;
+   - a forward rule to a verified address, and to an unverified one (logged, then stored?);
+   - what the sender gets when the hook throws (a message sent while a backup runs; SPEC, open question 3), and a large HTML message on the Free plan.
+2. Browser check of `/admin/telegram`, `/admin/rules` (create, edit, move, toggle, delete), and `/admin/settings` (desktop and phone width).
+3. All planned phases are built. Then: the small things below, or what the user asks for. Ideas noted in PLAN's log: rule conditions on the body, several conditions per rule, a "label" action.
 
-Small things left over: "empty trash" button, sidebar unread badge (no slot in the starter's nav), per-person read state (deferred on purpose), `prototypes/` still show the account filter (a note in `spec-interactive.html` says so).
+Small things left over: "empty trash" button, sidebar unread badge (no slot in the starter's nav), per-person read state (deferred on purpose), `prototypes/` and `spec-interactive.html` show neither Telegram nor rules and still show the account filter (a note says so).
 
 ## Good to know
 
 - Spec: `docs/mailbox/SPEC.md` is canonical; `spec-interactive.html` is its visual version (Indonesian). Its key sections were updated for the shared inbox; some diagrams still say "pemilik"/"akun" (a banner on top says so). It does not show Telegram yet.
 - Never add a `user_id` back to mail, aliases, or labels: deleting an account must not delete mail.
 - `ingest.ts` reads `plugins` from `@/server/plugins` inside `receive`, not at import: `plugins.ts` imports every `plugin.ts`, which imports `ingest.ts` (a cycle at import time).
-- Telegram tests stub `globalThis.fetch` for `api.telegram.org` only. `deliver` in `fixtures.ts` now passes a `waitUntil` that collects promises and awaits them, so a test sees what `waitUntil` did. Settings are saved through `PUT /api/admin/settings/<section>` with `{ changes }`; a value that fails validation is a 422.
+- In SQL, `LIKE 'mailbox_%'` also matches `mailbox-rules_...` (`_` is any character): escape it (`'mailbox\_%' ESCAPE '\'`), as `migration.test.ts` now does.
+- Telegram tests stub `globalThis.fetch` for `api.telegram.org` only. `deliver` in `fixtures.ts` passes a `waitUntil` that collects promises and awaits them, builds `message.headers` from the raw message's header lines, and takes `{ from, forward }` (the envelope sender and a stand-in for `message.forward`). Settings are saved through `PUT /api/admin/settings/<section>` with `{ changes }`; a value that fails validation is a 422.
 - `/admin/settings` is served by the mailbox (`replace`): it renders the starter's `Settings` component under a banner. If a sync of `main` changes that component's props or its path, fix `admin/SettingsPage.tsx`; a slot on `main` for plugin content on the settings page would remove the fork.
 - In the combined app, links between `/app` and `/admin` pages are plain `<a href>` (they are separate bundles); links inside an area use `Link`.
 - Tests wipe the database after each test but not the R2 bucket: call `emptyBucket` in `afterEach`. `fixtures.ts` has the shared helpers (`world()` = admin `owner` and members `sari`, `budi` signed in; `setup()` = admin and `sari`, no member session; `deliver`, `receive`, `mailRow`, `aliasOf`, `list`).

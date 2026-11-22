@@ -34,15 +34,28 @@ export function eml({ from = 'Laras Wibowo <laras@studio.example>', to = 'kerja@
   return `${head}Content-Type: multipart/mixed; boundary="b"\r\n\r\n${parts.map(part => `--b\r\n${part}\r\n`).join('')}--b--\r\n`
 }
 
-/** Delivers `raw` to `to` through the Worker's email handler; returns the SMTP refusals it made. */
-export async function deliver(to: string, raw = eml({ to })) {
+/** The header lines of a raw message, unfolded, as Email Routing hands them over in `message.headers`. */
+function headersOf(raw: string) {
+  const headers = new Headers()
+  for (const line of raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
+    const colon = line.indexOf(':')
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim())
+  }
+  return headers
+}
+
+/**
+ * Delivers `raw` to `to` through the Worker's email handler; returns the SMTP refusals it made. `forward` stands in for
+ * `message.forward` (a rule's forwarding); it may throw like an unverified destination does.
+ */
+export async function deliver(to: string, raw = eml({ to }), { from = 'bounce@studio.example', forward = async (_to: string) => {} } = {}) {
   const bytes = new TextEncoder().encode(raw)
   const refused: string[] = []
   const message = {
-    from: 'bounce@studio.example', to, raw: new Response(bytes).body!, rawSize: bytes.byteLength,
-    headers: new Headers({ subject: 'Notulen rapat' }),
+    from, to, raw: new Response(bytes).body!, rawSize: bytes.byteLength,
+    headers: headersOf(raw),
     setReject: (reason: string) => { refused.push(reason) },
-    forward: async () => {}, reply: async () => {},
+    forward, reply: async () => {},
   } as unknown as ForwardableEmailMessage
   // Work the handler leaves to `waitUntil` (the Telegram forwarding) is awaited too, so a test sees its effects.
   const pending: Promise<unknown>[] = []

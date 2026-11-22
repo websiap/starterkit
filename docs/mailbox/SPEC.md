@@ -165,9 +165,21 @@ One bot and one chat for the whole inbox. Because the inbox is shared, the start
 - **Admin page** `/admin/telegram` ("Telegram", admins): status (token saved and decryptable, chat id, on or off), the setup steps (BotFather, write to the bot, find the chat id, test), **Cari chat** (`getMe` and `getUpdates`: the chats that wrote to the bot in the last day; fails while the bot has a webhook), and **Kirim pesan uji** (works while forwarding is off). Telegram's refusal is shown as is; a group upgraded to a supergroup names its new chat id.
 - API, under `/api/admin`: `GET /mailbox-telegram` (status, never the token), `POST /mailbox-telegram/test`, `GET /mailbox-telegram/chats` (`{ bot, chats: [{ id, type, title }] }`). Telegram's refusal is a 502 `Telegram menolak: <description>`; no token or chat id saved is a 400.
 
+## Routing rules (`features/mailbox-rules`)
+
+Rules for the whole inbox, managed by admins at `/admin/rules` ("Aturan"). Table `mailbox_rules` (migration `mailbox-rules_0001_rules`): `position`, optional `name`, a condition (`field` `to`/`from`/`subject`, `match` `contains`/`equals`/`starts`/`ends`, `value` 1 to 200 characters, stored lowercased), an `action`, `forward_to` and `keep_copy` for forwarding, `is_enabled`, and a hit count with the last hit's time. At most 200 rules.
+
+- **When.** First thing in the mailbox's email handler, while the plugin is enabled, before the recipient is resolved and before the body is read: a rule can refuse mail to an unknown address without the catch-all creating it, and `message.forward` needs the message untouched. Rules see only the envelope and headers: `to` is the envelope recipient (with any `+tag`); `from` matches the envelope sender, the From header's address, or its display name (any of them); `subject` is the Subject header with its encoded words decoded. All compared lowercased, spaces in the subject collapsed.
+- **Order.** Enabled rules by `position`; the **first** that matches decides, and counts a hit (`mailboxRulesVerdict`, a write). No match: store as usual.
+- **Actions.**
+  - `store`: as usual, and no rule below is asked. An exception above a wider rule.
+  - `forward`: `message.forward(forward_to)`. The address must be verified in Email Routing's destination addresses; the app cannot check that. With `keep_copy` (the default) the message is stored too, as usual, except that a recipient the inbox would refuse is then left unstored, not refused (the message was delivered elsewhere already). Without it, nothing is stored. If forwarding throws (an unverified address), it is logged (`mailbox-rules: forward failed, storing instead`) and the message is stored as usual, so it is never lost. Forwarding to the mail domain or one of its subdomains is refused when the rule is saved (400): it would loop.
+  - `reject`: `setReject('Message rejected')`, a permanent bounce.
+  - `drop`: accepted and discarded, nothing stored, the sender told nothing.
+- **Admin API**, under `/api/admin/mailbox-rules`: `GET` (`{ domain, items }` in order), `POST` (a whole rule, 201), `PUT /:id` (the whole rule again; place and hits stay), `DELETE /:id`, `POST /:id/move` (`{ direction: 'up' | 'down' }`, a swap with the neighbour; at an edge nothing changes). A malformed rule is 400, a missing one 404, the 201st a 409.
+
 ## Later phases
 
-- **Routing rules** (plugin `mailbox-rules`): for the inbox, rules matched in order on recipient, sender, or subject: store (default), forward to an address verified in Email Routing (`message.forward`), reject, or drop.
 
 ## Open questions
 

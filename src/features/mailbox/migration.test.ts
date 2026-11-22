@@ -18,7 +18,7 @@ function downgrade(storage: DurableObjectStorage) {
   for (const trigger of ['insert', 'delete', 'update']) sql.exec(`DROP TRIGGER IF EXISTS mailbox_emails_fts_${trigger}`)
   sql.exec('DROP TABLE IF EXISTS mailbox_emails_fts')
   for (const table of ['mailbox_email_labels', 'mailbox_attachments', 'mailbox_emails', 'mailbox_labels', 'mailbox_aliases']) sql.exec(`DROP TABLE IF EXISTS ${table}`)
-  sql.exec("DELETE FROM _migrations WHERE name LIKE 'mailbox_%'")
+  sql.exec("DELETE FROM _migrations WHERE name LIKE 'mailbox\\_%' ESCAPE '\\'")
   // Every migration but the one under test: the others stay recorded, and only mailbox_0001 is pending.
   applyMigrations(storage, migrations.filter(migration => migration.name !== SHARED))
 }
@@ -91,7 +91,7 @@ describe('mailbox_0002_shared_inbox', () => {
   it('runs on a fresh database too, and leaves the migration recorded once', async () => {
     await world()
     const names = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) =>
-      state.storage.sql.exec<{ name: string }>("SELECT name FROM _migrations WHERE name LIKE 'mailbox_%' ORDER BY name").toArray().map(row => row.name))
+      state.storage.sql.exec<{ name: string }>("SELECT name FROM _migrations WHERE name LIKE 'mailbox\\_%' ESCAPE '\\' ORDER BY name").toArray().map(row => row.name))
     expect(names).toEqual([FIRST, SHARED])
   })
 })
