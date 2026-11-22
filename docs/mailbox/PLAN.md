@@ -48,7 +48,8 @@ Rules for every step:
 ### 3. Deploy notes
 - [x] README block "Mailbox (this branch)": Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups, refusals are final.
 - [x] In-app guide for Email Routing: `/admin/email` with live status, and a banner on `/admin/settings` (the mailbox serves that page, `replace` in config). `/api/admin/mailbox-setup`, tested.
-- [ ] Deployed once to a test account and domain (needs the user).
+- [x] Deployed once to a test account and domain: a Gmail message with an attachment arrived and shows in `/app/mail` (reported by the user, 2026-11-22).
+- [ ] Still to check on the deployment: what the sender gets when the hook throws (a message sent while a backup runs; SPEC open question 3), a large HTML message on the Free plan, and a second account.
 
 ### 4. Telegram (`mailbox-telegram`)
 - [ ] Decide where the per-user bot token is stored (SPEC "Later phases").

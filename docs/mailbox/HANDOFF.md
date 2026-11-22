@@ -6,12 +6,12 @@ Rewrite this file at the end of every session.
 
 - `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`) is pushed up to `f274f99` (phases 1 and 2 and the README block).
 - Phase 2 (organise and live), in `a048433`: labels, bulk, search, live updates, trash purge alarm, `userDeleted`, their pages (`app/LabelList.tsx`, the rewritten `app/MailView.tsx`, `app/live-client.ts`), `organise.test.ts`, and the SPEC/PLAN/`spec-interactive.html` edits `check`, `test` (413), and `build` pass; checked in a browser (live row and toast, label menu, bulk bar, search, labels page, command palette).
-- **Uncommitted**: the Email Routing guide (`admin/EmailGuide.tsx`, `admin/SettingsPage.tsx`, `routes/admin/`, `routes/api/admin/mailbox-setup.ts`, `mailboxSetupStatus`, `replace` of `/admin/settings` in `src/project/config.ts`, nav entry "Panduan Email"), its two tests in `api.test.ts`, and the doc edits. `check`, `test` (415), and `build` pass; checked in a browser.
+- The Email Routing guide, in `cc32de6` (`admin/EmailGuide.tsx`, `admin/SettingsPage.tsx`, `routes/admin/`, `routes/api/admin/mailbox-setup.ts`, `mailboxSetupStatus`, `replace` of `/admin/settings` in `src/project/config.ts`, nav entry "Panduan Email"), and its two tests in `api.test.ts`. Not pushed. `check`, `test` (415), and `build` pass; checked in a browser.
 - Phases 0 to 2 are done. Not tested: a message postal-mime cannot parse; an alias deleted between resolve and store.
 
 ## Next
 
-PLAN.md phase 3: the README block is written; what is left is a deploy to a test account and domain (needs the user: R2 bucket, secrets, Email Routing). That deploy also answers what Email Routing tells the sender when the hook throws (SPEC, open question 3). Phases 4 (Telegram) and 5 (rules) follow.
+PLAN.md phase 3: deployed by the user to a test domain; a message with an attachment arrived. Left on that deployment: what the sender gets when the hook throws (a message sent while a backup runs; SPEC, open question 3), a large HTML message on the Free plan, and a second account. Then phase 4. Phases 4 (Telegram) and 5 (rules) follow.
 
 Small things left over: "empty trash" button, sidebar unread badge (no slot in the starter's nav), a member's session checked in a browser (tests cover it).
 
