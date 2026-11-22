@@ -839,3 +839,38 @@ export type CheckoutDonation = {
   createdAt: number
 }
 export type CheckoutResult = { donation: CheckoutDonation; token: string }
+
+/** The private invoice page (DESIGN §6, the prototype's `pub-invoice.html`). One donation, opened either through
+ *  the invoice capability (the exchanged cookie) or by its logged-in owner or an authorized member of staff. The
+ *  proofs are the donor's transfer evidence and reports; none of them ever settles the donation. */
+export type InvoiceProof = { id: number; hasFile: boolean; path: string | null; note: string; source: 'donor' | 'cs'; createdAt: number }
+export type InvoiceView = {
+  invoice: string
+  status: 'pending' | 'expired' | 'paid' | 'reversed'
+  currency: Currency
+  principal: string
+  uniqueCode: number | null
+  payable: string
+  bank: CheckoutBank | null
+  items: { label: string; qty: number; unit: string; total: string }[]
+  campaign: { id: number; title: string; slug: string }
+  donorName: string
+  createdAt: number
+  paidAt: number | null
+  /** When the unique-code surcharge stops being held for this donation (null without a code). */
+  allocationExpiresAt: number | null
+  proofs: InvoiceProof[]
+  /** The organization's support number (`donations.csWhatsapp`), digits for a `wa.me` link; null when closed. */
+  support: string | null
+  /** How the page was opened; the capability view also learns when its link stops working. */
+  view: 'capability' | 'owner' | 'staff'
+  capabilityExpiresAt: number | null
+}
+export type ExchangedCapability = { invoice: string; expiresAt: number | null }
+
+/** A "sudah transfer" report without a file: a note is required, so the report says something. */
+export type ReportTransferInput = { note: string }
+export const reportTransferInput = (value: unknown): ReportTransferInput | null => {
+  const note = value && typeof value === 'object' ? (value as Record<string, unknown>).note : null
+  return typeof note === 'string' && note.trim().length >= 3 && note.trim().length <= 500 ? { note: note.trim() } : null
+}

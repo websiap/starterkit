@@ -396,4 +396,21 @@ export const migrations = [
   ALTER TABLE donations_campaigns ADD COLUMN unique_code_min INTEGER CHECK(unique_code_min IS NULL OR (unique_code_min >= 1 AND unique_code_min <= 999));
   ALTER TABLE donations_campaigns ADD COLUMN unique_code_max INTEGER CHECK(unique_code_max IS NULL OR (unique_code_max >= 1 AND unique_code_max <= 999));`,
   },
+  {
+    // The private invoice page's donor evidence (DESIGN §4.6, §6): a transfer proof the donor uploads (a private
+    // asset, registered only after its bytes were checked) or a plain "sudah transfer" report. Neither ever changes
+    // the donation's payment status — only the settlement function (the next slice) can. `source` records who
+    // reported; the donor's rows come through the invoice capability or their own session.
+    name: 'donations_0013_invoice_proofs',
+    sql: `CREATE TABLE donations_donation_proofs (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE CASCADE,
+    asset_id INTEGER REFERENCES donations_assets(id),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    source TEXT NOT NULL CHECK(source IN ('donor', 'cs')),
+    reported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_donation_proofs_donation ON donations_donation_proofs(donation_id, created_at);`,
+  },
 ]

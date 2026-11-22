@@ -153,3 +153,67 @@ select.donate-input{appearance:auto}
 .donate-done-invoice{font-size:14px;color:#4b5548}
 .donate-done-box{border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:grid;gap:6px;margin:10px 0}
 .donate-done-note{font-size:13px;color:#4b5548}
+
+/* The private invoice page (the prototype's pub-invoice.html): the states, the transfer card, the donor's
+   evidence, the saved link, and the paid receipt with its QR. */
+.invoice-page{max-width:34rem;margin:0 auto;padding:24px 16px 48px}
+.invoice-view{display:flex;flex-direction:column;gap:16px}
+.invoice-center{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.invoice-badge{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:3px 12px;font-size:12px;font-weight:500;color:var(--muted);background:#fff}
+.invoice-badge-warning{border-color:rgba(163,116,28,.4);background:rgba(163,116,28,.08);color:#8a5a10}
+.invoice-badge-paid{border-color:rgba(41,108,78,.4);background:rgba(41,108,78,.08);color:var(--accent)}
+.invoice-title{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.invoice-sub{color:var(--muted);font-size:14px;text-align:center}
+.invoice-card{border:1px solid var(--border);border-radius:12px;background:#fff;padding:18px}
+.invoice-kvs{display:flex;flex-direction:column}
+.invoice-kv{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px}
+.invoice-kv+.invoice-kv{border-top:1px solid var(--border)}
+.invoice-kv span{color:var(--muted)}
+.invoice-kv b{font-weight:500;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.invoice-kv-strong b{font-weight:600}
+.invoice-pay{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.invoice-pay .invoice-muted{margin:0}
+.invoice-amount{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:0}
+.invoice-code{border-radius:6px;background:rgba(163,116,28,.15);padding:0 6px;color:#8a5a10}
+.invoice-bank{align-self:stretch;border:1px solid var(--border);border-radius:10px;padding:4px 14px;margin-top:4px}
+.invoice-waiting{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin:0}
+.invoice-waiting svg{width:16px;height:16px}
+.invoice-spin{animation:invoice-rotate 1.2s linear infinite}
+@keyframes invoice-rotate{to{transform:rotate(360deg)}}
+.invoice-muted{color:var(--muted);font-size:13px;line-height:1.5}
+.invoice-card-title{font-weight:600;font-size:14px;margin-bottom:4px}
+.invoice-label{display:block;font-size:13px;font-weight:500;margin:12px 0 6px}
+.invoice-input{width:100%;border:1px solid var(--border);border-radius:8px;background:#fff;padding:8px 12px;font-size:14px}
+.invoice-input[type=file]{padding:6px}
+.invoice-area{min-height:64px;resize:vertical;font-family:inherit}
+.invoice-msg{border:1px solid rgba(180,60,60,.35);background:rgba(180,60,60,.05);border-radius:8px;padding:8px 12px;font-size:13px;color:#a33;margin-top:10px}
+.invoice-primary{display:block;width:100%;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:600;font-size:14px;cursor:pointer;margin-top:12px}
+.invoice-primary:disabled{opacity:.6;cursor:default}
+.invoice-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:9px 14px;font-size:14px;font-weight:500;cursor:pointer;color:inherit;text-decoration:none}
+.invoice-btn svg{width:16px;height:16px}
+.invoice-btn:hover{background:#f3f6f2}
+.invoice-row-wrap{display:flex;flex-wrap:wrap;gap:8px}
+.invoice-row-wrap .invoice-btn{flex:1 1 12rem}
+.invoice-save{display:flex;gap:12px;align-items:flex-start}
+.invoice-save-icon{width:18px;height:18px;flex:none;color:var(--muted);margin-top:2px}
+.invoice-save-body{display:flex;flex-direction:column;gap:10px;font-size:13px;color:#4b5548}
+.invoice-save-body p{margin:0}
+.invoice-proofs{display:flex;flex-direction:column;gap:8px}
+.invoice-proof{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px}
+.invoice-proof a{color:var(--accent);font-weight:500}
+.invoice-proof small{color:var(--muted);overflow-wrap:anywhere}
+.invoice-help{text-align:center;color:var(--muted);font-size:13px;margin:0}
+.invoice-help-link{color:var(--accent);text-decoration:underline}
+.invoice-check{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:999px;background:rgba(41,108,78,.12);color:var(--accent)}
+.invoice-check svg{width:28px;height:28px}
+.invoice-qr-card{display:flex;gap:14px;align-items:center}
+.invoice-qr{width:88px;height:88px;flex:none;border-radius:8px;background:#fff}
+.invoice-note{color:var(--muted);font-size:13px;line-height:1.5;margin:12px 0 0}
+.donate-done-link{border:1px solid var(--border);border-radius:10px;background:#f7f8f6;padding:12px;margin-top:10px;display:grid;gap:8px}
+.donate-done-link p{margin:0;font-size:13px;color:#4b5548}
+@media print{
+  .invoice-noprint,.donate-cta,.campaign-banner-img,header,footer{display:none !important}
+  .invoice-page{max-width:none;padding:0}
+  .invoice-card,.invoice-kv{border-color:#ddd}
+  body{background:#fff}
+}

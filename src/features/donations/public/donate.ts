@@ -353,11 +353,14 @@ const boot = () => {
 
 boot()
 
-/** The confirmation the box shows after the checkout (the invoice page itself arrives with the next slice): the
- *  invoice number, the payable total with its unique code, and the bank to transfer to. */
+/** The confirmation the box shows after the checkout: the invoice number, the payable total with its unique code,
+ *  the bank to transfer to, and the private invoice link to keep (DESIGN §6 — the link is the disclosure, so the
+ *  donor is told what it is worth). The invoice page itself opens it. */
 function done(root: HTMLElement, result: CheckoutResponse) {
   const donation = result.donation
   const kv = (label: string, value: string) => `<div class="donate-kv"><span>${esc(label)}</span><b>${esc(value)}</b></div>`
+  const link = `${location.origin}/invoice/${donation.invoice}#${result.token}`
+  sessionStorage.setItem(`invoice-token:${donation.invoice}`, result.token)
   root.innerHTML = `
     <div class="donate-done">
       <p class="donate-done-title">Terima kasih. Donasi Anda tercatat.</p>
@@ -367,6 +370,11 @@ function done(root: HTMLElement, result: CheckoutResponse) {
         ${donation.uniqueCode === null ? '' : kv('Kode unik', String(donation.uniqueCode))}
         ${donation.bank === null ? '' : kv('Bank', donation.bank.label) + kv('Nomor rekening', donation.bank.number) + kv('Atas nama', donation.bank.holder)}
       </div>
-      <p class="donate-done-note">Transfer sesuai jumlah di atas (termasuk kode uniknya), lalu tim kami akan mencocokkan donasi Anda. Simpan nomor invoice ini.</p>
+      <p class="donate-done-note">Transfer sesuai jumlah di atas (termasuk kode uniknya), lalu tim kami akan mencocokkan donasi Anda.</p>
+      <div class="donate-done-link">
+        <p><b>Simpan tautan invoice Anda.</b> Tautan ini pribadi — simpan atau bagikan hanya ke diri sendiri.</p>
+        <button type="button" class="donate-submit" data-copy-link>Salin tautan invoice</button>
+      </div>
     </div>`
+  root.querySelector<HTMLButtonElement>('[data-copy-link]')?.addEventListener('click', () => { void navigator.clipboard.writeText(link) })
 }

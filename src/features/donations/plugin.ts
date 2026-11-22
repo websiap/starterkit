@@ -12,6 +12,7 @@ import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import * as forms from './forms'
 import * as checkout from './checkout'
+import * as invoice from './invoice'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -113,6 +114,30 @@ const plugin = definePlugin({
     donationsPaymentAccounts: read(({ sql }: RpcContext, userId: number) => payments.listPaymentAccounts(sql, userId)),
     donationsSavePaymentAccount: write(({ storage }: RpcContext, userId: number, id: number | null, value: unknown) => payments.savePaymentAccount(storage, userId, id, value)),
     donationsDeletePaymentAccount: write(({ storage }: RpcContext, userId: number, id: number) => payments.deletePaymentAccount(storage, userId, id)),
+
+    /** The private invoice (DESIGN §6): the capability exchange, the page's view, the donor's transfer evidence
+     *  (never a settlement), revocation, the proof bytes and the public receipt assertion. The token travels from
+     *  the cookie; only its hash is looked up. */
+    donationsExchangeInvoiceCapability: write(async ({ storage }: RpcContext, token: unknown, clientKey: string) => invoice.exchangeCapability(storage, token, clientKey)),
+    donationsInvoiceView: read(async ({ sql }: RpcContext, name: string, token: string | null, userId: number | null) => {
+      const tokenHash = token && invoice.CAPABILITY_TEST.test(token) ? await invoice.hashToken(token) : null
+      const access = invoice.accessOf(sql, name, tokenHash, userId)
+      return access ? invoice.invoiceView(sql, name, access, tokenHash) : { error: 'Invoice tidak ditemukan.', status: 404 as const }
+    }),
+    donationsReportTransfer: write(async ({ storage }: RpcContext, name: string, token: string | null, userId: number | null, value: unknown, clientKey: string) => {
+      const tokenHash = token && invoice.CAPABILITY_TEST.test(token) ? await invoice.hashToken(token) : null
+      return invoice.reportTransfer(storage, name, tokenHash, userId, value, clientKey)
+    }),
+    donationsAttachDonationProof: write(async ({ storage }: RpcContext, name: string, token: string | null, userId: number | null, file: invoice.ProofFile, note: string) => {
+      const tokenHash = token && invoice.CAPABILITY_TEST.test(token) ? await invoice.hashToken(token) : null
+      return invoice.attachDonationProof(storage, name, tokenHash, userId, file, note)
+    }),
+    donationsRevokeInvoiceCapability: write(({ storage }: RpcContext, userId: number, name: string) => invoice.revokeCapabilities(storage, userId, name)),
+    donationsOpenDonationProof: read(async ({ sql }: RpcContext, name: string, proofId: number, token: string | null, userId: number | null) => {
+      const tokenHash = token && invoice.CAPABILITY_TEST.test(token) ? await invoice.hashToken(token) : null
+      return invoice.openDonationProof(sql, name, tokenHash, userId, proofId)
+    }),
+    donationsReceiptAssertion: read(({ sql }: RpcContext, name: string) => invoice.receiptAssertion(sql, name)),
   },
 })
 

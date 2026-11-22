@@ -36,6 +36,14 @@ export const privateKey = () => `private/${crypto.randomUUID()}`
 /** A fresh key for a public object: random and immutable, served from the site's own /media/ route. */
 export const publicKey = () => `public/${crypto.randomUUID()}`
 
+/** Headers for private pages and API answers (DESIGN §6): never cached, never indexed, never leaked by referrer. */
+export const privateHeaders = {
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+}
+
 /** Headers for a private file shown in the browser: never cached, never sniffed, never run. */
 export const privateFileHeaders = (type: string, size: number) => ({
   'Content-Type': type,

@@ -25,6 +25,7 @@ const PURPOSES: Record<string, 'public' | 'private'> = {
   'campaign-story': 'public',
   'profile-photo': 'public',
   'verification-document': 'private',
+  'donation-proof': 'private',
 }
 
 export type AssetMeta = { purpose: string; contentType: string; size: number; sha256: string; key: string }
