@@ -16,7 +16,9 @@ export const GET: Handler<Env> = async (c) => {
   setPageHead(c, { noindex: true })
   const cards = await database(c.env).donationsPublicList()
   const zakat = cards.find(card => card.formType === 'zakat') ?? null
-  const currency = zakat?.currency ?? 'IDR'
+  // Without a zakat campaign the calculator still works, in the institution's own default currency.
+  // Without a zakat campaign the calculator still works, in the institution's own default currency.
+  const currency = zakat?.currency ?? (await database(c.env).donationsPublicRegion()).defaultCurrency
   const config = JSON.stringify({ currency, target: zakat ? campaignPath(zakat.slug) : '' }).replace(/</g, '\\u003c')
   c.header('Cache-Control', 'public, max-age=300')
   return c.render(<EmbedPage label="Kalkulator zakat">

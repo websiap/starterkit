@@ -11,9 +11,9 @@ import { displayAmount } from '@/features/donations/money'
 import { deadlineNote } from './Listing'
 
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
-export const boxConfig = (campaign: PublicCampaign, loggedIn: boolean) => JSON.stringify({
+export const boxConfig = (campaign: PublicCampaign, loggedIn: boolean, turnstileSiteKey = '') => JSON.stringify({
   id: campaign.id, slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
-  banks: campaign.banks,
+  banks: campaign.banks, turnstileSiteKey,
 }).replace(/</g, '\\u003c')
 
 const collectedOf = (campaign: PublicCampaign) => campaign.collected ?? displayAmount(0n, campaign.currency)

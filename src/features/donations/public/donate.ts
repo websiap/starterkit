@@ -7,8 +7,9 @@ import {
   type FormSpec, type VariantAnswer, type ZakatKind,
 } from '@/features/donations/form-meta'
 import { displayAmount } from '@/features/donations/money'
+import { mountTurnstile, resetTurnstile } from './turnstile-widget'
 
-type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean; banks: { id: number; label: string; number: string; holder: string }[] }
+type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean; banks: { id: number; label: string; number: string; holder: string }[]; turnstileSiteKey?: string }
 
 type CheckoutResponse = { donation: { invoice: string; payable: string; uniqueCode: number | null; bank: { label: string; number: string; holder: string } | null }; token: string }
 
@@ -293,6 +294,8 @@ function mount(root: HTMLElement, data: BoxData) {
           // The same id the tracking entry gave this visit's funnel events: the server's conversion reuses it, so the two
           // never count one gift twice. A visit with tracking off sends nothing here.
           eventId: sessionStorage.getItem('donations:event-id') ?? '',
+          // Turnstile's answer, checked by the server; empty when the institution has no key.
+          turnstile: root.querySelector<HTMLInputElement>('[data-turnstile-token]')?.value ?? '',
         }),
       })
       const body = await response.json() as CheckoutResponse | { error: string }
@@ -303,6 +306,7 @@ function mount(root: HTMLElement, data: BoxData) {
         return
       }
       sessionStorage.removeItem(`donate-key:${data.slug}`)
+      if (data.turnstileSiteKey) resetTurnstile(root)
       done(root, body)
     } catch {
       msg.textContent = 'Koneksi gagal. Periksa jaringan Anda dan kirim lagi.'
@@ -364,7 +368,12 @@ const boot = () => {
     <div class="donate-step donate-step-2"><span class="donate-step-n">2</span><span class="donate-step-t">Data Anda</span></div>
     <div data-donor-body class="donate-variant"></div>
     ${data.banks.length > 1 ? `<label class="donate-bank"><span>Transfer ke rekening</span><select data-bank>${data.banks.map(bank => `<option value="${bank.id}">${esc(bank.label)} · ${esc(bank.number)}</option>`).join('')}</select></label>` : ''}
+    ${data.turnstileSiteKey ? `<div class="turnstile-slot" data-turnstile data-sitekey="${esc(data.turnstileSiteKey)}"></div>
+      <input type="hidden" data-turnstile-token value="" />` : ''}
     <button type="button" class="donate-submit" data-submit>${esc(data.form.texts.button)}</button>`
+  // The widget is mounted before the rest of the box is wired: a blocked or slow Cloudflare script must never leave the
+  // form half-built. Without a token the server refuses the gift and says why, so this cannot fail open.
+  if (data.turnstileSiteKey) mountTurnstile(root)
   mount(root, data)
   // The mobile CTA hides while the box itself is on screen (the prototype's IntersectionObserver).
   const cta = document.getElementById('donate-cta')

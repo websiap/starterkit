@@ -7,6 +7,7 @@ import { getSetting } from '@/features/settings/read'
 import { listingInput, LISTING_STYLES, PROOF_POSITIONS, PROOF_STYLES, type DomainError, type EffectiveProof, type Listing, type ListingInput, type PublicCampaignCard, type PublicDonation, type PublicListing, type PublicTotals } from './contract'
 import { publicList } from './campaigns'
 import { displayAmount, fromSqlMoney, formatAmount, type Currency } from './money'
+import { timezoneOf, yearIn } from './region'
 import type { FormType } from './form-meta'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -165,7 +166,6 @@ export function embedListing(sql: SqlStorage, key: string, page: number): Public
 }
 
 /** The WIB year of an instant: the fragment's `tahun` filter (INVENTORY 13.3 `year`). */
-const wibYear = (epochMs: number) => new Date(epochMs + 7 * 3_600_000).getUTCFullYear()
 
 export type DonationFilter = { slug?: string | null; year?: number | null; limit?: number }
 
@@ -188,7 +188,8 @@ export function publicDonations(sql: SqlStorage, filter: DonationFilter = {}): P
        ${slug === null ? '' : 'AND donations_campaigns.slug = ?'}
      ORDER BY donations_donations.paid_at DESC, donations_donations.id DESC
      LIMIT ?`, ...(slug === null ? [limit * 4] : [slug, limit * 4])).toArray()
-  const filtered = filter.year ? rows.filter(row => wibYear(row.paid_at) === filter.year) : rows
+  const zone = timezoneOf(sql)
+  const filtered = filter.year ? rows.filter(row => yearIn(row.paid_at, zone) === filter.year) : rows
   return filtered.slice(0, limit).map(row => ({
     name: publicDonorName(row.name, row.anonim),
     amount: formatAmount(fromSqlMoney(row.principal)!, row.currency),
@@ -241,7 +242,8 @@ export function publicTotals(sql: SqlStorage, filter: { slug?: string | null; ye
      WHERE donations_donations.status = 'paid' AND donations_donations.trashed_at IS NULL
        AND donations_campaigns.status IN ('published', 'archived') AND donations_campaigns.published_at IS NOT NULL
        ${slug === null ? '' : 'AND donations_campaigns.slug = ?'}`, ...(slug === null ? [] : [slug])).toArray()
-  const kept = filter.year ? rows.filter(row => wibYear(row.paid_at) === filter.year) : rows
+  const zone = timezoneOf(sql)
+  const kept = filter.year ? rows.filter(row => yearIn(row.paid_at, zone) === filter.year) : rows
   const byCurrency = new Map<Currency, { collected: bigint; donors: number; campaigns: Set<number> }>()
   for (const row of kept) {
     const entry = byCurrency.get(row.currency) ?? { collected: 0n, donors: 0, campaigns: new Set<number>() }

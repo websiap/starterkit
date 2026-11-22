@@ -345,3 +345,15 @@ body:has(.embed-root){margin:0;padding:8px}
 .tracking-consent-refuse{border:1px solid var(--border);background:#fff;color:inherit}
 @media(max-width:640px){.tracking-consent{left:0;right:0;bottom:0;max-width:none;border-radius:12px 12px 0 0}}
 @media print{.tracking-consent{display:none !important}}
+
+/* The institution's accent colour (PLAN phase 8 item 5): a closed set, set as data-accent by src/project/public.tsx,
+   so a page can carry a colour but never a stylesheet. */
+[data-accent="blue"]{--accent:#2563a8}
+[data-accent="teal"]{--accent:#0f766e}
+[data-accent="amber"]{--accent:#a16207}
+.site-powered{color:var(--muted);font-size:12px}
+.site-footer{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+
+/* Turnstile (PLAN phase 8 item 5): the widget sits under the form, quiet until the donor submits. */
+.turnstile-slot{min-height:65px;margin:14px 0 0}
+.turnstile-slot:empty{min-height:0;margin:0}

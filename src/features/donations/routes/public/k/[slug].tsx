@@ -51,7 +51,12 @@ export const GET: Handler<Env> = async (c) => {
   // the visitor agrees. The invoice and receipt pages never include them.
   const tracking = await database(c.env).donationsPublicTracking(campaign.slug)
   return c.render(<>
-    <CampaignDetail campaign={campaign} loggedIn={!!session.user} donors={donors} />
+    <CampaignDetail
+      campaign={campaign}
+      loggedIn={!!session.user}
+      donors={donors}
+      turnstileSiteKey={String(c.get('publicSettings')?.['donations.turnstileSiteKey'] ?? '')}
+    />
     <ProofWidget proof={campaign.proof} donations={proof} />
     <WhatsAppButton number={help.number} text={help.text} />
     <TrackingTags tracking={tracking} campaign={{ slug: campaign.slug, title: campaign.title, currency: campaign.currency }} />

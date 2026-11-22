@@ -8,6 +8,9 @@ const declaration = defineSettings({
     { id: 'donations-embeds', title: 'Embed', description: 'Daftar kampanye dan potongan halaman yang bisa dipasang di situs lain sebagai iframe.', order: 215 },
     { id: 'donations-proof', title: 'Social proof & tombol donasi', description: 'Kartu “baru saja berdonasi” dan tombol ajakan berdonasi di halaman publik. Isinya selalu donasi lunas yang nyata, dan nama donatur anonim tetap “Hamba Allah”.', order: 216 },
     { id: 'donations-tracking', title: 'Pelacakan & analitik', description: 'Pixel Meta, TikTok, dan Google Tag Manager yang opsional di halaman publik. Skrip pihak ketiga hanya dimuat setelah pengunjung setuju, dan halaman invoice/kuitansi pribadi tidak pernah memuatnya.', order: 217 },
+    { id: 'donations-brand', title: 'Identitas & tampilan', description: 'Warna aksen dan tanda “didukung oleh” pada halaman publik. Nama situs diatur di bagian Situs.', order: 205 },
+    { id: 'donations-region', title: 'Wilayah, zona waktu & mata uang', description: 'Zona waktu untuk tanggal dan jam yang ditampilkan, serta mata uang bawaan kampanye baru. Mengganti mata uang tidak pernah mengubah nilai donasi lama.', order: 206 },
+    { id: 'donations-security', title: 'Keamanan & anti-spam', description: 'Daftar alamat IP dan nomor WhatsApp yang diblokir atau diizinkan, batas kiriman, dan verifikasi Turnstile yang diperiksa di server.', order: 218 },
     { id: 'donations-receipts', title: 'Kuitansi', description: 'Tampilan kuitansi publik di /kuitansi/<nomor invoice> yang dibuka lewat kode QR dan bisa dicetak atau diunduh dari browser.', order: 220 },
   ],
   settings: {
@@ -102,6 +105,55 @@ const declaration = defineSettings({
     'donations.metaCapiTestCode': {
       section: 'donations-tracking', type: 'text', label: 'Kode uji Conversions API', default: '', maxLength: 40,
       description: 'Kosongkan di produksi. Isi kode uji dari Events Manager agar event server masuk ke daftar uji, bukan ke data sungguhan.',
+    },
+    'donations.themeColor': {
+      section: 'donations-brand', type: 'select', label: 'Warna aksen', default: 'green', public: true,
+      options: [{ value: 'green', label: 'Hijau' }, { value: 'blue', label: 'Biru' }, { value: 'teal', label: 'Teal' }, { value: 'amber', label: 'Kuning tua' }],
+      description: 'Warna tombol dan sorotan di halaman publik. Teks tetap hitam-putih agar tetap terbaca.',
+    },
+    'donations.poweredBy': {
+      section: 'donations-brand', type: 'boolean', label: 'Tampilkan “Didukung oleh”', default: true, public: true,
+      description: 'Baris kecil di footer halaman publik. Isinya nama situs, bukan tautan ke pihak lain.',
+    },
+    'donations.timezone': {
+      section: 'donations-region', type: 'select', label: 'Zona waktu', default: 'Asia/Jakarta', public: true,
+      options: [{ value: 'Asia/Jakarta', label: 'WIB (Asia/Jakarta)' }, { value: 'Asia/Makassar', label: 'WITA (Asia/Makassar)' }, { value: 'Asia/Jayapura', label: 'WIT (Asia/Jayapura)' }, { value: 'Asia/Kuala_Lumpur', label: 'Malaysia (Asia/Kuala_Lumpur)' }],
+      description: 'Dipakai untuk tanggal dan jam yang ditampilkan. Waktu di database selalu UTC, jadi mengganti zona tidak menggeser data lama.',
+    },
+    'donations.defaultCurrency': {
+      section: 'donations-region', type: 'select', label: 'Mata uang bawaan', default: 'IDR', public: true,
+      options: [{ value: 'IDR', label: 'Rupiah (IDR)' }, { value: 'MYR', label: 'Ringgit (MYR)' }],
+      description: 'Dipakai kampanye baru dan kalkulator zakat. Kampanye yang sudah ada tetap memakai mata uangnya sendiri; tidak ada nilai lama yang diganti label.',
+    },
+    'donations.country': {
+      section: 'donations-region', type: 'select', label: 'Negara', default: 'ID', public: true,
+      options: [{ value: 'ID', label: 'Indonesia' }, { value: 'MY', label: 'Malaysia' }],
+      description: 'Awalan nomor telepon dan format tanggal. Nomor tetap disimpan dengan kode negara.',
+    },
+    'donations.spamEnabled': {
+      section: 'donations-security', type: 'boolean', label: 'Batasi kiriman', default: false, public: true,
+      description: 'Batasi jumlah donasi dari satu jaringan atau satu nomor per hari. Mati secara bawaan: nyalakan setelah melihat pola kiriman yang nyata.',
+    },
+    'donations.spamPerIp': {
+      section: 'donations-security', type: 'number', label: 'Maksimal per IP per hari', default: 5, min: 1, max: 100, integer: true, public: true,
+      description: 'Donasi dari satu alamat IP dalam 24 jam terakhir. Kantor atau warnet yang ramai bisa menaikkannya.',
+    },
+    'donations.spamPerNumber': {
+      section: 'donations-security', type: 'number', label: 'Maksimal per nomor per hari', default: 3, min: 1, max: 100, integer: true, public: true,
+      description: 'Donasi dari satu nomor WhatsApp dalam 24 jam terakhir.',
+    },
+    'donations.spamMode': {
+      section: 'donations-security', type: 'select', label: 'Saat batas terlampaui', default: 'block', public: true,
+      options: [{ value: 'block', label: 'Tolak donasi' }, { value: 'review', label: 'Terima, tandai untuk diperiksa' }],
+      description: 'Ditolak: donatur diminta mencoba lagi besok. Diperiksa: donasi tetap masuk dan tim bisa membatalkannya setelah melihat bukti transfer.',
+    },
+    'donations.turnstileSiteKey': {
+      section: 'donations-security', type: 'text', label: 'Turnstile site key', default: '', maxLength: 64, public: true,
+      description: 'Site key dari Cloudflare Turnstile. Kosongkan untuk mematikan verifikasi. Kunci uji Cloudflare juga bisa dipakai: 1x00000000000000000000AA selalu lolos.',
+    },
+    'donations.turnstileSecret': {
+      section: 'donations-security', type: 'text', label: 'Turnstile secret key', default: '', maxLength: 96,
+      description: 'Secret key yang diperiksa di server. Hanya disimpan di server. Kunci uji 1x…AA selalu lolos, 2x…AA selalu ditolak.',
     },
     'donations.receiptTitle': {
       section: 'donations-receipts', type: 'text', label: 'Judul kuitansi', default: 'Kuitansi donasi', maxLength: 60, public: true,

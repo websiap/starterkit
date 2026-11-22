@@ -16,6 +16,8 @@ import { donationDonor, checkoutInput, type CheckoutDonation, type CheckoutInput
 import { formatAmount, fromSqlMoney, toSqlMoney, type Currency } from './money'
 import { CAPABILITY_TTL } from './capability'
 import { taskForNewDonation } from './tasks'
+import { gate, spamRules, verifyTurnstile } from './security'
+
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
 
@@ -139,6 +141,14 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
   const now = Date.now()
   const sql = storage.sql
 
+  // Turnstile is verified before the transaction, against Cloudflare, with the private secret: the page's widget says
+  // nothing on its own. An invalid or expired token is a refusal here, not a flag on the row (INVENTORY 16.5).
+  const rules = spamRules(sql)
+  if (rules.turnstileSecret) {
+    const passed = await verifyTurnstile(rules, typeof (value as { turnstile?: unknown })?.turnstile === 'string' ? (value as { turnstile: string }).turnstile : '', device.ip)
+    if (!passed.ok) return { error: 'Verifikasi keamanan gagal atau kedaluwarsa. Muat ulang halaman lalu coba lagi.', status: 400 }
+  }
+
   const result = storage.transactionSync((): CheckoutResult | DomainError => {
     const campaign = sql.exec<{ id: number; status: string; currency: 'IDR' | 'MYR'; deadline: string | null; unique_code_mode: 'off' | 'fixed' | 'random'; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }>(
       'SELECT id, status, currency, deadline, unique_code_mode, unique_code_fixed, unique_code_min, unique_code_max FROM donations_campaigns WHERE id = ?', input.campaignId).toArray()[0]
@@ -177,6 +187,11 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       if (!party) return { error: 'Lengkapi profil terlebih dahulu.', status: 409 }
       contact = { ...donor, salutation: party.salutation, name: party.name, whatsapp: party.whatsapp ?? '', email: party.email }
     }
+
+    // The access lists and the spam limits (INVENTORY 16.1–16.3): checked inside the transaction, before anything is
+    // written, on the address the request came from and the number the donor gave.
+    const gateResult = gate(sql, { ip: device.ip, number: contact.whatsapp, rules, now })
+    if ('refuse' in gateResult) return gateResult.refuse
 
     const variant = computeVariant(form.config, input.answer, currency)
     if (!variant.ok) return badInput(variant.error)
@@ -266,6 +281,13 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
 
     // The CS's new-donation message is born with the donation, in the same transaction (tasks.ts).
     taskForNewDonation(sql, donationId, now)
+
+    // Under the "review" limit the gift is taken but flagged, so a person looks at it before it settles. The donor is not
+    // a staff account, so the entry carries no actor id — only the name the form gave.
+    if ('review' in gateResult) {
+      sql.exec('INSERT INTO donations_audit (at, actor_user_id, actor_name, action, subject, note) VALUES (?, NULL, ?, ?, ?, ?)',
+        now, contact.name, 'donation.spam-review', `donation:${invoice}`, gateResult.review)
+    }
 
     // The daily follow-up scan must exist for the stages to ever fire; the key is tomorrow's WIB day, so this is
     // idempotent across donations and each scan re-arms the one after it (followup.ts).

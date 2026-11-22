@@ -91,7 +91,7 @@ function deadlineNote(deadline: string | null, archived: boolean) {
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
 // boxConfig lives in public/fragments.tsx, which the short-form embed shares.
 
-export function CampaignDetail({ campaign, loggedIn, donors }: { campaign: PublicCampaign; loggedIn: boolean; donors: PublicDonation[] }) {
+export function CampaignDetail({ campaign, loggedIn, donors, turnstileSiteKey = '' }: { campaign: PublicCampaign; loggedIn: boolean; donors: PublicDonation[]; turnstileSiteKey?: string }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
     campaign.updates.length > 0 && { name: 'kabar', label: 'Kabar', count: campaign.updates.length },
@@ -156,7 +156,7 @@ export function CampaignDetail({ campaign, loggedIn, donors }: { campaign: Publi
         <div class="donate-box" id="donate-box">
           <noscript>Aktifkan JavaScript untuk berdonasi.</noscript>
         </div>
-        <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, loggedIn) }} />
+        <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, loggedIn, turnstileSiteKey) }} />
       </aside>}
     </div>
     {/* The call to action (INVENTORY 2.24): a bar that follows the screen, no button at all (the box is in the page), or a

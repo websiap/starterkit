@@ -674,4 +674,22 @@ export const migrations = [
   ALTER TABLE donations_campaigns ADD COLUMN tracking_enabled INTEGER CHECK(tracking_enabled IN (0, 1));
   ALTER TABLE donations_donations ADD COLUMN event_id TEXT NOT NULL DEFAULT '' CHECK(length(event_id) <= 64);`,
   },
+  {
+    // The doors of the donation form (INVENTORY 16.1–16.3; PLAN phase 8 item 5): the IP and WhatsApp allow/block lists.
+    // One row per address or number — normalized to `62…` — with the rule it answers and the reason an operator typed,
+    // so a refusal can say why. `rule` is a closed vocabulary: a list entry can only block or allow, never act.
+    name: 'donations_0023_access',
+    sql: `CREATE TABLE donations_access_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('ip', 'number')),
+    rule TEXT NOT NULL CHECK(rule IN ('block', 'allow')),
+    value TEXT NOT NULL CHECK(length(value) BETWEEN 3 AND 45),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 120),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    created_by INTEGER,
+    UNIQUE (kind, value)
+  ) STRICT;
+  CREATE INDEX donations_access_rules_lookup ON donations_access_rules(kind, value);`,
+  },
 ]

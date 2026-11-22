@@ -14,6 +14,8 @@ import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import * as forms from './forms'
 import * as checkout from './checkout'
 import * as tracking from './tracking'
+import * as security from './security'
+import * as region from './region'
 import * as invoice from './invoice'
 import * as settlement from './settlement'
 import * as contacts from './contacts'
@@ -224,6 +226,12 @@ const plugin = definePlugin({
     donationsPublicProof: read(({ sql }: RpcContext) => embeds.publicProof(sql)),
     /** The tracking a public page may load (phase 8 item 4): the effective ids and the consent text, never the token. */
     donationsPublicTracking: read(({ sql }: RpcContext, slug: string | null) => tracking.publicTracking(sql, slug)),
+    /** The IP and WhatsApp allow/block lists (INVENTORY 16.1–16.2): administrator work, so an entry can be audited. */
+    /** The institution's region choices (phase 8 item 5): the zone a date is shown in and the default currency. */
+    donationsPublicRegion: read(({ sql }: RpcContext) => ({ timezone: region.timezoneOf(sql), defaultCurrency: region.currencyOf(sql) })),
+    donationsAccessRules: read(({ sql }: RpcContext, userId: number) => security.accessList(sql, userId)),
+    donationsSaveAccessRule: write(({ storage }: RpcContext, userId: number, value: unknown) => security.saveAccessRule(storage, userId, value)),
+    donationsDeleteAccessRule: write(({ storage }: RpcContext, userId: number, id: number) => security.deleteAccessRule(storage, userId, id)),
   },
 })
 
