@@ -41,7 +41,7 @@ export type Envelope = { to: string; from: string[]; subject: string }
 /** What the email handler needs of the first rule that matched. */
 export type Verdict = { ruleId: string; action: RuleAction; forwardTo: string; keepCopy: boolean; telegram: TelegramStyle | null }
 
-export const RULE_HINT = 'Kondisi, nilai (1-200 karakter, kecuali Semua surat), dan tindakan wajib diisi. Teruskan butuh alamat email tujuan. Telegram hanya untuk surat yang disimpan.'
+export const RULE_HINT = 'Kondisi, nilai (1-200 karakter, kecuali Semua email), dan tindakan wajib diisi. Teruskan butuh alamat email tujuan. Telegram hanya untuk email yang disimpan.'
 
 const pick = <T extends string>(list: readonly T[], value: unknown): T | null => (list as readonly unknown[]).includes(value) ? value as T : null
 

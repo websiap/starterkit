@@ -9,7 +9,7 @@ export const GET: Handler<Env> = (c) => c.render(
   <PublicLayout>
     <main class="hero">
       <h1>{siteTitle(c.get('publicSettings'))}</h1>
-      <p>Kotak surat pribadi untuk alamat email di domain ini. Masuk untuk membaca surat Anda.</p>
+      <p>Kotak email pribadi untuk alamat email di domain ini. Masuk untuk membaca email Anda.</p>
       <a class="button" href={ADMIN_HOME}>Masuk</a>
     </main>
   </PublicLayout>

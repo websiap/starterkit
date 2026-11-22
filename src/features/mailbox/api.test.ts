@@ -41,7 +41,7 @@ describe('mail list', () => {
     const { sari } = await world()
     const alias = await aliasOf('sari')
     const total = PAGE_SIZE + 5
-    for (let i = 0; i < total; i++) await mailRow(alias, 1000 + (i % 3), `surat ${i}`) // equal times: ties broken by id
+    for (let i = 0; i < total; i++) await mailRow(alias, 1000 + (i % 3), `email ${i}`) // equal times: ties broken by id
     const first = await list(sari)
     expect(first.items).toHaveLength(PAGE_SIZE)
     expect(first.next).not.toBeNull()

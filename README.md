@@ -29,7 +29,7 @@ A project adds its features as plugins and never edits the starter's files, so m
 
 ## Mailbox (this branch)
 
-`usecase/mailbox` is a receive-only, **shared inbox** for **one domain** on Cloudflare Email Routing: every signed-in user sees and organises the same mail (read, starred, archived, trashed, and labels are shared); only admins manage the aliases and settings. Reading mail, aliases, labels, search, live updates, and a daily purge of old trash are in the `mailbox` plugin (`src/features/mailbox/`). One combined menu: Surat and Label for everyone, "Pengelolaan" for admins. The spec is [docs/mailbox/SPEC.md](docs/mailbox/SPEC.md), the plan and its progress [docs/mailbox/PLAN.md](docs/mailbox/PLAN.md).
+`usecase/mailbox` is a receive-only, **shared inbox** for **one domain** on Cloudflare Email Routing: every signed-in user sees and organises the same mail (read, starred, archived, trashed, and labels are shared); only admins manage the aliases and settings. Reading mail, aliases, labels, search, live updates, and a daily purge of old trash are in the `mailbox` plugin (`src/features/mailbox/`). One combined menu: Email and Label for everyone, "Pengelolaan" for admins. The spec is [docs/mailbox/SPEC.md](docs/mailbox/SPEC.md), the plan and its progress [docs/mailbox/PLAN.md](docs/mailbox/PLAN.md).
 
 Set it up after the first deploy:
 

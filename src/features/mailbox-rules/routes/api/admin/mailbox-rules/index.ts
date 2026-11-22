@@ -8,7 +8,7 @@ import type { Refusal } from '@/features/mailbox-rules/server'
 // Under /api/admin, so admins only.
 
 export const refused = (c: Context<Env>, refusal: Refusal) => refusal === 'loop'
-  ? c.json({ error: 'Alamat tujuan ada di domain email aplikasi ini: suratnya akan kembali ke sini terus-menerus. Pakai alamat di domain lain.' }, 400)
+  ? c.json({ error: 'Alamat tujuan ada di domain email aplikasi ini: emailnya akan kembali ke sini terus-menerus. Pakai alamat di domain lain.' }, 400)
   : c.json({ error: `Paling banyak ${MAX_RULES} aturan.` }, 409)
 
 /** The rules in order, with the mail domain (forwarding to it would loop). */

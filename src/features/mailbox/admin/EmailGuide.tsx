@@ -51,17 +51,17 @@ export default function EmailGuide() {
 
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Panduan Email Routing" back={{ to: '/admin/settings', label: 'Pengaturan' }}
-      description="Cara menyambungkan surat sebuah domain ke aplikasi ini lewat Cloudflare Email Routing. Langkah-langkah di bawah menandai dirinya selesai saat datanya terlihat di sini." />
+      description="Cara menyambungkan email sebuah domain ke aplikasi ini lewat Cloudflare Email Routing. Langkah-langkah di bawah menandai dirinya selesai saat datanya terlihat di sini." />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
 
     <Card>
-      <CardHeader><CardTitle>Status</CardTitle><CardDescription>Aplikasi tidak bisa melihat sisi Cloudflare. Satu-satunya bukti Email Routing sampai ke sini adalah surat yang benar-benar diterima.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Status</CardTitle><CardDescription>Aplikasi tidak bisa melihat sisi Cloudflare. Satu-satunya bukti Email Routing sampai ke sini adalah email yang benar-benar diterima.</CardDescription></CardHeader>
       <CardContent>
         {!status ? <Skeleton className="h-16 w-full" /> : <ul className="space-y-2 text-sm">
           {[
-            [!!status.domain, status.domain ? <>Domain email: <Copyable value={status.domain} /></> : 'Domain email belum diisi, jadi semua surat ditolak.'],
-            [status.catchAll, status.catchAll ? 'Catch-all aplikasi menyala: alamat baru dibuat saat surat pertamanya datang.' : 'Catch-all aplikasi mati: hanya alias yang dibuat manual menerima surat.'],
-            [received, received ? <>{status.emails} surat sudah diterima. Terakhir {full.format(new Date(status.lastReceivedAt! * 1000))}.</> : 'Belum ada surat yang diterima.'],
+            [!!status.domain, status.domain ? <>Domain email: <Copyable value={status.domain} /></> : 'Domain email belum diisi, jadi semua email ditolak.'],
+            [status.catchAll, status.catchAll ? 'Catch-all aplikasi menyala: alamat baru dibuat saat email pertamanya datang.' : 'Catch-all aplikasi mati: hanya alias yang dibuat manual menerima email.'],
+            [received, received ? <>{status.emails} email sudah diterima. Terakhir {full.format(new Date(status.lastReceivedAt! * 1000))}.</> : 'Belum ada email yang diterima.'],
           ].map(([ok, text], index) => <li key={index} className="flex items-center gap-2">
             {ok ? <Check className="size-4 shrink-0 text-success" /> : <Circle className="size-4 shrink-0 text-muted-foreground" />}<span>{text as ReactNode}</span>
           </li>)}
@@ -75,11 +75,11 @@ export default function EmailGuide() {
       <CardContent>
         <ol>
           <Step n={1} title="Siapkan domain di Cloudflare" done={!!status?.domain}>
-            <p>Domain harus ada di akun Cloudflare yang sama dengan aplikasi ini, dengan nameserver Cloudflare. Pakai satu domain untuk satu aplikasi: surat domain lain ditolak.</p>
-            <p>Pakai domain percobaan dulu jika domain yang sama masih menerima surat aktif lewat penyedia lain. Mengaktifkan Email Routing mengganti record MX domain itu.</p>
+            <p>Domain harus ada di akun Cloudflare yang sama dengan aplikasi ini, dengan nameserver Cloudflare. Pakai satu domain untuk satu aplikasi: email domain lain ditolak.</p>
+            <p>Pakai domain percobaan dulu jika domain yang sama masih menerima email aktif lewat penyedia lain. Mengaktifkan Email Routing mengganti record MX domain itu.</p>
           </Step>
           <Step n={2} title="Isi Domain email di Pengaturan" done={!!status?.domain}>
-            <p>Buka <Link className="underline" to="/admin/settings">Pengaturan</Link>, bagian <strong>Email</strong>, isi <strong>Domain email</strong> dengan domain tadi (huruf kecil, tanpa <code>@</code>), lalu Simpan. Selama kosong, semua surat ditolak.</p>
+            <p>Buka <Link className="underline" to="/admin/settings">Pengaturan</Link>, bagian <strong>Email</strong>, isi <strong>Domain email</strong> dengan domain tadi (huruf kecil, tanpa <code>@</code>), lalu Simpan. Selama kosong, semua email ditolak.</p>
           </Step>
           <Step n={3} title="Aktifkan Email Routing pada domain" done={received}>
             <p>Di <a className="underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">dashboard Cloudflare<ExternalLink className="ml-0.5 inline size-3.5" /></a>, pilih domain, lalu buka <strong>Email → Email Routing</strong> (di dashboard yang lebih baru: <strong>Compute → Email Service → Email Routing</strong>) dan mulai pengaturannya.</p>
@@ -93,9 +93,9 @@ export default function EmailGuide() {
             </AlertDescription></Alert>
             <p>Alamat yang sudah punya aturan sendiri di Email Routing (misalnya diteruskan ke Gmail) tetap berjalan menurut aturannya, tidak lewat aplikasi. Jika dua aturan memakai pola yang sama, hanya yang tampil paling atas yang bekerja.</p>
           </Step>
-          <Step n={5} title="Kirim surat percobaan" done={received}>
-            <p>Dari alamat email lain (misalnya Gmail), kirim surat ke <Copyable value={test} />. Alamat itu belum ada: catch-all aplikasi membuatnya untuk admin pada surat pertama.</p>
-            <p>{received ? 'Surat sudah diterima. Lihat di ' : 'Setelah surat tiba, langkah ini menandai dirinya selesai dan suratnya muncul di '}<Link className="underline" to="/app/mail" reloadDocument>Surat</Link>. Halaman ini memeriksa tiap beberapa detik; surat biasanya tiba dalam hitungan detik, kadang sampai beberapa menit.</p>
+          <Step n={5} title="Kirim email percobaan" done={received}>
+            <p>Dari alamat email lain (misalnya Gmail), kirim email ke <Copyable value={test} />. Alamat itu belum ada: catch-all aplikasi membuatnya untuk admin pada email pertama.</p>
+            <p>{received ? 'Email sudah diterima. Lihat di ' : 'Setelah email tiba, langkah ini menandai dirinya selesai dan emailnya muncul di '}<Link className="underline" to="/app/mail" reloadDocument>Email</Link>. Halaman ini memeriksa tiap beberapa detik; email biasanya tiba dalam hitungan detik, kadang sampai beberapa menit.</p>
           </Step>
         </ol>
       </CardContent>
@@ -108,9 +108,9 @@ export default function EmailGuide() {
           {[
             ['Pengirim menerima pesan gagal "Address not found"', 'Domain email di Pengaturan belum diisi atau berbeda dengan domain tujuan, alias itu dimatikan, atau catch-all aplikasi mati dan alamatnya belum dibuat manual di Alamat.'],
             ['Pengirim menerima pesan gagal "Too many new addresses today"', 'Batas alamat otomatis per hari tercapai. Naikkan "Batas alias otomatis per 24 jam" di Pengaturan, atau buat alamatnya manual. Penolakan ini permanen: pengirim tidak mencoba lagi sendiri.'],
-            ['Tidak ada surat dan tidak ada pesan gagal', 'Catch-all belum Active atau menunjuk ke tujuan lain, record MX belum aktif (cek tab DNS atau status Email Routing), atau Worker yang dipilih bukan aplikasi ini. Surat dari Gmail ke alamat Gmail sendiri sering tidak dikirim ke luar: kirim dari akun lain.'],
-            ['Surat tiba tanpa isi atau gagal untuk surat HTML besar', 'Paket Workers Free membatasi CPU 10 ms per surat, dan surat HTML besar bisa melebihinya. Workers Paid dianjurkan. Surat yang gagal diurai tetap muncul dan file .eml aslinya bisa diunduh.'],
-            ['Perlu melihat apa yang terjadi', 'Jalankan: bunx wrangler tail <nama-worker>, di terminal saat mengirim surat percobaan.'],
+            ['Tidak ada email dan tidak ada pesan gagal', 'Catch-all belum Active atau menunjuk ke tujuan lain, record MX belum aktif (cek tab DNS atau status Email Routing), atau Worker yang dipilih bukan aplikasi ini. Email dari Gmail ke alamat Gmail sendiri sering tidak dikirim ke luar: kirim dari akun lain.'],
+            ['Email tiba tanpa isi atau gagal untuk email HTML besar', 'Paket Workers Free membatasi CPU 10 ms per email, dan email HTML besar bisa melebihinya. Workers Paid dianjurkan. Email yang gagal diurai tetap muncul dan file .eml aslinya bisa diunduh.'],
+            ['Perlu melihat apa yang terjadi', 'Jalankan: bunx wrangler tail <nama-worker>, di terminal saat mengirim email percobaan.'],
           ].map(([problem, cause]) => <div key={problem}><dt className="font-medium">{problem}</dt><dd className="text-muted-foreground">{cause}</dd></div>)}
         </dl>
       </CardContent>
@@ -126,9 +126,9 @@ export function EmailBanner() {
   return <Alert className="max-w-3xl" role="status">
     <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span className="min-w-0 flex-1">
-        {!status.domain ? 'Domain email belum diisi, jadi semua surat ditolak. Isi pada bagian Email di bawah, lalu sambungkan Email Routing.'
-          : !received ? <>Domain <strong>{status.domain}</strong> sudah diisi, tetapi belum ada surat yang diterima. Sambungkan Email Routing di Cloudflare.</>
-            : <>Email Routing berjalan: {status.emails} surat diterima, terakhir {full.format(new Date(status.lastReceivedAt! * 1000))}.</>}
+        {!status.domain ? 'Domain email belum diisi, jadi semua email ditolak. Isi pada bagian Email di bawah, lalu sambungkan Email Routing.'
+          : !received ? <>Domain <strong>{status.domain}</strong> sudah diisi, tetapi belum ada email yang diterima. Sambungkan Email Routing di Cloudflare.</>
+            : <>Email Routing berjalan: {status.emails} email diterima, terakhir {full.format(new Date(status.lastReceivedAt! * 1000))}.</>}
       </span>
       <Badge variant={received ? 'success' : 'secondary'}>{received ? 'Tersambung' : 'Belum tersambung'}</Badge>
       <Button variant={received ? 'outline' : 'default'} size="sm" asChild><Link to="/admin/email">Panduan Email Routing</Link></Button>

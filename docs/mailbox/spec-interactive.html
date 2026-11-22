@@ -98,7 +98,7 @@
 </style>
 </head>
 <body>
-<div style="background:#fff7e0;border-bottom:1px solid #e3c871;padding:8px 16px;font-size:13px">Diperbarui 2026-11-22: model berubah dari kotak surat per akun menjadi <b>satu inbox bersama</b>. Diagram dan alur yang masih menyebut pemilik atau akun menggambarkan model sebelumnya; <code>SPEC.md</code> adalah rujukan yang berlaku. Prototipe di <code>prototypes/</code> juga belum diubah (masih memakai filter akun).</div>
+<div style="background:#fff7e0;border-bottom:1px solid #e3c871;padding:8px 16px;font-size:13px">Diperbarui 2026-11-22: model berubah dari kotak email per akun menjadi <b>satu inbox bersama</b>. Diagram dan alur yang masih menyebut pemilik atau akun menggambarkan model sebelumnya; <code>SPEC.md</code> adalah rujukan yang berlaku. Prototipe di <code>prototypes/</code> juga belum diubah (masih memakai filter akun).</div>
 <div class="layout">
 <aside>
   <div class="brand">📬 Mailbox</div>
@@ -132,10 +132,10 @@
 <!-- ============================================================ -->
 <section id="overview">
   <h1>Mailbox</h1>
-  <p class="lede">Kotak surat <b>hanya-terima</b> untuk domain sendiri, di atas starter Hono + React + Durable Object. Dibangun ulang dari <b>mailsiap</b> (dasar arsitektur) dan <b>mailnest</b> (fitur saja). Dokumen kanonis tetap <code>docs/mailbox/SPEC.md</code>; halaman ini versi visualnya.</p>
+  <p class="lede">Kotak email <b>hanya-terima</b> untuk domain sendiri, di atas starter Hono + React + Durable Object. Dibangun ulang dari <b>mailsiap</b> (dasar arsitektur) dan <b>mailnest</b> (fitur saja). Dokumen kanonis tetap <code>docs/mailbox/SPEC.md</code>; halaman ini versi visualnya.</p>
   <div class="banner"><b>Status:</b> disetujui 22 Nov 2026, kecuali Q3 yang dijawab di fase 1. Hook <code>email</code> ada di <code>main</code> (<code>ad9dce2</code>).</div>
   <div class="grid g3">
-    <div class="card"><h3 style="margin-top:0">👥 Satu inbox bersama</h3><p class="note" style="font-size:13px">Satu instalasi = satu domain = satu inbox. <b>Semua pengguna melihat dan mengelola surat yang sama</b>; status dibaca, bintang, arsip, sampah, dan label dipakai bersama. Hanya admin yang mengelola alias dan pengaturan. Satu menu untuk semua.</p></div>
+    <div class="card"><h3 style="margin-top:0">👥 Satu inbox bersama</h3><p class="note" style="font-size:13px">Satu instalasi = satu domain = satu inbox. <b>Semua pengguna melihat dan mengelola email yang sama</b>; status dibaca, bintang, arsip, sampah, dan label dipakai bersama. Hanya admin yang mengelola alias dan pengaturan. Satu menu untuk semua.</p></div>
     <div class="card"><h3 style="margin-top:0">📮 Alias persisten + catch-all</h3><p class="note" style="font-size:13px">Satu alamat per layanan. Alamat baru dibuat otomatis saat email pertama datang (dengan batas harian). Alias yang dimatikan tetap menolak, tidak pernah hidup lagi sendiri.</p></div>
     <div class="card"><h3 style="margin-top:0">🖼 Tampil seperti dikirim</h3><p class="note" style="font-size:13px">Layout HTML dipertahankan; keamanan datang dari CSP <code>sandbox</code> dan iframe tanpa skrip, bukan dari merombak isi. Gambar dari internet diblokir sampai diminta.</p></div>
     <div class="card"><h3 style="margin-top:0">🗄 SQLite + satu bucket R2</h3><p class="note" style="font-size:13px">Database Durable Object menyimpan yang dicari dan diurutkan (plus FTS5). R2 menyimpan <code>.eml</code> asli, HTML, dan lampiran, dengan key berawalan id pengguna.</p></div>
@@ -224,7 +224,7 @@
     <g class="node" data-k="hook"><rect x="480" y="58" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="82" text-anchor="middle" font-size="12.5" font-weight="700">email() → hook mailbox</text><text x="585" y="100" text-anchor="middle" font-size="10.5" fill="#647066">resolve alias · R2 · parse · store</text></g>
     <g class="node" data-k="routes"><rect x="480" y="185" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="209" text-anchor="middle" font-size="12.5" font-weight="700">Hono /api/mailbox/*</text><text x="585" y="227" text-anchor="middle" font-size="10.5" fill="#647066">route tipis · contract.ts · sesi</text></g>
     <g class="node" data-k="spa"><rect x="480" y="300" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="324" text-anchor="middle" font-size="12.5" font-weight="700">SPA /app · /admin</text><text x="585" y="342" text-anchor="middle" font-size="10.5" fill="#647066">React · shell starter</text></g>
-    <g class="node" data-k="userdel"><rect x="480" y="378" width="210" height="50" rx="10" fill="#fff" stroke="#9ec2ad" stroke-width="1.5" stroke-dasharray="5 4"/><text x="585" y="400" text-anchor="middle" font-size="12" font-weight="700">(hook userDeleted dihapus)</text><text x="585" y="416" text-anchor="middle" font-size="10.5" fill="#647066">menghapus akun tidak menghapus surat</text></g>
+    <g class="node" data-k="userdel"><rect x="480" y="378" width="210" height="50" rx="10" fill="#fff" stroke="#9ec2ad" stroke-width="1.5" stroke-dasharray="5 4"/><text x="585" y="400" text-anchor="middle" font-size="12" font-weight="700">(hook userDeleted dihapus)</text><text x="585" y="416" text-anchor="middle" font-size="10.5" fill="#647066">menghapus akun tidak menghapus email</text></g>
     <g class="node" data-k="do"><rect x="760" y="30" width="185" height="250" rx="14" fill="#eef5f0" stroke="#296c4e" stroke-width="1.8"/><text x="852" y="54" text-anchor="middle" font-size="13" font-weight="700">MailboxDb “main”</text><text x="852" y="70" text-anchor="middle" font-size="10.5" fill="#647066">Durable Object SQLite</text>
       <g font-size="11"><rect x="775" y="84" width="155" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="852" y="100" text-anchor="middle">auth · settings · backup</text>
       <rect x="775" y="114" width="155" height="40" rx="6" fill="#fff" stroke="#296c4e"/><text x="852" y="131" text-anchor="middle" font-weight="700">plugin mailbox</text><text x="852" y="146" text-anchor="middle" fill="#647066">tabel mailbox_* + FTS5</text>
@@ -315,14 +315,14 @@
     <g class="node" data-k="attachments"><rect x="780" y="40" width="160" height="140" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="860" y="62" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_attachments</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="792" y="84">id · email_id</text><text x="792" y="102">filename</text><text x="792" y="120">content_type</text><text x="792" y="138">size_bytes · r2_key</text><text x="792" y="156">content_id (cid:)</text></g></g>
     <g class="node" data-k="fts"><rect x="780" y="215" width="160" height="110" rx="10" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5" stroke-dasharray="5 3"/><text x="860" y="237" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_emails_fts</text><text x="860" y="254" text-anchor="middle" font-size="10.5" fill="#647066">FTS5 virtual · unicode61</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="792" y="276">email_id UNINDEXED</text><text x="792" y="294">from_* · subject</text><text x="792" y="312">body_text</text></g></g>
   </svg>
-  <div class="detail" id="dmdetail"><b>Klik tabel</b><p class="note" style="margin:4px 0 0">ON DELETE CASCADE dari alias ke email, lampiran, dan tautan label: menghapus alias menghapus suratnya. Menghapus akun tidak menghapus apa pun (created_by jadi kosong).</p></div>
+  <div class="detail" id="dmdetail"><b>Klik tabel</b><p class="note" style="margin:4px 0 0">ON DELETE CASCADE dari alias ke email, lampiran, dan tautan label: menghapus alias menghapus emailnya. Menghapus akun tidak menghapus apa pun (created_by jadi kosong).</p></div>
   </div>
 </section>
 
 <!-- ============================================================ -->
 <section id="r2">
   <h2>Penyimpanan R2</h2>
-  <p class="lede">Satu bucket menggantikan tiga bucket mailsiap: lebih sederhana dibuat oleh <code>bun run deploy</code>, dan semua kunci berbentuk <code>mail/&lt;id_email&gt;/…</code> (surat lama tetap memakai <code>&lt;id_pengguna&gt;/…</code>; baris menyimpan kunci lengkapnya).</p>
+  <p class="lede">Satu bucket menggantikan tiga bucket mailsiap: lebih sederhana dibuat oleh <code>bun run deploy</code>, dan semua kunci berbentuk <code>mail/&lt;id_email&gt;/…</code> (email lama tetap memakai <code>&lt;id_pengguna&gt;/…</code>; baris menyimpan kunci lengkapnya).</p>
   <div class="grid g2">
     <div class="card"><pre>mailbox-mail/
 └─ 7/                          ← users.id
@@ -409,12 +409,12 @@
 <!-- ============================================================ -->
 <section id="perm">
   <h2>Akses</h2>
-  <p class="lede">Peran starter tetap <code>admin | member</code>. Inbox bersama: semua pengguna yang masuk menjangkau semua surat dan label. Hanya penulisan alias yang dicek perannya di <code>server.ts</code> (member mendapat 403).</p>
+  <p class="lede">Peran starter tetap <code>admin | member</code>. Inbox bersama: semua pengguna yang masuk menjangkau semua email dan label. Hanya penulisan alias yang dicek perannya di <code>server.ts</code> (member mendapat 403).</p>
   <div class="card scroll" style="padding:6px 10px"><table>
     <thead><tr><th>Tindakan</th><th>Member</th><th>Admin</th><th>Anonim</th></tr></thead>
     <tbody>
       <tr><td>Melihat daftar, isi, <code>.eml</code>, lampiran, mencari (FTS5)</td><td class="yes">semua</td><td class="yes">semua</td><td class="no">401</td></tr>
-      <tr><td>Membuka surat (menandai dibaca untuk semua)</td><td class="yes">ya</td><td class="yes">ya</td><td class="no">401</td></tr>
+      <tr><td>Membuka email (menandai dibaca untuk semua)</td><td class="yes">ya</td><td class="yes">ya</td><td class="no">401</td></tr>
       <tr><td>Arsip, sampah, pulihkan, bintang, hapus permanen dari sampah</td><td class="yes">ya</td><td class="yes">ya</td><td class="no">401</td></tr>
       <tr><td>Label (satu set bersama): buat, ubah, hapus, pasang</td><td class="yes">ya</td><td class="yes">ya</td><td class="no">401</td></tr>
       <tr><td>Melihat daftar alias dan domain</td><td class="yes">ya</td><td class="yes">ya</td><td class="no">401</td></tr>
@@ -424,7 +424,7 @@
       <tr><td>Backup database</td><td class="no">403</td><td class="yes">ya</td><td class="no">401</td></tr>
     </tbody>
   </table></div>
-  <div class="banner info">Semua pengguna dapat membaca semua surat, termasuk surat tentang akun orang lain (reset kata sandi, misalnya). Cocok untuk rumah tangga atau tim kecil; jangan dipakai bila perlu privasi antar pengguna. Siapa pun yang memegang akun Cloudflare atau file backup bisa membaca semuanya.</div>
+  <div class="banner info">Semua pengguna dapat membaca semua email, termasuk email tentang akun orang lain (reset kata sandi, misalnya). Cocok untuk rumah tangga atau tim kecil; jangan dipakai bila perlu privasi antar pengguna. Siapa pun yang memegang akun Cloudflare atau file backup bisa membaca semuanya.</div>
 </section>
 
 <!-- ============================================================ -->
@@ -456,11 +456,11 @@
   <h2>Batas platform</h2>
   <p class="lede">Batas Cloudflare dan starter yang membentuk desain.</p>
   <div class="grid g3">
-    <div class="card"><span class="badge b-warn">CPU</span><h3>10 ms di Workers Free</h3><p class="note" style="font-size:13px">Parsing email HTML besar dengan <code>postal-mime</code> bisa melewatinya, sehingga pengiriman gagal sesekali. Workers Paid disarankan untuk kotak surat yang diandalkan (sama seperti dokumentasi mailsiap).</p></div>
+    <div class="card"><span class="badge b-warn">CPU</span><h3>10 ms di Workers Free</h3><p class="note" style="font-size:13px">Parsing email HTML besar dengan <code>postal-mime</code> bisa melewatinya, sehingga pengiriman gagal sesekali. Workers Paid disarankan untuk kotak email yang diandalkan (sama seperti dokumentasi mailsiap).</p></div>
     <div class="card"><span class="badge b-info">Ukuran</span><h3>25 MB per email</h3><p class="note" style="font-size:13px">Ditolak Email Routing sebelum sampai ke Worker. <code>body_text</code> dibatasi 200.000 karakter karena satu baris atau string maksimal 2 MB.</p></div>
     <div class="card"><span class="badge b-info">SQL</span><h3>100 parameter per statement</h3><p class="note" style="font-size:13px">Aksi massal dipecah per chunk di <code>server.ts</code> (mailsiap memakai 90).</p></div>
     <div class="card"><span class="badge b-bad">Lock</span><h3>Backup menahan tulis ≤ 10 dtk</h3><p class="note" style="font-size:13px">Lewat dari itu RPC melempar <code>DbBusy</code>. Di hook email ini berarti error saat pengiriman. Lihat Q3.</p></div>
-    <div class="card"><span class="badge b-acc">Satu objek</span><h3>Satu Durable Object</h3><p class="note" style="font-size:13px">Semua surat lewat satu objek, satu request pada satu waktu. Cukup untuk keluarga atau tim kecil; bukan untuk penyedia email publik.</p></div>
+    <div class="card"><span class="badge b-acc">Satu objek</span><h3>Satu Durable Object</h3><p class="note" style="font-size:13px">Semua email lewat satu objek, satu request pada satu waktu. Cukup untuk keluarga atau tim kecil; bukan untuk penyedia email publik.</p></div>
     <div class="card"><span class="badge b-mut">Rilis</span><h3>Worker ≤ 3 MB terkompresi</h3><p class="note" style="font-size:13px">Dicek <code>scripts/release.ts</code> untuk Free plan. <code>postal-mime</code> kecil, tapi tetap diperiksa saat menambah dependensi.</p></div>
   </div>
 </section>
@@ -552,7 +552,7 @@ clickable('#arch', {
   hook: ['email() → hook plugin mailbox', 'Hook baru di main (ad9dce2): src/index.tsx mengekspor email() hanya kalau satu plugin aktif punya hook email. Berjalan di Worker: memecah penerima, memanggil RPC mailboxResolveRecipient, menyimpan raw ke R2, parse dengan postal-mime, lalu RPC mailboxStoreEmail. setReject untuk menolak.'],
   routes: ['Hono /api/mailbox/*', 'File di src/features/mailbox/routes/api/. Middleware starter: sesi wajib, Origin sama dan JSON untuk tulis, Cache-Control no-store. Route tidak berisi SQL; isi body dan lampiran dibaca dari R2 setelah RPC memastikan kepemilikan.'],
   spa: ['SPA /app dan /admin', 'Halaman plugin di routes/app/ dan entri sidebar di client.ts (Kotak masuk, Berbintang, Arsip, Sampah, Label, Alias). Admin memakai halaman pengguna, pengaturan, dan backup milik starter. client.ts juga mengisi search palet perintah.'],
-  userdel: ['Tanpa hook userDeleted', 'Surat, alias, label, dan file tidak milik akun, jadi menghapus akun tidak menghapus apa pun. Hook ini ada sebelum inbox bersama dan sudah dihapus.'],
+  userdel: ['Tanpa hook userDeleted', 'Email, alias, label, dan file tidak milik akun, jadi menghapus akun tidak menghapus apa pun. Hook ini ada sebelum inbox bersama dan sudah dihapus.'],
   do: ['Durable Object MailboxDb "main"', 'Satu database SQLite untuk auth, settings, backup, dan mailbox. Semua SQL di features/mailbox/server.ts, diakses lewat RPC read()/write() dengan nama berawalan mailbox. write() berjalan di dalam lock backup; afterWrite memberi sinyal ke socket. Hook alarm untuk purge, fetch + webSocket* untuk live update.'],
   r2: ['R2 bucket mailbox-mail', 'Binding MAIL. Dibuat otomatis oleh bun run deploy (fitur starter dari usecase/absensi). Menyimpan raw.eml, body.html, dan lampiran dengan key <user_id>/<email_id>/…. Tidak termasuk backup database.'],
   browser: ['Browser pengguna', 'Daftar email + panel baca. Isi HTML dimuat di iframe sandbox (tanpa allow-scripts) dari /api/mailbox/emails/:id/body, jadi tidak pernah berbagi origin dengan dashboard. Satu WebSocket per tab; saat menerima sinyal, mengambil ulang daftar lewat HTTP.'],

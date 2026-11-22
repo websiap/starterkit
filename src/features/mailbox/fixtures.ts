@@ -95,7 +95,7 @@ export const aliasOf = (local: string) => sql(db => {
   return id
 })
 /** A row without a message in R2 (volume tests); `deliver` makes real ones. */
-export const mailRow = (alias: string, receivedAt: number, subject = 'Surat') => sql(db => {
+export const mailRow = (alias: string, receivedAt: number, subject = 'Email') => sql(db => {
   const id = crypto.randomUUID()
   db.exec("INSERT INTO mailbox_emails (id, alias_id, from_address, subject, raw_key, received_at) VALUES (?, ?, 'laras@studio.example', ?, ?, ?)", id, alias, subject, `mail/${id}/raw.eml`, receivedAt)
   return id

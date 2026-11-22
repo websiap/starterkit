@@ -25,7 +25,7 @@ const FOLDERS: { folder: CountedFolder; path: string; label: string }[] = [
   { folder: 'trash', path: '/app/mail/trash', label: 'Sampah' },
 ]
 const EMPTY: Record<CountedFolder, string> = {
-  inbox: 'Belum ada surat masuk.', starred: 'Belum ada surat berbintang.', archive: 'Arsip kosong.', trash: 'Sampah kosong.',
+  inbox: 'Belum ada email masuk.', starred: 'Belum ada email berbintang.', archive: 'Arsip kosong.', trash: 'Sampah kosong.',
 }
 
 const full = new Intl.DateTimeFormat('id-ID', { dateStyle: 'full', timeStyle: 'short' })
@@ -93,7 +93,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
   }
 
   return <div className="space-y-4">
-    <PageHeader title="Surat" description="Kotak surat bersama: semua pengguna melihat dan mengelola surat yang sama."
+    <PageHeader title="Email" description="Kotak email bersama: semua pengguna melihat dan mengelola email yang sama."
       actions={<><Button variant="outline" asChild><Link to="/app/labels">Label</Link></Button>{admin && <Button variant="outline" asChild><a href="/admin/aliases">Kelola alamat</a></Button>}</>} />
 
     <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +107,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
       </nav>
       <div className="relative ml-auto min-w-48 flex-1 sm:max-w-72">
         <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
-        <Input type="search" value={text} onChange={event => setText(event.target.value)} maxLength={100} placeholder="Cari pengirim, subjek, isi…" aria-label="Cari surat" className="h-8 pl-8" />
+        <Input type="search" value={text} onChange={event => setText(event.target.value)} maxLength={100} placeholder="Cari pengirim, subjek, isi…" aria-label="Cari email" className="h-8 pl-8" />
       </div>
     </div>
     <div className="flex flex-wrap justify-end gap-2">
@@ -128,7 +128,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
     </div>
 
     <div className="flex h-[calc(100svh-17rem)] min-h-96 overflow-hidden rounded-lg border">
-      <section className={cn('flex min-w-0 flex-col border-r max-md:w-full md:w-[380px] md:shrink-0 lg:w-[420px]', selected && 'max-md:hidden')} aria-label="Daftar surat">
+      <section className={cn('flex min-w-0 flex-col border-r max-md:w-full md:w-[380px] md:shrink-0 lg:w-[420px]', selected && 'max-md:hidden')} aria-label="Daftar email">
         {rows.length > 0 && <div className="flex h-10 items-center gap-1 border-b px-3">
           <Checkbox checked={everyRow} onCheckedChange={checked => setChosen(checked ? new Set(rows.slice(0, MAX_BULK).map(row => row.id)) : new Set())} aria-label="Pilih semua" />
           {chosen.size > 0
@@ -152,7 +152,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
         <ul className="min-h-0 flex-1 divide-y overflow-auto">
           {emails.isPending && Array.from({ length: 6 }, (_, i) => <li key={i} className="space-y-2 p-3"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-2/3" /></li>)}
           {rows.map(email => <li key={email.id} className={cn('flex items-start hover:bg-accent/60', selected === email.id && 'bg-accent', !email.is_read && 'bg-primary/5')}>
-            <Checkbox className="mt-3.5 ml-3" checked={chosen.has(email.id)} onCheckedChange={() => toggle(email.id)} aria-label={`Pilih ${email.subject || 'surat'}`} />
+            <Checkbox className="mt-3.5 ml-3" checked={chosen.has(email.id)} onCheckedChange={() => toggle(email.id)} aria-label={`Pilih ${email.subject || 'email'}`} />
             <button type="button" onClick={() => keep({ m: email.id })} aria-current={selected === email.id} className="block min-w-0 flex-1 px-3 py-2.5 text-left">
               <span className="flex items-baseline gap-2">
                 <span className={cn('min-w-0 flex-1 truncate text-sm', !email.is_read && 'font-semibold')}>{sender(email)}</span>
@@ -170,17 +170,17 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
           </li>)}
           {emails.hasNextPage && <li className="p-3"><Button variant="outline" size="sm" className="w-full" disabled={emails.isFetchingNextPage} onClick={() => emails.fetchNextPage()}>Muat lebih banyak</Button></li>}
         </ul>
-        {!emails.isPending && !rows.length && <EmptyState icon={search ? Search : Inbox} title={search ? 'Tidak ada surat yang cocok.' : labelId ? 'Belum ada surat dengan label ini.' : EMPTY[folder]}
-          description={!search && !labelId && folder === 'inbox' ? 'Surat yang dikirim ke alamat Anda muncul di sini.' : undefined} className="m-4" />}
+        {!emails.isPending && !rows.length && <EmptyState icon={search ? Search : Inbox} title={search ? 'Tidak ada email yang cocok.' : labelId ? 'Belum ada email dengan label ini.' : EMPTY[folder]}
+          description={!search && !labelId && folder === 'inbox' ? 'Email yang dikirim ke alamat Anda muncul di sini.' : undefined} className="m-4" />}
       </section>
-      <section className={cn('flex min-w-0 flex-1 flex-col', !selected && 'max-md:hidden')} aria-label="Isi surat">
+      <section className={cn('flex min-w-0 flex-1 flex-col', !selected && 'max-md:hidden')} aria-label="Isi email">
         {selected ? <EmailPane key={selected} id={selected} onClose={() => keep({ m: null })} />
-          : <div className="m-auto p-6 text-center text-sm text-muted-foreground">Pilih surat untuk membacanya.</div>}
+          : <div className="m-auto p-6 text-center text-sm text-muted-foreground">Pilih email untuk membacanya.</div>}
       </section>
     </div>
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus permanen" title={`Hapus ${chosen.size} surat selamanya?`}
-      description="Surat, lampiran, dan file .eml aslinya dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan."
-      onConfirm={async () => { await request('/api/mailbox/emails/bulk', 'DELETE', { ids: [...chosen] }); toast.success('Surat dihapus.'); setChosen(new Set()) }} />
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus permanen" title={`Hapus ${chosen.size} email selamanya?`}
+      description="Email, lampiran, dan file .eml aslinya dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan."
+      onConfirm={async () => { await request('/api/mailbox/emails/bulk', 'DELETE', { ids: [...chosen] }); toast.success('Email dihapus.'); setChosen(new Set()) }} />
   </div>
 }
 
@@ -253,15 +253,15 @@ function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
       </ul>}
     </div>
     {email.has_html && email.blocked_images > 0 && !images && <div className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-      <span className="flex-1">Gambar dari luar diblokir ({email.blocked_images}) agar pengirim tidak tahu surat ini dibuka.</span>
+      <span className="flex-1">Gambar dari luar diblokir ({email.blocked_images}) agar pengirim tidak tahu email ini dibuka.</span>
       <Button variant="outline" size="xs" onClick={() => setImages(true)}>Tampilkan gambar</Button>
     </div>}
     {/* The body is hostile: its own origin, no scripts (the CSP on the response and this sandbox). Links need popups to open in a tab. */}
     {email.has_html
-      ? <iframe key={String(images)} title="Isi surat" src={`${url}/body${images ? '?images=1' : ''}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="min-h-0 w-full flex-1 bg-white" />
-      : <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{email.body_text || '(surat kosong)'}</pre>}
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus permanen" title="Hapus surat ini selamanya?"
-      description="Surat, lampiran, dan file .eml aslinya dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan."
-      onConfirm={async () => { await request(url, 'DELETE'); toast.success('Surat dihapus.'); onClose() }} />
+      ? <iframe key={String(images)} title="Isi email" src={`${url}/body${images ? '?images=1' : ''}`} sandbox="allow-popups allow-popups-to-escape-sandbox" className="min-h-0 w-full flex-1 bg-white" />
+      : <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{email.body_text || '(email kosong)'}</pre>}
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} destructive confirmLabel="Hapus permanen" title="Hapus email ini selamanya?"
+      description="Email, lampiran, dan file .eml aslinya dihapus dari penyimpanan. Tindakan ini tidak bisa dibatalkan."
+      onConfirm={async () => { await request(url, 'DELETE'); toast.success('Email dihapus.'); onClose() }} />
   </>
 }

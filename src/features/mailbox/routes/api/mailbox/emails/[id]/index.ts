@@ -28,7 +28,7 @@ export const DELETE: Handler<Env> = async (c) => {
   const id = c.req.param('id')
   const keys = isId(id) ? await database(c.env).mailboxDeleteEmail(id) : null
   if (keys === null) return missingEmail(c)
-  if (keys === 'not-trashed') return c.json({ error: 'Pindahkan surat ke sampah dulu.' }, 409)
+  if (keys === 'not-trashed') return c.json({ error: 'Pindahkan email ke sampah dulu.' }, 409)
   await deleteObjects(c.env.MAIL, keys)
   return c.json({ deleted: true })
 }

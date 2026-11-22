@@ -65,30 +65,30 @@ const messages = () => sent.filter(call => call.method === 'sendMessage')
 describe('formatEmail', () => {
   const email = { id: 'e-1', fromAddress: 'laras@studio.example', fromName: 'Laras', toAddress: 'kerja@contoh.id', subject: 'Notulen', bodyText: 'Isi email.', attachments: 2 }
   const plain = (format: 'full' | 'short' | 'notify') => ({ format, rich: false })
-  const APP = 'https://surat.contoh.id'
+  const APP = 'https://email.contoh.id'
 
   it('full: the sender, subject, attachment count, and link above the whole body', () => {
     expect(formatEmail(email, plain('full'), APP)).toEqual({ html: false, parts: [
-      'Surat baru untuk kerja@contoh.id\nDari: Laras <laras@studio.example>\nSubjek: Notulen\nLampiran: 2\nBuka: https://surat.contoh.id/app/mail?m=e-1\n\nIsi email.',
+      'Email baru untuk kerja@contoh.id\nDari: Laras <laras@studio.example>\nSubjek: Notulen\nLampiran: 2\nBuka: https://email.contoh.id/app/mail?m=e-1\n\nIsi email.',
     ] })
     expect(formatEmail({ ...email, fromName: '', subject: '', bodyText: '  ', attachments: 0 }, plain('full')).parts)
-      .toEqual(['Surat baru untuk kerja@contoh.id\nDari: laras@studio.example\nSubjek: (tanpa subjek)\n\n(tanpa isi teks)'])
+      .toEqual(['Email baru untuk kerja@contoh.id\nDari: laras@studio.example\nSubjek: (tanpa subjek)\n\n(tanpa isi teks)'])
   })
 
   it('short: the header and a snippet; notify: one line and the link', () => {
     const long = { ...email, bodyText: 'kata\n\n'.repeat(200) }
     const [short] = formatEmail(long, plain('short'), APP).parts
-    expect(short).toMatch(/^Surat baru untuk kerja@contoh.id\n.*\nBuka: https:\/\/surat.contoh.id\/app\/mail\?m=e-1\n\nkata kata .*…$/s)
+    expect(short).toMatch(/^Email baru untuk kerja@contoh.id\n.*\nBuka: https:\/\/email.contoh.id\/app\/mail\?m=e-1\n\nkata kata .*…$/s)
     expect(short!.split('\n\n')[1]!.length).toBeLessThanOrEqual(301)
-    expect(formatEmail(long, plain('notify'), APP).parts).toEqual(['Laras: Notulen\nBuka: https://surat.contoh.id/app/mail?m=e-1'])
+    expect(formatEmail(long, plain('notify'), APP).parts).toEqual(['Laras: Notulen\nBuka: https://email.contoh.id/app/mail?m=e-1'])
     expect(formatEmail({ ...email, fromName: '' }, plain('notify')).parts).toEqual(['laras@studio.example: Notulen'])
   })
 
   it('rich: bold labels and a link in HTML, the mail\'s own text escaped', () => {
     const hostile = { ...email, fromName: '<b>Bos</b>', subject: 'A & B <script>', bodyText: '1 < 2 & 3 > 2' }
     expect(formatEmail(hostile, { format: 'full', rich: true }, APP)).toEqual({ html: true, parts: [
-      '<b>Surat baru</b> untuk kerja@contoh.id\n<b>Dari:</b> &lt;b&gt;Bos&lt;/b&gt; &lt;laras@studio.example&gt;\n<b>Subjek:</b> A &amp; B &lt;script&gt;\n' +
-      '<b>Lampiran:</b> 2\n<a href="https://surat.contoh.id/app/mail?m=e-1">Buka di aplikasi</a>\n\n1 &lt; 2 &amp; 3 &gt; 2',
+      '<b>Email baru</b> untuk kerja@contoh.id\n<b>Dari:</b> &lt;b&gt;Bos&lt;/b&gt; &lt;laras@studio.example&gt;\n<b>Subjek:</b> A &amp; B &lt;script&gt;\n' +
+      '<b>Lampiran:</b> 2\n<a href="https://email.contoh.id/app/mail?m=e-1">Buka di aplikasi</a>\n\n1 &lt; 2 &amp; 3 &gt; 2',
     ] })
     expect(formatEmail(hostile, { format: 'notify', rich: true }).parts).toEqual(['<b>&lt;b&gt;Bos&lt;/b&gt;</b>: A &amp; B &lt;script&gt;'])
   })
@@ -130,7 +130,7 @@ describe('forwarding after a message is stored', () => {
     expect(messages()[0]!.body).toMatchObject({ chat_id: '-1001234567890' })
     const id = await sql(db => db.exec<{ id: string }>('SELECT id FROM mailbox_emails').one().id)
     // The link uses the address the admin saved the token from.
-    expect(messages()[0]!.body.text).toBe(`Surat baru untuk kerja@contoh.id\nDari: Laras Wibowo <laras@studio.example>\nSubjek: Faktur Oktober\nBuka: ${ORIGIN}/app/mail?m=${id}\n\nTerlampir faktur.`)
+    expect(messages()[0]!.body.text).toBe(`Email baru untuk kerja@contoh.id\nDari: Laras Wibowo <laras@studio.example>\nSubjek: Faktur Oktober\nBuka: ${ORIGIN}/app/mail?m=${id}\n\nTerlampir faktur.`)
     expect(messages()[0]!.body).not.toHaveProperty('parse_mode')
   })
 
@@ -231,7 +231,7 @@ describe('settings and admin routes', () => {
       ok: true,
       result: method === 'getMe' ? { username: 'surat_bot' } : [
         { message: { chat: { id: 77, type: 'private', first_name: 'Sari', last_name: 'Dewi' } } },
-        { my_chat_member: { chat: { id: -1001234567890, type: 'supergroup', title: 'Tim Surat' } } },
+        { my_chat_member: { chat: { id: -1001234567890, type: 'supergroup', title: 'Tim Email' } } },
         { message: { chat: { id: 77, type: 'private', first_name: 'Sari' } } },
         { edited_message: {} },
       ],
@@ -239,7 +239,7 @@ describe('settings and admin routes', () => {
     const response = await call('/api/admin/mailbox-telegram/chats', { cookie })
     expect(await response.json()).toEqual({
       bot: 'surat_bot',
-      chats: [{ id: '77', type: 'private', title: 'Sari' }, { id: '-1001234567890', type: 'supergroup', title: 'Tim Surat' }],
+      chats: [{ id: '77', type: 'private', title: 'Sari' }, { id: '-1001234567890', type: 'supergroup', title: 'Tim Email' }],
     })
   })})
 
@@ -280,10 +280,10 @@ describe('connecting with one tap', () => {
     expect(await (await check(cookie, started.code)).json()).toEqual({ chat: null })
     updates = [
       { update_id: 10, message: { chat: { id: 5, type: 'private', first_name: 'Orang' }, text: '/start abcdefghijklmnopqrstuv' } },
-      { update_id: 11, message: { chat: { id: -100777, type: 'supergroup', title: 'Tim Surat' }, text: `/start@surat_bot ${started.code}` } },
+      { update_id: 11, message: { chat: { id: -100777, type: 'supergroup', title: 'Tim Email' }, text: `/start@surat_bot ${started.code}` } },
     ]
     sent = []
-    expect(await (await check(cookie, started.code)).json()).toEqual({ chat: { id: '-100777', type: 'supergroup', title: 'Tim Surat' } })
+    expect(await (await check(cookie, started.code)).json()).toEqual({ chat: { id: '-100777', type: 'supergroup', title: 'Tim Email' } })
     expect(sent.map(call => call.method)).toEqual(['getUpdates', 'getUpdates', 'sendMessage'])
     expect(sent[1]!.body).toMatchObject({ offset: 12 })
     expect(sent[2]!.body).toMatchObject({ chat_id: '-100777' })

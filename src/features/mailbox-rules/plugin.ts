@@ -57,7 +57,7 @@ const plugin = definePlugin({
   CREATE INDEX mailbox_rules_position ON mailbox_rules(position);
   INSERT INTO mailbox_rules (id, position, name, field, match, value, action, telegram, created_at)
     SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + abs(random()) % 4, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))),
-      coalesce((SELECT max(position) FROM mailbox_rules), 0) + 1, 'Semua surat ke Telegram', 'any', 'contains', '', 'store', 1, unixepoch()
+      coalesce((SELECT max(position) FROM mailbox_rules), 0) + 1, 'Semua email ke Telegram', 'any', 'contains', '', 'store', 1, unixepoch()
     WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'telegram.enabled' AND value = 'true');`,
     },
   ],

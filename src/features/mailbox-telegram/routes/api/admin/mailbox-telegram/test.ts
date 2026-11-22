@@ -10,7 +10,7 @@ export const POST: Handler<Env> = async (c) => {
   if (!target) return noToken(c)
   if (!target.chatId) return c.json({ error: 'Hubungkan sebuah chat dulu.' }, 400)
   try {
-    await sendText(target, `Pesan uji dari ${new URL(c.req.url).host}. Surat yang masuk akan dikirim ke chat ini.`)
+    await sendText(target, `Pesan uji dari ${new URL(c.req.url).host}. Email yang masuk akan dikirim ke chat ini.`)
   } catch (error) {
     return telegramRefused(c, error)
   }

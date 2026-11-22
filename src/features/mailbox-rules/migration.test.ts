@@ -32,7 +32,7 @@ describe(TELEGRAM, () => {
     const rows = await upgrade(true)
     expect(rows).toEqual([
       { name: 'Iklan', field: 'from', value: '@toko.example', action: 'drop', telegram: 0, telegram_format: 'full', position: 3, hits: 7 },
-      { name: 'Semua surat ke Telegram', field: 'any', value: '', action: 'store', telegram: 1, telegram_format: 'full', position: 4, hits: 0 },
+      { name: 'Semua email ke Telegram', field: 'any', value: '', action: 'store', telegram: 1, telegram_format: 'full', position: 4, hits: 0 },
     ])
   })
 

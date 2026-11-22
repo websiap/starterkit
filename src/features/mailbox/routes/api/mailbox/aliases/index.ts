@@ -13,7 +13,7 @@ export const POST: Handler<Env> = async (c) => {
   if (!input) return badRequest(c, 'Nama alamat 1-64 karakter: huruf kecil, angka, titik, minus, atau garis bawah. Label maks. 60 dan catatan maks. 300 karakter.')
   const alias = await database(c.env).mailboxCreateAlias(caller(c), input)
   if (alias === 'forbidden') return forbidden(c)
-  if (alias === 'no-domain') return c.json({ error: 'Domain surat belum diatur. Isi di pengaturan.' }, 409)
+  if (alias === 'no-domain') return c.json({ error: 'Domain email belum diatur. Isi di pengaturan.' }, 409)
   if (alias === 'taken') return c.json({ error: 'Alamat itu sudah dipakai.' }, 409)
   return c.json(alias, 201)
 }

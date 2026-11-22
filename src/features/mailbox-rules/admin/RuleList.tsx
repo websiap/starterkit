@@ -20,14 +20,14 @@ import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 
 const API = '/api/admin/mailbox-rules'
-const FIELD: Record<RuleField, string> = { any: 'Semua surat', to: 'Penerima', from: 'Pengirim', subject: 'Subjek' }
+const FIELD: Record<RuleField, string> = { any: 'Semua email', to: 'Penerima', from: 'Pengirim', subject: 'Subjek' }
 const MATCH: Record<RuleMatch, string> = { contains: 'berisi', equals: 'sama dengan', starts: 'diawali', ends: 'diakhiri' }
 const ACTION: Record<RuleAction, string> = { store: 'Simpan', forward: 'Teruskan', reject: 'Tolak', drop: 'Buang diam-diam' }
 const ACTION_HINT: Record<RuleAction, string> = {
   store: 'Simpan seperti biasa, tanpa memeriksa aturan di bawahnya. Berguna sebagai pengecualian di atas aturan yang lebih luas.',
-  forward: 'Kirim ke alamat lain lewat Email Routing. Alamat tujuan harus sudah diverifikasi di Cloudflare (Email Routing, Destination addresses). Jika gagal, surat disimpan di sini.',
+  forward: 'Kirim ke alamat lain lewat Email Routing. Alamat tujuan harus sudah diverifikasi di Cloudflare (Email Routing, Destination addresses). Jika gagal, email disimpan di sini.',
   reject: 'Tolak dengan pesan gagal "Message rejected" ke pengirim. Penolakan ini permanen.',
-  drop: 'Terima lalu buang: pengirim tidak tahu, surat tidak disimpan.',
+  drop: 'Terima lalu buang: pengirim tidak tahu, email tidak disimpan.',
 }
 const FORMAT: Record<TelegramFormat, { label: string; hint: string }> = {
   full: { label: 'Lengkap', hint: 'Pengirim, subjek, link, dan seluruh isi teks (sampai 5 pesan).' },
@@ -58,11 +58,11 @@ export default function RuleList() {
   const items = data?.items ?? []
 
   return <div className="space-y-6">
-    <PageHeader title="Aturan" description="Diperiksa berurutan dari atas untuk setiap surat yang masuk, sebelum surat disimpan. Aturan pertama yang cocok yang menentukan; tanpa aturan yang cocok, surat disimpan. Aturan juga memilih surat yang dikirim ke Telegram."
+    <PageHeader title="Aturan" description="Diperiksa berurutan dari atas untuk setiap email yang masuk, sebelum email disimpan. Aturan pertama yang cocok yang menentukan; tanpa aturan yang cocok, email disimpan. Aturan juga memilih email yang dikirim ke Telegram."
       actions={<Button onClick={() => setEditing('new')}><Plus />Aturan baru</Button>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <Skeleton className="h-40 w-full" />}
-    {data && !items.length && <EmptyState icon={ListFilter} title="Belum ada aturan" description="Semua surat ke alamat yang aktif disimpan. Tambahkan aturan untuk meneruskan, menolak, atau membuang surat tertentu."
+    {data && !items.length && <EmptyState icon={ListFilter} title="Belum ada aturan" description="Semua email ke alamat yang aktif disimpan. Tambahkan aturan untuk meneruskan, menolak, atau membuang email tertentu."
       action={<Button onClick={() => setEditing('new')}><Plus />Aturan baru</Button>} />}
     {items.length > 0 && <div className="rounded-lg border">
       <Table>
@@ -74,7 +74,7 @@ export default function RuleList() {
             <TableCell>{index + 1}</TableCell>
             <TableCell className="max-w-72">
               {rule.name && <div className="truncate font-medium">{rule.name}</div>}
-              <div className="truncate text-sm">{rule.field === 'any' ? 'Semua surat' : <>{FIELD[rule.field]} {MATCH[rule.match]} <span className="font-mono">“{rule.value}”</span></>}</div>
+              <div className="truncate text-sm">{rule.field === 'any' ? 'Semua email' : <>{FIELD[rule.field]} {MATCH[rule.match]} <span className="font-mono">“{rule.value}”</span></>}</div>
             </TableCell>
             <TableCell className="max-w-64 truncate"><Badge variant={rule.action === 'reject' || rule.action === 'drop' ? 'destructive' : 'secondary'} className="mr-1">{ACTION[rule.action]}</Badge>
               {rule.action === 'forward' && <span className="text-xs">ke <span className="font-mono">{rule.forwardTo}</span>{rule.keepCopy ? ', simpan salinan' : ''}</span>}
@@ -95,7 +95,7 @@ export default function RuleList() {
 
     <RuleDialog rule={editing} domain={data?.domain ?? ''} onClose={() => setEditing(null)} />
     <ConfirmDialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
-      title="Hapus aturan ini?" description="Surat yang cocok dengannya akan diperiksa oleh aturan berikutnya, atau disimpan."
+      title="Hapus aturan ini?" description="Email yang cocok dengannya akan diperiksa oleh aturan berikutnya, atau disimpan."
       onConfirm={async () => { if (removing) { await request(`${API}/${removing.id}`, 'DELETE'); toast.success('Aturan dihapus.') } }} />
   </div>
 }
@@ -136,7 +136,7 @@ function RuleDialog({ rule, domain, onClose }: { rule: RuleInfo | 'new' | null; 
           <Label htmlFor="rule-value">Jika</Label>
           <div className={cn('grid gap-2', form.field !== 'any' && 'sm:grid-cols-[8rem_9rem_1fr]')}>
             <Select value={form.field} onValueChange={value => set('field', value as RuleField)}>
-              <SelectTrigger aria-label="Bagian surat"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Bagian email"><SelectValue /></SelectTrigger>
               <SelectContent>{Object.entries(FIELD).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
             {form.field !== 'any' && <>

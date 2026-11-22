@@ -6,12 +6,12 @@ import { MAX_BULK, parseBulk } from '@/features/mailbox/contract'
 import { deleteObjects } from '@/features/mailbox/files'
 import { badRequest, missingLabel } from '@/features/mailbox/http'
 
-const INVALID = `Kirim ids (1 sampai ${MAX_BULK} id surat)`
+const INVALID = `Kirim ids (1 sampai ${MAX_BULK} id email)`
 
 /** `{ ids, patch }`: the same change for several emails. A missing id is skipped. */
 export const PATCH: Handler<Env> = async (c) => {
   const bulk = parseBulk(await jsonInput(c), true)
-  if (!bulk?.patch) return badRequest(c, `${INVALID} dan patch (seperti PATCH satu surat).`)
+  if (!bulk?.patch) return badRequest(c, `${INVALID} dan patch (seperti PATCH satu email).`)
   const result = await database(c.env).mailboxBulkUpdate(bulk.ids, bulk.patch)
   return result === 'unknown-label' ? missingLabel(c) : c.json(result)
 }

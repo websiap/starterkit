@@ -24,24 +24,24 @@ export default function LabelList() {
   const [removing, setRemoving] = useState<LabelStat | null>(null)
 
   return <div className="space-y-6">
-    <PageHeader title="Label" description="Pengelompokan surat Anda sendiri. Label tidak terlihat oleh akun lain, termasuk admin."
-      actions={<Button onClick={() => setEditing('new')}><Plus />Label baru</Button>} back={{ to: '/app/mail', label: 'Surat' }} />
+    <PageHeader title="Label" description="Pengelompokan email untuk semua pengguna: label yang dibuat dan dipasang terlihat oleh semua akun."
+      actions={<Button onClick={() => setEditing('new')}><Plus />Label baru</Button>} back={{ to: '/app/mail', label: 'Email' }} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error && <Skeleton className="h-32 w-full" />}
-    {data && !data.length && <EmptyState icon={Tag} title="Belum ada label" description="Buat label, lalu beri label pada surat dari daftar atau panel baca."
+    {data && !data.length && <EmptyState icon={Tag} title="Belum ada label" description="Buat label, lalu beri label pada email dari daftar atau panel baca."
       action={<Button onClick={() => setEditing('new')}><Plus />Label baru</Button>} />}
     {data && data.length > 0 && <ul className="divide-y rounded-lg border">
       {data.map(label => <li key={label.id} className="flex items-center gap-3 px-4 py-3">
         <span className="size-3 shrink-0 rounded-full" style={{ background: label.color }} />
         <span className="min-w-0 flex-1 truncate font-medium">{label.name}</span>
-        <Link className="text-sm text-muted-foreground hover:underline" to={`/app/mail/label/${label.id}`}>{label.email_count} surat</Link>
+        <Link className="text-sm text-muted-foreground hover:underline" to={`/app/mail/label/${label.id}`}>{label.email_count} email</Link>
         <Button variant="ghost" size="icon-sm" onClick={() => setEditing(label)} aria-label={`Ubah ${label.name}`}><Pencil /></Button>
         <Button variant="ghost" size="icon-sm" className="text-destructive" onClick={() => setRemoving(label)} aria-label={`Hapus ${label.name}`}><Trash2 /></Button>
       </li>)}
     </ul>}
     <LabelForm key={editing === null ? 'closed' : editing === 'new' ? 'new' : editing.id} label={editing} onClose={() => setEditing(null)} />
     <ConfirmDialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
-      title={`Hapus label “${removing?.name ?? ''}”?`} description="Label dilepas dari semua surat. Suratnya sendiri tidak dihapus."
+      title={`Hapus label “${removing?.name ?? ''}”?`} description="Label dilepas dari semua email. Emailnya sendiri tidak dihapus."
       onConfirm={async () => { if (removing) { await request(`/api/mailbox/labels/${removing.id}`, 'DELETE'); toast.success('Label dihapus.') } }} />
   </div>
 }

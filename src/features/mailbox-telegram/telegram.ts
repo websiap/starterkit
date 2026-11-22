@@ -88,7 +88,7 @@ export function formatEmail(email: ForwardedEmail, style: TelegramStyle, appUrl 
   }
 
   const header = [
-    rich ? `<b>Surat baru</b> untuk ${text(email.toAddress)}` : `Surat baru untuk ${email.toAddress}`,
+    rich ? `<b>Email baru</b> untuk ${text(email.toAddress)}` : `Email baru untuk ${email.toAddress}`,
     `${bold('Dari:')} ${text(from)}`,
     `${bold('Subjek:')} ${text(subject)}`,
     ...(email.attachments ? [`${bold('Lampiran:')} ${email.attachments}`] : []),

@@ -30,21 +30,21 @@ export default function AliasList() {
   const copy = (alias: AliasInfo) => navigator.clipboard.writeText(alias.address).then(() => toast.success('Alamat disalin.'), () => toast.error('Tidak bisa menyalin.'))
 
   return <div className="space-y-6">
-    <PageHeader title="Alamat" description="Alamat email yang menerima surat. Surat ke alamat yang dimatikan ditolak. Alamat baru juga dibuat otomatis saat surat pertama masuk, bila catch-all menyala."
+    <PageHeader title="Alamat" description="Alamat yang menerima email. Email ke alamat yang dimatikan ditolak. Alamat baru juga dibuat otomatis saat email pertama masuk, bila catch-all menyala."
       actions={<Button onClick={() => setCreating(true)} disabled={!data?.domain}><Plus />Alamat baru</Button>} />
 
     {data && !data.domain && <Alert><AlertDescription>
-      Domain surat belum diatur, jadi surat ke domain ini ditolak. Isi di <Link className="underline" to="/admin/settings">pengaturan</Link>.
+      Domain email belum diatur, jadi email ke domain ini ditolak. Isi di <Link className="underline" to="/admin/settings">pengaturan</Link>.
     </AlertDescription></Alert>}
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
 
     {!data && !error && <Skeleton className="h-40 w-full" />}
-    {data && !data.items.length && <EmptyState icon={AtSign} title="Belum ada alamat" description="Buat alamat, atau biarkan alamat baru dibuat otomatis saat surat pertama masuk (jika admin mengaktifkannya)."
+    {data && !data.items.length && <EmptyState icon={AtSign} title="Belum ada alamat" description="Buat alamat, atau biarkan alamat baru dibuat otomatis saat email pertama masuk (jika admin mengaktifkannya)."
       action={data.domain ? <Button onClick={() => setCreating(true)}><Plus />Alamat baru</Button> : undefined} />}
     {data && data.items.length > 0 && <div className="rounded-lg border">
       <Table>
         <TableHeader><TableRow>
-          <TableHead>Alamat</TableHead><TableHead>Surat</TableHead><TableHead>Aktif</TableHead><TableHead className="w-24" />
+          <TableHead>Alamat</TableHead><TableHead>Email</TableHead><TableHead>Aktif</TableHead><TableHead className="w-24" />
         </TableRow></TableHeader>
         <TableBody>
           {data.items.map(alias => <TableRow key={alias.id}>
@@ -66,7 +66,7 @@ export default function AliasList() {
     {data?.domain && <CreateAlias open={creating} onOpenChange={setCreating} domain={data.domain} />}
     <ConfirmDialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus"
       title={`Hapus ${removing?.address ?? ''}?`}
-      description={removing?.email_count ? `${removing.email_count} surat di alamat ini ikut dihapus permanen, beserta lampirannya.` : 'Surat yang masuk lagi ke alamat ini akan ditolak atau, jika penerimaan otomatis aktif, membuat alamat baru.'}
+      description={removing?.email_count ? `${removing.email_count} email di alamat ini ikut dihapus permanen, beserta lampirannya.` : 'Email yang masuk lagi ke alamat ini akan ditolak atau, jika penerimaan otomatis aktif, membuat alamat baru.'}
       onConfirm={async () => { if (removing) { await request(`/api/mailbox/aliases/${removing.id}`, 'DELETE'); toast.success('Alamat dihapus.') } }} />
   </div>
 }

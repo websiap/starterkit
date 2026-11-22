@@ -47,7 +47,7 @@ export default function TelegramPage() {
   const connected = hasToken && !!status?.chatId
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Telegram"
-      description="Surat yang dipilih di Aturan dikirim juga ke satu chat Telegram, pribadi atau grup. Formatnya (lengkap, ringkas, atau notifikasi) juga dipilih per aturan. Lampiran dan tampilan HTML tetap di aplikasi." />
+      description="Email yang dipilih di Aturan dikirim juga ke satu chat Telegram, pribadi atau grup. Formatnya (lengkap, ringkas, atau notifikasi) juga dipilih per aturan. Lampiran dan tampilan HTML tetap di aplikasi." />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {status?.settingsKeyMissing && <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan. Jalankan ulang deploy, atau atur secret itu di Cloudflare.</AlertDescription></Alert>}
 
@@ -66,11 +66,11 @@ export default function TelegramPage() {
               : <Connect onBot={setBot} onConnected={() => void refetch()} />}
         </Step>
 
-        <Step n={3} title="Pilih surat yang dikirim" done={status.rules > 0}>
+        <Step n={3} title="Pilih email yang dikirim" done={status.rules > 0}>
           {status.rules > 0
             ? <p className="text-muted-foreground">{status.rules} aturan aktif mengirim ke Telegram. Ubah di <a className="underline" href="/admin/rules">Aturan</a>.</p>
             : <div className="space-y-3">
-              <p className="text-muted-foreground">Belum ada aturan yang mengirim ke Telegram, jadi belum ada surat yang dikirim. Buat aturan dengan <strong className="text-foreground">Kirim juga ke Telegram</strong>, misalnya kondisi <strong className="text-foreground">Semua surat</strong> untuk mengirim semuanya.</p>
+              <p className="text-muted-foreground">Belum ada aturan yang mengirim ke Telegram, jadi belum ada email yang dikirim. Buat aturan dengan <strong className="text-foreground">Kirim juga ke Telegram</strong>, misalnya kondisi <strong className="text-foreground">Semua email</strong> untuk mengirim semuanya.</p>
               <Button size="sm" variant="outline" asChild><a href="/admin/rules">Buka Aturan</a></Button>
             </div>}
         </Step>
@@ -148,7 +148,7 @@ function Connect({ onBot, onConnected }: { onBot: (bot: string) => void; onConne
   }, [pending])
 
   if (!pending) return <div className="space-y-3">
-    <p className="text-muted-foreground">Pilih ke mana surat dikirim. Tidak perlu mencari chat id.</p>
+    <p className="text-muted-foreground">Pilih ke mana email dikirim. Tidak perlu mencari chat id.</p>
     <Button onClick={start} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send />}Hubungkan</Button>
   </div>
 
@@ -195,7 +195,7 @@ function Connected({ status, onChange }: { status: TelegramStatus; onChange: () 
         <Unplug />Putuskan / ganti chat
       </Button>
     </div>
-    <p className="text-xs text-muted-foreground">Gagal kirim ke Telegram tidak menolak surat: surat tetap tersimpan di aplikasi.</p>
+    <p className="text-xs text-muted-foreground">Gagal kirim ke Telegram tidak menolak email: email tetap tersimpan di aplikasi.</p>
   </div>
 }
 

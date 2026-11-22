@@ -26,7 +26,7 @@ export function startLive() {
   next.onmessage = event => {
     if (event.data === 'pong') return
     refresh()
-    if ((JSON.parse(String(event.data)) as LiveMessage).type === 'mail' && document.visibilityState === 'visible') toast('Surat baru masuk.')
+    if ((JSON.parse(String(event.data)) as LiveMessage).type === 'mail' && document.visibilityState === 'visible') toast('Email baru masuk.')
   }
   next.onclose = () => {
     clearInterval(keepalive)
