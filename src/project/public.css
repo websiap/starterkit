@@ -1,0 +1,8 @@
+/* The project's public pages, after the starter's src/style.css (same palette). Campaign pages (phase 2). */
+.campaign-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
+.campaign-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere;margin-bottom:14px}
+.campaign-meta{color:var(--muted);font-size:14px;line-height:1.7;margin-bottom:6px}
+.campaign-closed{color:#a35a00;font-weight:600}
+.campaign-location{color:var(--muted);font-size:14px;line-height:1.7;margin-bottom:24px}
+.campaign-location a{text-decoration:underline}
+.campaign-note{border:1px dashed var(--border);border-radius:8px;padding:14px 16px;color:var(--muted);font-size:14px}

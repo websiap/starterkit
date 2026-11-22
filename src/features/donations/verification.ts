@@ -4,7 +4,7 @@
 // organization verification (user decision 2026-11-22). Runs inside the Durable Object.
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
-import { actorOf, adminOnly, signedOut, type Actor } from './accounts'
+import { actorOf, adminActor, signedOut, type Actor } from './accounts'
 import {
   VERIFICATION_FIELDS, VERIFICATION_SLOTS,
   type DomainError, type MyVerification, type VerificationAction, type VerificationDetail, type VerificationRow, type VerificationStatus,
@@ -141,21 +141,15 @@ const QUEUE_LIST: ListSpec = {
 type QueueRow = { id: number; status: VerificationStatus; name: string; whatsapp: string | null; documents: number; submitted_at: number | null; decided_at: number | null }
 const toRow = (row: QueueRow): VerificationRow => ({ id: row.id, status: row.status, name: row.name, whatsapp: row.whatsapp, documents: row.documents, submittedAt: row.submitted_at, decidedAt: row.decided_at })
 
-function administrator(sql: SqlStorage, userId: number): Actor | DomainError {
-  const actor = actorOf(sql, userId)
-  if (!actor) return signedOut
-  return actor.role === 'admin' ? actor : adminOnly
-}
-
 export function listVerifications(sql: SqlStorage, userId: number, search: string): ListPage<VerificationRow> | DomainError {
-  const actor = administrator(sql, userId)
+  const actor = adminActor(sql, userId)
   if ('error' in actor) return actor
   const page = listPage<QueueRow>(sql, QUEUE, 'id, status, name, whatsapp, documents, submitted_at, decided_at', QUEUE_LIST, parseListQuery(new URLSearchParams(search), QUEUE_LIST))
   return { total: page.total, items: page.items.map(toRow) }
 }
 
 export function verificationDetail(sql: SqlStorage, userId: number, id: number): VerificationDetail | DomainError {
-  const actor = administrator(sql, userId)
+  const actor = adminActor(sql, userId)
   if ('error' in actor) return actor
   const row = sql.exec<QueueRow>(`SELECT id, status, name, whatsapp, documents, submitted_at, decided_at FROM ${QUEUE} WHERE id = ?`, id).toArray()[0]
   if (!row) return missing
@@ -186,7 +180,7 @@ const DECISIONS: Record<VerificationAction, { from: VerificationStatus[]; to: Ve
 export function decide(storage: Storage, userId: number, id: number, action: VerificationAction, reason: string): VerificationDetail | DomainError {
   const result = storage.transactionSync((): DomainError | null => {
     const sql = storage.sql
-    const actor = administrator(sql, userId)
+    const actor = adminActor(sql, userId)
     if ('error' in actor) return actor
     const row = sql.exec<Row & { user_id: number | null }>(`SELECT donations_verifications.*, donations_parties.user_id FROM donations_verifications
       JOIN donations_parties ON donations_parties.id = donations_verifications.party_id WHERE donations_verifications.id = ?`, id).toArray()[0]
@@ -212,7 +206,7 @@ export function decide(storage: Storage, userId: number, id: number, action: Ver
 export function openDocument(storage: Storage, userId: number, id: number, slot: string): { key: string; type: string; size: number } | DomainError {
   return storage.transactionSync(() => {
     const sql = storage.sql
-    const actor = administrator(sql, userId)
+    const actor = adminActor(sql, userId)
     if ('error' in actor) return actor
     const asset = sql.exec<{ object_key: string; content_type: string; size: number }>(
       `SELECT donations_assets.object_key, donations_assets.content_type, donations_assets.size FROM donations_verification_documents

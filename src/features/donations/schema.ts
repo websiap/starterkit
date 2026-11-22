@@ -159,4 +159,53 @@ export const migrations = [
     name: 'donations_0006_region',
     sql: `ALTER TABLE donations_parties ADD COLUMN region TEXT;`,
   },
+  {
+    // Campaigns and their categories (DESIGN §3, INVENTORY 2.1–2.12). Lifecycle (`status`) and visibility (`listed`)
+    // are two columns: a published campaign can stay out of the public listing. `target` is money in the campaign's
+    // currency (DESIGN §3, money.ts), null for an unlimited campaign; `deadline` is a calendar date, so a timezone
+    // change cannot move it. An old slug stays an alias, so a shared link keeps working after the address is renamed.
+    name: 'donations_0007_campaigns',
+    sql: `CREATE TABLE donations_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(name) BETWEEN 1 AND 60),
+    slug TEXT NOT NULL UNIQUE CHECK(slug NOT GLOB '*[^a-z0-9-]*' AND length(slug) BETWEEN 1 AND 60),
+    private INTEGER NOT NULL DEFAULT 0 CHECK(private IN (0, 1)),
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE CHECK(slug NOT GLOB '*[^a-z0-9-]*' AND length(slug) BETWEEN 1 AND 60),
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+    category_id INTEGER NOT NULL REFERENCES donations_categories(id),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'review', 'published', 'archived')),
+    listed INTEGER NOT NULL DEFAULT 1 CHECK(listed IN (0, 1)),
+    currency TEXT NOT NULL CHECK(currency IN ('IDR', 'MYR')),
+    target INTEGER CHECK(target IS NULL OR target > 0),
+    deadline TEXT CHECK(deadline IS NULL OR (length(deadline) = 10 AND deadline GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')),
+    location TEXT NOT NULL DEFAULT '' CHECK(length(location) <= 160),
+    location_url TEXT NOT NULL DEFAULT '' CHECK(length(location_url) <= 500),
+    published_at INTEGER,
+    archived_at INTEGER,
+    created_at INTEGER NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  ) STRICT;
+  CREATE INDEX donations_campaigns_category ON donations_campaigns(category_id);
+  CREATE INDEX donations_campaigns_status ON donations_campaigns(status, updated_at);
+
+  CREATE TABLE donations_campaign_slugs (
+    slug TEXT PRIMARY KEY CHECK(slug NOT GLOB '*[^a-z0-9-]*' AND length(slug) BETWEEN 1 AND 60),
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_campaign_slugs_campaign ON donations_campaign_slugs(campaign_id);
+
+  -- The first category, so the campaign form has something to choose. The team renames it or adds its own.
+  INSERT INTO donations_categories (name, slug, private, position, created_at, updated_at)
+    VALUES ('Umum', 'umum', 0, 0, strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000);`,
+  },
 ]

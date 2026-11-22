@@ -1,0 +1,197 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { describe, expect, it } from 'vitest'
+import type { ListPage } from '@/features/list/contract'
+import type { CampaignDetail, CampaignRow, Category } from './contract'
+import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+
+const PASS = 'Permanent-member-123!'
+
+/** An account made by the administrator, its temporary password already replaced: its id and a session. */
+async function member(admin: string, number: string, role: 'member' | 'admin' = 'member') {
+  const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: number, password: PASSWORD, role } })
+  const { user } = await created.json<{ user: { id: number } }>()
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASSWORD } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: PASS } })
+  return { id: user.id, cookie: cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASS } })) }
+}
+
+const categories = async (cookie: string) => (await call('/api/admin/kategori', { cookie })).json<{ categories: Category[] }>()
+const campaigns = async (cookie: string, query = '') => (await call(`/api/admin/kampanye${query}`, { cookie })).json<ListPage<CampaignRow>>()
+const campaign = async (cookie: string, id: number) => (await call(`/api/admin/kampanye/${id}`, { cookie })).json<{ campaign: CampaignDetail }>()
+const save = (cookie: string, id: number, body: unknown) => call(`/api/admin/kampanye/${id}`, { method: 'PUT', cookie, body })
+const act = (cookie: string, id: number, action: string) => call(`/api/admin/kampanye/${id}`, { method: 'POST', cookie, body: { action } })
+const publicPage = async (slug: string) => call(`/k/${slug}`)
+
+/** Creates a campaign with the given fields, returning its detail. */
+async function create(cookie: string, body: Record<string, unknown>) {
+  const response = await call('/api/admin/kampanye', { method: 'POST', cookie, body })
+  expect(response.status).toBe(200)
+  return (await response.json<{ campaign: CampaignDetail }>()).campaign
+}
+
+const basics = (categoryId: number, over: Record<string, unknown> = {}) => ({
+  slug: 'santunan-yatim', title: 'Santunan Yatim Ramadhan', categoryId, currency: 'IDR',
+  target: '50000000', deadline: '2026-03-30', location: 'Bandung', locationUrl: 'https://maps.google.com/x', listed: true, ...over,
+})
+
+describe('categories', () => {
+  it('start with one, and are added, renamed, made private and ordered', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const first = (await categories(admin)).categories
+    expect(first.map(category => [category.name, category.position])).toEqual([['Umum', 0]])
+    await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: 'Kesehatan' } })
+    await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: 'Wakaf' } })
+    const added = (await categories(admin)).categories
+    expect(added.map(category => [category.name, category.slug, category.position])).toEqual([['Umum', 'umum', 0], ['Kesehatan', 'kesehatan', 1], ['Wakaf', 'wakaf', 2]])
+    expect((await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: 'kesehatan' } })).status).toBe(409)
+    expect((await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: '' } })).status).toBe(400)
+    // Rename: the slug follows the name, and stays unique.
+    const health = added[1]!
+    await call(`/api/admin/kategori/${health.id}`, { method: 'PUT', cookie: admin, body: { name: 'Kesehatan & Medis' } })
+    const renamed = (await categories(admin)).categories.find(category => category.id === health.id)!
+    expect([renamed.name, renamed.slug]).toEqual(['Kesehatan & Medis', 'kesehatan-medis'])
+    // Private, and moved up above Umum.
+    await call(`/api/admin/kategori/${health.id}`, { method: 'PUT', cookie: admin, body: { private: true, move: 'up' } })
+    const moved = (await categories(admin)).categories
+    expect(moved.map(category => [category.name, category.private, category.position])).toEqual([['Kesehatan & Medis', true, 0], ['Umum', false, 1], ['Wakaf', false, 2]])
+    expect((await call(`/api/admin/kategori/${health.id}`, { method: 'PUT', cookie: admin, body: { move: 'sideways' } })).status).toBe(400)
+  })
+
+  it('are deleted only after their campaigns move, and the last one stays', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const only = (await categories(admin)).categories[0]!
+    expect((await call(`/api/admin/kategori/${only.id}`, { method: 'DELETE', cookie: admin })).status).toBe(409)
+    await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: 'Wakaf' } })
+    const [umum, wakaf] = (await categories(admin)).categories
+    const made = await create(admin, { title: 'Wakaf Sumur', categoryId: umum!.id, currency: 'IDR' })
+    expect((await call(`/api/admin/kategori/${umum!.id}`, { method: 'DELETE', cookie: admin })).status).toBe(409)
+    expect((await call(`/api/admin/kategori/${umum!.id}?moveTo=${umum!.id}`, { method: 'DELETE', cookie: admin })).status).toBe(400)
+    await call(`/api/admin/kategori/${umum!.id}?moveTo=${wakaf!.id}`, { method: 'DELETE', cookie: admin })
+    const left = (await categories(admin)).categories
+    expect(left.map(category => category.name)).toEqual(['Wakaf'])
+    expect((await campaign(admin, made.id)).campaign.categoryId).toBe(wakaf!.id)
+  })
+})
+
+describe('campaign basics', () => {
+  it('are created as a draft and saved, with the money and date rules', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim Ramadhan', categoryId, currency: 'IDR' })
+    expect([made.status, made.listed, made.target, made.slug]).toEqual(['draft', true, null, 'santunan-yatim-ramadhan'])
+    expect((await campaigns(admin)).items.map(row => row.id)).toEqual([made.id])
+
+    expect((await save(admin, made.id, basics(categoryId, { target: '0' }))).status).toBe(400)
+    expect((await save(admin, made.id, basics(categoryId, { target: '12.5' }))).status).toBe(400)
+    expect((await save(admin, made.id, basics(categoryId, { deadline: '2026-02-30' }))).status).toBe(400)
+    expect((await save(admin, made.id, basics(categoryId, { locationUrl: 'javascript:alert(1)' }))).status).toBe(400)
+    expect((await save(admin, made.id, basics(categoryId, { slug: 'Santunan Yatim' }))).status).toBe(400)
+    expect((await save(admin, made.id, basics(categoryId, { categoryId: 999 }))).status).toBe(404)
+
+    const saved = await (await save(admin, made.id, basics(categoryId))).json<{ campaign: CampaignDetail }>()
+    expect([saved.campaign.target, saved.campaign.deadline, saved.campaign.location, saved.campaign.shortPath])
+      .toEqual(['50000000', '2026-03-30', 'Bandung', '/k/santunan-yatim'])
+    // MYR keeps two decimals, canonicalised; more decimals than the exponent are refused, never rounded.
+    expect((await save(admin, made.id, basics(categoryId, { currency: 'MYR', target: '12.505' }))).status).toBe(400)
+    const sen = await (await save(admin, made.id, basics(categoryId, { currency: 'MYR', target: '12.5', deadline: null, locationUrl: '' }))).json<{ campaign: CampaignDetail }>()
+    expect(sen.campaign.target).toBe('12.50')
+  })
+
+  it('keep a shared link working when the address is renamed, and refuse a taken one', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim' }))
+    await act(admin, made.id, 'publish') // only a published campaign has a public page to alias to
+    const other = await create(admin, { title: 'Wakaf Sumur', categoryId, currency: 'IDR' })
+    expect((await save(admin, other.id, basics(categoryId, { slug: 'santunan-yatim' }))).status).toBe(409)
+    const renamed = await (await save(admin, made.id, basics(categoryId, { slug: 'santunan' }))).json<{ campaign: CampaignDetail }>()
+    expect(renamed.campaign.slug).toBe('santunan')
+    // The old address still answers with the same campaign (the public page is HTML, not JSON).
+    expect(await (await publicPage('santunan-yatim')).text()).toContain('Santunan Yatim Ramadhan')
+    // Renaming back frees nothing: every address the campaign ever had keeps opening it.
+    const back = await (await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim' }))).json<{ campaign: CampaignDetail }>()
+    expect(back.campaign.slug).toBe('santunan-yatim')
+    expect((await publicPage('santunan')).status).toBe(200)
+    expect(await (await publicPage('santunan')).text()).toContain('Santunan Yatim Ramadhan')
+  })
+
+  it('copy another campaign on request, never its donations', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const source = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, source.id, basics(categoryId, { slug: 'santunan-yatim', target: '25000000' }))
+    const copy = await create(admin, { title: 'Santunan Yatim 2027', categoryId, currency: 'IDR', copyFrom: source.id })
+    expect(copy.id).not.toBe(source.id)
+    expect([copy.status, copy.target, copy.deadline, copy.location, copy.slug]).toEqual(['draft', '25000000', '2026-03-30', 'Bandung', 'santunan-yatim-2027'])
+    expect((await call(`/api/admin/kampanye`, { method: 'POST', cookie: admin, body: { title: 'x', categoryId, currency: 'IDR', copyFrom: 999 } })).status).toBe(404)
+  })
+})
+
+describe('lifecycle and visibility', () => {
+  it('moves draft → review → published → archived, and only forward', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    expect((await act(admin, made.id, 'archive')).status).toBe(409)
+    expect((await act(admin, made.id, 'submit')).status).toBe(200)
+    expect((await act(admin, made.id, 'submit')).status).toBe(409)
+    const published = await (await act(admin, made.id, 'publish')).json<{ campaign: CampaignDetail }>()
+    expect(published.campaign.status).toBe('published')
+    expect(published.campaign.publishedAt).not.toBeNull()
+    const archived = await (await act(admin, made.id, 'archive')).json<{ campaign: CampaignDetail }>()
+    expect(archived.campaign.archivedAt).not.toBeNull()
+    expect((await act(admin, made.id, 'publish')).status).toBe(409)
+    expect((await act(admin, made.id, 'reopen')).status).toBe(200)
+    expect((await campaign(admin, made.id)).campaign.status).toBe('draft')
+  })
+
+  it('a published campaign is archived, never deleted', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    expect((await call(`/api/admin/kampanye/${made.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    expect((await call(`/api/admin/kampanye/${made.id}`, { cookie: admin })).status).toBe(404)
+    const published = await create(admin, { title: 'Wakaf Sumur', categoryId, currency: 'IDR' })
+    await act(admin, published.id, 'publish')
+    expect(await (await call(`/api/admin/kampanye/${published.id}`, { method: 'DELETE', cookie: admin })).json())
+      .toEqual({ error: 'Kampanye yang sudah terbit diarsipkan, tidak dihapus.' })
+  })
+
+  it('the public page answers for published and archived, not for a draft, whoever asks', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim' }))
+    expect((await publicPage('santunan-yatim')).status).toBe(404)
+    await act(admin, made.id, 'publish')
+    const page = await (await publicPage('santunan-yatim')).text()
+    expect(page).toContain('Santunan Yatim')
+    expect(page).toContain('Rp 50.000.000')
+    expect(page).toContain('30 Mar 2026')
+    // A private category hides its campaigns from listings, not from their own link.
+    await call(`/api/admin/kategori/${categoryId}`, { method: 'PUT', cookie: admin, body: { private: true } })
+    expect((await publicPage('santunan-yatim')).status).toBe(200)
+    await act(admin, made.id, 'archive')
+    expect((await publicPage('santunan-yatim')).status).toBe(200)
+    expect(await (await publicPage('santunan-yatim')).text()).toContain('diarsipkan')
+  })
+})
+
+describe('who may call what', () => {
+  it('guest, member and CS each get only their own; the administrator does the rest', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const donor = await member(admin, '6281200000001')
+    const cs = await member(admin, '6281200000002')
+    await call(`/api/admin/anggota/${cs.id}`, { method: 'PUT', cookie: admin, body: { cs: true, canMarkPaid: false } })
+    const callers = { guest: '', donor: donor.cookie, cs: cs.cookie, admin }
+    const statuses = async (path: string, init: { method?: string; body?: unknown } = {}) =>
+      Object.fromEntries(await Promise.all(Object.entries(callers).map(async ([who, cookie]) => [who, (await call(path, { ...init, cookie })).status])))
+    expect(await statuses('/api/admin/kampanye')).toEqual({ guest: 401, donor: 403, cs: 403, admin: 200 })
+    expect(await statuses('/api/admin/kampanye', { method: 'POST', body: { title: 'x', categoryId: 999, currency: 'IDR' } })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 404 })
+    expect(await statuses('/api/admin/kategori')).toEqual({ guest: 401, donor: 403, cs: 403, admin: 200 })
+    expect(await statuses('/api/admin/kategori/999', { method: 'PUT', body: { name: 'x' } })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 404 })
+    expect(await statuses('/k/tidak-ada')).toEqual({ guest: 404, donor: 404, cs: 404, admin: 404 })
+  })
+})

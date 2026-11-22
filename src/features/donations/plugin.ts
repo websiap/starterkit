@@ -1,6 +1,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as accounts from './accounts'
-import type { BankInput, CodePurpose, ProfileInput, StaffInput, VerificationAction } from './contract'
+import * as campaigns from './campaigns'
+import type { BankInput, CampaignAction, CampaignInput, CategoryInput, CodePurpose, ProfileInput, StaffInput, VerificationAction } from './contract'
 import * as codes from './codes'
 import { JOB_KINDS } from './job-kinds'
 import * as members from './members'
@@ -56,6 +57,20 @@ const plugin = definePlugin({
     donationsRequestReset: write(({ storage }: RpcContext, userId: number, targetId: number, note: string) => resets.requestReset(storage, userId, targetId, note)),
     donationsCompleteReset: write(async ({ storage, env }: RpcContext, userId: number, id: number, password: unknown) => resets.completeReset(storage, env.AUTH_PEPPER, userId, id, password)),
     donationsCancelReset: write(({ storage }: RpcContext, userId: number, id: number) => resets.cancelReset(storage, userId, id)),
+
+    /** Campaigns and their categories (DESIGN §3): administrator work, all of it. */
+    donationsCategories: read(({ sql }: RpcContext, userId: number) => campaigns.listCategories(sql, userId)),
+    donationsCreateCategory: write(({ storage }: RpcContext, userId: number, name: unknown) => campaigns.createCategory(storage, userId, name)),
+    donationsUpdateCategory: write(({ storage }: RpcContext, userId: number, id: number, patch: CategoryInput) => campaigns.updateCategory(storage, userId, id, patch)),
+    donationsDeleteCategory: write(({ storage }: RpcContext, userId: number, id: number, moveTo: number | null) => campaigns.deleteCategory(storage, userId, id, moveTo)),
+    donationsCampaigns: read(({ sql }: RpcContext, userId: number, search: string) => campaigns.listCampaigns(sql, userId, search)),
+    donationsCampaign: read(({ sql }: RpcContext, userId: number, id: number) => campaigns.campaignDetail(sql, userId, id)),
+    donationsCreateCampaign: write(({ storage }: RpcContext, userId: number, input: unknown) => campaigns.createCampaign(storage, userId, input)),
+    donationsSaveCampaign: write(({ storage }: RpcContext, userId: number, id: number, input: CampaignInput) => campaigns.saveCampaign(storage, userId, id, input)),
+    donationsCampaignAction: write(({ storage }: RpcContext, userId: number, id: number, action: Exclude<CampaignAction, 'delete'>) => campaigns.campaignAction(storage, userId, id, action)),
+    donationsDeleteCampaign: write(({ storage }: RpcContext, userId: number, id: number) => campaigns.deleteCampaign(storage, userId, id)),
+    /** The public campaign page behind a short link: no session, published and archived only. */
+    donationsPublicCampaign: read(({ sql }: RpcContext, slug: string) => campaigns.publicCampaign(sql, slug)),
   },
 })
 

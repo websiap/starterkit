@@ -35,6 +35,13 @@ export const canOperate = (actor: Actor) => actor.role === 'admin' || actor.cs !
 export const signedOut: DomainError = { error: 'Silakan login.', status: 403 }
 export const adminOnly: DomainError = { error: 'Hanya admin.', status: 403 }
 
+/** The caller when they are an administrator: campaigns, staff and verification are administrator work. */
+export function adminActor(sql: SqlStorage, userId: number): Actor | DomainError {
+  const actor = actorOf(sql, userId)
+  if (!actor) return signedOut
+  return actor.role === 'admin' ? actor : adminOnly
+}
+
 /** Validates the signup form. The number is read the same way the login reads it. */
 export function signupInput(value: unknown): SignupInput | DomainError {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : {}

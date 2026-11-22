@@ -1,4 +1,5 @@
 // Shapes shared by the donations routes, the Durable Object and the browser. Pure.
+import { formatAmount, isCurrency, parseAmount, type Currency } from './money'
 
 export type DomainError = { error: string; status: 400 | 403 | 404 | 409 | 429 }
 
@@ -228,4 +229,145 @@ export function resetRequestInput(value: unknown): { userId: number; note: strin
   const note = typeof input.note === 'string' ? input.note.trim() : ''
   if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0 || !note || note.length > 500) return null
   return { userId, note }
+}
+
+// Campaigns and categories (docs/donations/DESIGN.md §3, phase 2).
+
+/** Lifecycle of a campaign, separate from its visibility (`listed`). See the transition table in campaigns.ts. */
+export type CampaignStatus = 'draft' | 'review' | 'published' | 'archived'
+export const CAMPAIGN_STATUS: Record<CampaignStatus, { label: string; variant: 'outline' | 'warning' | 'success' | 'secondary' }> = {
+  draft: { label: 'Draf', variant: 'outline' },
+  review: { label: 'Menunggu tinjauan', variant: 'warning' },
+  published: { label: 'Terbit', variant: 'success' },
+  archived: { label: 'Diarsipkan', variant: 'secondary' },
+}
+
+/** A category (INVENTORY 2.8): unique name and slug, a private flag that keeps its campaigns out of public listings,
+ *  a display order, and how many campaigns use it. */
+export type Category = { id: number; name: string; slug: string; private: boolean; position: number; campaigns: number }
+
+/** What a category edit may change; a `move` swaps it with its neighbour in the display order. */
+export type CategoryInput = { name?: string; private?: boolean; move?: 'up' | 'down' }
+
+export function categoryInput(value: unknown): CategoryInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const patch: CategoryInput = {}
+  if (input.name !== undefined) { const name = categoryName(input.name); if (!name) return null; patch.name = name }
+  if (input.private !== undefined) { if (typeof input.private !== 'boolean') return null; patch.private = input.private }
+  if (input.move !== undefined) { if (input.move !== 'up' && input.move !== 'down') return null; patch.move = input.move }
+  return Object.keys(patch).length ? patch : null
+}
+
+/** A category name: trimmed, 1–60 characters. */
+export const categoryName = (value: unknown) => typeof value === 'string' && value.trim() && value.trim().length <= 60 ? value.trim() : null
+
+/** Browser-safe URL slug of a title: lower case letters, digits and single dashes, at most 60 characters. Pure. */
+export const slugify = (value: string) => value.normalize('NFKD').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '')
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
+/** A slug as typed by an administrator, or null. */
+export const slugInput = (value: unknown) => typeof value === 'string' && SLUG.test(value) && value.length <= 60 ? value : null
+
+/** The public path of a campaign: the short link shared in messages (INVENTORY 2.5). */
+export const campaignPath = (slug: string) => `/k/${slug}`
+
+/** A campaign deadline: the calendar date `YYYY-MM-DD` (the whole day counts, in the organization's timezone), or
+ *  null for none. A date that does not exist (2026-02-30) is refused. */
+export function deadlineDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : null
+}
+
+const dayFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** "30 Mar 2026" for a stored deadline date. Pure. */
+export const showDeadline = (deadline: string | null) => deadline ? dayFormat.format(new Date(`${deadline}T00:00:00Z`)) : null
+
+/** One campaign row of the administrator's list. Money is a canonical decimal string in the campaign's currency. */
+export type CampaignRow = {
+  id: number
+  slug: string
+  title: string
+  categoryId: number
+  category: string
+  categoryPrivate: boolean
+  status: CampaignStatus
+  listed: boolean
+  currency: Currency
+  /** The progress target; null is an unlimited campaign. */
+  target: string | null
+  deadline: string | null
+  updatedAt: number
+}
+
+export type CampaignDetail = CampaignRow & {
+  location: string
+  locationUrl: string
+  shortPath: string
+  createdAt: number
+  publishedAt: number | null
+  archivedAt: number | null
+}
+
+/** The editable basics of a campaign. The story, form and payment settings arrive with later slices. */
+export type CampaignInput = {
+  slug: string
+  title: string
+  categoryId: number
+  currency: Currency
+  target: string | null
+  deadline: string | null
+  location: string
+  locationUrl: string
+  listed: boolean
+}
+
+/**
+ * Validates a campaign edit. The target is canonicalised for its currency (`12.5` ringgit becomes `12.50`), and must
+ * be positive. The address is a slug as typed. A map link is http(s) or empty. Null when anything is malformed.
+ */
+export function campaignInput(value: unknown): CampaignInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const title = text(input.title, 160)
+  const slug = slugInput(input.slug)
+  const location = text(input.location ?? '', 160)
+  const locationUrl = text(input.locationUrl ?? '', 500)
+  const categoryId = input.categoryId
+  if (!title || !slug || location === null || locationUrl === null) return null
+  if (typeof categoryId !== 'number' || !Number.isSafeInteger(categoryId) || categoryId <= 0) return null
+  if (!isCurrency(input.currency)) return null
+  const currency = input.currency
+  const raw = input.target
+  const units = raw === undefined || raw === null || raw === '' ? null : parseAmount(raw, currency)
+  if (units !== null && units <= 0n) return null
+  if (raw !== undefined && raw !== null && raw !== '' && units === null) return null
+  const deadline = input.deadline === undefined || input.deadline === null || input.deadline === '' ? null : deadlineDate(input.deadline)
+  if (input.deadline != null && input.deadline !== '' && deadline === null) return null
+  if (locationUrl && !/^https?:\/\/[^\s]+$/i.test(locationUrl)) return null
+  return {
+    slug, title, categoryId, currency, target: units === null ? null : formatAmount(units, currency), deadline, location, locationUrl,
+    listed: input.listed !== false,
+  }
+}
+
+/** A lifecycle action an administrator may take (see TRANSITIONS in campaigns.ts). */
+export type CampaignAction = 'submit' | 'publish' | 'return' | 'archive' | 'reopen'
+export const isCampaignAction = (value: unknown): value is CampaignAction =>
+  ['submit', 'publish', 'return', 'archive', 'reopen'].includes(value as string)
+
+/** A campaign as the public page shows it: published, or archived at its old link. No draft, no contact data. */
+export type PublicCampaign = {
+  slug: string
+  title: string
+  category: string
+  status: 'published' | 'archived'
+  currency: Currency
+  target: string | null
+  deadline: string | null
+  location: string
+  locationUrl: string
+  shortPath: string
 }
