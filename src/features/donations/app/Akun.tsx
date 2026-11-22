@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// The member's own data: profile, WhatsApp number status, and the payout bank account (changing it asks for the
-// password), and identity verification for withdrawing commission. Number verification comes in a later slice.
+// The member's own data: profile, WhatsApp number status (reverse verification and number change), and the payout
+// bank account (changing it asks for the password), and identity verification for withdrawing commission.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Profile } from '@/features/donations/contract'
+import { showNumber } from '@/features/donations/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
-import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
@@ -14,13 +14,10 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { Textarea } from '@/ui/components/textarea'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request } from '@/ui/shared'
+import { NumberCard } from './NomorCard'
 import { VerificationCard } from './Verifikasi'
 
 const KEY = ['/api/akun/profil']
-/** 6281234567890 → 0812-3456-7890 for Indonesian numbers; others with a +. */
-export const showNumber = (digits: string) => digits.startsWith('62')
-  ? `0${digits.slice(2)}`.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3')
-  : `+${digits}`
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-2"><Label htmlFor={id}>{label}</Label>{children}{hint && <p id={`${id}-help`} className="text-xs text-muted-foreground">{hint}</p>}</div>
@@ -94,13 +91,7 @@ export default function Akun() {
     <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Profil &amp; verifikasi</h1><p className="text-sm text-muted-foreground">Data Anda, rekening untuk pencairan, dan verifikasi identitas.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {!data && !error ? <Skeleton className="h-64 w-full" /> : <>
-      {profile?.whatsapp && <Card>
-        <CardHeader><CardTitle>Nomor WhatsApp</CardTitle><CardDescription>Dipakai untuk masuk dan dihubungi CS.</CardDescription></CardHeader>
-        <CardContent><div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-          <span className="font-medium tabular-nums">{showNumber(profile.whatsapp)}</span>
-          {profile.whatsappVerified ? <Badge>Terverifikasi</Badge> : <Badge variant="outline">Belum terverifikasi</Badge>}
-        </div></CardContent>
-      </Card>}
+      {profile?.whatsapp && <NumberCard whatsapp={profile.whatsapp} verified={profile.whatsappVerified} />}
       {!profile && data && <Alert role="status"><AlertDescription>Lengkapi data diri Anda untuk mulai.</AlertDescription></Alert>}
       <ProfileForm key={profile?.partyId ?? 'new'} profile={profile} />
       {profile && <BankForm profile={profile} />}

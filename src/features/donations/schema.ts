@@ -121,4 +121,36 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_verification_log_by ON donations_verification_log(verification_id, at);`,
   },
+  {
+    // Reverse WhatsApp number verification (DESIGN §2): a short-lived code the member sends from their own WhatsApp to
+    // the organization's number; CS records the match. The code is stored only as a keyed hash. `verify` proves the
+    // number the login already uses; `change` proves a new number, which then becomes the login. A used or replaced
+    // code cannot come back (one row per code; matching consumes it).
+    name: 'donations_0005_codes_resets',
+    sql: `CREATE TABLE donations_contact_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    party_id INTEGER NOT NULL REFERENCES donations_parties(id),
+    purpose TEXT NOT NULL CHECK(purpose IN ('verify', 'change')),
+    number TEXT NOT NULL CHECK(number NOT GLOB '*[^0-9]*' AND length(number) BETWEEN 8 AND 15),
+    code_hash TEXT NOT NULL UNIQUE CHECK(length(code_hash) = 64),
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    used_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_contact_codes_party ON donations_contact_codes(party_id, purpose);
+  CREATE INDEX donations_contact_codes_open ON donations_contact_codes(party_id) WHERE used_at IS NULL;
+
+  CREATE TABLE donations_reset_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'requested' CHECK(status IN ('requested', 'completed', 'cancelled')),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500),
+    requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    requested_at INTEGER NOT NULL,
+    completed_at INTEGER,
+    completed_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  ) STRICT;
+  CREATE INDEX donations_reset_requests_open ON donations_reset_requests(status, requested_at);`,
+  },
 ]

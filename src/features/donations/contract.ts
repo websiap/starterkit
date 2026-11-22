@@ -4,6 +4,11 @@ export type DomainError = { error: string; status: 400 | 403 | 404 | 409 | 429 }
 
 export type SignupInput = { name: string; whatsapp: string; password: string; email: string; consent: boolean }
 
+/** 6281234567890 → 0812-3456-7890 for Indonesian numbers; others with a +. Pure, for the browser and the server. */
+export const showNumber = (digits: string) => digits.startsWith('62')
+  ? `0${digits.slice(2)}`.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3')
+  : `+${digits}`
+
 /** The signed-in person's own profile. `null` fields are not set yet. */
 export type Profile = {
   partyId: number
@@ -128,3 +133,57 @@ export type VerificationDetail = VerificationRow & {
 
 export type VerificationAction = 'approve' | 'reject' | 'ban' | 'revoke' | 'unban'
 export const isVerificationAction = (value: unknown): value is VerificationAction => ['approve', 'reject', 'ban', 'revoke', 'unban'].includes(value as string)
+
+/** Reverse WhatsApp verification (DESIGN §2): `verify` proves the login number, `change` proves a new one. */
+export type CodePurpose = 'verify' | 'change'
+export const CODE_PURPOSE_LABEL: Record<CodePurpose, string> = { verify: 'Verifikasi nomor akun', change: 'Ganti nomor akun' }
+
+/** One open code of the caller: what it proves and how long it still waits. The code itself is shown once, at creation. */
+export type MyCode = { id: number; purpose: CodePurpose; number: string; createdAt: number; expiresAt: number }
+
+/** Validates a code request: `{ purpose: 'verify' }` or `{ purpose: 'change', number, password }`. */
+export function codeRequestInput(value: unknown): { purpose: CodePurpose; number?: string; password?: string } | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  if (input.purpose === 'verify') return { purpose: 'verify' }
+  if (input.purpose !== 'change') return null
+  const number = typeof input.number === 'string' ? input.number.trim() : ''
+  if (!number || number.length > 40 || typeof input.password !== 'string' || input.password.length > 128) return null
+  return { purpose: 'change', number, password: input.password }
+}
+
+/** A code waiting in the CS queue: whose, which number it proves, and until when. */
+export type PendingCode = {
+  id: number
+  name: string
+  whatsapp: string | null
+  number: string
+  purpose: CodePurpose
+  createdAt: number
+  expiresAt: number
+}
+
+/** The CS or administrator action on one code: the message arrived (`match`, with the code) or it did not (`cancel`). */
+export type CodeAction = 'match' | 'cancel'
+export const isCodeAction = (value: unknown): value is CodeAction => value === 'match' || value === 'cancel'
+
+/** A password reset a member asked CS for (DESIGN §2). The administrator sets the temporary password. */
+export type ResetRequest = {
+  id: number
+  userId: number | null
+  name: string
+  whatsapp: string | null
+  note: string
+  requestedAt: number
+  requestedBy: string
+}
+
+/** Validates a reset request: why the identity counts as confirmed (a call or message to the number on file). */
+export function resetRequestInput(value: unknown): { userId: number; note: string } | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const userId = input.userId
+  const note = typeof input.note === 'string' ? input.note.trim() : ''
+  if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0 || !note || note.length > 500) return null
+  return { userId, note }
+}

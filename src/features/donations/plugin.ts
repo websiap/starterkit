@@ -1,8 +1,10 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as accounts from './accounts'
-import type { BankInput, ProfileInput, StaffInput, VerificationAction } from './contract'
+import type { BankInput, CodePurpose, ProfileInput, StaffInput, VerificationAction } from './contract'
+import * as codes from './codes'
 import { JOB_KINDS } from './job-kinds'
 import * as members from './members'
+import * as resets from './resets'
 import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import { migrations } from './schema'
@@ -41,6 +43,19 @@ const plugin = definePlugin({
     donationsDecideVerification: write(({ storage }: RpcContext, userId: number, id: number, action: VerificationAction, reason: string) => verification.decide(storage, userId, id, action, reason)),
     /** Writes: each opening of a document is logged. */
     donationsOpenVerificationDocument: write(({ storage }: RpcContext, userId: number, id: number, slot: string) => verification.openDocument(storage, userId, id, slot)),
+
+    /** Reverse WhatsApp number verification (DESIGN §2): codes the member sends from their own WhatsApp. */
+    donationsMyCodes: read(({ sql }: RpcContext, userId: number) => codes.myCodes(sql, userId)),
+    donationsRequestCode: write(async ({ storage, env }: RpcContext, userId: number, input: { purpose: CodePurpose; number?: string; password?: string }, clientKey: string) => codes.requestCode(storage, env.AUTH_PEPPER, userId, input, clientKey)),
+    donationsCancelMyCodes: write(({ storage }: RpcContext, userId: number) => codes.cancelMyCodes(storage, userId)),
+    donationsListCodes: read(({ sql }: RpcContext, userId: number) => codes.listCodes(sql, userId)),
+    donationsActOnCode: write(async ({ storage, env }: RpcContext, userId: number, id: number, action: 'match' | 'cancel', code: unknown) => codes.actOnCode(storage, env.AUTH_PEPPER, userId, id, action, code)),
+
+    /** The CS/administrator password reset (DESIGN §2): CS records the confirmed request, admin sets the temporary password. */
+    donationsListResets: read(({ sql }: RpcContext, userId: number) => resets.listResets(sql, userId)),
+    donationsRequestReset: write(({ storage }: RpcContext, userId: number, targetId: number, note: string) => resets.requestReset(storage, userId, targetId, note)),
+    donationsCompleteReset: write(async ({ storage, env }: RpcContext, userId: number, id: number, password: unknown) => resets.completeReset(storage, env.AUTH_PEPPER, userId, id, password)),
+    donationsCancelReset: write(({ storage }: RpcContext, userId: number, id: number) => resets.cancelReset(storage, userId, id)),
   },
 })
 

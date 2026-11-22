@@ -15,7 +15,7 @@ import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { DetailDrawer, useViewParam } from '@/ui/DetailDrawer'
 import { request } from '@/ui/shared'
-import { showNumber } from '@/features/donations/app/Akun'
+import { showNumber } from '@/features/donations/contract'
 import { STATUS } from '@/features/donations/app/Verifikasi'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: (['review', 'verified', 'rejected', 'banned', 'draft'] as const).map(value => ({ value, label: STATUS[value].label })) }]
