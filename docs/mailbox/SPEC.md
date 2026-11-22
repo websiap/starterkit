@@ -151,23 +151,23 @@ Admin-only, under `/api/admin`: `GET /api/admin/mailbox-setup` (the Email Routin
 
 ## Telegram (`features/mailbox-telegram`)
 
-One bot and one chat for the whole inbox. Because the inbox is shared, the starter's global settings are enough: no per-user secrets, no tables of its own.
+One bot and one chat for the whole inbox. Because the inbox is shared, the starter's global settings table is enough: no per-user secrets, no tables of its own. The three settings are **hidden** from the starter's form at `/admin/settings` (which refuses them, 422): `/admin/telegram` is the one place to change them, through `mailboxTelegramSave` (the token encrypted the way the starter does, `updated_by` the admin). Asked by the user: two places for the same setting were confusing.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `telegram.enabled` | off | Forward stored mail. |
-| `telegram.botToken` | none | Secret (encrypted with `SETTINGS_KEY`, write-only in `/admin/settings`). Shape `<digits>:<30+ chars>`. |
+| `telegram.botToken` | none | Secret (encrypted with `SETTINGS_KEY`, write-only). Shape `<digits>:<30+ chars>`. |
 | `telegram.chatId` | empty | A numeric chat id (groups and channels negative) or `@channel`. |
 
 - **When.** After `mailboxStoreEmail` succeeds, the mailbox's email handler hands `forwardEmail` to `ctx.waitUntil`, only while the plugin is enabled. A refused message, or one whose alias vanished, is not forwarded. The delivery is already accepted: a Telegram failure is logged (`mailbox-telegram: forwarding failed`, the email id, Telegram's description; never the token or the mail) and never fails or retries the delivery.
 - **Where it runs.** The Durable Object only reads the settings (`mailboxTelegramTarget`, `mailboxTelegramStatus`, both `read`); the Bot API calls run in the Worker, with a 10-second timeout, so a slow Telegram never holds the database. The token crosses RPC to the Worker but no route returns it.
 - **Format.** Plain text (no `parse_mode`, nothing to escape): `Surat baru untuk <to>`, `Dari`, `Subjek`, `Lampiran: n` when there are attachments, then the stored text body (the HTML's text when there is no text part). Split into parts of at most 4000 UTF-16 units (Telegram allows 4096 characters), at a line break or space, never inside a surrogate pair; parts after the first start with `(lanjutan n)`. At most **5 parts**: the fifth ends with a note that the rest is in the app (a 200,000-character body would otherwise be 50 messages and hit Telegram's rate limits). Link previews off. No attachments, no link into the app (the email handler does not know the app's URL).
 - **Admin page** `/admin/telegram` ("Telegram", admins), two steps:
-  1. **Bot.** Links to @BotFather with the three things to do there; the admin pastes the token, which is checked with `getMe` before it is saved (encrypted, through the starter's `saveSettings` as the signed-in admin). Shows the bot's name.
+  1. **Bot.** Links to @BotFather with the three things to do there; the admin pastes the token, which is checked with `getMe` before it is saved (encrypted). Shows the bot's name.
   2. **Connect a chat, without a chat id.** "Hubungkan" asks the server for a fresh code (128 random bits, base64url, not stored) and two `t.me` deep links: `?start=<code>` (a private chat with the bot) and `?startgroup=<code>` (Telegram asks for a group, adds the bot, and the group sends `/start@bot <code>`). The page keeps the code and asks `connect/check` every 3 seconds for up to 10 minutes; the server reads `getUpdates` for a message that is exactly `/start[@bot] <code>`, then saves that chat's id, turns forwarding on, confirms the updates up to it (`offset`), and sends "Terhubung" to the chat. Only an admin can ask, and only with the code the page holds, so no one else can attach a chat. Once connected: the chat id, an on/off switch, "Kirim pesan uji", and "Putuskan / ganti chat" (chat id cleared, forwarding off, token kept).
-  - **Manual fallback** (collapsed): "Cari chat" lists the chats that wrote to the bot in the last day, to copy an id into `/admin/settings`. For Telegram apps that drop the start code. The settings form keeps all three fields too.
+  - **Manual fallback** (collapsed): "Cari chat" lists the chats that wrote to the bot in the last day ("Pilih" fills the field), or the admin types a chat id; saving it turns forwarding on. For Telegram apps that drop the start code.
   - `getUpdates` cannot work while the bot has a webhook (another app uses it): the error says to make a bot for this app.
-- API, under `/api/admin/mailbox-telegram` (admins): `GET` (status, never the token), `POST /token` (`{ token }` → `{ bot }`), `POST /connect` (→ `{ bot, code, links: { private, group } }`), `POST /connect/check` (`{ code }` → `{ chat }`, null while waiting), `POST /disconnect`, `POST /test`, `GET /chats` (`{ bot, chats: [{ id, type, title }] }`). Telegram's refusal is a 502 `Telegram menolak: <description>`; no token saved is a 400 `Simpan token bot dulu.`
+- API, under `/api/admin/mailbox-telegram` (admins): `GET` (status, never the token), `PATCH` (`{ enabled?, chatId? }`, the switch and a typed chat id; answers the status), `POST /token` (`{ token }` → `{ bot }`), `POST /connect` (→ `{ bot, code, links: { private, group } }`), `POST /connect/check` (`{ code }` → `{ chat }`, null while waiting), `POST /disconnect`, `POST /test`, `GET /chats` (`{ bot, chats: [{ id, type, title }] }`). Telegram's refusal is a 502 `Telegram menolak: <description>`; no token saved is a 400 `Simpan token bot dulu.`
 
 ## Routing rules (`features/mailbox-rules`)
 

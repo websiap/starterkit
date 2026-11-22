@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountSession, call } from '../../../tests/helpers'
-import { deliver, emptyBucket, eml, setting, setup, sql } from '../mailbox/fixtures'
+import { deliver, emptyBucket, eml, setting, setup, sql, userId } from '../mailbox/fixtures'
 import { MAX_PARTS, PART_SIZE, formatEmail, splitText } from './telegram'
 
 // Forwarding to Telegram (docs/mailbox/SPEC.md "Telegram"): the settings, the forwarding after a message is stored, and
@@ -28,13 +28,28 @@ afterEach(async () => {
   await emptyBucket()
 })
 
-const save = (cookie: string, changes: Record<string, unknown>) =>
-  call('/api/admin/settings/mailbox-telegram', { method: 'PUT', cookie, body: { changes } })
+/**
+ * Sets Telegram settings the way the admin page does: the token through POST /token (checked with a stubbed getMe), the
+ * rest straight into the settings table (null deletes). The calls it makes to Telegram are not kept in `sent`.
+ */
+async function save(cookie: string, changes: Record<string, unknown>) {
+  const { 'telegram.botToken': token, ...plain } = changes
+  if (token !== undefined) {
+    const keep = answer
+    answer = () => Response.json({ ok: true, result: { username: 'surat_bot' } })
+    expect((await call('/api/admin/mailbox-telegram/token', { method: 'POST', cookie, body: { token } })).status).toBe(200)
+    answer = keep
+    sent = []
+  }
+  for (const [key, value] of Object.entries(plain)) {
+    if (value === null) await sql(db => db.exec('DELETE FROM settings WHERE key = ?', key))
+    else await setting(key, value)
+  }
+}
 
 async function configured(changes: Record<string, unknown> = {}) {
   const world = await setup()
-  const response = await save(world.cookie, { 'telegram.botToken': TOKEN, 'telegram.chatId': '-1001234567890', 'telegram.enabled': true, ...changes })
-  expect(response.status).toBe(200)
+  await save(world.cookie, { 'telegram.botToken': TOKEN, 'telegram.chatId': '-1001234567890', 'telegram.enabled': true, ...changes })
   return world
 }
 const messages = () => sent.filter(call => call.method === 'sendMessage')
@@ -100,11 +115,21 @@ describe('forwarding after a message is stored', () => {
 })
 
 describe('settings and admin routes', () => {
-  it('refuses a malformed token or chat id', async () => {
+  it('lives only on /admin/telegram: hidden from the settings form, which refuses it', async () => {
     const { cookie } = await setup()
-    expect((await save(cookie, { 'telegram.botToken': 'bukan-token' })).status).toBe(422)
-    expect((await save(cookie, { 'telegram.chatId': 'grup saya' })).status).toBe(422)
-    expect((await save(cookie, { 'telegram.chatId': '@kanal_surat' })).status).toBe(200)
+    const form = await (await call('/api/admin/settings', { cookie })).json<{ settings: Record<string, unknown> }>()
+    expect(Object.keys(form.settings).filter(key => key.startsWith('telegram.'))).toEqual([])
+    const put = await call('/api/admin/settings/mailbox-telegram', { method: 'PUT', cookie, body: { changes: { 'telegram.chatId': '42' } } })
+    expect(put.status).toBe(422)
+  })
+
+  it('switches forwarding and takes a chat id typed by hand, checked', async () => {
+    const { cookie } = await configured({ 'telegram.enabled': false })
+    const patch = (body: Record<string, unknown>) => call('/api/admin/mailbox-telegram', { method: 'PATCH', cookie, body })
+    for (const bad of [{ chatId: 'grup saya' }, { enabled: 'ya' }, {}]) expect((await patch(bad)).status).toBe(400)
+    expect(await (await patch({ chatId: ' @kanal_surat ', enabled: true })).json()).toMatchObject({ enabled: true, chatId: '@kanal_surat' })
+    expect(await (await patch({ enabled: false })).json()).toMatchObject({ enabled: false, chatId: '@kanal_surat' })
+    expect(await sql(db => db.exec<{ updated_by: number }>("SELECT updated_by FROM settings WHERE key = 'telegram.enabled'").one().updated_by)).toBe(await userId('owner'))
   })
 
   it('reports the state without the token, to admins only', async () => {
@@ -115,6 +140,7 @@ describe('settings and admin routes', () => {
     expect(text).not.toContain(TOKEN)
     const member = await accountSession(cookie, 'budi')
     for (const path of ['', '/chats']) expect((await call(`/api/admin/mailbox-telegram${path}`, { cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/mailbox-telegram', { method: 'PATCH', cookie: member, body: { enabled: false } })).status).toBe(403)
     expect((await call('/api/admin/mailbox-telegram/test', { method: 'POST', cookie: member, body: {} })).status).toBe(403)
   })
 

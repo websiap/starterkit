@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, Copy, ExternalLink, Loader2, Search, Send, Unplug, Users } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, Loader2, Search, Send, Unplug, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TelegramChat, TelegramChats, TelegramStatus } from '@/features/mailbox-telegram/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -47,7 +46,7 @@ export default function TelegramPage() {
   const hasToken = !!status?.tokenUsable
   const connected = hasToken && !!status?.chatId
   return <div className="max-w-3xl space-y-6">
-    <PageHeader title="Telegram" back={{ to: '/admin/settings', label: 'Pengaturan' }}
+    <PageHeader title="Telegram"
       description="Setiap surat yang masuk dikirim juga ke satu chat Telegram, pribadi atau grup: pengirim, subjek, dan isi teksnya. Lampiran dan tampilan HTML tetap di aplikasi." />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {status?.settingsKeyMissing && <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan. Jalankan ulang deploy, atau atur secret itu di Cloudflare.</AlertDescription></Alert>}
@@ -69,7 +68,7 @@ export default function TelegramPage() {
       </CardContent>
     </Card>}
 
-    {hasToken && <ManualFinder />}
+    {hasToken && <ManualFinder onSaved={() => void refetch()} />}
   </div>
 }
 
@@ -176,7 +175,7 @@ function Connected({ status, onChange }: { status: TelegramStatus; onChange: () 
     </div>
     <div className="flex items-center gap-3">
       <Switch id="telegram-enabled" checked={status.enabled} disabled={busy !== null}
-        onCheckedChange={enabled => run('enabled', () => request('/api/admin/settings/mailbox-telegram', 'PUT', { changes: { 'telegram.enabled': enabled } }))} />
+        onCheckedChange={enabled => run('enabled', () => request(API, 'PATCH', { enabled }))} />
       <Label htmlFor="telegram-enabled">Teruskan surat baru ke Telegram</Label>
     </div>
     <div className="flex flex-wrap gap-2">
@@ -187,37 +186,55 @@ function Connected({ status, onChange }: { status: TelegramStatus; onChange: () 
         <Unplug />Putuskan / ganti chat
       </Button>
     </div>
-    <p className="text-xs text-muted-foreground">Gagal kirim ke Telegram tidak menolak surat: surat tetap tersimpan di aplikasi. Pengaturan lengkap ada di <Link className="underline" to="/admin/settings">Pengaturan</Link>.</p>
+    <p className="text-xs text-muted-foreground">Gagal kirim ke Telegram tidak menolak surat: surat tetap tersimpan di aplikasi.</p>
   </div>
 }
 
-/** The old way, kept for when a link does not reach the bot (some Telegram apps drop the start code): pick from recent chats. */
-function ManualFinder() {
+/** The old way, kept for when a link does not reach the bot (some Telegram apps drop the start code): pick from recent chats, or type an id. */
+function ManualFinder({ onSaved }: { onSaved: () => void }) {
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState<TelegramChats | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [chatId, setChatId] = useState('')
+  const [busy, setBusy] = useState<'search' | 'save' | null>(null)
   async function search() {
-    setBusy(true)
-    try { setFound(await request<TelegramChats>(`${API}/chats`)) } catch (failure) { failed(failure) } finally { setBusy(false) }
+    setBusy('search')
+    try { setFound(await request<TelegramChats>(`${API}/chats`)) } catch (failure) { failed(failure) } finally { setBusy(null) }
+  }
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy('save')
+    try {
+      await request(API, 'PATCH', { chatId, enabled: true })
+      toast.success('Chat tersimpan dan penerusan menyala. Kirim pesan uji untuk memastikan.')
+      setChatId('')
+      onSaved()
+    } catch (failure) { failed(failure) } finally { setBusy(null) }
   }
   return <Card>
     <CardHeader>
       <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <div><CardTitle>Cara manual</CardTitle><CardDescription>Jika tombol Hubungkan tidak berhasil: cari chat id lalu isi di Pengaturan.</CardDescription></div>
+        <div><CardTitle>Cara manual</CardTitle><CardDescription>Jika tombol Hubungkan tidak berhasil: cari chat id, atau ketik sendiri.</CardDescription></div>
         <ChevronDown className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
     </CardHeader>
     {open && <CardContent className="space-y-4 text-sm">
-      <p className="text-muted-foreground">Kirim pesan apa saja ke bot (atau di grup yang berisi bot), lalu tekan Cari chat. Chat yang menulis ke bot dalam sehari terakhir muncul di sini. Salin id-nya ke <strong className="text-foreground">Chat id</strong> di <Link className="underline" to="/admin/settings">Pengaturan</Link>, nyalakan penerusan, lalu Simpan.</p>
-      <Button size="sm" variant="outline" disabled={busy} onClick={search}>{busy ? <Loader2 className="animate-spin" /> : <Search />}Cari chat</Button>
+      <p className="text-muted-foreground">Kirim pesan apa saja ke bot (atau di grup yang berisi bot), lalu tekan Cari chat. Chat yang menulis ke bot dalam sehari terakhir muncul di sini; pilih salah satu.</p>
+      <Button size="sm" variant="outline" disabled={busy !== null} onClick={search}>{busy === 'search' ? <Loader2 className="animate-spin" /> : <Search />}Cari chat</Button>
       {found && (found.chats.length === 0 ? <p className="text-muted-foreground">Belum ada chat. Kirim pesan ke bot, lalu cari lagi.</p>
         : <ul className="divide-y rounded-md border">
           {found.chats.map(chat => <li key={chat.id} className="flex items-center gap-3 px-3 py-2">
             <span className="min-w-0 flex-1 truncate">{chat.title} <span className="text-muted-foreground">({chat.type})</span></span>
             <code className="text-xs">{chat.id}</code>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Salin ${chat.id}`} onClick={() => copy(chat.id)}><Copy /></Button>
+            <Button type="button" variant="outline" size="xs" onClick={() => setChatId(chat.id)}>Pilih</Button>
           </li>)}
         </ul>)}
+      <form onSubmit={save} className="space-y-2">
+        <Label htmlFor="telegram-chat">Chat id</Label>
+        <div className="flex gap-2">
+          <Input id="telegram-chat" value={chatId} onChange={event => setChatId(event.target.value)} placeholder="-1001234567890 atau @namakanal" autoComplete="off" className="font-mono" />
+          <Button type="submit" disabled={busy !== null || !chatId.trim()}>{busy === 'save' ? <Loader2 className="animate-spin" /> : null}Simpan</Button>
+        </div>
+      </form>
     </CardContent>}
   </Card>
 }

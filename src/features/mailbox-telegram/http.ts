@@ -1,20 +1,17 @@
 import type { Context } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { sessionToken } from '@/features/auth/http'
+import type { TelegramChanges } from './server'
 import { TelegramError } from './telegram'
 
 // Helpers for the Telegram plugin's admin routes (a file under routes/ would be served as a route).
 
-/**
- * Saves Telegram settings as the signed-in admin, through the starter's settings (validation, encryption of the token,
- * the write lock). Null when saved; otherwise the response to send.
- */
-export async function saveTelegram(c: Context<Env>, changes: Record<string, unknown>): Promise<Response | null> {
-  const result = await database(c.env).saveSettings(sessionToken(c), 'mailbox-telegram', changes)
-  if ('errors' in result) return c.json({ error: Object.values(result.errors)[0] ?? 'Pengaturan tidak valid.' }, 422)
-  if ('error' in result) return c.json({ error: result.error }, result.status as 400)
-  return null
+export { BOT_TOKEN, CHAT_ID } from './settings'
+
+/** Saves Telegram settings as the signed-in admin. Null when saved; otherwise the response to send. */
+export async function saveTelegram(c: Context<Env>, changes: TelegramChanges): Promise<Response | null> {
+  const result = await database(c.env).mailboxTelegramSave(c.get('user').id, changes)
+  return result === 'keyMissing' ? c.json({ error: 'SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan.' }, 503) : null
 }
 
 export const noToken = (c: Context<Env>) => c.json({ error: 'Simpan token bot dulu.' }, 400)
