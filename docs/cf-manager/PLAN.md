@@ -26,15 +26,16 @@ Rules for every step:
 - [x] Secret `CF_TOKEN_KEY` (`@generate hex32`, `@min 64`, not `ci` so `deploy` shows it for a backup): `.dev.vars.example`, `secrets.required`, `src/project/env.d.ts`.
 
 ### 1. `cf` (core)
-- [ ] Serve `/` (to the login or the app) and `/app` (Ringkasan) from `cf`: disable `home` or `replace` its paths; `robots.txt.tsx` (`Disallow: /`).
-- [ ] Migration `cf_0001_core`: `cf_tokens`, `cf_accounts`, `cf_zones`, `cf_sync_runs`, `cf_activity`.
-- [ ] Token encryption (AES-GCM, `CF_TOKEN_KEY`); token never leaves the Durable Object.
-- [ ] Cloudflare client: `cfFetch` with paging, Indonesian errors, rate-limit aware; fetch mock helper for tests.
-- [ ] Add/replace/delete a token: verify, discover accounts, probe permissions.
-- [ ] Sync engine: per account steps (`steps(...)`), "Sinkronkan" buttons, `alarm` every N hours (setting), activity purge after 90 days. Product plugins register their sync step.
-- [ ] Pages: Akun (tokens, accounts, permissions, last sync, legacy marker), Ringkasan shell with tabs.
-- [ ] Import: `POST /api/cf/import` + `bun run cf-import` from the old D1; `legacy_plaintext` marker.
-- [ ] Tests: encryption round trip, token never in a response, discovery, permission probe, sync paging, alarm, import.
+- [x] `home` disabled; `cf` serves `/` (redirect to `/admin`), `/admin` (Ringkasan), `/app` (admin-only note), `robots.txt`; admins land on `/admin` after login.
+- [x] Migration `cf_0001_core`: `cf_tokens`, `cf_accounts` (with the sync queue: `queued`), `cf_zones`, `cf_activity`.
+- [x] Token encryption (AES-GCM, `CF_TOKEN_KEY`, `crypto.ts`); a stored token is opened only in the Durable Object.
+- [x] Cloudflare client (`api.ts`): `cfFetch`, `cfAll` (every page), `CfError` with Indonesian messages. Test fake: `fake-cloudflare.ts` (spy on `fetch`, accounts, zones, tokens with permissions, paging, 401, 429; product plugins add routes).
+- [x] Add/replace/delete a token: checked and sealed in the Worker (`tokens.ts`, `discover.ts`), stored by write RPCs; one token per account.
+- [x] Sync: queue drained by the `alarm` a few accounts per run (`sync.ts`), 401 marks the token, 429 retries in 30 s, periodic run per `cf.syncHours`, activity purge after 90 days; `registerProductSync` for product plugins (none yet).
+- [x] Pages: Ringkasan (counts, problems, domain table with search and account filter, "Sinkronkan semua"), Akun & token (add, replace, delete, per-account sync, permissions, legacy marker), Aktivitas (filters, paging, before/after). Checked in Chrome with mocked data, and a fake token refused by the real Cloudflare API.
+- [x] Import: `POST /api/admin/cf/import` + `bun run cf-import` (`scripts/import.mjs`). The script itself has not run yet (it reads the production D1: with the user).
+- [x] Tests (`cf.test.ts`, 16): token never in a response or stored in plain text, discovery and permissions, refusals, one token per account, replace rules, delete cascade, admin only, queue draining and paging, periodic run and off, zone changes, refused token and rate limit, sync API, overview, activity paging and purge, import grouping and rerun, `/` and `robots.txt`.
+- [ ] Ringkasan tabs Hostname tunnel and Workers, and record search: with phases 2–4 (the Domain table is the only one now).
 
 ### 2. `cfdns`
 - [ ] Snapshot of records; Domain tab in Ringkasan (search by name and content).
@@ -59,5 +60,6 @@ Rules for every step:
 ## Log
 
 - 2026-11-23: decisions made in an interview (SPEC.md).
+- 2026-11-23: phase 1: everything moved to the admin area (`/admin/…`, `/api/admin/cf…`) so a member account can never reach a token; tokens are checked in the Worker and stored by plain write RPCs (no `steps`: a steps method must take the lock even when it fails early, and the shared lock test calls it without arguments); permissions are probed by reading.
 - 2026-11-23: phase 0: `home` stays enabled until `cf` can serve `/` and `/app` (phase 1), so the app never has a 404 home in between.
 - 2026-11-23: while drawing the prototypes: Aktivitas gets its own page; URLs use the Cloudflare account ID; status check runs in the Worker; sync is a queue drained a few accounts per alarm run; settings for parallelism and the auto-DNS default; ingress save is preview then PUT with the version.

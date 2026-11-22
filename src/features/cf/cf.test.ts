@@ -246,3 +246,17 @@ describe('import from the old apps', () => {
     expect((await call('/api/admin/cf/import', { method: 'POST', cookie, body: { rows: [] } })).status).toBe(400)
   })
 })
+
+describe('pages', () => {
+  it('sends / to the admin area, keeps robots out, and lands the admin on the overview after login', async () => {
+    const home = await call('/')
+    expect(home.status).toBe(302)
+    expect(home.headers.get('location')).toBe('/admin')
+    const robots = await call('/robots.txt')
+    expect(await robots.text()).toContain('Disallow: /')
+    const { cookie } = await bootstrapAdmin()
+    const login = await call('/login', { cookie })
+    expect(login.headers.get('location')).toBe('/admin')
+    for (const path of ['/admin', '/admin/akun', '/admin/aktivitas', '/app']) expect((await call(path, { cookie })).status).toBe(200)
+  })
+})

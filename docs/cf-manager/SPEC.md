@@ -6,24 +6,26 @@ One app to manage many Cloudflare accounts: DNS, Tunnel ingress, and (read-only,
 
 - One person: the first admin, through the starter's login. No members, no sign-up, no per-user ownership: every record belongs to the installation.
 - Cloudflare Access may sit in front as an extra fence; the app never depends on it (no `Cf-Access-*` header is read).
-- No public pages: `home` disabled, `/` goes to the login or the app, `noindex` everywhere.
+- No public pages: `home` disabled, `/` redirects to `/admin` (which sends a signed-out visitor to the login), `robots.txt` disallows everything, `noindex` on every page.
+- Everything lives in the admin area: pages under `/admin/…`, API under `/api/admin/cf…` (the starter makes both admin-only). The starter's users page still lets an admin create members; a member sees only a note at `/app` and can never reach a token. After login the admin lands on `/admin` (`auth.homeAfterLogin` filter of `cf`).
 
 ## Plugins
 
 | Plugin | Holds | RPC prefix | Migration prefix |
 |---|---|---|---|
-| `cf` | tokens, accounts, zones snapshot, the Cloudflare API client (`cfFetch` with paging and Indonesian errors), sync engine (`steps` + `alarm`), activity log, token import | `cf` | `cf_` |
+| `cf` | tokens, accounts, zones snapshot, the Cloudflare API client (`cfFetch` with paging and Indonesian errors), sync queue and the `alarm`, activity log, token import | `cf` | `cf_` |
 | `cfdns` | DNS records snapshot, record CRUD | `cfdns` | `cfdns_` |
 | `cftunnel` | tunnels and ingress snapshot, ingress editing, DNS reconciliation, hostname status check | `cftunnel` | `cftunnel_` |
 | `cfworkers` | Workers scripts, custom domains, routes snapshot (read-only) | `cfworkers` | `cfworkers_` |
 
-A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; it never edits another product's plugin. `cf` owns the one `alarm` hook and calls each product plugin's sync step.
+A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; it never edits another product's plugin. `cf` owns the one `alarm` hook and calls each product plugin's sync step, registered from its `plugin.ts` with `registerProductSync({ plugin, perm, fetch })` (`src/features/cf/sync.ts`).
 
 ## Tokens and accounts
 
-- Tables: `cf_tokens` (label, ciphertext, last 4 characters, verified permissions, `legacy_plaintext` flag, verified_at, status) and `cf_accounts` (Cloudflare `account_id`, name, `token_id`). One token may reach several accounts; today there are about 20 logins, so about 20 tokens.
-- Tokens are encrypted with AES-GCM under a new Worker secret `CF_TOKEN_KEY` (not `SETTINGS_KEY`, so rotating settings never breaks tokens). Decrypted only inside the Durable Object, right before a Cloudflare call. The browser sees label and last 4 characters only. Backups hold ciphertext; losing `CF_TOKEN_KEY` means re-entering tokens.
-- Adding a token: paste it, the server verifies it (`/user/tokens/verify`), discovers accounts (`/accounts`, then `/zones`), probes each permission, and stores them.
+- Tables: `cf_tokens` (label, ciphertext, iv, last 4 characters, status `ok`/`invalid`, `legacy` flag, verified_at) and `cf_accounts` (Cloudflare `account_id`, name, `token_id`, permissions, sync state, `queued`). One token may reach several accounts; today there are about 20 logins, so about 20 tokens.
+- Each account belongs to one token. A new token whose accounts are all held by other tokens is refused (409, "use Ganti token there"); accounts already held are skipped and reported. Replacing a token needs a new one that reaches every account the old one holds; it clears the `legacy` mark.
+- Tokens are encrypted with AES-GCM under a new Worker secret `CF_TOKEN_KEY` (not `SETTINGS_KEY`, so rotating settings never breaks tokens). A stored token is decrypted only inside the Durable Object, right before a Cloudflare call. A pasted token is checked with Cloudflare and sealed in the Worker (the request already carries it in plain text), then stored by one write RPC. The browser sees label and last 4 characters only. Backups hold ciphertext; losing `CF_TOKEN_KEY` means re-entering tokens.
+- Adding a token: paste it; the Worker lists `/accounts` (optional) and `/zones` (required: a refusal means a bad token, 422), groups zones by account, and probes each permission per account with one small read call (DNS records, `cfd_tunnel`, `workers/scripts`, `workers/routes`). Edit rights cannot be seen without writing, so DNS and Tunnel are known to be readable; a write the token may not do fails with Cloudflare's message. Permissions are probed again at every sync.
 - Permissions asked by the pre-filled "create token" link (one link, so the 20 tokens are rotated once):
   - Account → Cloudflare Tunnel: Edit
   - Zone → DNS: Edit
@@ -35,7 +37,7 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 
 ## Migration from the old apps
 
-- One-off import: `bun run cf-import` reads the old D1 (`wrangler d1 execute cf-tunnel-manager-db --remote --json`) and posts the rows to an admin route `POST /api/cf/import` (admin session). Each token is encrypted, verified, and reported (OK, expired, missing permissions). Tokens from the import carry `legacy_plaintext`; the UI marks them "pernah tersimpan plaintext, ganti token" until replaced.
+- One-off import: `bun run cf-import` reads the old D1 (`wrangler d1 execute cf-tunnel-manager-db --remote --json`) and posts the rows to an admin route `POST /api/admin/cf/import` (admin session; the script signs in). Rows sharing a token become one token labeled with the first row's name; each is checked, sealed, and reported (added, already present, refused). Running it again adds nothing. Tokens from the import carry `legacy_plaintext`; the UI marks them "pernah tersimpan plaintext, ganti token" until replaced.
 - The old Workers keep running until cf-manager works; then both Workers and the D1 database are deleted (with the user), and the import script and route are removed.
 - Domain: `cf-manager.fadlee.my.id`.
 
@@ -51,12 +53,12 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 
 - **Ringkasan**: one cross-account search, tabs Hostname Tunnel / Domain / Workers. Search covers hostnames, domains, and record content (so "what points to IP X" works). Hostname rows have a status dot (up/down, latency), "Cek" per row and "Cek semua" (bounded parallelism).
 - **Akun**: tokens and their accounts, permissions, last sync, legacy marker, replace token.
-- **DNS**: `/app/dns/<account>/<zone>`.
-- **Tunnel**: `/app/tunnel/<account>/<tunnel>`.
-- **Workers**: `/app/workers/<account>`.
+- **DNS**: `/admin/dns/<account>/<zone>`.
+- **Tunnel**: `/admin/tunnel/<account>/<tunnel>`.
+- **Workers**: `/admin/workers/<account>`.
 - **Aktivitas**: the activity log.
 - **Pengaturan**, **Backup**: the starter's. The `cf` settings group: sync interval (off, 1, 3, 6, 12, 24 hours; default 6), accounts synced together (default 3), "Kelola DNS otomatis" checked by default in the tunnel editor.
-- The account is in the URL as its Cloudflare account ID (`/app/dns/<account_id>/<zone_id>`; no global dropdown, no `x-account-id` header), so pages can be bookmarked, Back works, and replacing a token keeps the URLs.
+- The account is in the URL as its Cloudflare account ID (`/admin/dns/<account_id>/<zone_id>`; no global dropdown, no `x-account-id` header), so pages can be bookmarked, Back works, and replacing a token keeps the URLs.
 
 ## DNS (`cfdns`)
 
