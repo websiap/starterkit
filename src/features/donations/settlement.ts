@@ -147,6 +147,8 @@ const audit = (sql: SqlStorage, actor: { userId: number; name: string }, action:
     now, actor.userId, actor.name, action, subject, note)
 }
 
+export { audit }
+
 /** The settlement itself (DESIGN §4.5): the only code that writes a money event. A confirmation records one
  *  receipt event and marks the donation paid; a reversal records the negative event, marks it reversed and
  *  frees the unique-code allocation. Both run inside one transaction with the donation's status re-checked

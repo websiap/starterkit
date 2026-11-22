@@ -21,6 +21,7 @@ import * as jobops from './jobops'
 import * as payments from './payments'
 import * as media from './media'
 import * as reports from './reports'
+import * as imports from './imports'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
 
@@ -154,6 +155,14 @@ const plugin = definePlugin({
     donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),
     /** The campaign/global dashboard (phase 7): the same row scope as the staff queue, aggregated per currency. */
     donationsReport: read(({ sql }: RpcContext, userId: number, filter: reports.ReportFilter) => reports.reportView(sql, userId, filter)),
+    /** Imports by paste (phase 7): the targets, the preview (a read that writes nothing) and the all-or-nothing,
+     *  idempotent save. Administrator only; imported paid history is inert. */
+    donationsImportTargets: read(({ sql }: RpcContext, userId: number) => imports.importTargets(sql, userId)),
+    donationsImportDonationsPreview: read(({ sql }: RpcContext, userId: number, campaignId: number, records: unknown) => imports.previewDonations(sql, userId, campaignId, records)),
+    donationsImportDonationsSave: write(({ storage }: RpcContext, userId: number, campaignId: number, key: string, records: unknown) => imports.saveDonations(storage, userId, campaignId, key, records)),
+    donationsImportGroupsPreview: read(({ sql }: RpcContext, userId: number, groupId: number, records: unknown) => imports.previewGroups(sql, userId, groupId, records)),
+    donationsImportGroupsSave: write(({ storage }: RpcContext, userId: number, groupId: number, key: string, records: unknown) => imports.saveGroups(storage, userId, groupId, key, records)),
+    donationsImports: read(({ sql }: RpcContext, userId: number) => imports.importHistory(sql, userId)),
     /** Opening a donor's proof is a read of sensitive bytes: logged like the verification documents are. */
     donationsOpenStaffProof: write(({ storage }: RpcContext, userId: number, donationId: number, proofId: number) => settlement.openStaffProof(storage, userId, donationId, proofId)),
 

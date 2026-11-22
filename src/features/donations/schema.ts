@@ -603,4 +603,20 @@ export const migrations = [
   ALTER TABLE donations_donations ADD COLUMN utm_id TEXT NOT NULL DEFAULT '' CHECK(length(utm_id) <= 100);
   CREATE INDEX donations_donations_utm ON donations_donations (utm_source, utm_medium, utm_campaign);`,
   },
+  {
+    // Imports by paste (DESIGN §8, PLAN phase 7): one row per saved paste, keyed by the idempotency key the sheet
+    // carries, so a retried save replays its result instead of inserting the rows twice. Rows already imported stay
+    // historical: they create no tasks, messages or commissions.
+    name: 'donations_0019_imports',
+    sql: `CREATE TABLE donations_imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+    kind TEXT NOT NULL CHECK(kind IN ('donations', 'contacts')),
+    target_id INTEGER NOT NULL,
+    rows_saved INTEGER NOT NULL CHECK(rows_saved >= 0),
+    created_at INTEGER NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  ) STRICT;
+  CREATE INDEX donations_imports_created ON donations_imports (created_at);`,
+  },
 ]
