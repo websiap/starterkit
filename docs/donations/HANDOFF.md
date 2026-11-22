@@ -2,7 +2,7 @@
 
 ## Current state
 
-Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`): documents, prototypes and the donation implementation through phase 7 slice 3. **Everything through phase 7 slice 3 is committed locally but NOT pushed** (the reviewer pushes): phase 3 through `256c969` (slice 5), phase 5 slices 1–4 as `c6f3d10`, `bd78fb5`, `bcbf1d2`, `5bd311f`, phase 7 slices 1–3 as `7807004`, `83f7090`, `2e56ec8`. `origin/usecase/donations` is at `69f39af` (phase 3 slice 3) plus whatever the reviewer has pushed since.
+Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`): documents, prototypes and the donation implementation through phase 7. **Everything through phase 7 is committed locally but NOT pushed** (the reviewer pushes): phase 3 through `256c969` (slice 5), phase 5 slices 1–4 as `c6f3d10`, `bd78fb5`, `bcbf1d2`, `5bd311f`, phase 7 (its five items) as `7807004`, `83f7090`, `2e56ec8`, `1e1b35f`, `b4de619`. `origin/usecase/donations` is at `69f39af` (phase 3 slice 3) plus whatever the reviewer has pushed since.
 
 Requirements, technical design, implementation plan and the feature inventory's dispositions are approved by the user. On 2026-11-22 the user authorized implementing phase 0, including the starter change on `main`. Deployment, service activation, spending and production changes each still need separate authorization.
 
@@ -42,7 +42,7 @@ Reading order:
 
 ## Next
 
-Phase 7 is the active phase: slices 1–3 are committed (report, UTM attribution, paste imports), slice 4 (the filtered XLSX export written in the browser) and slice 5 (the configurable printable receipt) remain. Phase 6 (referral, commission, payout) stays deferred by the user; do not start it.
+Phase 7 is code-complete (report, UTM attribution, paste imports, filtered XLSX export, configurable printable receipt) and waits for the user's exit review. Phase 6 (referral, commission, payout) stays deferred by the user; do not start it. The next phase to build is phase 8 unless the reviewer says otherwise.
 
 Phase 0 is done. Phase 1 is done except one slice-1 leftover that waits on later prerequisites: the profile photo (needs the phase 2 asset store — the store exists since `donations_0010`, so the photo can land whenever its slice is scheduled). The bank-change audit row (the other leftover) is closed: `donations_audit` exists since `donations_0014` and `saveMyBank` writes to it. The `wilayah.id` regions closed on 2026-11-22 (see the PLAN log): a cached Worker proxy under `/api/wilayah/*` and an optional structured address (code and name per level) on the profile.
 
@@ -67,13 +67,16 @@ Phase 5 (contacts, tasks, follow-up) is complete (2026-11-22, commits `c6f3d10` 
 
 What waits beyond phase 5: the phase 5 exit review by the user (the four items are code-complete and tested; the PLAN checklist is ticked), Duitku (phase 4, blocked on the merchant sandbox), and the payout slice whose success/receipt-link messages plug into the task templates built here.
 
-Phase 7 (reports, spreadsheets, documents) is in progress (2026-11-22, phase 6 stays deferred by the user: no referral/commission/payout work, and the fundraiser filter and export column exist only as empty slots). Three of five slices are committed:
+Phase 7 (reports, spreadsheets, documents) is code-complete (2026-11-22, phase 6 stays deferred by the user: no referral/commission/payout work, and the fundraiser filter and export column exist only as empty slots). All five slices are committed:
 
 1. Campaign/global report (commit `7807004`): `reports.ts` — one scoped SQL read, aggregation in memory, default last 30 WIB days with a 366-day ceiling, totals per currency and never summed (closing rate is paid ÷ all non-trash submissions, paid average divides by the paid count), daily paid series, time-to-pay buckets, method/device panels, per-campaign and per-CS tables, a CS seeing only their assignments whatever the query says. Page `/app/operasional/laporan` and a Laporan section in each campaign workspace.
 2. Six UTM inputs and submission-based attribution (commit `83f7090`): migration `donations_0018_utm`, first-touch capture in the checkout form, the report's UTM table grouping by source/medium/campaign from submissions only (direct traffic is not a source), devices still counting every submission.
 3. Paste imports (commit `2e56ec8`): migration `donations_0019_imports`, `imports.ts` (server re-validation of every cell, all-or-nothing transaction, at most 1,000 rows, idempotent on the sheet's key, imported paid history with no money event, task, message or commission), `import-fields.ts` (the legacy 13-column and 3-column headers as aliases), routes `/api/admin/impor` and `/api/admin/impor/{donasi,kontak}`, the admin screen `/admin/impor` with the donations, contacts and history tabs over the starter's `PasteImport`.
 
-Next in phase 7: the filtered 30-column XLSX export written in the browser (`xlsx.ts` is ready and proven), then the configurable printable receipt.
+4. Filtered XLSX export (commit `1e1b35f`): `reportExportPage` pages the same scoped rows the dashboard shows (1,000 a page, with a total), and `report-export.ts` writes the 30-field file in the browser from `xlsx.ts`; the report screen's "Ekspor XLSX" button follows its filters. The writer is loaded from esm.sh only on use, and its namespace export had to be unwrapped (`.default`).
+5. Configurable printable receipt (commit `b4de619`): a `donations-receipts` settings section (title, organisation with the site title as fallback, address, closing note, QR toggle) feeds the public `/kuitansi/<invoice>` page, which prints that text and offers browser print / save-as-PDF. Only text is configurable, so a setting cannot inject markup.
+
+Phase 7's exit review by the user is what remains; phase 6 stays deferred. The export's fundraiser column and the report's fundraiser filter stay empty slots until phase 6 is resumed.
 
 Prototype work can continue in parallel: the "Pengguna" and "Backup" menu entries still have no screen (`href: '#'` in `prototypes/assets/shell.js`).
 
@@ -117,6 +120,6 @@ Domain CS permissions never grant administrator access or treat every member as 
 
 ## Verification
 
-`bun run check` and `bun run test` pass on this branch (66 files, 564 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Browser checks use isolated state only (AGENTS.project.md); never the shared `.wrangler/state`. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
+`bun run check` and `bun run test` pass on this branch (66 files, 566 tests, 1 skipped: the starter's default-username test, which does not apply once `normalize` is set). Browser checks use isolated state only (AGENTS.project.md); never the shared `.wrangler/state`. `bun run dev` creates `.dev.vars` (`predev`); running `vite` directly skips that. No provider call has run. Every implementation slice runs `bun run check` and `bun run test`, plus the runtime, browser or provider gate its phase names.
 
 Phase 3 slice 4 was checked on 2026-11-22 with agent-browser against the ephemeral state (`vite.ephemeral.ts`, `persistState` to /tmp, seeded through the API): checkout end to end, the fragment exchange (stripped from the address), the waiting state with grouped amounts, proof upload through a DataTransfer-set file input, a plain transfer report, the proof bytes served only to the capability holder, the refused state for a bad token, the public kuitansi assertion (no donor data), and no overflow at 360. Slice 5 was checked the same way: the confirm through the API flipping the invoice page to paid, the printable kuitansi page with its client-drawn QR (data URL from esm.sh), the staff queue at 1440 and 360 with the expanded detail (items, both proofs, the logged proof bytes, the money event with actor and reference) and no overflow at 360 (see the PLAN log). Earlier slices' checks are in the PLAN log. Phase 5 was checked slice by slice the same way: slice 1 the kontak page (group create, contact create into the group, merge counts) and the `+62 813-4420-442` display format; slice 2 the compose flow end to end (wa.me opened with the right number and text, then marked sent and shown in Selesai with the actor) and the team home alerts; slice 3 the schedules card and dialog end to end and the stage editor saving a delay change; slice 4 the queue listing a pending `schedule.scan`, the UI cancel, pause and resume with their toasts, and the Unknown/Gagal tabs' empty states — each at 1440 and 360 with no overflow (see the PLAN log).
