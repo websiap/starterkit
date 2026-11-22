@@ -5,7 +5,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 export const CHAT_ID = /^(?:-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/
 
 const declaration = defineSettings({
-  sections: [{ id: 'mailbox-telegram', title: 'Telegram', description: 'Setiap surat yang masuk dikirim juga ke satu chat Telegram. Panduan: menu Telegram.', order: 55 }],
+  sections: [{ id: 'mailbox-telegram', title: 'Telegram', description: 'Setiap surat yang masuk dikirim juga ke satu chat Telegram. Cara termudah: menu Telegram, tombol Hubungkan.', order: 55 }],
   settings: {
     'telegram.enabled': {
       section: 'mailbox-telegram',
@@ -26,7 +26,7 @@ const declaration = defineSettings({
       section: 'mailbox-telegram',
       type: 'text',
       label: 'Chat id',
-      description: 'Angka seperti 123456789 atau -1001234567890 (grup), atau @namakanal. Cari di menu Telegram.',
+      description: 'Terisi sendiri lewat tombol Hubungkan di menu Telegram. Manual: angka seperti 123456789 atau -1001234567890 (grup), atau @namakanal.',
       default: '',
       maxLength: 40,
       validate: (value) => (value === '' || CHAT_ID.test(value.trim()) ? null : 'Tulis angka seperti -1001234567890 atau @namakanal.'),

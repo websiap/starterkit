@@ -121,9 +121,9 @@ describe('settings and admin routes', () => {
   it('sends a test message even while forwarding is off, and passes on a refusal', async () => {
     const { cookie } = await setup()
     const test = () => call('/api/admin/mailbox-telegram/test', { method: 'POST', cookie, body: {} })
-    expect(await (await test()).json()).toEqual({ error: 'Simpan token bot dulu di Pengaturan.' })
+    expect(await (await test()).json()).toEqual({ error: 'Simpan token bot dulu.' })
     await save(cookie, { 'telegram.botToken': TOKEN })
-    expect(await (await test()).json()).toEqual({ error: 'Simpan chat id dulu di Pengaturan.' })
+    expect(await (await test()).json()).toEqual({ error: 'Hubungkan sebuah chat dulu.' })
     await save(cookie, { 'telegram.chatId': '42' })
     expect((await test()).status).toBe(200)
     expect(messages()[0]!.body).toMatchObject({ chat_id: '42' })
@@ -150,5 +150,75 @@ describe('settings and admin routes', () => {
       bot: 'surat_bot',
       chats: [{ id: '77', type: 'private', title: 'Sari' }, { id: '-1001234567890', type: 'supergroup', title: 'Tim Surat' }],
     })
+  })})
+
+describe('connecting with one tap', () => {
+  const start = (cookie: string) => call(`${API}/connect`, { method: 'POST', cookie, body: {} })
+  const check = (cookie: string, code: string) => call(`${API}/connect/check`, { method: 'POST', cookie, body: { code } })
+  const status = async (cookie: string) => (await call(API, { cookie })).json<{ enabled: boolean; chatId: string; tokenUsable: boolean }>()
+  const API = '/api/admin/mailbox-telegram'
+
+  it('checks the token with Telegram before saving it', async () => {
+    const { cookie } = await setup()
+    answer = () => Response.json({ ok: false, description: 'Unauthorized' }, { status: 401 })
+    const refused = await call(`${API}/token`, { method: 'POST', cookie, body: { token: TOKEN } })
+    expect(refused.status).toBe(502)
+    expect(await refused.json()).toEqual({ error: 'Telegram menolak: Unauthorized' })
+    expect((await status(cookie)).tokenUsable).toBe(false)
+    expect((await call(`${API}/token`, { method: 'POST', cookie, body: { token: 'bukan' } })).status).toBe(400)
+
+    answer = () => Response.json({ ok: true, result: { username: 'surat_bot' } })
+    const saved = await call(`${API}/token`, { method: 'POST', cookie, body: { token: ` ${TOKEN} ` } })
+    expect(await saved.json()).toEqual({ bot: 'surat_bot' })
+    expect((await status(cookie)).tokenUsable).toBe(true)
+    expect(sent.map(call => call.method)).toEqual(['getMe', 'getMe'])
+  })
+
+  it('gives links with a fresh code, then saves the chat that pressed Start with it and turns forwarding on', async () => {
+    const { cookie } = await setup()
+    await save(cookie, { 'telegram.botToken': TOKEN })
+    let updates: unknown[] = []
+    answer = method => Response.json({ ok: true, result: method === 'getMe' ? { username: 'surat_bot' } : method === 'getUpdates' ? updates : {} })
+
+    const started = await (await start(cookie)).json<{ bot: string; code: string; links: { private: string; group: string } }>()
+    expect(started.code).toMatch(/^[A-Za-z0-9_-]{22}$/)
+    expect(started.links).toEqual({ private: `https://t.me/surat_bot?start=${started.code}`, group: `https://t.me/surat_bot?startgroup=${started.code}` })
+    expect((await (await start(cookie)).json<{ code: string }>()).code).not.toBe(started.code)
+
+    // Nothing yet, then a stranger's /start with another code, then the group's.
+    expect(await (await check(cookie, started.code)).json()).toEqual({ chat: null })
+    updates = [
+      { update_id: 10, message: { chat: { id: 5, type: 'private', first_name: 'Orang' }, text: '/start abcdefghijklmnopqrstuv' } },
+      { update_id: 11, message: { chat: { id: -100777, type: 'supergroup', title: 'Tim Surat' }, text: `/start@surat_bot ${started.code}` } },
+    ]
+    sent = []
+    expect(await (await check(cookie, started.code)).json()).toEqual({ chat: { id: '-100777', type: 'supergroup', title: 'Tim Surat' } })
+    expect(sent.map(call => call.method)).toEqual(['getUpdates', 'getUpdates', 'sendMessage'])
+    expect(sent[1]!.body).toMatchObject({ offset: 12 })
+    expect(sent[2]!.body).toMatchObject({ chat_id: '-100777' })
+    expect(await status(cookie)).toMatchObject({ enabled: true, chatId: '-100777' })
+
+    expect((await call(`${API}/disconnect`, { method: 'POST', cookie, body: {} })).status).toBe(200)
+    expect(await status(cookie)).toMatchObject({ enabled: false, chatId: '', tokenUsable: true })
+  })
+
+  it('refuses a malformed code, a missing token, and members', async () => {
+    const { cookie } = await setup()
+    expect((await check(cookie, 'pendek')).status).toBe(400)
+    expect((await check(cookie, 'a'.repeat(22))).status).toBe(400)
+    expect(await (await start(cookie)).json()).toEqual({ error: 'Simpan token bot dulu.' })
+    const member = await accountSession(cookie, 'budi')
+    for (const path of ['/token', '/connect', '/connect/check', '/disconnect']) {
+      expect((await call(`${API}${path}`, { method: 'POST', cookie: member, body: {} })).status).toBe(403)
+    }
+  })
+
+  it('explains a webhook that blocks getUpdates', async () => {
+    const { cookie } = await setup()
+    await save(cookie, { 'telegram.botToken': TOKEN })
+    answer = () => Response.json({ ok: false, description: "Conflict: can't use getUpdates method while webhook is active" }, { status: 409 })
+    const response = await check(cookie, 'a'.repeat(22))
+    expect(response.status).toBe(502)
+    expect((await response.json<{ error: string }>()).error).toContain('buat bot baru khusus untuk aplikasi ini')
   })
 })

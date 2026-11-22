@@ -29,6 +29,7 @@ export async function telegramCall<T>(token: string, method: string, payload: Re
   if (!response.ok || !reply?.ok) {
     const moved = reply?.parameters?.migrate_to_chat_id
     const reason = reply?.description || `HTTP ${response.status}`
+    if (response.status === 409 && /webhook/i.test(reason)) throw new TelegramError(`${reason}. Bot ini dipakai aplikasi lain lewat webhook: buat bot baru khusus untuk aplikasi ini.`)
     throw new TelegramError(moved ? `${reason}. Grup ini pindah: ganti chat id menjadi ${moved}.` : reason)
   }
   return reply.result as T
@@ -94,18 +95,50 @@ export async function forwardEmail(env: Cloudflare.Env, emailId: string, email: 
 }
 
 type UpdateChat = { id: number | string; type?: string; title?: string; username?: string; first_name?: string; last_name?: string }
-type Update = { message?: { chat?: UpdateChat }; channel_post?: { chat?: UpdateChat }; my_chat_member?: { chat?: UpdateChat } }
+type Update = { update_id: number; message?: { chat?: UpdateChat; text?: string }; channel_post?: { chat?: UpdateChat }; my_chat_member?: { chat?: UpdateChat } }
+
+const chatOf = (chat: UpdateChat): TelegramChat => ({
+  id: String(chat.id), type: chat.type ?? 'unknown',
+  title: chat.title || (chat.username ? `@${chat.username}` : [chat.first_name, chat.last_name].filter(Boolean).join(' ')) || String(chat.id),
+})
+
+/** The bot's username, which also proves the token works. */
+export const botName = async (token: string) => (await telegramCall<{ username?: string }>(token, 'getMe')).username ?? null
+
+/** A one-time code for a `start` link: 128 random bits in the characters Telegram allows there (A-Z, a-z, 0-9, _ and -). */
+export function connectCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+export const CODE = /^[A-Za-z0-9_-]{16,64}$/
+
+export const connectLinks = (bot: string, code: string) => ({
+  private: `https://t.me/${bot}?start=${code}`,
+  group: `https://t.me/${bot}?startgroup=${code}`,
+})
+
+/**
+ * The chat that sent `/start <code>` (a private chat through the `start` link, a group through `startgroup`, where the
+ * command reads `/start@bot <code>`), or null when none has yet. Once found, the updates up to it are confirmed, so
+ * they are not read again.
+ */
+export async function findConnect(token: string, code: string): Promise<TelegramChat | null> {
+  const updates = await telegramCall<Update[]>(token, 'getUpdates', { allowed_updates: ['message'] })
+  const start = new RegExp(`^/start(?:@\\w+)?\\s+${code}\\s*$`)
+  const update = updates.find(candidate => candidate.message?.chat && start.test(candidate.message.text ?? ''))
+  if (!update) return null
+  await telegramCall(token, 'getUpdates', { offset: update.update_id + 1, limit: 1, timeout: 0 })
+  return chatOf(update.message!.chat!)
+}
 
 /** The bot's name and the chats that wrote to it lately (getUpdates keeps about a day). Fails while the bot has a webhook. */
 export async function findChats(token: string): Promise<TelegramChats> {
-  const me = await telegramCall<{ username?: string }>(token, 'getMe')
+  const bot = await botName(token)
   const updates = await telegramCall<Update[]>(token, 'getUpdates', { allowed_updates: ['message', 'channel_post', 'my_chat_member'] })
   const chats = new Map<string, TelegramChat>()
   for (const update of updates) {
     const chat = update.message?.chat ?? update.channel_post?.chat ?? update.my_chat_member?.chat
-    if (!chat) continue
-    const title = chat.title || (chat.username ? `@${chat.username}` : [chat.first_name, chat.last_name].filter(Boolean).join(' ')) || String(chat.id)
-    chats.set(String(chat.id), { id: String(chat.id), type: chat.type ?? 'unknown', title })
+    if (chat) chats.set(String(chat.id), chatOf(chat))
   }
-  return { bot: me.username ?? null, chats: [...chats.values()] }
+  return { bot, chats: [...chats.values()] }
 }

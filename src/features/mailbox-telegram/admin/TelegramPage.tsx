@@ -1,104 +1,223 @@
 /** @jsxImportSource react */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Circle, Copy, ExternalLink, Search, Send } from 'lucide-react'
+import { Check, ChevronDown, Copy, ExternalLink, Loader2, Search, Send, Unplug, Users } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TelegramChats, TelegramStatus } from '@/features/mailbox-telegram/contract'
+import type { TelegramChat, TelegramChats, TelegramStatus } from '@/features/mailbox-telegram/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
 import { Skeleton } from '@/ui/components/skeleton'
+import { Switch } from '@/ui/components/switch'
 import { PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
+import { cn } from '@/ui/utils'
 
-const STATUS = '/api/admin/mailbox-telegram'
+const API = '/api/admin/mailbox-telegram'
+const POLL_MS = 3000
+const WAIT_MS = 10 * 60 * 1000
 
-function Line({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return <li className="flex items-center gap-2">
-    {ok ? <Check className="size-4 shrink-0 text-success" /> : <Circle className="size-4 shrink-0 text-muted-foreground" />}<span>{children}</span>
-  </li>
-}
+type Pending = { bot: string; code: string; links: { private: string; group: string }; until: number }
 
+const failed = (failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'Permintaan gagal.')
 const copy = (value: string) => navigator.clipboard.writeText(value).then(() => toast.success('Disalin.'), () => toast.error('Tidak bisa menyalin.'))
 
-/** `/admin/telegram`: the forwarding's state, how to set it up, a chat id finder, and a test message. */
+function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: ReactNode }) {
+  return <section className="flex gap-4">
+    <span className={cn('mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-medium', done && 'border-success bg-success/15 text-success')} aria-label={done ? 'Selesai' : `Langkah ${n}`}>
+      {done ? <Check className="size-4" /> : n}
+    </span>
+    <div className="min-w-0 flex-1 space-y-3 pb-2 text-sm">
+      <h3 className="font-medium">{title}</h3>
+      {children}
+    </div>
+  </section>
+}
+
+/** `/admin/telegram`: save a bot's token, then connect a chat with one tap on a `t.me` link; the page notices by itself. */
 export default function TelegramPage() {
-  const { data: status, error } = useQuery<TelegramStatus>({ queryKey: [STATUS] })
-  const [found, setFound] = useState<TelegramChats | null>(null)
-  const [busy, setBusy] = useState<'chats' | 'test' | null>(null)
+  const { data: status, error, refetch } = useQuery<TelegramStatus>({ queryKey: [API] })
+  const [bot, setBot] = useState<string | null>(null)
+  const [editingToken, setEditingToken] = useState(false)
 
-  const run = async (kind: 'chats' | 'test') => {
-    setBusy(kind)
-    try {
-      if (kind === 'chats') setFound(await request<TelegramChats>(`${STATUS}/chats`))
-      else { await request(`${STATUS}/test`, 'POST', {}); toast.success('Pesan uji terkirim. Periksa chat Telegram.') }
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : 'Permintaan gagal.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const ready = !!status && status.enabled && status.tokenUsable && !!status.chatId
+  const hasToken = !!status?.tokenUsable
+  const connected = hasToken && !!status?.chatId
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Telegram" back={{ to: '/admin/settings', label: 'Pengaturan' }}
-      description="Setiap surat yang masuk dikirim juga ke satu chat Telegram: pengirim, subjek, dan isi teksnya. Lampiran dan HTML tetap di aplikasi." />
+      description="Setiap surat yang masuk dikirim juga ke satu chat Telegram, pribadi atau grup: pengirim, subjek, dan isi teksnya. Lampiran dan tampilan HTML tetap di aplikasi." />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
+    {status?.settingsKeyMissing && <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan. Jalankan ulang deploy, atau atur secret itu di Cloudflare.</AlertDescription></Alert>}
 
-    <Card>
-      <CardHeader><CardTitle>Status</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
-        {!status ? <Skeleton className="h-16 w-full" /> : <ul className="space-y-2 text-sm">
-          <Line ok={status.tokenUsable}>{status.tokenUsable ? 'Token bot tersimpan.'
-            : status.settingsKeyMissing ? 'SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan atau dibaca.'
-              : status.tokenSaved ? 'Token tersimpan tetapi tidak bisa dibuka (SETTINGS_KEY berganti). Isi ulang di Pengaturan.' : 'Token bot belum diisi.'}</Line>
-          <Line ok={!!status.chatId}>{status.chatId ? <>Chat id: <code>{status.chatId}</code></> : 'Chat id belum diisi.'}</Line>
-          <Line ok={status.enabled}>{status.enabled ? 'Penerusan menyala.' : 'Penerusan mati.'}</Line>
-        </ul>}
-        {ready && <Alert role="status"><AlertDescription>Surat baru dikirim ke Telegram. Gagal kirim tidak menolak suratnya: surat tetap tersimpan di aplikasi.</AlertDescription></Alert>}
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" asChild><Link to="/admin/settings">Buka Pengaturan</Link></Button>
-          <Button size="sm" variant="outline" disabled={!status?.tokenUsable || !status.chatId || busy !== null} onClick={() => run('test')}>
-            <Send />{busy === 'test' ? 'Mengirim…' : 'Kirim pesan uji'}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    {!status ? <Skeleton className="h-64 w-full" /> : <Card>
+      <CardContent className="space-y-6 pt-6">
+        <Step n={1} title="Buat bot Telegram" done={hasToken && !editingToken}>
+          {hasToken && !editingToken ? <div className="flex flex-wrap items-center gap-3">
+            <span className="text-muted-foreground">Token bot tersimpan{bot ? <> untuk <strong className="text-foreground">@{bot}</strong></> : ''}.</span>
+            <Button size="sm" variant="ghost" onClick={() => setEditingToken(true)}>Ganti bot</Button>
+          </div> : <TokenForm saved={status.tokenSaved} onSaved={name => { setBot(name); setEditingToken(false); void refetch() }} onCancel={hasToken ? () => setEditingToken(false) : undefined} />}
+        </Step>
 
-    <Card>
-      <CardHeader><CardTitle>Langkah</CardTitle><CardDescription>Semua di aplikasi Telegram, lalu di Pengaturan, bagian <strong>Telegram</strong>.</CardDescription></CardHeader>
-      <CardContent>
-        <ol className="list-decimal space-y-3 pl-5 text-sm text-muted-foreground [&_strong]:text-foreground">
-          <li>Buka <a className="underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather<ExternalLink className="ml-0.5 inline size-3.5" /></a>, kirim <code>/newbot</code>, ikuti langkahnya, lalu salin <strong>token</strong> yang diberikan ke <strong>Token bot</strong> di Pengaturan dan Simpan.</li>
-          <li>Kirim pesan apa saja ke bot itu dari akun Telegram yang akan menerima surat. Untuk grup: tambahkan bot ke grup, lalu kirim pesan di grup. Untuk kanal: jadikan bot admin kanal.</li>
-          <li>Tekan <strong>Cari chat</strong> di bawah, salin chat id yang muncul ke <strong>Chat id</strong> di Pengaturan, nyalakan <strong>Teruskan ke Telegram</strong>, lalu Simpan.</li>
-          <li>Tekan <strong>Kirim pesan uji</strong> di atas.</li>
-        </ol>
+        <Step n={2} title="Hubungkan chat" done={connected}>
+          {!hasToken ? <p className="text-muted-foreground">Simpan token bot dulu.</p>
+            : connected ? <Connected status={status} onChange={() => void refetch()} />
+              : <Connect onBot={setBot} onConnected={() => void refetch()} />}
+        </Step>
       </CardContent>
-    </Card>
+    </Card>}
 
-    <Card>
-      <CardHeader>
-        <CardTitle>Cari chat</CardTitle>
-        <CardDescription>Chat yang menulis ke bot dalam sehari terakhir. Tidak berfungsi jika bot memakai webhook untuk aplikasi lain.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Button size="sm" variant="outline" disabled={!status?.tokenUsable || busy !== null} onClick={() => run('chats')}>
-          <Search />{busy === 'chats' ? 'Mencari…' : 'Cari chat'}
-        </Button>
-        {found && <div className="space-y-2 text-sm">
-          <p className="text-muted-foreground">Bot: {found.bot ? <strong className="text-foreground">@{found.bot}</strong> : 'tanpa nama'}</p>
-          {found.chats.length === 0 ? <p className="text-muted-foreground">Belum ada chat. Kirim pesan ke bot, lalu cari lagi.</p>
-            : <ul className="divide-y rounded-md border">
-              {found.chats.map(chat => <li key={chat.id} className="flex items-center gap-3 px-3 py-2">
-                <span className="min-w-0 flex-1 truncate">{chat.title} <span className="text-muted-foreground">({chat.type})</span></span>
-                <code className="text-xs">{chat.id}</code>
-                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Salin ${chat.id}`} onClick={() => copy(chat.id)}><Copy /></Button>
-              </li>)}
-            </ul>}
-        </div>}
-      </CardContent>
-    </Card>
+    {hasToken && <ManualFinder />}
   </div>
+}
+
+function TokenForm({ saved, onSaved, onCancel }: { saved: boolean; onSaved: (bot: string | null) => void; onCancel?: () => void }) {
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const { bot } = await request<{ bot: string | null }>(`${API}/token`, 'POST', { token })
+      toast.success(bot ? `Bot @${bot} tersimpan.` : 'Token tersimpan.')
+      setToken('')
+      onSaved(bot)
+    } catch (failure) { failed(failure) } finally { setBusy(false) }
+  }
+  return <form onSubmit={submit} className="space-y-3">
+    <ol className="list-decimal space-y-1 pl-5 text-muted-foreground [&_strong]:text-foreground">
+      <li>Buka <a className="font-medium text-foreground underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather<ExternalLink className="ml-0.5 inline size-3.5" /></a> dan tekan <strong>Start</strong>.</li>
+      <li>Kirim <code>/newbot</code>, lalu beri nama bot dan username yang berakhiran <code>bot</code>.</li>
+      <li>BotFather membalas dengan <strong>token</strong>. Salin dan tempel di sini.</li>
+    </ol>
+    {saved && <p className="text-muted-foreground">Token yang tersimpan tidak bisa dibuka lagi. Tempel token baru.</p>}
+    <div className="space-y-2">
+      <Label htmlFor="telegram-token">Token bot</Label>
+      <div className="flex gap-2">
+        <Input id="telegram-token" value={token} onChange={event => setToken(event.target.value)} placeholder="123456789:AAH..." autoComplete="off" spellCheck={false} className="font-mono" />
+        <Button type="submit" disabled={busy || !token.trim()}>{busy ? <Loader2 className="animate-spin" /> : null}Simpan</Button>
+        {onCancel && <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Batal</Button>}
+      </div>
+      <p className="text-xs text-muted-foreground">Diperiksa ke Telegram dulu, lalu disimpan terenkripsi. Pakai bot khusus untuk aplikasi ini.</p>
+    </div>
+  </form>
+}
+
+function Connect({ onBot, onConnected }: { onBot: (bot: string) => void; onConnected: () => void }) {
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [busy, setBusy] = useState(false)
+  const connected = useRef(onConnected)
+  connected.current = onConnected
+
+  async function start() {
+    setBusy(true)
+    try {
+      const next = await request<Omit<Pending, 'until'>>(`${API}/connect`, 'POST', {})
+      onBot(next.bot)
+      setPending({ ...next, until: Date.now() + WAIT_MS })
+    } catch (failure) { failed(failure) } finally { setBusy(false) }
+  }
+
+  // While links are shown, ask every few seconds whether someone pressed Start; stop on an answer, an error, or after a while.
+  useEffect(() => {
+    if (!pending) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const check = async () => {
+      if (stopped) return
+      if (Date.now() > pending.until) { setPending(null); toast.error('Waktu habis. Tekan Hubungkan lagi.'); return }
+      try {
+        const { chat } = await request<{ chat: TelegramChat | null }>(`${API}/connect/check`, 'POST', { code: pending.code })
+        if (stopped) return
+        if (chat) { toast.success(`Terhubung ke ${chat.title}.`); setPending(null); connected.current(); return }
+      } catch (failure) { if (!stopped) { failed(failure); setPending(null) } return }
+      timer = setTimeout(check, POLL_MS)
+    }
+    timer = setTimeout(check, POLL_MS)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [pending])
+
+  if (!pending) return <div className="space-y-3">
+    <p className="text-muted-foreground">Pilih ke mana surat dikirim. Tidak perlu mencari chat id.</p>
+    <Button onClick={start} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send />}Hubungkan</Button>
+  </div>
+
+  return <div className="space-y-4">
+    <div className="grid gap-3 sm:grid-cols-2">
+      <a href={pending.links.private} target="_blank" rel="noreferrer" className="rounded-lg border p-4 transition-colors hover:bg-muted/50">
+        <div className="flex items-center gap-2 font-medium"><Send className="size-4" />Ke akun Telegram saya</div>
+        <p className="mt-1 text-muted-foreground">Telegram terbuka di chat @{pending.bot}. Tekan <strong className="text-foreground">Start</strong>.</p>
+      </a>
+      <a href={pending.links.group} target="_blank" rel="noreferrer" className="rounded-lg border p-4 transition-colors hover:bg-muted/50">
+        <div className="flex items-center gap-2 font-medium"><Users className="size-4" />Ke sebuah grup</div>
+        <p className="mt-1 text-muted-foreground">Pilih grup, tambahkan bot, lalu tekan <strong className="text-foreground">Start</strong> jika diminta.</p>
+      </a>
+    </div>
+    <div className="flex flex-wrap items-center gap-3 text-muted-foreground" role="status">
+      <Loader2 className="size-4 animate-spin" />Menunggu Start dari Telegram…
+      <Button size="sm" variant="ghost" onClick={() => setPending(null)}>Batal</Button>
+    </div>
+    <p className="text-xs text-muted-foreground">Telegram ada di ponsel? Buka halaman ini di ponsel, atau salin link: <button type="button" className="underline" onClick={() => copy(pending.links.private)}>link chat pribadi</button> · <button type="button" className="underline" onClick={() => copy(pending.links.group)}>link grup</button>. Link berlaku sekali, sampai halaman ini ditutup.</p>
+  </div>
+}
+
+function Connected({ status, onChange }: { status: TelegramStatus; onChange: () => void }) {
+  const [busy, setBusy] = useState<'test' | 'enabled' | 'disconnect' | null>(null)
+  async function run(kind: NonNullable<typeof busy>, action: () => Promise<unknown>, done?: string) {
+    setBusy(kind)
+    try { await action(); if (done) toast.success(done); onChange() } catch (failure) { failed(failure) } finally { setBusy(null) }
+  }
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-muted-foreground">Chat</span><code>{status.chatId}</code>
+      <Badge variant={status.enabled ? 'success' : 'secondary'}>{status.enabled ? 'Meneruskan' : 'Dijeda'}</Badge>
+    </div>
+    <div className="flex items-center gap-3">
+      <Switch id="telegram-enabled" checked={status.enabled} disabled={busy !== null}
+        onCheckedChange={enabled => run('enabled', () => request('/api/admin/settings/mailbox-telegram', 'PUT', { changes: { 'telegram.enabled': enabled } }))} />
+      <Label htmlFor="telegram-enabled">Teruskan surat baru ke Telegram</Label>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run('test', () => request(`${API}/test`, 'POST', {}), 'Pesan uji terkirim. Periksa Telegram.')}>
+        {busy === 'test' ? <Loader2 className="animate-spin" /> : <Send />}Kirim pesan uji
+      </Button>
+      <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => run('disconnect', () => request(`${API}/disconnect`, 'POST', {}), 'Chat diputus. Hubungkan chat lain bila perlu.')}>
+        <Unplug />Putuskan / ganti chat
+      </Button>
+    </div>
+    <p className="text-xs text-muted-foreground">Gagal kirim ke Telegram tidak menolak surat: surat tetap tersimpan di aplikasi. Pengaturan lengkap ada di <Link className="underline" to="/admin/settings">Pengaturan</Link>.</p>
+  </div>
+}
+
+/** The old way, kept for when a link does not reach the bot (some Telegram apps drop the start code): pick from recent chats. */
+function ManualFinder() {
+  const [open, setOpen] = useState(false)
+  const [found, setFound] = useState<TelegramChats | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function search() {
+    setBusy(true)
+    try { setFound(await request<TelegramChats>(`${API}/chats`)) } catch (failure) { failed(failure) } finally { setBusy(false) }
+  }
+  return <Card>
+    <CardHeader>
+      <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <div><CardTitle>Cara manual</CardTitle><CardDescription>Jika tombol Hubungkan tidak berhasil: cari chat id lalu isi di Pengaturan.</CardDescription></div>
+        <ChevronDown className={cn('size-4 shrink-0 transition-transform', open && 'rotate-180')} />
+      </button>
+    </CardHeader>
+    {open && <CardContent className="space-y-4 text-sm">
+      <p className="text-muted-foreground">Kirim pesan apa saja ke bot (atau di grup yang berisi bot), lalu tekan Cari chat. Chat yang menulis ke bot dalam sehari terakhir muncul di sini. Salin id-nya ke <strong className="text-foreground">Chat id</strong> di <Link className="underline" to="/admin/settings">Pengaturan</Link>, nyalakan penerusan, lalu Simpan.</p>
+      <Button size="sm" variant="outline" disabled={busy} onClick={search}>{busy ? <Loader2 className="animate-spin" /> : <Search />}Cari chat</Button>
+      {found && (found.chats.length === 0 ? <p className="text-muted-foreground">Belum ada chat. Kirim pesan ke bot, lalu cari lagi.</p>
+        : <ul className="divide-y rounded-md border">
+          {found.chats.map(chat => <li key={chat.id} className="flex items-center gap-3 px-3 py-2">
+            <span className="min-w-0 flex-1 truncate">{chat.title} <span className="text-muted-foreground">({chat.type})</span></span>
+            <code className="text-xs">{chat.id}</code>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Salin ${chat.id}`} onClick={() => copy(chat.id)}><Copy /></Button>
+          </li>)}
+        </ul>)}
+    </CardContent>}
+  </Card>
 }
