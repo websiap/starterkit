@@ -14,11 +14,13 @@ import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import { printPaymentMade } from './bill-print'
 import type { PaymentMade } from '../contract'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One payment: what was received, where it went (bills, the opening balance, credit), and the entries it posted. */
 export function PaymentMadeDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -31,7 +33,7 @@ export function PaymentMadeDrawer({ id, onClose, onPrevious, onNext }: { id: num
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={payment?.number ?? ''} subtitle={payment ? `${payment.contact_name} · ${formatDate(payment.date)}` : undefined}
       actions={payment && <>
@@ -57,7 +59,7 @@ export function PaymentMadeDrawer({ id, onClose, onPrevious, onNext }: { id: num
             </dl>
           </div>
           <DetailList>
-            <DetailItem label="Pemasok"><Link className="underline-offset-2 hover:underline" to={`/app/vendors?view=${payment.contact_id}`}>{payment.contact_name}</Link></DetailItem>
+            <DetailItem label="Pemasok"><PeekLink className="underline-offset-2 hover:underline" to={`/app/vendors?view=${payment.contact_id}`}>{payment.contact_name}</PeekLink></DetailItem>
             <DetailItem label="Referensi">{payment.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(payment.date)}</DetailItem>
             <DetailItem label="Mata uang">{payment.currency_code}</DetailItem>
@@ -67,7 +69,7 @@ export function PaymentMadeDrawer({ id, onClose, onPrevious, onNext }: { id: num
             <TableHeader><TableRow><TableHead>Dibayarkan untuk</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
             <TableBody>
               {payment.allocations.map((allocation) => <TableRow key={allocation.bill_id ?? 'opening'}>
-                <TableCell>{allocation.bill_id === null ? 'Saldo awal' : <Link className="underline-offset-2 hover:underline" to={`/app/bills?view=${allocation.bill_id}`}>{allocation.bill_number}</Link>}</TableCell>
+                <TableCell>{allocation.bill_id === null ? 'Saldo awal' : <PeekLink className="underline-offset-2 hover:underline" to={`/app/bills?view=${allocation.bill_id}`}>{allocation.bill_number}</PeekLink>}</TableCell>
                 <TableCell className="text-right tabular-nums">{format(allocation.amount)}</TableCell>
               </TableRow>)}
             </TableBody>

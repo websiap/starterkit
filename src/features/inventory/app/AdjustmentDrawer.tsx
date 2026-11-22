@@ -15,6 +15,7 @@ import { formatQuantity } from '@/features/ledger/document-format'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Adjustment } from '../contract'
+import { useStacked } from '@/features/ledger/app/peek'
 
 export const KindBadge = ({ kind }: { kind: Adjustment['kind'] }) => <Badge variant={kind === 'quantity' ? 'secondary' : 'outline'}>{kind === 'quantity' ? 'Jumlah' : 'Nilai'}</Badge>
 
@@ -22,6 +23,7 @@ const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-
 
 /** One adjustment: its lines with the value that moved, the journal it posted, and its actions (edit, delete). */
 export function AdjustmentDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const [deleting, setDeleting] = useState(false)
   const { data, isPending, error, refetch } = useQuery<Adjustment>({ queryKey: [`/api/inventory/adjustments/${id}`], enabled: id !== null })
@@ -29,7 +31,7 @@ export function AdjustmentDrawer({ id, onClose, onPrevious, onNext }: { id: numb
   const total = adjustment?.lines.reduce((sum, line) => sum + (line.value_moved ?? 0), 0) ?? 0
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={adjustment?.number ?? ''} status={adjustment && <KindBadge kind={adjustment.kind} />}
       subtitle={adjustment ? `${formatDate(adjustment.date)}${adjustment.reason ? ` · ${adjustment.reason}` : ''}` : undefined}

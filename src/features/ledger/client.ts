@@ -2,6 +2,10 @@ import { BookOpen, BookText, Hash, ImagePlus, Landmark, ListTree, Lock, Plus, Sc
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { SearchHit } from './contract'
+import { registerPeek } from './app/peek'
+
+// Links to these records inside another drawer open them stacked on top (ledger/app/peek.tsx).
+registerPeek('/app/journals', () => import('./app/JournalDrawer').then((module) => module.JournalDrawer), '/api/ledger/journals')
 
 export default defineClient({
   nav: [

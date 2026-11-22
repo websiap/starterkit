@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import { Ban, CheckCircle2, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -15,6 +14,7 @@ import { normalBalance } from '../account-tree'
 import type { Account, AccountEntries } from '../contract'
 import { deleteBlocker } from './account-actions'
 import { formatDate, sourceLink, useBooksState, useMoney } from './ui'
+import { PeekLink } from './peek'
 
 const PAGE_SIZE = 50
 
@@ -111,7 +111,7 @@ export function AccountEntriesTab({ account }: { account: Account }) {
               <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatDate(entry.date)}</TableCell>
               <TableCell className="max-w-36 whitespace-normal sm:max-w-none sm:min-w-40">
                 <span className="block text-xs whitespace-nowrap text-muted-foreground sm:hidden">{formatDate(entry.date)}</span>
-                {source.href ? <Link className="underline-offset-2 hover:underline" to={source.href}>{source.label}</Link> : source.label}
+                {source.href ? <PeekLink className="underline-offset-2 hover:underline" to={source.href}>{source.label}</PeekLink> : source.label}
                 {entry.memo && <p className="line-clamp-2 text-xs text-muted-foreground sm:line-clamp-none">{entry.memo}</p>}
               </TableCell>
               <TableCell className="hidden text-right tabular-nums sm:table-cell">{entry.debit ? format(entry.debit) : ''}</TableCell>

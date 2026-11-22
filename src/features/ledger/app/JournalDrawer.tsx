@@ -16,6 +16,7 @@ import type { Journal } from '../contract'
 import { printJournal } from './journal-print'
 import { SourceEntries } from './SourceEntries'
 import { formatDate, useMoney } from './ui'
+import { useStacked } from './peek'
 
 export const JournalStatus = ({ status }: { status: Journal['status'] }) =>
   status === 'posted' ? <Badge variant="secondary">Diposting</Badge> : <Badge variant="outline">Draf</Badge>
@@ -24,6 +25,7 @@ const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-
 
 /** One journal: header, lines, the entries it posted, and its actions (edit, duplicate, print, delete). */
 export function JournalDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const business = useSiteTitle()
   const [deleting, setDeleting] = useState(false)
@@ -37,7 +39,7 @@ export function JournalDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={journal?.number ?? ''} status={journal && <JournalStatus status={journal.status} />}
       subtitle={journal ? `${formatDate(journal.date)}${journal.reference ? ` · ${journal.reference}` : ''}` : undefined}

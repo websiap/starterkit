@@ -16,11 +16,13 @@ import { formatPercent, formatQuantity } from '@/features/ledger/document-format
 import { EstimateStatusBadge } from './estimate-ui'
 import { printEstimate } from './invoice-print'
 import { ShareDialog } from './ShareDialog'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One estimate: its status and what it offers, with the actions that move it along (send, accept, reject, make an invoice, print). */
 export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -38,7 +40,7 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={estimate?.number ?? ''} status={estimate && <EstimateStatusBadge estimate={estimate} />}
       subtitle={estimate ? `${estimate.contact_name} · ${formatDate(estimate.date)}` : undefined}
@@ -64,12 +66,12 @@ export function EstimateDrawer({ id, onClose, onPrevious, onNext }: { id: number
           </div>
           {converted && estimate.converted_invoice_id !== null && <div className="text-sm">
             <p className="text-xs text-muted-foreground">Dijadikan faktur</p>
-            <Link className="font-medium underline-offset-2 hover:underline" to={`/app/invoices?view=${estimate.converted_invoice_id}`}>{estimate.converted_invoice_number ?? 'Lihat faktur'}</Link>
+            <PeekLink className="font-medium underline-offset-2 hover:underline" to={`/app/invoices?view=${estimate.converted_invoice_id}`}>{estimate.converted_invoice_number ?? 'Lihat faktur'}</PeekLink>
             <p className="text-xs text-muted-foreground">Hapus fakturnya untuk membuka penawaran ini lagi.</p>
           </div>}
         </div>
         <DetailList>
-          <DetailItem label="Pelanggan"><Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${estimate.contact_id}`}>{estimate.contact_name}</Link></DetailItem>
+          <DetailItem label="Pelanggan"><PeekLink className="underline-offset-2 hover:underline" to={`/app/customers?view=${estimate.contact_id}`}>{estimate.contact_name}</PeekLink></DetailItem>
           <DetailItem label="Referensi">{estimate.reference || '—'}</DetailItem>
           <DetailItem label="Tanggal">{formatDate(estimate.date)}</DetailItem>
           <DetailItem label="Dikirim">{estimate.sent_at ? stamp(estimate.sent_at, null) : '—'}</DetailItem>

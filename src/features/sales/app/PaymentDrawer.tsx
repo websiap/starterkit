@@ -13,11 +13,13 @@ import { request } from '@/ui/shared'
 import { SourceEntries } from '@/features/ledger/app/SourceEntries'
 import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Payment } from '../contract'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One payment: what was received, where it went (invoices, the opening balance, credit), and the entries it posted. */
 export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const [deleting, setDeleting] = useState(false)
   const { data, isPending, error, refetch } = useQuery<Payment>({ queryKey: [`/api/payments/${id}`], enabled: id !== null })
@@ -25,7 +27,7 @@ export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   const allocated = payment ? payment.amount - payment.unapplied : 0
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={payment?.number ?? ''} subtitle={payment ? `${payment.contact_name} · ${formatDate(payment.date)}` : undefined}
       actions={payment && <>
@@ -50,7 +52,7 @@ export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             </dl>
           </div>
           <DetailList>
-            <DetailItem label="Pelanggan"><Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${payment.contact_id}`}>{payment.contact_name}</Link></DetailItem>
+            <DetailItem label="Pelanggan"><PeekLink className="underline-offset-2 hover:underline" to={`/app/customers?view=${payment.contact_id}`}>{payment.contact_name}</PeekLink></DetailItem>
             <DetailItem label="Referensi">{payment.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(payment.date)}</DetailItem>
             <DetailItem label="Mata uang">{payment.currency_code}</DetailItem>
@@ -60,7 +62,7 @@ export function PaymentDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <TableHeader><TableRow><TableHead>Dibayarkan untuk</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
             <TableBody>
               {payment.allocations.map((allocation) => <TableRow key={allocation.invoice_id ?? 'opening'}>
-                <TableCell>{allocation.invoice_id === null ? 'Saldo awal' : <Link className="underline-offset-2 hover:underline" to={`/app/invoices?view=${allocation.invoice_id}`}>{allocation.invoice_number}</Link>}</TableCell>
+                <TableCell>{allocation.invoice_id === null ? 'Saldo awal' : <PeekLink className="underline-offset-2 hover:underline" to={`/app/invoices?view=${allocation.invoice_id}`}>{allocation.invoice_number}</PeekLink>}</TableCell>
                 <TableCell className="text-right tabular-nums">{format(allocation.amount)}</TableCell>
               </TableRow>)}
             </TableBody>

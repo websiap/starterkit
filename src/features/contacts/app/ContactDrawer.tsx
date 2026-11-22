@@ -9,6 +9,7 @@ import { DetailDrawer, DetailItem, DetailList } from '@/ui/DetailDrawer'
 import { RowActions } from '@/ui/RowActions'
 import { formatDate, sourceLink, useMoney } from '@/features/ledger/app/ui'
 import { CONTACT_KINDS, type Contact, type ContactEntries } from '../contract'
+import { PeekLink } from '@/features/ledger/app/peek'
 
 /** `0812-345` → `62812345` for wa.me; null when there is no number. */
 export function whatsappLink(number: string): string | null {
@@ -93,7 +94,7 @@ function ContactEntriesTab({ contact }: { contact: Contact }) {
           return <TableRow key={entry.id}>
             <TableCell className="whitespace-nowrap">{formatDate(entry.date)}</TableCell>
             <TableCell className="min-w-40">
-              {source.href ? <Link className="underline-offset-2 hover:underline" to={source.href}>{source.label}</Link> : source.label}
+              {source.href ? <PeekLink className="underline-offset-2 hover:underline" to={source.href}>{source.label}</PeekLink> : source.label}
               <p className="text-xs text-muted-foreground">{entry.account_code} {entry.account_name}{entry.memo ? ` · ${entry.memo}` : ''}</p>
             </TableCell>
             <TableCell className="text-right tabular-nums">{entry.debit ? format(entry.debit) : ''}</TableCell>

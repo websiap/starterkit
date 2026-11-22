@@ -2,6 +2,10 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, Landmark, List,
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { BankingHit } from './contract'
+import { registerPeek } from '@/features/ledger/app/peek'
+
+// Links to these records inside another drawer open them stacked on top (ledger/app/peek.tsx).
+registerPeek('/app/banking/transactions', () => import('./app/TransactionDrawer').then((module) => module.TransactionDrawer), '/api/bank-transactions')
 
 export default defineClient({
   nav: [

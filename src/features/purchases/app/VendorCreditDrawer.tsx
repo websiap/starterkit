@@ -16,11 +16,13 @@ import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { VendorCredit, VendorCreditRefund } from '../contract'
 import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { ApplyCreditSheet, RefundSheet } from './VendorCreditSheets'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One credit note: what is left of it, where it was applied and refunded, its lines, and the entries it posted. */
 export function VendorCreditDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const [deleting, setDeleting] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -32,7 +34,7 @@ export function VendorCreditDrawer({ id, onClose, onPrevious, onNext }: { id: nu
 
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={note?.number ?? ''} status={note && (note.balance > 0 ? <Badge variant="secondary">Ada sisa</Badge> : <Badge variant="outline">Habis dipakai</Badge>)}
       subtitle={note ? `${note.contact_name} · ${formatDate(note.date)}` : undefined}
@@ -59,7 +61,7 @@ export function VendorCreditDrawer({ id, onClose, onPrevious, onNext }: { id: nu
             </dl>
           </div>
           <DetailList>
-            <DetailItem label="Pemasok"><Link className="underline-offset-2 hover:underline" to={`/app/vendors?view=${note.contact_id}`}>{note.contact_name}</Link></DetailItem>
+            <DetailItem label="Pemasok"><PeekLink className="underline-offset-2 hover:underline" to={`/app/vendors?view=${note.contact_id}`}>{note.contact_name}</PeekLink></DetailItem>
             <DetailItem label="Referensi">{note.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(note.date)}</DetailItem>
             <DetailItem label="Harga">{note.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>
@@ -95,7 +97,7 @@ export function VendorCreditDrawer({ id, onClose, onPrevious, onNext }: { id: nu
             <TableHeader><TableRow><TableHead>Diterapkan ke</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
             <TableBody>
               {note.allocations.map((allocation) => <TableRow key={allocation.bill_id ?? 'opening'}>
-                <TableCell>{allocation.bill_id === null ? 'Saldo awal' : <Link className="underline-offset-2 hover:underline" to={`/app/bills?view=${allocation.bill_id}`}>{allocation.bill_number}</Link>}</TableCell>
+                <TableCell>{allocation.bill_id === null ? 'Saldo awal' : <PeekLink className="underline-offset-2 hover:underline" to={`/app/bills?view=${allocation.bill_id}`}>{allocation.bill_number}</PeekLink>}</TableCell>
                 <TableCell className="whitespace-nowrap">{formatDate(allocation.date)}</TableCell>
                 <TableCell className="text-right tabular-nums">{format(allocation.amount)}</TableCell>
               </TableRow>)}

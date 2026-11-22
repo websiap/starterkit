@@ -2,6 +2,13 @@ import { CalendarClock, FileMinus, FilePlus2, FileSpreadsheet, HandCoins, Plus, 
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { PurchasesHit, PurchasesHitKind } from './contract'
+import { registerPeek } from '@/features/ledger/app/peek'
+
+// Links to these records inside another drawer open them stacked on top (ledger/app/peek.tsx).
+registerPeek('/app/bills', () => import('./app/BillDrawer').then((module) => module.BillDrawer), '/api/bills')
+registerPeek('/app/payments-made', () => import('./app/PaymentMadeDrawer').then((module) => module.PaymentMadeDrawer), '/api/payments-made')
+registerPeek('/app/vendor-credits', () => import('./app/VendorCreditDrawer').then((module) => module.VendorCreditDrawer), '/api/vendor-credits')
+registerPeek('/app/expenses', () => import('./app/ExpenseDrawer').then((module) => module.ExpenseDrawer), '/api/expenses')
 
 const HITS: Record<PurchasesHitKind, { group: string; path: string; icon: typeof FilePlus2 }> = {
   bill: { group: 'Tagihan', path: '/app/bills', icon: FilePlus2 },

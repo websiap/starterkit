@@ -2,6 +2,10 @@ import { Boxes, ClipboardList, History, PackageSearch, Plus, Warehouse } from 'l
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { AdjustmentSummary } from './contract'
+import { registerPeek } from '@/features/ledger/app/peek'
+
+// Links to these records inside another drawer open them stacked on top (ledger/app/peek.tsx).
+registerPeek('/app/stock-adjustments', () => import('./app/AdjustmentDrawer').then((module) => module.AdjustmentDrawer), '/api/inventory/adjustments')
 
 export default defineClient({
   nav: [

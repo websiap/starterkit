@@ -16,11 +16,13 @@ import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Receipt } from '../contract'
 import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { printReceipt } from './invoice-print'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One sales receipt: what was sold and where the money went, and the entries it posted. */
 export function ReceiptDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -32,7 +34,7 @@ export function ReceiptDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={receipt?.number ?? ''} status={receipt && <Badge variant="secondary">Lunas</Badge>}
       subtitle={receipt ? `${receipt.contact_name ?? 'Pelanggan umum'} · ${formatDate(receipt.date)}` : undefined}
@@ -51,7 +53,7 @@ export function ReceiptDrawer({ id, onClose, onPrevious, onNext }: { id: number 
           </div>
           <DetailList>
             <DetailItem label="Pelanggan">{receipt.contact_id !== null
-              ? <Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${receipt.contact_id}`}>{receipt.contact_name}</Link> : 'Pelanggan umum'}</DetailItem>
+              ? <PeekLink className="underline-offset-2 hover:underline" to={`/app/customers?view=${receipt.contact_id}`}>{receipt.contact_name}</PeekLink> : 'Pelanggan umum'}</DetailItem>
             <DetailItem label="Referensi">{receipt.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(receipt.date)}</DetailItem>
             <DetailItem label="Harga">{receipt.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>

@@ -15,11 +15,13 @@ import { formatDate, useMoney } from '@/features/ledger/app/ui'
 import type { Expense } from '../contract'
 import { formatPercent } from '@/features/ledger/document-format'
 import { printExpense } from './bill-print'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One expense: what was paid, from where, for what, and the entries it posted. */
 export function ExpenseDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -31,7 +33,7 @@ export function ExpenseDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={expense?.number ?? ''} subtitle={expense ? `${expense.contact_name ?? 'Tanpa penerima'} · ${formatDate(expense.date)}` : undefined}
       actions={expense && <>
@@ -48,7 +50,7 @@ export function ExpenseDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             <p className="text-xs text-muted-foreground">dari {expense.payment_account_name}</p>
           </div>
           <DetailList>
-            <DetailItem label="Penerima">{expense.contact_id !== null ? <Link className="underline-offset-2 hover:underline" to={`/app/vendors?view=${expense.contact_id}`}>{expense.contact_name}</Link> : '—'}</DetailItem>
+            <DetailItem label="Penerima">{expense.contact_id !== null ? <PeekLink className="underline-offset-2 hover:underline" to={`/app/vendors?view=${expense.contact_id}`}>{expense.contact_name}</PeekLink> : '—'}</DetailItem>
             <DetailItem label="Referensi">{expense.reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(expense.date)}</DetailItem>
             <DetailItem label="Harga">{expense.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>

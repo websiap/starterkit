@@ -16,11 +16,13 @@ import type { Bill } from '../contract'
 import { formatPercent, formatQuantity } from '@/features/ledger/document-format'
 import { printBill } from './bill-print'
 import { BillStatusBadge } from './bill-ui'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One bill: what is owed and settled, its lines and totals, and the entries it posted. */
 export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -34,7 +36,7 @@ export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | n
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={bill?.number ?? ''} status={bill && <BillStatusBadge bill={bill} />}
       subtitle={bill ? `${bill.contact_name} · ${formatDate(bill.date)}` : undefined}
@@ -59,7 +61,7 @@ export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | n
             </dl>
           </div>}
           <DetailList>
-            <DetailItem label="Pemasok"><Link className="underline-offset-2 hover:underline" to={`/app/vendors?view=${bill.contact_id}`}>{bill.contact_name}</Link></DetailItem>
+            <DetailItem label="Pemasok"><PeekLink className="underline-offset-2 hover:underline" to={`/app/vendors?view=${bill.contact_id}`}>{bill.contact_name}</PeekLink></DetailItem>
             <DetailItem label="No. faktur pemasok">{bill.vendor_reference || '—'}</DetailItem>
             <DetailItem label="Tanggal">{formatDate(bill.date)}</DetailItem>
             <DetailItem label="Jatuh tempo"><span className={bill.overdue ? 'text-destructive' : undefined}>{formatDate(bill.due_date)}</span></DetailItem>
@@ -106,7 +108,7 @@ export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | n
               <TableHeader><TableRow><TableHead>Pembayaran</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
               <TableBody>
                 {bill.payments.map((payment) => <TableRow key={payment.payment_id}>
-                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/payments-made?view=${payment.payment_id}`}>{payment.number}</Link></TableCell>
+                  <TableCell><PeekLink className="underline-offset-2 hover:underline" to={`/app/payments-made?view=${payment.payment_id}`}>{payment.number}</PeekLink></TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(payment.date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(payment.amount)}</TableCell>
                 </TableRow>)}
@@ -116,7 +118,7 @@ export function BillDrawer({ id, onClose, onPrevious, onNext }: { id: number | n
               <TableHeader><TableRow><TableHead>Nota kredit pemasok</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
               <TableBody>
                 {bill.credits.map((credit) => <TableRow key={credit.vendor_credit_id}>
-                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/vendor-credits?view=${credit.vendor_credit_id}`}>{credit.number}</Link></TableCell>
+                  <TableCell><PeekLink className="underline-offset-2 hover:underline" to={`/app/vendor-credits?view=${credit.vendor_credit_id}`}>{credit.number}</PeekLink></TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(credit.date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(credit.amount)}</TableCell>
                 </TableRow>)}

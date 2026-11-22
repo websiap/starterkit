@@ -19,11 +19,13 @@ import { customerOwes } from '../invoice-print'
 import { ShareDialog } from './ShareDialog'
 import { WriteOffSheet } from './WriteOffSheet'
 import { InvoiceStatusBadge } from './invoice-ui'
+import { PeekLink, useStacked } from '@/features/ledger/app/peek'
 
 const stamp = (at: string, by: string | null) => `${new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))}${by ? ` oleh ${by}` : ''}`
 
 /** One invoice: what is owed and settled, its lines and totals, and the entries it posted. */
 export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number | null; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
+  const stacked = useStacked()
   const { format } = useMoney()
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
@@ -40,7 +42,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
   }
 
   return <>
-    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide
+    <DetailDrawer open={id !== null} onOpenChange={(open) => { if (!open) onClose() }} wide={!stacked}
       loading={id !== null && isPending} error={error?.message} onRetry={() => void refetch()} onPrevious={onPrevious} onNext={onNext}
       title={invoice?.number ?? ''} status={invoice && <InvoiceStatusBadge invoice={invoice} />}
       subtitle={invoice ? `${invoice.contact_name} · ${formatDate(invoice.date)}` : undefined}
@@ -67,9 +69,9 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
             </dl>
           </div>}
           <DetailList>
-            <DetailItem label="Pelanggan"><Link className="underline-offset-2 hover:underline" to={`/app/customers?view=${invoice.contact_id}`}>{invoice.contact_name}</Link></DetailItem>
+            <DetailItem label="Pelanggan"><PeekLink className="underline-offset-2 hover:underline" to={`/app/customers?view=${invoice.contact_id}`}>{invoice.contact_name}</PeekLink></DetailItem>
             <DetailItem label="Referensi">{invoice.reference || '—'}</DetailItem>
-            {invoice.estimate_id !== null && <DetailItem label="Dari penawaran"><Link className="underline-offset-2 hover:underline" to={`/app/estimates?view=${invoice.estimate_id}`}>{invoice.estimate_number ?? 'Lihat penawaran'}</Link></DetailItem>}
+            {invoice.estimate_id !== null && <DetailItem label="Dari penawaran"><PeekLink className="underline-offset-2 hover:underline" to={`/app/estimates?view=${invoice.estimate_id}`}>{invoice.estimate_number ?? 'Lihat penawaran'}</PeekLink></DetailItem>}
             <DetailItem label="Tanggal">{formatDate(invoice.date)}</DetailItem>
             <DetailItem label="Jatuh tempo"><span className={invoice.overdue ? 'text-destructive' : undefined}>{formatDate(invoice.due_date)}</span></DetailItem>
             <DetailItem label="Harga">{invoice.prices_include_tax ? 'Sudah termasuk pajak' : 'Belum termasuk pajak'}</DetailItem>
@@ -117,7 +119,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
               <TableHeader><TableRow><TableHead>Pembayaran</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
               <TableBody>
                 {invoice.payments.map((payment) => <TableRow key={payment.payment_id}>
-                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/payments?view=${payment.payment_id}`}>{payment.number}</Link></TableCell>
+                  <TableCell><PeekLink className="underline-offset-2 hover:underline" to={`/app/payments?view=${payment.payment_id}`}>{payment.number}</PeekLink></TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(payment.date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(payment.amount)}</TableCell>
                 </TableRow>)}
@@ -127,7 +129,7 @@ export function InvoiceDrawer({ id, onClose, onPrevious, onNext }: { id: number 
               <TableHeader><TableRow><TableHead>Nota kredit</TableHead><TableHead>Tanggal</TableHead><TableHead className="text-right">Jumlah</TableHead></TableRow></TableHeader>
               <TableBody>
                 {invoice.credits.map((credit) => <TableRow key={credit.credit_note_id}>
-                  <TableCell><Link className="underline-offset-2 hover:underline" to={`/app/credit-notes?view=${credit.credit_note_id}`}>{credit.number}</Link></TableCell>
+                  <TableCell><PeekLink className="underline-offset-2 hover:underline" to={`/app/credit-notes?view=${credit.credit_note_id}`}>{credit.number}</PeekLink></TableCell>
                   <TableCell className="whitespace-nowrap">{formatDate(credit.date)}</TableCell>
                   <TableCell className="text-right tabular-nums">{format(credit.amount)}</TableCell>
                 </TableRow>)}

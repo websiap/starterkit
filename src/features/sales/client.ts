@@ -2,6 +2,14 @@ import { CalendarClock, FileMinus, FileSignature, FileText, HandCoins, Plus, Rec
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { SalesHit, SalesHitKind } from './contract'
+import { registerPeek } from '@/features/ledger/app/peek'
+
+// Links to these records inside another drawer open them stacked on top (ledger/app/peek.tsx).
+registerPeek('/app/invoices', () => import('./app/InvoiceDrawer').then((module) => module.InvoiceDrawer), '/api/invoices')
+registerPeek('/app/receipts', () => import('./app/ReceiptDrawer').then((module) => module.ReceiptDrawer), '/api/receipts')
+registerPeek('/app/credit-notes', () => import('./app/CreditNoteDrawer').then((module) => module.CreditNoteDrawer), '/api/credit-notes')
+registerPeek('/app/estimates', () => import('./app/EstimateDrawer').then((module) => module.EstimateDrawer), '/api/estimates')
+registerPeek('/app/payments', () => import('./app/PaymentDrawer').then((module) => module.PaymentDrawer), '/api/payments')
 
 const HITS: Record<SalesHitKind, { group: string; path: string; icon: typeof FileText }> = {
   invoice: { group: 'Faktur', path: '/app/invoices', icon: FileText },
