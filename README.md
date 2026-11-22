@@ -29,20 +29,21 @@ A project adds its features as plugins and never edits the starter's files, so m
 
 ## Mailbox (this branch)
 
-`usecase/mailbox` is a receive-only mailbox for **one domain** on Cloudflare Email Routing: several accounts, each with its own aliases and mail; an admin also reads every account's mail. Reading mail, aliases, labels, search, live updates, and a daily purge of old trash are in the `mailbox` plugin (`src/features/mailbox/`). The spec is [docs/mailbox/SPEC.md](docs/mailbox/SPEC.md), the plan and its progress [docs/mailbox/PLAN.md](docs/mailbox/PLAN.md).
+`usecase/mailbox` is a receive-only, **shared inbox** for **one domain** on Cloudflare Email Routing: every signed-in user sees and organises the same mail (read, starred, archived, trashed, and labels are shared); only admins manage the aliases and settings. Reading mail, aliases, labels, search, live updates, and a daily purge of old trash are in the `mailbox` plugin (`src/features/mailbox/`). One combined menu: Surat and Label for everyone, "Pengelolaan" for admins. The spec is [docs/mailbox/SPEC.md](docs/mailbox/SPEC.md), the plan and its progress [docs/mailbox/PLAN.md](docs/mailbox/PLAN.md).
 
 Set it up after the first deploy:
 
 1. `bun run deploy` creates the R2 bucket `mailbox-mail` (binding `MAIL`) and the secrets. Open `/setup` and create the admin.
 2. In `/admin/settings`, section Email, set the **mail domain** (the domain whose mail the Worker accepts; while it is empty every message is refused). Choose whether unknown addresses are created on first delivery (the catch-all) and which account owns them (default: the first admin).
 3. In the Cloudflare dashboard, enable **Email Routing** (the app has a step-by-step guide with live progress: `/admin/email`, "Panduan Email", also linked from `/admin/settings`) on that domain (it adds the MX and SPF records), then set the **catch-all address** action to *Send to a Worker* and pick the Worker `mailbox`. One domain per installation; mail for other domains is refused.
-4. Create aliases in `/app/aliases`, or send a message to any address on the domain.
+4. Create aliases in `/admin/aliases` (admins), or send a message to any address on the domain: with the catch-all on, the alias is created on the first message.
 
 To try it locally: `bun run dev`, then `curl -X POST 'http://localhost:5173/cdn-cgi/handler/email?from=a@x.example&to=kerja@contoh.id' --data-binary @message.eml` (use the port `dev` prints, and the domain you set).
 
 Good to know:
 
 - **Workers Paid is recommended.** Parsing a large HTML message can exceed the Free plan's 10 ms of CPU and fail now and then. A message that fails after its raw file was stored still shows up in the inbox, with what is known, and its `.eml` can be downloaded.
+- **Accounts own nothing.** Deleting an account keeps the mail, the aliases, the labels, and the files.
 - **Backups do not include R2.** The backup file holds the database (aliases, mail text, labels), not the raw messages, HTML bodies, or attachments in the bucket. Back those up separately if they matter.
 - **Refusals are final.** `setReject` is a permanent SMTP error: an unknown address, a disabled alias, or the daily limit of auto-created aliases bounces the message for good.
 - **Mail is hostile input.** Bodies are served only from `/api/mailbox/emails/:id/body` under a strict CSP and shown in a sandboxed iframe; remote images stay blocked until the reader asks.

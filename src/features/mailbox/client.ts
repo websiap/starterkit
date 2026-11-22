@@ -8,7 +8,7 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app/mail', label: 'Surat', icon: Inbox, order: 10 },
     { area: 'app', path: '/app/labels', label: 'Label', icon: Tag, order: 15 },
-    { area: 'app', path: '/app/aliases', label: 'Alamat', icon: AtSign, order: 20 },
+    { area: 'admin', path: '/admin/aliases', label: 'Alamat', icon: AtSign, order: 50 },
     { area: 'admin', path: '/admin/email', label: 'Panduan Email', icon: BookOpen, order: 60 },
   ],
   // Live updates while signed in to the app.

@@ -22,14 +22,6 @@ const declaration = defineSettings({
       description: 'Alamat yang belum ada dibuat otomatis saat email pertama datang. Mati: hanya alias yang dibuat manual menerima email.',
       default: true,
     },
-    'mailbox.catchAllOwner': {
-      section: 'mailbox',
-      type: 'text',
-      label: 'Pemilik alias otomatis',
-      description: 'Nama pengguna yang memiliki alias baru dari catch-all. Kosong, atau akun yang tidak aktif: admin pertama.',
-      default: '',
-      maxLength: 40,
-    },
     'mailbox.autoAliasDailyLimit': {
       section: 'mailbox',
       type: 'number',

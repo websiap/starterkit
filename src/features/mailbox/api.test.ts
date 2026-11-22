@@ -3,19 +3,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { call } from '../../../tests/helpers'
 import { PAGE_SIZE, parseMailQuery } from './contract'
 import { attachmentHeader } from './http'
-import { aliasOf, deliver, emptyBucket, list, mailRow, receive, setting, sql, stateOf, subjects, world, type Detail, type Row, type Alias } from './fixtures'
+import { aliasOf, deliver, emptyBucket, list, mailRow, receive, setting, sql, stateOf, subjects, world, type Alias, type Detail } from './fixtures'
 
-// The mail API (docs/mailbox/SPEC.md "API"): what each account reaches, the folders, the body under its CSP, downloads,
-// and aliases. Mail comes in through the email handler or, for volume, straight into the table.
+// The mail API (docs/mailbox/SPEC.md "API"). The inbox is shared: every signed-in user reads and organises all of it;
+// only the aliases are admin-only. Mail comes in through the email handler or, for volume, straight into the table.
 
 afterEach(emptyBucket)
 
 describe('parseMailQuery', () => {
-  it('defaults to the inbox of the caller and refuses what it does not know', () => {
-    expect(parseMailQuery(new URLSearchParams())).toEqual({ folder: 'inbox', alias: null, label: null, search: null, account: 'me', cursor: null })
-    expect(parseMailQuery(new URLSearchParams('account=all&folder=trash'))).toMatchObject({ folder: 'trash', account: 'all' })
-    expect(parseMailQuery(new URLSearchParams('account=7'))).toMatchObject({ account: 7 })
-    for (const bad of ['folder=spam', 'alias=1', 'account=x', 'account=0', 'cursor=abc']) expect(parseMailQuery(new URLSearchParams(bad))).toBeNull()
+  it('defaults to the inbox and refuses what it does not know', () => {
+    expect(parseMailQuery(new URLSearchParams())).toEqual({ folder: 'inbox', alias: null, label: null, search: null, cursor: null })
+    expect(parseMailQuery(new URLSearchParams('folder=trash'))).toMatchObject({ folder: 'trash' })
+    for (const bad of ['folder=spam', 'alias=1', 'label=1', 'cursor=abc']) expect(parseMailQuery(new URLSearchParams(bad))).toBeNull()
   })
 })
 
@@ -26,38 +25,23 @@ describe('mail list', () => {
     expect((await call('/api/mailbox/emails?folder=spam', { cookie: admin })).status).toBe(400)
   })
 
-  it('shows a member only their own mail, newest first, whatever account they ask for', async () => {
-    const { sari, budi, ids } = await world()
-    const mine = await aliasOf('sari', ids.sari)
-    const theirs = await aliasOf('budi', ids.budi)
-    await mailRow(mine, ids.sari, 100, 'lama')
-    await mailRow(mine, ids.sari, 300, 'baru')
-    await mailRow(theirs, ids.budi, 200, 'milik budi')
-    expect(subjects(await list(sari))).toEqual(['baru', 'lama'])
-    expect(subjects(await list(sari, '?account=all'))).toEqual(['baru', 'lama'])
-    expect(subjects(await list(sari, `?account=${ids.budi}`))).toEqual(['baru', 'lama'])
-    expect(subjects(await list(sari, `?alias=${theirs}`))).toEqual([])
-    expect(subjects(await list(budi))).toEqual(['milik budi'])
-  })
-
-  it('lets an admin list their own, every account, or one account, with the owner on each row', async () => {
-    const { admin, ids } = await world()
-    const own = await aliasOf('kantor', ids.admin)
-    const sariAlias = await aliasOf('sari', ids.sari)
-    await mailRow(own, ids.admin, 100, 'admin')
-    await mailRow(sariAlias, ids.sari, 200, 'sari')
-    expect(subjects(await list(admin))).toEqual(['admin'])
-    const all = await list(admin, '?account=all')
-    expect(all.items.map(row => [row.subject, row.owner])).toEqual([['sari', 'sari'], ['admin', 'owner']])
-    expect(subjects(await list(admin, `?account=${ids.sari}`))).toEqual(['sari'])
-    expect(subjects(await list(admin, `?account=all&alias=${sariAlias}`))).toEqual(['sari'])
+  it('shows every user the same mail, newest first', async () => {
+    const { admin, sari, budi } = await world()
+    const one = await aliasOf('kerja')
+    const two = await aliasOf('belanja')
+    await mailRow(one, 100, 'lama')
+    await mailRow(two, 300, 'baru')
+    await mailRow(one, 200, 'tengah')
+    for (const cookie of [admin, sari, budi]) expect(subjects(await list(cookie))).toEqual(['baru', 'tengah', 'lama'])
+    expect(subjects(await list(sari, `?alias=${one}`))).toEqual(['tengah', 'lama'])
+    expect((await list(sari)).items[0]).toMatchObject({ alias: 'belanja@contoh.id' })
   })
 
   it('pages with a cursor, newest first, without skipping or repeating a row', async () => {
-    const { sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    const alias = await aliasOf('sari')
     const total = PAGE_SIZE + 5
-    for (let i = 0; i < total; i++) await mailRow(alias, ids.sari, 1000 + (i % 3), `surat ${i}`) // equal times: ties broken by id
+    for (let i = 0; i < total; i++) await mailRow(alias, 1000 + (i % 3), `surat ${i}`) // equal times: ties broken by id
     const first = await list(sari)
     expect(first.items).toHaveLength(PAGE_SIZE)
     expect(first.next).not.toBeNull()
@@ -68,12 +52,12 @@ describe('mail list', () => {
   })
 
   it('sorts mail into folders', async () => {
-    const { sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
-    const a = await mailRow(alias, ids.sari, 1, 'masuk')
-    const b = await mailRow(alias, ids.sari, 2, 'berbintang')
-    const c = await mailRow(alias, ids.sari, 3, 'arsip')
-    const d = await mailRow(alias, ids.sari, 4, 'sampah')
+    const { sari } = await world()
+    const alias = await aliasOf('sari')
+    await mailRow(alias, 1, 'masuk')
+    const b = await mailRow(alias, 2, 'berbintang')
+    const c = await mailRow(alias, 3, 'arsip')
+    const d = await mailRow(alias, 4, 'sampah')
     for (const [id, patch] of [[b, { starred: true }], [c, { archived: true }], [d, { trashed: true }]] as const) {
       expect((await call(`/api/mailbox/emails/${id}`, { method: 'PATCH', cookie: sari, body: patch })).status).toBe(200)
     }
@@ -81,60 +65,63 @@ describe('mail list', () => {
     expect(subjects(await list(sari, '?folder=starred'))).toEqual(['berbintang'])
     expect(subjects(await list(sari, '?folder=archive'))).toEqual(['arsip'])
     expect(subjects(await list(sari, '?folder=trash'))).toEqual(['sampah'])
-    expect(a).toBeTruthy()
+    expect(subjects(await list(sari, '?folder=all'))).toEqual(['arsip', 'berbintang', 'masuk'])
   })
 })
 
-describe('ownership', () => {
-  it("answers 404 to a member for another account's email, attachment, and alias, and leaks nothing in counts", async () => {
-    const { sari, ids } = await world()
-    const alias = await aliasOf('rahasia', ids.budi)
-    const email = await receive('rahasia', { attachments: [{ name: 'a.txt', type: 'text/plain', body: 'rahasia' }], html: '<p>x</p>' })
-    const attachment = await sql(db => db.exec<{ id: string }>('SELECT id FROM mailbox_attachments WHERE email_id = ?', email).one().id)
-    for (const [path, method] of [
-      [`/api/mailbox/emails/${email}`, 'GET'], [`/api/mailbox/emails/${email}`, 'PATCH'], [`/api/mailbox/emails/${email}`, 'DELETE'],
-      [`/api/mailbox/emails/${email}/body`, 'GET'], [`/api/mailbox/emails/${email}/raw`, 'GET'], [`/api/mailbox/attachments/${attachment}`, 'GET'],
-      [`/api/mailbox/aliases/${alias}`, 'PATCH'], [`/api/mailbox/aliases/${alias}`, 'DELETE'],
-    ] as const) {
-      const response = await call(path, { method, cookie: sari, body: method === 'GET' || method === 'DELETE' ? undefined : { starred: true, label: 'x' } })
-      expect([method, path.replace(email, ':email').replace(alias, ':alias'), response.status]).toEqual([method, path.replace(email, ':email').replace(alias, ':alias'), 404])
+describe('the shared inbox', () => {
+  it('lets any user open, change, and delete any email, and what one does the others see', async () => {
+    const { admin, sari, budi } = await world()
+    await aliasOf('kerja')
+    const email = await receive('kerja', { subject: 'Untuk semua', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }], html: '<p>x</p>' })
+    for (const cookie of [admin, sari, budi]) {
+      expect((await call(`/api/mailbox/emails/${email}/raw`, { cookie })).status).toBe(200)
+      expect((await call(`/api/mailbox/emails/${email}/body`, { cookie })).status).toBe(200)
     }
-    expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual({ folders: { inbox: 0, starred: 0, archive: 0, trash: 0 }, aliases: {}, labels: {} })
-    expect(await stateOf(email)).toMatchObject({ is_starred: 0, is_trashed: 0 })
+    const attachment = (await (await call(`/api/mailbox/emails/${email}`, { cookie: budi })).json<Detail>()).attachments[0]!
+    expect((await call(`/api/mailbox/attachments/${attachment.id}`, { cookie: sari })).status).toBe(200)
+
+    expect((await call(`/api/mailbox/emails/${email}`, { method: 'PATCH', cookie: sari, body: { starred: true } })).status).toBe(200)
+    expect(subjects(await list(budi, '?folder=starred'))).toEqual(['Untuk semua'])
+    expect(subjects(await list(admin, '?folder=starred'))).toEqual(['Untuk semua'])
+    await call(`/api/mailbox/emails/${email}`, { method: 'PATCH', cookie: budi, body: { trashed: true } })
+    expect(subjects(await list(admin))).toEqual([])
+    expect((await call(`/api/mailbox/emails/${email}`, { method: 'DELETE', cookie: sari })).status).toBe(200)
+    expect(await stateOf(email)).toBeUndefined()
   })
 
-  it('lets an admin reach every account, but opening mail leaves it unread for its owner', async () => {
-    const { admin, sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
-    const email = await receive('sari', { subject: 'Untuk Sari' })
-
-    const seen = await call(`/api/mailbox/emails/${email}`, { cookie: admin })
-    expect(seen.status).toBe(200)
-    expect(await seen.json<Detail>()).toMatchObject({ subject: 'Untuk Sari', owner: 'sari', is_read: false })
-    expect(await stateOf(email)).toMatchObject({ is_read: 0 })
-    // An explicit read from the admin does not change the owner's state either; the other flags do.
-    const patched = await call(`/api/mailbox/emails/${email}`, { method: 'PATCH', cookie: admin, body: { read: true, starred: true } })
-    expect(await patched.json<Row>()).toMatchObject({ is_read: false, is_starred: true })
-    expect(subjects(await list(sari, '?folder=starred'))).toEqual(['Untuk Sari'])
-
-    const opened = await call(`/api/mailbox/emails/${email}`, { cookie: sari })
-    expect(await opened.json<Detail>()).toMatchObject({ is_read: true })
-    expect(await stateOf(email)).toMatchObject({ is_read: 1 })
+  it('marks an email read for everyone when anyone opens it', async () => {
+    const { admin, sari } = await world()
+    await aliasOf('kerja')
+    const email = await receive('kerja')
+    expect((await list(admin)).items[0]).toMatchObject({ is_read: false })
+    const first = await (await call(`/api/mailbox/emails/${email}`, { cookie: sari })).json<Detail & { marked_read: boolean }>()
+    expect(first).toMatchObject({ is_read: true, marked_read: true })
+    expect((await list(admin)).items[0]).toMatchObject({ is_read: true })
+    // A second opening changes nothing, which is what keeps the live updates from looping.
+    expect((await (await call(`/api/mailbox/emails/${email}`, { cookie: admin })).json<{ marked_read: boolean }>()).marked_read).toBe(false)
+    await call(`/api/mailbox/emails/${email}`, { method: 'PATCH', cookie: admin, body: { read: false } })
+    expect((await list(sari)).items[0]).toMatchObject({ is_read: false })
   })
 
-  it('keeps an admin out of mail for an account that is not in the list they asked for', async () => {
-    const { admin, ids } = await world()
-    await aliasOf('sari', ids.sari)
-    await receive('sari')
-    expect((await (await call(`/api/mailbox/counts?account=${ids.sari}`, { cookie: admin })).json<{ folders: { inbox: number } }>()).folders.inbox).toBe(1)
-    expect((await (await call('/api/mailbox/counts', { cookie: admin })).json<{ folders: { inbox: number } }>()).folders.inbox).toBe(0)
+  it('answers 404 for an email, attachment, or alias that does not exist', async () => {
+    const { sari, admin } = await world()
+    const missing = crypto.randomUUID()
+    for (const [path, method] of [
+      [`/api/mailbox/emails/${missing}`, 'GET'], [`/api/mailbox/emails/${missing}`, 'PATCH'], [`/api/mailbox/emails/${missing}`, 'DELETE'],
+      [`/api/mailbox/emails/${missing}/body`, 'GET'], [`/api/mailbox/emails/${missing}/raw`, 'GET'], [`/api/mailbox/attachments/${missing}`, 'GET'],
+    ] as const) {
+      expect([method, path.replace(missing, ':id'), (await call(path, { method, cookie: sari, body: method === 'PATCH' ? { starred: true } : undefined })).status]).toEqual([method, path.replace(missing, ':id'), 404])
+    }
+    expect((await call(`/api/mailbox/aliases/${missing}`, { method: 'PATCH', cookie: admin, body: { enabled: false } })).status).toBe(404)
+    expect((await call(`/api/mailbox/aliases/${missing}`, { method: 'DELETE', cookie: admin })).status).toBe(404)
   })
 })
 
 describe('flags, trash and deletion', () => {
   it('stamps trashed_at when trashing, clears it on restore, and deletes for good only from the trash', async () => {
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', { attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }], html: '<p>halo</p>' })
     const keys = await sql(db => db.exec<{ key: string }>('SELECT raw_key AS key FROM mailbox_emails WHERE id = ? UNION ALL SELECT html_key FROM mailbox_emails WHERE id = ? UNION ALL SELECT r2_key FROM mailbox_attachments WHERE email_id = ?', id, id, id).toArray().map(row => row.key))
     expect(keys).toHaveLength(3)
@@ -158,30 +145,28 @@ describe('flags, trash and deletion', () => {
   })
 
   it('refuses a patch with nothing to change or a value that is not a boolean', async () => {
-    const { sari, ids } = await world()
-    const id = await mailRow(await aliasOf('sari', ids.sari), ids.sari, 1)
+    const { sari } = await world()
+    const id = await mailRow(await aliasOf('sari'), 1)
     for (const body of [{}, { starred: 'yes' }, { read: 1 }]) {
       expect((await call(`/api/mailbox/emails/${id}`, { method: 'PATCH', cookie: sari, body })).status).toBe(400)
     }
   })
 
-  it('counts unread mail per folder and per alias', async () => {
-    const { sari, ids } = await world()
-    const one = await aliasOf('satu', ids.sari)
-    const two = await aliasOf('dua', ids.sari)
-    const a = await mailRow(one, ids.sari, 1)
-    await mailRow(one, ids.sari, 2)
-    await mailRow(two, ids.sari, 3)
-    const trashed = await mailRow(two, ids.sari, 4)
+  it('counts unread mail per folder and per alias, for everyone alike', async () => {
+    const { sari, admin } = await world()
+    const one = await aliasOf('satu')
+    const two = await aliasOf('dua')
+    const a = await mailRow(one, 1)
+    await mailRow(one, 2)
+    await mailRow(two, 3)
+    const trashed = await mailRow(two, 4)
     await call(`/api/mailbox/emails/${trashed}`, { method: 'PATCH', cookie: sari, body: { trashed: true } })
     await call(`/api/mailbox/emails/${a}`, { method: 'PATCH', cookie: sari, body: { starred: true } })
-    expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual({
-      folders: { inbox: 3, starred: 1, archive: 0, trash: 1 },
-      aliases: { [one]: 2, [two]: 1 },
-      labels: {},
-    })
+    const expected = { folders: { inbox: 3, starred: 1, archive: 0, trash: 1 }, aliases: { [one]: 2, [two]: 1 }, labels: {} }
+    expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual(expected)
+    expect(await (await call('/api/mailbox/counts', { cookie: admin })).json()).toEqual(expected)
     await call(`/api/mailbox/emails/${a}`, { cookie: sari }) // opening marks it read
-    expect((await (await call('/api/mailbox/counts', { cookie: sari })).json<{ folders: { inbox: number } }>()).folders.inbox).toBe(2)
+    expect((await (await call('/api/mailbox/counts', { cookie: admin })).json<{ folders: { inbox: number } }>()).folders.inbox).toBe(2)
   })
 })
 
@@ -194,8 +179,8 @@ describe('body, raw message, and attachments', () => {
   ] }
 
   it('serves the stored HTML under the CSP, inlines cid images but not SVG, and opens links in a new tab', async () => {
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', withImages)
     const response = await call(`/api/mailbox/emails/${id}/body`, { cookie: sari })
     expect(response.status).toBe(200)
@@ -216,8 +201,8 @@ describe('body, raw message, and attachments', () => {
   })
 
   it('widens img-src only with ?images=1', async () => {
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', withImages)
     const csp = (await call(`/api/mailbox/emails/${id}/body?images=1`, { cookie: sari })).headers.get('content-security-policy')!
     expect(csp).toContain("img-src 'self' data: https: http:")
@@ -226,16 +211,16 @@ describe('body, raw message, and attachments', () => {
   })
 
   it('answers 404 for the body of a text-only message', async () => {
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', { text: 'hanya teks' })
     expect((await call(`/api/mailbox/emails/${id}/body`, { cookie: sari })).status).toBe(404)
     expect(await (await call(`/api/mailbox/emails/${id}`, { cookie: sari })).json<Detail>()).toMatchObject({ has_html: false, body_text: 'hanya teks' })
   })
 
   it('downloads the raw message and attachments as files, never inline', async () => {
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', withImages)
     const raw = await call(`/api/mailbox/emails/${id}/raw`, { cookie: sari })
     expect(raw.headers.get('content-disposition')).toBe(`attachment; filename="${id}.eml"; filename*=UTF-8''${id}.eml`)
@@ -255,8 +240,8 @@ describe('body, raw message, and attachments', () => {
   it('makes a hostile file name safe in the header', async () => {
     expect(attachmentHeader('a"b\\c;d\r\ne.txt')).toBe("attachment; filename=\"a_b_c_d__e.txt\"; filename*=UTF-8''a%22b%5Cc%3Bd%0D%0Ae.txt")
     expect(attachmentHeader('Laporan é.pdf')).toBe("attachment; filename=\"Laporan _.pdf\"; filename*=UTF-8''Laporan%20%C3%A9.pdf")
-    const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    const { sari } = await world()
+    await aliasOf('sari')
     const id = await receive('sari', { attachments: [{ name: 'a;b.txt', type: 'text/html', body: '<script>x</script>' }] })
     const [file] = (await (await call(`/api/mailbox/emails/${id}`, { cookie: sari })).json<Detail>()).attachments
     const response = await call(`/api/mailbox/attachments/${file!.id}`, { cookie: sari })
@@ -267,64 +252,54 @@ describe('body, raw message, and attachments', () => {
 describe('aliases', () => {
   const create = (cookie: string, body: unknown) => call('/api/mailbox/aliases', { method: 'POST', cookie, body })
 
-  it('creates an alias on the mail domain for the caller, lowercased, and refuses a taken or invalid one', async () => {
-    const { sari, budi } = await world()
-    const made = await create(sari, { local_part: ' Belanja ', label: 'Toko' })
+  it('lets an admin create an alias on the mail domain, lowercased, and refuses a taken or invalid one', async () => {
+    const { admin } = await world()
+    const made = await create(admin, { local_part: ' Belanja ', label: 'Toko' })
     expect(made.status).toBe(201)
-    expect(await made.json<Alias>()).toMatchObject({ address: 'belanja@contoh.id', owner: 'sari', label: 'Toko', is_enabled: true, email_count: 0 })
-    expect((await create(budi, { local_part: 'belanja' })).status).toBe(409)
-    for (const bad of [{}, { local_part: '-x' }, { local_part: 'a b' }, { local_part: 'ok', label: 'x'.repeat(61) }, { local_part: 'ok', account: 'x' }]) {
-      expect((await create(sari, bad)).status).toBe(400)
+    expect(await made.json<Alias>()).toMatchObject({ address: 'belanja@contoh.id', label: 'Toko', is_enabled: true, is_auto: false, email_count: 0 })
+    expect((await create(admin, { local_part: 'belanja' })).status).toBe(409)
+    for (const bad of [{}, { local_part: '-x' }, { local_part: 'a b' }, { local_part: 'ok', label: 'x'.repeat(61) }]) {
+      expect((await create(admin, bad)).status).toBe(400)
     }
   })
 
   it('refuses to create one while the mail domain is empty', async () => {
-    const { sari } = await world()
+    const { admin } = await world()
     await setting('mailbox.domain', '')
-    expect((await create(sari, { local_part: 'belanja' })).status).toBe(409)
+    expect((await create(admin, { local_part: 'belanja' })).status).toBe(409)
   })
 
-  it('lists a member only their own aliases, with the mail domain, and an admin by account', async () => {
-    const { admin, sari, budi, ids } = await world()
-    await create(sari, { local_part: 'sari1' })
-    await create(budi, { local_part: 'budi1' })
-    const mine = async (cookie: string, query = '') => (await (await call(`/api/mailbox/aliases${query}`, { cookie })).json<{ items: Alias[] }>()).items.map(alias => alias.address)
-    expect((await (await call('/api/mailbox/aliases', { cookie: sari })).json<{ domain: string }>()).domain).toBe('contoh.id')
-    expect(await mine(sari)).toEqual(['sari1@contoh.id'])
-    expect(await mine(sari, '?account=all')).toEqual(['sari1@contoh.id'])
-    expect(await mine(admin)).toEqual([])
-    expect(await mine(admin, '?account=all')).toEqual(['budi1@contoh.id', 'sari1@contoh.id'])
-    expect(await mine(admin, `?account=${ids.sari}`)).toEqual(['sari1@contoh.id'])
-  })
-
-  it('lets only an admin create for another account', async () => {
-    const { admin, sari, ids } = await world()
-    expect((await create(sari, { local_part: 'tamu', account: ids.budi })).status).toBe(404)
-    expect((await create(sari, { local_part: 'tamu', account: ids.sari })).status).toBe(201)
-    const made = await create(admin, { local_part: 'untuk-budi', account: ids.budi })
-    expect(await made.json<Alias>()).toMatchObject({ owner: 'budi' })
-    expect((await create(admin, { local_part: 'hantu', account: 9999 })).status).toBe(404)
-  })
-
-  it('lets an admin disable any alias, and mail to a disabled alias is refused afterwards', async () => {
+  it('lets everyone read the aliases and the mail domain, but only an admin change them', async () => {
     const { admin, sari } = await world()
-    const alias = await (await create(sari, { local_part: 'belanja' })).json<Alias>()
+    const alias = await (await create(admin, { local_part: 'kerja' })).json<Alias>()
+    const read = await call('/api/mailbox/aliases', { cookie: sari })
+    expect(await read.json()).toMatchObject({ domain: 'contoh.id', items: [{ address: 'kerja@contoh.id' }] })
+    expect((await create(sari, { local_part: 'milik-sari' })).status).toBe(403)
+    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'PATCH', cookie: sari, body: { enabled: false } })).status).toBe(403)
+    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: sari })).status).toBe(403)
+    expect((await call('/api/mailbox/aliases')).status).toBe(401)
+    expect((await (await call('/api/mailbox/aliases', { cookie: admin })).json<{ items: Alias[] }>()).items).toHaveLength(1)
+  })
+
+  it('lets an admin disable an alias, and mail to a disabled alias is refused afterwards', async () => {
+    const { admin } = await world()
+    const alias = await (await create(admin, { local_part: 'belanja' })).json<Alias>()
     expect(await deliver('belanja@contoh.id')).toEqual([])
     const patched = await call(`/api/mailbox/aliases/${alias.id}`, { method: 'PATCH', cookie: admin, body: { enabled: false, note: 'dimatikan' } })
     expect(await patched.json<Alias>()).toMatchObject({ is_enabled: false, email_count: 1 })
     expect(await deliver('belanja@contoh.id')).toEqual(['Address not found'])
-    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'PATCH', cookie: sari, body: {} })).status).toBe(400)
+    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'PATCH', cookie: admin, body: {} })).status).toBe(400)
   })
 
   it('deletes an alias with its mail and its files', async () => {
-    const { sari } = await world()
-    const alias = await (await create(sari, { local_part: 'belanja' })).json<Alias>()
+    const { admin } = await world()
+    const alias = await (await create(admin, { local_part: 'belanja' })).json<Alias>()
     const id = await receive('belanja', { html: '<p>x</p>', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }] })
     expect((await env.MAIL.list()).objects).toHaveLength(3)
-    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: sari })).status).toBe(200)
+    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
     expect(await stateOf(id)).toBeUndefined()
     expect((await env.MAIL.list()).objects).toHaveLength(0)
-    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: sari })).status).toBe(404)
+    expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: admin })).status).toBe(404)
   })
 })
 
@@ -337,13 +312,13 @@ describe('setup status (the Email Routing guide)', () => {
   })
 
   it('tells how far the setup is: the domain, the catch-all, and the first message that arrived', async () => {
-    const { admin, ids } = await world()
+    const { admin } = await world()
     const status = async () => (await call('/api/admin/mailbox-setup', { cookie: admin })).json()
     await setting('mailbox.domain', '')
     expect(await status()).toEqual({ domain: '', catchAll: true, aliases: 0, emails: 0, lastReceivedAt: null })
     await setting('mailbox.domain', 'contoh.id')
     await setting('mailbox.catchAll', false)
-    await aliasOf('kerja', ids.admin)
+    await aliasOf('kerja')
     await receive('kerja')
     expect(await status()).toMatchObject({ domain: 'contoh.id', catchAll: false, aliases: 1, emails: 1 })
     expect(((await status()) as { lastReceivedAt: number }).lastReceivedAt).toBeGreaterThan(Date.now() / 1000 - 60)

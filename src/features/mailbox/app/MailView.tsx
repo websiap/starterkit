@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, ArrowLeft, Download, Inbox, Mail, MailOpen, Paperclip, Search, Star, Tag, Trash2, Undo2, X } from 'lucide-react'
@@ -43,20 +43,17 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
   const admin = user.role === 'admin'
   const [params, setParams] = useSearchParams()
   const selected = params.get('m')
-  const account = admin ? params.get('account') ?? 'me' : 'me'
   const search = params.get('q') ?? ''
   const navigate = useNavigate()
 
-  // Every alias the caller reaches: the filter's choices, and the accounts an admin can pick.
-  const { data: aliases } = useQuery<AliasList>({ queryKey: [`/api/mailbox/aliases?account=${admin ? 'all' : 'me'}`] })
+  const { data: aliases } = useQuery<AliasList>({ queryKey: ['/api/mailbox/aliases'] })
   const { data: labels } = useQuery<LabelStat[]>({ queryKey: ['/api/mailbox/labels'] })
-  const { data: counts } = useQuery<MailCounts>({ queryKey: [`/api/mailbox/counts?account=${account}`] })
-  const accounts = useMemo(() => [...new Map((aliases?.items ?? []).filter(a => a.user_id !== user.id).map(a => [a.user_id, a.owner])).entries()], [aliases, user.id])
-  const aliasChoices = (aliases?.items ?? []).filter(a => account === 'all' || (account === 'me' ? a.user_id === user.id : String(a.user_id) === account))
+  const { data: counts } = useQuery<MailCounts>({ queryKey: ['/api/mailbox/counts'] })
+  const aliasChoices = aliases?.items ?? []
 
   // A search or a label looks at everything outside the trash, unless the trash is where the user is.
   const query = new URLSearchParams({
-    folder: folder === 'trash' ? 'trash' : search || labelId ? 'all' : folder, account,
+    folder: folder === 'trash' ? 'trash' : search || labelId ? 'all' : folder,
     ...(aliasId ? { alias: aliasId } : {}), ...(labelId ? { label: labelId } : {}), ...(search ? { q: search } : {}),
   }).toString()
   const emails = useInfiniteQuery({
@@ -72,7 +69,6 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
     for (const [key, value] of Object.entries(next)) value === null ? merged.delete(key) : merged.set(key, value)
     return merged
   }, { replace: true })
-  const here = (path: string) => ({ pathname: path, search: account === 'me' ? '' : `?account=${account}` })
 
   // The search box waits for a pause in typing before it asks.
   const [text, setText] = useState(search)
@@ -97,15 +93,15 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
   }
 
   return <div className="space-y-4">
-    <PageHeader title="Surat" description={admin ? 'Surat yang masuk ke alamat Anda. Sebagai admin, Anda juga bisa membaca surat semua akun.' : 'Surat yang masuk ke alamat Anda.'}
-      actions={<><Button variant="outline" asChild><Link to="/app/labels">Label</Link></Button><Button variant="outline" asChild><Link to="/app/aliases">Kelola alamat</Link></Button></>} />
+    <PageHeader title="Surat" description="Kotak surat bersama: semua pengguna melihat dan mengelola surat yang sama."
+      actions={<><Button variant="outline" asChild><Link to="/app/labels">Label</Link></Button>{admin && <Button variant="outline" asChild><a href="/admin/aliases">Kelola alamat</a></Button>}</>} />
 
     <div className="flex flex-wrap items-center gap-2">
       <nav className="flex flex-wrap gap-1" aria-label="Folder">
         {FOLDERS.map(item => {
           const unread = counts?.folders[item.folder] ?? 0
           return <Button key={item.folder} variant={item.folder === folder && !aliasId && !labelId && !search ? 'secondary' : 'ghost'} size="sm" asChild>
-            <Link to={here(item.path)}>{item.label}{unread > 0 && <Badge variant="default">{unread}</Badge>}</Link>
+            <Link to={item.path}>{item.label}{unread > 0 && <Badge variant="default">{unread}</Badge>}</Link>
           </Button>
         })}
       </nav>
@@ -115,22 +111,14 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
       </div>
     </div>
     <div className="flex flex-wrap justify-end gap-2">
-      {admin && <Select value={account} onValueChange={value => { keep({ account: value === 'me' ? null : value, m: null }); if (aliasId) navigate(here('/app/mail')) }}>
-        <SelectTrigger size="sm" className="w-44" aria-label="Akun"><SelectValue /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="me">Surat saya</SelectItem>
-          <SelectItem value="all">Semua akun</SelectItem>
-          {accounts.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
-        </SelectContent>
-      </Select>}
-      <Select value={aliasId ?? 'all'} onValueChange={value => navigate(here(value === 'all' ? '/app/mail' : `/app/mail/alias/${value}`))}>
+      <Select value={aliasId ?? 'all'} onValueChange={value => navigate(value === 'all' ? '/app/mail' : `/app/mail/alias/${value}`)}>
         <SelectTrigger size="sm" className="w-52" aria-label="Alamat"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="all">Semua alamat</SelectItem>
           {aliasChoices.map(alias => <SelectItem key={alias.id} value={alias.id}>{alias.address}{(counts?.aliases[alias.id] ?? 0) > 0 ? ` (${counts?.aliases[alias.id]})` : ''}</SelectItem>)}
         </SelectContent>
       </Select>
-      <Select value={labelId ?? 'none'} onValueChange={value => navigate(here(value === 'none' ? '/app/mail' : `/app/mail/label/${value}`))}>
+      <Select value={labelId ?? 'none'} onValueChange={value => navigate(value === 'none' ? '/app/mail' : `/app/mail/label/${value}`)}>
         <SelectTrigger size="sm" className="w-40" aria-label="Label"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="none">Semua label</SelectItem>
@@ -175,7 +163,7 @@ export default function MailView({ folder, aliasId, labelId }: { folder: Counted
               <span className={cn('block truncate text-sm', !email.is_read && 'font-medium')}>{email.subject || '(tanpa subjek)'}</span>
               <span className="block truncate text-xs text-muted-foreground">{email.snippet}</span>
               <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="truncate">ke {email.alias}{account !== 'me' && ` · ${email.owner}`}</span>
+                <span className="truncate">ke {email.alias}</span>
                 {email.labels.map(label => <LabelChip key={label.id} label={label} />)}
               </span>
             </button>
@@ -216,14 +204,13 @@ function LabelMenu({ labels, trigger, onPick, checked, onUnpick }: {
 }
 
 function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
-  const { user } = useOutletContext<Workspace>()
   const url = `/api/mailbox/emails/${id}`
   const { data: email, error } = useQuery<EmailDetail>({ queryKey: [url] })
   const { data: labels } = useQuery<LabelStat[]>({ queryKey: ['/api/mailbox/labels'] })
   const [images, setImages] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
-  // Opening marks the email read for its owner: refresh the list and the counts once, not this email.
+  // Opening marks the email read: refresh the list and the counts once, not this email.
   useEffect(() => {
     if (email) void queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith('/api/mailbox/') && queryKey[0] !== url })
   }, [email?.id, url])
@@ -258,7 +245,7 @@ function EmailPane({ id, onClose }: { id: string; onClose: () => void }) {
     <div className="space-y-1 border-b p-4">
       <h2 className="text-lg font-semibold break-words">{email.subject || '(tanpa subjek)'}</h2>
       <p className="text-sm"><span className="font-medium">{sender(email)}</span>{email.from_name && <span className="text-muted-foreground"> &lt;{email.from_address}&gt;</span>}</p>
-      <p className="text-xs text-muted-foreground">ke {email.to_address} · {full.format(new Date(email.received_at * 1000))}{email.user_id !== user.id && ` · milik ${email.owner}`}</p>
+      <p className="text-xs text-muted-foreground">ke {email.to_address} · {full.format(new Date(email.received_at * 1000))}</p>
       {email.labels.length > 0 && <p className="flex flex-wrap gap-1 pt-1">{email.labels.map(label => <LabelChip key={label.id} label={label} />)}</p>}
       {email.attachments.length > 0 && <ul className="flex flex-wrap gap-2 pt-2">
         {email.attachments.map(file => <li key={file.id}><Button variant="outline" size="xs" asChild>

@@ -4,12 +4,13 @@ import type { Caller } from './contract'
 
 // Helpers for the mailbox's API routes (a file under routes/ would be served as a route).
 
-/** Who is asking, from the session. Ownership is decided in server.ts from this. */
+/** Who is asking, from the session. server.ts checks the role where an action is admin-only. */
 export const caller = (c: Context<Env>): Caller => ({ id: c.get('user').id, admin: c.get('user').role === 'admin' })
 
 export const missingEmail = (c: Context<Env>) => c.json({ error: 'Surat tidak ditemukan.' }, 404)
 export const missingAlias = (c: Context<Env>) => c.json({ error: 'Alamat tidak ditemukan.' }, 404)
 export const missingLabel = (c: Context<Env>) => c.json({ error: 'Label tidak ditemukan.' }, 404)
+export const forbidden = (c: Context<Env>) => c.json({ error: 'Hanya admin yang mengelola alamat.' }, 403)
 export const badRequest = (c: Context<Env>, error: string) => c.json({ error }, 400)
 
 /** `Content-Disposition: attachment` for a name from the sender: control characters and quotes out, the full name in `filename*`. */

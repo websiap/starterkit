@@ -17,7 +17,7 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
 
   // The raw message first: if parsing fails, the original is still there to download.
   const id = crypto.randomUUID()
-  const prefix = `${resolved.userId}/${id}`
+  const prefix = `mail/${id}`
   const raw = new Uint8Array(await new Response(message.raw).arrayBuffer())
   const rawKey = `${prefix}/raw.eml`
   await env.MAIL.put(rawKey, raw, { httpMetadata: { contentType: 'message/rfc822' } })
@@ -67,6 +67,6 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
     blockedImages: countRemoteImages(html),
     attachments,
   })
-  // The alias was deleted while this message was parsed: nobody owns it, so its files go too.
-  if (stored === null) await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
+  // The alias was deleted while this message was parsed: nothing points at the files, so they go too.
+  if (!stored) await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
 }

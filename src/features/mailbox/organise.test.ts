@@ -36,23 +36,22 @@ describe('labels', () => {
     expect((await call(`/api/mailbox/labels/${work.id}`, { method: 'DELETE', cookie: sari })).status).toBe(404)
   })
 
-  it('keeps labels per account: another account, an admin included, neither sees nor changes them', async () => {
+  it('shares the labels: everyone sees them, and anyone may rename or delete one', async () => {
     const { admin, sari, budi } = await world()
-    const mine = await label(sari, 'Pribadi')
-    expect(await (await call('/api/mailbox/labels', { cookie: admin })).json()).toEqual([])
-    expect(await (await call('/api/mailbox/labels', { cookie: budi })).json()).toEqual([])
-    for (const cookie of [admin, budi]) {
-      expect((await call(`/api/mailbox/labels/${mine.id}`, { method: 'PATCH', cookie, body: { name: 'x' } })).status).toBe(404)
-      expect((await call(`/api/mailbox/labels/${mine.id}`, { method: 'DELETE', cookie })).status).toBe(404)
-    }
-    expect((await label(admin, 'Pribadi')).name).toBe('Pribadi') // the same name on another account is fine
+    const shared = await label(sari, 'Penting')
+    for (const cookie of [admin, budi]) expect((await (await call('/api/mailbox/labels', { cookie })).json<Label[]>()).map(item => item.name)).toEqual(['Penting'])
+    expect((await call('/api/mailbox/labels', { method: 'POST', cookie: admin, body: { name: 'penting' } })).status).toBe(409) // one set of names
+    expect((await call(`/api/mailbox/labels/${shared.id}`, { method: 'PATCH', cookie: budi, body: { name: 'Mendesak' } })).status).toBe(200)
+    expect((await call(`/api/mailbox/labels/${shared.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    expect(await (await call('/api/mailbox/labels', { cookie: sari })).json()).toEqual([])
+    expect((await call('/api/mailbox/labels')).status).toBe(401)
   })
 
   it('labels and unlabels an email, shows the label on rows, and filters and counts by it', async () => {
     const { sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
-    const a = await mailRow(alias, ids.sari, 1, 'satu')
-    const b = await mailRow(alias, ids.sari, 2, 'dua')
+    const alias = await aliasOf('sari')
+    const a = await mailRow(alias, 1, 'satu')
+    const b = await mailRow(alias, 2, 'dua')
     const work = await label(sari, 'Kerja')
     const labelled = await patch(sari, a, { addLabel: work.id })
     expect((await labelled.json<Row>()).labels).toEqual([{ id: work.id, name: 'Kerja', color: '#2563eb' }])
@@ -74,36 +73,21 @@ describe('labels', () => {
     expect(b).toBeTruthy()
   })
 
-  it("refuses another account's label, changing nothing", async () => {
-    const { admin, sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
-    const email = await mailRow(alias, ids.sari, 1)
-    const theirs = await label(sari, 'Pribadi')
-    const response = await patch(admin, email, { addLabel: theirs.id, starred: true })
+  it('shows a label put by one user to all, and refuses a label that does not exist, changing nothing', async () => {
+    const { admin, sari } = await world()
+    const email = await mailRow(await aliasOf('sari'), 1, 'untuk semua')
+    const review = await label(admin, 'Tinjau')
+    expect((await (await patch(admin, email, { addLabel: review.id })).json<Row>()).labels.map(item => item.name)).toEqual(['Tinjau'])
+    expect((await list(sari)).items[0]!.labels.map(item => item.name)).toEqual(['Tinjau'])
+    expect(subjects(await list(sari, `?label=${review.id}`))).toEqual(['untuk semua'])
+    const response = await patch(sari, email, { addLabel: crypto.randomUUID(), starred: true })
     expect(response.status).toBe(404)
     expect(await stateOf(email)).toMatchObject({ is_starred: 0 })
-    expect(await sql(db => db.exec('SELECT 1 FROM mailbox_email_labels').toArray().length)).toBe(0)
-    // And a list filtered by it matches nothing for the admin.
-    await patch(sari, email, { addLabel: theirs.id })
-    expect(subjects(await list(admin, `?account=all&label=${theirs.id}`))).toEqual([])
-  })
-
-  it("lets an admin label another account's email with their own label, which the owner does not see", async () => {
-    const { admin, sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
-    const email = await mailRow(alias, ids.sari, 1, 'untuk sari')
-    const review = await label(admin, 'Tinjau')
-    const response = await patch(admin, email, { addLabel: review.id })
-    expect(response.status).toBe(200)
-    expect((await response.json<Row>()).labels.map(item => item.name)).toEqual(['Tinjau'])
-    expect((await list(sari)).items[0]!.labels).toEqual([])
-    expect((await list(admin, `?account=all&label=${review.id}`)).items.map(row => row.subject)).toEqual(['untuk sari'])
-    expect((await list(sari, `?label=${review.id}`)).items).toEqual([])
   })
 
   it('removes a label from its emails when it is deleted, and keeps the emails', async () => {
     const { sari, ids } = await world()
-    const email = await mailRow(await aliasOf('sari', ids.sari), ids.sari, 1)
+    const email = await mailRow(await aliasOf('sari'), 1)
     const work = await label(sari, 'Kerja')
     await patch(sari, email, { addLabel: work.id })
     await call(`/api/mailbox/labels/${work.id}`, { method: 'DELETE', cookie: sari })
@@ -117,9 +101,9 @@ describe('bulk actions', () => {
 
   it('changes more than 100 emails at once, and refuses an empty, an oversized, or a malformed request', async () => {
     const { sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
+    const alias = await aliasOf('sari')
     const emails: string[] = []
-    for (let i = 0; i < 150; i++) emails.push(await mailRow(alias, ids.sari, i))
+    for (let i = 0; i < 150; i++) emails.push(await mailRow(alias, i))
     const response = await bulk(sari, { ids: emails, patch: { read: true, archived: true } })
     expect(await response.json()).toEqual({ updated: 150 })
     expect(await sql(db => db.exec('SELECT count(*) AS n FROM mailbox_emails WHERE is_read = 1 AND is_archived = 1').one().n)).toBe(150)
@@ -130,30 +114,26 @@ describe('bulk actions', () => {
     expect((await bulk(sari, { ids: emails.slice(0, 1), patch: {} })).status).toBe(400)
   })
 
-  it("skips another account's emails for a member, and reaches them all for an admin", async () => {
-    const { admin, sari, ids } = await world()
-    const mine = await mailRow(await aliasOf('sari', ids.sari), ids.sari, 1)
-    const theirs = await mailRow(await aliasOf('budi', ids.budi), ids.budi, 2)
-    expect(await (await bulk(sari, { ids: [mine, theirs], patch: { starred: true } })).json()).toEqual({ updated: 1 })
-    expect(await stateOf(theirs)).toMatchObject({ is_starred: 0 })
-    expect(await (await bulk(admin, { ids: [mine, theirs], patch: { starred: true, read: true } })).json()).toEqual({ updated: 2 })
-    // Read stays the owner's: the admin's read changed neither.
-    expect(await stateOf(theirs)).toMatchObject({ is_starred: 1, is_read: 0 })
+  it('skips ids that do not exist, and counts only the emails it changed', async () => {
+    const { sari } = await world()
+    const mine = await mailRow(await aliasOf('sari'), 1)
+    expect(await (await bulk(sari, { ids: [mine, crypto.randomUUID()], patch: { starred: true, read: true } })).json()).toEqual({ updated: 1 })
+    expect(await stateOf(mine)).toMatchObject({ is_starred: 1, is_read: 1 })
   })
 
-  it('adds a label to many emails, and refuses a label that is not the caller\'s', async () => {
-    const { admin, sari, ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
-    const emails = [await mailRow(alias, ids.sari, 1), await mailRow(alias, ids.sari, 2)]
+  it('adds a label to many emails, and refuses one that does not exist', async () => {
+    const { sari } = await world()
+    const alias = await aliasOf('sari')
+    const emails = [await mailRow(alias, 1), await mailRow(alias, 2)]
     const work = await label(sari, 'Kerja')
     expect(await (await bulk(sari, { ids: emails, patch: { addLabel: work.id } })).json()).toEqual({ updated: 2 })
     expect(subjects(await list(sari, `?label=${work.id}`))).toHaveLength(2)
-    expect((await bulk(admin, { ids: emails, patch: { addLabel: work.id } })).status).toBe(404)
+    expect((await bulk(sari, { ids: emails, patch: { addLabel: crypto.randomUUID() } })).status).toBe(404)
   })
 
   it('deletes for good only the trashed ones, with their files', async () => {
     const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    await aliasOf('sari')
     const gone = await receive('sari', { html: '<p>x</p>', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }] })
     const kept = await receive('sari')
     await patch(sari, gone, { trashed: true })
@@ -177,7 +157,7 @@ describe('search', () => {
 
   it('finds mail by subject, sender, and text, by prefix and in any case, outside the trash', async () => {
     const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    await aliasOf('sari')
     await receive('sari', { subject: 'Notulen rapat', from: 'Laras Wibowo <laras@studio.example>', text: 'Anggaran kuartal ketiga' })
     await receive('sari', { subject: 'Diskon besar', from: 'Toko <promo@belanja.example>', text: 'Beli sekarang' })
     const trashed = await receive('sari', { subject: 'Notulen lama', text: 'sudah dibuang' })
@@ -194,23 +174,18 @@ describe('search', () => {
     expect(await found('"); DROP TABLE x; --')).toEqual([])
   })
 
-  it('never crosses accounts: a member finds only their own mail, an admin only the accounts asked for', async () => {
-    const { admin, sari, budi, ids } = await world()
-    await aliasOf('sari', ids.sari)
-    await aliasOf('budi', ids.budi)
+  it('finds mail of every alias for every user', async () => {
+    const { admin, sari, budi } = await world()
+    await aliasOf('sari')
+    await aliasOf('budi')
     await receive('sari', { subject: 'Rahasia sari' })
     await receive('budi', { subject: 'Rahasia budi' })
-    expect(subjects(await list(budi, '?q=rahasia'))).toEqual(['Rahasia budi'])
-    expect(subjects(await list(budi, '?q=rahasia&account=all'))).toEqual(['Rahasia budi'])
-    expect(subjects(await list(sari, `?q=rahasia&account=${ids.budi}`))).toEqual(['Rahasia sari'])
-    expect(subjects(await list(admin, '?q=rahasia'))).toEqual([])
-    expect((subjects(await list(admin, '?q=rahasia&account=all'))).sort()).toEqual(['Rahasia budi', 'Rahasia sari'])
-    expect(subjects(await list(admin, `?q=rahasia&account=${ids.sari}`))).toEqual(['Rahasia sari'])
+    for (const cookie of [admin, sari, budi]) expect((subjects(await list(cookie, '?q=rahasia'))).sort()).toEqual(['Rahasia budi', 'Rahasia sari'])
   })
 
   it('stays in step when a message is deleted', async () => {
     const { sari, ids } = await world()
-    await aliasOf('sari', ids.sari)
+    await aliasOf('sari')
     const id = await receive('sari', { subject: 'Sementara' })
     await patch(sari, id, { trashed: true })
     await call(`/api/mailbox/emails/${id}`, { method: 'DELETE', cookie: sari })
@@ -226,7 +201,7 @@ describe('trash purge', () => {
 
   it('deletes mail trashed longer ago than the retention, with its files, and keeps the rest', async () => {
     const { ids } = await world()
-    await aliasOf('sari', ids.sari)
+    await aliasOf('sari')
     const old = await receive('sari', { html: '<p>x</p>', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }] })
     const recent = await receive('sari')
     const live = await receive('sari')
@@ -243,8 +218,8 @@ describe('trash purge', () => {
 
   it('follows the retention setting', async () => {
     const { ids } = await world()
-    await aliasOf('sari', ids.sari)
-    const email = await mailRow(await aliasOf('dua', ids.sari), ids.sari, 1)
+    await aliasOf('sari')
+    const email = await mailRow(await aliasOf('dua'), 1)
     await trashedAt(email, now() - 3 * DAY)
     await runAlarm()
     expect(await stateOf(email)).toBeDefined()
@@ -255,10 +230,10 @@ describe('trash purge', () => {
 
   it('works through more than one batch, and books the next run', async () => {
     const { ids } = await world()
-    const alias = await aliasOf('sari', ids.sari)
+    const alias = await aliasOf('sari')
     const total = PURGE_BATCH * 2 + 7
-    for (let i = 0; i < total; i++) await trashedAt(await mailRow(alias, ids.sari, i), now() - 40 * DAY)
-    const fresh = await mailRow(alias, ids.sari, 9999)
+    for (let i = 0; i < total; i++) await trashedAt(await mailRow(alias, i), now() - 40 * DAY)
+    const fresh = await mailRow(alias, 9999)
     await trashedAt(fresh, now() - DAY)
     await runAlarm()
     expect(await sql(db => db.exec('SELECT count(*) AS n FROM mailbox_emails').one().n)).toBe(1)
@@ -271,19 +246,22 @@ describe('trash purge', () => {
 const runInDurable = <T>(fn: (state: DurableObjectState) => T | Promise<T>) => runInDurableObject(mailbox(), (_, state) => fn(state))
 
 describe('deleting an account', () => {
-  it('removes its files from the bucket and leaves the others', async () => {
-    const { admin, ids } = await world()
-    await aliasOf('sari', ids.sari)
-    await aliasOf('budi', ids.budi)
-    await receive('sari', { html: '<p>x</p>', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }] })
-    await receive('budi')
-    expect((await env.MAIL.list({ prefix: `${ids.sari}/` })).objects).toHaveLength(3)
-    const response = await call(`/api/admin/users/${ids.sari}`, { method: 'DELETE', cookie: admin })
-    expect(response.status).toBe(200)
-    expect((await env.MAIL.list({ prefix: `${ids.sari}/` })).objects).toHaveLength(0)
-    expect((await env.MAIL.list({ prefix: `${ids.budi}/` })).objects).toHaveLength(1)
-    expect(await sql(db => db.exec('SELECT 1 FROM mailbox_aliases WHERE user_id = ?', ids.sari).toArray().length)).toBe(0)
-    expect(await userId('budi')).toBe(ids.budi)
+  it('keeps the mail, the aliases, the labels, and the files: they belong to the inbox, not to the account', async () => {
+    const { admin, sari, ids } = await world()
+    const created = await call('/api/mailbox/aliases', { method: 'POST', cookie: admin, body: { local_part: 'kerja' } })
+    expect(created.status).toBe(201)
+    const email = await receive('kerja', { html: '<p>x</p>', attachments: [{ name: 'a.txt', type: 'text/plain', body: 'isi' }] })
+    const work = await label(sari, 'Kerja')
+    await patch(sari, email, { addLabel: work.id })
+    expect((await call(`/api/admin/users/${ids.sari}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
+    expect(await userId('owner')).toBe(ids.admin)
+    expect(await stateOf(email)).toBeDefined()
+    expect(subjects(await list(admin))).toEqual(['Notulen rapat'])
+    expect((await list(admin)).items[0]!.labels.map(item => item.name)).toEqual(['Kerja'])
+    expect((await (await call('/api/mailbox/aliases', { cookie: admin })).json<{ items: unknown[] }>()).items).toHaveLength(1)
+    expect((await env.MAIL.list()).objects).toHaveLength(3)
+    // The alias keeps working, and the admin who created it can be deleted too.
+    expect(await deliver('kerja@contoh.id')).toEqual([])
   })
 })
 
@@ -305,30 +283,29 @@ describe('live updates', () => {
     expect((await call('/api/mailbox/live', { cookie: sari })).status).toBe(426)
   })
 
-  it("tells the owner and the admins about new mail, and nobody else", async () => {
-    const { admin, sari, budi, ids } = await world()
-    await aliasOf('sari', ids.sari)
+  it('tells everyone signed in about new mail', async () => {
+    const { admin, sari, budi } = await world()
+    await aliasOf('sari')
     const sockets = { admin: await connect(admin), sari: await connect(sari), budi: await connect(budi) }
     expect(await deliver('sari@contoh.id', eml({ to: 'sari@contoh.id' }))).toEqual([])
     await settle()
-    expect(sockets.sari.messages).toEqual([{ type: 'mail' }])
-    expect(sockets.admin.messages).toEqual([{ type: 'mail' }])
-    expect(sockets.budi.messages).toEqual([])
+    for (const { messages } of Object.values(sockets)) expect(messages).toEqual([{ type: 'mail' }])
     for (const { socket } of Object.values(sockets)) socket.close()
   })
 
-  it("tells the owner and the admins when a flag or an alias changes, but not about an email being opened", async () => {
-    const { admin, sari, budi, ids } = await world()
-    const email = await mailRow(await aliasOf('sari', ids.sari), ids.sari, 1)
+  it('tells everyone when a flag changes, and when an email is opened for the first time, but not for a second opening', async () => {
+    const { admin, sari, budi } = await world()
+    const email = await mailRow(await aliasOf('sari'), 1)
     const sockets = { admin: await connect(admin), sari: await connect(sari), budi: await connect(budi) }
-    await call(`/api/mailbox/emails/${email}`, { cookie: sari }) // opening: quiet
-    await settle()
-    expect(sockets.sari.messages).toEqual([])
     await patch(sari, email, { starred: true })
     await settle()
-    expect(sockets.sari.messages).toEqual([{ type: 'changed' }])
-    expect(sockets.admin.messages).toEqual([{ type: 'changed' }])
-    expect(sockets.budi.messages).toEqual([])
+    for (const { messages } of Object.values(sockets)) expect(messages).toEqual([{ type: 'changed' }])
+    await call(`/api/mailbox/emails/${email}`, { cookie: sari }) // first opening: read for everyone
+    await settle()
+    for (const { messages } of Object.values(sockets)) expect(messages).toEqual([{ type: 'changed' }, { type: 'changed' }])
+    await call(`/api/mailbox/emails/${email}`, { cookie: budi }) // already read: quiet
+    await settle()
+    for (const { messages } of Object.values(sockets)) expect(messages).toHaveLength(2)
     for (const { socket } of Object.values(sockets)) socket.close()
   })
 

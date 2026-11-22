@@ -28,8 +28,8 @@ export function snippetOf(text: string, length = SNIPPET_LENGTH): string {
   return collapsed.length <= length ? collapsed : collapsed.slice(0, length).trimEnd() + '…'
 }
 
-/** Where a recipient's mail goes: the alias and its owner, or why the message is refused (sent to the sender). */
-export type ResolvedRecipient = { ok: true; aliasId: string; userId: number } | { ok: false; reason: string }
+/** Where a recipient's mail goes: the alias, or why the message is refused (sent to the sender). */
+export type ResolvedRecipient = { ok: true; aliasId: string } | { ok: false; reason: string }
 
 export type IncomingAttachment = { id: string; filename: string; contentType: string; size: number; key: string; contentId: string }
 
@@ -64,51 +64,38 @@ export type CountedFolder = Exclude<Folder, 'all'>
 export const MAX_BULK = 500
 export const MAX_SEARCH = 100
 
-/** Who is asking, from the session: ownership is decided in server.ts from this, never from the request body. */
+/** Who is asking, from the session. Only the aliases are admin-only; server.ts checks the role, never the request body. */
 export type Caller = { id: number; admin: boolean }
-
-/** Whose mail a list or a count covers: the caller's own, every account's (admin only), or one account's (admin only). */
-export type Account = 'me' | 'all' | number
 
 /** The last row of a page: the next page starts after it (newest first, ties broken by id). */
 export type Cursor = { at: number; id: string }
 
 /** `search` is the words typed (empty when the text had none, which matches nothing); null when there is no search. */
-export type MailQuery = { folder: Folder; alias: string | null; label: string | null; search: string[] | null; account: Account; cursor: Cursor | null }
+export type MailQuery = { folder: Folder; alias: string | null; label: string | null; search: string[] | null; cursor: Cursor | null }
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value)
-const userIdOf = (value: string) => (/^[1-9]\d{0,15}$/.test(value) ? Number(value) : null)
 
 export const encodeCursor = (cursor: Cursor) => `${cursor.at}.${cursor.id}`
 
 /** The words of a search text: letters and digits, at most 10 (a longer text is cut). */
 export const searchWords = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 10)
 
-/** `?folder=&alias=&label=&q=&account=&cursor=`; null when a value is not valid (the route answers 400). A member's `account` is ignored later. */
+/** `?folder=&alias=&label=&q=&cursor=`; null when a value is not valid (the route answers 400). */
 export function parseMailQuery(params: URLSearchParams): MailQuery | null {
   const label = params.get('label')
   const q = params.get('q')
   const folder = params.get('folder') ?? (label !== null || q !== null ? 'all' : 'inbox')
   const alias = params.get('alias')
-  const account = params.get('account') ?? 'me'
   const cursor = params.get('cursor')
   if (!(FOLDERS as readonly string[]).includes(folder) || (alias !== null && !isId(alias)) || (label !== null && !isId(label)) || (q !== null && q.length > MAX_SEARCH)) return null
-  const owner = account === 'me' || account === 'all' ? account : userIdOf(account)
-  if (owner === null) return null
   let parsed: Cursor | null = null
   if (cursor !== null) {
     const match = /^(\d{1,12})\.([0-9a-f-]{36})$/.exec(cursor)
     if (!match || !isId(match[2])) return null
     parsed = { at: Number(match[1]), id: match[2] }
   }
-  return { folder: folder as Folder, alias, label, search: q === null ? null : searchWords(q), account: owner, cursor: parsed }
-}
-
-/** `?account=` alone, for the counts and the alias list. */
-export function parseAccount(params: URLSearchParams): Account | null {
-  const account = params.get('account') ?? 'me'
-  return account === 'me' || account === 'all' ? account : userIdOf(account)
+  return { folder: folder as Folder, alias, label, search: q === null ? null : searchWords(q), cursor: parsed }
 }
 
 /** A label of the caller's, as shown on an email. */
@@ -119,8 +106,6 @@ export type EmailSummary = {
   id: string
   alias_id: string
   alias: string
-  user_id: number
-  owner: string
   from_address: string
   from_name: string
   to_address: string
@@ -132,7 +117,6 @@ export type EmailSummary = {
   is_trashed: boolean
   has_attachments: boolean
   received_at: number
-  /** The caller's own labels on it: an admin does not see the owner's labels. */
   labels: LabelInfo[]
 }
 export type AttachmentInfo = { id: string; filename: string; content_type: string; size_bytes: number; content_id: string }
@@ -142,15 +126,14 @@ export type EmailDetail = EmailSummary & {
   has_html: boolean
   blocked_images: number
   size_bytes: number
+  /** True only on the call that marked it read (opening it); tells the other open tabs to refresh. */
+  marked_read: boolean
   attachments: AttachmentInfo[]
 }
 export type EmailPage = { items: EmailSummary[]; next: string | null }
 export type MailCounts = { folders: Record<CountedFolder, number>; aliases: Record<string, number>; labels: Record<string, number> }
 
-/**
- * What an email can change. `read` of another account's email is not the caller's to change (it stays the owner's).
- * `addLabel` and `removeLabel` are ids of the caller's own labels.
- */
+/** What an email can change. `addLabel` and `removeLabel` are label ids. */
 export type EmailPatch = { read?: boolean; starred?: boolean; archived?: boolean; trashed?: boolean; addLabel?: string; removeLabel?: string }
 
 export function parseEmailPatch(body: Record<string, unknown> | null): EmailPatch | null {
@@ -197,8 +180,6 @@ export type LiveMessage = { type: 'mail' | 'changed' }
 
 export type AliasInfo = {
   id: string
-  user_id: number
-  owner: string
   local_part: string
   domain: string
   address: string
@@ -211,20 +192,19 @@ export type AliasInfo = {
 }
 /** The aliases of a list and the mail domain they live on (empty until an admin sets it), for the create form. */
 export type AliasList = { domain: string; items: AliasInfo[] }
-export type AliasInput = { local: string; label: string; note: string; account?: number }
+export type AliasInput = { local: string; label: string; note: string }
 export type AliasPatch = { label?: string; note?: string; enabled?: boolean }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' && value.trim().length <= max ? value.trim() : null)
 
-/** `{ local_part, label?, note?, account? }`; `account` is an admin's choice of owner. Null when invalid. */
+/** `{ local_part, label?, note? }`. Null when invalid. */
 export function parseAliasInput(body: Record<string, unknown> | null): AliasInput | null {
   if (!body || typeof body.local_part !== 'string') return null
   const local = body.local_part.trim().toLowerCase()
   const label = body.label === undefined ? '' : text(body.label, 60)
   const note = body.note === undefined ? '' : text(body.note, 300)
   if (!LOCAL_PART.test(local) || label === null || note === null) return null
-  if (body.account === undefined) return { local, label, note }
-  return typeof body.account === 'number' && Number.isSafeInteger(body.account) && body.account > 0 ? { local, label, note, account: body.account } : null
+  return { local, label, note }
 }
 
 export function parseAliasPatch(body: Record<string, unknown> | null): AliasPatch | null {

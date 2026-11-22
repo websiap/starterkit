@@ -48,10 +48,10 @@ export async function deliver(to: string, raw = eml({ to })) {
   return refused
 }
 
-export const addAlias = (local: string, owner: number, enabled = 1) =>
-  sql(db => db.exec("INSERT INTO mailbox_aliases (id, user_id, local_part, domain, is_enabled, created_at) VALUES (?, ?, ?, 'contoh.id', ?, unixepoch())", crypto.randomUUID(), owner, local, enabled))
+export const addAlias = (local: string, enabled = 1) =>
+  sql(db => db.exec("INSERT INTO mailbox_aliases (id, local_part, domain, is_enabled, created_at) VALUES (?, ?, 'contoh.id', ?, unixepoch())", crypto.randomUUID(), local, enabled))
 
-/** An admin (`owner`), a member (`sari`), and the mail domain set. Returns the admin's session cookie and both user ids. */
+/** An admin (`owner`), a member (`sari`), and the mail domain set. Returns the admin's session cookie and both user ids. No sessions but the admin's. */
 export async function setup() {
   const { cookie } = await bootstrapAdmin()
   await addAccount(cookie, 'sari')
@@ -59,10 +59,10 @@ export async function setup() {
   return { cookie, admin: await userId('owner'), sari: await userId('sari') }
 }
 
-export type Row = { labels: { id: string; name: string; color: string }[]; id: string; owner: string; alias: string; subject: string; is_read: boolean; is_starred: boolean; is_trashed: boolean; is_archived: boolean }
+export type Row = { labels: { id: string; name: string; color: string }[]; id: string; alias: string; subject: string; is_read: boolean; is_starred: boolean; is_trashed: boolean; is_archived: boolean }
 export type Page = { items: Row[]; next: string | null }
 export type Detail = Row & { body_text: string; has_html: boolean; attachments: { id: string; filename: string }[] }
-export type Alias = { id: string; address: string; owner: string; label: string; is_enabled: boolean; email_count: number }
+export type Alias = { id: string; address: string; label: string; is_enabled: boolean; email_count: number }
 
 /** An admin (`owner`) and two members (`sari`, `budi`) signed in, with the mail domain set. */
 export async function world() {
@@ -73,15 +73,15 @@ export async function world() {
   return { admin, sari, budi, ids: { admin: await userId('owner'), sari: await userId('sari'), budi: await userId('budi') } }
 }
 
-export const aliasOf = (local: string, owner: number) => sql(db => {
+export const aliasOf = (local: string) => sql(db => {
   const id = crypto.randomUUID()
-  db.exec("INSERT INTO mailbox_aliases (id, user_id, local_part, domain, created_at) VALUES (?, ?, ?, 'contoh.id', unixepoch())", id, owner, local)
+  db.exec("INSERT INTO mailbox_aliases (id, local_part, domain, created_at) VALUES (?, ?, 'contoh.id', unixepoch())", id, local)
   return id
 })
 /** A row without a message in R2 (volume tests); `deliver` makes real ones. */
-export const mailRow = (alias: string, owner: number, receivedAt: number, subject = 'Surat') => sql(db => {
+export const mailRow = (alias: string, receivedAt: number, subject = 'Surat') => sql(db => {
   const id = crypto.randomUUID()
-  db.exec("INSERT INTO mailbox_emails (id, alias_id, user_id, from_address, subject, raw_key, received_at) VALUES (?, ?, ?, 'laras@studio.example', ?, ?, ?)", id, alias, owner, subject, `${owner}/${id}/raw.eml`, receivedAt)
+  db.exec("INSERT INTO mailbox_emails (id, alias_id, from_address, subject, raw_key, received_at) VALUES (?, ?, 'laras@studio.example', ?, ?, ?)", id, alias, subject, `mail/${id}/raw.eml`, receivedAt)
   return id
 })
 /** Delivers a message to an existing alias and returns its email id. */

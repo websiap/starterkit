@@ -1,5 +1,7 @@
 # Mailbox Plan and Tracking
 
+> 2026-11-22: the model changed from per-account mailboxes to one shared inbox. Steps below were done before that and describe the earlier model (owners, account filters, per-account labels, `userDeleted`); SPEC.md and the Log say what replaced them. A step marked "shared inbox" below is the work of the change itself.
+
 Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
 
 ## How to resume
@@ -45,6 +47,12 @@ Rules for every step:
 - [x] `userDeleted`: delete the account's R2 prefix.
 - [x] Tests (`organise.test.ts`): labels per account, bulk over 100 ids, search never crosses accounts, socket signals only for the owner and admins, purge age, retention, batching and next run, user deletion empties the prefix.
 
+### Shared inbox (a change made after phase 2)
+- [x] `mailbox_0002_shared_inbox`: tables rebuilt without owners, labels merged, old R2 keys kept; tested with a database filled through `mailbox_0001` (`migration.test.ts`), and on the local dev database.
+- [x] Server, API, and tests without ownership: everyone reads and organises everything; alias writes are admin-only (403); opening an email marks it read for all, `marked_read` keeps the live updates from looping; deleting an account keeps the inbox; `catchAllOwner` and `userDeleted` removed; R2 keys `mail/<email_id>/...`.
+- [x] One menu (`areas: 'combined'`): Surat and Label for everyone, "Pengelolaan" for admins; aliases moved to `/admin/aliases`; account filter and owner columns removed. Checked in a browser as admin and as a member.
+- [ ] Deploy the upgrade to the test domain (needs the user), check the old mail still opens.
+
 ### 3. Deploy notes
 - [x] README block "Mailbox (this branch)": Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups, refusals are final.
 - [x] In-app guide for Email Routing: `/admin/email` with live status, and a banner on `/admin/settings` (the mailbox serves that page, `replace` in config). `/api/admin/mailbox-setup`, tested.
@@ -52,11 +60,11 @@ Rules for every step:
 - [ ] Still to check on the deployment: what the sender gets when the hook throws (a message sent while a backup runs; SPEC open question 3), a large HTML message on the Free plan, and a second account.
 
 ### 4. Telegram (`mailbox-telegram`)
-- [ ] Decide where the per-user bot token is stored (SPEC "Later phases").
-- [ ] Settings page per account, test message, forwarding after store, long bodies split.
+- [x] Where the bot token lives: decided with the shared inbox, one global secret setting (SPEC "Later phases").
+- [ ] Settings (token, chat id), test message, forwarding after store, long bodies split.
 
 ### 5. Routing rules (`mailbox-rules`)
-- [ ] Rules table, matching order, actions store, forward, reject, drop; page per account; tests.
+- [ ] Rules table, matching order, actions store, forward, reject, drop; admin page; tests.
 
 ## Log
 
@@ -66,3 +74,4 @@ Rules for every step:
 - 2026-11-22: Body CSP and iframe keep `allow-popups` tokens (mailsiap's finding), a change from the spec's bare `sandbox`; `GET /aliases` returns `{ domain, items }`. Open question 3: `setReject` is permanent; a throw is undocumented (SPEC).
 - 2026-11-22: Labels are set with `addLabel`/`removeLabel` (one id each), not by replacing the whole set, so one patch shape serves a single email and a bulk. Bulk takes up to 500 ids and runs one statement per id; no `IN` list. Folder `all` added (a label's view, search).
 - 2026-11-22: Asked by the user: a setup guide for Email Routing reachable from the domain settings. The starter's settings page has no slot, so the mailbox serves `/admin/settings` (the starter's `Settings` component under a banner) instead of changing `main`; a slot on `main` would be the alternative if more plugins need one.
+- 2026-11-22: Changed by the user, on the advice to simplify: **one shared inbox**. Everyone signed in sees and organises all mail; read, starred, archived, trashed are shared; labels are one set; aliases are admin-only; one combined menu. Per-person read state is deferred (it would need a table of reads). Reasons: it removes ownership checks, the account filter, per-account labels, the catch-all owner, and the question of how a member gets an alias; and one Telegram chat for the whole inbox makes global secret settings enough for phase 4.
