@@ -9,6 +9,7 @@ import { reserveAttemptKeys } from '@/features/auth/server'
 import { organizationNumber } from './codes'
 import { reportTransferInput, type DomainError, type ExchangedCapability, type InvoiceProof, type InvoiceView } from './contract'
 import { formatAmount, fromSqlMoney, displayAmount } from './money'
+import { taskForProof } from './tasks'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -18,19 +19,13 @@ export const INVOICE_COOKIE = 'donasi_invoice'
 /** How long the cookie lives at most: the capability's own default lifetime. */
 export const COOKIE_TTL = 30 * 24 * 60 * 60 * 1000
 
+export { CAPABILITY_TTL, CAPABILITY_TEST, hashToken } from './capability'
+import { hashToken, CAPABILITY_TEST } from './capability'
+
 const badInput = (error: string): DomainError => ({ error, status: 400 })
 const missing: DomainError = { error: 'Invoice tidak ditemukan.', status: 404 }
 const refused: DomainError = { error: 'Tautan tidak valid atau sudah kedaluwarsa.', status: 403 }
 const conflict = (error: string): DomainError => ({ error, status: 409 })
-
-/** The token shape the checkout mints: 64 lowercase hex characters. Anything else is refused before it is hashed. */
-export const CAPABILITY_TEST = /^[0-9a-f]{64}$/
-
-/** The database keeps only the SHA-256 of a capability token (checkout.ts mints them). */
-export const hashToken = async (token: string): Promise<string> => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
-}
 
 /** How a request may touch one donation. `capability` is the exchanged link; `owner` the logged-in donor's own
  *  session; `staff` an administrator or the CS member the donation was assigned to. */
@@ -157,6 +152,8 @@ export function reportTransfer(storage: Storage, invoice: string, tokenHash: str
     if (limited) return limited as DomainError
     sql.exec(`INSERT INTO donations_donation_proofs (donation_id, asset_id, note, source, reported_by, created_at)
       VALUES (?, NULL, ?, 'donor', NULL, ?)`, access.donationId, input.note, Date.now())
+    // A donor report is evidence, never a settlement — but it is work for the queue: a review task appears.
+    taskForProof(sql, access.donationId, Date.now())
     return { ok: true }
   })
 }
@@ -188,6 +185,7 @@ export function attachDonationProof(storage: Storage, invoice: string, tokenHash
       file.key, file.type, file.size, file.sha256, now, now).one().id
     sql.exec(`INSERT INTO donations_donation_proofs (donation_id, asset_id, note, source, reported_by, created_at)
       VALUES (?, ?, ?, 'donor', NULL, ?)`, access.donationId, assetId, note, now)
+    taskForProof(sql, access.donationId, now)
     return { ok: true }
   })
 }

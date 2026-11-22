@@ -15,6 +15,7 @@ import * as checkout from './checkout'
 import * as invoice from './invoice'
 import * as settlement from './settlement'
 import * as contacts from './contacts'
+import * as tasks from './tasks'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -160,6 +161,14 @@ const plugin = definePlugin({
     donationsContactGroupCreate: write(({ sql }: RpcContext, userId: number, input: contacts.GroupInput) => contacts.createGroup(sql, userId, input)),
     donationsContactGroupUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: contacts.GroupInput) => contacts.updateGroup(sql, userId, id, input)),
     donationsContactGroupDelete: write(({ sql }: RpcContext, userId: number, id: number) => contacts.deleteGroup(sql, userId, id)),
+
+    donationsTasks: read(({ sql }: RpcContext, userId: number, tab: tasks.TaskTab, kind: tasks.TaskKind | 'all') => tasks.listTasks(sql, userId, tab, kind)),
+    donationsTask: read(({ sql }: RpcContext, userId: number, id: number) => tasks.taskDetail(sql, userId, id)),
+    donationsTaskCreate: write(({ storage }: RpcContext, userId: number, donationId: number) => tasks.createReceiptLinkTask(storage, userId, donationId)),
+    donationsTaskMark: write(({ sql }: RpcContext, userId: number, id: number, value: unknown) => tasks.markTask(sql, userId, id, value)),
+    donationsTaskTemplates: read(({ sql }: RpcContext, userId: number) => tasks.listTemplates(sql, userId)),
+    donationsTaskTemplateUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: tasks.TemplateInput) => tasks.updateTemplate(sql, userId, id, input)),
+    donationsTeamAlerts: read(({ sql }: RpcContext, userId: number) => tasks.teamAlerts(sql, userId)),
   },
 })
 

@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { request, type Workspace } from '@/ui/shared'
 import { useOutletContext } from 'react-router-dom'
 
-const phone = (whatsapp: string) => `+${whatsapp.replace(/^(\d{2})(\d{3,4})(\d{4})(\d+)$/, '$1 $2-$3-$4')}`
+const phone = (whatsapp: string) => `+${whatsapp.replace(/^(\d{2})(\d{3})(\d{4})(\d*)$/, '$1 $2-$3-$4')}`
 const rp = (value: string, currency: 'IDR' | 'MYR') => displayAmount(BigInt(value), currency)
 const KEY = ['/api/operasional/kontak']
 

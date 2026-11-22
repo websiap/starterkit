@@ -10,6 +10,7 @@ import { actorOf } from './accounts'
 import { fenceOf, type Fence } from './jobs'
 import { enqueueJob } from './jobs'
 import { UNIQUE_ALLOCATION_RELEASE } from './payments'
+import { taskForSuccess } from './tasks'
 import { fromSqlMoney, toSqlMoney } from './money'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
@@ -181,6 +182,9 @@ export function settle(storage: Storage, env: Env, userId: number, donationId: n
       sql.exec('UPDATE donations_donations SET status = \'paid\', paid_at = ? WHERE id = ?', now, donationId)
       audit(sql, me, 'donation.settled', `donation:${row.invoice}`,
         late ? 'Dikonfirmasi setelah kedaluwarsa; periksa bukti transfernya.' : 'Dikonfirmasi lunas.', now)
+      // The thank-you with the receipt link is born here, in the same transaction; a duplicate confirmation
+      // never reaches this line, so one paid donation means one success task.
+      taskForSuccess(sql, donationId, now)
       return donationDetail(sql, userId, donationId) as StaffDonationDetail
     }
 

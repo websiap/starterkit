@@ -13,6 +13,8 @@ import { formOf } from './forms'
 import { computeVariant, belowNisabMessage, type VariantAnswer } from './form-meta'
 import { donationDonor, checkoutInput, type CheckoutDonation, type CheckoutInput, type CheckoutResult, type DonationDonor, type DomainError } from './contract'
 import { formatAmount, fromSqlMoney, toSqlMoney, type Currency } from './money'
+import { CAPABILITY_TTL } from './capability'
+import { taskForNewDonation } from './tasks'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
 
@@ -20,7 +22,7 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm'
  *  window: codes "used in the last 2 days" were taken). A paid donation keeps its code for good. */
 export const ALLOCATION_TTL = 48 * 60 * 60 * 1000
 /** How long the private invoice capability the checkout mints stays valid before slice 4's renewal. */
-export const CAPABILITY_TTL = 30 * 24 * 60 * 60 * 1000
+// The capability's lifetime lives with its rules in invoice.ts.
 
 const badInput = (error: string): DomainError => ({ error, status: 400 })
 const conflict = (error: string): DomainError => ({ error, status: 409 })
@@ -257,6 +259,9 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       const fence: Fence = fenceOf(sql, env)
       enqueueJob(storage, fence, UNIQUE_ALLOCATION_RELEASE, { key: `ualloc:${allocationId}`, dueAt: allocation!.expiresAt, entity: String(allocationId) }, now)
     }
+
+    // The CS's new-donation message is born with the donation, in the same transaction (tasks.ts).
+    taskForNewDonation(sql, donationId, now)
 
     const donation = donationOf(sql, donationId)
     return donation ? { donation, token } : conflict('Donasi tidak bisa dibuat.')

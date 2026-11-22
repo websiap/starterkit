@@ -995,3 +995,80 @@ export const groupInput = (value: unknown): GroupInput | null => {
   if (name.length < 1 || name.length > 80) return null
   return { name, csVisible: v.csVisible === true }
 }
+
+/** A CS task: one rendered message for one recipient, sent from the CS's own WhatsApp. Opening the wa.me link
+ *  records nothing — marking it sent or skipped does, and eligibility is rechecked at both moments. */
+export type TaskKind = 'new_donation' | 'proof' | 'success' | 'receipt_link' | 'followup' | 'broadcast'
+export type TaskView = {
+  id: number
+  kind: TaskKind
+  stage: number | null
+  templateName: string
+  donationId: number | null
+  invoice: string | null
+  campaignTitle: string | null
+  amount: string | null
+  currency: 'IDR' | 'MYR' | null
+  contactId: number
+  contactName: string
+  contactSalutation: string
+  whatsapp: string
+  scheduleId: number | null
+  occurrenceId: number | null
+  assignee: number | null
+  assigneeName: string | null
+  state: 'open' | 'sent' | 'skipped' | 'dropped' | 'cancelled'
+  resultNote: string
+  appearAt: number
+  createdAt: number
+  actedAt: number | null
+  actorName: string | null
+}
+
+/** One task as the compose dialog shows it: the message, the checks rechecked now, and whether marking is
+ *  possible. A failed check drops the task instead of letting a stale message go out. */
+export type TaskDetail = {
+  task: TaskView
+  message: string
+  checks: { label: string; ok: boolean }[]
+}
+
+export type TaskMarkInput = { result: 'sent' | 'skipped'; message?: string; reason?: string }
+export const taskMarkInput = (value: unknown): TaskMarkInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (v.result !== 'sent' && v.result !== 'skipped') return null
+  const message = typeof v.message === 'string' ? v.message.trim() : undefined
+  if (message !== undefined && (message.length < 1 || message.length > 3000)) return null
+  const reason = typeof v.reason === 'string' ? v.reason.trim() : undefined
+  if (reason !== undefined && (reason.length < 3 || reason.length > 300)) return null
+  if (v.result === 'skipped' && reason === undefined) return null
+  return { result: v.result, message, reason }
+}
+
+export type TemplateView = { id: number; kind: TaskKind; stage: number | null; name: string; body: string; updatedAt: number }
+export type TemplateInput = { kind: TaskKind; stage: number | null; name: string; body: string }
+export const templateInput = (value: unknown): TemplateInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const kinds: TaskKind[] = ['new_donation', 'proof', 'success', 'receipt_link', 'followup', 'broadcast']
+  if (typeof v.kind !== 'string' || !kinds.includes(v.kind as TaskKind)) return null
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  const body = typeof v.body === 'string' ? v.body.trim() : ''
+  if (name.length < 1 || name.length > 80 || body.length < 1 || body.length > 2000) return null
+  const stage = v.stage === null ? null : typeof v.stage === 'number' && Number.isInteger(v.stage) && v.stage >= 1 && v.stage <= 5 ? v.stage : null
+  if (v.kind === 'followup' && stage === null) return null
+  if (v.kind !== 'followup' && v.stage != null) return null
+  return { kind: v.kind as TaskKind, stage, name, body }
+}
+
+/** A task CS creates by hand: so far only a fresh invoice link for one donation. */
+export type TaskCreateInput = { kind: 'receipt_link'; donationId: number }
+export const taskCreateInput = (value: unknown): TaskCreateInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  if (v.kind !== 'receipt_link') return null
+  const donationId = v.donationId
+  if (typeof donationId !== 'number' || !Number.isSafeInteger(donationId) || donationId <= 0) return null
+  return { kind: 'receipt_link', donationId }
+}

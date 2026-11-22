@@ -481,4 +481,84 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_contact_member_contact ON donations_contact_members(contact_id);`,
   },
+  {
+    // Tasks, templates and schedules (DESIGN §5, INVENTORY 7). A task holds the rendered message CS sends from
+    // their own WhatsApp: opening the wa.me link records nothing — marking sent/skipped does, and the task list
+    // rechecks eligibility when shown and again when marked. An occurrence of a schedule creates a batch of
+    // tasks, never a send. Schedules and their occurrences are built here so slice 3 only adds rules.
+    name: 'donations_0016_tasks',
+    sql: `CREATE TABLE donations_task_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('new_donation', 'proof', 'success', 'receipt_link', 'followup', 'broadcast')),
+    stage INTEGER CHECK(stage IS NULL OR stage BETWEEN 1 AND 5),
+    name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 80),
+    body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  INSERT INTO donations_task_templates (kind, stage, name, body, created_at, updated_at) VALUES
+    ('new_donation', NULL, 'Donasi baru', 'Assalamu''alaikum {sapaan} {nama},\n\nTerima kasih sudah berniat berdonasi untuk *{kampanye}*. Donasi Anda {invoice} sebesar *{jumlah}* menunggu pembayaran.\n\nTransfer ke {bank}{kode_unik}.\n\nTautan donasi: {tautan_invoice}\nAbaikan pesan ini bila sudah membayar. Jazakallah khair.\n\nSalam, {cs}', 0, 0),
+    ('proof', NULL, 'Bukti transfer masuk', 'Bukti transfer untuk donasi {invoice} ({nama}, {jumlah}) sudah diunggah donatur. Periksa sebelum menandai lunas.', 0, 0),
+    ('success', NULL, 'Terima kasih', 'Assalamu''alaikum {sapaan} {nama},\n\nDonasi Anda {invoice} sebesar *{jumlah}* untuk *{kampanye}* sudah kami terima. Semoga Allah membalas dengan kebaikan yang berlipat.\n\nKwitansi: {tautan_kuitansi}\n\nSalam, {cs}', 0, 0),
+    ('receipt_link', NULL, 'Tautan invoice', 'Assalamu''alaikum {sapaan} {nama},\n\nBerikut tautan untuk melihat donasi {invoice}:\n{tautan_invoice}\n\nTautan ini pribadi, mohon tidak dibagikan.\n\nSalam, {cs}', 0, 0);
+
+  CREATE TABLE donations_schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    group_id INTEGER NOT NULL REFERENCES donations_contact_groups(id) ON DELETE CASCADE,
+    template_id INTEGER NOT NULL REFERENCES donations_task_templates(id),
+    rule TEXT NOT NULL CHECK(rule IN ('once', 'daily', 'weekly', 'monthly')),
+    weekday INTEGER CHECK(weekday IS NULL OR weekday BETWEEN 0 AND 6),
+    monthday INTEGER CHECK(monthday IS NULL OR monthday BETWEEN 1 AND 31),
+    time TEXT NOT NULL CHECK(time GLOB '[0-2][0-9]:[0-5][0-9]'),
+    timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta' CHECK(length(timezone) BETWEEN 1 AND 40),
+    start_at TEXT NOT NULL CHECK(start_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    batch_size INTEGER NOT NULL DEFAULT 50 CHECK(batch_size BETWEEN 1 AND 500),
+    batch_delay_minutes INTEGER NOT NULL DEFAULT 0 CHECK(batch_delay_minutes BETWEEN 0 AND 1440),
+    assignee INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    paused INTEGER NOT NULL DEFAULT 0 CHECK(paused IN (0, 1)),
+    version INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_schedule_occurrences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id INTEGER NOT NULL REFERENCES donations_schedules(id) ON DELETE CASCADE,
+    occurrence_key TEXT NOT NULL CHECK(occurrence_key GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (schedule_id, occurrence_key)
+  ) STRICT;
+
+  CREATE TABLE donations_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK(kind IN ('new_donation', 'proof', 'success', 'receipt_link', 'followup', 'broadcast')),
+    donation_id INTEGER REFERENCES donations_donations(id) ON DELETE SET NULL,
+    contact_id INTEGER NOT NULL REFERENCES donations_contacts(id),
+    schedule_id INTEGER REFERENCES donations_schedules(id) ON DELETE SET NULL,
+    occurrence_id INTEGER REFERENCES donations_schedule_occurrences(id) ON DELETE SET NULL,
+    stage INTEGER CHECK(stage IS NULL OR stage BETWEEN 1 AND 5),
+    template_id INTEGER REFERENCES donations_task_templates(id) ON DELETE SET NULL,
+    template_name TEXT NOT NULL DEFAULT '' CHECK(length(template_name) <= 80),
+    message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 3000),
+    assignee INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'sent', 'skipped', 'dropped', 'cancelled')),
+    result_note TEXT NOT NULL DEFAULT '' CHECK(length(result_note) <= 300),
+    final_message TEXT CHECK(final_message IS NULL OR length(final_message) BETWEEN 1 AND 3000),
+    acted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    acted_at INTEGER,
+    appear_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_tasks_open ON donations_tasks(state, appear_at);
+  CREATE INDEX donations_tasks_donor ON donations_tasks(donation_id);
+  CREATE UNIQUE INDEX donations_tasks_stage ON donations_tasks(donation_id, stage) WHERE stage IS NOT NULL;
+  CREATE UNIQUE INDEX donations_tasks_own ON donations_tasks(donation_id, kind) WHERE donation_id IS NOT NULL AND kind IN ('new_donation', 'success');
+  CREATE UNIQUE INDEX donations_tasks_proof_open ON donations_tasks(donation_id) WHERE kind = 'proof' AND state = 'open';
+  CREATE UNIQUE INDEX donations_tasks_recipient ON donations_tasks(occurrence_id, contact_id) WHERE occurrence_id IS NOT NULL;`,
+  },
 ]
