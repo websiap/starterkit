@@ -5,7 +5,7 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - `main` has the `email` hook (`ad9dce2`), pushed after `check-branches` passed on every project branch (donations twice stopped with exit 143 inside check-branches, then passed when run directly: 593 tests).
-- `usecase/mailbox` lives in the worktree `~/Projects/fullstack-hono-react-cf-mailbox`, not pushed. Done: project names, SPEC/PLAN/visual spec/prototypes, project scaffolding, and the start of phase 1 (migration, settings, the `email` hook, its tests). `check`, `test` (368), and `build` pass.
+- `usecase/mailbox` lives in the worktree `~/Projects/fullstack-hono-react-cf-mailbox` and is pushed to `origin/usecase/mailbox`. Done: project names, SPEC/PLAN/visual spec/prototypes, project scaffolding, and the start of phase 1 (migration, settings, the `email` hook, its tests). `check`, `test` (368), and `build` pass.
 
 ## Next
 
