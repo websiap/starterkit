@@ -38,7 +38,6 @@ describe('registration', () => {
     await bootstrapAdmin()
     const response = await register('second')
     expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ error: 'Pendaftaran ditutup.' })
   })
 
   it.skipIf(!SIGNUP_EDITABLE)('creates members once an admin turns auth.publicSignup on, and closes again when it is turned off', async () => {

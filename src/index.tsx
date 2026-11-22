@@ -8,7 +8,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import type { PublicSettings } from '@/features/settings/contract'
 import { BUSY_MESSAGE, isBusy } from '@/server/lock'
-import { plugins } from '@/server/plugins'
+import { emailHandlerOf, plugins } from '@/server/plugins'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
@@ -68,7 +68,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-// Every page (not /api) gets the public settings once per request: the site title and the signup flag.
+// Every page (not /api) gets public settings once per request, including account-screen policy.
 app.use(async (c, next) => {
   if (!under(c.req.path, '/api')) c.set('publicSettings', await database(c.env).publicSettings() as PublicSettings)
   await next()
@@ -86,8 +86,12 @@ app.get('/:screen{login|setup|signup|password}', async (c) => {
   const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
-  if (screen === 'setup' || (screen === 'signup' && !c.get('publicSettings')?.['auth.publicSignup'])) return c.redirect('/login')
-  if (screen === 'password') return user ? authScreen(c) : c.redirect('/login')
+  const googleOnly = c.get('publicSettings')?.['auth.loginMode'] === 'google-only'
+  if (screen === 'setup' || (screen === 'signup' && (googleOnly || !c.get('publicSettings')?.['auth.publicSignup']))) {
+    const next = c.req.query('next')
+    return c.redirect(next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? `/login?${new URLSearchParams({ next })}` : '/login')
+  }
+  if (screen === 'password') return !user ? c.redirect('/login') : googleOnly && user.role !== 'admin' ? c.redirect('/app') : authScreen(c)
   if (user) return c.redirect(user.must_change_password ? '/password' : applyFilter('auth.homeAfterLogin', '/app', user))
   return authScreen(c)
 })
@@ -125,4 +129,11 @@ app.onError((error, c) => {
   return c.json({ error: 'Terjadi kesalahan server. Coba lagi; perubahan belum dikonfirmasi tersimpan.' }, 500)
 })
 
-export default app
+// Mail from Cloudflare Email Routing goes to the one enabled plugin with an `email` hook. Without one, the Worker
+// exports only `fetch`, as before.
+const email = emailHandlerOf(plugins.active)
+
+export default {
+  fetch: app.fetch,
+  ...(email ? { email } : {}),
+} satisfies ExportedHandler<Cloudflare.Env>
