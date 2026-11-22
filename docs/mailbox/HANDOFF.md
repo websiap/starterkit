@@ -7,11 +7,11 @@ Rewrite this file at the end of every session.
 - `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`): phases 0 to 2, the Email Routing guide, the shared inbox, phase 4 Telegram (pushed, `7cf75de`), and **phase 5, routing rules** (committed 2026-11-23; pushed only if `git status` says the branch is up to date).
 - Telegram is the plugin `mailbox-telegram`; rules are `mailbox-rules` (`/admin/rules`, table `mailbox_rules`). Both are called from the mailbox's `ingest.ts` while they are in `plugins.active`: rules first (before the recipient is resolved, on headers only), Telegram last (`waitUntil`, after the store). SPEC "Telegram" and "Routing rules" have the rules. `check`, `test` (435), `build`, and `init-project --check` pass.
 - **Not checked in a browser**: `/admin/telegram`, `/admin/rules`, the Telegram section of `/admin/settings`. The local dev server (port 5175) needs the admin's password, which this session did not have. **Not tried for real**: a Telegram bot, `message.forward` (the tests stub it; that it throws for an unverified address is an assumption).
-- The test deployment still runs the version before the shared inbox.
+- **Deployed** to the user's test account (`mailbox.websiap-dev.workers.dev`, version `8d2b04c0`, 2026-11-22T21:36Z), shared inbox, Telegram, and rules together. `/admin/rules` showed one 500 right after the deploy and worked after a reload (`wrangler tail` then showed every request `ok`); the failing request was not captured, so the cause is a guess (the Durable Object restarting on the new code). Watch for it on the next deploy. The checks below are not reported yet.
 
 ## Next
 
-1. **Deploy to the user's test domain** (shared inbox, Telegram, rules together). Take a backup from `/admin` first: migration `mailbox_0002_shared_inbox` runs by itself when the new Worker starts, and the only way back is restoring that backup. Then check:
+1. **On the test deployment** (done, see above), check:
    - old mail still opens (its R2 keys are the old `<user_id>/...` ones), and a second account sees the same inbox;
    - Telegram with a real bot: chat search, the test message, a forwarded message, a long one;
    - a forward rule to a verified address, and to an unverified one (logged, then stored?);
