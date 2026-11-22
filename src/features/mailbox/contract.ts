@@ -235,3 +235,6 @@ export function parseAliasPatch(body: Record<string, unknown> | null): AliasPatc
   if ('enabled' in body) { if (typeof body.enabled !== 'boolean') return null; patch.enabled = body.enabled }
   return Object.keys(patch).length ? patch : null
 }
+
+/** What the Email Routing guide shows: how far the setup is, judged from the data (the app cannot see Cloudflare's side). */
+export type SetupStatus = { domain: string; catchAll: boolean; aliases: number; emails: number; lastReceivedAt: number | null }

@@ -47,6 +47,7 @@ Rules for every step:
 
 ### 3. Deploy notes
 - [x] README block "Mailbox (this branch)": Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups, refusals are final.
+- [x] In-app guide for Email Routing: `/admin/email` with live status, and a banner on `/admin/settings` (the mailbox serves that page, `replace` in config). `/api/admin/mailbox-setup`, tested.
 - [ ] Deployed once to a test account and domain (needs the user).
 
 ### 4. Telegram (`mailbox-telegram`)
@@ -63,3 +64,4 @@ Rules for every step:
 - 2026-11-22: Agreed: catch-all owner is a setting defaulting to the first admin (question 1); the starter's shell (question 4).
 - 2026-11-22: Body CSP and iframe keep `allow-popups` tokens (mailsiap's finding), a change from the spec's bare `sandbox`; `GET /aliases` returns `{ domain, items }`. Open question 3: `setReject` is permanent; a throw is undocumented (SPEC).
 - 2026-11-22: Labels are set with `addLabel`/`removeLabel` (one id each), not by replacing the whole set, so one patch shape serves a single email and a bulk. Bulk takes up to 500 ids and runs one statement per id; no `IN` list. Folder `all` added (a label's view, search).
+- 2026-11-22: Asked by the user: a setup guide for Email Routing reachable from the domain settings. The starter's settings page has no slot, so the mailbox serves `/admin/settings` (the starter's `Settings` component under a banner) instead of changing `main`; a slot on `main` would be the alternative if more plugins need one.

@@ -127,7 +127,9 @@ In the starter's shell (sidebar and top bar). `/app`:
 - `/app/labels`: own labels.
 - The command palette searches mail (`search` in `client.ts`).
 
-`/admin`: the starter's users, settings, and backup pages. Admins read other accounts' mail in `/app/mail` (account filter), not in `/admin`.
+`/admin`: the starter's users and backup pages, the starter's settings form, and the **Email Routing guide**. Admins read other accounts' mail in `/app/mail` (account filter), not in `/admin`.
+
+**Email Routing guide.** The starter's settings page has no slot for a plugin, so the mailbox serves `/admin/settings` itself (`replace` in `src/project/config.ts`): a banner above the starter's own form says where the setup stands (domain empty, domain set but no mail yet, connected) and links to `/admin/email`, "Panduan Email Routing" (sidebar entry "Panduan Email"). The guide lists the steps (domain on Cloudflare, set the mail domain, enable Email Routing and its MX and SPF records, catch-all action "Send to a Worker", a test message), notes that a catch-all exists only on the apex domain, and lists what to check when mail does not arrive. Its progress comes from `GET /api/admin/mailbox-setup` (`{ domain, catchAll, aliases, emails, lastReceivedAt }`, polled every 5 seconds): the app cannot see Cloudflare's side, so the first received message is the proof that routing works.
 
 ## API (all under `/api/mailbox`, session required)
 

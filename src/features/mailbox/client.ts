@@ -1,4 +1,4 @@
-import { AtSign, Inbox, Mail, Tag } from 'lucide-react'
+import { AtSign, BookOpen, Inbox, Mail, Tag } from 'lucide-react'
 import type { EmailPage } from '@/features/mailbox/contract'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
@@ -9,6 +9,7 @@ export default defineClient({
     { area: 'app', path: '/app/mail', label: 'Surat', icon: Inbox, order: 10 },
     { area: 'app', path: '/app/labels', label: 'Label', icon: Tag, order: 15 },
     { area: 'app', path: '/app/aliases', label: 'Alamat', icon: AtSign, order: 20 },
+    { area: 'admin', path: '/admin/email', label: 'Panduan Email', icon: BookOpen, order: 60 },
   ],
   // Live updates while signed in to the app.
   session: (user, area) => { if (user && area === 'app') startLive(); else stopLive() },

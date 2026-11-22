@@ -4,8 +4,9 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`) is pushed up to `6bbfa6e`; `20b6c66` (phase 1: API, pages, ownership tests) is committed, **not pushed**.
-- Committed in `a048433`, not pushed: phase 2 (organise and live): labels, bulk, search, live updates, trash purge alarm, `userDeleted`, their pages (`app/LabelList.tsx`, the rewritten `app/MailView.tsx`, `app/live-client.ts`), `organise.test.ts`, and the SPEC/PLAN/`spec-interactive.html` edits (the README block of phase 3 is uncommitted). `check`, `test` (413), and `build` pass; checked in a browser (live row and toast, label menu, bulk bar, search, labels page, command palette).
+- `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`) is pushed up to `f274f99` (phases 1 and 2 and the README block).
+- Phase 2 (organise and live), in `a048433`: labels, bulk, search, live updates, trash purge alarm, `userDeleted`, their pages (`app/LabelList.tsx`, the rewritten `app/MailView.tsx`, `app/live-client.ts`), `organise.test.ts`, and the SPEC/PLAN/`spec-interactive.html` edits `check`, `test` (413), and `build` pass; checked in a browser (live row and toast, label menu, bulk bar, search, labels page, command palette).
+- **Uncommitted**: the Email Routing guide (`admin/EmailGuide.tsx`, `admin/SettingsPage.tsx`, `routes/admin/`, `routes/api/admin/mailbox-setup.ts`, `mailboxSetupStatus`, `replace` of `/admin/settings` in `src/project/config.ts`, nav entry "Panduan Email"), its two tests in `api.test.ts`, and the doc edits. `check`, `test` (415), and `build` pass; checked in a browser.
 - Phases 0 to 2 are done. Not tested: a message postal-mime cannot parse; an alias deleted between resolve and store.
 
 ## Next
@@ -15,6 +16,8 @@ PLAN.md phase 3: the README block is written; what is left is a deploy to a test
 Small things left over: "empty trash" button, sidebar unread badge (no slot in the starter's nav), a member's session checked in a browser (tests cover it).
 
 ## Good to know
+
+- `/admin/settings` is served by the mailbox (`replace`): it renders the starter's `Settings` component under a banner. If a sync of `main` changes that component's props or its path, fix `admin/SettingsPage.tsx`; a slot on `main` for plugin content on the settings page would remove the fork.
 
 - Spec: `docs/mailbox/SPEC.md` is canonical; `spec-interactive.html` is its visual version (Indonesian): change both together (they agree as of this session).
 - Tests wipe the database after each test but not the R2 bucket, and user ids restart at 1: a test that looks at R2 by prefix calls `emptyBucket` in `afterEach`. `fixtures.ts` has the shared helpers (`world()` = admin `owner` + members `sari`, `budi` signed in; `deliver`, `receive`, `mailRow`, `aliasOf`, `list`).

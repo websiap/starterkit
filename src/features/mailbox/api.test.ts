@@ -327,3 +327,25 @@ describe('aliases', () => {
     expect((await call(`/api/mailbox/aliases/${alias.id}`, { method: 'DELETE', cookie: sari })).status).toBe(404)
   })
 })
+
+describe('setup status (the Email Routing guide)', () => {
+  it('is for admins only', async () => {
+    const { admin, sari } = await world()
+    expect((await call('/api/admin/mailbox-setup')).status).toBe(401)
+    expect((await call('/api/admin/mailbox-setup', { cookie: sari })).status).toBe(403)
+    expect((await call('/api/admin/mailbox-setup', { cookie: admin })).status).toBe(200)
+  })
+
+  it('tells how far the setup is: the domain, the catch-all, and the first message that arrived', async () => {
+    const { admin, ids } = await world()
+    const status = async () => (await call('/api/admin/mailbox-setup', { cookie: admin })).json()
+    await setting('mailbox.domain', '')
+    expect(await status()).toEqual({ domain: '', catchAll: true, aliases: 0, emails: 0, lastReceivedAt: null })
+    await setting('mailbox.domain', 'contoh.id')
+    await setting('mailbox.catchAll', false)
+    await aliasOf('kerja', ids.admin)
+    await receive('kerja')
+    expect(await status()).toMatchObject({ domain: 'contoh.id', catchAll: false, aliases: 1, emails: 1 })
+    expect(((await status()) as { lastReceivedAt: number }).lastReceivedAt).toBeGreaterThan(Date.now() / 1000 - 60)
+  })
+})

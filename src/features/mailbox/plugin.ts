@@ -116,6 +116,7 @@ const plugin = definePlugin({
     mailboxCreateAlias: write(({ sql }: RpcContext, caller: Caller, input: AliasInput) => mailbox.createAlias(sql, caller, input)),
     mailboxUpdateAlias: write(({ sql }: RpcContext, caller: Caller, id: string, patch: AliasPatch) => mailbox.updateAlias(sql, caller, id, patch)),
     mailboxDeleteAlias: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteAlias(sql, caller, id)),
+    mailboxSetupStatus: read(({ sql }: RpcContext) => mailbox.setupStatus(sql)),
     mailboxListLabels: read(({ sql }: RpcContext, caller: Caller) => mailbox.listLabels(sql, caller)),
     mailboxCreateLabel: write(({ sql }: RpcContext, caller: Caller, input: LabelInput) => mailbox.createLabel(sql, caller, input)),
     mailboxUpdateLabel: write(({ sql }: RpcContext, caller: Caller, id: string, patch: Partial<LabelInput>) => mailbox.updateLabel(sql, caller, id, patch)),

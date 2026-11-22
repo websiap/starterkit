@@ -1,7 +1,7 @@
 import { getSetting } from '@/features/settings/read'
 import {
   LOCAL_PART, PAGE_SIZE, encodeCursor,
-  type Account, type AliasInfo, type CountedFolder, type AliasList, type LabelInfo, type LabelInput, type LabelStat, type AliasInput, type AliasPatch, type Caller, type EmailDetail, type EmailPage, type EmailPatch,
+  type Account, type AliasInfo, type SetupStatus, type CountedFolder, type AliasList, type LabelInfo, type LabelInput, type LabelStat, type AliasInput, type AliasPatch, type Caller, type EmailDetail, type EmailPage, type EmailPatch,
   type EmailSummary, type Folder, type IncomingEmail, type MailCounts, type MailQuery, type ResolvedRecipient,
 } from './contract'
 
@@ -377,3 +377,17 @@ export function purgeTrash(sql: SqlStorage, cutoff: number): { keys: string[]; m
 
 /** The retention setting, in seconds. */
 export const retentionSeconds = (sql: SqlStorage) => getSetting(sql, 'mailbox.trashRetentionDays') * DAY
+
+// ---- Setup guide ----
+
+/** The setup so far. A received message is the only proof that Email Routing reaches the Worker. */
+export function setupStatus(sql: SqlStorage): SetupStatus {
+  const { n, last } = sql.exec<{ n: number; last: number | null }>('SELECT count(*) AS n, max(received_at) AS last FROM mailbox_emails').one()
+  return {
+    domain: getSetting(sql, 'mailbox.domain').trim().toLowerCase(),
+    catchAll: !!getSetting(sql, 'mailbox.catchAll'),
+    aliases: sql.exec<{ n: number }>('SELECT count(*) AS n FROM mailbox_aliases').one().n,
+    emails: n,
+    lastReceivedAt: last,
+  }
+}
