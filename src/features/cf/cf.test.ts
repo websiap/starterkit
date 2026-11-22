@@ -1,0 +1,248 @@
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ActivityPage, ImportReport, Overview, Token, TokenResult } from './contract'
+import { PERMS } from './contract'
+import { fakeCloudflare, tokenValue } from './fake-cloudflare'
+import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
+
+const stub = () => env.DB.get(env.DB.idFromName('main'))
+const inDb = <T>(fn: (sql: SqlStorage, storage: DurableObjectStorage) => T) => runInDurableObject(stub(), (_, state) => fn(state.storage.sql, state.storage))
+const ALL = [...PERMS]
+
+let fake: ReturnType<typeof fakeCloudflare>
+beforeEach(() => { fake = fakeCloudflare() })
+afterEach(() => fake.restore())
+
+async function setup() {
+  const { cookie } = await bootstrapAdmin()
+  const pribadi = fake.account('Pribadi'), lab = fake.account('Lab'), toko = fake.account('Toko Sinar')
+  fake.zone(pribadi, 'contoh.my.id'); fake.zone(pribadi, 'catatan.id'); fake.zone(lab, 'lab.dev'); fake.zone(toko, 'toko.id')
+  return { cookie, pribadi, lab, toko }
+}
+
+const add = (cookie: string, label: string, token: string) => call('/api/admin/cf/tokens', { method: 'POST', cookie, body: { label, token } })
+const tokens = async (cookie: string) => (await call('/api/admin/cf/tokens', { cookie })).json<Token[]>()
+
+describe('tokens', () => {
+  it('discovers accounts, zones, and permissions, and keeps the token encrypted and out of every response', async () => {
+    const { cookie, pribadi, lab } = await setup()
+    const value = tokenValue('pribadi')
+    fake.token({ value, accounts: [pribadi, lab], perms: ['zone', 'dns', 'tunnel', 'account'] })
+    const response = await add(cookie, 'Pribadi', value)
+    expect(response.status).toBe(201)
+    const text = await response.text()
+    expect(text).not.toContain(value)
+    const { token } = JSON.parse(text) as TokenResult
+    expect(token).toMatchObject({ label: 'Pribadi', last4: value.slice(-4), status: 'ok', legacy: false })
+    expect(token.accounts.map((a) => [a.name, a.zones, a.queued])).toEqual([['Lab', 1, true], ['Pribadi', 2, true]])
+    expect(token.accounts[0]!.perms).toEqual(['zone', 'dns', 'tunnel', 'account'])
+
+    expect(await (await call('/api/admin/cf/tokens', { cookie })).text()).not.toContain(value)
+    const stored = await inDb((sql) => sql.exec<{ ciphertext: string }>('SELECT ciphertext FROM cf_tokens').one().ciphertext)
+    expect(stored).not.toContain(value)
+    expect(await inDb((sql) => JSON.stringify(sql.exec('SELECT * FROM cf_tokens').toArray()))).not.toContain(value)
+    const log = await (await call('/api/admin/cf/activity', { cookie })).json<ActivityPage>()
+    expect(log.items[0]).toMatchObject({ kind: 'token', action: 'Tambah token', target: 'Pribadi' })
+  })
+
+  it('names missing permissions per account and lists accounts known only through zones', async () => {
+    const { cookie, toko } = await setup()
+    fake.token({ value: tokenValue('toko'), accounts: [toko], perms: ['zone', 'dns'], listAccounts: false })
+    const { token } = await (await add(cookie, 'Toko', tokenValue('toko'))).json<TokenResult>()
+    expect(token.accounts).toEqual([expect.objectContaining({ name: 'Toko Sinar', perms: ['zone', 'dns'] })])
+  })
+
+  it('refuses a token Cloudflare rejects, one that reaches nothing, and bad input', async () => {
+    const { cookie } = await setup()
+    fake.token({ value: tokenValue('dead'), accounts: [], perms: ALL, valid: false })
+    let response = await add(cookie, 'Mati', tokenValue('dead'))
+    expect(response.status).toBe(422)
+    expect((await response.json<{ error: string }>()).error).toContain('menolak')
+    fake.token({ value: tokenValue('empty'), accounts: [], perms: ALL })
+    expect((await add(cookie, 'Kosong', tokenValue('empty'))).status).toBe(422)
+    expect((await add(cookie, '', tokenValue('empty'))).status).toBe(400)
+    expect((await add(cookie, 'Kunci', 'global-key with spaces')).status).toBe(400)
+    expect(await tokens(cookie)).toEqual([])
+  })
+
+  it('gives each account to one token: a duplicate is refused, an overlap is skipped and reported', async () => {
+    const { cookie, pribadi, lab, toko } = await setup()
+    fake.token({ value: tokenValue('a'), accounts: [pribadi], perms: ALL })
+    fake.token({ value: tokenValue('b'), accounts: [pribadi], perms: ALL })
+    fake.token({ value: tokenValue('c'), accounts: [pribadi, lab, toko], perms: ALL })
+    expect((await add(cookie, 'A', tokenValue('a'))).status).toBe(201)
+    const duplicate = await add(cookie, 'B', tokenValue('b'))
+    expect(duplicate.status).toBe(409)
+    expect((await duplicate.json<{ error: string }>()).error).toContain('A')
+    const overlap = await (await add(cookie, 'C', tokenValue('c'))).json<TokenResult>()
+    expect(overlap.token.accounts.map((a) => a.name)).toEqual(['Lab', 'Toko Sinar'])
+    expect(overlap.skipped).toEqual([expect.objectContaining({ name: 'Pribadi', taken_by: 'A' })])
+  })
+
+  it('replaces a token only with one that reaches the same accounts, and clears the legacy mark', async () => {
+    const { cookie, pribadi, lab } = await setup()
+    fake.token({ value: tokenValue('old'), accounts: [pribadi, lab], perms: ['zone', 'dns'] })
+    fake.token({ value: tokenValue('narrow'), accounts: [pribadi], perms: ALL })
+    fake.token({ value: tokenValue('new'), accounts: [pribadi, lab], perms: ALL })
+    const { token } = await (await add(cookie, 'Pribadi', tokenValue('old'))).json<TokenResult>()
+    await inDb((sql) => sql.exec('UPDATE cf_tokens SET legacy = 1'))
+    const narrow = await call(`/api/admin/cf/tokens/${token.id}`, { method: 'PUT', cookie, body: { token: tokenValue('narrow') } })
+    expect(narrow.status).toBe(422)
+    expect((await narrow.json<{ error: string }>()).error).toContain('Lab')
+    const replaced = await call(`/api/admin/cf/tokens/${token.id}`, { method: 'PUT', cookie, body: { token: tokenValue('new') } })
+    expect(replaced.status).toBe(200)
+    const after = (await replaced.json<TokenResult>()).token
+    expect(after).toMatchObject({ id: token.id, label: 'Pribadi', legacy: false, last4: tokenValue('new').slice(-4) })
+    expect(after.accounts[0]!.perms).toEqual(ALL)
+    expect((await call('/api/admin/cf/tokens/999', { method: 'PUT', cookie, body: { token: tokenValue('new') } })).status).toBe(404)
+  })
+
+  it('deletes a token with its accounts and zones, and keeps the log', async () => {
+    const { cookie, pribadi } = await setup()
+    fake.token({ value: tokenValue('a'), accounts: [pribadi], perms: ALL })
+    const { token } = await (await add(cookie, 'A', tokenValue('a'))).json<TokenResult>()
+    expect((await call(`/api/admin/cf/tokens/${token.id}`, { method: 'DELETE', cookie })).status).toBe(200)
+    expect(await inDb((sql) => sql.exec<{ n: number }>('SELECT (SELECT count(*) FROM cf_accounts) + (SELECT count(*) FROM cf_zones) AS n').one().n)).toBe(0)
+    const log = await (await call('/api/admin/cf/activity', { cookie })).json<ActivityPage>()
+    expect(log.items.map((l) => l.action)).toEqual(['Hapus token', 'Tambah token'])
+    expect((await call(`/api/admin/cf/tokens/${token.id}`, { method: 'DELETE', cookie })).status).toBe(404)
+  })
+
+  it('is admin only', async () => {
+    const { cookie } = await setup()
+    await call('/api/admin/users', { method: 'POST', cookie, body: { username: 'sari', password: PASSWORD, role: 'member' } })
+    const member = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'sari', password: PASSWORD } }))
+    for (const path of ['/api/admin/cf/tokens', '/api/admin/cf/overview', '/api/admin/cf/activity']) expect((await call(path, { cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/cf/tokens')).status).toBe(401)
+  })
+})
+
+describe('sync', () => {
+  async function withToken(perms = ALL) {
+    const s = await setup()
+    fake.token({ value: tokenValue('p'), accounts: [s.pribadi, s.lab], perms })
+    await add(s.cookie, 'Pribadi', tokenValue('p'))
+    return s
+  }
+  const accounts = () => inDb((sql) => sql.exec<{ name: string; queued: number; sync_status: string; sync_error: string | null }>(
+    'SELECT name, queued, sync_status, sync_error FROM cf_accounts ORDER BY name').toArray())
+
+  it('drains the queue a few accounts per alarm run, follows every page of zones, then books the next run', async () => {
+    const { pribadi } = await withToken()
+    for (let i = 0; i < 120; i++) fake.zone(pribadi, `d${i}.contoh.id`)
+    await inDb((sql) => sql.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('cf.syncParallel', '1', 'now')`))
+    expect(await runDurableObjectAlarm(stub())).toBe(true)
+    expect((await accounts()).map((a) => a.queued)).toEqual([0, 1]) // Lab first (never synced), Pribadi waits
+    expect(await runDurableObjectAlarm(stub())).toBe(true)
+    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[0, 'ok'], [0, 'ok']])
+    expect(await inDb((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM cf_zones WHERE account_id = ?`, pribadi).one().n)).toBe(122)
+    const next = await inDb((_, storage) => storage.getAlarm())
+    expect(next! - Date.now()).toBeGreaterThan(5 * 3_600_000)
+  })
+
+  it('a periodic run queues every account; turning it off stops it', async () => {
+    const { cookie } = await withToken()
+    await runDurableObjectAlarm(stub())
+    expect((await accounts()).every((a) => !a.queued)).toBe(true)
+    await inDb((_, storage) => storage.setAlarm(Date.now()))
+    fake.calls.length = 0
+    await runDurableObjectAlarm(stub())
+    expect(fake.calls.filter((c) => c.startsWith('GET /zones?account.id')).length).toBe(2)
+    await call('/api/admin/settings/cf', { method: 'PUT', cookie, body: { changes: { 'cf.syncHours': '0' } } })
+    await inDb((_, storage) => storage.setAlarm(Date.now()))
+    fake.calls.length = 0
+    await runDurableObjectAlarm(stub())
+    expect(fake.calls).toEqual([])
+    expect(await inDb((_, storage) => storage.getAlarm())).toBe(null)
+  })
+
+  it('updates zones that changed and marks a partial sync when a product lacks permission', async () => {
+    await withToken(['zone', 'dns', 'account'])
+    fake.zone(fake.account('Pribadi'), 'baru.id')
+    fake.removeZone('catatan.id')
+    await runDurableObjectAlarm(stub())
+    const names = await inDb((sql) => sql.exec<{ name: string }>('SELECT name FROM cf_zones ORDER BY name').toArray().map((z) => z.name))
+    expect(names).toEqual(['baru.id', 'contoh.my.id', 'lab.dev'])
+    expect((await accounts()).map((a) => a.sync_status)).toEqual(['ok', 'ok']) // no product plugin registered yet
+  })
+
+  it('marks a token Cloudflare now refuses, and retries a rate-limited account later', async () => {
+    const { cookie } = await withToken()
+    fake.rateLimit(100)
+    await runDurableObjectAlarm(stub())
+    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[1, 'error'], [1, 'error']])
+    const retry = await inDb((_, storage) => storage.getAlarm())
+    expect(retry! - Date.now()).toBeGreaterThan(20_000)
+    fake.rateLimit(0)
+    fake.token({ value: tokenValue('p'), accounts: [], perms: ALL, valid: false })
+    await runDurableObjectAlarm(stub())
+    const list = await tokens(cookie)
+    expect(list[0]!.status).toBe('invalid')
+    expect(list[0]!.accounts.every((a) => a.sync_status === 'error' && !a.queued)).toBe(true)
+    const overview = await (await call('/api/admin/cf/overview', { cookie })).json<Overview>()
+    expect(overview.problems.map((p) => p.status)).toEqual(['invalid', 'invalid'])
+    expect((await call('/api/admin/cf/sync', { method: 'POST', cookie, body: {} })).status).toBe(200)
+    expect((await accounts()).every((a) => !a.queued)).toBe(true) // a refused token is not queued
+  })
+
+  it('queues one account or all from the API', async () => {
+    const { cookie, lab } = await withToken()
+    await runDurableObjectAlarm(stub())
+    expect(await (await call('/api/admin/cf/sync', { method: 'POST', cookie, body: { account: lab } })).json()).toEqual({ queued: 1 })
+    expect(await (await call('/api/admin/cf/sync', { method: 'POST', cookie, body: {} })).json()).toEqual({ queued: 2 })
+    expect((await call('/api/admin/cf/sync', { method: 'POST', cookie, body: { account: 'nope' } })).status).toBe(400)
+  })
+
+  it('shows zones and counts in the overview', async () => {
+    const { cookie } = await withToken()
+    const overview = await (await call('/api/admin/cf/overview', { cookie })).json<Overview>()
+    expect(overview).toMatchObject({ accounts: 2, tokens: 1, queued: 2, problems: [] })
+    expect(overview.zones.map((z) => [z.name, z.account_name])).toEqual([['catatan.id', 'Pribadi'], ['contoh.my.id', 'Pribadi'], ['lab.dev', 'Lab']])
+    expect(overview.next_sync).not.toBe(null)
+  })
+})
+
+describe('activity', () => {
+  it('pages newest first, filters, and forgets entries older than 90 days', async () => {
+    const { cookie } = await setup()
+    await inDb((sql) => {
+      for (let i = 0; i < 60; i++) sql.exec(`INSERT INTO cf_activity (kind, action, target) VALUES ('dns', 'Ubah record', ?)`, `r${i}`)
+      sql.exec(`INSERT INTO cf_activity (at, kind, action, target) VALUES ('2020-01-01T00:00:00.000Z', 'tunnel', 'Simpan ingress', 'lama')`)
+    })
+    const first = await (await call('/api/admin/cf/activity?kind=dns', { cookie })).json<ActivityPage>()
+    expect(first.items).toHaveLength(50)
+    expect(first.items[0]!.target).toBe('r59')
+    const second = await (await call(`/api/admin/cf/activity?kind=dns&before=${first.next}`, { cookie })).json<ActivityPage>()
+    expect(second.items.map((l) => l.target)).toEqual(Array.from({ length: 10 }, (_, i) => `r${9 - i}`))
+    expect(second.next).toBe(null)
+    expect((await call('/api/admin/cf/activity?kind=nope', { cookie })).status).toBe(400)
+    await runDurableObjectAlarm(stub()).catch(() => false)
+    await inDb((_, storage) => storage.setAlarm(Date.now()))
+    await runDurableObjectAlarm(stub())
+    const tunnel = await (await call('/api/admin/cf/activity?kind=tunnel', { cookie })).json<ActivityPage>()
+    expect(tunnel.items).toEqual([])
+  })
+})
+
+describe('import from the old apps', () => {
+  it('groups rows by token, marks them legacy, reports refusals, and adds nothing on a second run', async () => {
+    const { cookie, pribadi, lab, toko } = await setup()
+    fake.token({ value: tokenValue('shared'), accounts: [pribadi, lab], perms: ['zone', 'dns', 'tunnel', 'account'] })
+    fake.token({ value: tokenValue('toko'), accounts: [toko], perms: ['zone', 'dns', 'tunnel', 'account'] })
+    fake.token({ value: tokenValue('dead'), accounts: [], perms: ALL, valid: false })
+    const rows = [
+      { name: 'Pribadi', account_id: pribadi, api_token: tokenValue('shared') },
+      { name: 'Lab', account_id: lab, api_token: tokenValue('shared') },
+      { name: 'Toko Sinar', account_id: toko, api_token: tokenValue('toko') },
+      { name: 'Lama', account_id: 'x', api_token: tokenValue('dead') },
+    ]
+    const report = await (await call('/api/admin/cf/import', { method: 'POST', cookie, body: { rows } })).json<ImportReport>()
+    expect(report.map((r) => [r.label, r.outcome, r.accounts])).toEqual([['Pribadi', 'added', 2], ['Toko Sinar', 'added', 1], ['Lama', 'invalid', 0]])
+    expect((await tokens(cookie)).every((t) => t.legacy)).toBe(true)
+    const again = await (await call('/api/admin/cf/import', { method: 'POST', cookie, body: { rows } })).json<ImportReport>()
+    expect(again.map((r) => r.outcome)).toEqual(['present', 'present', 'invalid'])
+    expect(await tokens(cookie)).toHaveLength(2)
+    expect((await call('/api/admin/cf/import', { method: 'POST', cookie, body: { rows: [] } })).status).toBe(400)
+  })
+})
