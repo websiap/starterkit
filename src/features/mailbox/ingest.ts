@@ -1,6 +1,8 @@
 import PostalMime, { type Address, type Email } from 'postal-mime'
+import { forwardEmail } from '@/features/mailbox-telegram/telegram'
 import { database } from '@/server/db'
-import { MAX_BODY_TEXT, MAX_SUBJECT, snippetOf, splitRecipient, type IncomingAttachment } from './contract'
+import { plugins } from '@/server/plugins'
+import { MAX_BODY_TEXT, MAX_SUBJECT, snippetOf, splitRecipient, type IncomingAttachment, type IncomingEmail } from './contract'
 import { countRemoteImages, htmlToText, stripActiveContent } from './html'
 
 // The Worker's email handler (the plugin's `email` hook): runs in the Worker, not in the Durable Object, and changes
@@ -8,7 +10,7 @@ import { countRemoteImages, htmlToText, stripActiveContent } from './html'
 
 const firstMailbox = (address: Address | undefined) => (address?.group ? address.group[0] : address)
 
-export async function receive(message: ForwardableEmailMessage, env: Cloudflare.Env): Promise<void> {
+export async function receive(message: ForwardableEmailMessage, env: Cloudflare.Env, ctx: ExecutionContext): Promise<void> {
   const recipient = splitRecipient(message.to)
   if (!recipient) return message.setReject('Address not found')
   const db = database(env)
@@ -50,7 +52,7 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
     })
   }
 
-  const stored = await db.mailboxStoreEmail({
+  const email: IncomingEmail = {
     id,
     aliasId: resolved.aliasId,
     messageId: parsed?.messageId ?? message.headers.get('message-id'),
@@ -66,7 +68,13 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
     receivedAt: Math.floor(Date.now() / 1000),
     blockedImages: countRemoteImages(html),
     attachments,
-  })
+  }
+  const stored = await db.mailboxStoreEmail(email)
   // The alias was deleted while this message was parsed: nothing points at the files, so they go too.
-  if (!stored) await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
+  if (!stored) return void await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
+
+  // After the delivery is accepted: Telegram's answer never decides it. `plugins` is read here, not at import (it imports this file).
+  if (plugins.active.some(plugin => plugin.name === 'mailbox-telegram')) {
+    ctx.waitUntil(forwardEmail(env, id, { ...email, attachments: attachments.length }))
+  }
 }

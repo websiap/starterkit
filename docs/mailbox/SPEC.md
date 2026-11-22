@@ -149,9 +149,24 @@ One app (`areas: 'combined'` in `src/project/config.ts`): a single sidebar, ever
 
 Admin-only, under `/api/admin`: `GET /api/admin/mailbox-setup` (the Email Routing guide's status).
 
+## Telegram (`features/mailbox-telegram`)
+
+One bot and one chat for the whole inbox. Because the inbox is shared, the starter's global settings are enough: no per-user secrets, no tables of its own.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `telegram.enabled` | off | Forward stored mail. |
+| `telegram.botToken` | none | Secret (encrypted with `SETTINGS_KEY`, write-only in `/admin/settings`). Shape `<digits>:<30+ chars>`. |
+| `telegram.chatId` | empty | A numeric chat id (groups and channels negative) or `@channel`. |
+
+- **When.** After `mailboxStoreEmail` succeeds, the mailbox's email handler hands `forwardEmail` to `ctx.waitUntil`, only while the plugin is enabled. A refused message, or one whose alias vanished, is not forwarded. The delivery is already accepted: a Telegram failure is logged (`mailbox-telegram: forwarding failed`, the email id, Telegram's description; never the token or the mail) and never fails or retries the delivery.
+- **Where it runs.** The Durable Object only reads the settings (`mailboxTelegramTarget`, `mailboxTelegramStatus`, both `read`); the Bot API calls run in the Worker, with a 10-second timeout, so a slow Telegram never holds the database. The token crosses RPC to the Worker but no route returns it.
+- **Format.** Plain text (no `parse_mode`, nothing to escape): `Surat baru untuk <to>`, `Dari`, `Subjek`, `Lampiran: n` when there are attachments, then the stored text body (the HTML's text when there is no text part). Split into parts of at most 4000 UTF-16 units (Telegram allows 4096 characters), at a line break or space, never inside a surrogate pair; parts after the first start with `(lanjutan n)`. At most **5 parts**: the fifth ends with a note that the rest is in the app (a 200,000-character body would otherwise be 50 messages and hit Telegram's rate limits). Link previews off. No attachments, no link into the app (the email handler does not know the app's URL).
+- **Admin page** `/admin/telegram` ("Telegram", admins): status (token saved and decryptable, chat id, on or off), the setup steps (BotFather, write to the bot, find the chat id, test), **Cari chat** (`getMe` and `getUpdates`: the chats that wrote to the bot in the last day; fails while the bot has a webhook), and **Kirim pesan uji** (works while forwarding is off). Telegram's refusal is shown as is; a group upgraded to a supergroup names its new chat id.
+- API, under `/api/admin`: `GET /mailbox-telegram` (status, never the token), `POST /mailbox-telegram/test`, `GET /mailbox-telegram/chats` (`{ bot, chats: [{ id, type, title }] }`). Telegram's refusal is a 502 `Telegram menolak: <description>`; no token or chat id saved is a 400.
+
 ## Later phases
 
-- **Telegram** (plugin `mailbox-telegram`): one bot token and one chat id for the whole inbox; every stored message is forwarded, split under Telegram's 4096-character limit. Because the inbox is shared, the starter's global secret settings (encrypted with `SETTINGS_KEY`, write-only in `/admin/settings`) are enough: no per-user secrets.
 - **Routing rules** (plugin `mailbox-rules`): for the inbox, rules matched in order on recipient, sender, or subject: store (default), forward to an address verified in Email Routing (`message.forward`), reject, or drop.
 
 ## Open questions

@@ -44,7 +44,10 @@ export async function deliver(to: string, raw = eml({ to })) {
     setReject: (reason: string) => { refused.push(reason) },
     forward: async () => {}, reply: async () => {},
   } as unknown as ForwardableEmailMessage
-  await worker.email!(message, env, {} as ExecutionContext)
+  // Work the handler leaves to `waitUntil` (the Telegram forwarding) is awaited too, so a test sees its effects.
+  const pending: Promise<unknown>[] = []
+  await worker.email!(message, env, { waitUntil: (promise: Promise<unknown>) => pending.push(promise), passThroughOnException: () => {} } as unknown as ExecutionContext)
+  await Promise.all(pending)
   return refused
 }
 

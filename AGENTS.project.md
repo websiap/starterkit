@@ -3,7 +3,7 @@
 Read in this order: [docs/mailbox/HANDOFF.md](docs/mailbox/HANDOFF.md), [docs/mailbox/SPEC.md](docs/mailbox/SPEC.md), [docs/mailbox/PLAN.md](docs/mailbox/PLAN.md).
 
 - A receive-only mailbox on Cloudflare Email Routing, rebuilt from mailsiap (base) and mailnest (features). One domain per installation. **One shared inbox**: every signed-in user sees and organises all mail (read, starred, archived, trashed, and labels are shared); only the aliases are admin-only. One combined menu (`areas: 'combined'`).
-- Plugins: `mailbox` (ingest through the `email` hook, mail, aliases, labels, live updates, trash purge alarm); later `mailbox-telegram` and `mailbox-rules`.
+- Plugins: `mailbox` (ingest through the `email` hook, mail, aliases, labels, live updates, trash purge alarm); `mailbox-telegram` (forwarding to one chat, called by the mailbox's handler through `waitUntil` while enabled; Bot API calls only in the Worker); later `mailbox-rules`.
 - RPC methods start with `mailbox`, migrations with `mailbox_`. Alias writes check the caller's role in `server.ts` (`forbidden`, 403 for a member); everything else is open to every signed-in user. Mail, aliases, and labels belong to no account: never add a `user_id` back.
 - Mail bodies are hostile: serve them only under the CSP in SPEC.md ("Reading mail safely"), never inline them in the SPA's own origin.
 - R2 keys are `mail/<email_id>/...` (older mail keeps `<user_id>/<email_id>/...`; rows store the full key, so always find files through the row). Deleting an account deletes no mail or files.
