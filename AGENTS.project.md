@@ -21,6 +21,18 @@ Status: implementation of phase 0 authorized by the user (2026-11-22). Deploying
 | compose task | Tindak lanjut | A prefilled donor message CS opens as a `wa.me` link and marks sent or skipped. Opening the link is not sending. |
 | job | Tugas | Durable work (sends, reconciliation, cleanup) run by the plugin's alarm. |
 
+## Local dev credentials (standard)
+
+The shared local dev state (`.wrangler/state`, what `bun run dev` serves) keeps the same accounts the tests use, so any agent and the user can always sign in without resetting:
+
+| Login (WhatsApp number) | Role | Password |
+|---|---|---|
+| `6281100000001` (`0811-0000-0001`) | admin | `Initial-password-123!` |
+| `6281200000002` (`0812-0000-0002`) | member (CS) | `Initial-password-123!` |
+| `6281200000003` (`0812-0000-0003`) | member | `Initial-password-123!` |
+
+Same constants as `tests/helpers.ts` (`bootstrapAdmin`, `PASSWORD`); no new secret. When the shared state is empty, seed it through the API (first registration becomes admin, then create the rest) — never by wiping it: **the user tests in this state**. For browser checks an agent must use its own isolated ephemeral state (own `persistState` path and port, like `vite.ephemeral.ts` did), never the shared one, and never `bun run auth:recover` on shared accounts.
+
 ## Rules specific to this project
 
 - **One plugin**, `src/features/donations/`, owning the only `alarm` hook. RPC methods start with `donations`, migrations with `donations_`, tables with `donations_`.

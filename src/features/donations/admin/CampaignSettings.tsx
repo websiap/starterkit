@@ -1,41 +1,50 @@
 /** @jsxImportSource react */
-// The campaign's workspace, starting with its basics (phase 2 slice 1): identity and address, target and deadline,
-// location, visibility, and the lifecycle actions. Story, form, payment and CS sections arrive with the next slices.
+// The campaign's workspace (phase 2), laid out like the prototype: a header over a two-column grid whose left
+// column is the grouped section navigation (a select on mobile), and whose right column shows the section named
+// by the URL. Only the built sections appear in the nav; the groups are the prototype's, ready to hold the rest
+// (Ringkasan: Dasbor, Laporan / Penggalangan: Donasi, Tindak lanjut, Penggalang / Halaman & formulir: Cerita &
+// kabar, Formulir donasi / Tim: Penugasan CS / Kampanye: Pengaturan). The form editor, payment settings and the
+// native workspace header arrive with the next slices.
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Copy, MoreHorizontal } from 'lucide-react'
+import { ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CAMPAIGN_STATUS, campaignPath, type CampaignDetail, type Category } from '@/features/donations/contract'
+import { CAMPAIGN_STATUS, campaignPath, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { CategorySelect } from './CreateCampaign'
+import { CampaignCs } from './CampaignCs'
+import { StoryUpdates } from './StoryUpdates'
 
-const when = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+/** The workspace's sections, grouped as the prototype's navigation is. Only built sections are listed. */
+const GROUPS: { label: string; items: { id: string; label: string; icon: typeof Settings }[] }[] = [
+  { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }] },
+  { label: 'Tim', items: [{ id: 'cs', label: 'Penugasan CS', icon: Headset }] },
+  { label: 'Kampanye', items: [{ id: 'pengaturan', label: 'Pengaturan', icon: Settings }] },
+]
 
-/** What each lifecycle action offers, by the status it needs. */
-const ACTIONS: Record<string, { action: string; label: string; done: string }[]> = {
-  draft: [
-    { action: 'submit', label: 'Ajukan tinjauan', done: 'Kampanye menunggu tinjauan.' },
-    { action: 'publish', label: 'Terbitkan', done: 'Kampanye terbit.' },
-  ],
-  review: [
-    { action: 'publish', label: 'Terbitkan', done: 'Kampanye terbit.' },
-    { action: 'return', label: 'Kembalikan ke draf', done: 'Kampanye kembali ke draf.' },
-  ],
-  published: [{ action: 'archive', label: 'Arsipkan', done: 'Kampanye diarsipkan.' }],
-  archived: [{ action: 'reopen', label: 'Buka lagi sebagai draf', done: 'Kampanye kembali ke draf.' }],
+const SECTION_IDS = GROUPS.flatMap(group => group.items.map(item => item.id))
+const sectionOf = (value: string | undefined) => (SECTION_IDS.includes(value ?? '') ? value! : 'pengaturan')
+
+/** The lifecycle action that takes a campaign from its current status to the one a radio chose, if any. */
+const TRANSITIONS: Record<CampaignStatus, Partial<Record<CampaignStatus, string>>> = {
+  draft: { review: 'submit', published: 'publish' },
+  review: { draft: 'return', published: 'publish' },
+  published: {},
+  archived: { draft: 'reopen' },
 }
 
 export default function CampaignSettings() {
@@ -44,10 +53,12 @@ export default function CampaignSettings() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const valid = Number.isSafeInteger(id) && id > 0
+  const section = sectionOf(params.section)
   const { data, error, isLoading, refetch } = useQuery<{ campaign: CampaignDetail }>({ queryKey: [`/api/admin/kampanye/${id}`], enabled: valid })
   const { data: categoryData } = useQuery<{ categories: Category[] }>({ queryKey: ['/api/admin/kategori'] })
   const campaign = data?.campaign
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState<'archive' | 'delete' | null>(null)
 
   if (!valid) return <p className="text-muted-foreground">Kampanye tidak ditemukan.</p>
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-8 w-64" /><Skeleton className="h-64" /></div>
@@ -55,6 +66,10 @@ export default function CampaignSettings() {
     <p className="text-muted-foreground">{error instanceof Error ? error.message : 'Kampanye tidak ditemukan.'}</p>
     <Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>
   </div>
+
+  function open(next: string) {
+    navigate(next === 'pengaturan' ? `/admin/kampanye/${id}` : `/admin/kampanye/${id}/${next}`, { replace: false })
+  }
 
   async function act(action: string, done: string) {
     setBusy(true)
@@ -75,106 +90,162 @@ export default function CampaignSettings() {
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal menghapus.'); setBusy(false) }
   }
 
+  const public_ = campaign.status === 'published' || campaign.status === 'archived'
+
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 space-y-1">
-        <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link to="/admin/kampanye"><ArrowLeft />Kampanye</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link to="/admin/kampanye"><ChevronLeft />Semua kampanye</Link></Button>
         <h1 className="text-2xl font-semibold tracking-tight">{campaign.title}</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Badge variant={CAMPAIGN_STATUS[campaign.status].variant}>{CAMPAIGN_STATUS[campaign.status].label}</Badge>
-          {campaign.status === 'published' && !campaign.listed && <Badge variant="outline">Tidak di daftar</Badge>}
+          {campaign.status === 'published' && (!campaign.listed || campaign.categoryPrivate) && <Badge variant="outline">Tidak di daftar</Badge>}
           <span>{campaign.category}</span>
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {ACTIONS[campaign.status]?.map(entry => <Button key={entry.action} disabled={busy} variant={entry.action === 'publish' ? 'default' : 'outline'}
-          onClick={() => void act(entry.action, entry.done)}>{entry.label}</Button>)}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Aksi lain"><MoreHorizontal /></Button></DropdownMenuTrigger>
+        {public_ && <Button variant="outline" asChild><a href={campaignPath(campaign.slug)} target="_blank" rel="noopener noreferrer"><Eye />Lihat halaman</a></Button>}
+        <Button variant="outline" disabled={busy} onClick={() => {
+          void navigator.clipboard.writeText(`${window.location.origin}${campaignPath(campaign.slug)}`)
+          toast.success('Tautan kampanye disalin.')
+        }}><Share2 />Bagikan</Button>
+        {campaign.status === 'published' && <Button variant="outline" disabled={busy} onClick={() => setConfirming('archive')}>Arsipkan</Button>}
+        {campaign.status === 'draft' && <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label="Aksi lain"><Settings /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(`${window.location.origin}${campaignPath(campaign.slug)}`); toast.success('Tautan disalin.') }}>
-              <Copy />Salin tautan
-            </DropdownMenuItem>
-            {campaign.status === 'draft' && <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => { if (window.confirm('Hapus kampanye ini?')) void remove() }}>Hapus kampanye…</DropdownMenuItem>
-            </>}
+            <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => setConfirming('delete')}>Hapus kampanye…</DropdownMenuItem>
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     </div>
 
-    <Basics campaign={campaign} categories={categoryData?.categories ?? []} />
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="lg:hidden">
+        <Select value={section} onValueChange={open}>
+          <SelectTrigger className="w-full" aria-label="Bagian kampanye"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {GROUPS.map(group => <SelectGroup key={group.label}>
+              <SelectLabel>{group.label}</SelectLabel>
+              {group.items.map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
+            </SelectGroup>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <nav aria-label="Bagian kampanye" className="hidden space-y-5 lg:block">
+        {GROUPS.map(group => <div key={group.label} className="space-y-1">
+          <p className="px-2 text-xs font-medium text-muted-foreground">{group.label}</p>
+          {group.items.map(item => <button key={item.id} type="button" data-on={section === item.id}
+            onClick={() => open(item.id)}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent data-[on=true]:bg-accent data-[on=true]:font-medium data-[on=true]:text-accent-foreground">
+            <item.icon className="size-4" />{item.label}
+          </button>)}
+        </div>)}
+      </nav>
 
-    <Card>
-      <CardHeader><CardTitle>Berikutnya</CardTitle>
-        <CardDescription>Cerita dan kabar, formulir donasi, serta pembayaran diatur di bagian berikutnya.</CardDescription></CardHeader>
-    </Card>
+      <div className="min-w-0">
+        {section === 'konten' && <StoryUpdates campaign={campaign} />}
+        {section === 'cs' && <CampaignCs campaignId={campaign.id} />}
+        {section === 'pengaturan' && <Pengaturan campaign={campaign} categories={categoryData?.categories ?? []} busy={busy} onAct={act} />}
+      </div>
+    </div>
+
+    {confirming === 'archive' && <ConfirmDialog open onOpenChange={() => setConfirming(null)} title="Arsipkan kampanye?"
+      description="Halaman tidak lagi menerima donasi baru. Pembayaran yang sedang berjalan tetap dicatat."
+      confirmLabel="Arsipkan" onConfirm={() => { setConfirming(null); void act('archive', 'Kampanye diarsipkan.') }} />}
+    {confirming === 'delete' && <ConfirmDialog open onOpenChange={() => setConfirming(null)} destructive title="Hapus kampanye ini?"
+      description="Hanya draf yang bisa dihapus. Tindakan ini tidak bisa dibatalkan." confirmLabel="Hapus"
+      onConfirm={() => { setConfirming(null); void remove() }} />}
   </div>
 }
 
-/** The basics form: what the campaign is, where it lives, until when, and how much it asks for. */
-function Basics({ campaign, categories }: { campaign: CampaignDetail; categories: Category[] }) {
+/** The "Pengaturan" section, the prototype's cards: Dasar, Target & waktu, Status & visibilitas. */
+function Pengaturan({ campaign, categories, busy, onAct }: {
+  campaign: CampaignDetail; categories: Category[]; busy: boolean
+  onAct: (action: string, done: string) => Promise<void>
+}) {
   const client = useQueryClient()
-  const [state, setState] = useState<{ busy: boolean; error: string; ok: string }>({ busy: false, error: '', ok: '' })
+  const [state, setState] = useState<{ busy: boolean; error: string }>({ busy: false, error: '' })
   const [unlimited, setUnlimited] = useState(campaign.target === null)
+  const [noEnd, setNoEnd] = useState(campaign.deadline === null)
   const [listed, setListed] = useState(campaign.listed)
+  const [status, setStatus] = useState<CampaignStatus>(campaign.status)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    setState({ busy: true, error: '', ok: '' })
+    setState({ busy: true, error: '' })
     try {
+      if (status !== campaign.status) {
+        const action = TRANSITIONS[campaign.status]?.[status]
+        if (!action) { setState({ busy: false, error: 'Perubahan status itu tidak tersedia dari status sekarang.' }); return }
+        await onAct(action, CAMPAIGN_STATUS[status].label === 'Terbit' ? 'Kampanye terbit.' : status === 'review' ? 'Kampanye menunggu tinjauan.' : 'Kampanye kembali ke draf.')
+      }
       const { campaign: next } = await request<{ campaign: CampaignDetail }>(`/api/admin/kampanye/${campaign.id}`, 'PUT', {
         slug: String(data.get('slug') ?? ''),
         title: data.get('title'),
         categoryId: Number(data.get('categoryId')),
         currency: data.get('currency'),
         target: unlimited ? null : data.get('target'),
-        deadline: data.get('deadline') || null,
+        deadline: noEnd ? null : (data.get('deadline') || null),
         location: data.get('location'),
         locationUrl: data.get('locationUrl'),
         listed,
       })
       client.setQueryData([`/api/admin/kampanye/${campaign.id}`], { campaign: next })
-      setState({ busy: false, error: '', ok: 'Dasar kampanye tersimpan.' })
-    } catch (failure) { setState({ busy: false, error: failure instanceof Error ? failure.message : 'Gagal menyimpan.', ok: '' }) }
+      setState({ busy: false, error: '' })
+      toast.success('Pengaturan kampanye disimpan.')
+    } catch (failure) { setState({ busy: false, error: failure instanceof Error ? failure.message : 'Gagal menyimpan.' }) }
   }
 
-  return <Card>
-    <CardHeader><CardTitle>Dasar kampanye</CardTitle>
-      <CardDescription>Judul, kategori, target, dan lokasi tampil di halaman publik kampanye.</CardDescription></CardHeader>
-    <CardContent>
-      <form onSubmit={submit} className="grid gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="campaign-title">Judul</Label>
-          <Input id="campaign-title" name="title" defaultValue={campaign.title} required maxLength={160} />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+  const reachable = (target: CampaignDetail['status']) => target === campaign.status || Boolean(TRANSITIONS[campaign.status]?.[target])
+
+  return <form onSubmit={submit} className="space-y-6">
+    <div className="space-y-1">
+      <h2 className="text-lg font-semibold">Pengaturan kampanye</h2>
+      <p className="text-sm text-muted-foreground">Perubahan berlaku untuk donasi baru. Donasi yang sudah ada tetap memakai nilai saat dibuat.</p>
+    </div>
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle>Dasar</CardTitle></CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="campaign-title">Judul</Label>
+            <Input id="campaign-title" name="title" defaultValue={campaign.title} required maxLength={160} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="campaign-slug">Alamat halaman</Label>
+            <div className="flex min-w-0 items-center rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50">
+              <span className="shrink-0 border-r bg-muted px-3 py-1.5 text-sm text-muted-foreground">/k/</span>
+              <Input id="campaign-slug" name="slug" className="h-9 rounded-none border-0 shadow-none focus-visible:ring-0" defaultValue={campaign.slug} required maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" autoComplete="off" />
+            </div>
+            <p className="text-xs text-muted-foreground">Huruf kecil, angka, dan tanda hubung. Alamat lama tetap mengarah ke kampanye ini.</p>
+          </div>
           <div className="space-y-2">
             <Label htmlFor="campaign-category">Kategori</Label>
             <CategorySelect categories={categories} name="categoryId" id="campaign-category" defaultValue={campaign.categoryId} />
+            <p className="text-xs text-muted-foreground">Kategori diatur di daftar Kampanye → Kelola kategori.</p>
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="campaign-location">Lokasi</Label>
+            <Input id="campaign-location" name="location" defaultValue={campaign.location} maxLength={160} placeholder="cth: Padang, Sumatera Barat" />
+            <Input name="locationUrl" defaultValue={campaign.locationUrl} maxLength={500} type="url" placeholder="Tautan Google Maps (opsional)" aria-label="Tautan Google Maps" />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Target &amp; waktu</CardTitle></CardHeader>
+        <CardContent className="grid gap-4">
           <div className="space-y-2">
             <Label htmlFor="campaign-currency">Mata uang</Label>
             <Select name="currency" defaultValue={campaign.currency}>
               <SelectTrigger id="campaign-currency" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="IDR">Rupiah (Rp)</SelectItem>
-                <SelectItem value="MYR">Ringgit (RM)</SelectItem>
+                <SelectItem value="IDR">IDR (Rupiah)</SelectItem>
+                <SelectItem value="MYR">MYR (Ringgit)</SelectItem>
               </SelectContent>
             </Select>
           </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="campaign-slug">Alamat halaman</Label>
-          <div className="flex min-w-0 items-center rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50">
-            <span className="shrink-0 border-r bg-muted px-3 py-1.5 text-sm text-muted-foreground">/k/</span>
-            <Input id="campaign-slug" name="slug" className="h-9 rounded-none border-0 shadow-none focus-visible:ring-0" defaultValue={campaign.slug} required maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" autoComplete="off" />
-          </div>
-          <p className="text-xs text-muted-foreground">Huruf kecil, angka, dan tanda hubung. Alamat lama tetap mengarah ke kampanye ini.</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="campaign-target">Target donasi</Label>
             {unlimited ? <Input id="campaign-target" value="Tanpa target" disabled readOnly /> :
@@ -185,36 +256,52 @@ function Basics({ campaign, categories }: { campaign: CampaignDetail; categories
             </label>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="campaign-deadline">Berakhir</Label>
-            <Input id="campaign-deadline" name="deadline" type="date" defaultValue={campaign.deadline ?? ''} />
-            <p className="text-xs text-muted-foreground">Kosongkan untuk kampanye tanpa batas waktu.</p>
+            <Label htmlFor="campaign-deadline">Batas waktu</Label>
+            {noEnd ? <Input id="campaign-deadline" value="Tanpa batas waktu" disabled readOnly /> :
+              <Input id="campaign-deadline" name="deadline" type="date" defaultValue={campaign.deadline ?? ''} />}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={noEnd} onCheckedChange={value => setNoEnd(value === true)} />Tanpa batas waktu
+            </label>
           </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="campaign-location">Lokasi</Label>
-            <Input id="campaign-location" name="location" defaultValue={campaign.location} maxLength={160} placeholder="cth: Padang, Sumatera Barat" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Status &amp; visibilitas</CardTitle></CardHeader>
+        <CardContent className="grid gap-4">
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">Status</legend>
+            {(['draft', 'review', 'published'] as const).map(value => <label key={value} className="flex items-start gap-2 text-sm">
+              <input type="radio" name="campaign-status" value={value} checked={status === value}
+                disabled={busy || state.busy || !reachable(value)} onChange={() => setStatus(value)}
+                className="mt-0.5 size-4 accent-primary" />
+              <span>{CAMPAIGN_STATUS[value].label}
+                <span className="block text-xs text-muted-foreground">{
+                  value === 'draft' ? 'Hanya tim yang bisa melihat pratinjau.'
+                  : value === 'review' ? 'Administrator yang menerbitkan.'
+                  : 'Halaman menerima donasi.'}</span>
+              </span>
+            </label>)}
+            <p className="text-xs text-muted-foreground">Untuk mengarsipkan, pakai tombol Arsipkan di atas.</p>
+          </fieldset>
+          <div className="border-t pt-4">
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" checked={listed} onCheckedChange={value => setListed(value === true)} />
+              <span>Tampil di daftar kampanye publik
+                <span className="block text-xs text-muted-foreground">Kalau mati, kampanye hanya bisa dibuka lewat tautan langsung. Kategori privat selalu tersembunyi dari daftar.</span>
+              </span>
+            </label>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="campaign-location-url">Tautan peta</Label>
-            <Input id="campaign-location-url" name="locationUrl" defaultValue={campaign.locationUrl} maxLength={500} type="url" placeholder="https://maps.google.com/…" />
-          </div>
-        </div>
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox className="mt-0.5" checked={listed} onCheckedChange={value => setListed(value === true)} />
-          <span>Tampil di daftar kampanye publik
-            <span className="block text-xs text-muted-foreground">Kalau mati, kampanye hanya bisa dibuka lewat tautan langsung. Kategori privat selalu tersembunyi dari daftar.</span>
-          </span>
-        </label>
-        {state.error && <Alert variant="destructive" role="alert"><AlertDescription>{state.error}</AlertDescription></Alert>}
-        {state.ok && <Alert role="status"><AlertDescription>{state.ok}</AlertDescription></Alert>}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={state.busy}>{state.busy ? 'Menyimpan…' : 'Simpan dasar'}</Button>
-          <span className="text-xs text-muted-foreground">
-            Terbit {campaign.publishedAt ? when.format(campaign.publishedAt) : 'belum'} · Diarsipkan {campaign.archivedAt ? when.format(campaign.archivedAt) : 'belum'}
-          </span>
-        </div>
-      </form>
-    </CardContent>
-  </Card>
+        </CardContent>
+      </Card>
+    </div>
+    {state.error && <Alert variant="destructive" role="alert"><AlertDescription>{state.error}</AlertDescription></Alert>}
+    <div className="flex justify-end gap-2">
+      <Button type="button" variant="outline" disabled={state.busy} onClick={() => {
+        setUnlimited(campaign.target === null); setNoEnd(campaign.deadline === null)
+        setListed(campaign.listed); setStatus(campaign.status); setState({ busy: false, error: '' })
+      }}>Batal</Button>
+      <Button type="submit" disabled={state.busy || busy}>{state.busy ? 'Menyimpan…' : 'Simpan'}</Button>
+    </div>
+  </form>
 }

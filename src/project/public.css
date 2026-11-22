@@ -1,8 +1,35 @@
 /* The project's public pages, after the starter's src/style.css (same palette). Campaign pages (phase 2). */
 .campaign-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
 .campaign-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere;margin-bottom:14px}
-.campaign-meta{color:var(--muted);font-size:14px;line-height:1.7;margin-bottom:6px}
-.campaign-closed{color:#a35a00;font-weight:600}
-.campaign-location{color:var(--muted);font-size:14px;line-height:1.7;margin-bottom:24px}
+.campaign-banner{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));margin-bottom:28px;min-height:160px}
+.campaign-header{margin-bottom:34px}
+.campaign-eyebrow,.eyebrow{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:6px}
+.campaign-stats{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:18px 0 14px}
+.campaign-stats-main{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.campaign-target{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.5px}
+.campaign-stats-note{color:var(--muted);font-size:14px}
+.campaign-closed{color:#a35a00;font-weight:600;margin-top:8px}
+.campaign-location{color:var(--muted);font-size:14px;line-height:1.7}
 .campaign-location a{text-decoration:underline}
+.campaign-story-section{margin-top:8px}
+.campaign-story-section>h2{font-size:22px;letter-spacing:-0.5px;margin-bottom:14px}
 .campaign-note{border:1px dashed var(--border);border-radius:8px;padding:14px 16px;color:var(--muted);font-size:14px}
+
+/* The story and updates: sanitized rich text (paragraphs, headings, lists, links, images, video embeds). */
+.campaign-story{line-height:1.75}
+.campaign-story h2{font-size:22px;letter-spacing:-0.5px;line-height:1.3;margin:26px 0 10px}
+.campaign-story h3{font-size:18px;line-height:1.35;margin:22px 0 8px}
+.campaign-story h4{font-size:16px;line-height:1.4;margin:20px 0 8px}
+.campaign-story p{line-height:1.75;margin-bottom:14px}
+.campaign-story ul,.campaign-story ol{margin:0 0 14px 22px;line-height:1.75}
+.campaign-story ul{list-style:disc}
+.campaign-story ol{list-style:decimal}
+.campaign-story blockquote{border-left:3px solid var(--border);color:var(--muted);margin:0 0 14px;padding:2px 0 2px 14px}
+.campaign-story a{text-decoration:underline}
+.campaign-story img{border-radius:8px;height:auto;max-width:100%}
+.campaign-story iframe{aspect-ratio:16/9;border:0;border-radius:8px;width:100%}
+.campaign-updates{margin-top:44px;border-top:1px solid var(--border);padding-top:28px}
+.campaign-updates>h2{font-size:22px;letter-spacing:-0.5px;margin-bottom:18px}
+.campaign-update{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.campaign-update .update-date{color:var(--muted);font-size:13px;margin-bottom:4px}
+.campaign-update h3{font-size:17px;margin-bottom:8px}

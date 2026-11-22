@@ -1,8 +1,10 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as accounts from './accounts'
+import * as assignment from './assignment'
 import * as campaigns from './campaigns'
-import type { BankInput, CampaignAction, CampaignInput, CategoryInput, CodePurpose, ProfileInput, StaffInput, VerificationAction } from './contract'
+import type { BankInput, CampaignAction, CampaignCsInput, CampaignInput, CategoryInput, CodePurpose, ProfileInput, StaffInput, UpdateInput, VerificationAction } from './contract'
 import * as codes from './codes'
+import * as content from './content'
 import { JOB_KINDS } from './job-kinds'
 import * as members from './members'
 import * as resets from './resets'
@@ -71,6 +73,17 @@ const plugin = definePlugin({
     donationsDeleteCampaign: write(({ storage }: RpcContext, userId: number, id: number) => campaigns.deleteCampaign(storage, userId, id)),
     /** The public campaign page behind a short link: no session, published and archived only. */
     donationsPublicCampaign: read(({ sql }: RpcContext, slug: string) => campaigns.publicCampaign(sql, slug)),
+
+    /** The campaign's story and updates (DESIGN §6): the editor's HTML is sanitized before it is stored. */
+    donationsSaveStory: write(async ({ storage }: RpcContext, userId: number, id: number, html: unknown) => content.saveStory(storage, userId, id, html)),
+    donationsPreviewRichText: read(async ({ sql }: RpcContext, userId: number, html: unknown) => content.previewRichText(sql, userId, html)),
+    donationsUpdates: read(({ sql }: RpcContext, userId: number, id: number) => content.listUpdates(sql, userId, id)),
+    donationsSaveUpdate: write(async ({ storage }: RpcContext, userId: number, id: number, updateId: number | null, input: UpdateInput) => content.saveUpdate(storage, userId, id, updateId, input)),
+    donationsDeleteUpdate: write(({ storage }: RpcContext, userId: number, id: number, updateId: number) => content.deleteUpdate(storage, userId, id, updateId)),
+
+    /** The weighted CS team of a campaign (DESIGN §3 `campaign_cs`). */
+    donationsCampaignCs: read(({ sql }: RpcContext, userId: number, id: number) => assignment.listCampaignCs(sql, userId, id)),
+    donationsSetCampaignCs: write(({ storage }: RpcContext, userId: number, id: number, targetId: number, weight: number | null) => assignment.setCampaignCs(storage, userId, id, targetId, weight)),
   },
 })
 

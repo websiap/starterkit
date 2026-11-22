@@ -208,4 +208,39 @@ export const migrations = [
   INSERT INTO donations_categories (name, slug, private, position, created_at, updated_at)
     VALUES ('Umum', 'umum', 0, 0, strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000);`,
   },
+  {
+    // The campaign's content and CS team (DESIGN §3, §6; INVENTORY 2.5, 2.9). `story` holds constrained rich text,
+    // already sanitized on save (sanitize.ts): the CHECK is a backstop, the real limit is refused in the server
+    // before the write, because escaping can grow text past any bound computed from the raw input. Updates are the
+    // campaign's "kabar": each shows on its own date (`shown_at`, a calendar date the team may set into the past),
+    // newest first. `donations_campaign_cs` is the weighted CS team of a campaign (DESIGN §3): one row per campaign
+    // and CS member, a positive weight, and how many donations were assigned so far (the counter grows in the
+    // donation transaction, phase 3; the deterministic pick uses it as its sequence).
+    name: 'donations_0008_story_cs',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN story TEXT NOT NULL DEFAULT '' CHECK(length(story) <= 500000);
+
+  CREATE TABLE donations_campaign_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE CASCADE,
+    title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 160),
+    body TEXT NOT NULL CHECK(length(body) <= 500000),
+    shown_at TEXT NOT NULL CHECK(length(shown_at) = 10 AND shown_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    created_at INTEGER NOT NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  ) STRICT;
+  CREATE INDEX donations_campaign_updates_campaign ON donations_campaign_updates(campaign_id, shown_at);
+
+  CREATE TABLE donations_campaign_cs (
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    weight INTEGER NOT NULL CHECK(weight BETWEEN 1 AND 1000),
+    assigned INTEGER NOT NULL DEFAULT 0 CHECK(assigned >= 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, user_id)
+  ) STRICT;
+  CREATE INDEX donations_campaign_cs_user ON donations_campaign_cs(user_id);`,
+  },
 ]

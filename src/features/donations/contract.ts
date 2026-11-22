@@ -306,6 +306,7 @@ export type CampaignDetail = CampaignRow & {
   location: string
   locationUrl: string
   shortPath: string
+  story: string
   createdAt: number
   publishedAt: number | null
   archivedAt: number | null
@@ -358,7 +359,54 @@ export type CampaignAction = 'submit' | 'publish' | 'return' | 'archive' | 'reop
 export const isCampaignAction = (value: unknown): value is CampaignAction =>
   ['submit', 'publish', 'return', 'archive', 'reopen'].includes(value as string)
 
-/** A campaign as the public page shows it: published, or archived at its old link. No draft, no contact data. */
+/** The campaign's story (INVENTORY 2.5): constrained rich text as an HTML source. The server sanitizes it on save
+ *  (sanitize.ts), so this only checks that it is a string the editor could have sent. Empty clears the story. */
+export function storyInput(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= 50_000 ? value : null
+}
+
+/** One campaign update ("kabar", INVENTORY 2.9): a title, a rich-text body, and the date it shows, which the team may
+ *  set into the past (a report written late still shows on its week). */
+export type CampaignUpdate = { id: number; title: string; body: string; shownAt: string; createdAt: number; updatedAt: number }
+
+export type UpdateInput = { title: string; body: string; shownAt: string | null }
+
+/** Validates an update. An absent or empty `shownAt` means today (UTC); a given one must be a real calendar date. */
+export function updateInput(value: unknown): UpdateInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const title = text(input.title, 160)
+  if (!title || typeof input.body !== 'string' || input.body.length > 50_000) return null
+  const raw = input.shownAt
+  const shownAt = raw === undefined || raw === null || raw === '' ? null : deadlineDate(raw)
+  if (raw != null && raw !== '' && shownAt === null) return null
+  return { title, body: input.body, shownAt }
+}
+
+const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10)
+
+/** The campaign's CS team (DESIGN §3 `campaign_cs`): who takes new donations, with what weight. `assigned` counts the
+ *  donations given to this member so far; it grows in the donation transaction (phase 3). */
+export type CampaignCs = { userId: number; name: string; weight: number; assigned: number; canMarkPaid: boolean }
+
+/** What a CS membership edit may change: the weight, or null to remove the member from the campaign. */
+export type CampaignCsInput = { weight: number | null }
+
+/** Accepts `null` (remove) or `{ weight }`; `{ weight: null }` removes too. A weight is a whole number 1–1000. */
+export function campaignCsInput(value: unknown): CampaignCsInput | null {
+  if (value === null) return { weight: null }
+  if (!value || typeof value !== 'object') return null
+  const weight = (value as Record<string, unknown>).weight
+  if (weight === null) return { weight: null }
+  if (typeof weight !== 'number' || !Number.isSafeInteger(weight) || weight < 1 || weight > 1000) return null
+  return { weight }
+}
+
+/** The CS tab of a campaign: its assigned members, and the CS members it could still assign. */
+export type CampaignCsPage = { members: CampaignCs[]; eligible: { userId: number; name: string }[] }
+
+/** A campaign as the public page shows it: published, or archived at its old link. No draft, no contact data. The
+ *  story and updates are already sanitized on save; the page renders them as HTML. */
 export type PublicCampaign = {
   slug: string
   title: string
@@ -370,4 +418,6 @@ export type PublicCampaign = {
   location: string
   locationUrl: string
   shortPath: string
+  story: string
+  updates: { id: number; title: string; shownAt: string; body: string }[]
 }

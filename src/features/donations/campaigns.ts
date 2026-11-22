@@ -7,6 +7,7 @@
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
 import { adminActor } from './accounts'
+import { updatesOf } from './content'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
@@ -185,15 +186,15 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, location, location_url, created_at, published_at, archived_at`
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, location, location_url, story, created_at, published_at, archived_at`
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; created_at: number; published_at: number | null; archived_at: number | null }): CampaignDetail => ({
-  ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
+const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; created_at: number; published_at: number | null; archived_at: number | null }): CampaignDetail => ({
+  ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; created_at: number; published_at: number | null; archived_at: number | null }>(
+  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; created_at: number; published_at: number | null; archived_at: number | null }>(
     `SELECT ${DETAIL_COLUMNS} FROM ${CAMPAIGNS} WHERE id = ?`, id).toArray().map(toDetail)[0] ?? null
 
 export function campaignDetail(sql: SqlStorage, userId: number, id: number): CampaignDetail | DomainError {
@@ -221,11 +222,11 @@ export function createCampaign(storage: Storage, userId: number, value: unknown)
     const now = Date.now()
     const slug = freeCampaignSlug(sql, slugify(input.title))
     const id = sql.exec<{ id: number }>(`INSERT INTO donations_campaigns
-        (slug, title, category_id, currency, target, deadline, location, location_url, listed, created_at, created_by, updated_at, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        (slug, title, category_id, currency, target, deadline, location, location_url, story, listed, created_at, created_by, updated_at, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       slug, input.title, input.categoryId, input.currency,
       source ? source.target : null, source ? source.deadline : null, source?.location ?? '', source?.locationUrl ?? '',
-      source && !source.listed ? 0 : 1, now, userId, now, userId).one().id
+      source ? source.story : '', source && !source.listed ? 0 : 1, now, userId, now, userId).one().id
     return detailOf(sql, id)!
   })
 }
@@ -327,10 +328,10 @@ export function deleteCampaign(storage: Storage, userId: number, id: number): { 
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
-  const row = sql.exec<{ slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; category_name: string }>(
-    `SELECT donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
+  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; category_name: string }>(
+    `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
-       donations_campaigns.location_url, donations_categories.name AS category_name
+       donations_campaigns.location_url, donations_campaigns.story, donations_categories.name AS category_name
      FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
      WHERE (donations_campaigns.slug = ? OR donations_campaigns.id IN (SELECT campaign_id FROM donations_campaign_slugs WHERE slug = ?))
        AND donations_campaigns.status IN ('published', 'archived')
@@ -340,5 +341,6 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
+    story: row.story, updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
   }
 }

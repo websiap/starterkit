@@ -1,17 +1,16 @@
 /** @jsxImportSource react */
-// "Kelola kategori" (INVENTORY 2.8): add, rename (the URL slug follows the name), make private, order, and delete —
-// a category still in use is deleted only after its campaigns move to another one.
+// "Kelola kategori" (INVENTORY 2.8), as in the prototype: rows with reorder arrows, an inline rename with the
+// filter-address preview, an inline Privat checkbox, and a delete that moves a category's campaigns first. A
+// category still in use is deleted only after its campaigns move to another one; the last one cannot go.
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, MoreHorizontal, Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Category } from '@/features/donations/contract'
 import { slugify } from '@/features/donations/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/ui/components/dropdown-menu'
+import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
@@ -24,21 +23,65 @@ type OnClose = () => void
 /** The sheet over the campaign list. Every change returns the whole category list, which the page refetches. */
 export function CategoryManager({ categories, onClose }: { categories: Category[]; onClose: OnClose }) {
   const client = useQueryClient()
-  const [renaming, setRenaming] = useState<Category | null>(null)
+  const [editing, setEditing] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<Category | null>(null)
   const [busy, setBusy] = useState(false)
+  const [addError, setAddError] = useState('')
 
-  async function run(promise: Promise<{ categories: Category[] }>, done: string) {
+  function apply(next: Category[]) { client.setQueryData(['/api/admin/kategori'], { categories: next }) }
+
+  async function run(promise: Promise<{ categories: Category[] }>, done: string | ((next: Category[]) => string)) {
     setBusy(true)
     try {
       const { categories: next } = await promise
-      client.setQueryData(['/api/admin/kategori'], { categories: next })
-      toast.success(done)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
+      apply(next)
+      toast.success(typeof done === 'function' ? done(next) : done)
+      return next
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.')
+      return null
+    }
+    finally { setBusy(false) }
+  }
+  const update = (id: number, patch: Record<string, unknown>) => request<{ categories: Category[] }>(`/api/admin/kategori/${id}`, 'PUT', patch)
+  const remove = (id: number, moveTo: number | null) => request<{ categories: Category[] }>(`/api/admin/kategori/${id}?moveTo=${moveTo ?? ''}`, 'DELETE')
+
+  /** Renames inline; the toast mirrors the prototype's, naming the address the server actually kept. */
+  async function rename(category: Category, name: string) {
+    const trimmed = name.trim()
+    if (!trimmed) { toast.error('Isi nama kategori.'); return }
+    const next = await run(update(category.id, { name: trimmed }),
+      list => {
+        const saved = list.find(entry => entry.id === category.id)
+        return saved && saved.slug !== category.slug
+          ? `Nama diganti. Alamat filternya sekarang /?kategori=${saved.slug}.`
+          : 'Nama diganti.'
+      })
+    if (next) setEditing(null)
+  }
+
+  async function togglePrivate(category: Category, isPrivate: boolean) {
+    await run(update(category.id, { private: isPrivate }),
+      isPrivate
+        ? `${category.name} privat: ${category.campaigns} kampanye disembunyikan dari daftar publik.`
+        : `${category.name} publik lagi. Kampanye yang \u201cTampil di daftar\u201d muncul kembali.`)
+  }
+
+  async function add(input: HTMLInputElement) {
+    const trimmed = input.value.trim()
+    if (!trimmed) { setAddError('Isi nama kategori.'); return }
+    setBusy(true)
+    try {
+      const { categories: next } = await request<{ categories: Category[] }>('/api/admin/kategori', 'POST', { name: trimmed })
+      apply(next)
+      input.value = ''
+      setAddError('')
+      toast.success(`Kategori ${trimmed} ditambahkan di urutan terakhir.`)
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : 'Gagal menambahkan.')
+    }
     setBusy(false)
   }
-  const update = (id: number, patch: Record<string, unknown>, done: string) => run(request(`/api/admin/kategori/${id}`, 'PUT', patch), done)
-  const remove = (id: number, moveTo: number | null) => run(request(`/api/admin/kategori/${id}?moveTo=${moveTo ?? ''}`, 'DELETE'), 'Kategori dihapus.')
 
   return <>
     <Sheet open onOpenChange={open => { if (!open) onClose() }}>
@@ -49,37 +92,43 @@ export function CategoryManager({ categories, onClose }: { categories: Category[
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4">
           <div className="divide-y rounded-lg border">
-            {categories.map(category => <div key={category.id} className="flex items-start gap-2 p-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="flex flex-wrap items-center gap-1.5 font-medium">
-                  {category.name}
-                  {category.private && <Badge variant="outline">Privat</Badge>}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {category.campaigns} kampanye · /?kategori={category.slug}
-                </p>
+            {categories.map((category, index) => <div key={category.id} className="flex flex-wrap items-center gap-2 p-3">
+              <div className="flex flex-col">
+                <Button variant="ghost" size="icon" className="size-6" aria-label="Naikkan" disabled={busy || category.position === 0}
+                  onClick={() => void run(update(category.id, { move: 'up' }), 'Urutan kategori diubah.')}><ChevronUp /></Button>
+                <Button variant="ghost" size="icon" className="size-6" aria-label="Turunkan" disabled={busy || category.position === categories.length - 1}
+                  onClick={() => void run(update(category.id, { move: 'down' }), 'Urutan kategori diubah.')}><ChevronDown /></Button>
               </div>
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" className="size-8" aria-label={`Naikkan ${category.name}`} disabled={busy || category.position === 0}
-                  onClick={() => void update(category.id, { move: 'up' }, 'Urutan kategori diubah.')}><ArrowUp /></Button>
-                <Button variant="ghost" size="icon" className="size-8" aria-label={`Turunkan ${category.name}`} disabled={busy || category.position === categories.length - 1}
-                  onClick={() => void update(category.id, { move: 'down' }, 'Urutan kategori diubah.')}><ArrowDown /></Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${category.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => setRenaming(category)}>Ganti nama…</DropdownMenuItem>
-                    <DropdownMenuItem disabled={busy}
-                      onSelect={() => void update(category.id, { private: !category.private }, category.private ? 'Kategori dipublikasikan.' : 'Kategori dibuat privat.')}>
-                      {category.private ? 'Jadikan publik' : 'Jadikan privat'}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(category)}>Hapus…</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+              <div className="min-w-0 flex-1">
+                {editing === category.id
+                  ? <RenameRow category={category} busy={busy} onCancel={() => setEditing(null)} onSave={name => void rename(category, name)} />
+                  : <div className="min-w-0 space-y-0.5">
+                    <p className="flex flex-wrap items-center gap-1.5 font-medium">
+                      {category.name}
+                      {category.private && <Badge variant="outline">Privat</Badge>}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{category.campaigns} kampanye · /?kategori={category.slug}</p>
+                  </div>}
               </div>
+              <label className="flex items-center gap-1.5 text-xs">
+                <Checkbox className="size-4" checked={category.private} disabled={busy}
+                  onCheckedChange={value => void togglePrivate(category, value === true)} />
+                Privat
+              </label>
+              {editing === category.id
+                ? null
+                : <Button variant="ghost" size="icon" className="size-8" aria-label={`Ganti nama ${category.name}`} onClick={() => setEditing(category.id)}><Pencil /></Button>}
+              <Button variant="ghost" size="icon" className="size-8" aria-label={`Hapus ${category.name}`} onClick={() => setDeleting(category)}><Trash2 /></Button>
             </div>)}
           </div>
-          <NewCategory onAdd={name => run(request('/api/admin/kategori', 'POST', { name }), `Kategori ${name} ditambah.`)} />
+          <form className="space-y-2" onSubmit={event => { event.preventDefault(); const input = event.currentTarget.elements.namedItem('name') as HTMLInputElement; void add(input) }}>
+            <Label htmlFor="category-new">Kategori baru</Label>
+            <div className="flex gap-2">
+              <Input id="category-new" name="name" maxLength={60} placeholder="Misal: Kesehatan" autoComplete="off" />
+              <Button type="submit" variant="outline" disabled={busy}><Plus />Tambah</Button>
+            </div>
+            {addError && <p className="text-xs text-destructive" role="alert">{addError}</p>}
+          </form>
           <p className="text-xs text-muted-foreground">
             Kategori privat: kampanyenya tidak muncul di daftar publik dan embed, tetapi tetap bisa dibuka lewat tautan langsung.
             Tab kategori di halaman depan hanya menampilkan kategori publik yang punya kampanye terbit.
@@ -89,25 +138,22 @@ export function CategoryManager({ categories, onClose }: { categories: Category[
       </SheetContent>
     </Sheet>
 
-    {renaming && <FormDialog title="Ganti nama kategori" description={`Alamat filternya menjadi /?kategori=${slugify(renaming.name)}.`}
-      submit="Simpan" busyLabel="Menyimpan…" onClose={() => setRenaming(null)}
-      onSubmit={async data => { await update(renaming.id, { name: String(data.get('name') ?? '') }, 'Nama kategori diganti.'); setRenaming(null) }}>
-      <div className="space-y-2"><Label htmlFor="category-name">Nama</Label>
-        <Input id="category-name" name="name" defaultValue={renaming.name} required maxLength={60} autoFocus /></div>
-    </FormDialog>}
-
     {deleting && <DeleteCategory category={deleting} categories={categories} busy={busy}
-      onClose={() => setDeleting(null)} onDelete={remove} />}
+      onClose={() => setDeleting(null)} onDelete={(id, moveTo) => { void run(remove(id, moveTo), 'Kategori dihapus.') }} />}
   </>
 }
 
-function NewCategory({ onAdd }: { onAdd: (name: string) => void }) {
-  const [name, setName] = useState('')
-  return <form className="space-y-2" onSubmit={event => { event.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName('') } }}>
-    <Label htmlFor="category-new">Kategori baru</Label>
-    <div className="flex gap-2">
-      <Input id="category-new" value={name} onChange={event => setName(event.target.value)} maxLength={60} placeholder="Misal: Kesehatan" autoComplete="off" />
-      <Button type="submit" variant="outline" disabled={!name.trim()}><Plus />Tambah</Button>
+/** The inline rename row: the name input with its filter-address preview and the save. */
+function RenameRow({ category, busy, onCancel, onSave }: {
+  category: Category; busy: boolean; onCancel: OnClose; onSave: (name: string) => void
+}) {
+  const [name, setName] = useState(category.name)
+  return <form className="min-w-0 space-y-1" onSubmit={event => { event.preventDefault(); onSave(name) }}>
+    <Input aria-label="Nama kategori" value={name} onChange={event => setName(event.target.value)} maxLength={60} autoFocus className="h-8" />
+    <p className="text-xs text-muted-foreground">Alamat filter: /?kategori={slugify(name) || '—'}</p>
+    <div className="flex gap-2 pt-1">
+      <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Batal</Button>
+      <Button type="submit" size="sm" disabled={busy || !name.trim()}>Simpan</Button>
     </div>
   </form>
 }
