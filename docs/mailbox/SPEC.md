@@ -1,6 +1,6 @@
 # Mailbox Spec
 
-Status: agreed 2026-11-22, except open question 3, which phase 1 answers. Progress lives in [PLAN.md](./PLAN.md).
+Status: agreed 2026-11-22; open question 3 answered in phase 1. Progress lives in [PLAN.md](./PLAN.md).
 
 Branch `usecase/mailbox` rebuilds two receive-only mail apps on this starter:
 
@@ -92,7 +92,7 @@ The starter's backup covers the database only. R2 objects are not in it; the REA
 
 As mailsiap (`docs/src/content/docs/en/internals/security.md` there):
 
-- `GET /api/mailbox/emails/:id/body` serves the stored HTML with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; sandbox`. `img-src` is widened only with `?images=1`. The reading pane frames it in an `<iframe sandbox>` (empty attribute).
+- `GET /api/mailbox/emails/:id/body` serves the stored HTML with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; sandbox allow-popups allow-popups-to-escape-sandbox`. `img-src` is widened only with `?images=1`. The reading pane frames it in an `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">`. The two popup tokens are needed on the header and the iframe both (the sandboxes intersect), or a click on a link does nothing (found in mailsiap). Scripts stay denied (no `allow-scripts`, `default-src 'none'`), so only a click by the reader can open a tab. Links in the body are rewritten to `target="_blank" rel="noopener noreferrer"`.
 - `cid:` images are inlined as `data:` URIs when served, capped per file and in total; SVG is never inlined.
 - Attachments: `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
 - The ingest-time stripper is tidying, not the defence; the CSP is.
@@ -133,7 +133,7 @@ In the starter's shell (sidebar and top bar). `/app`:
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/emails?folder=&alias=&label=&q=&cursor=` | list, newest first, cursor paging |
+| GET | `/emails?folder=&alias=&account=&cursor=` | list, newest first, cursor paging (50 per page). `account` is `me` (default), `all`, or a user id; a member always gets their own. `label` and `q` come in phase 2 |
 | GET | `/emails/:id` | details, attachments, labels; marks read |
 | PATCH | `/emails/:id` | read, starred, archived, trashed, labels |
 | DELETE | `/emails/:id` | delete for good (from trash) |
@@ -141,8 +141,8 @@ In the starter's shell (sidebar and top bar). `/app`:
 | GET | `/emails/:id/body` | HTML body under the CSP |
 | GET | `/emails/:id/raw` | the `.eml` |
 | GET | `/attachments/:id` | an attachment |
-| GET | `/counts` | unread per folder, alias, and label |
-| GET, POST | `/aliases` | list, create |
+| GET | `/counts?account=` | unread per folder and alias (labels in phase 2) |
+| GET, POST | `/aliases` | list (`?account=`), as `{ domain, items }`; create (an admin may pass `account`) |
 | PATCH, DELETE | `/aliases/:id` | change, delete (with its mail) |
 | GET, POST | `/labels`; PATCH, DELETE `/labels/:id` | labels |
 | GET | `/live` | WebSocket upgrade |
@@ -156,5 +156,5 @@ In the starter's shell (sidebar and top bar). `/app`:
 
 1. ~~**Catch-all owner.**~~ Decided 2026-11-22: one account owns every auto-created alias (`mailbox.catchAllOwner`, default the first admin).
 2. ~~**One domain or several.**~~ Decided 2026-11-22: one domain per installation.
-3. **Temporary vs permanent refusal.** mailsiap says the daily limit gives senders a temporary failure, but it calls `setReject`, which bounces. A write that waits behind a backup (`DbBusy`, 503 after 10 s) throws in the hook. What Email Routing tells the sender when the hook throws must be checked against the Cloudflare docs before phase 1 ends, and the limit and the backup case documented accordingly.
+3. ~~**Temporary vs permanent refusal.**~~ Answered 2026-11-22 from the Cloudflare docs (Email Workers runtime API): `setReject(reason)` returns a **permanent** SMTP error with the reason; there is no documented temporary (4xx) refusal. So the daily limit of auto-created aliases bounces the message for good (mailsiap's "temporary" comment was wrong); the reason text says to try again later, which a human sender can read, but the bounce is final. What Email Routing does when the hook **throws** (a write that waited behind a backup: `DbBusy`, 503 after 10 s) is not documented, so the hook does not rely on it: it is checked once on the deployed test account (PLAN step 3) and noted here.
 4. ~~**Layout.**~~ Decided 2026-11-22: the starter's shell. A full-screen client (a `layout` in `client.ts`) may come later.

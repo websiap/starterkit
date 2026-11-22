@@ -1,68 +1,17 @@
-import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
-import worker from '@/index'
-import { addAccount, bootstrapAdmin } from '../../../tests/helpers'
 import { MAX_BODY_TEXT, splitRecipient } from './contract'
+import { addAlias, deliver, emptyBucket, eml, setting, setup, sql, userId } from './fixtures'
 
 // Inbound mail through the Worker's email handler (docs/mailbox/SPEC.md "Inbound mail"), with a fake
 // ForwardableEmailMessage built from a raw message, as Email Routing would hand it over.
 
-// tests/setup.ts wipes the database after each test, not the bucket; user ids start again at 1, so empty it too.
-afterEach(async () => {
-  const { objects } = await env.MAIL.list()
-  if (objects.length) await env.MAIL.delete(objects.map(object => object.key))
-})
-
-const sql = <T>(run: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => run(state.storage.sql))
-const setting = (key: string, value: unknown) =>
-  sql(db => db.exec("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '')", key, JSON.stringify(value)))
-const userId = (username: string) => sql(db => db.exec<{ id: number }>('SELECT id FROM users WHERE username = ?', username).one().id)
-
-type Mail = { from?: string; to?: string; subject?: string; text?: string; html?: string; attachments?: { name: string; type: string; body: string; cid?: string }[] }
-
-/** A raw RFC 5322 message: text, or multipart with HTML and base64 attachments. */
-function eml({ from = 'Laras Wibowo <laras@studio.example>', to = 'kerja@contoh.id', subject = 'Notulen rapat', text = 'Isi email.', html, attachments = [] }: Mail) {
-  const head = `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: <${crypto.randomUUID()}@studio.example>\r\nMIME-Version: 1.0\r\n`
-  if (!html && !attachments.length) return `${head}Content-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n`
-  const parts = [`Content-Type: text/plain; charset=utf-8\r\n\r\n${text}`]
-  if (html) parts.push(`Content-Type: text/html; charset=utf-8\r\n\r\n${html}`)
-  for (const file of attachments) {
-    parts.push(`Content-Type: ${file.type}; name="${file.name}"\r\nContent-Transfer-Encoding: base64\r\n` +
-      (file.cid ? `Content-ID: <${file.cid}>\r\nContent-Disposition: inline; filename="${file.name}"` : `Content-Disposition: attachment; filename="${file.name}"`) +
-      `\r\n\r\n${btoa(file.body)}`)
-  }
-  return `${head}Content-Type: multipart/mixed; boundary="b"\r\n\r\n${parts.map(part => `--b\r\n${part}\r\n`).join('')}--b--\r\n`
-}
-
-/** Delivers `raw` to `to` through the Worker's email handler; returns the SMTP refusals it made. */
-async function deliver(to: string, raw = eml({ to })) {
-  const bytes = new TextEncoder().encode(raw)
-  const refused: string[] = []
-  const message = {
-    from: 'bounce@studio.example', to, raw: new Response(bytes).body!, rawSize: bytes.byteLength,
-    headers: new Headers({ subject: 'Notulen rapat' }),
-    setReject: (reason: string) => { refused.push(reason) },
-    forward: async () => {}, reply: async () => {},
-  } as unknown as ForwardableEmailMessage
-  await worker.email!(message, env, {} as ExecutionContext)
-  return refused
-}
+afterEach(emptyBucket)
 
 type AliasRow = { id: string; user_id: number; local_part: string; is_auto: number; is_enabled: number }
 type EmailRow = { id: string; alias_id: string; user_id: number; subject: string; from_address: string; from_name: string; body_text: string; snippet: string; raw_key: string; html_key: string | null; has_attachments: number; blocked_images: number }
 const aliases = () => sql(db => db.exec<AliasRow>('SELECT id, user_id, local_part, is_auto, is_enabled FROM mailbox_aliases ORDER BY local_part').toArray())
 const emails = () => sql(db => db.exec<EmailRow>('SELECT * FROM mailbox_emails ORDER BY received_at, rowid').toArray())
-const addAlias = (local: string, owner: number, enabled = 1) =>
-  sql(db => db.exec("INSERT INTO mailbox_aliases (id, user_id, local_part, domain, is_enabled, created_at) VALUES (?, ?, ?, 'contoh.id', ?, unixepoch())", crypto.randomUUID(), owner, local, enabled))
-
-/** An admin (`owner`), a member (`sari`), and the mail domain set. */
-async function setup() {
-  const { cookie } = await bootstrapAdmin()
-  await addAccount(cookie, 'sari')
-  await setting('mailbox.domain', 'contoh.id')
-  return { admin: await userId('owner'), sari: await userId('sari') }
-}
 
 describe('splitRecipient', () => {
   it('lowercases, splits at the last @, and drops a +tag', () => {

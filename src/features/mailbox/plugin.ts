@@ -1,5 +1,5 @@
-import { definePlugin, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { IncomingEmail } from './contract'
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { Account, AliasInput, AliasPatch, Caller, EmailPatch, IncomingEmail, MailQuery } from './contract'
 import { receive } from './ingest'
 import * as mailbox from './server'
 
@@ -98,6 +98,19 @@ const plugin = definePlugin({
   rpc: {
     mailboxResolveRecipient: write(({ sql }: RpcContext, local: string, domain: string) => mailbox.resolveRecipient(sql, local, domain)),
     mailboxStoreEmail: write(({ storage }: RpcContext, email: IncomingEmail) => mailbox.storeEmail(storage, email)),
+    mailboxListEmails: read(({ sql }: RpcContext, caller: Caller, query: MailQuery) => mailbox.listEmails(sql, caller, query)),
+    // Opening an email marks it read for its owner, so it writes.
+    mailboxOpenEmail: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.openEmail(sql, caller, id)),
+    mailboxUpdateEmail: write(({ sql }: RpcContext, caller: Caller, id: string, patch: EmailPatch) => mailbox.updateEmail(sql, caller, id, patch)),
+    mailboxDeleteEmail: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteEmail(sql, caller, id)),
+    mailboxBodyFiles: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.bodyFiles(sql, caller, id)),
+    mailboxRawFile: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.rawFile(sql, caller, id)),
+    mailboxAttachmentFile: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.attachmentFile(sql, caller, id)),
+    mailboxCounts: read(({ sql }: RpcContext, caller: Caller, account: Account) => mailbox.mailCounts(sql, caller, account)),
+    mailboxListAliases: read(({ sql }: RpcContext, caller: Caller, account: Account) => mailbox.listAliases(sql, caller, account)),
+    mailboxCreateAlias: write(({ sql }: RpcContext, caller: Caller, input: AliasInput) => mailbox.createAlias(sql, caller, input)),
+    mailboxUpdateAlias: write(({ sql }: RpcContext, caller: Caller, id: string, patch: AliasPatch) => mailbox.updateAlias(sql, caller, id, patch)),
+    mailboxDeleteAlias: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteAlias(sql, caller, id)),
   },
   email: receive,
 })

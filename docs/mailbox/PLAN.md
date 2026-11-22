@@ -32,11 +32,11 @@ Rules for every step:
 - [x] `email` hook (`ingest.ts`): recipient split, `mailboxResolveRecipient`, raw to R2, parse, attachments and HTML to R2, `mailboxStoreEmail`. Fallback row when parsing fails; files removed when the alias vanished meanwhile.
 - [x] Tests (`ingest.test.ts`): known, disabled, unknown alias; other domain; empty domain; invalid local part; catch-all off; daily limit; catch-all owner and its fallback; `+tag` and case; raw file; FTS; HTML stripped, remote images, attachments and Content-ID; HTML-only text; text cap.
 - [ ] Not tested yet: a message postal-mime cannot parse (no input found that makes it throw), and an alias deleted between resolve and store.
-- [ ] API: list (folders, alias, cursor), details, flags, delete, counts, body (CSP, `?images=1`, `cid:` inlining, no SVG), raw, attachment (headers).
-- [ ] Ownership tests: for a member, another account's alias, email, attachment answer 404 and search never crosses accounts; an admin reaches them all, filters by account, and opening another account's email leaves it unread.
-- [ ] `/app/mail` list and reading pane, `/app/aliases`; sidebar entries; Indonesian copy.
-- [ ] Resolve open question 3 (refusal semantics) and write the answer into SPEC.md.
-- [ ] Checked in a browser with mail sent to the local Worker.
+- [x] API (`api.test.ts`): list (folders, alias, account, cursor), details, flags, delete (from trash, R2 files after the row), counts, body (CSP, `?images=1`, `cid:` inlining, no SVG), raw, attachment (headers), aliases (create, change, delete with mail and files).
+- [x] Ownership tests: for a member, another account's alias, email, attachment answer 404; an admin reaches them all, filters by account, and opening another account's email leaves it unread. (Search crossing accounts: phase 2, with search.)
+- [x] `/app/mail` (folders, alias and account filters, list with paging, reading pane), `/app/aliases`; sidebar entries; `/` and `/app` served by the mailbox (`replace` in config; `home` stays for `/admin`). Not in this step: bulk selection, search, labels, live updates (phase 2).
+- [x] Resolve open question 3 (refusal semantics) and write the answer into SPEC.md.
+- [x] Checked in a browser with mail sent to the local Worker (`/cdn-cgi/handler/email`), as admin on desktop and phone width: read, unread count, blocked image, other account's mail stays unread, create-alias dialog. Not checked in a browser: a member's session (covered by tests).
 
 ### 2. Organise and live
 - [ ] Labels (API, pages, filters), bulk actions (chunked), search through FTS5 and the command palette.
@@ -61,3 +61,4 @@ Rules for every step:
 - 2026-11-22: Decided with the user: several accounts (each owns its aliases), start with no imported data, Worker name `mailbox`.
 - 2026-11-22: Changed by the user: admins read every account's mail. One domain per installation (open question 2 closed).
 - 2026-11-22: Agreed: catch-all owner is a setting defaulting to the first admin (question 1); the starter's shell (question 4).
+- 2026-11-22: Body CSP and iframe keep `allow-popups` tokens (mailsiap's finding), a change from the spec's bare `sandbox`; `GET /aliases` returns `{ domain, items }`. Open question 3: `setReject` is permanent; a throw is undocumented (SPEC).
