@@ -179,6 +179,72 @@ describe('lifecycle and visibility', () => {
   })
 })
 
+describe('page options (INVENTORY 2.25)', () => {
+  const longStory = `<p>${'a'.repeat(700)}</p><p>${'b'.repeat(700)}</p>`
+  const options = (cookie: string, id: number, body: unknown) => call(`/api/admin/kampanye/${id}/tampilan`, { method: 'PUT', cookie, body })
+
+  it('follow the institution defaults, and the public page renders tabs and the readmore expander', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim' }))
+    await act(admin, made.id, 'publish')
+    await call(`/api/admin/kampanye/${made.id}/kabar`, { method: 'POST', cookie: admin, body: { title: 'Kabar pertama', body: '<p>Dimulai.</p>', shownAt: null } })
+
+    // The defaults (tab, cut a long story) come from the institution settings. A short story is not cut.
+    await call(`/api/admin/kampanye/${made.id}/cerita`, { method: 'PUT', cookie: admin, body: { html: '<p>Pendek.</p>' } })
+    let page = await (await publicPage('santunan-yatim')).text()
+    expect(page).toContain('campaign-tabs')
+    expect(page).not.toContain('Baca selengkapnya')
+
+    // A long story is cut after a paragraph, and the rest sits behind the expander.
+    await call(`/api/admin/kampanye/${made.id}/cerita`, { method: 'PUT', cookie: admin, body: { html: longStory } })
+    page = await (await publicPage('santunan-yatim')).text()
+    expect(page).toContain('Baca selengkapnya')
+    expect(page).toContain('<details')
+  })
+
+  it('are overridden per campaign, and fall back when cleared', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim' }))
+    await act(admin, made.id, 'publish')
+    await call(`/api/admin/kampanye/${made.id}/cerita`, { method: 'PUT', cookie: admin, body: { html: longStory } })
+
+    expect((await options(admin, made.id, { menuType: 'list', readmore: false })).status).toBe(200)
+    const detail = (await campaign(admin, made.id)).campaign
+    expect([detail.menuType, detail.readmore]).toEqual(['list', false])
+    let page = await (await publicPage('santunan-yatim')).text()
+    expect(page).not.toContain('campaign-tabs')
+    expect(page).not.toContain('Baca selengkapnya')
+
+    // Clearing the override follows the institution settings again; changing them changes the page.
+    expect((await options(admin, made.id, { menuType: null, readmore: null })).status).toBe(200)
+    expect([(await campaign(admin, made.id)).campaign.menuType, (await campaign(admin, made.id)).campaign.readmore]).toEqual([null, null])
+    await call('/api/admin/settings/donations-campaign-pages', { method: 'PUT', cookie: admin, body: { changes: { 'donations.campaignMenuType': 'list', 'donations.campaignReadmore': false } } })
+    page = await (await publicPage('santunan-yatim')).text()
+    expect(page).not.toContain('campaign-tabs')
+    expect(page).not.toContain('Baca selengkapnya')
+  })
+
+  it('refuse bad input, unknown campaigns, and non-administrators', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const donor = await member(admin, '6281200000001')
+    const cs = await member(admin, '6281200000002')
+    await call(`/api/admin/anggota/${cs.id}`, { method: 'PUT', cookie: admin, body: { cs: true, canMarkPaid: false } })
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    const statuses = async (id: number | string, body: unknown) => Object.fromEntries(await Promise.all(
+      Object.entries({ guest: '', donor: donor.cookie, cs: cs.cookie, admin }).map(async ([who, cookie]) =>
+        [who, (await options(cookie, id as number, body)).status])))
+    expect(await statuses(made.id, { menuType: 'grid', readmore: true })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 400 })
+    expect(await statuses(made.id, { menuType: 'tab' })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 400 })
+    expect(await statuses(made.id, { menuType: 'tab', readmore: false, pixel: 'x' })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 400 })
+    expect(await statuses(999, { menuType: 'tab', readmore: false })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 404 })
+  })
+})
+
 describe('who may call what', () => {
   it('guest, member and CS each get only their own; the administrator does the rest', async () => {
     const { cookie: admin } = await bootstrapAdmin('6281100000001')

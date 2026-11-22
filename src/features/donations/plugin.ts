@@ -2,7 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import * as accounts from './accounts'
 import * as assignment from './assignment'
 import * as campaigns from './campaigns'
-import type { BankInput, CampaignAction, CampaignCsInput, CampaignInput, CategoryInput, CodePurpose, ProfileInput, StaffInput, UpdateInput, VerificationAction } from './contract'
+import type { BankInput, CampaignAction, CampaignCsInput, CampaignInput, CategoryInput, CodePurpose, PageOptionsInput, ProfileInput, StaffInput, UpdateInput, VerificationAction } from './contract'
 import * as codes from './codes'
 import * as content from './content'
 import { JOB_KINDS } from './job-kinds'
@@ -71,6 +71,7 @@ const plugin = definePlugin({
     donationsSaveCampaign: write(({ storage }: RpcContext, userId: number, id: number, input: CampaignInput) => campaigns.saveCampaign(storage, userId, id, input)),
     donationsCampaignAction: write(({ storage }: RpcContext, userId: number, id: number, action: Exclude<CampaignAction, 'delete'>) => campaigns.campaignAction(storage, userId, id, action)),
     donationsDeleteCampaign: write(({ storage }: RpcContext, userId: number, id: number) => campaigns.deleteCampaign(storage, userId, id)),
+    donationsSavePageOptions: write(({ storage }: RpcContext, userId: number, id: number, input: PageOptionsInput) => campaigns.savePageOptions(storage, userId, id, input)),
     /** The public campaign page behind a short link: no session, published and archived only. */
     donationsPublicCampaign: read(({ sql }: RpcContext, slug: string) => campaigns.publicCampaign(sql, slug)),
 

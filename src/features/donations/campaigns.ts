@@ -6,12 +6,13 @@
 // INTEGER in the campaign's currency and bound as a decimal string (money.ts).
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { ListPage } from '@/features/list/contract'
+import { getSetting } from '@/features/settings/read'
 import { adminActor } from './accounts'
 import { updatesOf } from './content'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
-  type DomainError, type PublicCampaign,
+  type DomainError, type PageOptionsInput, type PublicCampaign,
 } from './contract'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
 
@@ -186,15 +187,16 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, location, location_url, story, created_at, published_at, archived_at`
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, location, location_url, story, menu_type, readmore, created_at, published_at, archived_at`
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; created_at: number; published_at: number | null; archived_at: number | null }): CampaignDetail => ({
+const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null }): CampaignDetail => ({
   ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
+  menuType: row.menu_type, readmore: row.readmore === null ? null : row.readmore === 1,
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; created_at: number; published_at: number | null; archived_at: number | null }>(
+  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null }>(
     `SELECT ${DETAIL_COLUMNS} FROM ${CAMPAIGNS} WHERE id = ?`, id).toArray().map(toDetail)[0] ?? null
 
 export function campaignDetail(sql: SqlStorage, userId: number, id: number): CampaignDetail | DomainError {
@@ -319,6 +321,24 @@ export function deleteCampaign(storage: Storage, userId: number, id: number): { 
   })
 }
 
+/**
+ * Saves the campaign's page options (INVENTORY 2.25): how its public page arranges its sections, and whether a long
+ * story is cut with a "Baca selengkapnya" expander. The input is a fixed allowlist (contract.ts); null follows the
+ * institution-wide defaults, so clearing an override is the same call as setting one.
+ */
+export function savePageOptions(storage: Storage, userId: number, id: number, input: PageOptionsInput | null): CampaignDetail | DomainError {
+  if (!input) return badInput('Input tidak valid.')
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const actor = adminActor(sql, userId)
+    if ('error' in actor) return actor
+    if (!sql.exec<{ id: number }>('SELECT id FROM donations_campaigns WHERE id = ?', id).toArray()[0]) return missing
+    sql.exec('UPDATE donations_campaigns SET menu_type = ?, readmore = ?, updated_at = ?, updated_by = ? WHERE id = ?',
+      input.menuType, input.readmore === null ? null : input.readmore ? 1 : 0, Date.now(), userId, id)
+    return detailOf(sql, id)!
+  })
+}
+
 // ---- The public page
 
 /**
@@ -328,19 +348,23 @@ export function deleteCampaign(storage: Storage, userId: number, id: number): { 
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
-  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; category_name: string }>(
+  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string }>(
     `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
-       donations_campaigns.location_url, donations_campaigns.story, donations_categories.name AS category_name
+       donations_campaigns.location_url, donations_campaigns.story, donations_campaigns.menu_type, donations_campaigns.readmore,
+       donations_categories.name AS category_name
      FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
      WHERE (donations_campaigns.slug = ? OR donations_campaigns.id IN (SELECT campaign_id FROM donations_campaign_slugs WHERE slug = ?))
        AND donations_campaigns.status IN ('published', 'archived')
      LIMIT 1`, slug, slug).toArray()[0]
   if (!row) return null
+  // The effective page options (INVENTORY 2.25): the campaign's override, else the institution-wide default.
+  const menuType = row.menu_type ?? (getSetting(sql, 'donations.campaignMenuType') === 'list' ? 'list' : 'tab')
+  const readmore = row.readmore === null ? getSetting(sql, 'donations.campaignReadmore') !== false : row.readmore === 1
   return {
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
-    story: row.story, updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
+    story: row.story, menuType, readmore, updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
   }
 }

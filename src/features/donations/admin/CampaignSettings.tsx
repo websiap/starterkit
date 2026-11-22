@@ -8,9 +8,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2 } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CAMPAIGN_STATUS, campaignPath, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
+import { CAMPAIGN_STATUS, campaignPath, showDeadline, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
+import { displayAmount } from '@/features/donations/money'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -93,14 +94,19 @@ export default function CampaignSettings() {
   const public_ = campaign.status === 'published' || campaign.status === 'archived'
 
   return <div className="space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link to="/admin/kampanye"><ChevronLeft />Semua kampanye</Link></Button>
-        <h1 className="text-2xl font-semibold tracking-tight">{campaign.title}</h1>
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <div className="space-y-3">
+      <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link to="/admin/kampanye"><ChevronLeft />Semua kampanye</Link></Button>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{campaign.title}</h1>
           <Badge variant={CAMPAIGN_STATUS[campaign.status].variant}>{CAMPAIGN_STATUS[campaign.status].label}</Badge>
-          {campaign.status === 'published' && (!campaign.listed || campaign.categoryPrivate) && <Badge variant="outline">Tidak di daftar</Badge>}
-          <span>{campaign.category}</span>
+          {campaign.status === 'published' && <Badge variant="outline">{campaign.listed && !campaign.categoryPrivate ? 'Tampil di daftar' : 'Tidak di daftar'}</Badge>}
+        </div>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <CalendarClock className="size-4" />
+          {campaign.deadline && <>Berakhir {showDeadline(campaign.deadline)} · </>}
+          {campaign.target ? `Target ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'Tanpa target'}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -116,6 +122,7 @@ export default function CampaignSettings() {
             <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => setConfirming('delete')}>Hapus kampanye…</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>}
+      </div>
       </div>
     </div>
 

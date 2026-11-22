@@ -1,23 +1,25 @@
 /** @jsxImportSource react */
-// "Cerita & kabar" (INVENTORY 2.5, 2.9), as in the prototype's workspace section: a Cerita tab with the story
-// source and its "Yang diizinkan" card, and a "Kabar terbaru" tab with the update list. The editor sends HTML; the
-// Durable Object sanitizes it with the phase 0 sanitizer before storing, and the preview shows exactly what a save
-// would keep. The toolbar rich-text editor arrives with the workspace slice; this is its source.
+// The "Cerita & kabar" section of a campaign's workspace (INVENTORY 2.5, 2.9; prototype app-workspace.html): a Cerita
+// tab with the constrained rich-text editor and its "Yang diizinkan" card, a "Kabar terbaru" tab, and the campaign's
+// page options (INVENTORY 2.25), which override the institution-wide defaults. The editor only produces HTML the
+// sanitizer keeps, and the Durable Object sanitizes again on save; the preview shows exactly what a save would keep,
+// so nothing typed here reaches the page as-is (DESIGN §6: no arbitrary HTML or settings).
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { showDeadline, type CampaignDetail, type CampaignUpdate, type UpdateInput } from '@/features/donations/contract'
+import { showDeadline, pageOptionsInput, type CampaignDetail, type CampaignUpdate, type PageOptionsInput, type UpdateInput } from '@/features/donations/contract'
+import { RichText, RICH_STYLES } from '@/features/donations/admin/RichText'
 import { Button } from '@/ui/components/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/ui/components/dropdown-menu'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
-import { Textarea } from '@/ui/components/textarea'
-import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { request } from '@/ui/shared'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
@@ -43,7 +45,7 @@ export function StoryUpdates({ campaign }: { campaign: CampaignDetail }) {
   </div>
 }
 
-/** The story: an HTML source the server sanitizes, a preview of the result, and the save. */
+/** The story: the constrained editor, a preview of the sanitized result, and the save. */
 function Story({ campaign }: { campaign: CampaignDetail }) {
   const [text, setText] = useState(campaign.story)
   const [preview, setPreview] = useState<string | null>(null)
@@ -68,8 +70,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
   return <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
     <Card>
       <CardContent className="space-y-3 pt-6">
-        <Textarea value={text} onChange={event => setText(event.target.value)} rows={12} spellCheck={false}
-          aria-label="Cerita (HTML)" className="font-mono text-xs" />
+        <RichText value={text} onChange={setText} label="Isi cerita" video />
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void run(false)}>Pratinjau</Button>
           <Button disabled={busy} onClick={() => void run(true)}>Simpan</Button>
@@ -81,6 +82,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
       </CardContent>
     </Card>
     <div className="space-y-4">
+      <PageOptionsCard campaign={campaign} />
       <Card>
         <CardHeader><CardTitle className="text-base">Yang diizinkan</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -89,7 +91,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Tulis dengan HTML terbatas. Gambar yang diunggah dan editor bergaya hadir dengan penyimpanan aset kampanye.
+        Gambar yang diunggah hadir dengan penyimpanan aset kampanye.
       </p>
     </div>
   </div>
@@ -98,7 +100,63 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
 /** Renders sanitized rich text. The HTML comes from the server's sanitizer, never from the visitor. */
 export function StoryBody({ html }: { html: string }) {
   // eslint-disable-next-line react/no-danger -- the sanitizer produced this HTML; see content.ts.
-  return <div className="story-body space-y-3 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className={`story-body space-y-3 text-sm leading-relaxed ${RICH_STYLES}`} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/** The campaign's page options (INVENTORY 2.25): how its public page arranges its sections, and whether a long story
+ *  is cut with a "Baca selengkapnya" expander. "Ikuti pengaturan institusi" follows the defaults the administrator
+ *  sets in Pengaturan → Halaman kampanye; a choice here overrides them for this campaign only. The options are a
+ *  fixed allowlist — a campaign never carries free-form settings (DESIGN §6). */
+function PageOptionsCard({ campaign }: { campaign: CampaignDetail }) {
+  const client = useQueryClient()
+  const settings = useQuery<{ settings: Record<string, { value: unknown }> }>({ queryKey: ['/api/admin/settings'] })
+  const [menuType, setMenuType] = useState<'tab' | 'list' | null>(campaign.menuType)
+  const [readmore, setReadmore] = useState<boolean | null>(campaign.readmore)
+  const globalMenu = settings.data?.settings['donations.campaignMenuType']?.value === 'list' ? 'list' : 'tab'
+  const globalReadmore = settings.data?.settings['donations.campaignReadmore']?.value !== false
+  const dirty = menuType !== campaign.menuType || readmore !== campaign.readmore
+
+  async function save() {
+    // pageOptionsInput re-checks what the selects produced; the server validates again.
+    const input = pageOptionsInput({ menuType, readmore })
+    if (!input) return
+    const { campaign: saved } = await request<{ campaign: CampaignDetail }>(`${UPDATES}/${campaign.id}/tampilan`, 'PUT', input)
+    client.invalidateQueries({ queryKey: [`${UPDATES}`] })
+    setMenuType(saved.menuType)
+    setReadmore(saved.readmore)
+    toast.success('Tampilan halaman disimpan.')
+  }
+
+  return <Card>
+    <CardHeader>
+      <CardTitle className="text-base">Tampilan halaman</CardTitle>
+      <CardDescription>Cara halaman kampanye ini menyusun bagiannya. Bawaannya diatur di Pengaturan → Halaman kampanye.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="page-menu">Susunan bagian</Label>
+        <Select value={menuType ?? 'default'} onValueChange={value => setMenuType(value === 'default' ? null : value as 'tab' | 'list')}>
+          <SelectTrigger id="page-menu" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">Ikuti pengaturan institusi ({globalMenu === 'tab' ? 'Tab' : 'Bersusun'})</SelectItem>
+            <SelectItem value="tab">Tab</SelectItem>
+            <SelectItem value="list">Bersusun</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="page-readmore">Cerita panjang</Label>
+        <Select value={readmore === null ? 'default' : readmore ? 'cut' : 'full'} onValueChange={value => setReadmore(value === 'default' ? null : value === 'cut')}>
+          <SelectTrigger id="page-readmore" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">Ikuti pengaturan institusi ({globalReadmore ? 'dipotong' : 'utuh'})</SelectItem>
+            <SelectItem value="cut">Potong dengan “Baca selengkapnya”</SelectItem>
+            <SelectItem value="full">Tampilkan utuh</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <Button size="sm" disabled={!dirty} onClick={() => void save()}>Simpan</Button>    </CardContent>
+  </Card>
 }
 
 /** The updates ("kabar"), newest shown date first; a date may be set into the past. */
@@ -149,10 +207,13 @@ function Updates({ campaignId }: { campaignId: number }) {
   </>
 }
 
-/** Writes a new update or edits an existing one; the body is sanitized by the server. */
+/** Writes a new update or edits an existing one; the body is sanitized by the server. The body travels through the
+ *  constrained editor as a hidden field, so the form keeps its one submit path. */
 function UpdateDialog({ campaignId, update, onClose, onSaved }: {
   campaignId: number; update: CampaignUpdate | null; onClose: () => void; onSaved: (updates: CampaignUpdate[]) => void
 }) {
+  const [body, setBody] = useState(update?.body ?? '')
+
   async function submit(data: FormData) {
     const input: UpdateInput = {
       title: String(data.get('title') ?? ''),
@@ -176,9 +237,8 @@ function UpdateDialog({ campaignId, update, onClose, onSaved }: {
       <Input id="update-shown" name="shownAt" type="date" defaultValue={update?.shownAt ?? ''} />
       <p className="text-xs text-muted-foreground">Kosongkan untuk hari ini. Boleh diisi mundur.</p>
     </div>
-    <div className="space-y-2">
-      <Label htmlFor="update-body">Isi (HTML terbatas)</Label>
-      <Textarea id="update-body" name="body" rows={8} spellCheck={false} className="font-mono text-xs" defaultValue={update?.body ?? ''} required />
-    </div>
+    <RichText value={body} onChange={setBody} label="Isi kabar" minRows={40} />
+    <input type="hidden" name="body" value={body} />
   </FormDialog>
 }
+

@@ -243,4 +243,13 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_campaign_cs_user ON donations_campaign_cs(user_id);`,
   },
+  {
+    // Per-campaign page options (INVENTORY 2.25): how the campaign page arranges its sections (tab or stacked) and
+    // whether a long story is cut with a "Baca selengkapnya" expander. NULL follows the institution-wide defaults
+    // (settings `donations.campaignMenuType` and `donations.campaignReadmore`); a value here overrides them. The
+    // allowed values are the whole schema — a fixed allowlist, never free-form settings (DESIGN §6).
+    name: 'donations_0009_page_options',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN menu_type TEXT CHECK(menu_type IS NULL OR menu_type IN ('tab', 'list'));
+  ALTER TABLE donations_campaigns ADD COLUMN readmore INTEGER CHECK(readmore IS NULL OR readmore IN (0, 1));`,
+  },
 ]

@@ -307,6 +307,9 @@ export type CampaignDetail = CampaignRow & {
   locationUrl: string
   shortPath: string
   story: string
+  /** The campaign's page options (INVENTORY 2.25); null follows the institution-wide default. */
+  menuType: 'tab' | 'list' | null
+  readmore: boolean | null
   createdAt: number
   publishedAt: number | null
   archivedAt: number | null
@@ -359,6 +362,23 @@ export type CampaignAction = 'submit' | 'publish' | 'return' | 'archive' | 'reop
 export const isCampaignAction = (value: unknown): value is CampaignAction =>
   ['submit', 'publish', 'return', 'archive', 'reopen'].includes(value as string)
 
+/** The campaign's page options (INVENTORY 2.25): how its public page arranges its sections, and whether a long story
+ *  is cut with a "Baca selengkapnya" expander. Null follows the institution-wide defaults; a value overrides them.
+ *  The whole schema is this fixed allowlist — a versioned shape, never free-form settings (DESIGN §6). */
+export type PageOptionsInput = { menuType: 'tab' | 'list' | null; readmore: boolean | null }
+
+export function pageOptionsInput(value: unknown): PageOptionsInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  // Exactly the two known keys, both present: the schema is fixed, so an unknown or missing key is a client bug.
+  if (Object.keys(input).length !== 2 || !('menuType' in input) || !('readmore' in input)) return null
+  const menuType = input.menuType
+  if (menuType !== null && menuType !== 'tab' && menuType !== 'list') return null
+  const readmore = input.readmore
+  if (readmore !== null && typeof readmore !== 'boolean') return null
+  return { menuType, readmore: readmore }
+}
+
 /** The campaign's story (INVENTORY 2.5): constrained rich text as an HTML source. The server sanitizes it on save
  *  (sanitize.ts), so this only checks that it is a string the editor could have sent. Empty clears the story. */
 export function storyInput(value: unknown): string | null {
@@ -371,8 +391,7 @@ export type CampaignUpdate = { id: number; title: string; body: string; shownAt:
 
 export type UpdateInput = { title: string; body: string; shownAt: string | null }
 
-/** Validates an update. An absent or empty `shownAt` means today (UTC); a given one must be a real calendar date. */
-export function updateInput(value: unknown): UpdateInput | null {
+/** Validates an update. An absent or empty `shownAt` means today (UTC); a given one must be a real calendar date. */export function updateInput(value: unknown): UpdateInput | null {
   if (!value || typeof value !== 'object') return null
   const input = value as Record<string, unknown>
   const title = text(input.title, 160)
@@ -406,7 +425,8 @@ export function campaignCsInput(value: unknown): CampaignCsInput | null {
 export type CampaignCsPage = { members: CampaignCs[]; eligible: { userId: number; name: string }[] }
 
 /** A campaign as the public page shows it: published, or archived at its old link. No draft, no contact data. The
- *  story and updates are already sanitized on save; the page renders them as HTML. */
+ *  story and updates are already sanitized on save; the page renders them as HTML. `menuType` and `readmore` are the
+ *  effective page options: the campaign's override, else the institution-wide default (INVENTORY 2.25). */
 export type PublicCampaign = {
   slug: string
   title: string
@@ -419,5 +439,18 @@ export type PublicCampaign = {
   locationUrl: string
   shortPath: string
   story: string
+  menuType: 'tab' | 'list'
+  readmore: boolean
   updates: { id: number; title: string; shownAt: string; body: string }[]
+}
+
+/** How much of the story is shown before "Baca selengkapnya" (INVENTORY 2.25 `readmore_description`). */
+export const READMORE_LIMIT = 1200
+
+/** The story's opening for the public page: when the page's readmore option says so and the story is long enough to
+ *  be worth cutting, cut after a paragraph so no markup is broken; the page shows the rest behind an expander. */
+export function readmoreCut(html: string, limit = READMORE_LIMIT): string | null {
+  if (html.length <= limit) return null
+  const cut = html.lastIndexOf('</p>', limit)
+  return cut === -1 ? html.slice(0, limit) : html.slice(0, cut + 4)
 }
