@@ -186,4 +186,27 @@ describe('the public receipt assertion', () => {
     expect(html).not.toContain('0812')
     expect((await call(`/kuitansi/DJ-XXXXXXXXXXXX`)).status).toBe(404)
   })
+
+  it('prints the administrator’s heading, address and closing note, and can drop the QR', async () => {
+    const { admin, campaignId } = await setup()
+    const { donation } = await checkout(campaignId)
+    const saved = await call('/api/admin/settings/donations-receipts', { method: 'PUT', cookie: admin, body: { changes: {
+      'donations.receiptTitle': 'Kuitansi Zakat',
+      'donations.receiptOrg': 'Yayasan Amal Sejahtera',
+      'donations.receiptAddress': 'Jl. Merdeka 10, Bandung\n0812-0000-0001',
+      'donations.receiptNote': 'Jazakumullah khairan.',
+      'donations.receiptShowQr': false,
+    } } })
+    expect(saved.status).toBe(200)
+
+    const html = await (await call(`/kuitansi/${donation.invoice}`)).text()
+    expect(html).toContain('Kuitansi Zakat')
+    expect(html).toContain('Yayasan Amal Sejahtera')
+    expect(html).toContain('Jl. Merdeka 10, Bandung')
+    expect(html).toContain('Jazakumullah khairan.')
+    // The QR card is gone, while the print button and the invoice id remain.
+    expect(html).not.toContain('data-qr')
+    expect(html).toContain('data-print')
+    expect(html).toContain(donation.invoice)
+  })
 })

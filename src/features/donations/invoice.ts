@@ -6,6 +6,7 @@
 // evidence only: nothing in this file changes a donation's payment status — that is the settlement function's alone.
 import { actorOf } from './accounts'
 import { reserveAttemptKeys } from '@/features/auth/server'
+import { getSetting } from '@/features/settings/read'
 import { organizationNumber } from './codes'
 import { reportTransferInput, type DomainError, type ExchangedCapability, type InvoiceProof, type InvoiceView } from './contract'
 import { formatAmount, fromSqlMoney, displayAmount } from './money'
@@ -234,6 +235,28 @@ export function receiptAssertion(sql: SqlStorage, invoice: string):
     amount: displayAmount(fromSqlMoney(row.payable)!, row.currency), campaign: row.campaign_title,
     createdAt: row.created_at, paidAt: row.paid_at,
   }
+}
+
+/** What the printable receipt prints besides the assertion: the administrator's own heading and closing note
+ *  (settings, PLAN phase 7 item 5). Labels and layout stay code; only text and the QR toggle are configurable, so a
+ *  setting can never inject markup into the public page. */
+export type ReceiptConfig = { title: string; org: string; address: string; note: string; showQr: boolean }
+
+export function receiptConfig(sql: SqlStorage): ReceiptConfig {
+  return {
+    title: getSetting(sql, 'donations.receiptTitle'),
+    org: getSetting(sql, 'donations.receiptOrg') || getSetting(sql, 'site.title'),
+    address: getSetting(sql, 'donations.receiptAddress'),
+    note: getSetting(sql, 'donations.receiptNote'),
+    showQr: getSetting(sql, 'donations.receiptShowQr'),
+  }
+}
+
+/** The public receipt's whole payload: the assertion plus the configured text. */
+export function receiptView(sql: SqlStorage, invoice: string):
+  { assertion: NonNullable<ReturnType<typeof receiptAssertion>>; receipt: ReceiptConfig } | null {
+  const assertion = receiptAssertion(sql, invoice)
+  return assertion ? { assertion, receipt: receiptConfig(sql) } : null
 }
 
 /** The `/api/donasi/invoice/…` path a proof's file is served from (the view carries it for the page). */

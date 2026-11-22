@@ -145,6 +145,9 @@ const plugin = definePlugin({
       return invoice.openDonationProof(sql, name, tokenHash, userId, proofId)
     }),
     donationsReceiptAssertion: read(({ sql }: RpcContext, name: string) => invoice.receiptAssertion(sql, name)),
+    /** The public receipt page's payload (phase 7 item 5): the assertion plus the configured title, organisation,
+     *  address, closing note and QR toggle. */
+    donationsReceiptView: read(({ sql }: RpcContext, name: string) => invoice.receiptView(sql, name)),
 
     /** The staff donation queue and the settlement (DESIGN §4.5, §7): the one audited path a donation takes to
      *  "paid" — an administrator anywhere, a CS with `canMarkPaid` on the donations assigned to them. Money
