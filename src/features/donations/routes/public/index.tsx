@@ -7,6 +7,7 @@ import { denyFraming } from '@/features/donations/embed-headers'
 import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
 import { CampaignList } from '@/features/donations/public/Listing'
 import { ProofWidget } from '@/features/donations/public/Proof'
+import { TrackingTags } from '@/features/donations/public/Tracking'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
 import { helpLine } from '@/features/donations/public/help-line'
 import { absoluteUrl, setPageHead } from '@/project/page-head'
@@ -62,6 +63,8 @@ export const GET: Handler<Env> = async (c) => {
     canonical: absoluteUrl(c, `/${where}`),
   })
   const help = helpLine(c)
+  // The listing has no campaign of its own, so the institution's ids apply; the client still asks before loading them.
+  const tracking = await database(c.env).donationsPublicTracking(null)
 
   return c.render(
     <PublicLayout>
@@ -100,6 +103,7 @@ export const GET: Handler<Env> = async (c) => {
       </main>
       <ProofWidget proof={proof.proof} donations={proof.donations} />
       <WhatsAppButton number={help.number} text={help.text} />
+      <TrackingTags tracking={tracking} campaign={null} />
     </PublicLayout>
   )
 }

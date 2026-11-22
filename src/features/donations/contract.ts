@@ -320,6 +320,9 @@ export type CampaignDetail = CampaignRow & {
   uniqueCode: UniqueCodeSetting
   /** The campaign's distribution choices (INVENTORY 2.18, 2.24; PLAN phase 8 item 3): social proof and the CTA. */
   distribution: CampaignDistribution
+  /** The campaign's own pixel ids (phase 8 item 4): each null column follows the institution, and an empty string on a
+   *  set column means that tag is off for this campaign. */
+  tracking: CampaignTracking
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   createdAt: number
@@ -401,6 +404,32 @@ export function distributionInput(value: unknown): CampaignDistribution | null {
     externalLabel: input.externalLabel.trim().slice(0, 40),
     externalUrl: externalUrl(input.externalUrl),
   }
+}
+
+/** A campaign's tracking override (INVENTORY 2.17): the state column plus the three ids, all validated by their own
+ *  shapes. The Conversion API credential is an institution-wide private setting, never a per-campaign value. */
+export type CampaignTracking = {
+  /** null follows the institution's switch; false turns every tag off on this campaign's page. */
+  enabled: boolean | null
+  metaPixelId: string
+  tiktokPixelId: string
+  gtmId: string
+}
+
+/** Validates the tracking override: the whole allowlisted shape, each id either empty or matching its provider's form. */
+export function trackingInput(value: unknown): CampaignTracking | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const keys = ['enabled', 'metaPixelId', 'tiktokPixelId', 'gtmId']
+  if (Object.keys(input).length !== keys.length || keys.some(key => !(key in input))) return null
+  if (input.enabled !== null && typeof input.enabled !== 'boolean') return null
+  const ids = ['metaPixelId', 'tiktokPixelId', 'gtmId'].map(key => typeof input[key] === 'string' ? (input[key] as string).trim() : null)
+  if (ids.some(id => id === null || id.length > 32)) return null
+  const [metaPixelId, tiktokPixelId, gtmId] = ids as [string, string, string]
+  if (metaPixelId && !/^\d{6,20}$/.test(metaPixelId)) return null
+  if (tiktokPixelId && !/^[A-Za-z0-9-]{6,32}$/.test(tiktokPixelId)) return null
+  if (gtmId && !/^GTM-[A-Za-z0-9]{4,12}$/.test(gtmId.toUpperCase())) return null
+  return { enabled: input.enabled as boolean | null, metaPixelId, tiktokPixelId, gtmId: gtmId.toUpperCase() }
 }
 
 /** The editable basics of a campaign. The story, form and payment settings arrive with later slices. */
@@ -900,6 +929,9 @@ export type CheckoutInput = {
   bankAccountId: number | null
   referralCode: string
   utm: UtmInput
+  /** The event id the browser made when the donor started the checkout (optional). The Conversion API reuses it, so a
+   *  browser event and the server's conversion for one gift dedupe instead of counting twice. */
+  eventId: string
 }
 
 /** The six UTM fields (DESIGN §7, INVENTORY 4.6), trimmed and cut to the column's limit. Attribution is stored with
@@ -932,7 +964,8 @@ export function checkoutInput(value: unknown): CheckoutInput | null {
   const bankAccountId = input.bankAccountId
   if (bankAccountId !== null && (typeof bankAccountId !== 'number' || !Number.isSafeInteger(bankAccountId) || bankAccountId <= 0)) return null
   const referral = typeof input.referralCode === 'string' ? input.referralCode.trim() : ''
-  return { key, campaignId, answer, donor: input.donor, bankAccountId, referralCode: referral.slice(0, 64), utm: utmInput(input.utm) }
+  const eventId = typeof input.eventId === 'string' && /^[A-Za-z0-9_.:-]{8,64}$/.test(input.eventId.trim()) ? input.eventId.trim() : ''
+  return { key, campaignId, answer, donor: input.donor, bankAccountId, referralCode: referral.slice(0, 64), utm: utmInput(input.utm), eventId }
 }
 
 /** The checkout's answer: the invoice id and what the invoice page needs (the payable total, the bank to pay and

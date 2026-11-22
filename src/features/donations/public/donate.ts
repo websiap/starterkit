@@ -290,6 +290,9 @@ function mount(root: HTMLElement, data: BoxData) {
           bankAccountId: bank && bank.value ? Number(bank.value) : null,
           referralCode: new URLSearchParams(location.search).get('ref') ?? '',
           utm: utm(),
+          // The same id the tracking entry gave this visit's funnel events: the server's conversion reuses it, so the two
+          // never count one gift twice. A visit with tracking off sends nothing here.
+          eventId: sessionStorage.getItem('donations:event-id') ?? '',
         }),
       })
       const body = await response.json() as CheckoutResponse | { error: string }

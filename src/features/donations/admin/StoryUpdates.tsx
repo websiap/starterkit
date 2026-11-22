@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { CTA_MODES, PROOF_POSITIONS, distributionInput, externalUrl, pageOptionsInput, showDeadline, type CampaignDetail, type CampaignDistribution, type CampaignUpdate, type PageOptionsInput, type UpdateInput } from '@/features/donations/contract'
+import { CTA_MODES, PROOF_POSITIONS, distributionInput, externalUrl, pageOptionsInput, showDeadline, trackingInput, type CampaignDetail, type CampaignDistribution, type CampaignTracking, type CampaignUpdate, type PageOptionsInput, type UpdateInput } from '@/features/donations/contract'
 import { RichText, RICH_STYLES } from '@/features/donations/admin/RichText'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -97,6 +97,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
       <CoverCard campaign={campaign} />
       <PageOptionsCard campaign={campaign} />
       <DistributionCard campaign={campaign} />
+      <TrackingCard campaign={campaign} />
       <Card>
         <CardHeader><CardTitle className="text-base">Yang diizinkan</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -289,6 +290,73 @@ function DistributionCard({ campaign }: { campaign: CampaignDetail }) {
         <p className="text-xs text-muted-foreground">Tampil di kotak donasi sebagai tombol kedua. Kosongkan keduanya untuk menyembunyikannya.</p>
       </div>
       <Button size="sm" disabled={busy || !dirty || !validUrl} onClick={() => void save()}>Simpan</Button>
+    </CardContent>
+  </Card>
+}
+
+/**
+ * The campaign's tracking override (INVENTORY 2.17; PLAN phase 8 item 4): its own Meta/TikTok pixel and GTM container, or
+ * the institution's. A field left empty falls back to the institution's; "Jangan lacak" turns every tag off on this page.
+ * Only ids are editable — there is no place to paste a script — and each is checked by its provider's shape before save.
+ */
+function TrackingCard({ campaign }: { campaign: CampaignDetail }) {
+  const client = useQueryClient()
+  const [value, setValue] = useState<CampaignTracking>(campaign.tracking)
+  const [busy, setBusy] = useState(false)
+  const dirty = JSON.stringify(value) !== JSON.stringify(campaign.tracking)
+  const set = <K extends keyof CampaignTracking>(key: K, next: CampaignTracking[K]) => setValue({ ...value, [key]: next })
+  const valid = (!value.metaPixelId || /^\d{6,20}$/.test(value.metaPixelId))
+    && (!value.tiktokPixelId || /^[A-Za-z0-9-]{6,32}$/.test(value.tiktokPixelId))
+    && (!value.gtmId || /^GTM-[A-Za-z0-9]{4,12}$/i.test(value.gtmId))
+
+  async function save() {
+    const input = trackingInput(value)
+    if (!input) return
+    setBusy(true)
+    try {
+      const { campaign: saved } = await request<{ campaign: CampaignDetail }>(`${UPDATES}/${campaign.id}/pelacakan`, 'PUT', input)
+      setValue(saved.tracking)
+      client.invalidateQueries({ queryKey: [UPDATES] })
+      toast.success('Pelacakan disimpan.')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
+    setBusy(false)
+  }
+
+  return <Card>
+    <CardHeader>
+      <CardTitle className="text-base">Pelacakan</CardTitle>
+      <CardDescription>Pixel untuk halaman kampanye ini. Bawaannya diatur di Pengaturan → Pelacakan &amp; analitik.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="track-enabled">Pelacakan halaman ini</Label>
+        <Select value={value.enabled === null ? 'default' : value.enabled ? 'on' : 'off'}
+          onValueChange={next => set('enabled', next === 'default' ? null : next === 'on')}>
+          <SelectTrigger id="track-enabled" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">Ikuti pengaturan institusi</SelectItem>
+            <SelectItem value="on">Aktifkan</SelectItem>
+            <SelectItem value="off">Jangan lacak halaman ini</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="track-meta">Meta Pixel ID</Label>
+        <Input id="track-meta" value={value.metaPixelId} maxLength={20} inputMode="numeric" placeholder="Kosongkan untuk ikut institusi"
+          aria-invalid={!!value.metaPixelId && !/^\d{6,20}$/.test(value.metaPixelId)} onChange={event => set('metaPixelId', event.target.value.trim())} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="track-tiktok">TikTok Pixel ID</Label>
+        <Input id="track-tiktok" value={value.tiktokPixelId} maxLength={32} placeholder="Kosongkan untuk ikut institusi"
+          onChange={event => set('tiktokPixelId', event.target.value.trim())} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="track-gtm">Google Tag Manager</Label>
+        <Input id="track-gtm" value={value.gtmId} maxLength={32} placeholder="GTM-XXXXXXX"
+          onChange={event => set('gtmId', event.target.value.trim())} />
+      </div>
+      <p className="text-xs text-muted-foreground">Skrip baru dimuat setelah pengunjung menyetujui pelacakan, dan halaman invoice tidak pernah memuatnya.</p>
+      <Button size="sm" disabled={busy || !dirty || !valid} onClick={() => void save()}>Simpan</Button>
     </CardContent>
   </Card>
 }

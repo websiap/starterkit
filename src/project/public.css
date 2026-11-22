@@ -335,3 +335,13 @@ body:has(.embed-root){margin:0;padding:8px}
 .wa-float-text{max-width:12rem;border-radius:10px;background:#fff;border:1px solid var(--border);padding:6px 10px;font-size:12px;color:var(--muted);pointer-events:auto}
 @media(max-width:640px){.wa-float{bottom:150px}.wa-float-text{display:none}}
 @media print{.wa-float,.campaign-share{display:none !important}}
+
+/* The consent panel for optional tracking (PLAN phase 8 item 4): first-party, at the bottom, never over the donation box. */
+.tracking-consent{position:fixed;left:16px;bottom:16px;z-index:70;max-width:26rem;display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:14px 16px;box-shadow:0 12px 30px rgba(15,23,42,.16)}
+.tracking-consent p{margin:0;font-size:13px;line-height:1.5}
+.tracking-consent-actions{display:flex;gap:8px}
+.tracking-consent-accept,.tracking-consent-refuse{border-radius:8px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+.tracking-consent-accept{border:0;background:var(--accent);color:#fff;font-weight:600}
+.tracking-consent-refuse{border:1px solid var(--border);background:#fff;color:inherit}
+@media(max-width:640px){.tracking-consent{left:0;right:0;bottom:0;max-width:none;border-radius:12px 12px 0 0}}
+@media print{.tracking-consent{display:none !important}}

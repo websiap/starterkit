@@ -661,4 +661,17 @@ export const migrations = [
   ALTER TABLE donations_campaigns ADD COLUMN cta_external_label TEXT NOT NULL DEFAULT '' CHECK(length(cta_external_label) <= 40);
   ALTER TABLE donations_campaigns ADD COLUMN cta_external_url TEXT NOT NULL DEFAULT '' CHECK(length(cta_external_url) <= 300);`,
   },
+  {
+    // Tracking (INVENTORY 2.17, 14.1-14.3; PLAN phase 8 item 4): an optional, consent-aware pixel per campaign, as an
+    // allowlisted version of the legacy `metapixel_*`/`tiktok_*`/`gtm_*` settings. A campaign's ids are its override of
+    // the institution's, `tracking_enabled` is the tri-state switch (null follows the institution), and `event_id` on a
+    // donation is the id the browser made when the donor started the checkout: the server's conversion event reuses it,
+    // so a browser and a server event for one donation dedupe instead of counting twice. Never a free-form script.
+    name: 'donations_0022_tracking',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN meta_pixel_id TEXT NOT NULL DEFAULT '' CHECK(length(meta_pixel_id) <= 32);
+  ALTER TABLE donations_campaigns ADD COLUMN tiktok_pixel_id TEXT NOT NULL DEFAULT '' CHECK(length(tiktok_pixel_id) <= 32);
+  ALTER TABLE donations_campaigns ADD COLUMN gtm_id TEXT NOT NULL DEFAULT '' CHECK(length(gtm_id) <= 32);
+  ALTER TABLE donations_campaigns ADD COLUMN tracking_enabled INTEGER CHECK(tracking_enabled IN (0, 1));
+  ALTER TABLE donations_donations ADD COLUMN event_id TEXT NOT NULL DEFAULT '' CHECK(length(event_id) <= 64);`,
+  },
 ]

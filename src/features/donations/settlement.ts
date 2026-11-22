@@ -11,6 +11,7 @@ import { fenceOf, type Fence } from './jobs'
 import { enqueueJob } from './jobs'
 import { UNIQUE_ALLOCATION_RELEASE } from './payments'
 import { taskForSuccess } from './tasks'
+import { enqueueConversion } from './tracking'
 import { fromSqlMoney, toSqlMoney } from './money'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
@@ -187,6 +188,9 @@ export function settle(storage: Storage, env: Env, userId: number, donationId: n
       // The thank-you with the receipt link is born here, in the same transaction; a duplicate confirmation
       // never reaches this line, so one paid donation means one success task.
       taskForSuccess(sql, donationId, now)
+      // The conversion is queued here, in the same transaction, so a confirmation that rolls back never sends one and a
+      // repeated confirmation (which returns above) cannot send a second.
+      enqueueConversion(storage, env, donationId, now)
       return donationDetail(sql, userId, donationId) as StaffDonationDetail
     }
 

@@ -7,6 +7,7 @@ const declaration = defineSettings({
     { id: 'donations-campaign-pages', title: 'Halaman kampanye', description: 'Tampilan bawaan halaman kampanye. Setiap kampanye bisa mengatur ulang lewat Tampilan halaman di workspacenya.', order: 210 },
     { id: 'donations-embeds', title: 'Embed', description: 'Daftar kampanye dan potongan halaman yang bisa dipasang di situs lain sebagai iframe.', order: 215 },
     { id: 'donations-proof', title: 'Social proof & tombol donasi', description: 'Kartu “baru saja berdonasi” dan tombol ajakan berdonasi di halaman publik. Isinya selalu donasi lunas yang nyata, dan nama donatur anonim tetap “Hamba Allah”.', order: 216 },
+    { id: 'donations-tracking', title: 'Pelacakan & analitik', description: 'Pixel Meta, TikTok, dan Google Tag Manager yang opsional di halaman publik. Skrip pihak ketiga hanya dimuat setelah pengunjung setuju, dan halaman invoice/kuitansi pribadi tidak pernah memuatnya.', order: 217 },
     { id: 'donations-receipts', title: 'Kuitansi', description: 'Tampilan kuitansi publik di /kuitansi/<nomor invoice> yang dibuka lewat kode QR dan bisa dicetak atau diunduh dari browser.', order: 220 },
   ],
   settings: {
@@ -73,6 +74,34 @@ const declaration = defineSettings({
     'donations.whatsappButtonText': {
       section: 'donations-proof', type: 'text', label: 'Teks gelembung WhatsApp', default: 'Butuh bantuan?', maxLength: 60, public: true,
       description: 'Kalimat kecil di samping tombol WhatsApp melayang. Kosongkan bila tidak perlu.',
+    },
+    'donations.metaPixelId': {
+      section: 'donations-tracking', type: 'text', label: 'Meta Pixel ID', default: '', maxLength: 32, public: true,
+      description: 'ID pixel Facebook/Instagram, angka saja. Kosongkan untuk mematikan pelacakan Meta di halaman publik.',
+    },
+    'donations.tiktokPixelId': {
+      section: 'donations-tracking', type: 'text', label: 'TikTok Pixel ID', default: '', maxLength: 32, public: true,
+      description: 'ID pixel TikTok, huruf dan angka. Kosongkan untuk mematikan pelacakan TikTok.',
+    },
+    'donations.gtmId': {
+      section: 'donations-tracking', type: 'text', label: 'Google Tag Manager', default: '', maxLength: 32, public: true,
+      description: 'ID kontainer GTM berbentuk GTM-XXXXXX. Kosongkan bila tidak dipakai.',
+    },
+    'donations.trackingConsent': {
+      section: 'donations-tracking', type: 'boolean', label: 'Minta persetujuan dulu', default: true, public: true,
+      description: 'Jika menyala, tidak ada skrip pelacak yang dimuat sebelum pengunjung menekan “Setuju”. Jika dimatikan, pelacak langsung dimuat; tanggung jawab hukumnya ada pada organisasi.',
+    },
+    'donations.trackingConsentText': {
+      section: 'donations-tracking', type: 'textarea', label: 'Kalimat persetujuan', default: 'Kami memakai cookie analitik untuk mengetahui halaman dan kampanye mana yang paling membantu. Boleh kami aktifkan?', maxLength: 300, public: true,
+      description: 'Teks pada panel persetujuan di halaman publik. Sebutkan bahwa pelacakan bisa ditolak tanpa memengaruhi donasi.',
+    },
+    'donations.metaCapiToken': {
+      section: 'donations-tracking', type: 'text', label: 'Token Conversion API Meta', default: '', maxLength: 300,
+      description: 'Token akses Conversions API. Disimpan hanya di server dan tidak pernah dikirim ke peramban; kosongkan untuk memakai pixel peramban saja.',
+    },
+    'donations.metaCapiTestCode': {
+      section: 'donations-tracking', type: 'text', label: 'Kode uji Conversions API', default: '', maxLength: 40,
+      description: 'Kosongkan di produksi. Isi kode uji dari Events Manager agar event server masuk ke daftar uji, bukan ke data sungguhan.',
     },
     'donations.receiptTitle': {
       section: 'donations-receipts', type: 'text', label: 'Judul kuitansi', default: 'Kuitansi donasi', maxLength: 60, public: true,

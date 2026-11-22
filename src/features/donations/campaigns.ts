@@ -13,7 +13,7 @@ import { mediaPath } from './files'
 import { formOf, seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
-  type CampaignAction, type CampaignDetail, type CampaignDistribution, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
+  type CampaignAction, type CampaignDetail, type CampaignDistribution, type CampaignTracking, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
   CTA_MODES, PROOF_POSITIONS, PROOF_STYLES,
   type DomainError, type PageOptionsInput, type PublicCampaign, type PublicCampaignCard, type UniqueCodeMode, type UniqueCodeSetting,
 } from './contract'
@@ -193,7 +193,14 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
 }
 
 /** The distribution columns, as stored: nulls follow the institution-wide defaults (phase 8 item 3). */
-type DistributionSql = { proof_enabled: number | null; proof_text: string; proof_position: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | null; cta_mode: 'fixed' | 'inline' | 'popup' | null; cta_external_label: string; cta_external_url: string }
+type DistributionSql = { proof_enabled: number | null; proof_text: string; proof_position: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | null; cta_mode: 'fixed' | 'inline' | 'popup' | null; cta_external_label: string; cta_external_url: string; tracking_enabled: number | null; meta_pixel_id: string; tiktok_pixel_id: string; gtm_id: string }
+
+const toTracking = (row: DistributionSql): CampaignTracking => ({
+  enabled: row.tracking_enabled === null ? null : row.tracking_enabled === 1,
+  metaPixelId: row.meta_pixel_id,
+  tiktokPixelId: row.tiktok_pixel_id,
+  gtmId: row.gtm_id,
+})
 
 const toDistribution = (row: DistributionSql): CampaignDistribution => ({
   proofEnabled: row.proof_enabled === null ? null : row.proof_enabled === 1,
@@ -206,7 +213,8 @@ const toDistribution = (row: DistributionSql): CampaignDistribution => ({
 
 const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at, campaigns.unique_code_mode, campaigns.unique_code_fixed, campaigns.unique_code_min, campaigns.unique_code_max,
   campaigns.proof_enabled, campaigns.proof_text, campaigns.proof_position, campaigns.cta_mode,
-  campaigns.cta_external_label, campaigns.cta_external_url`
+  campaigns.cta_external_label, campaigns.cta_external_url,
+  campaigns.tracking_enabled, campaigns.meta_pixel_id, campaigns.tiktok_pixel_id, campaigns.gtm_id`
 
 /** The stored unique-code columns as the setting the editor edits (nulls folded into the mode's defaults). */
 const toUniqueCode = (row: { unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): UniqueCodeSetting =>
@@ -220,6 +228,7 @@ const toDetail = (row: CampaignRowSql & DistributionSql & { location: string; lo
   formType: row.form_type,
   uniqueCode: toUniqueCode(row),
   distribution: toDistribution(row),
+  tracking: toTracking(row),
   cover: row.cover_key === null ? null : mediaPath(row.cover_key),
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
@@ -394,6 +403,27 @@ export function saveDistribution(storage: Storage, userId: number, id: number, i
          cta_external_label = ?, cta_external_url = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
       input.proofEnabled === null ? null : input.proofEnabled ? 1 : 0, input.proofText, input.proofPosition,
       input.ctaMode, input.externalLabel, input.externalUrl, Date.now(), userId, id)
+    return detailOf(sql, id)!
+  })
+}
+
+/**
+ * Saves the campaign's tracking override (INVENTORY 2.17; PLAN phase 8 item 4): the tri-state switch and the three ids.
+ * A campaign can choose an id, never a script: each value has one shape, and tracking.ts re-validates it when a page
+ * reads it, so a stored typo reaches no tag.
+ */
+export function saveTracking(storage: Storage, userId: number, id: number, input: CampaignTracking | null): CampaignDetail | DomainError {
+  if (!input) return badInput('Input tidak valid.')
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const actor = adminActor(sql, userId)
+    if ('error' in actor) return actor
+    if (!sql.exec<{ id: number }>('SELECT id FROM donations_campaigns WHERE id = ?', id).toArray()[0]) return missing
+    sql.exec(
+      `UPDATE donations_campaigns SET tracking_enabled = ?, meta_pixel_id = ?, tiktok_pixel_id = ?, gtm_id = ?,
+         updated_at = ?, updated_by = ? WHERE id = ?`,
+      input.enabled === null ? null : input.enabled ? 1 : 0, input.metaPixelId, input.tiktokPixelId, input.gtmId,
+      Date.now(), userId, id)
     return detailOf(sql, id)!
   })
 }

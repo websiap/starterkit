@@ -5,6 +5,7 @@ import { sessionToken } from '@/features/auth/http'
 import { CampaignDetail } from '@/features/donations/public/CampaignDetail'
 import { denyFraming } from '@/features/donations/embed-headers'
 import { ProofWidget } from '@/features/donations/public/Proof'
+import { TrackingTags } from '@/features/donations/public/Tracking'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
 import { helpLine } from '@/features/donations/public/help-line'
 import { absoluteUrl, descriptionFrom, setPageHead } from '@/project/page-head'
@@ -46,9 +47,13 @@ export const GET: Handler<Env> = async (c) => {
   // the page already read its newest gifts for the donor panel.
   const proof = campaign.proof.enabled ? donors.slice(0, 12) : []
   const help = helpLine(c)
+  // Optional tags (phase 8 item 4): this campaign's override of the institution's ids, loaded by the client only after
+  // the visitor agrees. The invoice and receipt pages never include them.
+  const tracking = await database(c.env).donationsPublicTracking(campaign.slug)
   return c.render(<>
     <CampaignDetail campaign={campaign} loggedIn={!!session.user} donors={donors} />
     <ProofWidget proof={campaign.proof} donations={proof} />
     <WhatsAppButton number={help.number} text={help.text} />
+    <TrackingTags tracking={tracking} campaign={{ slug: campaign.slug, title: campaign.title, currency: campaign.currency }} />
   </>)
 }

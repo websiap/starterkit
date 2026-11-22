@@ -2,7 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import * as accounts from './accounts'
 import * as assignment from './assignment'
 import * as campaigns from './campaigns'
-import { distributionInput } from './contract'
+import { distributionInput, trackingInput } from './contract'
 import type { BankInput, CampaignAction, CampaignCsInput, CampaignInput, CategoryInput, CodePurpose, PageOptionsInput, ProfileInput, StaffInput, UpdateInput, VerificationAction } from './contract'
 import * as codes from './codes'
 import * as content from './content'
@@ -13,6 +13,7 @@ import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import * as forms from './forms'
 import * as checkout from './checkout'
+import * as tracking from './tracking'
 import * as invoice from './invoice'
 import * as settlement from './settlement'
 import * as contacts from './contacts'
@@ -211,7 +212,8 @@ const plugin = definePlugin({
     donationsListings: read(({ sql }: RpcContext, userId: number) => embeds.listings(sql, userId)),
     donationsListing: read(({ sql }: RpcContext, userId: number, id: number) => embeds.listingDetail(sql, userId, id)),
     donationsSaveListing: write(({ storage }: RpcContext, userId: number, id: number | null, value: unknown, copyFrom: number | null) => embeds.saveListing(storage, userId, id, value, copyFrom)),
-    /** The campaign's distribution choices (INVENTORY 2.18, 2.24; phase 8 item 3): social proof and the CTA. */
+    /** The campaign's tracking override (INVENTORY 2.17; phase 8 item 4): switch and pixel ids, never a script. */
+    donationsSaveCampaignTracking: write(({ storage }: RpcContext, userId: number, id: number, value: unknown) => campaigns.saveTracking(storage, userId, id, trackingInput(value))),
     donationsSaveCampaignDistribution: write(({ storage }: RpcContext, userId: number, id: number, value: unknown) => campaigns.saveDistribution(storage, userId, id, distributionInput(value))),
     donationsDeleteListing: write(({ storage }: RpcContext, userId: number, id: number) => embeds.deleteListing(storage, userId, id)),
     donationsPublicListing: read(({ sql }: RpcContext, key: string, page: number) => embeds.embedListing(sql, key, page)),
@@ -220,6 +222,8 @@ const plugin = definePlugin({
     donationsPublicTotals: read(({ sql }: RpcContext, filter: { slug?: string | null; year?: number | null }) => embeds.publicTotals(sql, filter)),
     /** The listing's social proof: the institution-wide switch and its real recent gifts (phase 8 item 3). */
     donationsPublicProof: read(({ sql }: RpcContext) => embeds.publicProof(sql)),
+    /** The tracking a public page may load (phase 8 item 4): the effective ids and the consent text, never the token. */
+    donationsPublicTracking: read(({ sql }: RpcContext, slug: string | null) => tracking.publicTracking(sql, slug)),
   },
 })
 
