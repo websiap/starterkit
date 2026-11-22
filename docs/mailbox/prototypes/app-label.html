@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-area="app" data-page="label" class="max-w-3xl space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Label</h1>
+    <p class="text-sm text-muted-foreground">Label hanya terlihat oleh akunmu. Satu email boleh punya beberapa label.</p>
+  </div>
+  <form class="card flex-row flex-wrap items-end gap-3 px-6" onsubmit="add(event)">
+    <div class="min-w-48 flex-1 space-y-2"><label class="label" for="name">Label baru</label><input id="name" class="input" placeholder="mis. Pajak" maxlength="40"></div>
+    <div class="space-y-2"><span class="label">Warna</span><div id="colors" class="flex h-9 items-center gap-1.5"></div></div>
+    <button class="btn btn-primary"><i data-lucide="plus"></i>Tambah</button>
+    <p id="err" class="w-full text-sm text-destructive" hidden></p>
+  </form>
+  <div class="card gap-0 py-0"><ul id="list" class="divide-y"></ul></div>
+</main>
+<script>
+const { LABELS } = window.MAIL
+const COLORS = ['#b3382b', '#a35a00', '#18794e', '#0e7490', '#2563eb', '#7c3aed', '#be185d', '#667361']
+let color = COLORS[4]
+function paint() {
+  document.getElementById('colors').innerHTML = COLORS.map((c) => `<button type="button" onclick="color='${c}';paint()" class="size-6 rounded-full ring-offset-2 ring-offset-card ${c === color ? 'ring-2 ring-ring' : ''}" style="background:${c}" aria-label="Warna ${c}"></button>`).join('')
+  document.getElementById('list').innerHTML = LABELS.map((l) => `<li class="flex items-center gap-3 px-5 py-3">
+    <span class="size-3 rounded-full" style="background:${l.color}"></span>
+    <a href="app-mail.html?label=${l.id}" class="flex-1 font-medium hover:underline">${P.esc(l.name)}</a>
+    <span class="text-sm tabular-nums text-muted-foreground">${l.count} email</span>
+    <button class="btn btn-ghost btn-icon size-8" title="Ganti nama" onclick="rename('${l.id}')"><i data-lucide="pencil"></i></button>
+    <button class="btn btn-ghost btn-icon size-8 text-destructive" title="Hapus" onclick="del('${l.id}')"><i data-lucide="trash-2"></i></button></li>`).join('')
+  P.icons()
+}
+function add(ev) {
+  ev.preventDefault()
+  const n = document.getElementById('name'), err = document.getElementById('err'), v = n.value.trim()
+  err.hidden = true
+  if (!v) { err.textContent = 'Isi nama labelnya.'; err.hidden = false; return }
+  if (LABELS.some((l) => l.name.toLowerCase() === v.toLowerCase())) { err.textContent = 'Label dengan nama ini sudah ada.'; err.hidden = false; return }
+  LABELS.push({ id: 'n' + Date.now(), name: v, color, count: 0 }); n.value = ''; paint(); P.toast(`Label “${v}” dibuat`)
+}
+function rename(id) {
+  const l = LABELS.find((x) => x.id === id), li = [...document.querySelectorAll('#list li')][LABELS.indexOf(l)]
+  li.querySelector('a').outerHTML = `<input class="input h-8 flex-1" value="${P.esc(l.name)}" onkeydown="if(event.key==='Enter'){LABELS.find(x=>x.id==='${id}').name=this.value.trim()||'${P.esc(l.name)}';paint();P.toast('Label disimpan')}" onblur="paint()">`
+  li.querySelector('input').focus()
+}
+function del(id) { const l = LABELS.find((x) => x.id === id); LABELS.splice(LABELS.indexOf(l), 1); paint(); P.toast(`Label “${l.name}” dihapus; ${l.count} email tetap ada`) }
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

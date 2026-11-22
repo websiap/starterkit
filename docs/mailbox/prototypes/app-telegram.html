@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-area="app" data-page="telegram" class="max-w-4xl space-y-6">
+  <div class="space-y-1">
+    <div class="flex items-center gap-2"><h1 class="text-2xl font-semibold tracking-tight">Teruskan ke Telegram</h1><span class="badge badge-outline border-dashed font-normal text-muted-foreground">Fase 4 · plugin mailbox-telegram</span></div>
+    <p class="text-sm text-muted-foreground">Setiap email yang masuk ke akunmu dikirim juga ke chat Telegram, setelah tersimpan di kotak masuk.</p>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[1fr_340px]">
+    <form class="card px-6" onsubmit="event.preventDefault();P.toast('Pengaturan Telegram disimpan')">
+      <div class="flex items-center justify-between gap-4">
+        <div><div class="font-medium">Aktifkan penerusan</div><div class="text-sm text-muted-foreground">Bisa dimatikan kapan saja tanpa menghapus token.</div></div>
+        <button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 items-center rounded-full bg-primary" onclick="const on=this.getAttribute('aria-checked')!=='true';this.setAttribute('aria-checked',on);this.classList.toggle('bg-primary',on);this.classList.toggle('bg-input',!on);this.firstElementChild.classList.toggle('translate-x-4',on);this.firstElementChild.classList.toggle('translate-x-0.5',!on)"><span class="block size-4 translate-x-4 rounded-full bg-background shadow transition-transform"></span></button>
+      </div>
+      <div class="space-y-2">
+        <label class="label" for="tok">Token bot</label>
+        <div class="flex gap-2"><input id="tok" class="input font-mono" placeholder="Tersimpan · ketik untuk mengganti" autocomplete="off"><button type="button" class="btn btn-outline" onclick="P.toast('Bot @kotakdimas_bot terhubung')">Periksa</button></div>
+        <p class="text-xs text-muted-foreground">Buat bot lewat @BotFather. Token disimpan terenkripsi dan tidak pernah dikirim balik ke browser.</p>
+      </div>
+      <div class="space-y-2">
+        <label class="label" for="chat">Chat tujuan</label>
+        <select id="chat" class="input"><option>Dimas Pratama (pribadi) · 51820…</option><option>Grup “Kotak Surat Rumah” · −100244…</option></select>
+        <p class="text-xs text-muted-foreground">Kirim pesan apa saja ke bot dulu, lalu tekan Periksa agar chatnya muncul di sini.</p>
+      </div>
+      <div class="space-y-3">
+        <span class="label">Yang dikirim</span>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" name="mode" class="chk rounded-full" checked>Pengirim, subjek, dan isi teks lengkap (dipecah per 4096 karakter)</label>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" name="mode" class="chk rounded-full">Pengirim dan subjek saja</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="chk" checked>Sertakan tautan untuk membuka email di Mailbox</label>
+      </div>
+      <div class="space-y-2">
+        <span class="label">Alias</span>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" name="al" class="chk rounded-full" checked>Semua alias</label>
+        <label class="flex items-center gap-2 text-sm"><input type="radio" name="al" class="chk rounded-full">Hanya: <span class="badge badge-outline font-normal">dimas@</span><span class="badge badge-outline font-normal">bank@</span><span class="badge badge-outline font-normal">kerja@</span></label>
+      </div>
+      <div class="flex justify-end gap-2 border-t pt-4"><button type="button" class="btn btn-outline" onclick="P.toast('Pesan uji terkirim ke Telegram')"><i data-lucide="send"></i>Kirim pesan uji</button><button class="btn btn-primary">Simpan</button></div>
+    </form>
+
+    <div class="space-y-3">
+      <div class="text-sm font-medium">Pratinjau di Telegram</div>
+      <div class="rounded-2xl bg-[#d9e4d0] p-4 dark:bg-[#1c2a22]">
+        <div class="max-w-[300px] space-y-1 rounded-2xl rounded-tl-sm bg-white p-3 text-[13px] leading-snug text-[#1f2329] shadow-sm dark:bg-[#24332b] dark:text-[#e8ede6]">
+          <div class="font-semibold">📩 bank@contoh.id</div>
+          <div><b>Dari:</b> Bank Sentosa &lt;estatement@banksentosa.example&gt;</div>
+          <div><b>Subjek:</b> e-Statement Rekening November 2026</div>
+          <div class="pt-1 text-[#3b4048] dark:text-[#c7d0c8]">Yth. Bapak Dimas Pratama, terlampir e-Statement rekening tabungan Anda periode 1–20 November 2026…</div>
+          <div class="pt-1">📎 eStatement-112026.pdf (277 KB)</div>
+          <div class="pt-1 text-[#2a6fb0]">Buka di Mailbox ›</div>
+          <div class="text-right text-[11px] text-[#8a9199]">09.58</div>
+        </div>
+      </div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Terakhir dikirim</div><div class="text-sm">Hari ini 10.42 · <span class="text-success">berhasil</span></div><div class="text-xs text-muted-foreground">Gagal kirim tidak mengulang otomatis; email tetap aman di kotak masuk.</div></div>
+    </div>
+  </div>
+  <p class="proto-note">Belum diputuskan (SPEC "Later phases"): token per akun disimpan terenkripsi oleh plugin dengan SETTINGS_KEY, atau starter menambah setting rahasia per pengguna.</p>
+</main>
+</body>
+</html>

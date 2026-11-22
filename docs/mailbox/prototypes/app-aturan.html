@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aturan · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-area="app" data-page="aturan" class="max-w-4xl space-y-6">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="flex-1 space-y-1">
+      <div class="flex items-center gap-2"><h1 class="text-2xl font-semibold tracking-tight">Aturan email masuk</h1><span class="badge badge-outline border-dashed font-normal text-muted-foreground">Fase 5 · plugin mailbox-rules</span></div>
+      <p class="text-sm text-muted-foreground">Dicek berurutan dari atas saat email datang. Aturan pertama yang cocok yang dipakai; tanpa yang cocok, email disimpan biasa.</p>
+    </div>
+    <button class="btn btn-primary" onclick="P.open('ruleDlg')"><i data-lucide="plus"></i>Tambah aturan</button>
+  </div>
+
+  <ol id="rules" class="space-y-2"></ol>
+
+  <div class="card px-6">
+    <div class="font-medium">Uji aturan</div>
+    <div class="grid gap-3 sm:grid-cols-3">
+      <input id="tTo" class="input" value="belanja@contoh.id" aria-label="Ke">
+      <input id="tFrom" class="input" value="promo@marketplace.example" aria-label="Dari">
+      <input id="tSub" class="input" value="Flash sale 11.11" aria-label="Subjek">
+    </div>
+    <div class="flex items-center gap-3"><button class="btn btn-outline btn-sm" onclick="test()">Uji</button><span id="tOut" class="text-sm text-muted-foreground"></span></div>
+  </div>
+  <p class="proto-note">“Teruskan” memakai <code>message.forward()</code> dari Email Routing: alamat tujuan harus sudah diverifikasi di dashboard Cloudflare. “Tolak” memberi pesan gagal kirim ke pengirim; “Buang” diam-diam tidak menyimpan.</p>
+</main>
+
+<div id="ruleDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <form class="w-full max-w-lg space-y-4 rounded-lg border bg-background p-6 shadow-lg" onsubmit="event.preventDefault();P.close('ruleDlg');P.toast('Aturan ditambahkan di urutan terakhir')">
+    <h2 class="text-lg font-semibold">Aturan baru</h2>
+    <div class="space-y-2"><label class="label">Jika</label>
+      <div class="grid grid-cols-[1fr_1fr_1.4fr] gap-2"><select class="input"><option>Penerima</option><option>Pengirim</option><option>Subjek</option></select><select class="input"><option>berisi</option><option>sama dengan</option><option>diawali</option><option>diakhiri</option></select><input class="input" placeholder="mis. @marketplace.example"></div></div>
+    <div class="space-y-2"><label class="label">Maka</label>
+      <div class="grid grid-cols-[1fr_1.4fr] gap-2"><select class="input"><option>Simpan + label</option><option>Teruskan ke</option><option>Tolak</option><option>Buang</option></select><input class="input" placeholder="Label atau alamat tujuan"></div></div>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary">Simpan</button></div>
+  </form>
+</div>
+
+<script>
+const RULES = [
+  { on: true, field: 'Pengirim', op: 'diakhiri', value: '@banksentosa.example', act: 'label', target: 'Keuangan', hits: 31 },
+  { on: true, field: 'Penerima', op: 'sama dengan', value: 'kerja@contoh.id', act: 'forward', target: 'dimas.kantor@surel.example', hits: 127 },
+  { on: true, field: 'Subjek', op: 'berisi', value: 'voucher', act: 'reject', target: '', hits: 12 },
+  { on: false, field: 'Pengirim', op: 'diawali', value: 'promo@', act: 'drop', target: '', hits: 0 },
+]
+const ACT = { label: ['tag', 'Simpan + label', 'badge-secondary'], forward: ['forward', 'Teruskan ke', 'badge-default'], reject: ['ban', 'Tolak', 'badge-destructive'], drop: ['trash', 'Buang', 'badge-warning'] }
+function paint() {
+  document.getElementById('rules').innerHTML = RULES.map((r, i) => `<li class="card flex-row items-center gap-3 px-4 py-3 ${r.on ? '' : 'opacity-60'}">
+    <span class="flex flex-col"><button class="text-muted-foreground hover:text-foreground disabled:opacity-30" ${i ? '' : 'disabled'} onclick="mv(${i},-1)"><i data-lucide="chevron-up" class="size-4"></i></button><button class="text-muted-foreground hover:text-foreground disabled:opacity-30" ${i < RULES.length - 1 ? '' : 'disabled'} onclick="mv(${i},1)"><i data-lucide="chevron-down" class="size-4"></i></button></span>
+    <span class="w-5 text-sm tabular-nums text-muted-foreground">${i + 1}</span>
+    <span class="min-w-0 flex-1 text-sm">Jika <b>${r.field.toLowerCase()}</b> ${r.op} <code>${r.value}</code> <i data-lucide="arrow-right" class="inline size-3.5"></i>
+      <span class="badge ${ACT[r.act][2]} ml-1"><i data-lucide="${ACT[r.act][0]}"></i>${ACT[r.act][1]}</span> ${r.target ? `<span class="text-muted-foreground">${r.target}</span>` : ''}</span>
+    <span class="hidden text-xs tabular-nums text-muted-foreground sm:block">${r.hits}× bulan ini</span>
+    <button role="switch" aria-checked="${r.on}" onclick="RULES[${i}].on=!RULES[${i}].on;paint()" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full ${r.on ? 'bg-primary' : 'bg-input'}"><span class="block size-4 rounded-full bg-background shadow transition-transform ${r.on ? 'translate-x-4' : 'translate-x-0.5'}"></span></button>
+  </li>`).join('')
+  P.icons()
+}
+function mv(i, d) { const [r] = RULES.splice(i, 1); RULES.splice(i + d, 0, r); paint() }
+function test() {
+  const v = { Penerima: document.getElementById('tTo').value, Pengirim: document.getElementById('tFrom').value, Subjek: document.getElementById('tSub').value }
+  const m = (r) => { const s = v[r.field].toLowerCase(), x = r.value.toLowerCase(); return r.op === 'berisi' ? s.includes(x) : r.op === 'sama dengan' ? s === x : r.op === 'diawali' ? s.startsWith(x) : s.endsWith(x) }
+  const i = RULES.findIndex((r) => r.on && m(r))
+  document.getElementById('tOut').innerHTML = i < 0 ? 'Tidak ada yang cocok → <b>disimpan biasa</b>.' : `Cocok dengan aturan <b>#${i + 1}</b> → <b>${ACT[RULES[i].act][1]}</b> ${RULES[i].target}`
+}
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

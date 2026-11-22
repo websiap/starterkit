@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · Admin · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-area="admin" data-page="pengaturan" data-title="Pengaturan" class="max-w-4xl space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Pengaturan</h1>
+    <p class="text-sm text-muted-foreground">Halaman pengaturan starter. Grup <b>Email</b> datang dari <code>features/mailbox/settings.ts</code>; grup lain milik starter.</p>
+  </div>
+  <div data-tabs-root class="space-y-6">
+    <div class="tabs-list" data-tabs>
+      <button class="tabs-trigger" data-tab="email" aria-selected="true"><i data-lucide="mail"></i>Email</button>
+      <button class="tabs-trigger" data-tab="umum"><i data-lucide="settings"></i>Umum</button>
+      <button class="tabs-trigger" data-tab="akun"><i data-lucide="key-round"></i>Akun &amp; login</button>
+    </div>
+
+    <div data-panel="email" class="space-y-6">
+      <div class="card px-6">
+        <div class="flex items-center gap-2 font-medium"><i data-lucide="route" class="size-4"></i>Status Email Routing</div>
+        <ul class="space-y-2 text-sm">
+          <li class="flex items-center gap-2"><i data-lucide="circle-check" class="size-4 text-success"></i>Domain <b>contoh.id</b> diisi</li>
+          <li class="flex items-center gap-2"><i data-lucide="circle-check" class="size-4 text-success"></i>Email terakhir diterima Worker: hari ini 10.42</li>
+          <li class="flex items-start gap-2"><i data-lucide="circle-help" class="mt-0.5 size-4 text-muted-foreground"></i><span>MX dan catch-all diatur di dashboard Cloudflare, tidak bisa dicek dari sini. <a href="#" class="text-primary underline underline-offset-2">Lihat langkah penyiapan</a> (README).</span></li>
+        </ul>
+      </div>
+
+      <form class="card px-6" onsubmit="event.preventDefault();P.toast('Pengaturan disimpan')">
+        <div class="space-y-2"><label class="label" for="dom">Domain email</label><input id="dom" class="input" value="contoh.id">
+          <p class="text-xs text-muted-foreground">Domain tempat alias berada. Kosong: semua email ditolak. Jangan diisi subdomain dashboard.</p></div>
+        <div class="flex items-center justify-between gap-4 border-t pt-4">
+          <div><div class="text-sm font-medium">Catch-all</div><div class="text-xs text-muted-foreground">Alamat yang belum ada dibuat otomatis saat email pertama datang. Mati: hanya alias yang dibuat manual yang menerima email.</div></div>
+          <button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-primary"><span class="block size-4 translate-x-4 rounded-full bg-background shadow"></span></button>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="space-y-2"><label class="label" for="own">Pemilik alias otomatis</label>
+            <select id="own" class="input"><option>Admin pertama (dimas)</option><option>dimas · Dimas Pratama</option><option>sari · Sari Lestari</option></select>
+            <p class="text-xs text-muted-foreground">Alias baru dari catch-all masuk ke akun ini.</p></div>
+          <div class="space-y-2"><label class="label" for="lim">Batas alias otomatis per 24 jam</label>
+            <input id="lim" class="input" type="number" min="0" value="50">
+            <p class="text-xs text-muted-foreground">Semua akun bersama. Melindungi dari spammer yang menebak alamat. 1 terpakai hari ini.</p></div>
+          <div class="space-y-2"><label class="label" for="ret">Simpan email di Sampah</label>
+            <div class="flex items-center gap-2"><input id="ret" class="input w-24" type="number" min="1" value="30"><span class="text-sm text-muted-foreground">hari</span></div>
+            <p class="text-xs text-muted-foreground">Dihapus permanen oleh alarm harian, termasuk file di R2.</p></div>
+        </div>
+        <div class="flex items-center justify-between border-t pt-4 text-xs text-muted-foreground"><span>Terakhir diubah oleh dimas, 21 Nov 2026 19.04</span><button class="btn btn-primary">Simpan</button></div>
+      </form>
+
+      <div class="card px-6">
+        <div class="flex items-center gap-2 font-medium"><i data-lucide="hard-drive" class="size-4"></i>Penyimpanan</div>
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div class="stat"><div class="text-xs text-muted-foreground">Database (Durable Object)</div><div class="text-xl font-semibold tabular-nums">38 MB</div><div class="text-xs text-muted-foreground">metadata, teks, indeks cari</div></div>
+          <div class="stat"><div class="text-xs text-muted-foreground">R2 · bucket mailbox-mail</div><div class="text-xl font-semibold tabular-nums">1,9 GB</div><div class="text-xs text-muted-foreground">.eml asli, HTML, lampiran</div></div>
+          <div class="stat"><div class="text-xs text-muted-foreground">Email tersimpan</div><div class="text-xl font-semibold tabular-nums">2.481</div><div class="text-xs text-muted-foreground">2 akun</div></div>
+        </div>
+        <p class="text-xs text-muted-foreground">Backup di menu Backup hanya berisi database. Isi R2 tidak ikut.</p>
+      </div>
+    </div>
+    <div data-panel="umum" class="card px-6 text-sm text-muted-foreground">Pengaturan umum starter (nama aplikasi, dll.) tidak berubah.</div>
+    <div data-panel="akun" class="card px-6 text-sm text-muted-foreground">Pengaturan login starter (daftar mandiri mati, login Google opsional) tidak berubah.</div>
+  </div>
+  <p class="proto-note">Admin membaca email semua akun di Kotak masuk (filter akun), bukan di area admin. Angka penyimpanan di atas adalah usulan, belum ada di SPEC.</p>
+</main>
+</body>
+</html>

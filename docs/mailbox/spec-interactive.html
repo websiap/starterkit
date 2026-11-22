@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mailbox — Spec interaktif</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f6f7f4; --card:#ffffff; --ink:#1f2622; --muted:#647066; --line:#e1e6df;
+    --acc:#296c4e; --acc-soft:#e6f0ea; --ok:#18794e; --ok-soft:#e4f4ec;
+    --warn:#a35a00; --warn-soft:#fbf0e0; --bad:#b3382b; --bad-soft:#fbe9e7;
+    --info:#0b6fa4; --info-soft:#e6f3fa; --r2:#c2570c; --r2-soft:#fdf0e6; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--acc)}
+  .layout{display:flex;min-height:100vh}
+  aside{width:232px;flex:0 0 232px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  aside .brand{font-weight:800;font-size:16px;margin-bottom:2px}
+  aside .sub{font-size:11.5px;color:var(--muted);margin-bottom:18px}
+  aside nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px;margin-bottom:2px}
+  aside nav a:hover{background:var(--acc-soft)}
+  aside nav a.active{background:var(--acc);color:#fff;font-weight:600}
+  aside nav .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 6px 4px}
+  main{flex:1;min-width:0;padding:28px clamp(16px,4vw,48px) 90px;max-width:1200px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:21px;margin:0 0 4px;scroll-margin-top:20px}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  .lede{color:var(--muted);max-width:75ch;margin:0 0 18px}
+  section{margin-bottom:60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;vertical-align:middle;white-space:nowrap}
+  .b-ok{background:var(--ok-soft);color:var(--ok)} .b-warn{background:var(--warn-soft);color:var(--warn)}
+  .b-bad{background:var(--bad-soft);color:var(--bad)} .b-info{background:var(--info-soft);color:var(--info)}
+  .b-acc{background:var(--acc-soft);color:var(--acc)} .b-mut{background:#eef1ec;color:var(--muted)}
+  .banner{border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+  .banner.info{border-color:var(--info);background:var(--info-soft)}
+  ul.tight{margin:6px 0;padding-left:18px} ul.tight li{margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  code{font-family:var(--mono);font-size:12px;background:#eef1ec;padding:1px 5px;border-radius:5px}
+  pre{font-family:var(--mono);font-size:12px;background:#1f2622;color:#e4ebe5;padding:12px 14px;border-radius:10px;overflow:auto;line-height:1.5}
+  .note{font-size:12.5px;color:var(--muted)}
+  .scroll{overflow-x:auto}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .detail{min-height:62px;margin-top:10px;border-left:3px solid var(--acc);background:var(--acc-soft);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13.5px}
+  /* svg */
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .node{cursor:pointer}
+  .node rect,.node polygon{transition:all .15s}
+  .node:hover rect,.node:hover polygon{stroke-width:2.5}
+  .node.sel rect,.node.sel polygon{stroke:var(--acc);stroke-width:3;filter:drop-shadow(0 0 4px rgba(41,108,78,.35))}
+  /* sequence */
+  .seq{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .seq-head,.seq-row{display:grid;grid-template-columns:44px repeat(var(--cols),1fr)}
+  .seq-head{background:#f1f4ef;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;text-align:center}
+  .seq-head div{padding:9px 4px}
+  .seq-row{position:relative;min-height:40px;cursor:pointer;border-bottom:1px dashed #edf0eb}
+  .seq-row:last-child{border-bottom:0}
+  .seq-row .n{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .seq-row .life{border-left:1px dashed #cfd6cc;margin-left:50%}
+  .seq-row .arrow{position:absolute;top:9px;height:22px;display:flex;align-items:center;font-size:11.5px;white-space:nowrap}
+  .seq-row .arrow .bar{position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--muted)}
+  .seq-row .arrow .bar.dash{border-top-style:dashed}
+  .seq-row .arrow .lbl{position:relative;background:#fff;padding:0 6px;margin:0 auto;border-radius:5px;color:var(--ink);transform:translateY(-11px);font-weight:600}
+  .seq-row .arrow .tip{position:absolute;top:50%;width:0;height:0;border:5px solid transparent;transform:translateY(-4px)}
+  .seq-row .self{position:absolute;top:8px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:7px;background:#f1f4ef;border:1px solid var(--line);white-space:nowrap;transform:translateX(-50%)}
+  .seq-row.on{background:var(--acc-soft)}
+  .seq-row.on .arrow .bar{border-top-color:var(--acc)} .seq-row.on .arrow .lbl{color:var(--acc);background:var(--acc-soft)}
+  .seq-row.on .self{background:var(--acc);border-color:var(--acc);color:#fff}
+  .seq-ctl{display:flex;align-items:center;gap:8px;margin:10px 0}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  .btn:hover{border-color:var(--acc);color:var(--acc)}
+  .kind-r2{color:var(--r2)!important} .kind-bad{color:var(--bad)!important}
+  /* layers */
+  .layer{border:2px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-top:10px;background:#fff}
+  .layer>.t{font-size:12.5px;font-weight:700;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .layer.l1{border-color:#c9d9cf;background:#f7faf8}.layer.l2{border-color:#9ec2ad}.layer.l3{border-color:var(--acc)}.layer.l4{border-style:dashed;border-color:#cbd3c8;background:#fbfcfa}
+  /* proto */
+  .frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;margin:0 auto;transition:width .2s}
+  .frame iframe{display:block;width:100%;height:700px;border:0}
+  /* matrix */
+  .yes{color:var(--ok);font-weight:700}.no{color:var(--bad);font-weight:700}.own{color:var(--info);font-weight:700}
+  .phase{position:relative;padding-left:22px}
+  .phase:before{content:"";position:absolute;left:6px;top:6px;bottom:-14px;border-left:2px solid var(--line)}
+  .phase:last-child:before{display:none}
+  .phase .dot{position:absolute;left:0;top:4px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--line)}
+  .phase.done .dot{border-color:var(--ok);background:var(--ok)} .phase.now .dot{border-color:var(--acc)}
+  @media (max-width:900px){aside{display:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand">📬 Mailbox</div>
+  <div class="sub">usecase/mailbox · spec interaktif<br>draf 22 Nov 2026</div>
+  <nav id="nav">
+    <div class="grp">Produk</div>
+    <a href="#overview">Ikhtisar</a>
+    <a href="#decisions">Keputusan &amp; pertanyaan</a>
+    <a href="#origin">Asal fitur</a>
+    <div class="grp">Sistem</div>
+    <a href="#arch">Arsitektur</a>
+    <a href="#inbound">Alur email masuk</a>
+    <a href="#alias">Keputusan alias</a>
+    <a href="#data">Model data</a>
+    <a href="#r2">Penyimpanan R2</a>
+    <a href="#safety">Membaca email dengan aman</a>
+    <a href="#live">Live update</a>
+    <a href="#purge">Purge Sampah</a>
+    <div class="grp">Aturan</div>
+    <a href="#perm">Akses &amp; kepemilikan</a>
+    <a href="#settings">Pengaturan</a>
+    <a href="#api">API</a>
+    <a href="#limits">Batas platform</a>
+    <div class="grp">Rencana</div>
+    <a href="#prototypes">Prototype</a>
+    <a href="#plan">Fase</a>
+  </nav>
+</aside>
+<main>
+
+<!-- ============================================================ -->
+<section id="overview">
+  <h1>Mailbox</h1>
+  <p class="lede">Kotak surat <b>hanya-terima</b> untuk domain sendiri, di atas starter Hono + React + Durable Object. Dibangun ulang dari <b>mailsiap</b> (dasar arsitektur) dan <b>mailnest</b> (fitur saja). Dokumen kanonis tetap <code>docs/mailbox/SPEC.md</code>; halaman ini versi visualnya.</p>
+  <div class="banner"><b>Status:</b> disetujui 22 Nov 2026, kecuali Q3 yang dijawab di fase 1. Hook <code>email</code> ada di <code>main</code> (<code>ad9dce2</code>).</div>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">👥 Banyak akun</h3><p class="note" style="font-size:13px">Satu instalasi = satu domain. Tiap akun memiliki alias dan email di dalamnya. Member hanya melihat miliknya (record orang lain dijawab 404); <b>admin melihat dan mengelola email semua akun</b>.</p></div>
+    <div class="card"><h3 style="margin-top:0">📮 Alias persisten + catch-all</h3><p class="note" style="font-size:13px">Satu alamat per layanan. Alamat baru dibuat otomatis saat email pertama datang (dengan batas harian). Alias yang dimatikan tetap menolak, tidak pernah hidup lagi sendiri.</p></div>
+    <div class="card"><h3 style="margin-top:0">🖼 Tampil seperti dikirim</h3><p class="note" style="font-size:13px">Layout HTML dipertahankan; keamanan datang dari CSP <code>sandbox</code> dan iframe tanpa izin, bukan dari merombak isi. Gambar dari internet diblokir sampai diminta.</p></div>
+    <div class="card"><h3 style="margin-top:0">🗄 SQLite + satu bucket R2</h3><p class="note" style="font-size:13px">Database Durable Object menyimpan yang dicari dan diurutkan (plus FTS5). R2 menyimpan <code>.eml</code> asli, HTML, dan lampiran, dengan key berawalan id pengguna.</p></div>
+    <div class="card"><h3 style="margin-top:0">⚡ Langsung, tanpa polling</h3><p class="note" style="font-size:13px">WebSocket hibernation di Durable Object. Sinyal tanpa isi email ke socket pemilik saja; SPA mengambil ulang daftar lewat HTTP.</p></div>
+    <div class="card"><h3 style="margin-top:0">🚫 Bukan klien email penuh</h3><p class="note" style="font-size:13px">Tidak mengirim atau membalas, tidak ada IMAP/POP3, tidak ada login Cloudflare Access, tidak ada CLI penyiapan, dan tidak mengimpor data lama.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="decisions">
+  <h2>Keputusan &amp; pertanyaan terbuka</h2>
+  <p class="lede">Yang sudah diputuskan bersama pengguna, dan yang masih perlu jawaban sebelum fase 1.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">Sudah diputuskan · 22 Nov 2026</h3>
+      <table>
+        <tr><td><span class="badge b-ok">diputuskan</span></td><td><b>Multi-user.</b> Setiap akun memiliki alias sendiri.</td></tr>
+        <tr><td><span class="badge b-ok">diputuskan</span></td><td><b>Admin melihat semua email</b> semua akun (filter akun di kotak masuk). Status "dibaca" tetap milik pemilik.</td></tr>
+        <tr><td><span class="badge b-ok">diputuskan</span></td><td><b>Satu domain</b> per instalasi (menutup Q2).</td></tr>
+        <tr><td><span class="badge b-ok">diputuskan</span></td><td><b>Mulai kosong.</b> Tidak ada impor dari mailsiap atau mailnest.</td></tr>
+        <tr><td><span class="badge b-ok">diputuskan</span></td><td><b>Nama Worker <code>mailbox</code></b>, class <code>MailboxDb</code>, tag rilis <code>mailbox/v…</code>.</td></tr>
+        <tr><td><span class="badge b-ok">selesai</span></td><td><b>Hook <code>email</code> di main.</b> Satu plugin aktif menerima handler <code>email()</code> Worker.</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Pertanyaan</h3>
+      <table>
+        <tr><td><span class="badge b-ok">Q1</span></td><td><s>Pemilik alias catch-all.</s> Diputuskan: satu akun lewat setting, default admin pertama.</td></tr>
+        <tr><td><span class="badge b-ok">Q2</span></td><td><s>Satu domain atau beberapa.</s> Diputuskan: satu domain.</td></tr>
+        <tr><td><span class="badge b-bad">Q3</span></td><td><b>Tolak permanen atau sementara.</b> Klaim mailsiap bahwa batas harian memberi "temporary failure" tidak cocok dengan kodenya (<code>setReject</code> = bounce). Perlu dicek ke dokumentasi Cloudflare: apa yang diterima pengirim saat hook melempar error, misalnya saat backup berjalan.</td></tr>
+        <tr><td><span class="badge b-ok">Q4</span></td><td><s>Layout.</s> Diputuskan: shell starter. Layar penuh bisa menyusul.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="origin">
+  <h2>Asal fitur</h2>
+  <p class="lede">Apa yang dibawa dari tiap sumber, apa yang diubah, dan apa yang sengaja ditinggal.</p>
+  <div class="chips" id="originChips">
+    <button class="chip on" data-f="all">Semua</button><button class="chip" data-f="bawa">Dibawa</button><button class="chip" data-f="ubah">Diubah</button><button class="chip" data-f="baru">Baru</button><button class="chip" data-f="tidak">Tidak dibawa</button>
+  </div>
+  <div class="card scroll" style="padding:6px 10px"><table id="originTable">
+    <thead><tr><th>Fitur</th><th>mailsiap</th><th>mailnest</th><th>Di mailbox</th><th>Status</th></tr></thead><tbody></tbody>
+  </table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="arch">
+  <h2>Arsitektur</h2>
+  <p class="lede">Satu Worker, satu Durable Object, satu bucket R2. Klik kotak untuk penjelasan.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 960 480" width="100%" style="min-width:840px" id="archsvg">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#647066"/></marker>
+      <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2570c"/></marker>
+      <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#296c4e"/></marker>
+    </defs>
+    <!-- worker frame -->
+    <rect x="455" y="20" width="250" height="430" rx="16" fill="#f3f7f4" stroke="#9ec2ad" stroke-width="1.5"/>
+    <text x="580" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#296c4e">Worker “mailbox”</text>
+    <!-- edges -->
+    <path d="M190 90 H 248" stroke="#647066" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="219" y="82" text-anchor="middle" font-size="10.5" fill="#647066">SMTP</text>
+    <path d="M420 90 H 478" stroke="#647066" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="449" y="82" text-anchor="middle" font-size="10.5" fill="#647066">catch-all</text>
+    <path d="M690 82 H 758" stroke="#296c4e" stroke-width="2" fill="none" marker-end="url(#aha)"/>
+    <text x="724" y="74" text-anchor="middle" font-size="10.5" fill="#296c4e">RPC write</text>
+    <path d="M690 104 H 738 V 360 H 758" stroke="#c2570c" stroke-width="2" fill="none" marker-end="url(#ahr)"/>
+    <path d="M190 330 H 478" stroke="#647066" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="330" y="322" text-anchor="middle" font-size="10.5" fill="#647066">HTTPS · cookie sesi</text>
+    <path d="M478 395 H 190" stroke="#296c4e" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#aha)"/>
+    <text x="330" y="412" text-anchor="middle" font-size="10.5" fill="#296c4e">WebSocket: {type:'mail'}</text>
+    <path d="M690 200 H 758" stroke="#296c4e" stroke-width="2" fill="none" marker-end="url(#aha)"/>
+    <text x="724" y="192" text-anchor="middle" font-size="10.5" fill="#296c4e">RPC</text>
+    <path d="M690 232 H 720 V 385 H 758" stroke="#c2570c" stroke-width="2" fill="none" marker-end="url(#ahr)"/>
+    <path d="M690 412 H 758" stroke="#c2570c" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#ahr)"/>
+    <path d="M850 280 V 338" stroke="#c2570c" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#ahr)"/>
+    <text x="858" y="314" font-size="10.5" fill="#c2570c">alarm: delete</text>
+    <g font-size="11"><line x1="40" y1="462" x2="70" y2="462" stroke="#296c4e" stroke-width="2"/><text x="76" y="466" fill="#296c4e">RPC ke Durable Object (write di dalam lock backup)</text>
+      <line x1="390" y1="462" x2="420" y2="462" stroke="#c2570c" stroke-width="2"/><text x="426" y="466" fill="#c2570c">R2: put dari hook · get dari route · delete dari alarm dan userDeleted (putus-putus)</text></g>
+    <!-- nodes -->
+    <g class="node" data-k="sender"><rect x="20" y="60" width="170" height="60" rx="12" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="105" y="86" text-anchor="middle" font-size="13" font-weight="700">Pengirim</text><text x="105" y="104" text-anchor="middle" font-size="11" fill="#647066">server email mana pun</text></g>
+    <g class="node" data-k="routing"><rect x="250" y="60" width="170" height="60" rx="12" fill="#fff7ef" stroke="#e9b98c" stroke-width="1.5"/><text x="335" y="86" text-anchor="middle" font-size="13" font-weight="700">Email Routing</text><text x="335" y="104" text-anchor="middle" font-size="11" fill="#647066">MX contoh.id · ≤ 25 MB</text></g>
+    <g class="node" data-k="hook"><rect x="480" y="58" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="82" text-anchor="middle" font-size="12.5" font-weight="700">email() → hook mailbox</text><text x="585" y="100" text-anchor="middle" font-size="10.5" fill="#647066">resolve alias · R2 · parse · store</text></g>
+    <g class="node" data-k="routes"><rect x="480" y="185" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="209" text-anchor="middle" font-size="12.5" font-weight="700">Hono /api/mailbox/*</text><text x="585" y="227" text-anchor="middle" font-size="10.5" fill="#647066">route tipis · contract.ts · sesi</text></g>
+    <g class="node" data-k="spa"><rect x="480" y="300" width="210" height="62" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="585" y="324" text-anchor="middle" font-size="12.5" font-weight="700">SPA /app · /admin</text><text x="585" y="342" text-anchor="middle" font-size="10.5" fill="#647066">React · shell starter</text></g>
+    <g class="node" data-k="userdel"><rect x="480" y="378" width="210" height="50" rx="10" fill="#fff" stroke="#9ec2ad" stroke-width="1.5" stroke-dasharray="5 4"/><text x="585" y="400" text-anchor="middle" font-size="12" font-weight="700">hook userDeleted</text><text x="585" y="416" text-anchor="middle" font-size="10.5" fill="#647066">hapus prefix R2 akun</text></g>
+    <g class="node" data-k="do"><rect x="760" y="30" width="185" height="250" rx="14" fill="#eef5f0" stroke="#296c4e" stroke-width="1.8"/><text x="852" y="54" text-anchor="middle" font-size="13" font-weight="700">MailboxDb “main”</text><text x="852" y="70" text-anchor="middle" font-size="10.5" fill="#647066">Durable Object SQLite</text>
+      <g font-size="11"><rect x="775" y="84" width="155" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="852" y="100" text-anchor="middle">auth · settings · backup</text>
+      <rect x="775" y="114" width="155" height="40" rx="6" fill="#fff" stroke="#296c4e"/><text x="852" y="131" text-anchor="middle" font-weight="700">plugin mailbox</text><text x="852" y="146" text-anchor="middle" fill="#647066">tabel mailbox_* + FTS5</text>
+      <rect x="775" y="160" width="155" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="852" y="176" text-anchor="middle">write lock (backup)</text>
+      <rect x="775" y="190" width="155" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="852" y="206" text-anchor="middle">WebSocket hub · tag u:&lt;id&gt;</text>
+      <rect x="775" y="220" width="155" height="24" rx="6" fill="#fff" stroke="#d7e3da"/><text x="852" y="236" text-anchor="middle">alarm harian · purge</text>
+      <text x="852" y="265" text-anchor="middle" fill="#647066">semua SQL di server.ts</text></g></g>
+    <g class="node" data-k="r2"><rect x="760" y="340" width="185" height="100" rx="14" fill="#fdf0e6" stroke="#c2570c" stroke-width="1.8"/><text x="852" y="364" text-anchor="middle" font-size="13" font-weight="700">R2 · mailbox-mail</text>
+      <text x="852" y="384" text-anchor="middle" font-size="11" fill="#7a4a24" font-family="ui-monospace,Menlo,monospace">&lt;user&gt;/&lt;email&gt;/raw.eml</text><text x="852" y="400" text-anchor="middle" font-size="11" fill="#7a4a24" font-family="ui-monospace,Menlo,monospace">…/body.html</text><text x="852" y="416" text-anchor="middle" font-size="11" fill="#7a4a24" font-family="ui-monospace,Menlo,monospace">…/att/&lt;id&gt;</text></g>
+    <g class="node" data-k="browser"><rect x="20" y="300" width="170" height="120" rx="12" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="105" y="330" text-anchor="middle" font-size="13" font-weight="700">Browser pengguna</text><text x="105" y="350" text-anchor="middle" font-size="11" fill="#647066">daftar + panel baca</text><text x="105" y="368" text-anchor="middle" font-size="11" fill="#647066">iframe sandbox untuk isi</text><text x="105" y="386" text-anchor="middle" font-size="11" fill="#647066">socket hidup per tab</text></g>
+  </svg>
+  <div class="detail" id="archdetail"><b>Klik kotak mana saja</b><p class="note" style="margin:4px 0 0">Setiap komponen menjelaskan tanggung jawabnya dan aturan starter yang berlaku.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="inbound">
+  <h2>Alur email masuk</h2>
+  <p class="lede">Dari pengirim menekan "kirim" sampai email muncul di tab pemilik. Klik baris atau gunakan tombol untuk melangkah.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="in" data-d="-1">‹ Sebelumnya</button><button class="btn" data-seq="in" data-d="1">Berikutnya ›</button><span class="note" id="inPos"></span></div>
+  <div class="seq" id="seqIn"></div>
+  <div class="detail" id="inDetail"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">Kenapa raw disimpan dulu</h3><p class="note" style="font-size:13px">Parser bersifat lossy dan perilakunya berubah. <code>.eml</code> asli adalah sumber kebenaran: kalau parse gagal, baris tetap ditulis dari header yang ada dan file aslinya tetap bisa diunduh.</p></div>
+    <div class="card"><h3 style="margin-top:0">Kenapa dua RPC, bukan satu</h3><p class="note" style="font-size:13px">Hook berjalan di Worker, bukan di dalam Durable Object. Memanggil R2 dan parsing terjadi di antara keduanya, jadi tidak boleh di dalam satu <code>write(...)</code>. Masing-masing RPC memegang lock sendiri; tidak ada <code>await</code> antara cek dan tulis di dalam satu RPC.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="alias">
+  <h2>Keputusan alias</h2>
+  <p class="lede">Yang dijalankan <code>mailboxResolveRecipient</code> dalam satu transaksi. Klik belah ketupat untuk alasan tiap cabang.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 960 540" width="100%" style="min-width:820px">
+    <defs><marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#647066"/></marker></defs>
+    <g stroke="#647066" stroke-width="1.8" fill="none" marker-end="url(#at)">
+      <path d="M480 66 V 92"/><path d="M480 142 V 168"/>
+      <path d="M380 200 H 220 V 246"/><path d="M580 200 H 700 V 246"/>
+      <path d="M220 306 V 330 H 120 V 362"/><path d="M220 306 V 330 H 330 V 362"/>
+      <path d="M800 276 H 858"/><path d="M700 306 V 334"/>
+      <path d="M800 364 H 858"/><path d="M700 394 V 422"/>
+      <path d="M800 452 H 858"/><path d="M600 452 H 548"/>
+    </g>
+    <g font-size="11" font-weight="700" fill="#647066">
+      <text x="300" y="192">ya</text><text x="625" y="192">tidak</text>
+      <text x="130" y="326">aktif</text><text x="290" y="326">mati</text>
+      <text x="812" y="268">tidak</text><text x="708" y="324">ya</text>
+      <text x="812" y="356">tidak</text><text x="708" y="414">ya</text>
+      <text x="812" y="444">habis</text><text x="560" y="444">ada</text>
+    </g>
+    <rect x="340" y="20" width="280" height="46" rx="10" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="480" y="40" text-anchor="middle" font-size="12.5" font-weight="700">Email ke News+Netflix@Contoh.ID</text><text x="480" y="56" text-anchor="middle" font-size="10.5" fill="#647066">message.to dari Email Routing</text>
+    <rect x="340" y="94" width="280" height="48" rx="10" fill="#fff" stroke="#b9c4b6" stroke-width="1.5"/><text x="480" y="114" text-anchor="middle" font-size="12.5" font-weight="700">huruf kecil · pisah di @ terakhir</text><text x="480" y="131" text-anchor="middle" font-size="10.5" fill="#647066">buang +tag → news @ contoh.id</text>
+    <g class="node" data-k="exists"><polygon points="480,170 580,200 480,230 380,200" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5"/><text x="480" y="204" text-anchor="middle" font-size="12" font-weight="700">Alias ada?</text></g>
+    <g class="node" data-k="enabled"><polygon points="220,248 310,277 220,306 130,277" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5"/><text x="220" y="281" text-anchor="middle" font-size="12" font-weight="700">Aktif?</text></g>
+    <g class="node" data-k="domain"><polygon points="700,248 800,277 700,306 600,277" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5"/><text x="700" y="274" text-anchor="middle" font-size="11" font-weight="700">Domain cocok &amp;</text><text x="700" y="288" text-anchor="middle" font-size="11" font-weight="700">catch-all aktif?</text></g>
+    <g class="node" data-k="valid"><polygon points="700,336 800,365 700,394 600,365" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5"/><text x="700" y="369" text-anchor="middle" font-size="11.5" font-weight="700">Local part valid?</text></g>
+    <g class="node" data-k="budget"><polygon points="700,424 800,453 700,482 600,453" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5"/><text x="700" y="450" text-anchor="middle" font-size="11" font-weight="700">Kuota alias otomatis</text><text x="700" y="464" text-anchor="middle" font-size="11" font-weight="700">24 jam tersisa?</text></g>
+    <rect x="45" y="364" width="150" height="50" rx="10" fill="#e4f4ec" stroke="#18794e" stroke-width="1.5"/><text x="120" y="385" text-anchor="middle" font-size="12.5" font-weight="700" fill="#18794e">✓ Terima</text><text x="120" y="402" text-anchor="middle" font-size="10.5" fill="#18794e">milik pemilik alias</text>
+    <rect x="255" y="364" width="150" height="50" rx="10" fill="#fbe9e7" stroke="#b3382b" stroke-width="1.5"/><text x="330" y="385" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b3382b">✕ Tolak</text><text x="330" y="402" text-anchor="middle" font-size="10.5" fill="#b3382b">tidak pernah dihidupkan lagi</text>
+    <rect x="860" y="254" width="92" height="44" rx="10" fill="#fbe9e7" stroke="#b3382b" stroke-width="1.5"/><text x="906" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#b3382b">✕ Tolak</text>
+    <rect x="860" y="342" width="92" height="44" rx="10" fill="#fbe9e7" stroke="#b3382b" stroke-width="1.5"/><text x="906" y="369" text-anchor="middle" font-size="12" font-weight="700" fill="#b3382b">✕ Tolak</text>
+    <g class="node" data-k="limit"><rect x="860" y="428" width="92" height="50" rx="10" fill="#fbf0e0" stroke="#a35a00" stroke-width="1.5"/><text x="906" y="450" text-anchor="middle" font-size="12" font-weight="700" fill="#a35a00">✕ Tolak</text><text x="906" y="466" text-anchor="middle" font-size="10" fill="#a35a00">lihat Q3</text></g>
+    <rect x="330" y="428" width="218" height="52" rx="10" fill="#e4f4ec" stroke="#18794e" stroke-width="1.5"/><text x="439" y="449" text-anchor="middle" font-size="12" font-weight="700" fill="#18794e">✓ Buat alias is_auto = 1</text><text x="439" y="467" text-anchor="middle" font-size="10.5" fill="#18794e">milik mailbox.catchAllOwner</text>
+    <text x="480" y="520" text-anchor="middle" font-size="11" fill="#647066">Penolakan memakai message.setReject(alasan) di tingkat SMTP: tidak ada yang disimpan, spam tebakan alamat tidak memakan ruang.</text>
+  </svg>
+  <div class="detail" id="aliasdetail"><b>Klik belah ketupat</b><p class="note" style="margin:4px 0 0">Setiap cek punya alasan dari pengalaman mailsiap.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="data">
+  <h2>Model data</h2>
+  <p class="lede">Migrasi <code>mailbox_0001_mailbox</code>, <code>after: ['auth']</code>. Waktu dalam detik Unix; id berupa teks acak karena key R2 ditulis sebelum barisnya ada. Klik tabel untuk kolom dan indeksnya.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 960 420" width="100%" style="min-width:820px">
+    <g stroke="#9aa79b" stroke-width="1.6" fill="none">
+      <path d="M200 190 C 230 190, 230 110, 258 110"/><path d="M200 220 C 230 220, 230 320, 258 320"/>
+      <path d="M200 205 C 360 205, 360 250, 518 250" stroke-dasharray="4 4"/>
+      <path d="M460 110 H 518"/><path d="M730 110 H 778"/><path d="M625 290 V 308"/>
+      <path d="M460 345 H 518"/><path d="M730 200 C 755 200, 755 275, 778 275" stroke-dasharray="6 4" stroke="#296c4e"/>
+    </g>
+    <g font-size="10.5" fill="#647066"><text x="232" y="102">1 · *</text><text x="232" y="335">1 · *</text><text x="300" y="242">user_id disalin</text><text x="476" y="102">1 · *</text><text x="742" y="102">1 · *</text><text x="632" y="304">1 · *</text><text x="476" y="338">1 · *</text><text x="738" y="290" fill="#296c4e">trigger</text></g>
+    <g class="node" data-k="users"><rect x="30" y="150" width="170" height="100" rx="10" fill="#f1f4ef" stroke="#b9c4b6" stroke-width="1.5"/><text x="115" y="174" text-anchor="middle" font-size="12.5" font-weight="700">users</text><text x="115" y="192" text-anchor="middle" font-size="10.5" fill="#647066">milik starter (auth)</text><text x="115" y="214" text-anchor="middle" font-size="10.5" fill="#647066" font-family="ui-monospace,Menlo,monospace">id · username · role</text><text x="115" y="232" text-anchor="middle" font-size="10.5" fill="#647066">tidak diubah</text></g>
+    <g class="node" data-k="aliases"><rect x="260" y="40" width="200" height="150" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="360" y="62" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_aliases</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="274" y="84">id · user_id →users</text><text x="274" y="102">local_part · domain</text><text x="274" y="120">label · note</text><text x="274" y="138">is_enabled · is_auto</text><text x="274" y="156">created_at</text><text x="274" y="176" fill="#296c4e">UNIQUE(local_part,domain)</text></g></g>
+    <g class="node" data-k="labels"><rect x="260" y="280" width="200" height="100" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="360" y="302" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_labels</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="274" y="324">id · user_id →users</text><text x="274" y="342">name · color</text><text x="274" y="362" fill="#296c4e">UNIQUE(user_id,name)</text></g></g>
+    <g class="node" data-k="emails"><rect x="520" y="30" width="210" height="260" rx="10" fill="#fff" stroke="#296c4e" stroke-width="2"/><text x="625" y="52" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_emails</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="534" y="74">id · alias_id →aliases</text><text x="534" y="92">user_id (salinan)</text><text x="534" y="110">message_id · to_address</text><text x="534" y="128">from_address · from_name</text><text x="534" y="146">subject · snippet</text><text x="534" y="164">body_text (≤200k)</text><text x="534" y="182">is_read · is_starred</text><text x="534" y="200">is_archived · is_trashed</text><text x="534" y="218">trashed_at · received_at</text><text x="534" y="236">raw_key · html_key</text><text x="534" y="254">has_attachments · size</text><text x="534" y="272">blocked_images</text></g></g>
+    <g class="node" data-k="emaillabels"><rect x="520" y="310" width="210" height="70" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="625" y="332" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_email_labels</text><text x="625" y="354" text-anchor="middle" font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640">PK(email_id, label_id)</text></g>
+    <g class="node" data-k="attachments"><rect x="780" y="40" width="160" height="140" rx="10" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="860" y="62" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_attachments</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="792" y="84">id · email_id</text><text x="792" y="102">filename</text><text x="792" y="120">content_type</text><text x="792" y="138">size_bytes · r2_key</text><text x="792" y="156">content_id (cid:)</text></g></g>
+    <g class="node" data-k="fts"><rect x="780" y="215" width="160" height="110" rx="10" fill="#eef5f0" stroke="#296c4e" stroke-width="1.5" stroke-dasharray="5 3"/><text x="860" y="237" text-anchor="middle" font-size="12.5" font-weight="700">mailbox_emails_fts</text><text x="860" y="254" text-anchor="middle" font-size="10.5" fill="#647066">FTS5 virtual · unicode61</text><g font-size="10.5" font-family="ui-monospace,Menlo,monospace" fill="#3d4640"><text x="792" y="276">email_id UNINDEXED</text><text x="792" y="294">from_* · subject</text><text x="792" y="312">body_text</text></g></g>
+  </svg>
+  <div class="detail" id="dmdetail"><b>Klik tabel</b><p class="note" style="margin:4px 0 0">Semua ON DELETE CASCADE: menghapus akun atau alias menghapus email, lampiran, dan labelnya.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="r2">
+  <h2>Penyimpanan R2</h2>
+  <p class="lede">Satu bucket menggantikan tiga bucket mailsiap: lebih sederhana dibuat oleh <code>bun run deploy</code>, dan objek satu akun bisa dihapus per prefix.</p>
+  <div class="grid g2">
+    <div class="card"><pre>mailbox-mail/
+└─ 7/                          ← users.id
+   ├─ 01JD…QX/                 ← mailbox_emails.id
+   │  ├─ raw.eml               ← selalu, ditulis pertama
+   │  ├─ body.html             ← kalau ada bagian HTML
+   │  └─ att/
+   │     ├─ 01JD…A1            ← mailbox_attachments.id
+   │     └─ 01JD…A2
+   └─ 01JD…R8/
+      └─ raw.eml               ← email teks biasa</pre></div>
+    <div class="card">
+      <h3 style="margin-top:0">Aturan</h3>
+      <ul class="tight" style="font-size:13.5px">
+        <li>Key tidak pernah dikirim ke browser; route mencari key lewat id email dan memeriksa kepemilikan.</li>
+        <li><code>userDeleted</code>: baris sudah hilang karena cascade, jadi hook menghapus prefix <code>&lt;user_id&gt;/</code>.</li>
+        <li>Purge Sampah menghapus objek per batch setelah barisnya dihapus.</li>
+        <li>Memindahkan alias ke akun lain <b>tidak didukung</b> di versi pertama, karena key membawa id pemilik lama.</li>
+        <li>Backup starter hanya berisi database. Isi R2 <b>tidak ikut</b>, dan README harus menyebutnya.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="safety">
+  <h2>Membaca email dengan aman</h2>
+  <p class="lede">Isi email adalah konten dari penyerang yang diminta untuk ditampilkan. Lapisan dari luar ke dalam; yang benar-benar menahan skrip adalah lapisan 2 dan 3.</p>
+  <div class="grid g2">
+    <div>
+      <div class="layer l1"><div class="t"><span class="badge b-acc">1</span> Origin dashboard <span class="badge b-mut">/app</span></div><span class="note">SPA milik pengguna, cookie sesi. Isi email tidak pernah disisipkan ke DOM ini.</span>
+        <div class="layer l2"><div class="t"><span class="badge b-acc">2</span> <code>&lt;iframe sandbox=""&gt;</code> <span class="badge b-acc">tanpa izin apa pun</span></div><span class="note">Origin unik, skrip mati, form mati, tidak bisa membuka jendela atau menavigasi induknya.</span>
+          <div class="layer l3"><div class="t"><span class="badge b-acc">3</span> Header respons <code>GET /api/mailbox/emails/:id/body</code></div><span class="note">CSP dengan <code>sandbox</code> berlaku walaupun URL dibuka langsung di tab.</span>
+            <div class="layer l4"><div class="t"><span class="badge b-acc">4</span> HTML tersimpan di R2 <span class="badge b-warn">hanya merapikan</span></div><span class="note">Saat ingest: buang <code>&lt;script&gt;</code>, atribut <code>on*</code> biasa, <code>javascript:</code>. Regex atas HTML bisa dilewati, jadi ini bukan pertahanan.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">CSP yang dikirim</h3>
+      <div class="chips" id="cspChips"><button class="chip on" data-i="0">Gambar diblokir</button><button class="chip" data-i="1">?images=1</button></div>
+      <pre id="cspPre"></pre>
+      <ul class="tight" style="font-size:13px">
+        <li><code>cid:</code> di-inline sebagai <code>data:</code> saat disajikan, dibatasi per file dan total. <b>SVG tidak pernah</b> di-inline.</li>
+        <li>Lampiran: <code>Content-Disposition: attachment</code> + <code>X-Content-Type-Options: nosniff</code>. Tidak ada yang dibuka di tempat.</li>
+        <li>Jumlah gambar jarak jauh dihitung saat ingest (<code>blocked_images</code>), jadi tawaran "Tampilkan gambar" hanya muncul kalau memang ada.</li>
+        <li>Starter tidak mengirim <code>X-Frame-Options</code> atau <code>frame-ancestors</code> (sudah dicek), jadi iframe same-origin tidak terblokir.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="live">
+  <h2>Live update</h2>
+  <p class="lede">Memakai hook starter yang sudah dipakai catatbareng: <code>fetch</code>, <code>init</code>, <code>webSocket*</code>, <code>afterWrite</code>. Socket diberi tag per pengguna (dan <code>admin</code> untuk admin), jadi sinyal sampai ke pemilik dan para admin saja.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="live" data-d="-1">‹ Sebelumnya</button><button class="btn" data-seq="live" data-d="1">Berikutnya ›</button><span class="note" id="livePos"></span></div>
+  <div class="seq" id="seqLive"></div>
+  <div class="detail" id="liveDetail"></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="purge">
+  <h2>Purge Sampah</h2>
+  <p class="lede">Hook <code>alarm</code> milik plugin mailbox (belum ada plugin starter yang memakainya, jadi slotnya bebas). Berjalan di luar lock dan mengambil lock per batch.</p>
+  <div class="card scroll">
+    <svg viewBox="0 0 920 150" width="100%" style="min-width:760px">
+      <line x1="40" y1="70" x2="880" y2="70" stroke="#cfd6cc" stroke-width="3"/>
+      <g font-size="11" fill="#647066" text-anchor="middle"><text x="40" y="100">hari 0</text><text x="320" y="100">10</text><text x="600" y="100">20</text><text x="880" y="100">30</text></g>
+      <circle cx="40" cy="70" r="9" fill="#fff" stroke="#296c4e" stroke-width="3"/><text x="40" y="45" text-anchor="middle" font-size="12" font-weight="700">dipindah ke Sampah</text><text x="40" y="128" text-anchor="middle" font-size="10.5" fill="#647066">trashed_at = now</text>
+      <circle cx="320" cy="70" r="7" fill="#e4f4ec" stroke="#18794e" stroke-width="2"/><text x="320" y="45" text-anchor="middle" font-size="11.5">masih bisa dipulihkan</text>
+      <circle cx="880" cy="70" r="10" fill="#fbe9e7" stroke="#b3382b" stroke-width="3"/><text x="860" y="45" text-anchor="end" font-size="12" font-weight="700" fill="#b3382b">alarm harian berikutnya menghapus</text><text x="880" y="128" text-anchor="end" font-size="10.5" fill="#647066">mailbox.trashRetentionDays (30)</text>
+    </svg>
+    <ol class="tight" style="font-size:13.5px">
+      <li><code>init</code> memesan alarm kalau belum ada (menjadwalkan tidak menulis tabel).</li>
+      <li><code>alarm</code>: pilih maksimal N email sampah yang kedaluwarsa, lalu <code>ctx.write(...)</code> menghapus barisnya (lampiran, label, dan FTS ikut lewat cascade dan trigger).</li>
+      <li>Hapus objek R2 batch itu, lalu ulangi sampai habis.</li>
+      <li>Pesan alarm berikutnya (+24 jam). Tidak memakai cron trigger, jadi tidak menghabiskan jatah cron akun.</li>
+    </ol>
+    <p class="note">Sesuai aturan starter: <code>ctx.write</code> tidak pernah dipanggil di dalam method <code>write(...)</code>, karena di belakang backup yang sedang menunggu ia akan menunggu dirinya sendiri.</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="perm">
+  <h2>Akses &amp; kepemilikan</h2>
+  <p class="lede">Peran starter tetap <code>admin | member</code>. Kepemilikan dicek di <code>server.ts</code> dari id dan peran pemanggil: untuk member, record akun lain dijawab 404 seperti record yang tidak ada; admin menjangkau semuanya.</p>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <thead><tr><th>Tindakan</th><th>Pemilik</th><th>Member lain</th><th>Admin</th><th>Anonim</th></tr></thead>
+    <tbody>
+      <tr><td>Melihat daftar, isi, <code>.eml</code>, lampiran</td><td class="own">milik sendiri</td><td class="no">404</td><td class="yes">semua akun</td><td class="no">401</td></tr>
+      <tr><td>Membuka email akun lain menandainya dibaca</td><td>—</td><td>—</td><td class="no">tidak</td><td>—</td></tr>
+      <tr><td>Arsip, sampah, bintang, hapus</td><td class="own">milik sendiri</td><td class="no">404</td><td class="yes">semua akun</td><td class="no">401</td></tr>
+      <tr><td>Mencari (FTS5)</td><td class="own">milik sendiri</td><td>—</td><td class="yes">semua, atau satu akun</td><td class="no">401</td></tr>
+      <tr><td>Membuat alias</td><td class="yes">ya</td><td class="yes">ya (miliknya)</td><td class="yes">untuk akun mana pun</td><td class="no">401</td></tr>
+      <tr><td>Mengubah, mematikan, menghapus alias</td><td class="own">milik sendiri</td><td class="no">404</td><td class="yes">semua akun</td><td class="no">401</td></tr>
+      <tr><td>Label</td><td class="own">milik sendiri</td><td class="no">404</td><td class="own">label milik admin sendiri, bisa dipasang di email siapa pun</td><td class="no">401</td></tr>
+      <tr><td>Pengaturan email (domain, catch-all, batas, retensi)</td><td>—</td><td class="no">403</td><td class="yes">ya</td><td class="no">401</td></tr>
+      <tr><td>Membuat dan menghapus akun</td><td>—</td><td class="no">403</td><td class="yes">ya (halaman starter)</td><td class="no">401</td></tr>
+      <tr><td>Backup database</td><td>—</td><td class="no">403</td><td class="yes">ya</td><td class="no">401</td></tr>
+    </tbody>
+  </table></div>
+  <div class="banner info">Member perlu tahu bahwa admin bisa membaca email mereka. Halaman alias atau profil member sebaiknya menyebutnya, dan README juga. Siapa pun yang memegang akun Cloudflare atau file backup bisa membaca semuanya.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="settings">
+  <h2>Pengaturan</h2>
+  <p class="lede"><code>features/mailbox/settings.ts</code>, khusus admin, diedit di <code>/admin/settings</code>. Disimpan di database, jadi bisa diubah tanpa deploy ulang.</p>
+  <div class="card scroll" style="padding:6px 10px"><table>
+    <thead><tr><th>Key</th><th>Default</th><th>Arti</th></tr></thead>
+    <tbody>
+      <tr><td><code>mailbox.domain</code></td><td>kosong</td><td>Domain tempat alias berada. Kosong: semua email ditolak (nilai yang hilang tidak boleh berarti "terima semua").</td></tr>
+      <tr><td><code>mailbox.catchAll</code></td><td>aktif</td><td>Membuat alias yang belum ada saat email pertama datang.</td></tr>
+      <tr><td><code>mailbox.catchAllOwner</code></td><td>kosong = admin pertama</td><td>Akun pemilik alias otomatis (Q1).</td></tr>
+      <tr><td><code>mailbox.autoAliasDailyLimit</code></td><td>50</td><td>Alias otomatis per 24 jam, semua akun bersama.</td></tr>
+      <tr><td><code>mailbox.trashRetentionDays</code></td><td>30</td><td>Umur email di Sampah sebelum di-purge.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Tidak ada secret Worker baru di fase 1–3. Secret starter (<code>AUTH_PEPPER</code>, <code>SETTINGS_KEY</code>) tetap. Binding baru: <code>MAIL</code> (R2).</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="api">
+  <h2>API</h2>
+  <p class="lede">Semua di bawah <code>/api/mailbox</code>, butuh sesi (aturan starter). Route tipis: validasi lewat <code>contract.ts</code>, lalu <code>database(c.env).mailbox…()</code>.</p>
+  <div class="chips" id="apiChips"><button class="chip on" data-g="all">Semua</button><button class="chip" data-g="mail">Email</button><button class="chip" data-g="body">Isi &amp; file</button><button class="chip" data-g="alias">Alias &amp; label</button><button class="chip" data-g="live">Live</button></div>
+  <div class="card scroll" style="padding:6px 10px"><table id="apiTable"><thead><tr><th>Method</th><th>Path</th><th>Fungsi</th><th>RPC</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="limits">
+  <h2>Batas platform</h2>
+  <p class="lede">Batas Cloudflare dan starter yang membentuk desain.</p>
+  <div class="grid g3">
+    <div class="card"><span class="badge b-warn">CPU</span><h3>10 ms di Workers Free</h3><p class="note" style="font-size:13px">Parsing email HTML besar dengan <code>postal-mime</code> bisa melewatinya, sehingga pengiriman gagal sesekali. Workers Paid disarankan untuk kotak surat yang diandalkan (sama seperti dokumentasi mailsiap).</p></div>
+    <div class="card"><span class="badge b-info">Ukuran</span><h3>25 MB per email</h3><p class="note" style="font-size:13px">Ditolak Email Routing sebelum sampai ke Worker. <code>body_text</code> dibatasi 200.000 karakter karena satu baris atau string maksimal 2 MB.</p></div>
+    <div class="card"><span class="badge b-info">SQL</span><h3>100 parameter per statement</h3><p class="note" style="font-size:13px">Aksi massal dipecah per chunk di <code>server.ts</code> (mailsiap memakai 90).</p></div>
+    <div class="card"><span class="badge b-bad">Lock</span><h3>Backup menahan tulis ≤ 10 dtk</h3><p class="note" style="font-size:13px">Lewat dari itu RPC melempar <code>DbBusy</code>. Di hook email ini berarti error saat pengiriman. Lihat Q3.</p></div>
+    <div class="card"><span class="badge b-acc">Satu objek</span><h3>Satu Durable Object</h3><p class="note" style="font-size:13px">Semua akun dan semua email lewat satu objek, satu request pada satu waktu. Cukup untuk keluarga atau tim kecil; bukan untuk penyedia email publik.</p></div>
+    <div class="card"><span class="badge b-mut">Rilis</span><h3>Worker ≤ 3 MB terkompresi</h3><p class="note" style="font-size:13px">Dicek <code>scripts/release.ts</code> untuk Free plan. <code>postal-mime</code> kecil, tapi tetap diperiksa saat menambah dependensi.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="prototypes">
+  <h2>Prototype</h2>
+  <p class="lede">Halaman HTML statis dengan tema dan resep komponen starter. Data fiktif, hanya di memori. Buka penuh di <a href="prototypes/index.html">prototypes/index.html</a>.</p>
+  <div class="chips" id="protoChips"></div>
+  <div class="chips" id="protoSize"><button class="chip on" data-w="100%">Desktop</button><button class="chip" data-w="390px">Ponsel 390 px</button><a class="chip" id="protoOpen" target="_blank" style="text-decoration:none">Buka di tab baru ↗</a></div>
+  <p class="note" id="protoNote"></p>
+  <div class="frame" id="protoFrame"><iframe id="protoIframe" title="Prototype"></iframe></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="plan">
+  <h2>Fase</h2>
+  <p class="lede">Ringkasan dari <code>docs/mailbox/PLAN.md</code>. Setiap langkah ditutup dengan <code>check</code>, <code>test</code>, dan <code>build</code> hijau.</p>
+  <div class="card">
+    <div class="phase now"><span class="dot"></span><b>0 · Persiapan</b> <span class="badge b-acc">berjalan</span>
+      <ul class="tight note" style="font-size:13px"><li>✓ Hook <code>email</code> di main (<code>ad9dce2</code>)</li><li>○ <code>check-branches</code>, lalu push main (oleh pengguna)</li><li>✓ Branch + <code>init-project mailbox</code> · ✓ SPEC, PLAN, prototype</li><li>✓ Review spec (Q1, Q2, Q4 diputuskan; Q3 di fase 1) · ○ <code>src/project/*</code>, binding R2, <code>postal-mime</code></li></ul></div>
+    <div class="phase"><span class="dot"></span><b>1 · Terima &amp; baca</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Migrasi, settings, hook email, API daftar/isi/flag, body dengan CSP, lampiran, tes kepemilikan, halaman kotak masuk + alias, jawab Q3, cek di browser.</p></div>
+    <div class="phase"><span class="dot"></span><b>2 · Mengatur &amp; langsung</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Label, aksi massal, pencarian FTS5 + palet perintah, WebSocket per pengguna, alarm purge, <code>userDeleted</code>.</p></div>
+    <div class="phase"><span class="dot"></span><b>3 · Catatan deploy</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">README: penyiapan Email Routing, saran Workers Paid, R2 tidak masuk backup. Deploy uji (dengan izin pengguna).</p></div>
+    <div class="phase"><span class="dot"></span><b>4 · Telegram</b> <span class="badge b-mut">plugin mailbox-telegram</span>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Putuskan penyimpanan token per akun, lalu halaman pengaturan, pesan uji, penerusan dipecah per 4096 karakter.</p></div>
+    <div class="phase"><span class="dot"></span><b>5 · Aturan</b> <span class="badge b-mut">plugin mailbox-rules</span>
+      <p class="note" style="font-size:13px;margin:4px 0 0">Aturan berurutan per akun: simpan + label, teruskan (alamat terverifikasi), tolak, buang.</p></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<script>
+// ---- scroll spy
+const links = [...document.querySelectorAll('#nav a')]
+const secs = links.map((a) => document.querySelector(a.getAttribute('href')))
+function spy() { let i = secs.findIndex((s) => s && s.getBoundingClientRect().bottom > 120); if (i < 0) i = secs.length - 1; links.forEach((a, j) => a.classList.toggle('active', j === i)) }
+addEventListener('scroll', spy, { passive: true }); spy()
+
+const detail = (el, title, text) => { el.innerHTML = '<b>' + title + '</b><p class="note" style="margin:4px 0 0;font-size:13px">' + text + '</p>' }
+function clickable(svgScope, info, out) {
+  document.querySelectorAll(svgScope + ' .node').forEach((n) => n.addEventListener('click', () => {
+    document.querySelectorAll(svgScope + ' .node').forEach((x) => x.classList.remove('sel')); n.classList.add('sel')
+    const i = info[n.dataset.k]; if (i) detail(document.getElementById(out), i[0], i[1])
+  }))
+}
+
+// ---- origin table
+const ORIGIN = [
+  ['Satu domain per instalasi', 'MAIL_DOMAIN', 'MAIL_DOMAIN', 'setting mailbox.domain', 'bawa'],
+  ['Penerimaan lewat Email Routing (catch-all)', 'email() di Worker', 'patch _worker.js setelah build', 'hook <code>email</code> plugin', 'ubah'],
+  ['Alias persisten + dibuat otomatis', 'ya, batas 50/hari', 'alamat dibuat manual', 'sama seperti mailsiap, milik akun', 'bawa'],
+  ['Banyak akun, alias per akun', 'satu ADMIN_EMAIL', 'satu admin', 'akun starter; member lihat miliknya, admin lihat semua', 'baru'],
+  ['Folder, bintang, arsip, sampah', 'ya', 'ya', 'ya', 'bawa'],
+  ['Label', 'ya', '—', 'per akun', 'bawa'],
+  ['Pencarian teks penuh', 'FTS5 + trigger', 'LIKE di D1', 'FTS5, disaring per akun', 'bawa'],
+  ['Isi HTML apa adanya + CSP sandbox', 'ya', 'DOMPurify', 'CSP sandbox seperti mailsiap', 'bawa'],
+  ['Raw .eml + lampiran + HTML di R2', '3 bucket', 'R2 opsional', '1 bucket, key per akun', 'ubah'],
+  ['Live update', 'WebSocket hibernation', 'polling 30 dtk', 'hook fetch/afterWrite, tag per akun', 'bawa'],
+  ['Purge Sampah harian', 'alarm DO', '—', 'hook alarm plugin', 'bawa'],
+  ['Aksi massal, pintasan keyboard', 'ya', 'ya + menu klik kanan', 'ya + palet perintah starter', 'bawa'],
+  ['Teruskan ke Telegram', '—', 'ya (token terenkripsi)', 'fase 4, plugin sendiri', 'ubah'],
+  ['Aturan routing (teruskan/tolak/buang)', '—', 'tabel ada, tidak pernah dibaca handler', 'fase 5, dibuat dari nol', 'baru'],
+  ['Login password', 'PBKDF2 + kunci tanda tangan', 'SHA-256', 'auth starter (PBKDF2 + pepper, sesi di DO)', 'ubah'],
+  ['Login Cloudflare Access (JWT)', 'ya', '—', 'tidak ada slot di starter', 'tidak'],
+  ['CLI penyiapan (token, DNS, catch-all)', 'mailsiap-cli', 'install.sh', 'langkah manual di README', 'tidak'],
+  ['Impor dari D1 lama', 'LEGACY_DB', '—', 'mulai kosong (diputuskan)', 'tidak'],
+  ['Situs dokumentasi', 'Astro EN/ID', 'README', 'docs/mailbox + README', 'tidak'],
+  ['Rate limit login', 'binding LOGIN_LIMITER', '—', 'auth_attempts starter', 'ubah'],
+  ['Backup database', '—', '—', 'backup starter (tanpa R2)', 'baru'],
+]
+const ST = { bawa: ['b-ok', 'dibawa'], ubah: ['b-info', 'diubah'], baru: ['b-acc', 'baru'], tidak: ['b-bad', 'tidak'] }
+function origin(f) {
+  document.querySelector('#originTable tbody').innerHTML = ORIGIN.filter((r) => f === 'all' || r[4] === f)
+    .map((r) => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="badge ${ST[r[4]][0]}">${ST[r[4]][1]}</span></td></tr>`).join('')
+}
+chips('originChips', (b) => origin(b.dataset.f)); origin('all')
+function chips(id, fn) { const el = document.getElementById(id); el.addEventListener('click', (e) => { const b = e.target.closest('button.chip'); if (!b) return; el.querySelectorAll('button.chip').forEach((x) => x.classList.toggle('on', x === b)); fn(b) }) }
+
+// ---- architecture
+clickable('#arch', {
+  sender: ['Pengirim', 'Server email apa saja di internet. Tidak tahu apa-apa tentang Mailbox; hanya melihat MX domain yang menunjuk ke Cloudflare.'],
+  routing: ['Cloudflare Email Routing', 'MX dan SPF dikelola Cloudflare. Aturan catch-all "Send to a Worker" ke Worker mailbox. Diatur manual di dashboard (tidak ada CLI). Email di atas 25 MB ditolak sebelum sampai ke Worker.'],
+  hook: ['email() → hook plugin mailbox', 'Hook baru di main (ad9dce2): src/index.tsx mengekspor email() hanya kalau satu plugin aktif punya hook email. Berjalan di Worker: memecah penerima, memanggil RPC mailboxResolveRecipient, menyimpan raw ke R2, parse dengan postal-mime, lalu RPC mailboxStoreEmail. setReject untuk menolak.'],
+  routes: ['Hono /api/mailbox/*', 'File di src/features/mailbox/routes/api/. Middleware starter: sesi wajib, Origin sama dan JSON untuk tulis, Cache-Control no-store. Route tidak berisi SQL; isi body dan lampiran dibaca dari R2 setelah RPC memastikan kepemilikan.'],
+  spa: ['SPA /app dan /admin', 'Halaman plugin di routes/app/ dan entri sidebar di client.ts (Kotak masuk, Berbintang, Arsip, Sampah, Label, Alias). Admin memakai halaman pengguna, pengaturan, dan backup milik starter. client.ts juga mengisi search palet perintah.'],
+  userdel: ['Hook userDeleted', 'Dijalankan di Worker setelah admin menghapus akun. Baris akun sudah hilang lewat cascade, jadi hook menghapus prefix R2 <user_id>/ secara bertahap (list + delete).'],
+  do: ['Durable Object MailboxDb "main"', 'Satu database SQLite untuk auth, settings, backup, dan mailbox. Semua SQL di features/mailbox/server.ts, diakses lewat RPC read()/write() dengan nama berawalan mailbox. write() berjalan di dalam lock backup; afterWrite memberi sinyal ke socket. Hook alarm untuk purge, fetch + webSocket* untuk live update.'],
+  r2: ['R2 bucket mailbox-mail', 'Binding MAIL. Dibuat otomatis oleh bun run deploy (fitur starter dari usecase/absensi). Menyimpan raw.eml, body.html, dan lampiran dengan key <user_id>/<email_id>/…. Tidak termasuk backup database.'],
+  browser: ['Browser pengguna', 'Daftar email + panel baca. Isi HTML dimuat di iframe sandbox="" dari /api/mailbox/emails/:id/body, jadi tidak pernah berbagi origin dengan dashboard. Satu WebSocket per tab; saat menerima sinyal, mengambil ulang daftar lewat HTTP.'],
+}, 'archdetail')
+
+// ---- sequence engine
+function sequence(id, actors, steps, posId, detId) {
+  const root = document.getElementById(id)
+  root.style.setProperty('--cols', actors.length)
+  root.innerHTML = `<div class="seq-head"><div>#</div>${actors.map((a) => `<div>${a}</div>`).join('')}</div>` + steps.map((s, i) => {
+    const lives = actors.map(() => '<div class="life"></div>').join('')
+    const col = (k) => `calc(44px + (100% - 44px) * ${(k + 0.5) / actors.length})`
+    let mark
+    if (s[0] === s[1]) mark = `<div class="self ${s[4] ? 'kind-' + s[4] : ''}" style="left:${col(s[0])}">${s[2]}</div>`
+    else {
+      const l = Math.min(s[0], s[1]), r = Math.max(s[0], s[1]), right = s[1] > s[0]
+      const c = s[4] === 'r2' ? '#c2570c' : s[4] === 'bad' ? '#b3382b' : '#647066'
+      mark = `<div class="arrow" style="left:${col(l)};width:calc((100% - 44px) * ${(r - l) / actors.length})"><span class="bar ${s[5] ? 'dash' : ''}" style="border-top-color:${c}"></span>
+        <span class="tip" style="${right ? 'right:-2px;border-left-color:' : 'left:-2px;border-right-color:'}${c}"></span><span class="lbl ${s[4] ? 'kind-' + s[4] : ''}">${s[2]}</span></div>`
+    }
+    return `<div class="seq-row" data-i="${i}"><div class="n">${i + 1}</div>${lives}${mark}</div>`
+  }).join('')
+  const rows = [...root.querySelectorAll('.seq-row')]
+  let cur = 0
+  const show = (i) => { cur = Math.max(0, Math.min(steps.length - 1, i)); rows.forEach((r, j) => r.classList.toggle('on', j === cur)); document.getElementById(posId).textContent = 'langkah ' + (cur + 1) + ' / ' + steps.length; detail(document.getElementById(detId), (cur + 1) + '. ' + steps[cur][2], steps[cur][3]) }
+  rows.forEach((r, i) => r.addEventListener('click', () => show(i)))
+  document.querySelectorAll(`[data-seq="${id === 'seqIn' ? 'in' : 'live'}"]`).forEach((b) => b.addEventListener('click', () => show(cur + Number(b.dataset.d))))
+  show(0)
+}
+// [from, to, label, detail, kind, dashed]
+sequence('seqIn', ['Pengirim', 'Email Routing', 'Worker (hook)', 'MailboxDb', 'R2', 'Browser'], [
+  [0, 1, 'SMTP ke news+netflix@contoh.id', 'MX domain menunjuk ke Cloudflare. Email Routing menerima pesan (≤ 25 MB) dan menjalankan aturan catch-all "Send to a Worker".'],
+  [1, 2, 'email(message, env, ctx)', 'src/index.tsx meneruskan ke hook email plugin mailbox. message.to, message.from, message.headers, message.raw (stream), setReject(), forward().'],
+  [2, 2, 'huruf kecil · buang +tag', 'Pisah di @ terakhir, buang bagian setelah + pada local part: news+netflix → news. Domain dibandingkan dengan setting mailbox.domain di langkah berikutnya.'],
+  [2, 3, 'mailboxResolveRecipient()', 'RPC write: dalam satu transaksi mencari alias, memeriksa aktif, atau membuat alias otomatis untuk pemilik catch-all bila domain, local part, dan kuota harian memenuhi. Mengembalikan { ok, aliasId, userId } atau { ok:false, reason }.'],
+  [3, 2, 'ditolak → setReject(alasan)', 'Alias mati, domain lain, local part tidak valid, atau kuota habis: hook memanggil message.setReject dan berhenti. Tidak ada yang disimpan. Apa yang diterima pengirim dibahas di Q3.', 'bad', true],
+  [2, 4, 'put raw.eml', 'Sebelum parsing apa pun: key <user_id>/<email_id>/raw.eml. Kalau parse gagal, file asli tetap ada.', 'r2'],
+  [2, 2, 'postal-mime parse', 'Header, teks, HTML, lampiran dengan Content-ID. Teks dibatasi 200.000 karakter; snippet dibuat dari teks. Gambar jarak jauh dihitung. Di Workers Free ini bagian yang paling berisiko melewati 10 ms CPU.'],
+  [2, 4, 'put body.html · att/*', 'HTML sesudah konten aktif yang jelas dibuang (hanya merapikan; CSP yang melindungi). Setiap lampiran disimpan dengan id-nya sendiri.', 'r2'],
+  [2, 3, 'mailboxStoreEmail()', 'RPC write: satu transaksi untuk baris email + lampiran. Trigger mengisi FTS5. Kalau parsing gagal di langkah 7, baris tetap ditulis dari header dengan raw_key saja.'],
+  [3, 3, 'afterWrite → sinyal', 'Masih di dalam lock: hook afterWrite plugin melihat method mailboxStoreEmail dan mengirim {type:"mail"} ke socket bertag u:<userId> dan admin.'],
+  [3, 5, 'WebSocket {type:"mail"}', 'Tanpa isi email. Hanya tab milik pemilik alias dan tab admin yang menerimanya.', '', true],
+  [5, 3, 'GET /api/mailbox/emails', 'SPA mengambil ulang halaman pertama daftar lewat HTTP biasa (lewat Worker). Email baru muncul di atas dengan penanda belum dibaca.'],
+], 'inPos', 'inDetail')
+
+sequence('seqLive', ['Browser', 'Worker (route)', 'MailboxDb'], [
+  [0, 1, 'GET /api/mailbox/live (Upgrade)', 'Route plugin memeriksa sesi seperti route API lain, lalu meneruskan request apa adanya dengan database(env).fetch(request).'],
+  [1, 2, 'Db.fetch(request)', 'Db.fetch milik starter bertanya ke hook fetch setiap plugin secara berurutan; mailbox menjawab request ke path live dan mengembalikan null untuk yang lain.'],
+  [2, 2, "acceptWebSocket(['mailbox','u:7'])", 'Hibernation API: socket yang diam tidak memakan biaya. Tag plugin membuat webSocketMessage/Close diteruskan ke plugin mailbox; tag u:<id> memilih penerima, dan socket admin mendapat tag admin tambahan.'],
+  [2, 2, 'init: auto-response ping/pong', 'Diatur di hook init saat objek mulai (setWebSocketAutoResponse), jadi detak jantung tidak membangunkan objek.'],
+  [2, 0, '101 Switching Protocols', 'Socket terbuka. SPA menampilkan titik "Langsung" di top bar.', '', true],
+  [2, 2, 'mailboxStoreEmail / flag berubah', 'Setiap write RPC plugin mana pun memicu afterWrite dengan nama method dan hasilnya.'],
+  [2, 0, "{type:'mail'} atau {type:'changed'}", 'Ke socket bertag u:<pemilik> dan admin. "changed" untuk flag atau label yang diubah di tab lain, supaya tab lain ikut segar.', '', true],
+  [0, 1, 'GET /api/mailbox/emails?…', 'Mengambil ulang lewat HTTP; isi email tidak pernah lewat socket.'],
+  [0, 0, 'putus → sambung lagi (backoff)', 'Jaringan putus atau objek restart: SPA mencoba lagi dengan jeda yang makin panjang, lalu mengambil ulang daftar sekali saat tersambung.'],
+], 'livePos', 'liveDetail')
+
+// ---- alias decisions
+clickable('#alias', {
+  exists: ['Alias sudah ada?', 'Pencarian tepat pada (local_part, domain) yang unik secara global. Alias milik akun mana pun dihitung: satu alamat hanya punya satu pemilik.'],
+  enabled: ['Aktif?', 'Alias yang dimatikan pemiliknya selalu ditolak. Catch-all tidak pernah menghidupkannya lagi: itulah gunanya mematikan alamat yang bocor.'],
+  domain: ['Domain cocok dan catch-all aktif?', 'Hanya mailbox.domain. Kalau setting kosong, semua ditolak: nilai yang hilang tidak boleh berarti "terima apa saja". Kalau catch-all dimatikan admin, hanya alias manual yang menerima.'],
+  valid: ['Local part valid?', 'Huruf kecil, angka, titik, minus, garis bawah; tidak diawali atau diakhiri tanda baca (sama dengan validasi saat membuat alias manual). Mencegah sampah tebakan menjadi baris permanen.'],
+  budget: ['Kuota harian tersisa?', 'Menghitung alias is_auto = 1 yang dibuat dalam 24 jam terakhir, semua akun bersama (mailbox.autoAliasDailyLimit, 50). Alias manual tidak dihitung.'],
+  limit: ['Tolak karena kuota (Q3)', 'mailsiap menyebut ini "kegagalan sementara" agar pengirim asli mencoba lagi, tapi kodenya memanggil setReject. Perlu dipastikan dulu apa yang bisa dilakukan hook untuk meminta pengirim mencoba lagi.'],
+}, 'aliasdetail')
+
+// ---- data model
+clickable('#data', {
+  users: ['users (starter)', 'Tabel auth starter, tidak diubah. Proyek memakai login nama pengguna. Menghapus akun meng-cascade alias, email, lampiran, label; hook userDeleted membersihkan R2.'],
+  aliases: ['mailbox_aliases', 'Indeks (is_auto, created_at) untuk kuota harian, (user_id) untuk daftar alias. local_part disimpan huruf kecil. domain disimpan walau hanya satu domain di v1, agar Q2 bisa dijawab "beberapa" tanpa migrasi ulang.'],
+  labels: ['mailbox_labels', 'Per akun. Menghapus label menghapus penetapannya, bukan emailnya.'],
+  emails: ['mailbox_emails', 'user_id disalin dari alias saat simpan agar setiap query per akun memakai indeks: (user_id, is_trashed, is_archived, received_at DESC), (user_id, is_starred, received_at DESC), (alias_id, received_at DESC), (is_trashed, trashed_at) untuk purge. body_text untuk pencarian dan tampilan teks; HTML ada di R2.'],
+  emaillabels: ['mailbox_email_labels', 'Tabel penghubung. Server memastikan email dan label milik akun yang sama sebelum menulis.'],
+  attachments: ['mailbox_attachments', 'content_id tanpa kurung sudut, untuk menyelesaikan src="cid:…" saat body disajikan. Indeks (email_id) dan (email_id, content_id).'],
+  fts: ['mailbox_emails_fts', 'FTS5 berdiri sendiri, email_id UNINDEXED untuk join balik. Trigger AFTER INSERT/UPDATE/DELETE menjaganya sinkron. Pencarian selalu join ke mailbox_emails dan menyaring user_id. Backup starter sudah menangani virtual table dan melewatkan shadow table-nya.'],
+}, 'dmdetail')
+
+// ---- CSP
+const CSP = [
+  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data:;\n  font-src data:;\n  sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
+  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data: https:;   ← hanya dengan ?images=1\n  font-src data:;\n  sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
+]
+const cspPre = document.getElementById('cspPre'); cspPre.textContent = CSP[0]
+chips('cspChips', (b) => { cspPre.textContent = CSP[b.dataset.i] })
+
+// ---- API
+const API = [
+  ['mail', 'GET', '/emails?folder=&alias=&label=&q=&cursor=', 'Daftar, terbaru dulu, paging cursor', 'mailboxListEmails'],
+  ['mail', 'GET', '/emails/:id', 'Detail, lampiran, label; tandai dibaca', 'mailboxGetEmail'],
+  ['mail', 'PATCH', '/emails/:id', 'read, starred, archived, trashed, labels', 'mailboxUpdateEmail'],
+  ['mail', 'DELETE', '/emails/:id', 'Hapus permanen (dari Sampah)', 'mailboxDeleteEmail'],
+  ['mail', 'PATCH', '/emails/bulk', 'Ubah banyak, dipecah per chunk', 'mailboxUpdateEmails'],
+  ['mail', 'DELETE', '/emails/bulk', 'Hapus banyak / kosongkan Sampah', 'mailboxDeleteEmails'],
+  ['mail', 'GET', '/counts', 'Belum dibaca per folder, alias, label', 'mailboxCounts'],
+  ['body', 'GET', '/emails/:id/body', 'HTML di bawah CSP; ?images=1', 'mailboxBodyRef'],
+  ['body', 'GET', '/emails/:id/raw', '.eml asli', 'mailboxRawRef'],
+  ['body', 'GET', '/attachments/:id', 'Lampiran, selalu unduhan', 'mailboxAttachmentRef'],
+  ['alias', 'GET', '/aliases', 'Alias milik sendiri', 'mailboxListAliases'],
+  ['alias', 'POST', '/aliases', 'Buat alias', 'mailboxCreateAlias'],
+  ['alias', 'PATCH', '/aliases/:id', 'Label, catatan, aktif', 'mailboxUpdateAlias'],
+  ['alias', 'DELETE', '/aliases/:id', 'Hapus beserta email (lalu R2)', 'mailboxDeleteAlias'],
+  ['alias', 'GET · POST', '/labels', 'Daftar, buat', 'mailboxListLabels · mailboxCreateLabel'],
+  ['alias', 'PATCH · DELETE', '/labels/:id', 'Ganti nama/warna, hapus', 'mailboxUpdateLabel · mailboxDeleteLabel'],
+  ['live', 'GET', '/live', 'Upgrade WebSocket', 'Db.fetch (hook fetch)'],
+]
+function api(g) {
+  document.querySelector('#apiTable tbody').innerHTML = API.filter((r) => g === 'all' || r[0] === g)
+    .map((r) => `<tr><td><span class="badge ${r[1].startsWith('GET') ? 'b-info' : r[1].startsWith('DELETE') ? 'b-bad' : 'b-acc'}">${r[1]}</span></td><td><code>/api/mailbox${r[2]}</code></td><td>${r[3]}</td><td><code>${r[4]}</code></td></tr>`).join('')
+}
+chips('apiChips', (b) => api(b.dataset.g)); api('all')
+
+// ---- prototypes
+const PROTOS = [
+  ['app-mail.html', 'Kotak masuk', 'Pilih email untuk dibaca. Tunggu ±7 detik: email baru masuk lewat simulasi WebSocket. Tekan ? untuk pintasan.'],
+  ['app-mail.html?folder=trash', 'Sampah', 'Retensi 30 hari, pulihkan, hapus permanen.'],
+  ['app-alias.html', 'Alias', 'Coba buat alias "dimas" (sudah dipakai) atau "a+b" (ditolak), lalu matikan alias.'],
+  ['app-label.html', 'Label', 'Label per akun.'],
+  ['admin-pengaturan.html', 'Pengaturan admin', 'Grup Email di halaman pengaturan starter.'],
+  ['app-telegram.html', 'Telegram (fase 4)', 'Belum diputuskan tempat menyimpan token per akun.'],
+  ['app-aturan.html', 'Aturan (fase 5)', 'Coba tombol "Uji".'],
+  ['masuk.html', 'Masuk', 'Login starter.'],
+]
+const pc = document.getElementById('protoChips')
+pc.innerHTML = PROTOS.map((p, i) => `<button class="chip ${i ? '' : 'on'}" data-i="${i}">${p[1]}</button>`).join('')
+const setProto = (i) => { const p = PROTOS[i]; document.getElementById('protoIframe').src = 'prototypes/' + p[0]; document.getElementById('protoOpen').href = 'prototypes/' + p[0]; document.getElementById('protoNote').textContent = p[2] }
+chips('protoChips', (b) => setProto(b.dataset.i)); setProto(0)
+chips('protoSize', (b) => { if (b.dataset.w) document.getElementById('protoFrame').style.width = b.dataset.w })
+</script>
+</body>
+</html>

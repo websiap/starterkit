@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alias · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-area="app" data-page="alias" class="space-y-6">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="flex-1 space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Alias</h1>
+      <p class="text-sm text-muted-foreground">Satu alamat untuk tiap layanan. Kalau satu alamat bocor ke spammer, matikan saja alamat itu tanpa mengganggu yang lain. Sebagai admin, kamu melihat alias semua akun.</p>
+    </div>
+    <button class="btn btn-primary" onclick="openCreate()"><i data-lucide="plus"></i>Buat alias</button>
+  </div>
+
+  <div class="grid gap-4 md:grid-cols-3">
+    <div class="stat"><div class="text-sm text-muted-foreground">Alias aktif</div><div id="sActive" class="text-2xl font-semibold tabular-nums"></div></div>
+    <div class="stat"><div class="text-sm text-muted-foreground">Dibuat otomatis hari ini</div><div class="text-2xl font-semibold tabular-nums">1 <span class="text-sm font-normal text-muted-foreground">dari batas 50 (semua akun)</span></div></div>
+    <div class="stat md:col-span-1"><div class="flex items-center gap-2 text-sm text-muted-foreground"><i data-lucide="sparkles" class="size-4"></i>Catch-all aktif</div>
+      <p class="text-sm">Email ke alamat baru di <b>@contoh.id</b> otomatis membuat alias milik <b>Dimas Pratama</b>.</p></div>
+  </div>
+
+  <div class="card gap-0 py-0">
+    <div class="flex flex-wrap items-center gap-3 border-b p-3">
+      <div class="tabs-list" id="tabs">
+        <button class="tabs-trigger" data-f="all" aria-selected="true">Semua</button>
+        <button class="tabs-trigger" data-f="manual">Manual</button>
+        <button class="tabs-trigger" data-f="auto">Otomatis</button>
+        <button class="tabs-trigger" data-f="off">Mati</button>
+      </div>
+      <div class="relative ml-auto w-full sm:w-64"><i data-lucide="search" class="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari alamat atau label…"></div>
+    </div>
+    <div class="overflow-x-auto"><table class="tbl">
+      <thead><tr><th class="pl-4">Alamat</th><th>Pemilik</th><th>Label &amp; catatan</th><th class="text-right">Email</th><th>Terakhir</th><th>Aktif</th><th class="pr-4"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+  <p class="proto-note">Alias yang dimatikan tetap ada dan tetap menolak email baru (SMTP reject), walaupun catch-all aktif. Menghapus alias juga menghapus semua emailnya dari database dan R2.</p>
+</main>
+
+<!-- Create / edit (src/ui/FormSheet.tsx as a dialog) -->
+<div id="aliasDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <form id="aliasForm" class="w-full max-w-md space-y-4 rounded-lg border bg-background p-6 shadow-lg" onsubmit="save(event)">
+    <h2 id="dlgTitle" class="text-lg font-semibold">Buat alias</h2>
+    <div class="space-y-2">
+      <label class="label" for="local">Alamat</label>
+      <div class="flex">
+        <input id="local" class="input rounded-r-none" placeholder="mis. toko-buku" autocomplete="off" maxlength="64">
+        <span class="flex items-center rounded-r-md border border-l-0 bg-muted px-3 text-sm text-muted-foreground">@contoh.id</span>
+        <button type="button" class="btn btn-outline btn-icon ml-2" title="Acak" onclick="randomLocal()"><i data-lucide="dices"></i></button>
+      </div>
+      <p id="localErr" class="text-sm text-destructive" hidden></p>
+      <p class="text-xs text-muted-foreground">Huruf kecil, angka, titik, minus, atau garis bawah. <code>+tag</code> tidak perlu dibuat: <i>alias+apa-saja@</i> otomatis masuk ke alias ini.</p>
+    </div>
+    <div class="space-y-2"><label class="label" for="owner">Pemilik</label><select id="owner" class="input"><option value="u1">Saya (Dimas Pratama)</option><option value="u2">Sari Lestari</option></select>
+      <p class="text-xs text-muted-foreground">Hanya admin yang bisa membuat alias untuk akun lain.</p></div>
+    <div class="space-y-2"><label class="label" for="lbl">Label</label><input id="lbl" class="input" placeholder="mis. Toko buku online" maxlength="60"></div>
+    <div class="space-y-2"><label class="label" for="note">Catatan</label><textarea id="note" class="textarea" rows="2" placeholder="Untuk apa alamat ini dipakai" maxlength="300"></textarea></div>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary">Simpan</button></div>
+  </form>
+</div>
+
+<div id="confirmDlg" data-overlay hidden class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div class="w-full max-w-md space-y-4 rounded-lg border bg-background p-6 shadow-lg">
+    <h2 id="cTitle" class="text-lg font-semibold"></h2>
+    <p id="cBody" class="text-sm text-muted-foreground"></p>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Batal</button><button id="cOk" class="btn btn-destructive"></button></div>
+  </div>
+</div>
+
+<script>
+const { ALIASES, DOMAIN, USERS, ME } = window.MAIL
+const ownerName = (a) => USERS.find((u) => u.id === a.owner).name
+let filter = 'all', q = '', editing = null
+const VALID = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/
+
+function rows() {
+  const list = ALIASES.filter((a) => (filter === 'all' || (filter === 'manual' && !a.auto) || (filter === 'auto' && a.auto) || (filter === 'off' && !a.enabled))
+    && (!q || (a.local + ' ' + a.label + ' ' + a.note).toLowerCase().includes(q)))
+  document.getElementById('rows').innerHTML = list.map((a) => `<tr data-id="${a.id}" class="${a.enabled ? '' : 'text-muted-foreground'}">
+    <td class="pl-4"><div class="flex items-center gap-2">
+      <span class="font-medium ${a.enabled ? '' : 'line-through'}">${a.local}<span class="text-muted-foreground">@${DOMAIN}</span></span>
+      <button class="btn btn-ghost btn-icon size-7" title="Salin alamat" onclick="copy('${a.local}')"><i data-lucide="copy" class="size-3.5"></i></button>
+      ${a.auto ? '<span class="badge badge-secondary font-normal" title="Dibuat catch-all saat email pertama datang">otomatis</span>' : ''}
+    </div><div class="text-xs text-muted-foreground">dibuat ${a.created}</div></td>
+    <td class="text-sm">${a.owner === ME ? '<span class="text-muted-foreground">Saya</span>' : ownerName(a)}</td>
+    <td class="max-w-[260px] !whitespace-normal">${a.label ? `<div class="text-sm">${P.esc(a.label)}</div>` : '<span class="text-xs text-muted-foreground">—</span>'}${a.note ? `<div class="line-clamp-1 text-xs text-muted-foreground">${P.esc(a.note)}</div>` : ''}</td>
+    <td class="text-right tabular-nums"><a class="hover:underline" href="app-mail.html">${a.count}</a></td>
+    <td class="text-sm">${a.last}</td>
+    <td><button role="switch" aria-checked="${a.enabled}" onclick="toggle('${a.id}')" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${a.enabled ? 'bg-primary' : 'bg-input'}"><span class="block size-4 rounded-full bg-background shadow transition-transform ${a.enabled ? 'translate-x-4' : 'translate-x-0.5'}"></span></button></td>
+    <td class="pr-4 text-right"><button class="btn btn-ghost btn-icon size-8" title="Ubah" onclick="openEdit('${a.id}')"><i data-lucide="pencil"></i></button><button class="btn btn-ghost btn-icon size-8 text-destructive" title="Hapus" onclick="askDelete('${a.id}')"><i data-lucide="trash-2"></i></button></td>
+  </tr>`).join('') || `<tr><td colspan="7" class="py-10 text-center text-sm text-muted-foreground">Tidak ada alias.</td></tr>`
+  document.getElementById('sActive').innerHTML = `${ALIASES.filter((a) => a.enabled).length} <span class="text-sm font-normal text-muted-foreground">dari ${ALIASES.length}</span>`
+  P.icons()
+}
+function copy(local) { navigator.clipboard?.writeText(local + '@' + DOMAIN); P.toast(`${local}@${DOMAIN} disalin`) }
+function confirm(title, body, ok, fn) {
+  document.getElementById('cTitle').textContent = title; document.getElementById('cBody').innerHTML = body
+  const b = document.getElementById('cOk'); b.textContent = ok; b.onclick = () => { P.close('confirmDlg'); fn() }
+  P.open('confirmDlg')
+}
+function toggle(id) {
+  const a = ALIASES.find((x) => x.id === id)
+  if (!a.enabled) { a.enabled = true; rows(); return P.toast(`${a.local}@ aktif lagi`) }
+  confirm(`Matikan ${a.local}@${DOMAIN}?`, 'Email baru ke alamat ini akan <b>ditolak</b> dan pengirim menerima pesan gagal kirim. Catch-all tidak akan membuatnya lagi. Email yang sudah ada tetap tersimpan.', 'Matikan', () => { a.enabled = false; rows(); P.toast(`${a.local}@ dimatikan`) })
+}
+function askDelete(id) {
+  const a = ALIASES.find((x) => x.id === id)
+  confirm(`Hapus ${a.local}@${DOMAIN}?`, `<b>${a.count} email</b> beserta lampiran dan file aslinya ikut dihapus permanen. Kalau hanya ingin berhenti menerima email, matikan saja aliasnya.`, 'Hapus alias & email', () => { ALIASES.splice(ALIASES.indexOf(a), 1); rows(); P.toast('Alias dihapus') })
+}
+function openCreate() {
+  editing = null; document.getElementById('dlgTitle').textContent = 'Buat alias'
+  const l = document.getElementById('local'); l.disabled = false; l.value = ''; document.getElementById('lbl').value = ''; document.getElementById('note').value = ''
+  document.getElementById('localErr').hidden = true; l.removeAttribute('aria-invalid'); P.open('aliasDlg'); setTimeout(() => l.focus())
+}
+function openEdit(id) {
+  const a = ALIASES.find((x) => x.id === id); editing = a
+  document.getElementById('dlgTitle').textContent = 'Ubah alias'
+  const l = document.getElementById('local'); l.value = a.local; l.disabled = true
+  document.getElementById('lbl').value = a.label; document.getElementById('note').value = a.note; document.getElementById('localErr').hidden = true
+  P.open('aliasDlg')
+}
+function randomLocal() {
+  const w = ['awan', 'batu', 'daun', 'embun', 'gunung', 'hujan', 'laut', 'pasir', 'senja', 'teduh']
+  document.getElementById('local').value = w[Math.floor(Math.random() * w.length)] + '-' + Math.random().toString(36).slice(2, 6)
+}
+function save(ev) {
+  ev.preventDefault()
+  const l = document.getElementById('local'), err = document.getElementById('localErr')
+  const fail = (m) => { err.textContent = m; err.hidden = false; l.setAttribute('aria-invalid', 'true') }
+  if (editing) { editing.label = document.getElementById('lbl').value.trim(); editing.note = document.getElementById('note').value.trim(); P.close('aliasDlg'); rows(); return P.toast('Alias disimpan') }
+  const local = l.value.trim().toLowerCase()
+  if (!local) return fail('Isi alamatnya.')
+  if (local.includes('+')) return fail('Tanpa tanda +. Bagian setelah + diabaikan saat email datang.')
+  if (!VALID.test(local)) return fail('Gunakan huruf kecil, angka, titik, minus, atau garis bawah; tidak boleh diawali atau diakhiri tanda baca.')
+  // Taken by this account, or by another account: the same message, so it does not reveal whose it is.
+  if (ALIASES.some((a) => a.local === local) || ['admin', 'sari'].includes(local)) return fail('Alamat ini sudah dipakai.')
+  ALIASES.unshift({ id: 'n' + Date.now(), local, label: document.getElementById('lbl').value.trim(), note: document.getElementById('note').value.trim(), enabled: true, auto: false, owner: document.getElementById('owner').value, created: 'Hari ini', count: 0, last: '—' })
+  P.close('aliasDlg'); rows(); P.toast(`${local}@${DOMAIN} siap menerima email`)
+}
+document.getElementById('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#tabs [data-f]').forEach((x) => x.setAttribute('aria-selected', String(x === b))); rows() })
+document.getElementById('q').addEventListener('input', (e) => { q = e.target.value.toLowerCase(); rows() })
+document.addEventListener('DOMContentLoaded', () => {
+  rows()
+  const p = new URLSearchParams(location.search)
+  if (p.get('disable')) toggle(p.get('disable'))
+  if (p.get('open')) openEdit(p.get('open'))
+})
+</script>
+</body>
+</html>

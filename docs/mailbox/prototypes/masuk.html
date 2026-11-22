@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk · Mailbox</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="flex min-h-svh items-center justify-center p-6">
+  <div class="w-full max-w-sm space-y-6">
+    <div class="flex flex-col items-center gap-2 text-center">
+      <div class="flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground"><i data-lucide="mail" class="size-5"></i></div>
+      <h1 class="text-xl font-semibold">Masuk ke Mailbox</h1>
+      <p class="text-sm text-muted-foreground">Kotak surat untuk alamat @contoh.id</p>
+    </div>
+    <form class="card px-6" onsubmit="event.preventDefault();location.href='app-mail.html'">
+      <div class="space-y-2"><label class="label" for="u">Nama pengguna</label><input id="u" class="input" value="dimas" autocomplete="username"></div>
+      <div class="space-y-2"><label class="label" for="p">Kata sandi</label><input id="p" class="input" type="password" value="contoh-kata-sandi" autocomplete="current-password"></div>
+      <button class="btn btn-primary w-full">Masuk</button>
+      <div class="relative text-center text-xs text-muted-foreground"><span class="relative z-10 bg-card px-2">atau</span><span class="absolute inset-x-0 top-1/2 h-px bg-border"></span></div>
+      <button type="button" class="btn btn-outline w-full" onclick="location.href='app-mail.html'"><i data-lucide="log-in"></i>Masuk dengan Google</button>
+    </form>
+    <p class="text-center text-xs text-muted-foreground">Akun dibuat oleh admin. Lupa kata sandi? Hubungi admin.</p>
+  </div>
+</main>
+</body>
+</html>
