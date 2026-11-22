@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
 import { DEFAULT_DONOR, DEFAULT_TEXTS } from './form-meta'
-import type { CampaignDetail, CampaignRow, Category } from './contract'
+import type { CampaignDetail, CampaignForm, CampaignRow, Category } from './contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 const PASS = 'Permanent-member-123!'
@@ -352,6 +352,19 @@ describe('the public campaign page progress (pub-kampanye)', () => {
     expect(page).toContain('"slug":"santunan-yatim"')
     expect(page).toContain('"form":{')
     expect(page).toContain('donate-cta-btn')
+    // A form that requires login carries the flag in the box config; the client entry swaps the contact fields for a
+    // sign-in prompt for guests (checked in the browser).
+    const currentForm = await (await call('/api/admin/kampanye/' + made.id + '/formulir', { cookie: admin })).json<{ form: CampaignForm }>().then(r => r.form)
+    const saved = await call('/api/admin/kampanye/' + made.id + '/formulir', {
+      method: 'PUT', cookie: admin,
+      body: {
+        type: currentForm.type, config: currentForm.config, fields: currentForm.fields,
+        formula: currentForm.formula, texts: currentForm.texts,
+        donor: { ...currentForm.donor, login: true },
+      },
+    })
+    expect(saved.status).toBe(200)
+    expect(await (await publicPage('santunan-yatim')).text()).toContain('"login":true')
     // Stacked pages show them as sections with headings.
     await call(`/api/admin/kampanye/${made.id}/tampilan`, { method: 'PUT', cookie: admin, body: { menuType: 'list', readmore: null } })
     const stacked = await (await publicPage('santunan-yatim')).text()

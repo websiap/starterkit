@@ -63,11 +63,11 @@ function deadlineNote(deadline: string | null, archived: boolean) {
 }
 
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
-const boxConfig = (campaign: PublicCampaign) => JSON.stringify({
-  slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived',
+const boxConfig = (campaign: PublicCampaign, loggedIn: boolean) => JSON.stringify({
+  slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
 }).replace(/</g, '\\u003c')
 
-export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
+export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaign; loggedIn: boolean }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
     campaign.updates.length > 0 && { name: 'kabar', label: 'Kabar', count: campaign.updates.length },
@@ -127,7 +127,7 @@ export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
         <div class="donate-box" id="donate-box">
           <noscript>Aktifkan JavaScript untuk berdonasi.</noscript>
         </div>
-        <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign) }} />
+        <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, loggedIn) }} />
       </aside>}
     </div>
     {campaign.form?.type && campaign.status === 'published' && <div class="donate-cta" id="donate-cta">

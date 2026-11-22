@@ -1,6 +1,7 @@
 // Shapes shared by the donations routes, the Durable Object and the browser. Pure.
 import { fieldKey, FORM_ALLOCS, FORM_TYPES, MONEY_LIMIT, moneyOk, PAKET_UNITS, QURBAN_SHARES, ZAKAT_KINDS, type FormAlloc, type FormConfig, type FormField, type FormType, type FormSpec, type ZakatKind } from './form-meta'
 import { formatAmount, isCurrency, parseAmount, type Currency } from './money'
+import { whatsappNumber } from './whatsapp'
 
 export type DomainError = { error: string; status: 400 | 403 | 404 | 409 | 429 }
 
@@ -665,11 +666,78 @@ export type PublicCampaignCard = {
 
 /** How much of the story is shown before "Baca selengkapnya" (INVENTORY 2.25 `readmore_description`). */
 export const READMORE_LIMIT = 1200
-
 /** The story's opening for the public page: when the page's readmore option says so and the story is long enough to
  *  be worth cutting, cut after a paragraph so no markup is broken; the page shows the rest behind an expander. */
 export function readmoreCut(html: string, limit = READMORE_LIMIT): string | null {
   if (html.length <= limit) return null
   const cut = html.lastIndexOf('</p>', limit)
   return cut === -1 ? html.slice(0, limit) : html.slice(0, cut + 4)
+}
+
+/** The donor side of a donation submission (the box's step 2), already normalized. When the form requires login the
+ *  contact comes from the donor's account at checkout, so those fields stay empty here. `answers` carries the custom
+ *  fields' answers under their formula keys; an `angka` answer is a canonical decimal string. */
+export type DonationDonor = {
+  salutation: string
+  name: string
+  whatsapp: string
+  email: string
+  anonim: boolean
+  prayer: string
+  answers: Record<string, string>
+}
+
+/** Validates the donor side of a donation submission against the form's own options (INVENTORY 3.10–3.12): only the
+ *  options the form switched on may carry a value, required custom fields must be answered, a choice answer must be
+ *  one of the field's options and an `angka` answer a canonical number. The server recomputes the amounts elsewhere
+ *  (form-meta's computeVariant); this only decides whose contact and answers may be stored. Pure. */
+export function donationDonor(form: FormSpec, value: unknown, opts: { loggedIn: boolean; currency: Currency }): DonationDonor | DomainError {
+  if (!value || typeof value !== 'object') return { error: 'Isi data donatur.', status: 400 }
+  const input = value as Record<string, unknown>
+  if (Object.keys(input).some(k => !['salutation', 'name', 'whatsapp', 'email', 'anonim', 'prayer', 'answers'].includes(k))) {
+    return { error: 'Isi data donatur.', status: 400 }
+  }
+  const donor = form.donor
+  const answers: Record<string, string> = {}
+  const raw = input.answers && typeof input.answers === 'object' ? input.answers as Record<string, unknown> : {}
+  for (const field of form.fields) {
+    const key = fieldKey(field.label)
+    const given = raw[key]
+    if (given === undefined || given === '') {
+      if (field.req) return { error: `Isi ${field.label}.`, status: 400 }
+      continue
+    }
+    if (typeof given !== 'string') return { error: `Isi ${field.label}.`, status: 400 }
+    if (field.type === 'pilihan' && !field.options.includes(given)) return { error: `Pilihan ${field.label} tidak tersedia.`, status: 400 }
+    if (field.type === 'angka' && parseAmount(given, opts.currency) === null) return { error: `Isi ${field.label} dengan angka yang valid.`, status: 400 }
+    if (field.type === 'teks' && given.length > 200) return { error: `${field.label} maksimal 200 karakter.`, status: 400 }
+    answers[key] = given
+  }
+  if (Object.keys(raw).some(k => !form.fields.some(f => fieldKey(f.label) === k))) {
+    return { error: 'Isi data donatur.', status: 400 }
+  }
+  const anonim = input.anonim === true
+  if (anonim && !donor.anonim) return { error: 'Donasi anonim tidak tersedia di formulir ini.', status: 400 }
+  const prayer = typeof input.prayer === 'string' ? input.prayer.trim() : ''
+  if (prayer && !donor.doa) return { error: 'Doa tidak tersedia di formulir ini.', status: 400 }
+  if (prayer.length > 280) return { error: 'Doa maksimal 280 karakter.', status: 400 }
+  if (donor.login) {
+    // The contact is the account's; the checkout takes it from the party (DESIGN §3). A guest is asked to sign in.
+    if (!opts.loggedIn) return { error: 'Masuk untuk berdonasi di formulir ini.', status: 403 }
+    return { salutation: '', name: '', whatsapp: '', email: '', anonim, prayer, answers }
+  }
+  const salutation = typeof input.salutation === 'string' ? input.salutation : ''
+  const options = donor.sapaanOptions.split(',').map(o => o.trim()).filter(Boolean)
+  if (salutation && (!donor.sapaan || !options.includes(salutation))) return { error: 'Sapaan tidak tersedia.', status: 400 }
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  if (!name || name.length > 120) return { error: 'Isi nama (maks. 120 karakter).', status: 400 }
+  const whatsapp = typeof input.whatsapp === 'string' ? input.whatsapp : ''
+  const number = whatsappNumber(whatsapp)
+  if (!number) return { error: 'Isi nomor WhatsApp yang valid, misalnya 0812 3456 7890.', status: 400 }
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+  if (email) {
+    if (!donor.email) return { error: 'Email tidak tersedia di formulir ini.', status: 400 }
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email tidak valid. Kosongkan bila tidak ada.', status: 400 }
+  }
+  return { salutation, name, whatsapp: number, email, anonim, prayer, answers }
 }

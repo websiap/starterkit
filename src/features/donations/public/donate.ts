@@ -3,12 +3,15 @@
 // arithmetic the server charges by (form-meta's computeVariant), and — with checkout (phase 3) — submits it.
 // The variant, donor fields and texts arrive as JSON in #donate-config; nothing here is authoritative.
 import {
-  applyFormula, belowNisabMessage, computeVariant, ZAKAT_KIND_META, ZAKAT_KINDS,
+  angkaAnswers, applyFormula, belowNisabMessage, computeVariant, fieldKey, ZAKAT_KIND_META, ZAKAT_KINDS,
   type FormSpec, type VariantAnswer, type ZakatKind,
 } from '@/features/donations/form-meta'
 import { displayAmount } from '@/features/donations/money'
 
-type BoxData = { slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean }
+type BoxData = { slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean }
+
+/** The donor side the box collects (step 2), already shaped like the checkout's `DonationDonor`. */
+export type BoxDonor = { salutation: string; name: string; whatsapp: string; email: string; anonim: boolean; prayer: string; answers: Record<string, string> }
 
 const esc = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
@@ -18,7 +21,8 @@ const digits = (value: string) => {
   return Number.isSafeInteger(n) && n > 0 ? n : 0
 }
 
-const state: Record<string, number | string | string[]> = {}
+const state: Record<string, number | string | string[] | boolean> = {}
+let donor: BoxDonor = { salutation: '', name: '', whatsapp: '', email: '', anonim: false, prayer: '', answers: {} }
 
 const num = (key: string) => Number(state[key] ?? 0)
 const setNum = (key: string, value: number) => { state[key] = value }
@@ -27,6 +31,7 @@ const names = () => ((state.names as string[]) ?? []).map(n => String(n ?? ''))
 const setName = (i: number, value: string) => { const list = names(); list[i] = value; state.names = list }
 
 function initialState(form: FormSpec) {
+  donor = { salutation: '', name: '', whatsapp: '', email: '', anonim: false, prayer: '', answers: {} }
   switch (form.type) {
     case 'preset-card': case 'preset-list': return { pick: 0, custom: 0 }
     case 'bebas': return { amount: form.config.kind === 'bebas' && form.config.suggest ? form.config.suggest : 0 }
@@ -150,27 +155,87 @@ function variantBody(form: FormSpec, currency: 'IDR' | 'MYR'): string {
   }
 }
 
+/** Step 2's donor fields, as the prototype's pub-kampanye.html draws them, plus the form's custom fields. When the
+ *  form requires login the contact is the account's, so only the optional and custom fields render. */
+function donorBody(form: FormSpec, data: BoxData): string {
+  const d = donor
+  const field = (id: string, label: string, inner: string, hint = '') =>
+    `<div class="donate-field"><label class="donate-label" for="${id}">${esc(label)}</label>${inner}${hint ? `<p class="donate-hint">${esc(hint)}</p>` : ''}</div>`
+  const custom = form.fields.map(f => {
+    const key = fieldKey(f.label)
+    const value = d.answers[key] ?? ''
+    if (f.type === 'pilihan') {
+      return field(`df-${key}`, f.label + (f.req ? '' : ' (opsional)'),
+        `<select class="donate-input" id="df-${key}" data-answer="${key}">` +
+        `<option value="">Pilih${f.req ? '' : ' (boleh kosong)'}</option>` +
+        f.options.map(o => `<option${value === o ? ' selected' : ''}>${esc(o)}</option>`).join('') + '</select>')
+    }
+    if (f.type === 'angka') {
+      return field(`df-${key}`, f.label + (f.req ? '' : ' (opsional)'),
+        `<input class="donate-input" id="df-${key}" inputmode="numeric" data-answer="${key}" value="${esc(value)}">`)
+    }
+    return field(`df-${key}`, f.label + (f.req ? '' : ' (opsional)'),
+      `<input class="donate-input" id="df-${key}" data-answer="${key}" maxlength="200" value="${esc(value)}">`)
+  }).join('')
+  const optional =
+    (form.donor.anonim
+      ? `<label class="donate-check"><input type="checkbox" data-donor="anonim"${d.anonim ? ' checked' : ''}>` +
+        `Sembunyikan nama saya (${esc(form.donor.anonimLabel || 'Hamba Allah')})</label>`
+      : '') +
+    (form.donor.doa
+      ? field('dv-prayer', 'Doa (opsional, tampil publik)',
+        `<textarea class="donate-input donate-area" id="dv-prayer" maxlength="280" data-donor="prayer">${esc(d.prayer)}</textarea>`)
+      : '')
+  if (form.donor.login) {
+    // The contact is the account's; the checkout takes it from the party (DESIGN §3). A guest is asked to sign in.
+    if (!data.loggedIn) {
+      return `<p class="donate-note">Formulir ini menerima donasi dari akun terdaftar.</p>` +
+        `<a class="donate-login" href="/login?next=${encodeURIComponent(location.pathname)}">Masuk untuk berdonasi</a>` + optional + custom
+    }
+    return `<p class="donate-note">Donasi tercatat atas akun Anda; konfirmasi pembayaran lewat nomor WhatsApp akun.</p>` + optional + custom
+  }
+  const salutations = form.donor.sapaanOptions.split(',').map(o => o.trim()).filter(Boolean)
+  return `<div class="donate-row donate-contact">` +
+      (form.donor.sapaan
+        ? `<span class="donate-field"><label class="donate-label" for="dv-sal">Sapaan</label><select class="donate-input" id="dv-sal" data-donor="salutation">` +
+          salutations.map(s => `<option${d.salutation === s ? ' selected' : ''}>${esc(s)}</option>`).join('') + '</select></span>'
+        : '') +
+      `<span class="donate-field"><label class="donate-label" for="dv-name">Nama</label>` +
+      `<input class="donate-input" id="dv-name" autocomplete="name" maxlength="120" data-donor="name" value="${esc(d.name)}"></span></div>` +
+    field('dv-wa', 'Nomor WhatsApp',
+      `<input class="donate-input" id="dv-wa" inputmode="tel" autocomplete="tel" placeholder="08xx" data-donor="whatsapp" value="${esc(d.whatsapp)}">`,
+      'Untuk konfirmasi pembayaran dari tim kami.') +
+    (form.donor.email
+      ? field('dv-email', 'Email (opsional)', `<input class="donate-input" id="dv-email" type="email" autocomplete="email" maxlength="254" data-donor="email" value="${esc(d.email)}">`)
+      : '') + optional + custom
+}
+
 function mount(root: HTMLElement, data: BoxData) {
   const { form, currency } = data
   const rp = (units: bigint) => displayAmount(units, currency)
   Object.assign(state, initialState(form))
+  // The variant's refusals only speak once the donor touched the form; an untouched box shows a dash, not an error.
+  let touched = false
 
   const render = () => {
     root.querySelector('[data-variant]')!.innerHTML = variantBody(form, currency)
+    const donorRoot = root.querySelector<HTMLElement>('[data-donor-body]')!
+    donorRoot.innerHTML = donorBody(form, data)
     update()
   }
 
   const update = () => {
     const result = computeVariant(form.config, answerOf(form), currency)
     const total = result.ok && !result.belowNisab ? result.total : 0n
-    // The form's total formula (INVENTORY 3.11): exact, over the variant total and the `angka` answers. Until the
-    // donor fields arrive (phase 3's next slice) only `total` itself is available; a formula naming a missing answer
-    // simply hides the row.
-    const answers: Record<string, bigint> = {}
+    const answers = angkaAnswers(form.fields, donor.answers, currency)
     const final = total > 0n ? applyFormula(form.formula, total, answers) : total
     const shown = typeof final === 'bigint' && final > 0n ? final : 0n
     root.querySelector<HTMLElement>('[data-total]')!.textContent = shown > 0n ? rp(shown) : '—'
-    const message = !result.ok ? result.error : result.belowNisab ? belowNisabMessage(currency) : ''
+    // A formula over a not-yet-answered custom field cannot show a total; say so instead of a bare dash.
+    const hint = root.querySelector<HTMLElement>('[data-hint]')!
+    hint.textContent = total > 0n && typeof final === 'string' ? 'Lengkapi isian tambahan — total dihitung setelah isian lengkap.' : ''
+    hint.hidden = !hint.textContent
+    const message = !touched ? '' : !result.ok ? result.error : result.belowNisab ? belowNisabMessage(currency) : ''
     const msg = root.querySelector<HTMLElement>('[data-msg]')!
     msg.textContent = message
     msg.hidden = !message
@@ -180,7 +245,9 @@ function mount(root: HTMLElement, data: BoxData) {
     breakdown.hidden = rows.length === 0
   }
 
+  const touch = () => { touched = true }
   root.addEventListener('click', event => {
+    touch()
     const target = (event.target as HTMLElement).closest('button')
     if (!target) return
     if (target.dataset.pick) { setNum('pick', Number(target.dataset.pick)); setNum('custom', 0); render() }
@@ -192,18 +259,25 @@ function mount(root: HTMLElement, data: BoxData) {
     else if (target.dataset.kind) { state.kind = target.dataset.kind; render() }
   })
   root.addEventListener('input', event => {
-    const input = event.target as HTMLInputElement
-    if (input.dataset.name !== undefined) { setName(Number(input.dataset.name), input.value); return }
-    const key = input.dataset.in
+    touch()
+    const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    const answerKey = (target as HTMLInputElement).dataset.answer
+    if (answerKey) {
+      donor.answers[answerKey] = target.value
+      update()
+      return
+    }
+    const key = (target as HTMLInputElement).dataset.donor
     if (!key) return
-    if (key === 'irrigation') { setNum(key, Number(input.value)); update(); return }
-    if (key === 'harvest' || key === 'grams') { setNum(key, digits(input.value)); input.value = String(num(key)); update(); return }
-    setNum(key, digits(input.value))
-    input.value = num(key) ? displayAmount(BigInt(num(key)), currency) : ''
+    if (key === 'anonim') { donor.anonim = (target as HTMLInputElement).checked; return }
+    donor[key as 'salutation' | 'name' | 'whatsapp' | 'email' | 'prayer'] = target.value
     update()
   })
   root.addEventListener('change', event => {
+    touch()
     const select = event.target as HTMLSelectElement
+    if (select.dataset.donor === 'salutation') donor.salutation = select.value
+    if (select.dataset.answer) { donor.answers[select.dataset.answer] = select.value; update() }
     if (select.dataset.in === 'irrigation') { setNum('irrigation', Number(select.value)); update() }
   })
   render()
@@ -220,7 +294,10 @@ const boot = () => {
     <div class="donate-step"><span class="donate-step-n">1</span><span class="donate-step-t">Nominal</span></div>
     <div data-variant class="donate-variant"></div>
     <div class="donate-total"><span>Total donasi</span><b data-total>—</b></div>
-    <p class="donate-msg" data-msg hidden></p>`
+    <p class="donate-msg" data-msg hidden></p>
+    <p class="donate-hint donate-hint-row" data-hint hidden></p>
+    <div class="donate-step donate-step-2"><span class="donate-step-n">2</span><span class="donate-step-t">Data Anda</span></div>
+    <div data-donor-body class="donate-variant"></div>`
   mount(root, data)
   // The mobile CTA hides while the box itself is on screen (the prototype's IntersectionObserver).
   const cta = document.getElementById('donate-cta')

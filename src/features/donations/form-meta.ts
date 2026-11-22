@@ -43,6 +43,20 @@ export const ZAKAT_KIND_META: Record<ZakatKind, { label: string; a?: string; b?:
   pertanian: { label: 'Pertanian' },
 }
 
+/** The custom `angka` answers as formula inputs: the key is the field's formula name, the value the parsed amount in
+ *  the currency's stored unit. An invalid or missing answer is skipped — the preview then hides the formula row, and
+ *  the checkout has validated the answers before it computes. */
+export function angkaAnswers(fields: FormField[], answers: Record<string, string>, currency: Currency): Record<string, bigint> {
+  const out: Record<string, bigint> = {}
+  for (const field of fields) {
+    if (field.type !== 'angka') continue
+    const key = fieldKey(field.label)
+    const parsed = parseAmount(answers[key] ?? '', currency)
+    if (parsed !== null) out[key] = parsed
+  }
+  return out
+}
+
 /** The allocation titles the form text can carry (the prototype's select). */
 export const FORM_ALLOCS = ['Donasi', 'Infak', 'Sedekah', 'Zakat', 'Qurban'] as const
 export type FormAlloc = (typeof FORM_ALLOCS)[number]
