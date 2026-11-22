@@ -15,16 +15,43 @@ console.log(`${rows.length} baris akun di D1 ${db}, ${new Set(rows.map((r) => r.
 if (!rows.length) process.exit(0)
 
 const username = process.env.CF_IMPORT_USER ?? prompt('Nama pengguna admin cf-manager:') ?? ''
-const password = process.env.CF_IMPORT_PASSWORD ?? prompt('Kata sandi (terlihat saat diketik; atau isi CF_IMPORT_PASSWORD):') ?? ''
+const password = process.env.CF_IMPORT_PASSWORD ?? await hidden('Kata sandi:')
 const headers = { 'Content-Type': 'application/json', Origin: base }
 const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers, body: JSON.stringify({ username, password }), redirect: 'manual' })
 if (!login.ok) throw new Error(`login gagal: ${login.status} ${await login.text()}`)
 const cookie = login.headers.get('set-cookie')?.split(';')[0] ?? ''
 
-const response = await fetch(`${base}/api/admin/cf/import`, { method: 'POST', headers: { ...headers, Cookie: cookie }, body: JSON.stringify({ rows }) })
-if (!response.ok) throw new Error(`impor gagal: ${response.status} ${await response.text()}`)
-/** @type {import('../contract').ImportReport} */
-const report = await response.json()
+// One request per token: checking a token takes several Cloudflare calls, and a Worker request may make only a limited
+// number of them (50 on the Free plan). Sending all tokens at once failed after the eighth.
 const word = { added: 'ditambahkan', present: 'sudah ada', invalid: 'ditolak', none: 'tidak disimpan' }
-for (const r of report) console.log(`- ${r.label}: ${word[r.outcome]}${r.accounts ? `, ${r.accounts} akun` : ''}${r.message ? ` (${r.message})` : ''}`)
+const groups = Map.groupBy(rows, (r) => r.api_token)
+for (const group of groups.values()) {
+  const response = await fetch(`${base}/api/admin/cf/import`, { method: 'POST', headers: { ...headers, Cookie: cookie }, body: JSON.stringify({ rows: group }) })
+  if (!response.ok) { console.log(`- ${group[0].name}: impor gagal (${response.status} ${await response.text()})`); continue }
+  /** @type {import('../contract').ImportReport} */
+  const report = await response.json()
+  for (const r of report) console.log(`- ${r.label}: ${word[r.outcome]}${r.accounts ? `, ${r.accounts} akun` : ''}${r.message ? ` (${r.message})` : ''}`)
+}
 console.log('Selesai. Token hasil impor ditandai "pernah plaintext" di halaman Akun & token.')
+
+/** Reads a line from the terminal without echoing it. */
+function hidden(question) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin
+    process.stdout.write(question + ' ')
+    stdin.setRawMode(true)
+    stdin.resume()
+    let value = ''
+    const onData = (chunk) => {
+      for (const ch of chunk.toString('utf8')) {
+        if (ch === '\u0003') process.exit(130)
+        if (ch === '\r' || ch === '\n') {
+          stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); process.stdout.write('\n'); resolve(value); return
+        }
+        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1)
+        else value += ch
+      }
+    }
+    stdin.on('data', onData)
+  })
+}
