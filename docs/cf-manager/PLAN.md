@@ -20,12 +20,13 @@ Rules for every step:
 ### 0. Preparation
 - [x] Interview with the user, decisions in SPEC.md (2026-11-23).
 - [x] Visual spec `spec-interactive.html` and clickable prototypes in `prototypes/` (starter theme, made-up data). Checked in Chrome: no console errors, tunnel save/conflict, DNS save, token verify flows work.
-- [ ] User reviews the spec and prototypes.
+- [x] User reviews the spec and prototypes (approved as drawn, 2026-11-23).
 - [x] Worktree `~/Projects/fullstack-hono-react-cf-cf-manager`, branch `usecase/cf-manager` from `main`; `bun run init-project cf-manager` (Worker `cf-manager`, class `CfManagerDb`).
-- [ ] `src/project/config.ts` (`appName: 'CF Manager'`, `disabled: ['notes', 'home']`, `areas: 'combined'`, `/` to login or app), `noindex`, route `cf-manager.fadlee.my.id` in `wrangler.jsonc`.
-- [ ] Secret `CF_TOKEN_KEY`: `.dev.vars.example`, `secrets.required`, `src/project/env.d.ts`.
+- [x] `src/project/config.ts` (`appName: 'CF Manager'`, `disabled: ['notes']`, `areas: 'combined'`); `settings.overrides.ts` (site title, signup hidden); `head.tsx` (`noindex, nofollow` on every page); route `cf-manager.fadlee.my.id` (custom domain) in `wrangler.jsonc`.
+- [x] Secret `CF_TOKEN_KEY` (`@generate hex32`, `@min 64`, not `ci` so `deploy` shows it for a backup): `.dev.vars.example`, `secrets.required`, `src/project/env.d.ts`.
 
 ### 1. `cf` (core)
+- [ ] Serve `/` (to the login or the app) and `/app` (Ringkasan) from `cf`: disable `home` or `replace` its paths; `robots.txt.tsx` (`Disallow: /`).
 - [ ] Migration `cf_0001_core`: `cf_tokens`, `cf_accounts`, `cf_zones`, `cf_sync_runs`, `cf_activity`.
 - [ ] Token encryption (AES-GCM, `CF_TOKEN_KEY`); token never leaves the Durable Object.
 - [ ] Cloudflare client: `cfFetch` with paging, Indonesian errors, rate-limit aware; fetch mock helper for tests.
@@ -58,4 +59,5 @@ Rules for every step:
 ## Log
 
 - 2026-11-23: decisions made in an interview (SPEC.md).
+- 2026-11-23: phase 0: `home` stays enabled until `cf` can serve `/` and `/app` (phase 1), so the app never has a 404 home in between.
 - 2026-11-23: while drawing the prototypes: Aktivitas gets its own page; URLs use the Cloudflare account ID; status check runs in the Worker; sync is a queue drained a few accounts per alarm run; settings for parallelism and the auto-DNS default; ingress save is preview then PUT with the version.

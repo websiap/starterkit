@@ -19,3 +19,9 @@ AUTH_PEPPER=
 # @generate hex32 ci
 # @min 64
 SETTINGS_KEY=
+
+# Encrypts the Cloudflare API tokens in the database, 64 hex characters. Separate from SETTINGS_KEY on purpose.
+# Back it up: if it is lost, every stored token becomes unreadable and must be pasted again in "Akun & token".
+# @generate hex32
+# @min 64
+CF_TOKEN_KEY=
