@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/server/plugin'
-import { plugins, resolvePlugins } from '@/server/plugins'
+import { emailHandlerOf, plugins, resolvePlugins } from '@/server/plugins'
+import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
@@ -45,6 +46,21 @@ describe('resolvePlugins', () => {
     const api = (prefix: string) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix } })))
     expect(api('/api/v1/external')).not.toThrow()
     for (const bad of ['/v1/external', '/api', '/api/admin/hooks', '/api/auth', '/api/v1/']) expect(api(bad)).toThrow(/serverApi prefix/)
+  })
+
+  it('allows one enabled plugin with an email hook, and picks it as the Worker email handler', async () => {
+    const hook = async (message: ForwardableEmailMessage) => message.setReject('Alamat tidak dikenal.')
+    const inbox = definePlugin({ name: 'inbox', email: hook })
+    const other = definePlugin({ name: 'other', email: hook })
+    expect(() => resolvePlugins(modules(inbox, other))).toThrow(/one plugin may have an email hook: inbox, other/)
+    // A disabled plugin's hook neither counts nor answers.
+    expect(emailHandlerOf(resolvePlugins(modules(inbox, other), { disabled: ['other'] }).active)).toBe(hook)
+    expect(emailHandlerOf(resolvePlugins(modules(inbox, definePlugin({ name: 'menu' })), { disabled: ['inbox'] }).active)).toBeUndefined()
+
+    const rejected: string[] = []
+    const message = { setReject: (reason: string) => rejected.push(reason) } as unknown as ForwardableEmailMessage
+    await emailHandlerOf([inbox])!(message, env, {} as ExecutionContext)
+    expect(rejected).toEqual(['Alamat tidak dikenal.'])
   })
 
   it('refuses a name that does not match its folder, or is not lowercase', () => {
@@ -392,5 +408,14 @@ describe('Db.alarm', () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async instance => {
       await expect((instance as unknown as { alarm: () => Promise<void> }).alarm()).resolves.toBeUndefined()
     })
+  })
+})
+
+describe('Worker email handler', () => {
+  it('exports the enabled plugin\'s email hook, and no email handler without one', () => {
+    const hook = emailHandlerOf(plugins.active)
+    if (hook) expect((worker as ExportedHandler<Cloudflare.Env>).email).toBe(hook)
+    else expect('email' in worker).toBe(false)
+    expect(typeof worker.fetch).toBe('function')
   })
 })

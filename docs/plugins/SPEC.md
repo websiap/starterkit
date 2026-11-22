@@ -27,7 +27,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
@@ -95,6 +95,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 | `alarm` | The Durable Object's alarm, for background work (polling, retries). It runs outside the lock and takes it per step with `ctx.write(...)`. One enabled plugin at most; it schedules the alarm itself. |
 | `serverApi` | `{ prefix, error? }`: API paths other servers call (signed requests), inside `/api` but not `/api/auth` or `/api/admin`. The browser checks (same Origin, JSON body) and the session check skip them; the plugin's routes check their own credentials. `error(c)` answers an uncaught error there. |
 | `userDeleted` | Runs in the Worker after an admin deleted an account (its rows are gone through `ON DELETE CASCADE`), in plugin order: remove what the plugin keeps outside the database for that user (R2 objects, another Durable Object's storage). One that throws answers with a 500, after the account was deleted. |
+| `email` | The Worker's `email` handler: each message Cloudflare Email Routing sends to the Worker (a catch-all or a "Send to a Worker" rule). It runs in the Worker and stores through RPC methods. `message.setReject(reason)` refuses a message; an error it throws fails the delivery. One enabled plugin at most (the build refuses two); without one, the Worker exports no `email` handler. |
 | `afterWrite` | Runs after every write RPC method of any enabled plugin, inside the write lock, with the method's name and result (error results included): tell open sockets that data changed. Synchronous; it may read and write. |
 
 `plugin.ts` holds no logic: each entry delegates to the plugin's server files.
