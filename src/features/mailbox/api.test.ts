@@ -1,52 +1,18 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, it } from 'vitest'
-import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { call } from '../../../tests/helpers'
 import { PAGE_SIZE, parseMailQuery } from './contract'
 import { attachmentHeader } from './http'
-import { deliver, emptyBucket, eml, setting, sql, userId } from './fixtures'
+import { aliasOf, deliver, emptyBucket, list, mailRow, receive, setting, sql, stateOf, subjects, world, type Detail, type Row, type Alias } from './fixtures'
 
 // The mail API (docs/mailbox/SPEC.md "API"): what each account reaches, the folders, the body under its CSP, downloads,
 // and aliases. Mail comes in through the email handler or, for volume, straight into the table.
 
 afterEach(emptyBucket)
 
-type Row = { id: string; owner: string; alias: string; subject: string; is_read: boolean; is_starred: boolean; is_trashed: boolean; is_archived: boolean }
-type Page = { items: Row[]; next: string | null }
-type Detail = Row & { body_text: string; has_html: boolean; attachments: { id: string; filename: string }[] }
-type Alias = { id: string; address: string; owner: string; label: string; is_enabled: boolean; email_count: number }
-
-/** An admin (`owner`) and two members (`sari`, `budi`) signed in, with the mail domain set. */
-async function world() {
-  const { cookie: admin } = await bootstrapAdmin()
-  const sari = await accountSession(admin, 'sari')
-  const budi = await accountSession(admin, 'budi')
-  await setting('mailbox.domain', 'contoh.id')
-  return { admin, sari, budi, ids: { admin: await userId('owner'), sari: await userId('sari'), budi: await userId('budi') } }
-}
-
-const aliasOf = (local: string, owner: number) => sql(db => {
-  const id = crypto.randomUUID()
-  db.exec("INSERT INTO mailbox_aliases (id, user_id, local_part, domain, created_at) VALUES (?, ?, ?, 'contoh.id', unixepoch())", id, owner, local)
-  return id
-})
-/** A row without a message in R2 (volume tests); `deliver` makes real ones. */
-const mailRow = (alias: string, owner: number, receivedAt: number, subject = 'Surat') => sql(db => {
-  const id = crypto.randomUUID()
-  db.exec("INSERT INTO mailbox_emails (id, alias_id, user_id, from_address, subject, raw_key, received_at) VALUES (?, ?, ?, 'laras@studio.example', ?, ?, ?)", id, alias, owner, subject, `${owner}/${id}/raw.eml`, receivedAt)
-  return id
-})
-/** Delivers a message to an existing alias and returns its email id. */
-async function receive(local: string, mail: Parameters<typeof eml>[0] = {}) {
-  expect(await deliver(`${local}@contoh.id`, eml({ ...mail, to: `${local}@contoh.id` }))).toEqual([])
-  return sql(db => db.exec<{ id: string }>('SELECT e.id FROM mailbox_emails e JOIN mailbox_aliases a ON a.id = e.alias_id WHERE a.local_part = ? ORDER BY e.rowid DESC LIMIT 1', local).one().id)
-}
-const list = async (cookie: string, query = '') => (await call(`/api/mailbox/emails${query}`, { cookie })).json<Page>()
-const subjects = (page: Page) => page.items.map(row => row.subject)
-const stateOf = (id: string) => sql(db => db.exec<{ is_read: number; is_starred: number; is_trashed: number; trashed_at: number | null }>('SELECT is_read, is_starred, is_trashed, trashed_at FROM mailbox_emails WHERE id = ?', id).toArray()[0])
-
 describe('parseMailQuery', () => {
   it('defaults to the inbox of the caller and refuses what it does not know', () => {
-    expect(parseMailQuery(new URLSearchParams())).toEqual({ folder: 'inbox', alias: null, account: 'me', cursor: null })
+    expect(parseMailQuery(new URLSearchParams())).toEqual({ folder: 'inbox', alias: null, label: null, search: null, account: 'me', cursor: null })
     expect(parseMailQuery(new URLSearchParams('account=all&folder=trash'))).toMatchObject({ folder: 'trash', account: 'all' })
     expect(parseMailQuery(new URLSearchParams('account=7'))).toMatchObject({ account: 7 })
     for (const bad of ['folder=spam', 'alias=1', 'account=x', 'account=0', 'cursor=abc']) expect(parseMailQuery(new URLSearchParams(bad))).toBeNull()
@@ -133,7 +99,7 @@ describe('ownership', () => {
       const response = await call(path, { method, cookie: sari, body: method === 'GET' || method === 'DELETE' ? undefined : { starred: true, label: 'x' } })
       expect([method, path.replace(email, ':email').replace(alias, ':alias'), response.status]).toEqual([method, path.replace(email, ':email').replace(alias, ':alias'), 404])
     }
-    expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual({ folders: { inbox: 0, starred: 0, archive: 0, trash: 0 }, aliases: {} })
+    expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual({ folders: { inbox: 0, starred: 0, archive: 0, trash: 0 }, aliases: {}, labels: {} })
     expect(await stateOf(email)).toMatchObject({ is_starred: 0, is_trashed: 0 })
   })
 
@@ -212,6 +178,7 @@ describe('flags, trash and deletion', () => {
     expect(await (await call('/api/mailbox/counts', { cookie: sari })).json()).toEqual({
       folders: { inbox: 3, starred: 1, archive: 0, trash: 1 },
       aliases: { [one]: 2, [two]: 1 },
+      labels: {},
     })
     await call(`/api/mailbox/emails/${a}`, { cookie: sari }) // opening marks it read
     expect((await (await call('/api/mailbox/counts', { cookie: sari })).json<{ folders: { inbox: number } }>()).folders.inbox).toBe(2)

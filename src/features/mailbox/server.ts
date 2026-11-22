@@ -1,7 +1,7 @@
 import { getSetting } from '@/features/settings/read'
 import {
   LOCAL_PART, PAGE_SIZE, encodeCursor,
-  type Account, type AliasInfo, type AliasList, type AliasInput, type AliasPatch, type Caller, type EmailDetail, type EmailPage, type EmailPatch,
+  type Account, type AliasInfo, type CountedFolder, type AliasList, type LabelInfo, type LabelInput, type LabelStat, type AliasInput, type AliasPatch, type Caller, type EmailDetail, type EmailPage, type EmailPatch,
   type EmailSummary, type Folder, type IncomingEmail, type MailCounts, type MailQuery, type ResolvedRecipient,
 } from './contract'
 
@@ -46,12 +46,12 @@ export function resolveRecipient(sql: SqlStorage, local: string, domain: string,
 
 /**
  * Stores a received message and its attachments in one transaction. The owner is read from the alias, not taken from
- * the caller. Returns false when the alias is gone (deleted while the message was being parsed).
+ * the caller. Returns the owner's id, or null when the alias is gone (deleted while the message was being parsed).
  */
-export function storeEmail(storage: DurableObjectStorage, email: IncomingEmail): boolean {
+export function storeEmail(storage: DurableObjectStorage, email: IncomingEmail): number | null {
   return storage.transactionSync(() => {
     const alias = storage.sql.exec<{ user_id: number }>('SELECT user_id FROM mailbox_aliases WHERE id = ?', email.aliasId).toArray()[0]
-    if (!alias) return false
+    if (!alias) return null
     storage.sql.exec(`INSERT INTO mailbox_emails (id, alias_id, user_id, message_id, from_address, from_name, to_address, subject, body_text, snippet,
         raw_key, html_key, has_attachments, size_bytes, received_at, blocked_images)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -61,7 +61,7 @@ export function storeEmail(storage: DurableObjectStorage, email: IncomingEmail):
       storage.sql.exec('INSERT INTO mailbox_attachments (id, email_id, filename, content_type, size_bytes, r2_key, content_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
         file.id, email.id, file.filename, file.contentType, file.size, file.key, file.contentId)
     }
-    return true
+    return alias.user_id
   })
 }
 
@@ -86,16 +86,33 @@ const FOLDER_WHERE: Record<Folder, string> = {
   starred: 'e.is_trashed = 0 AND e.is_starred = 1',
   archive: 'e.is_trashed = 0 AND e.is_archived = 1',
   trash: 'e.is_trashed = 1',
+  all: 'e.is_trashed = 0',
 }
 
-type SummaryRow = Omit<EmailSummary, 'is_read' | 'is_starred' | 'is_archived' | 'is_trashed' | 'has_attachments'> &
+type SummaryRow = Omit<EmailSummary, 'is_read' | 'is_starred' | 'is_archived' | 'is_trashed' | 'has_attachments' | 'labels'> &
   Record<'is_read' | 'is_starred' | 'is_archived' | 'is_trashed' | 'has_attachments', number>
 const SUMMARY_COLUMNS = `e.id, e.alias_id, a.local_part || '@' || a.domain AS alias, e.user_id, u.username AS owner, e.from_address, e.from_name,
   e.to_address, e.subject, e.snippet, e.is_read, e.is_starred, e.is_archived, e.is_trashed, e.has_attachments, e.received_at`
 const FROM_EMAILS = 'FROM mailbox_emails e JOIN mailbox_aliases a ON a.id = e.alias_id JOIN users u ON u.id = e.user_id'
-const summary = (row: SummaryRow): EmailSummary => ({
-  ...row, is_read: !!row.is_read, is_starred: !!row.is_starred, is_archived: !!row.is_archived, is_trashed: !!row.is_trashed, has_attachments: !!row.has_attachments,
+const summary = (row: SummaryRow, labels: LabelInfo[] = []): EmailSummary => ({
+  ...row, is_read: !!row.is_read, is_starred: !!row.is_starred, is_archived: !!row.is_archived, is_trashed: !!row.is_trashed, has_attachments: !!row.has_attachments, labels,
 })
+
+/** The caller's own labels on each email (an admin does not see the owner's), for up to a page of emails. */
+function withLabels(sql: SqlStorage, caller: Caller, rows: SummaryRow[]): EmailSummary[] {
+  const byEmail = new Map<string, LabelInfo[]>()
+  if (rows.length) {
+    for (const row of sql.exec<LabelInfo & { email_id: string }>(
+      `SELECT el.email_id, l.id, l.name, l.color FROM mailbox_email_labels el JOIN mailbox_labels l ON l.id = el.label_id
+       WHERE l.user_id = ? AND el.email_id IN (${rows.map(() => '?').join(', ')}) ORDER BY l.name`, caller.id, ...rows.map(row => row.id))) {
+      byEmail.set(row.email_id, [...byEmail.get(row.email_id) ?? [], { id: row.id, name: row.name, color: row.color }])
+    }
+  }
+  return rows.map(row => summary(row, byEmail.get(row.id)))
+}
+
+/** `"word"*` for each word, all required: a prefix search over sender, subject, and text. */
+const ftsQuery = (words: string[]) => words.map(word => `"${word}"*`).join(' ')
 
 /** One page of a folder, newest first. `query.account` and `query.alias` narrow it inside what the caller may reach. */
 export function listEmails(sql: SqlStorage, caller: Caller, query: MailQuery): EmailPage {
@@ -103,11 +120,20 @@ export function listEmails(sql: SqlStorage, caller: Caller, query: MailQuery): E
   const where = [scope.where, FOLDER_WHERE[query.folder]]
   const params: Param[] = [...scope.params]
   if (query.alias) { where.push('e.alias_id = ?'); params.push(query.alias) }
+  if (query.label) {
+    // Only the caller's own labels count: another account's label id matches nothing.
+    where.push('e.id IN (SELECT el.email_id FROM mailbox_email_labels el JOIN mailbox_labels l ON l.id = el.label_id WHERE el.label_id = ? AND l.user_id = ?)')
+    params.push(query.label, caller.id)
+  }
+  if (query.search) {
+    if (!query.search.length) where.push('0 = 1')
+    else { where.push('e.id IN (SELECT email_id FROM mailbox_emails_fts WHERE mailbox_emails_fts MATCH ?)'); params.push(ftsQuery(query.search)) }
+  }
   if (query.cursor) { where.push('(e.received_at < ? OR (e.received_at = ? AND e.id < ?))'); params.push(query.cursor.at, query.cursor.at, query.cursor.id) }
   const rows = sql.exec<SummaryRow>(`SELECT ${SUMMARY_COLUMNS} ${FROM_EMAILS} WHERE ${where.join(' AND ')} ORDER BY e.received_at DESC, e.id DESC LIMIT ?`, ...params, PAGE_SIZE + 1).toArray()
   const page = rows.slice(0, PAGE_SIZE)
   const last = page.at(-1)
-  return { items: page.map(summary), next: rows.length > PAGE_SIZE && last ? encodeCursor({ at: last.received_at, id: last.id }) : null }
+  return { items: withLabels(sql, caller, page), next: rows.length > PAGE_SIZE && last ? encodeCursor({ at: last.received_at, id: last.id }) : null }
 }
 
 /**
@@ -126,19 +152,24 @@ export function openEmail(sql: SqlStorage, caller: Caller, id: string): EmailDet
   }
   const { message_id, body_text, has_html, blocked_images, size_bytes, ...rest } = row
   return {
-    ...summary(rest), message_id, body_text, has_html: !!has_html, blocked_images, size_bytes,
+    ...withLabels(sql, caller, [rest])[0]!, message_id, body_text, has_html: !!has_html, blocked_images, size_bytes,
     attachments: sql.exec<EmailDetail['attachments'][number]>('SELECT id, filename, content_type, size_bytes, content_id FROM mailbox_attachments WHERE email_id = ? ORDER BY rowid', id).toArray(),
   }
 }
 
 /**
- * Changes an email's flags. Trashing stamps `trashed_at` (the purge reads it) and restoring clears it. `read` applies
- * to the owner only: read state stays the owner's, so an admin's `read` on another account's email is left out.
+ * Changes an email's flags and labels. Trashing stamps `trashed_at` (the purge reads it) and restoring clears it. `read`
+ * applies to the owner only: read state stays the owner's, so an admin's `read` on another account's email is left out.
+ * A label must be the caller's own ('unknown-label' otherwise, and nothing changes): an admin labels another account's
+ * email with the admin's labels, which its owner does not see.
  */
-export function updateEmail(sql: SqlStorage, caller: Caller, id: string, patch: EmailPatch, at = now()): EmailSummary | null {
+export function updateEmail(sql: SqlStorage, caller: Caller, id: string, patch: EmailPatch, at = now()): EmailSummary | 'unknown-label' | null {
   const scope = reach(caller, 'e.user_id')
   const row = sql.exec<{ user_id: number }>(`SELECT e.user_id FROM mailbox_emails e WHERE e.id = ? AND ${scope.where}`, id, ...scope.params).toArray()[0]
   if (!row) return null
+  for (const label of [patch.addLabel, patch.removeLabel]) {
+    if (label !== undefined && !sql.exec('SELECT 1 FROM mailbox_labels WHERE id = ? AND user_id = ?', label, caller.id).toArray().length) return 'unknown-label'
+  }
   const set: string[] = []
   const params: Param[] = []
   if (patch.read !== undefined && row.user_id === caller.id) { set.push('is_read = ?'); params.push(+patch.read) }
@@ -147,7 +178,23 @@ export function updateEmail(sql: SqlStorage, caller: Caller, id: string, patch: 
   if (patch.trashed === true) { set.push('is_trashed = 1', 'trashed_at = COALESCE(trashed_at, ?)'); params.push(at) }
   if (patch.trashed === false) set.push('is_trashed = 0', 'trashed_at = NULL')
   if (set.length) sql.exec(`UPDATE mailbox_emails SET ${set.join(', ')} WHERE id = ?`, ...params, id)
-  return summary(sql.exec<SummaryRow>(`SELECT ${SUMMARY_COLUMNS} ${FROM_EMAILS} WHERE e.id = ?`, id).one())
+  if (patch.addLabel) sql.exec('INSERT OR IGNORE INTO mailbox_email_labels (email_id, label_id) VALUES (?, ?)', id, patch.addLabel)
+  if (patch.removeLabel) sql.exec('DELETE FROM mailbox_email_labels WHERE email_id = ? AND label_id = ?', id, patch.removeLabel)
+  return withLabels(sql, caller, [sql.exec<SummaryRow>(`SELECT ${SUMMARY_COLUMNS} ${FROM_EMAILS} WHERE e.id = ?`, id).one()])[0]!
+}
+
+/**
+ * The same change for up to MAX_BULK emails. An id the caller cannot reach is skipped, as a missing one; returns how many
+ * changed, or 'unknown-label' when the label is not the caller's (checked first, so nothing changes).
+ */
+export function bulkUpdate(sql: SqlStorage, caller: Caller, ids: string[], patch: EmailPatch): { updated: number } | 'unknown-label' {
+  let updated = 0
+  for (const id of ids) {
+    const result = updateEmail(sql, caller, id, patch)
+    if (result === 'unknown-label') return 'unknown-label'
+    if (result) updated++
+  }
+  return { updated }
 }
 
 /** The R2 keys of an email: its raw message, its HTML body, and its attachments. */
@@ -171,6 +218,17 @@ export function deleteEmail(sql: SqlStorage, caller: Caller, id: string): string
   const keys = emailKeys(sql, 'e.id = ?', id)
   sql.exec('DELETE FROM mailbox_emails WHERE id = ?', id)
   return keys
+}
+
+/** Deletes the reachable, trashed ones of `ids` for good. Returns how many, and the R2 keys the caller must delete. */
+export function bulkDelete(sql: SqlStorage, caller: Caller, ids: string[]): { deleted: number; keys: string[] } {
+  const keys: string[] = []
+  let deleted = 0
+  for (const id of ids) {
+    const result = deleteEmail(sql, caller, id)
+    if (Array.isArray(result)) { keys.push(...result); deleted++ }
+  }
+  return { deleted, keys }
 }
 
 export type InlineFile = { content_id: string; content_type: string; size_bytes: number; r2_key: string }
@@ -199,13 +257,18 @@ export function attachmentFile(sql: SqlStorage, caller: Caller, id: string): { r
 /** Unread mail per folder and per alias (inbox mail only), inside the accounts the caller asked for. */
 export function mailCounts(sql: SqlStorage, caller: Caller, account: Account): MailCounts {
   const scope = covered(caller, account, 'e.user_id')
-  const sums = sql.exec<Record<Folder, number | null>>(
+  const sums = sql.exec<Record<CountedFolder, number | null>>(
     `SELECT sum(${FOLDER_WHERE.inbox}) AS inbox, sum(${FOLDER_WHERE.starred}) AS starred, sum(${FOLDER_WHERE.archive}) AS archive, sum(${FOLDER_WHERE.trash}) AS trash
      FROM mailbox_emails e WHERE e.is_read = 0 AND ${scope.where}`, ...scope.params).one()
   const aliases: Record<string, number> = {}
   for (const row of sql.exec<{ alias_id: string; n: number }>(
     `SELECT e.alias_id, count(*) AS n FROM mailbox_emails e WHERE e.is_read = 0 AND ${FOLDER_WHERE.inbox} AND ${scope.where} GROUP BY e.alias_id`, ...scope.params)) aliases[row.alias_id] = row.n
-  return { folders: { inbox: sums.inbox ?? 0, starred: sums.starred ?? 0, archive: sums.archive ?? 0, trash: sums.trash ?? 0 }, aliases }
+  // Labels are the caller's own, whichever accounts' mail they sit on.
+  const labels: Record<string, number> = {}
+  for (const row of sql.exec<{ label_id: string; n: number }>(
+    `SELECT el.label_id, count(*) AS n FROM mailbox_email_labels el JOIN mailbox_labels l ON l.id = el.label_id JOIN mailbox_emails e ON e.id = el.email_id
+     WHERE l.user_id = ? AND e.is_read = 0 AND ${FOLDER_WHERE.all} AND ${reach(caller, 'e.user_id').where} GROUP BY el.label_id`, caller.id, ...reach(caller, 'e.user_id').params)) labels[row.label_id] = row.n
+  return { folders: { inbox: sums.inbox ?? 0, starred: sums.starred ?? 0, archive: sums.archive ?? 0, trash: sums.trash ?? 0 }, aliases, labels }
 }
 
 // ---- Aliases ----
@@ -262,3 +325,55 @@ export function deleteAlias(sql: SqlStorage, caller: Caller, id: string): string
   sql.exec('DELETE FROM mailbox_aliases WHERE id = ?', id)
   return keys
 }
+
+// ---- Labels (always the caller's own, an admin's included) ----
+
+export function listLabels(sql: SqlStorage, caller: Caller): LabelStat[] {
+  return sql.exec<LabelStat>(`SELECT l.id, l.name, l.color, (SELECT count(*) FROM mailbox_email_labels el WHERE el.label_id = l.id) AS email_count
+    FROM mailbox_labels l WHERE l.user_id = ? ORDER BY l.name COLLATE NOCASE`, caller.id).toArray()
+}
+
+const labelById = (sql: SqlStorage, id: string) => sql.exec<LabelStat>(
+  'SELECT l.id, l.name, l.color, (SELECT count(*) FROM mailbox_email_labels el WHERE el.label_id = l.id) AS email_count FROM mailbox_labels l WHERE l.id = ?', id).one()
+
+/** 'taken' when the caller already has a label of that name (any case). */
+export function createLabel(sql: SqlStorage, caller: Caller, input: LabelInput, at = now()): LabelStat | 'taken' {
+  if (sql.exec('SELECT 1 FROM mailbox_labels WHERE user_id = ? AND name = ? COLLATE NOCASE', caller.id, input.name).toArray().length) return 'taken'
+  const id = crypto.randomUUID()
+  sql.exec('INSERT INTO mailbox_labels (id, user_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)', id, caller.id, input.name, input.color ?? '#2563eb', at)
+  return labelById(sql, id)
+}
+
+export function updateLabel(sql: SqlStorage, caller: Caller, id: string, patch: Partial<LabelInput>): LabelStat | 'taken' | null {
+  if (!sql.exec('SELECT 1 FROM mailbox_labels WHERE id = ? AND user_id = ?', id, caller.id).toArray().length) return null
+  if (patch.name !== undefined && sql.exec('SELECT 1 FROM mailbox_labels WHERE user_id = ? AND name = ? COLLATE NOCASE AND id != ?', caller.id, patch.name, id).toArray().length) return 'taken'
+  if (patch.name !== undefined) sql.exec('UPDATE mailbox_labels SET name = ? WHERE id = ?', patch.name, id)
+  if (patch.color !== undefined) sql.exec('UPDATE mailbox_labels SET color = ? WHERE id = ?', patch.color, id)
+  return labelById(sql, id)
+}
+
+/** Deletes the label and its links (cascade); the emails stay. */
+export function deleteLabel(sql: SqlStorage, caller: Caller, id: string): boolean {
+  if (!sql.exec('SELECT 1 FROM mailbox_labels WHERE id = ? AND user_id = ?', id, caller.id).toArray().length) return false
+  sql.exec('DELETE FROM mailbox_labels WHERE id = ?', id)
+  return true
+}
+
+// ---- Trash purge ----
+
+export const PURGE_BATCH = 50
+
+/**
+ * Deletes up to PURGE_BATCH emails trashed before `cutoff` (Unix seconds), oldest first. Returns their R2 keys and
+ * whether the batch was full (there may be more). The database goes first: a failed R2 delete leaves an orphan file.
+ */
+export function purgeTrash(sql: SqlStorage, cutoff: number): { keys: string[]; more: boolean } {
+  const due = 'e.id IN (SELECT id FROM mailbox_emails WHERE is_trashed = 1 AND trashed_at < ? ORDER BY trashed_at, id LIMIT ?)'
+  const keys = emailKeys(sql, due, cutoff, PURGE_BATCH)
+  const { n } = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mailbox_emails e WHERE ' + due, cutoff, PURGE_BATCH).one()
+  sql.exec(`DELETE FROM mailbox_emails WHERE id IN (SELECT id FROM mailbox_emails WHERE is_trashed = 1 AND trashed_at < ? ORDER BY trashed_at, id LIMIT ?)`, cutoff, PURGE_BATCH)
+  return { keys, more: n >= PURGE_BATCH }
+}
+
+/** The retention setting, in seconds. */
+export const retentionSeconds = (sql: SqlStorage) => getSetting(sql, 'mailbox.trashRetentionDays') * DAY

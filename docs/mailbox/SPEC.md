@@ -133,19 +133,19 @@ In the starter's shell (sidebar and top bar). `/app`:
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/emails?folder=&alias=&account=&cursor=` | list, newest first, cursor paging (50 per page). `account` is `me` (default), `all`, or a user id; a member always gets their own. `label` and `q` come in phase 2 |
+| GET | `/emails?folder=&alias=&label=&q=&account=&cursor=` | list, newest first, cursor paging (50 per page). `folder` is `inbox`, `starred`, `archive`, `trash`, or `all` (everything outside the trash; the default when `label` or `q` is given). `label` is one of the caller's own. `q` is words, all required, matched by prefix over sender, subject, and text (FTS5). `account` is `me` (default), `all`, or a user id; a member always gets their own |
 | GET | `/emails/:id` | details, attachments, labels; marks read |
-| PATCH | `/emails/:id` | read, starred, archived, trashed, labels |
+| PATCH | `/emails/:id` | `read`, `starred`, `archived`, `trashed` (booleans), `addLabel`, `removeLabel` (ids of the caller's own labels) |
 | DELETE | `/emails/:id` | delete for good (from trash) |
-| PATCH, DELETE | `/emails/bulk` | the same for up to N ids, chunked under the 100-parameter limit |
+| PATCH, DELETE | `/emails/bulk` | `{ ids, patch }` / `{ ids }` for 1 to 500 ids, one statement per id inside one write (no `IN` lists, so no parameter limit). An id out of reach is skipped; delete only takes the trashed ones |
 | GET | `/emails/:id/body` | HTML body under the CSP |
 | GET | `/emails/:id/raw` | the `.eml` |
 | GET | `/attachments/:id` | an attachment |
 | GET | `/counts?account=` | unread per folder and alias (labels in phase 2) |
 | GET, POST | `/aliases` | list (`?account=`), as `{ domain, items }`; create (an admin may pass `account`) |
 | PATCH, DELETE | `/aliases/:id` | change, delete (with its mail) |
-| GET, POST | `/labels`; PATCH, DELETE `/labels/:id` | labels |
-| GET | `/live` | WebSocket upgrade |
+| GET, POST | `/labels`; PATCH, DELETE `/labels/:id` | the caller's own labels (an admin's included): `{ name, color }` |
+| GET | `/live` | WebSocket upgrade (the Worker passes the session's user id and role to the Durable Object) |
 
 ## Later phases
 

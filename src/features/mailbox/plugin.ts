@@ -1,6 +1,9 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { Account, AliasInput, AliasPatch, Caller, EmailPatch, IncomingEmail, MailQuery } from './contract'
+import type { Account, AliasInput, AliasPatch, Caller, EmailPatch, IncomingEmail, LabelInput, MailQuery } from './contract'
+import { deletePrefix } from './files'
 import { receive } from './ingest'
+import * as live from './live'
+import { alarm, bookAlarm } from './purge'
 import * as mailbox from './server'
 
 // The mailbox (docs/mailbox/SPEC.md): aliases, received mail, attachments, labels, and their search index. Mail
@@ -103,6 +106,8 @@ const plugin = definePlugin({
     mailboxOpenEmail: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.openEmail(sql, caller, id)),
     mailboxUpdateEmail: write(({ sql }: RpcContext, caller: Caller, id: string, patch: EmailPatch) => mailbox.updateEmail(sql, caller, id, patch)),
     mailboxDeleteEmail: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteEmail(sql, caller, id)),
+    mailboxBulkUpdate: write(({ sql }: RpcContext, caller: Caller, ids: string[], patch: EmailPatch) => mailbox.bulkUpdate(sql, caller, ids, patch)),
+    mailboxBulkDelete: write(({ sql }: RpcContext, caller: Caller, ids: string[]) => mailbox.bulkDelete(sql, caller, ids)),
     mailboxBodyFiles: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.bodyFiles(sql, caller, id)),
     mailboxRawFile: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.rawFile(sql, caller, id)),
     mailboxAttachmentFile: read(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.attachmentFile(sql, caller, id)),
@@ -111,8 +116,18 @@ const plugin = definePlugin({
     mailboxCreateAlias: write(({ sql }: RpcContext, caller: Caller, input: AliasInput) => mailbox.createAlias(sql, caller, input)),
     mailboxUpdateAlias: write(({ sql }: RpcContext, caller: Caller, id: string, patch: AliasPatch) => mailbox.updateAlias(sql, caller, id, patch)),
     mailboxDeleteAlias: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteAlias(sql, caller, id)),
+    mailboxListLabels: read(({ sql }: RpcContext, caller: Caller) => mailbox.listLabels(sql, caller)),
+    mailboxCreateLabel: write(({ sql }: RpcContext, caller: Caller, input: LabelInput) => mailbox.createLabel(sql, caller, input)),
+    mailboxUpdateLabel: write(({ sql }: RpcContext, caller: Caller, id: string, patch: Partial<LabelInput>) => mailbox.updateLabel(sql, caller, id, patch)),
+    mailboxDeleteLabel: write(({ sql }: RpcContext, caller: Caller, id: string) => mailbox.deleteLabel(sql, caller, id)),
   },
   email: receive,
+  init: ctx => { live.autoRespond(ctx); bookAlarm(ctx) },
+  fetch: live.connect,
+  afterWrite: live.afterWrite,
+  alarm,
+  // The account's rows went with it (ON DELETE CASCADE); its files are under its id.
+  userDeleted: (env, userId) => deletePrefix(env.MAIL, `${userId}/`),
 })
 export default plugin
 

@@ -9,6 +9,7 @@ export const caller = (c: Context<Env>): Caller => ({ id: c.get('user').id, admi
 
 export const missingEmail = (c: Context<Env>) => c.json({ error: 'Surat tidak ditemukan.' }, 404)
 export const missingAlias = (c: Context<Env>) => c.json({ error: 'Alamat tidak ditemukan.' }, 404)
+export const missingLabel = (c: Context<Env>) => c.json({ error: 'Label tidak ditemukan.' }, 404)
 export const badRequest = (c: Context<Env>, error: string) => c.json({ error }, 400)
 
 /** `Content-Disposition: attachment` for a name from the sender: control characters and quotes out, the full name in `filename*`. */

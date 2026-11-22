@@ -1,6 +1,7 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
+import { deleteObjects } from '@/features/mailbox/files'
 import { jsonInput } from '@/features/auth/http'
 import { isId, parseAliasPatch } from '@/features/mailbox/contract'
 import { badRequest, caller, missingAlias } from '@/features/mailbox/http'
@@ -19,7 +20,6 @@ export const DELETE: Handler<Env> = async (c) => {
   const id = c.req.param('id')
   const keys = isId(id) ? await database(c.env).mailboxDeleteAlias(caller(c), id) : null
   if (keys === null) return missingAlias(c)
-  // R2 deletes at most 1000 keys per call.
-  for (let i = 0; i < keys.length; i += 1000) await c.env.MAIL.delete(keys.slice(i, i + 1000))
+  await deleteObjects(c.env.MAIL, keys)
   return c.json({ deleted: true })
 }

@@ -1,7 +1,8 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import worker from '@/index'
-import { addAccount, bootstrapAdmin } from '../../../tests/helpers'
+import { expect } from 'vitest'
+import { accountSession, addAccount, bootstrapAdmin, call } from '../../../tests/helpers'
 
 // Helpers shared by the mailbox's tests: the Durable Object's SQL, a raw message, a delivery through the Worker's email
 // handler, and an admin with a member. Not a test file itself.
@@ -57,3 +58,37 @@ export async function setup() {
   await setting('mailbox.domain', 'contoh.id')
   return { cookie, admin: await userId('owner'), sari: await userId('sari') }
 }
+
+export type Row = { labels: { id: string; name: string; color: string }[]; id: string; owner: string; alias: string; subject: string; is_read: boolean; is_starred: boolean; is_trashed: boolean; is_archived: boolean }
+export type Page = { items: Row[]; next: string | null }
+export type Detail = Row & { body_text: string; has_html: boolean; attachments: { id: string; filename: string }[] }
+export type Alias = { id: string; address: string; owner: string; label: string; is_enabled: boolean; email_count: number }
+
+/** An admin (`owner`) and two members (`sari`, `budi`) signed in, with the mail domain set. */
+export async function world() {
+  const { cookie: admin } = await bootstrapAdmin()
+  const sari = await accountSession(admin, 'sari')
+  const budi = await accountSession(admin, 'budi')
+  await setting('mailbox.domain', 'contoh.id')
+  return { admin, sari, budi, ids: { admin: await userId('owner'), sari: await userId('sari'), budi: await userId('budi') } }
+}
+
+export const aliasOf = (local: string, owner: number) => sql(db => {
+  const id = crypto.randomUUID()
+  db.exec("INSERT INTO mailbox_aliases (id, user_id, local_part, domain, created_at) VALUES (?, ?, ?, 'contoh.id', unixepoch())", id, owner, local)
+  return id
+})
+/** A row without a message in R2 (volume tests); `deliver` makes real ones. */
+export const mailRow = (alias: string, owner: number, receivedAt: number, subject = 'Surat') => sql(db => {
+  const id = crypto.randomUUID()
+  db.exec("INSERT INTO mailbox_emails (id, alias_id, user_id, from_address, subject, raw_key, received_at) VALUES (?, ?, ?, 'laras@studio.example', ?, ?, ?)", id, alias, owner, subject, `${owner}/${id}/raw.eml`, receivedAt)
+  return id
+})
+/** Delivers a message to an existing alias and returns its email id. */
+export async function receive(local: string, mail: Parameters<typeof eml>[0] = {}) {
+  expect(await deliver(`${local}@contoh.id`, eml({ ...mail, to: `${local}@contoh.id` }))).toEqual([])
+  return sql(db => db.exec<{ id: string }>('SELECT e.id FROM mailbox_emails e JOIN mailbox_aliases a ON a.id = e.alias_id WHERE a.local_part = ? ORDER BY e.rowid DESC LIMIT 1', local).one().id)
+}
+export const list = async (cookie: string, query = '') => (await call(`/api/mailbox/emails${query}`, { cookie })).json<Page>()
+export const subjects = (page: Page) => page.items.map(row => row.subject)
+export const stateOf = (id: string) => sql(db => db.exec<{ is_read: number; is_starred: number; is_trashed: number; trashed_at: number | null }>('SELECT is_read, is_starred, is_trashed, trashed_at FROM mailbox_emails WHERE id = ?', id).toArray()[0])

@@ -55,8 +55,14 @@ export type IncomingEmail = {
 // ---- Reading and organising mail (the API under /api/mailbox) ----
 
 export const PAGE_SIZE = 50
-export const FOLDERS = ['inbox', 'starred', 'archive', 'trash'] as const
+/** `all` is every email not in the trash (a label's view, search results); the others are the folders. */
+export const FOLDERS = ['inbox', 'starred', 'archive', 'trash', 'all'] as const
 export type Folder = (typeof FOLDERS)[number]
+/** The folders that have an unread count. */
+export type CountedFolder = Exclude<Folder, 'all'>
+/** The most ids one bulk request takes. */
+export const MAX_BULK = 500
+export const MAX_SEARCH = 100
 
 /** Who is asking, from the session: ownership is decided in server.ts from this, never from the request body. */
 export type Caller = { id: number; admin: boolean }
@@ -67,7 +73,8 @@ export type Account = 'me' | 'all' | number
 /** The last row of a page: the next page starts after it (newest first, ties broken by id). */
 export type Cursor = { at: number; id: string }
 
-export type MailQuery = { folder: Folder; alias: string | null; account: Account; cursor: Cursor | null }
+/** `search` is the words typed (empty when the text had none, which matches nothing); null when there is no search. */
+export type MailQuery = { folder: Folder; alias: string | null; label: string | null; search: string[] | null; account: Account; cursor: Cursor | null }
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value)
@@ -75,13 +82,18 @@ const userIdOf = (value: string) => (/^[1-9]\d{0,15}$/.test(value) ? Number(valu
 
 export const encodeCursor = (cursor: Cursor) => `${cursor.at}.${cursor.id}`
 
-/** `?folder=&alias=&account=&cursor=`; null when a value is not valid (the route answers 400). A member's `account` is ignored later. */
+/** The words of a search text: letters and digits, at most 10 (a longer text is cut). */
+export const searchWords = (text: string) => (text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 10)
+
+/** `?folder=&alias=&label=&q=&account=&cursor=`; null when a value is not valid (the route answers 400). A member's `account` is ignored later. */
 export function parseMailQuery(params: URLSearchParams): MailQuery | null {
-  const folder = params.get('folder') ?? 'inbox'
+  const label = params.get('label')
+  const q = params.get('q')
+  const folder = params.get('folder') ?? (label !== null || q !== null ? 'all' : 'inbox')
   const alias = params.get('alias')
   const account = params.get('account') ?? 'me'
   const cursor = params.get('cursor')
-  if (!(FOLDERS as readonly string[]).includes(folder) || (alias !== null && !isId(alias))) return null
+  if (!(FOLDERS as readonly string[]).includes(folder) || (alias !== null && !isId(alias)) || (label !== null && !isId(label)) || (q !== null && q.length > MAX_SEARCH)) return null
   const owner = account === 'me' || account === 'all' ? account : userIdOf(account)
   if (owner === null) return null
   let parsed: Cursor | null = null
@@ -90,7 +102,7 @@ export function parseMailQuery(params: URLSearchParams): MailQuery | null {
     if (!match || !isId(match[2])) return null
     parsed = { at: Number(match[1]), id: match[2] }
   }
-  return { folder: folder as Folder, alias, account: owner, cursor: parsed }
+  return { folder: folder as Folder, alias, label, search: q === null ? null : searchWords(q), account: owner, cursor: parsed }
 }
 
 /** `?account=` alone, for the counts and the alias list. */
@@ -98,6 +110,10 @@ export function parseAccount(params: URLSearchParams): Account | null {
   const account = params.get('account') ?? 'me'
   return account === 'me' || account === 'all' ? account : userIdOf(account)
 }
+
+/** A label of the caller's, as shown on an email. */
+export type LabelInfo = { id: string; name: string; color: string }
+export type LabelStat = LabelInfo & { email_count: number }
 
 export type EmailSummary = {
   id: string
@@ -116,6 +132,8 @@ export type EmailSummary = {
   is_trashed: boolean
   has_attachments: boolean
   received_at: number
+  /** The caller's own labels on it: an admin does not see the owner's labels. */
+  labels: LabelInfo[]
 }
 export type AttachmentInfo = { id: string; filename: string; content_type: string; size_bytes: number; content_id: string }
 export type EmailDetail = EmailSummary & {
@@ -127,21 +145,55 @@ export type EmailDetail = EmailSummary & {
   attachments: AttachmentInfo[]
 }
 export type EmailPage = { items: EmailSummary[]; next: string | null }
-export type MailCounts = { folders: Record<Folder, number>; aliases: Record<string, number> }
+export type MailCounts = { folders: Record<CountedFolder, number>; aliases: Record<string, number>; labels: Record<string, number> }
 
-/** Flags an email can change. `read` of another account's email is not the caller's to change (it stays the owner's). */
-export type EmailPatch = { read?: boolean; starred?: boolean; archived?: boolean; trashed?: boolean }
+/**
+ * What an email can change. `read` of another account's email is not the caller's to change (it stays the owner's).
+ * `addLabel` and `removeLabel` are ids of the caller's own labels.
+ */
+export type EmailPatch = { read?: boolean; starred?: boolean; archived?: boolean; trashed?: boolean; addLabel?: string; removeLabel?: string }
 
 export function parseEmailPatch(body: Record<string, unknown> | null): EmailPatch | null {
   if (!body) return null
   const patch: EmailPatch = {}
-  for (const [key, field] of [['read', 'read'], ['starred', 'starred'], ['archived', 'archived'], ['trashed', 'trashed']] as const) {
+  for (const key of ['read', 'starred', 'archived', 'trashed'] as const) {
     if (!(key in body)) continue
     if (typeof body[key] !== 'boolean') return null
-    patch[field] = body[key] as boolean
+    patch[key] = body[key]
+  }
+  for (const key of ['addLabel', 'removeLabel'] as const) {
+    if (!(key in body)) continue
+    if (!isId(body[key])) return null
+    patch[key] = body[key]
   }
   return Object.keys(patch).length ? patch : null
 }
+
+/** `{ ids, patch }` for PATCH /emails/bulk and `{ ids }` for DELETE: 1 to MAX_BULK ids. */
+export function parseBulk(body: Record<string, unknown> | null, withPatch: boolean): { ids: string[]; patch: EmailPatch | null } | null {
+  if (!body || !Array.isArray(body.ids) || !body.ids.length || body.ids.length > MAX_BULK || !body.ids.every(isId)) return null
+  const patch = withPatch ? parseEmailPatch(body.patch as Record<string, unknown> | null) : null
+  return withPatch && !patch ? null : { ids: [...new Set(body.ids as string[])], patch }
+}
+
+export type LabelInput = { name: string; color?: string }
+const COLOR = /^#[0-9a-f]{6}$/i
+export function parseLabel(body: Record<string, unknown> | null, partial: boolean): LabelInput | null {
+  if (!body) return null
+  const input: Partial<LabelInput> = {}
+  if ('name' in body || !partial) {
+    if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 40) return null
+    input.name = body.name.trim()
+  }
+  if ('color' in body) {
+    if (typeof body.color !== 'string' || !COLOR.test(body.color)) return null
+    input.color = body.color.toLowerCase()
+  }
+  return partial && !Object.keys(input).length ? null : input as LabelInput
+}
+
+/** What the live socket sends: no content, only that the client should refetch. */
+export type LiveMessage = { type: 'mail' | 'changed' }
 
 export type AliasInfo = {
   id: string

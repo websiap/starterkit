@@ -39,11 +39,11 @@ Rules for every step:
 - [x] Checked in a browser with mail sent to the local Worker (`/cdn-cgi/handler/email`), as admin on desktop and phone width: read, unread count, blocked image, other account's mail stays unread, create-alias dialog. Not checked in a browser: a member's session (covered by tests).
 
 ### 2. Organise and live
-- [ ] Labels (API, pages, filters), bulk actions (chunked), search through FTS5 and the command palette.
-- [ ] Live updates: `/api/mailbox/live`, `fetch`/`init`/`afterWrite` hooks, per-user tags, SPA reconnect with backoff.
-- [ ] Trash purge `alarm`: batched `ctx.write`, R2 deletes, next run booked; `init` books a missing alarm.
-- [ ] `userDeleted`: delete the account's R2 prefix.
-- [ ] Tests: labels ownership, bulk over 100 ids, socket gets a signal only for its owner, purge age and batching, user deletion empties the prefix.
+- [x] Labels (`/api/mailbox/labels`, `/app/labels`, label filter and `/app/mail/label/:id`, chips, label menu in the reading pane and the bulk bar), bulk actions (`/emails/bulk`, up to 500 ids), search through FTS5 (`q`, search box, command palette). Not built: "empty trash" (select the trashed mail and delete).
+- [x] Live updates: `/api/mailbox/live`, `fetch`/`init`/`afterWrite` hooks, per-user and admin tags, SPA reconnect with backoff (`app/live-client.ts`, started from the `session` hook). Opening an email does not signal (the opening tab refreshes itself; a signal would loop). Sidebar counts are not live yet: the sidebar has no badge slot.
+- [x] Trash purge `alarm` (`purge.ts`): batches of 50 with one `ctx.write` each, R2 deletes after each batch, next run booked; `init` books a missing alarm.
+- [x] `userDeleted`: delete the account's R2 prefix.
+- [x] Tests (`organise.test.ts`): labels per account, bulk over 100 ids, search never crosses accounts, socket signals only for the owner and admins, purge age, retention, batching and next run, user deletion empties the prefix.
 
 ### 3. Deploy notes
 - [ ] README block: Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups.
@@ -62,3 +62,4 @@ Rules for every step:
 - 2026-11-22: Changed by the user: admins read every account's mail. One domain per installation (open question 2 closed).
 - 2026-11-22: Agreed: catch-all owner is a setting defaulting to the first admin (question 1); the starter's shell (question 4).
 - 2026-11-22: Body CSP and iframe keep `allow-popups` tokens (mailsiap's finding), a change from the spec's bare `sandbox`; `GET /aliases` returns `{ domain, items }`. Open question 3: `setReject` is permanent; a throw is undocumented (SPEC).
+- 2026-11-22: Labels are set with `addLabel`/`removeLabel` (one id each), not by replacing the whole set, so one patch shape serves a single email and a bulk. Bulk takes up to 500 ids and runs one statement per id; no `IN` list. Folder `all` added (a label's view, search).

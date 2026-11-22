@@ -136,7 +136,7 @@
   <div class="grid g3">
     <div class="card"><h3 style="margin-top:0">👥 Banyak akun</h3><p class="note" style="font-size:13px">Satu instalasi = satu domain. Tiap akun memiliki alias dan email di dalamnya. Member hanya melihat miliknya (record orang lain dijawab 404); <b>admin melihat dan mengelola email semua akun</b>.</p></div>
     <div class="card"><h3 style="margin-top:0">📮 Alias persisten + catch-all</h3><p class="note" style="font-size:13px">Satu alamat per layanan. Alamat baru dibuat otomatis saat email pertama datang (dengan batas harian). Alias yang dimatikan tetap menolak, tidak pernah hidup lagi sendiri.</p></div>
-    <div class="card"><h3 style="margin-top:0">🖼 Tampil seperti dikirim</h3><p class="note" style="font-size:13px">Layout HTML dipertahankan; keamanan datang dari CSP <code>sandbox</code> dan iframe tanpa izin, bukan dari merombak isi. Gambar dari internet diblokir sampai diminta.</p></div>
+    <div class="card"><h3 style="margin-top:0">🖼 Tampil seperti dikirim</h3><p class="note" style="font-size:13px">Layout HTML dipertahankan; keamanan datang dari CSP <code>sandbox</code> dan iframe tanpa skrip, bukan dari merombak isi. Gambar dari internet diblokir sampai diminta.</p></div>
     <div class="card"><h3 style="margin-top:0">🗄 SQLite + satu bucket R2</h3><p class="note" style="font-size:13px">Database Durable Object menyimpan yang dicari dan diurutkan (plus FTS5). R2 menyimpan <code>.eml</code> asli, HTML, dan lampiran, dengan key berawalan id pengguna.</p></div>
     <div class="card"><h3 style="margin-top:0">⚡ Langsung, tanpa polling</h3><p class="note" style="font-size:13px">WebSocket hibernation di Durable Object. Sinyal tanpa isi email ke socket pemilik saja; SPA mengambil ulang daftar lewat HTTP.</p></div>
     <div class="card"><h3 style="margin-top:0">🚫 Bukan klien email penuh</h3><p class="note" style="font-size:13px">Tidak mengirim atau membalas, tidak ada IMAP/POP3, tidak ada login Cloudflare Access, tidak ada CLI penyiapan, dan tidak mengimpor data lama.</p></div>
@@ -164,7 +164,7 @@
       <table>
         <tr><td><span class="badge b-ok">Q1</span></td><td><s>Pemilik alias catch-all.</s> Diputuskan: satu akun lewat setting, default admin pertama.</td></tr>
         <tr><td><span class="badge b-ok">Q2</span></td><td><s>Satu domain atau beberapa.</s> Diputuskan: satu domain.</td></tr>
-        <tr><td><span class="badge b-bad">Q3</span></td><td><b>Tolak permanen atau sementara.</b> Klaim mailsiap bahwa batas harian memberi "temporary failure" tidak cocok dengan kodenya (<code>setReject</code> = bounce). Perlu dicek ke dokumentasi Cloudflare: apa yang diterima pengirim saat hook melempar error, misalnya saat backup berjalan.</td></tr>
+        <tr><td><span class="badge b-acc">Q3</span></td><td><b>Tolak permanen atau sementara.</b> Terjawab: <code>setReject</code> adalah penolakan permanen (dokumentasi Cloudflare), tidak ada penolakan sementara (4xx). Batas harian jadi bounce final; klaim mailsiap keliru. Perilaku saat hook melempar error tidak didokumentasikan: dicek saat uji deploy.</td></tr>
         <tr><td><span class="badge b-ok">Q4</span></td><td><s>Layout.</s> Diputuskan: shell starter. Layar penuh bisa menyusul.</td></tr>
       </table>
     </div>
@@ -353,8 +353,8 @@
   <div class="grid g2">
     <div>
       <div class="layer l1"><div class="t"><span class="badge b-acc">1</span> Origin dashboard <span class="badge b-mut">/app</span></div><span class="note">SPA milik pengguna, cookie sesi. Isi email tidak pernah disisipkan ke DOM ini.</span>
-        <div class="layer l2"><div class="t"><span class="badge b-acc">2</span> <code>&lt;iframe sandbox=""&gt;</code> <span class="badge b-acc">tanpa izin apa pun</span></div><span class="note">Origin unik, skrip mati, form mati, tidak bisa membuka jendela atau menavigasi induknya.</span>
-          <div class="layer l3"><div class="t"><span class="badge b-acc">3</span> Header respons <code>GET /api/mailbox/emails/:id/body</code></div><span class="note">CSP dengan <code>sandbox</code> berlaku walaupun URL dibuka langsung di tab.</span>
+        <div class="layer l2"><div class="t"><span class="badge b-acc">2</span> <code>&lt;iframe sandbox="allow-popups allow-popups-to-escape-sandbox"&gt;</code> <span class="badge b-acc">tanpa allow-scripts</span></div><span class="note">Origin unik, skrip mati, form mati, tidak bisa menavigasi induknya. Hanya klik pembaca pada tautan yang membuka tab baru (target=_blank, rel=noopener noreferrer).</span>
+          <div class="layer l3"><div class="t"><span class="badge b-acc">3</span> Header respons <code>GET /api/mailbox/emails/:id/body</code></div><span class="note">CSP dengan <code>sandbox allow-popups allow-popups-to-escape-sandbox</code> berlaku walaupun URL dibuka langsung di tab. Kedua token wajib ada di header dan di iframe, atau klik tautan tidak berbuat apa-apa.</span>
             <div class="layer l4"><div class="t"><span class="badge b-acc">4</span> HTML tersimpan di R2 <span class="badge b-warn">hanya merapikan</span></div><span class="note">Saat ingest: buang <code>&lt;script&gt;</code>, atribut <code>on*</code> biasa, <code>javascript:</code>. Regex atas HTML bisa dilewati, jadi ini bukan pertahanan.</span></div>
           </div>
         </div>
@@ -556,7 +556,7 @@ clickable('#arch', {
   userdel: ['Hook userDeleted', 'Dijalankan di Worker setelah admin menghapus akun. Baris akun sudah hilang lewat cascade, jadi hook menghapus prefix R2 <user_id>/ secara bertahap (list + delete).'],
   do: ['Durable Object MailboxDb "main"', 'Satu database SQLite untuk auth, settings, backup, dan mailbox. Semua SQL di features/mailbox/server.ts, diakses lewat RPC read()/write() dengan nama berawalan mailbox. write() berjalan di dalam lock backup; afterWrite memberi sinyal ke socket. Hook alarm untuk purge, fetch + webSocket* untuk live update.'],
   r2: ['R2 bucket mailbox-mail', 'Binding MAIL. Dibuat otomatis oleh bun run deploy (fitur starter dari usecase/absensi). Menyimpan raw.eml, body.html, dan lampiran dengan key <user_id>/<email_id>/…. Tidak termasuk backup database.'],
-  browser: ['Browser pengguna', 'Daftar email + panel baca. Isi HTML dimuat di iframe sandbox="" dari /api/mailbox/emails/:id/body, jadi tidak pernah berbagi origin dengan dashboard. Satu WebSocket per tab; saat menerima sinyal, mengambil ulang daftar lewat HTTP.'],
+  browser: ['Browser pengguna', 'Daftar email + panel baca. Isi HTML dimuat di iframe sandbox (tanpa allow-scripts) dari /api/mailbox/emails/:id/body, jadi tidak pernah berbagi origin dengan dashboard. Satu WebSocket per tab; saat menerima sinyal, mengambil ulang daftar lewat HTTP.'],
 }, 'archdetail')
 
 // ---- sequence engine
@@ -618,7 +618,7 @@ clickable('#alias', {
   domain: ['Domain cocok dan catch-all aktif?', 'Hanya mailbox.domain. Kalau setting kosong, semua ditolak: nilai yang hilang tidak boleh berarti "terima apa saja". Kalau catch-all dimatikan admin, hanya alias manual yang menerima.'],
   valid: ['Local part valid?', 'Huruf kecil, angka, titik, minus, garis bawah; tidak diawali atau diakhiri tanda baca (sama dengan validasi saat membuat alias manual). Mencegah sampah tebakan menjadi baris permanen.'],
   budget: ['Kuota harian tersisa?', 'Menghitung alias is_auto = 1 yang dibuat dalam 24 jam terakhir, semua akun bersama (mailbox.autoAliasDailyLimit, 50). Alias manual tidak dihitung.'],
-  limit: ['Tolak karena kuota (Q3)', 'mailsiap menyebut ini "kegagalan sementara" agar pengirim asli mencoba lagi, tapi kodenya memanggil setReject. Perlu dipastikan dulu apa yang bisa dilakukan hook untuk meminta pengirim mencoba lagi.'],
+  limit: ['Tolak karena kuota (Q3)', 'Terjawab: setReject adalah penolakan permanen; tidak ada penolakan sementara yang terdokumentasi. Pesan alasan menyuruh mencoba lagi, tetapi bounce-nya final.'],
 }, 'aliasdetail')
 
 // ---- data model
@@ -634,25 +634,25 @@ clickable('#data', {
 
 // ---- CSP
 const CSP = [
-  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data:;\n  font-src data:;\n  sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
-  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data: https:;   ← hanya dengan ?images=1\n  font-src data:;\n  sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
+  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data:;\n  font-src data:;\n  sandbox allow-popups allow-popups-to-escape-sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
+  "Content-Security-Policy:\n  default-src 'none';\n  style-src 'unsafe-inline';\n  img-src 'self' data: https: http:;   ← hanya dengan ?images=1\n  font-src data:;\n  sandbox allow-popups allow-popups-to-escape-sandbox\nX-Content-Type-Options: nosniff\nCache-Control: no-store",
 ]
 const cspPre = document.getElementById('cspPre'); cspPre.textContent = CSP[0]
 chips('cspChips', (b) => { cspPre.textContent = CSP[b.dataset.i] })
 
 // ---- API
 const API = [
-  ['mail', 'GET', '/emails?folder=&alias=&label=&q=&cursor=', 'Daftar, terbaru dulu, paging cursor', 'mailboxListEmails'],
-  ['mail', 'GET', '/emails/:id', 'Detail, lampiran, label; tandai dibaca', 'mailboxGetEmail'],
-  ['mail', 'PATCH', '/emails/:id', 'read, starred, archived, trashed, labels', 'mailboxUpdateEmail'],
+  ['mail', 'GET', '/emails?folder=&alias=&label=&q=&account=&cursor=', 'Daftar, terbaru dulu, paging cursor; account=me|all|id (admin); q = FTS5', 'mailboxListEmails'],
+  ['mail', 'GET', '/emails/:id', 'Detail, lampiran, label; tandai dibaca', 'mailboxOpenEmail'],
+  ['mail', 'PATCH', '/emails/:id', 'read, starred, archived, trashed, addLabel, removeLabel', 'mailboxUpdateEmail'],
   ['mail', 'DELETE', '/emails/:id', 'Hapus permanen (dari Sampah)', 'mailboxDeleteEmail'],
-  ['mail', 'PATCH', '/emails/bulk', 'Ubah banyak, dipecah per chunk', 'mailboxUpdateEmails'],
-  ['mail', 'DELETE', '/emails/bulk', 'Hapus banyak / kosongkan Sampah', 'mailboxDeleteEmails'],
-  ['mail', 'GET', '/counts', 'Belum dibaca per folder, alias, label', 'mailboxCounts'],
-  ['body', 'GET', '/emails/:id/body', 'HTML di bawah CSP; ?images=1', 'mailboxBodyRef'],
-  ['body', 'GET', '/emails/:id/raw', '.eml asli', 'mailboxRawRef'],
-  ['body', 'GET', '/attachments/:id', 'Lampiran, selalu unduhan', 'mailboxAttachmentRef'],
-  ['alias', 'GET', '/aliases', 'Alias milik sendiri', 'mailboxListAliases'],
+  ['mail', 'PATCH', '/emails/bulk', 'Ubah banyak (maks. 500 id, satu per satu di satu write)', 'mailboxBulkUpdate'],
+  ['mail', 'DELETE', '/emails/bulk', 'Hapus banyak (yang di Sampah saja)', 'mailboxBulkDelete'],
+  ['mail', 'GET', '/counts?account=', 'Belum dibaca per folder, alias, label', 'mailboxCounts'],
+  ['body', 'GET', '/emails/:id/body', 'HTML di bawah CSP; ?images=1', 'mailboxBodyFiles'],
+  ['body', 'GET', '/emails/:id/raw', '.eml asli', 'mailboxRawFile'],
+  ['body', 'GET', '/attachments/:id', 'Lampiran, selalu unduhan', 'mailboxAttachmentFile'],
+  ['alias', 'GET', '/aliases?account=', '{ domain, items }; admin: semua akun', 'mailboxListAliases'],
   ['alias', 'POST', '/aliases', 'Buat alias', 'mailboxCreateAlias'],
   ['alias', 'PATCH', '/aliases/:id', 'Label, catatan, aktif', 'mailboxUpdateAlias'],
   ['alias', 'DELETE', '/aliases/:id', 'Hapus beserta email (lalu R2)', 'mailboxDeleteAlias'],

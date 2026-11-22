@@ -68,5 +68,5 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
     attachments,
   })
   // The alias was deleted while this message was parsed: nobody owns it, so its files go too.
-  if (!stored) await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
+  if (stored === null) await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
 }
