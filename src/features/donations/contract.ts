@@ -693,6 +693,8 @@ export type PublicCampaignCard = {
   title: string
   category: string
   categorySlug: string
+  /** The category's place in the team's order, so the listing's tabs follow it rather than the newest campaign. */
+  categoryPosition: number
   currency: Currency
   target: string | null
   deadline: string | null
@@ -1269,3 +1271,122 @@ export type ReportExportRow = {
 
 /** One page of export rows and the total the filter matches, so the browser knows when to stop paging. */
 export type ReportExportPage = { total: number; rows: ReportExportRow[] }
+
+/** "2 menit lalu" for a public donation list (the prototype's recent-donations rows). Pure; the past only. */
+export function timeAgo(epochMs: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.round((now - epochMs) / 1000))
+  if (seconds < 60) return 'baru saja'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes} menit lalu`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} jam lalu`
+  const days = Math.round(hours / 24)
+  if (days < 30) return `${days} hari lalu`
+  const months = Math.round(days / 30)
+  return months < 12 ? `${months} bulan lalu` : `${Math.round(months / 12)} tahun lalu`
+}
+
+// --- Embeds and listings (PLAN phase 8 item 1, DESIGN §6 "Public distribution and analytics") ----------------
+
+/** The four listing layouts the prototype's listing offers (INVENTORY 13.1). */
+export const LISTING_STYLES = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'list', label: 'Daftar' },
+  { value: 'slider', label: 'Slider' },
+  { value: 'expandable', label: 'Bisa diperluas' },
+] as const
+export type ListingStyle = (typeof LISTING_STYLES)[number]['value']
+
+/** Where a listing takes its campaigns from: one category, or a hand-picked set in the team's own order. */
+export const LISTING_SOURCES = [
+  { value: 'category', label: 'Kategori' },
+  { value: 'campaigns', label: 'Pilihan & urutan manual' },
+] as const
+export type ListingSource = (typeof LISTING_SOURCES)[number]['value']
+
+/** A stored listing definition. `key` is the opaque public address of its embed, never its row id. */
+export type Listing = {
+  id: number
+  key: string
+  name: string
+  style: ListingStyle
+  source: ListingSource
+  categoryId: number | null
+  categoryName: string
+  campaigns: { id: number; title: string }[]
+  initialLimit: number
+  loadMore: boolean
+  columns: number
+  mobileColumns: number
+  cta: boolean
+}
+
+export type ListingInput = Omit<Listing, 'id' | 'key' | 'categoryName' | 'campaigns'> & { campaignIds: number[] }
+
+const oneOf = <T extends string>(options: readonly { value: T }[], value: unknown): value is T =>
+  typeof value === 'string' && options.some(option => option.value === value)
+
+/** Reads and bounds one listing definition. An unknown style, source, limit or column count is a client bug (400). */
+export function listingInput(value: unknown): ListingInput | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  if (!name || name.length > 80) return null
+  if (!oneOf(LISTING_STYLES, input.style) || !oneOf(LISTING_SOURCES, input.source)) return null
+  const whole = (raw: unknown, low: number, high: number) =>
+    typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= low && raw <= high ? raw : null
+  const initialLimit = whole(input.initialLimit, 1, 48)
+  const columns = whole(input.columns, 1, 4)
+  const mobileColumns = whole(input.mobileColumns, 1, 2)
+  if (initialLimit === null || columns === null || mobileColumns === null) return null
+  const categoryId = input.categoryId === null || input.categoryId === undefined ? null : whole(input.categoryId, 1, Number.MAX_SAFE_INTEGER)
+  if (input.categoryId !== null && input.categoryId !== undefined && categoryId === null) return null
+  const ids = Array.isArray(input.campaignIds) ? input.campaignIds : []
+  const campaignIds = ids.map(id => whole(id, 1, Number.MAX_SAFE_INTEGER))
+  if (campaignIds.some(id => id === null) || new Set(campaignIds).size !== campaignIds.length || campaignIds.length > 48) return null
+  if (input.source === 'category' && categoryId === null) return null
+  if (input.source === 'campaigns' && campaignIds.length === 0) return null
+  return {
+    name, style: input.style, source: input.source, categoryId, campaignIds: campaignIds as number[],
+    initialLimit, loadMore: input.loadMore !== false, columns, mobileColumns, cta: input.cta !== false,
+  }
+}
+
+/** A listing as its embed renders it: the matching campaigns already in order, and how many there are in total so
+ *  the page can offer "Muat lebih banyak". */
+export type PublicListing = {
+  key: string
+  name: string
+  style: ListingStyle
+  columns: number
+  mobileColumns: number
+  loadMore: boolean
+  initialLimit: number
+  /** How many campaigns one "Muat lebih banyak" adds. */
+  step: number
+  cta: boolean
+  page: number
+  total: number
+  campaigns: PublicCampaignCard[]
+}
+
+/** One real paid donation the public may see (INVENTORY 13.3, 13.5): the donor's public name — "Hamba Allah" when
+ *  the gift is anonymous — its principal amount, the campaign it went to and when it was confirmed. Never a contact,
+ *  a prayer author or any private identifier. */
+export type PublicDonation = {
+  name: string
+  amount: string
+  currency: Currency
+  campaignSlug: string
+  campaignTitle: string
+  paidAt: number
+  prayer: string
+}
+
+/** A totals fragment (INVENTORY 13.3): the confirmed money and donor counts, per currency, optionally for one year
+ *  or one campaign. Currencies are never summed into one number. */
+export type PublicTotals = {
+  year: number | null
+  campaign: { slug: string; title: string } | null
+  sections: { currency: Currency; collected: string; donors: number; donations: number; campaigns: number }[]
+}

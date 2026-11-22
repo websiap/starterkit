@@ -155,7 +155,7 @@ function renumberCategories(sql: SqlStorage, now: number) {
 const CAMPAIGNS = `(
   SELECT donations_campaigns.*, CAST(donations_campaigns.target AS TEXT) AS target_text,
     donations_categories.name AS category_name, donations_categories.slug AS category_slug,
-    donations_categories.private AS category_private
+    donations_categories.private AS category_private, donations_categories.position AS category_position
   FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
 ) AS campaigns`
 
@@ -368,8 +368,8 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
  * memory; the listing definitions with their own limits and orders arrive with the embeds (phase 8).
  */
 export function publicList(sql: SqlStorage): PublicCampaignCard[] {
-  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number }>(
-    `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.currency,
+  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number }>(
+    `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.category_position, campaigns.currency,
        campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type,
        (SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS collected,
        (SELECT count(*) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS donors
@@ -378,6 +378,7 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
      WHERE campaigns.status = 'published' AND campaigns.listed = 1 AND campaigns.category_private = 0
      ORDER BY campaigns.published_at DESC, campaigns.id DESC`).toArray().map(row => ({
       slug: row.slug, title: row.title, category: row.category_name, categorySlug: row.category_slug,
+      categoryPosition: row.category_position,
       currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
       deadline: row.deadline, cover: row.cover_key === null ? null : mediaPath(row.cover_key), formType: row.form_type,
       collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency), donors: row.donors,

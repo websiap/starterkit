@@ -12,5 +12,6 @@ export const GET: Handler<Env> = async (c) => {
   const campaign = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 60 ? await database(c.env).donationsPublicCampaign(slug) : null
   if (!campaign) return c.notFound()
   const session = await database(c.env).authStatus(sessionToken(c))
-  return c.render(<CampaignDetail campaign={campaign} loggedIn={!!session.user} />)
+  const donors = await database(c.env).donationsPublicDonations({ slug: campaign.slug, limit: 20 })
+  return c.render(<CampaignDetail campaign={campaign} loggedIn={!!session.user} donors={donors} />)
 }

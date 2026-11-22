@@ -619,4 +619,33 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_imports_created ON donations_imports (created_at);`,
   },
+  {
+    // Stored listing definitions (DESIGN §6, INVENTORY 13.1–13.2): the listing the team configures once and then
+    // embeds. A style (grid/list/slider/expandable), the source (a category, or a hand-picked ordered set), the
+    // initial and load-more limits and the column counts are all allowlisted columns, never free-form settings. The
+    // public address is an opaque key, so a listing can be deleted and made again without inheriting an old snippet.
+    name: 'donations_0020_listings',
+    sql: `CREATE TABLE donations_listings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    public_key TEXT NOT NULL UNIQUE CHECK(length(public_key) = 16),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+    style TEXT NOT NULL DEFAULT 'grid' CHECK(style IN ('grid', 'list', 'slider', 'expandable')),
+    source TEXT NOT NULL DEFAULT 'category' CHECK(source IN ('category', 'campaigns')),
+    category_id INTEGER REFERENCES donations_categories(id) ON DELETE SET NULL,
+    initial_limit INTEGER NOT NULL DEFAULT 6 CHECK(initial_limit BETWEEN 1 AND 48),
+    load_more INTEGER NOT NULL DEFAULT 1 CHECK(load_more IN (0, 1)),
+    columns INTEGER NOT NULL DEFAULT 3 CHECK(columns BETWEEN 1 AND 4),
+    mobile_columns INTEGER NOT NULL DEFAULT 1 CHECK(mobile_columns IN (1, 2)),
+    cta INTEGER NOT NULL DEFAULT 1 CHECK(cta IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_listing_campaigns (
+    listing_id INTEGER NOT NULL REFERENCES donations_listings(id) ON DELETE CASCADE,
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK(position >= 0),
+    PRIMARY KEY (listing_id, campaign_id)
+  ) STRICT;`,
+  },
 ]

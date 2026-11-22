@@ -22,6 +22,7 @@ import * as payments from './payments'
 import * as media from './media'
 import * as reports from './reports'
 import * as imports from './imports'
+import * as embeds from './embeds'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
 
@@ -204,6 +205,16 @@ const plugin = definePlugin({
     donationsJobRetry: write(({ storage, env }: RpcContext, userId: number, id: number, value: unknown) => jobops.retryJob(storage, env, userId, id, value)),
     donationsJobCancel: write(({ storage, env }: RpcContext, userId: number, id: number) => jobops.cancelJobById(storage, env, userId, id)),
     donationsDispatchSet: write(({ storage, env }: RpcContext, userId: number, paused: unknown) => jobops.setDispatch(storage, env, userId, paused)),
+
+    /** Stored listing definitions (PLAN phase 8 item 1): administrator work, and the public read their embeds use. */
+    donationsListings: read(({ sql }: RpcContext, userId: number) => embeds.listings(sql, userId)),
+    donationsListing: read(({ sql }: RpcContext, userId: number, id: number) => embeds.listingDetail(sql, userId, id)),
+    donationsSaveListing: write(({ storage }: RpcContext, userId: number, id: number | null, value: unknown, copyFrom: number | null) => embeds.saveListing(storage, userId, id, value, copyFrom)),
+    donationsDeleteListing: write(({ storage }: RpcContext, userId: number, id: number) => embeds.deleteListing(storage, userId, id)),
+    donationsPublicListing: read(({ sql }: RpcContext, key: string, page: number) => embeds.embedListing(sql, key, page)),
+    /** The fragments' public reads: real paid donations (anonymous when the gift is), and the totals per currency. */
+    donationsPublicDonations: read(({ sql }: RpcContext, filter: embeds.DonationFilter) => embeds.publicDonations(sql, filter)),
+    donationsPublicTotals: read(({ sql }: RpcContext, filter: { slug?: string | null; year?: number | null }) => embeds.publicTotals(sql, filter)),
   },
 })
 

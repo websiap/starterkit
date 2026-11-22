@@ -1,7 +1,8 @@
 import { Script } from 'vite-ssr-components/hono'
 import { PublicLayout } from '@/public/layout'
-import { readmoreCut, showDeadline, type PublicCampaign } from '@/features/donations/contract'
+import { readmoreCut, showDeadline, type PublicCampaign, type PublicDonation } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
+import { boxConfig, DonorFragment } from './fragments'
 
 /**
  * The public campaign page at its short link, laid out like the prototype: the banner, the category eyebrow and
@@ -28,8 +29,8 @@ function Story({ html, readmore }: { html: string; readmore: boolean }) {
   </>
 }
 
-/** One section of the page: the story, the updates, or an empty donor or prayer list. */
-function Section({ campaign, which }: { campaign: PublicCampaign; which: 'cerita' | 'kabar' | 'donatur' | 'doa' }) {
+/** One section of the page: the story, the updates, the donors or the prayers. */
+function Section({ campaign, which, donors }: { campaign: PublicCampaign; which: 'cerita' | 'kabar' | 'donatur' | 'doa'; donors: PublicDonation[] }) {
   if (which === 'cerita') return <Story html={campaign.story} readmore={campaign.readmore} />
   if (which === 'kabar') return <div class="campaign-updates-list">
     {campaign.updates.map(update => <article class="campaign-update" key={update.id}>
@@ -38,8 +39,9 @@ function Section({ campaign, which }: { campaign: PublicCampaign; which: 'cerita
       <div class="campaign-story" dangerouslySetInnerHTML={{ __html: update.body }} />
     </article>)}
   </div>
-  // The donors and prayers arrive with the donation phase; the sections already sit in the page's tab list.
-  return <p class="campaign-empty">{which === 'donatur' ? 'Belum ada donasi yang masuk.' : 'Belum ada doa yang masuk.'}</p>
+  if (which === 'donatur') return <DonorFragment donations={donors} />
+  // The prayers are the confirmed gifts that left one, still anonymous when the gift was.
+  return <DonorFragment donations={donors.filter(donation => donation.prayer)} empty="Belum ada doa yang masuk." />
 }
 
 /** Tabs for the page's sections, as the prototype's tab list; a small script switches the panels. */
@@ -63,12 +65,9 @@ function deadlineNote(deadline: string | null, archived: boolean) {
 }
 
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
-const boxConfig = (campaign: PublicCampaign, loggedIn: boolean) => JSON.stringify({
-  id: campaign.id, slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
-  banks: campaign.banks,
-}).replace(/</g, '\\u003c')
+// boxConfig lives in public/fragments.tsx, which the short-form embed shares.
 
-export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaign; loggedIn: boolean }) {
+export function CampaignDetail({ campaign, loggedIn, donors }: { campaign: PublicCampaign; loggedIn: boolean; donors: PublicDonation[] }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
     campaign.updates.length > 0 && { name: 'kabar', label: 'Kabar', count: campaign.updates.length },
@@ -117,12 +116,12 @@ export function CampaignDetail({ campaign, loggedIn }: { campaign: PublicCampaig
               </button>)}
             </div>
             {sections.map((section, index) => <section class="campaign-panel" data-panel={section.name}
-              hidden={index !== 0 ? true : undefined} key={section.name}><Section campaign={campaign} which={section.name} /></section>)}
+              hidden={index !== 0 ? true : undefined} key={section.name}><Section campaign={campaign} which={section.name} donors={donors} /></section>)}
             <TabsScript />
           </div>
           : sections.map(section => <section class="campaign-story-section" key={section.name}>
             <h2>{section.label}</h2>
-            <Section campaign={campaign} which={section.name} />
+            <Section campaign={campaign} which={section.name} donors={donors} />
           </section>)}
       </article>
       {/* The box only exists once the campaign's form has a variant; a placeholder form (type null) shows no box. */}

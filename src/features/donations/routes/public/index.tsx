@@ -3,73 +3,44 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { siteTitle } from '@/features/site/title'
 import { PublicLayout } from '@/public/layout'
-import { campaignPath, showDeadline, type PublicCampaignCard } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
+import { CampaignList } from '@/features/donations/public/Listing'
 
 // The public campaign listing (the prototype's `pub-beranda.html`): the institution's name over the running
-// campaigns — published, listed, in a public categories only. Search, the category tabs and "Muat lebih banyak"
-// work as URL parameters, so the page also works without JavaScript; the collected totals and the recent-donations
-// section arrive with the donation phase, and the listing definitions with their own layouts and limits with the
-// embeds (phase 8).
+// campaigns — published, listed, in a public category only. Search, the category tabs, the layout ("gaya") and "Muat
+// lebih banyak" all work as URL parameters, so the page also works without JavaScript. The four layouts are the same
+// components the stored listing embeds use (public/Listing.tsx), so a style never has two implementations. The recent
+// donations section and the social proof arrive with the tracking/proof slice.
 
 /** How many cards the page shows before "Muat lebih banyak" appends another page's worth. */
 const PAGE = 12
 
-/** The days still left before the deadline, for the card's "N hari lagi"; null once it has passed. */
-const daysLeft = (deadline: string) => {
-  const left = Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - Date.now()) / 86_400_000)
-  return left >= 0 ? left : null
-}
-
-/** The deadline note on a card: the days left, or the date itself once the deadline has passed. */
-const deadlineNote = (deadline: string | null) => {
-  if (!deadline) return 'Tanpa batas waktu'
-  const left = daysLeft(deadline)
-  if (left === null) return `Berakhir ${showDeadline(deadline)}`
-  return left === 0 ? 'Berakhir hari ini' : `${left} hari lagi`
-}
-
-/** One campaign card: the cover, the category, the title and the (still empty) progress. */
-function Card({ campaign }: { campaign: PublicCampaignCard }) {
-  return <a class="campaign-card" href={campaignPath(campaign.slug)}>
-    {campaign.cover
-      ? <img class="campaign-card-cover" src={campaign.cover} alt={`Sampul ${campaign.title}`} loading="lazy" />
-      : <div class="campaign-card-cover" aria-hidden="true"></div>}
-    <div class="campaign-card-body">
-      <p class="eyebrow">{campaign.category}</p>
-      <h3>{campaign.title}</h3>
-      <div class="campaign-card-progress">
-        <div class="progress-bar" role="img" aria-label="Belum ada donasi yang masuk"><div class="progress-fill" style={`width:0%`}></div></div>
-        <div class="campaign-card-amounts">
-          <div>
-            <p class="campaign-card-got">Rp 0</p>
-            <p class="campaign-card-note">{campaign.target ? `dari ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'terkumpul'}</p>
-          </div>
-          <p class="campaign-card-note">{deadlineNote(campaign.deadline)}</p>
-        </div>
-      </div>
-    </div>
-  </a>
-}
+const layoutOf = (value: string | null): ListingStyle =>
+  LISTING_STYLES.find(style => style.value === value)?.value ?? 'grid'
 
 export const GET: Handler<Env> = async (c) => {
   const all = await database(c.env).donationsPublicList()
   const query = new URL(c.req.url).searchParams
   const q = (query.get('q') ?? '').trim().slice(0, 60).toLowerCase()
   const category = query.get('kategori') ?? ''
+  const style = layoutOf(query.get('gaya'))
   const extra = Math.min(Number.parseInt(query.get('lanjut') ?? '0', 10) || 0, 100)
 
-  const categories = [...new Map(all.map(card => [card.categorySlug, card.category])).entries()]
+  // The tabs follow the team's category order, not the newest campaign's.
+  const categories = [...new Map(all
+    .map(card => ({ slug: card.categorySlug, name: card.category, position: card.categoryPosition }))
+    .sort((a, b) => a.position - b.position)
+    .map(card => [card.slug, card.name] as const)).entries()]
   const matching = all.filter(card =>
     (!category || card.categorySlug === category) && (!q || card.title.toLowerCase().includes(q)))
   const shown = matching.slice(0, PAGE * (1 + extra))
   const more = matching.length > shown.length
-  // The zakat card links to the newest zakat campaign; the standalone calculator arrives with the embeds.
+  // The zakat card links to the newest zakat campaign; the standalone calculator is its own embed.
   const zakat = all.find(card => card.formType === 'zakat')
 
   const build = (over: Record<string, string | null>) => {
     const params = new URLSearchParams()
-    for (const [key, value] of Object.entries({ q: q || null, kategori: category || null, ...over })) {
+    for (const [key, value] of Object.entries({ q: q || null, kategori: category || null, gaya: style === 'grid' ? null : style, ...over })) {
       if (value) params.set(key, value)
     }
     const text = params.toString()
@@ -87,6 +58,7 @@ export const GET: Handler<Env> = async (c) => {
             <h2>Kampanye berjalan</h2>
             <form class="beranda-search" method="get" action="/" role="search">
               {category && <input type="hidden" name="kategori" value={category} />}
+              {style !== 'grid' && <input type="hidden" name="gaya" value={style} />}
               <input class="beranda-search-input" type="search" name="q" value={q} placeholder="Cari kampanye…" aria-label="Cari kampanye" maxLength={60} />
             </form>
           </div>
@@ -95,12 +67,11 @@ export const GET: Handler<Env> = async (c) => {
             {categories.map(([slug, name]) => <a class="beranda-cat" key={slug} href={build({ kategori: slug, lanjut: null })}
               aria-current={category === slug ? 'true' : undefined}>{name}</a>)}
           </nav>}
-          {shown.length > 0
-            ? <div class="beranda-grid">{shown.map(card => <Card campaign={card} key={card.slug} />)}</div>
-            : <div class="beranda-empty">
-              <p class="beranda-empty-title">Tidak ada kampanye yang cocok</p>
-              <p class="beranda-empty-note">Coba kategori lain atau kata kunci yang berbeda.</p>
-            </div>}
+          <nav class="beranda-layouts" aria-label="Gaya tampilan">
+            {LISTING_STYLES.map(option => <a class="beranda-layout" key={option.value} href={build({ gaya: option.value === 'grid' ? null : option.value, lanjut: null })}
+              aria-current={style === option.value ? 'true' : undefined}>{option.label}</a>)}
+          </nav>
+          <CampaignList campaigns={shown} style={style} columns={3} mobileColumns={1} />
           {more && <div class="beranda-more"><a class="button" href={build({ lanjut: String(extra + 1) })}>Muat lebih banyak</a></div>}
         </section>
         {zakat && <section class="beranda-zakat">

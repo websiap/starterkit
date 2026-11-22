@@ -218,3 +218,60 @@ select.donate-input{appearance:auto}
   body{background:#fff}
 }
 .invoice-qr-card.hidden{display:none}
+
+/* The listing's four layouts (public/Listing.tsx): grid cards, list rows, a slider and the expandable list. The grid's
+   column counts are the stored definition's, set as custom properties per listing. */
+.beranda-layouts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.beranda-layout{border:1px solid var(--border);border-radius:7px;background:#fff;padding:4px 10px;font-size:13px}
+.beranda-layout[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.listing-grid{display:grid;grid-template-columns:repeat(var(--listing-cols-mobile,1),minmax(0,1fr));gap:16px}
+@media(min-width:640px){.listing-grid{grid-template-columns:repeat(min(var(--listing-cols,3),2),minmax(0,1fr))}}
+@media(min-width:1000px){.listing-grid{grid-template-columns:repeat(var(--listing-cols,3),minmax(0,1fr))}}
+.listing-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:1000px){.listing-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.campaign-row{display:flex;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px}
+.campaign-row-cover{aspect-ratio:1/1;width:6rem;flex-shrink:0;align-self:flex-start;border-radius:8px;object-fit:cover;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08))}
+@media(min-width:640px){.campaign-row-cover{aspect-ratio:4/3;width:10rem}}
+.campaign-row-body{display:flex;min-width:0;flex:1;flex-direction:column;gap:6px}
+.campaign-row-body h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.campaign-row-body .campaign-card-progress{margin-top:auto}
+.listing-slider{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin:0 -16px;padding-left:16px;padding-right:16px}
+.listing-slider>.campaign-card{width:18rem;flex-shrink:0;scroll-snap-align:start}
+@media(min-width:640px){.listing-slider{margin:0;padding-left:0;padding-right:0}}
+.listing-expand{display:flex;flex-direction:column;gap:8px}
+.campaign-expand{border:1px solid var(--border);border-radius:12px;background:#fff}
+.campaign-expand>summary{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;list-style:none}
+.campaign-expand>summary::-webkit-details-marker{display:none}
+.campaign-expand-title{min-width:0;flex:1}
+.campaign-expand-name{font-weight:600;overflow-wrap:anywhere}
+.campaign-expand-share{display:none;font-size:14px;font-variant-numeric:tabular-nums;color:var(--muted)}
+@media(min-width:640px){.campaign-expand-share{display:block}}
+.campaign-expand-chevron{color:var(--muted);transition:transform .15s}
+.campaign-expand[open] .campaign-expand-chevron{transform:rotate(180deg)}
+.campaign-expand-body{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding:14px 16px}
+.campaign-expand-actions{display:flex;gap:8px}
+.campaign-expand-actions .button{font-size:13px;padding:8px 14px}
+.button-outline{background:#fff;border:1px solid var(--border);color:#262c29}
+.button-outline:hover{background:#f3f6f2}
+
+/* The embeds (routes/public/embed): the fragment alone, without the site's frame. */
+body:has(.embed-root){margin:0;padding:8px}
+.embed-root{display:flex;flex-direction:column;gap:12px}
+.embed-root .campaign-card,.embed-root .campaign-row,.embed-root .campaign-expand,.embed-root .donate-box{background:#fff}
+.fragment-progress{display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.fragment-totals{display:flex;flex-wrap:wrap;gap:20px}
+.fragment-total{border:1px solid var(--border);border-radius:12px;padding:14px 18px;min-width:12rem}
+.fragment-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff;max-width:26rem}
+.fragment-card h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.fragment-donors{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;background:#fff}
+.fragment-donor{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 16px;font-size:14px}
+.fragment-donor+.fragment-donor{border-top:1px solid var(--border)}
+.fragment-donor-body{min-width:0}
+.fragment-donor-name{font-weight:500;overflow-wrap:anywhere}
+.fragment-donor-note{color:var(--muted);font-size:12px}
+.fragment-donor-prayer{margin-top:4px;color:#4b5548;font-size:13px;font-style:italic;overflow-wrap:anywhere}
+.fragment-donor-amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* The standalone zakat calculator embed (INVENTORY 13.6). */
+.calc{display:flex;flex-direction:column;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:18px;max-width:26rem}
+.calc .donate-submit{text-align:center;text-decoration:none}
