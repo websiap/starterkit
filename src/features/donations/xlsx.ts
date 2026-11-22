@@ -1,6 +1,6 @@
 // XLSX exports, written in the browser (docs/donations/DESIGN.md §8). The page reads the rows it may see from the API,
-// page by page, and builds the file here. The writer (`write-excel-file`, pinned in bun.lock) is loaded by dynamic
-// import only when someone exports, so it stays out of the main bundle and out of the Worker.
+// page by page, and builds the file here. The writer loads from esm.sh at run time, its version pinned in the URL
+// (user decision 2026-11-22): a browser-only dependency stays out of the bundle, out of bun.lock and out of the Worker.
 import { CURRENCIES, formatAmount, type Currency } from './money'
 
 /** One cell. Money keeps its currency; text that a spreadsheet could read as a formula is defused. */
@@ -19,7 +19,7 @@ export type XlsxColumn<Row> = { header: string; width?: number; value: (row: Row
  */
 export const excelText = (value: string) => /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
 
-type Cell = { value?: string | number | Date; type?: StringConstructor | NumberConstructor | DateConstructor; format?: string; fontWeight?: 'bold' } | null
+export type Cell = { value?: string | number | Date; type?: StringConstructor | NumberConstructor | DateConstructor; format?: string; fontWeight?: 'bold' } | null
 
 function cell(value: XlsxValue): Cell {
   if (value === null) return null
@@ -33,9 +33,27 @@ function cell(value: XlsxValue): Cell {
   return { value: Number(value.money) / 10 ** exponent, type: Number, format: exponent ? '#,##0.00' : '#,##0' }
 }
 
+/** The writer, from esm.sh with the version pinned in the URL (user decision 2026-11-22). The specifier is a
+ *  variable, so neither TypeScript nor Vite tries to resolve it at build time. */
+const XLSX_WRITER = 'https://esm.sh/' + 'write-excel-file@4.1.1/browser'
+
+export type XlsxWriter = (data: Cell[][], options: {
+  sheet: string
+  columns: { width: number }[]
+  stickyRowsCount: number
+}) => { toBlob(): Blob }
+
+/** The writer, from esm.sh with the version pinned in the URL (user decision 2026-11-22). The specifier is a
+ *  variable, so neither TypeScript nor Vite resolves it at build time. workerd cannot fetch remote modules, so
+ *  tests replace this loader (the real writer's bytes were proven in Chrome, see the phase 0 log). */
+/** Tests replace `current` (workerd cannot fetch remote modules); the browser path is the default. */
+export const xlsxLoader = {
+  current: (): Promise<XlsxWriter> => import(/* @vite-ignore */ XLSX_WRITER) as Promise<XlsxWriter>,
+}
+
 /** The workbook as a Blob: a header row, then one row per item. */
 export async function xlsxBlob<Row>(rows: readonly Row[], columns: readonly XlsxColumn<Row>[], sheet = 'Data'): Promise<Blob> {
-  const { default: writeXlsxFile } = await import('write-excel-file/browser')
+  const writeXlsxFile = await xlsxLoader.current()
   const data = [
     columns.map((column): Cell => ({ value: column.header, type: String, fontWeight: 'bold' })),
     ...rows.map(row => columns.map(column => cell(column.value(row)))),

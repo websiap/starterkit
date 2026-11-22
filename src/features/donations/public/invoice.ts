@@ -116,19 +116,15 @@ function waiting(view: InvoiceView): string {
   ${help(view)}`
 }
 
-/** The paid state: the receipt with its minimally public QR (DESIGN §6), printable from the browser. */
+/** The paid state: the receipt is the printable page at /kuitansi, whose QR the browser draws there (DESIGN §6). */
 function paid(view: InvoiceView): string {
   return head('<span class="invoice-check" aria-hidden="true">' + ICONS.check + '</span>',
     'Terima kasih, donasi Anda diterima',
     view.paidAt ? `Diterima ${when.format(new Date(view.paidAt))}` : '') + `
   ${summary(view)}
   <div class="invoice-row-wrap invoice-noprint">
-    <button type="button" class="invoice-btn" data-print>${ICONS.printer}Cetak kwitansi</button>
+    <a class="invoice-btn" href="/kuitansi/${esc(view.invoice)}">${ICONS.printer}Kwitansi &amp; cetak</a>
     <a class="invoice-btn" href="/k/${esc(view.campaign.slug)}">${ICONS.share}Ajak teman berdonasi</a>
-  </div>
-  <div class="invoice-card invoice-qr-card">
-    <img class="invoice-qr" data-qr alt="Kode QR kuitansi ${esc(view.invoice)}">
-    <p class="invoice-muted">Kode QR di kwitansi membuka pernyataan publik donasi ini — nomornya, waktunya, jumlahnya dan kampanyenya — tanpa data pribadi Anda.</p>
   </div>
   ${help(view)}`
 }
@@ -145,17 +141,6 @@ const reversed = (view: InvoiceView) =>
 const refused = (message: string) =>
   head('<span class="invoice-badge">Tautan tidak valid</span>', 'Halaman ini tidak bisa dibuka', message) + help(null)
 
-/** Draws the QR of the public receipt assertion into the paid state's image (user decision: the `qrcode` package,
- *  loaded by dynamic import only here, like the browser XLSX writer). */
-async function drawQr(view: InvoiceView) {
-  const img = document.querySelector<HTMLImageElement>('[data-qr]')
-  if (!img) return
-  try {
-    const { toDataURL } = await import('qrcode')
-    img.src = await toDataURL(`${location.origin}/kuitansi/${view.invoice}`, { margin: 1, width: 160 })
-  } catch { img.alt = 'Kode QR tidak bisa dibuat' }
-}
-
 function render(view: InvoiceView) {
   current = view
   const root = document.getElementById('invoice-root')!
@@ -164,8 +149,6 @@ function render(view: InvoiceView) {
     : view.status === 'expired' ? expired(view)
     : reversed(view)
   root.innerHTML = `<div class="invoice-view">${body}</div>`
-  const qrImg = root.querySelector('[data-qr]')
-  if (qrImg) void drawQr(view)
   // The page follows the settlement by itself while the donation is still waiting (the prototype's waiting note).
   window.clearTimeout(pollTimer)
   if (view.status === 'pending') pollTimer = window.setTimeout(() => void load(), 15_000)
@@ -253,14 +236,13 @@ const boot = async () => {
 }
 
 const delegate = (event: Event) => {
-  const target = (event.target as HTMLElement).closest('[data-copy],[data-copy-link],[data-share],[data-revoke],[data-report],[data-print]') as HTMLElement | null
+  const target = (event.target as HTMLElement).closest('[data-copy],[data-copy-link],[data-share],[data-revoke],[data-report]') as HTMLElement | null
   if (!target) return
   if (target.dataset.copy) void copy(target.dataset.copy)
   else if (target.dataset.copyLink !== undefined) void copy(`${location.origin}/invoice/${config.invoice}${token ? `#${token}` : ''}`)
   else if (target.dataset.share !== undefined) void shareCurrent()
   else if (target.dataset.revoke !== undefined) void revoke()
   else if (target.dataset.report !== undefined) void report()
-  else if (target.dataset.print !== undefined) window.print()
 }
 
 // The view the actions act on: kept from the last render for the delegated actions.

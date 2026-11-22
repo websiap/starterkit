@@ -217,3 +217,4 @@ select.donate-input{appearance:auto}
   .invoice-card,.invoice-kv{border-color:#ddd}
   body{background:#fff}
 }
+.invoice-qr-card.hidden{display:none}

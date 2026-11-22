@@ -1,10 +1,11 @@
+import { Script } from 'vite-ssr-components/hono'
 import { PublicLayout } from '@/public/layout'
 
 /**
- * The public receipt-assertion page at /kuitansi/<invoice> (DESIGN §6): what the printable receipt's QR points at.
- * It asserts only the minimum — the invoice id, its payment status, the amount and the campaign — and never shows
- * donor contact data or anything private. Anyone scanning a receipt can check the assertion here; the private
- * invoice page stays behind its capability.
+ * The public receipt-assertion page at /kuitansi/<invoice> (DESIGN §6): the printable receipt. It asserts only the
+ * minimum — the invoice id, its payment status, the amount and the campaign — and never shows donor contact data
+ * or anything private. The QR is drawn client-side (public/kuitansi.ts, the esm.sh loader) and encodes this page's
+ * own URL, so anyone scanning a receipt lands here; the private invoice page stays behind its capability.
  */
 export type ReceiptAssertion = {
   invoice: string
@@ -42,6 +43,16 @@ export function Receipt({ assertion }: { assertion: ReceiptAssertion }) {
         </div>
         <p class="invoice-note">Halaman ini adalah pernyataan publik tentang donasi ini: nomornya, waktunya, jumlahnya dan kampanyenya — tanpa data pribadi donatur.</p>
       </div>
+      <div class="invoice-row-wrap invoice-noprint">
+        <button type="button" class="invoice-btn" data-print>Cetak</button>
+      </div>
+      <div class="invoice-card invoice-qr-card">
+        <img class="invoice-qr" data-qr alt={`Kode QR kuitansi ${assertion.invoice}`} />
+        <p class="invoice-muted">Kode QR membuka pernyataan publik ini — nomornya, waktunya, jumlahnya dan kampanyenya — tanpa data pribadi donatur.</p>
+      </div>
     </div>
+    {/* `<` is escaped so a value can never close the tag. */}
+    <script id="receipt-config" type="application/json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ invoice: assertion.invoice }).replace(/</g, '\\u003c') }} />
+    <Script src="/src/features/donations/public/kuitansi.ts" />
   </main></PublicLayout>
 }
