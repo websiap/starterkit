@@ -249,6 +249,24 @@ function mount(root: HTMLElement, data: BoxData) {
 
   const touch = () => { touched = true }
 
+  // Attribution (DESIGN §7, INVENTORY 4.6): the landing page's six UTM parameters travel with the submission, so a
+  // report can group submissions by source/medium/campaign. The first set this tab ever saw is kept in
+  // sessionStorage, so a donor who browses on to a page without parameters still credits the original link.
+  const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id'] as const
+  const utm = (): Record<string, string> => {
+    const params = new URLSearchParams(location.search)
+    let stored: Record<string, string> = {}
+    try { stored = JSON.parse(sessionStorage.getItem('donations-utm') ?? '{}') as Record<string, string> } catch { stored = {} }
+    const found: Record<string, string> = { ...stored }
+    let fresh = false
+    for (const key of UTM_KEYS) {
+      const value = params.get(key)?.trim()
+      if (value) { found[key.slice(4)] = value.slice(0, 100); fresh = true }
+    }
+    if (fresh) sessionStorage.setItem('donations-utm', JSON.stringify(found))
+    return found
+  }
+
   // The checkout (DESIGN §4.1): the browser keeps one idempotency key per tab across retries, so a lost response
   // can be retried safely; the server recomputes every amount and refuses what the box would have missed.
   const keyOf = () => {
@@ -271,6 +289,7 @@ function mount(root: HTMLElement, data: BoxData) {
           key: keyOf(), campaignId: data.id, answer: answerOf(form), donor,
           bankAccountId: bank && bank.value ? Number(bank.value) : null,
           referralCode: new URLSearchParams(location.search).get('ref') ?? '',
+          utm: utm(),
         }),
       })
       const body = await response.json() as CheckoutResponse | { error: string }

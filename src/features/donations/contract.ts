@@ -804,6 +804,23 @@ export type CheckoutInput = {
   donor: unknown
   bankAccountId: number | null
   referralCode: string
+  utm: UtmInput
+}
+
+/** The six UTM fields (DESIGN §7, INVENTORY 4.6), trimmed and cut to the column's limit. Attribution is stored with
+ *  the submission; a visit without a submission is not recorded, so every UTM number in a report is a submission. */
+export type UtmInput = { source: string; medium: string; campaign: string; term: string; content: string; id: string }
+export const UTM_LIMIT = 100
+const UTM_KEYS = ['source', 'medium', 'campaign', 'term', 'content', 'id'] as const
+
+export function utmInput(value: unknown): UtmInput {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  const field = (name: (typeof UTM_KEYS)[number]) => {
+    const raw = record[name]
+    return typeof raw === 'string' ? raw.trim().slice(0, UTM_LIMIT) : ''
+  }
+  return { source: field('source'), medium: field('medium'), campaign: field('campaign'),
+    term: field('term'), content: field('content'), id: field('id') }
 }
 
 const KEY_TEST = /^[A-Za-z0-9_-]{16,128}$/
@@ -820,7 +837,7 @@ export function checkoutInput(value: unknown): CheckoutInput | null {
   const bankAccountId = input.bankAccountId
   if (bankAccountId !== null && (typeof bankAccountId !== 'number' || !Number.isSafeInteger(bankAccountId) || bankAccountId <= 0)) return null
   const referral = typeof input.referralCode === 'string' ? input.referralCode.trim() : ''
-  return { key, campaignId, answer, donor: input.donor, bankAccountId, referralCode: referral.slice(0, 64) }
+  return { key, campaignId, answer, donor: input.donor, bankAccountId, referralCode: referral.slice(0, 64), utm: utmInput(input.utm) }
 }
 
 /** The checkout's answer: the invoice id and what the invoice page needs (the payable total, the bank to pay and

@@ -48,11 +48,11 @@ async function setup() {
   return { admin, cs, csId, other, otherId, idr, myr }
 }
 
-const checkout = async (campaignId: number, name: string, amount = 50000) =>
+const checkout = async (campaignId: number, name: string, amount = 50000, utm?: Record<string, string>) =>
   call('/api/donasi/checkout', { method: 'POST', body: { key: `reports-${Math.random().toString(36).slice(2)}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     campaignId, answer: { t: 'preset', preset: amount, custom: '' },
     donor: { salutation: 'Bapak', name, whatsapp: '6281234567890', email: '', anonim: false, prayer: '', answers: {} },
-    bankAccountId: null, referralCode: '' } })
+    bankAccountId: null, referralCode: '', ...(utm ? { utm } : {}) } })
     .then(async r => (await r.json<{ donation: { invoice: string; id?: number } }>()).donation)
 
 /** Rewrites the row the report reads, so a test can place it in time, settle it, or trash it. */
@@ -83,6 +83,7 @@ type Report = {
     timeToPay: { label: string; count: number }[]
     methods: { label: string; count: number }[]
     devices: { label: string; count: number }[]
+    utm: { source: string; medium: string; campaign: string; submissions: number; paid: number; principal: string }[]
     byCampaign: { id: number; title: string; submissions: number; paid: number; principal: string }[] | null
     byCs: { id: number; name: string; submissions: number; paid: number; principal: string; hoursToPaid: number | null }[] | null
   }[]
@@ -230,5 +231,33 @@ describe('reports', () => {
     expect((await report(outsider, window())).status).toBe(403)
     expect((await report(admin, 'from=2026-13-40&to=2026-01-01')).status).toBe(400)
     expect((await report(admin, 'from=2025-01-01&to=2026-12-31')).status).toBe(400)
+  })
+
+  it('groups submissions by UTM source/medium/campaign and keeps unpaid ones out of the paid count', async () => {
+    const { admin, idr } = await setup()
+    const now = Date.now()
+    const ig = await checkout(idr, 'Dari Instagram', 100000, { source: 'instagram', medium: 'social', campaign: 'ramadhan' })
+    const ig2 = await checkout(idr, 'Instagram lagi', 50000, { source: 'instagram', medium: 'social', campaign: 'ramadhan' })
+    const wa = await checkout(idr, 'Dari WhatsApp', 50000, { source: 'whatsapp', medium: 'broadcast', campaign: '' })
+    const direct = await checkout(idr, 'Langsung', 50000)
+    await shape(ig.invoice, { status: 'paid', paid: now - HOUR, created: now - 2 * HOUR })
+    await shape(ig2.invoice, { status: 'pending', created: now - HOUR })
+    await shape(wa.invoice, { status: 'paid', paid: now - HOUR, created: now - 2 * HOUR })
+    await shape(direct.invoice, { status: 'paid', paid: now - HOUR, created: now - 2 * HOUR })
+
+    const { body } = await report(admin, window())
+    const section = body.sections[0]!
+    expect(section.submissions).toBe(4)
+    // A direct submission has no source and stays out of the UTM table; a visit without a submission never counts.
+    expect(section.utm).toEqual([
+      { source: 'instagram', medium: 'social', campaign: 'ramadhan', submissions: 2, paid: 1, principal: '100000' },
+      { source: 'whatsapp', medium: 'broadcast', campaign: '', submissions: 1, paid: 1, principal: '50000' },
+    ])
+    // The dashboard's device numbers stay submission-based: all four, direct included.
+    expect(section.devices.reduce((total, device) => total + device.count, 0)).toBe(4)
+
+    // The campaign-scoped report carries the same attribution.
+    const scoped = await report(admin, `${window()}&kampanye=${idr}`)
+    expect(scoped.body.sections[0]!.utm.map(row => row.source)).toEqual(['instagram', 'whatsapp'])
   })
 })

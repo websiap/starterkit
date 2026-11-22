@@ -1,3 +1,5 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 import { DEFAULT_DONOR, DEFAULT_TEXTS } from './form-meta'
@@ -180,5 +182,24 @@ describe('the checkout', () => {
     await call(`/api/admin/rekening/${bank.id}`, { method: 'DELETE', cookie: admin })
     const left = await (await call('/api/admin/rekening', { cookie: admin })).json<{ accounts: PaymentAccount[] }>()
     expect(left.accounts.map(account => account.label)).toEqual(['BSI'])
+  })
+
+  it('stores the six UTM fields with the submission, cut to their limit', async () => {
+    const { campaignId } = await setup()
+    const long = 'x'.repeat(150)
+    const made = await (await checkout(body(campaignId, {
+      utm: { source: ' instagram ', medium: 'social', campaign: 'ramadhan', term: 'yatim', content: 'story-1', id: long, extra: 'ignored' },
+    }))).json<CheckoutResult>()
+    const stored = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec<{
+      utm_source: string; utm_medium: string; utm_campaign: string; utm_term: string; utm_content: string; utm_id: string
+    }>('SELECT utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id FROM donations_donations WHERE invoice = ?', made.donation.invoice).one())
+    expect(stored).toMatchObject({ utm_source: 'instagram', utm_medium: 'social', utm_campaign: 'ramadhan', utm_term: 'yatim', utm_content: 'story-1' })
+    expect(stored.utm_id).toHaveLength(100)
+
+    // A checkout that sends nothing (or junk) leaves the columns empty rather than failing the gift.
+    const plain = await (await checkout(body(campaignId, { utm: { source: 42, medium: null } }))).json<CheckoutResult>()
+    const empty = await runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => state.storage.sql.exec<{ utm_source: string; utm_medium: string }>(
+      'SELECT utm_source, utm_medium FROM donations_donations WHERE invoice = ?', plain.donation.invoice).one())
+    expect(empty).toEqual({ utm_source: '', utm_medium: '' })
   })
 })

@@ -223,8 +223,9 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       `INSERT INTO donations_donations (invoice, campaign_id, form_type, form_version, party_id, user_id,
          salutation, name, whatsapp, email, anonim, prayer, currency, principal, unique_code, fee, payable,
          bank_label, bank_number, bank_holder, method, status, assigned_cs, device_ip, device_os, device_browser,
-         device_kind, referral_code, idempotency_key, intent, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?, 'manual-transfer', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         device_kind, referral_code, utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id,
+         idempotency_key, intent, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?, 'manual-transfer', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
       invoice, input.campaignId, form.type, form.version,
       userId === null ? null : sql.exec<{ party_id: number | null }>('SELECT id AS party_id FROM donations_parties WHERE user_id = ?', userId).toArray()[0]?.party_id ?? null,
@@ -232,7 +233,9 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       contact.salutation, contact.name, contact.whatsapp, contact.email, donor.anonim ? 1 : 0, donor.prayer,
       currency, toSqlMoney(principal), code, toSqlMoney(payable),
       bank.bank.label, bank.bank.number, bank.bank.holder,
-      assignee, device.ip, device.os, device.browser, device.kind, input.referralCode, input.key, intent, now).one().id
+      assignee, device.ip, device.os, device.browser, device.kind, input.referralCode,
+      input.utm.source, input.utm.medium, input.utm.campaign, input.utm.term, input.utm.content, input.utm.id,
+      input.key, intent, now).one().id
 
     for (const line of variant.lines) {
       sql.exec('INSERT INTO donations_donation_items (donation_id, label, qty, unit, total) VALUES (?, ?, ?, ?, ?)',

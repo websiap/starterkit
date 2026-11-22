@@ -65,7 +65,8 @@ export function reportFilter(query: Record<string, string>): { filter: ReportFil
 type Row = {
   campaign_id: number; campaign_title: string; status: string; currency: Currency
   principal: string; unique_code: number | null; payable: string; method: string
-  device_kind: string; assigned_cs: number | null; cs_name: string | null
+  device_kind: string; utm_source: string; utm_medium: string; utm_campaign: string
+  assigned_cs: number | null; cs_name: string | null
   created_at: number; paid_at: number | null
 }
 
@@ -96,7 +97,7 @@ export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter
 
   const rows = sql.exec<Row>(
     `SELECT d.campaign_id, c.title AS campaign_title, d.status, d.currency, d.principal, d.unique_code,
-            d.payable, d.method, d.device_kind, d.assigned_cs,
+            d.payable, d.method, d.device_kind, d.utm_source, d.utm_medium, d.utm_campaign, d.assigned_cs,
             coalesce(p.name, nullif(u.display_name, ''), u.username) AS cs_name, d.created_at, d.paid_at
      FROM donations_donations AS d
      JOIN donations_campaigns AS c ON c.id = d.campaign_id
@@ -138,6 +139,21 @@ export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter
 
     const devices = new Map<string, number>()
     for (const row of scoped) devices.set(row.device_kind, (devices.get(row.device_kind) ?? 0) + 1)
+
+    // The UTM table: submissions that carried any of source/medium/campaign, grouped by the three. A direct visit
+    // (no parameters) is not a "source", so it is left out; visits without a submission are never counted at all.
+    const utmRows = new Map<string, { source: string; medium: string; campaign: string; submissions: number; paid: number; principal: bigint }>()
+    for (const row of scoped) {
+      if (!row.utm_source && !row.utm_medium && !row.utm_campaign) continue
+      const groupKey = `${row.utm_source}\u0000${row.utm_medium}\u0000${row.utm_campaign}`
+      const entry = utmRows.get(groupKey) ?? { source: row.utm_source, medium: row.utm_medium, campaign: row.utm_campaign, submissions: 0, paid: 0, principal: 0n }
+      entry.submissions++
+      if (row.status === 'paid') { entry.paid++; entry.principal += fromSqlMoney(row.principal)! }
+      utmRows.set(groupKey, entry)
+    }
+    const utm = [...utmRows.values()]
+      .map(entry => ({ ...entry, principal: toSqlMoney(entry.principal) }))
+      .sort((a, b) => b.submissions - a.submissions || b.paid - a.paid || a.source.localeCompare(b.source))
 
     let byCampaign: ReportCampaignRow[] | null = null
     if (filter.campaignId === null) {
@@ -191,7 +207,7 @@ export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter
       timeToPay: buckets(ttp, {}, '> 3 hari'),
       methods: buckets(methods, METHOD_LABELS, 'Lainnya'),
       devices: buckets(devices, DEVICE_LABELS, 'Tidak diketahui'),
-      utm: [],
+      utm,
       byCampaign,
       byCs,
     }

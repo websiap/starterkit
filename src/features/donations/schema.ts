@@ -589,4 +589,18 @@ export const migrations = [
     (4, 46, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 4'), 1),
     (5, 47, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 5'), 1);`,
   },
+  {
+    // The six UTM fields (DESIGN §7, INVENTORY 4.6), captured at submission: the landing page's parameters are
+    // carried into the checkout and stored with the gift, so attribution survives a visit without parameters and
+    // the report can group submissions by source/medium/campaign. Visits are not stored, so every UTM number is
+    // explicitly submission-based. Length-limited; empty means the parameter was absent.
+    name: 'donations_0018_utm',
+    sql: `ALTER TABLE donations_donations ADD COLUMN utm_source TEXT NOT NULL DEFAULT '' CHECK(length(utm_source) <= 100);
+  ALTER TABLE donations_donations ADD COLUMN utm_medium TEXT NOT NULL DEFAULT '' CHECK(length(utm_medium) <= 100);
+  ALTER TABLE donations_donations ADD COLUMN utm_campaign TEXT NOT NULL DEFAULT '' CHECK(length(utm_campaign) <= 100);
+  ALTER TABLE donations_donations ADD COLUMN utm_term TEXT NOT NULL DEFAULT '' CHECK(length(utm_term) <= 100);
+  ALTER TABLE donations_donations ADD COLUMN utm_content TEXT NOT NULL DEFAULT '' CHECK(length(utm_content) <= 100);
+  ALTER TABLE donations_donations ADD COLUMN utm_id TEXT NOT NULL DEFAULT '' CHECK(length(utm_id) <= 100);
+  CREATE INDEX donations_donations_utm ON donations_donations (utm_source, utm_medium, utm_campaign);`,
+  },
 ]
