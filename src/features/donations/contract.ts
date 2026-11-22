@@ -1163,3 +1163,53 @@ export const jobActionInput = (value: unknown): JobActionInput | null => {
   if (v.action !== 'retry') return null
   return { action: 'retry', ack: v.ack === true }
 }
+
+/** The dashboard's filters (PLAN phase 7): a WIB window, optional campaign/CS, a referral code, paid-only.
+ *  `fundraiser` stays empty until phase 6 supplies the enrollment list behind its dropdown. */
+export type ReportFilter = {
+  fromDay: string
+  toDay: string
+  campaignId: number | null
+  csId: number | null
+  fundraiser: string
+  paidOnly: boolean
+}
+
+export type ReportDay = { day: string; principal: string; count: number }
+export type ReportBucket = { label: string; count: number }
+export type ReportCampaignRow = { id: number; title: string; submissions: number; paid: number; principal: string }
+export type ReportCsRow = { id: number; name: string; submissions: number; paid: number; principal: string; hoursToPaid: number | null }
+/** The UTM table's rows: filled by the UTM slice, empty before it. */
+export type ReportUtmRow = { source: string; medium: string; campaign: string; submissions: number; paid: number; principal: string }
+
+/** One currency's part of the report. Currencies are never summed together. */
+export type ReportSection = {
+  currency: 'IDR' | 'MYR'
+  submissions: number
+  paid: number
+  waiting: number
+  reversed: number
+  paidPrincipal: string
+  paidUnique: string
+  waitingPayable: string
+  /** paid ÷ all non-trash submissions (0–1). */
+  closingRate: number
+  /** paid principal ÷ paid count. */
+  averagePaid: string
+  daily: ReportDay[]
+  timeToPay: ReportBucket[]
+  methods: ReportBucket[]
+  devices: ReportBucket[]
+  utm: ReportUtmRow[]
+  byCampaign: ReportCampaignRow[] | null
+  byCs: ReportCsRow[] | null
+}
+
+export type ReportView = {
+  from: string
+  to: string
+  fundraiserAvailable: boolean
+  campaigns: { id: number; title: string }[]
+  staff: { id: number; name: string }[]
+  sections: ReportSection[]
+}

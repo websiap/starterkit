@@ -31,9 +31,11 @@ import { CategorySelect } from './CreateCampaign'
 import { CampaignCs } from './CampaignCs'
 import { StoryUpdates } from './StoryUpdates'
 import { FormEditor } from './FormEditor'
+import Report from '@/features/donations/app/operasional/Report'
 
 /** The workspace's sections, grouped as the prototype's navigation is. Only built sections are listed. */
 const GROUPS: { label: string; items: { id: string; label: string; icon: typeof Settings }[] }[] = [
+  { label: 'Ringkasan', items: [{ id: 'laporan', label: 'Laporan', icon: CalendarClock }] },
   { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }, { id: 'formulir', label: 'Formulir donasi', icon: Wallet }] },
   { label: 'Tim', items: [{ id: 'cs', label: 'Penugasan CS', icon: Headset }] },
   { label: 'Kampanye', items: [{ id: 'pengaturan', label: 'Pengaturan', icon: Settings }] },
@@ -153,6 +155,7 @@ export default function CampaignSettings() {
       </nav>
 
       <div className="min-w-0">
+        {section === 'laporan' && <Report campaignId={campaign.id} />}
         {section === 'konten' && <StoryUpdates campaign={campaign} />}
         {section === 'formulir' && <FormEditor campaign={campaign} />}
         {section === 'cs' && <CampaignCs campaignId={campaign.id} />}

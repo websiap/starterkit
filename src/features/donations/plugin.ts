@@ -20,6 +20,7 @@ import * as followup from './followup'
 import * as jobops from './jobops'
 import * as payments from './payments'
 import * as media from './media'
+import * as reports from './reports'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
 
@@ -151,6 +152,8 @@ const plugin = definePlugin({
     donationsStaffDonation: read(({ sql }: RpcContext, userId: number, id: number) => settlement.donationDetail(sql, userId, id)),
     donationsSettle: write(({ storage, env }: RpcContext, userId: number, id: number, value: unknown) => settlement.settle(storage, env, userId, id, value)),
     donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),
+    /** The campaign/global dashboard (phase 7): the same row scope as the staff queue, aggregated per currency. */
+    donationsReport: read(({ sql }: RpcContext, userId: number, filter: reports.ReportFilter) => reports.reportView(sql, userId, filter)),
     /** Opening a donor's proof is a read of sensitive bytes: logged like the verification documents are. */
     donationsOpenStaffProof: write(({ storage }: RpcContext, userId: number, donationId: number, proofId: number) => settlement.openStaffProof(storage, userId, donationId, proofId)),
 
