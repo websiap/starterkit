@@ -31,7 +31,7 @@ The shared local dev state (`.wrangler/state`, what `bun run dev` serves) keeps 
 | `6281200000002` (`0812-0000-0002`) | member (CS) | `Initial-password-123!` |
 | `6281200000003` (`0812-0000-0003`) | member | `Initial-password-123!` |
 
-Same constants as `tests/helpers.ts` (`bootstrapAdmin`, `PASSWORD`); no new secret. When the shared state is empty, seed it through the API (first registration becomes admin, then create the rest) — never by wiping it: **the user tests in this state**. For browser checks an agent must use its own isolated ephemeral state (own `persistState` path and port, like `vite.ephemeral.ts` did), never the shared one, and never `bun run auth:recover` on shared accounts.
+Same constants as `tests/helpers.ts` (`bootstrapAdmin`, `PASSWORD`); no new secret. When the shared state is empty, run `bun run seed` (with `bun run dev` running; it asks its questions, `bun run seed -- --help` lists the options, and Enter takes the local defaults, which are the accounts above): it registers the first admin, creates the other accounts and sample campaigns and donations through the API; it refuses to run twice. Never wipe the state: **the user tests in this state**. For browser checks an agent must use its own isolated ephemeral state (own `persistState` path and port, like `vite.ephemeral.ts` did), never the shared one, and never `bun run auth:recover` on shared accounts.
 
 ## Rules specific to this project
 
