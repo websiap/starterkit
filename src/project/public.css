@@ -275,3 +275,48 @@ body:has(.embed-root){margin:0;padding:8px}
 /* The standalone zakat calculator embed (INVENTORY 13.6). */
 .calc{display:flex;flex-direction:column;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:18px;max-width:26rem}
 .calc .donate-submit{text-align:center;text-decoration:none}
+
+/* The generic external button of the donate box (INVENTORY 2.24): a second way to give, always a plain link. */
+.donate-external{display:block;margin-bottom:12px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:11px 16px;text-align:center;font-weight:600;font-size:14px;text-decoration:none;color:var(--accent)}
+.donate-external:hover{border-color:var(--accent)}
+
+/* The popup call to action (INVENTORY 2.24): the same donate box, moved into an overlay. */
+.donate-popup{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.55);padding:0}
+.donate-popup[hidden]{display:none}
+.donate-popup-body{width:100%;max-width:30rem;max-height:88vh;overflow:auto;background:var(--bg);border-radius:14px 14px 0 0;padding:18px}
+.donate-popup-close{position:absolute;top:12px;right:14px;width:34px;height:34px;border-radius:999px;border:1px solid var(--border);background:#fff;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;z-index:1}
+.donate-popup[hidden] .donate-popup-close{display:none}
+.donate-is-open{overflow:hidden}
+.donate-cta--popup{border:0;background:transparent;backdrop-filter:none;padding:12px 16px;cursor:pointer}
+.donate-cta--popup .donate-cta-btn{width:100%;width:calc(100% - 0px)}
+@media(min-width:1000px){
+  .donate-cta--popup{display:none}
+  .donate-popup{align-items:center}
+  .donate-popup-body{border-radius:14px;max-height:86vh}
+}
+
+/* Social proof (INVENTORY 13.5): a real confirmed donation, at the institution's chosen corner. */
+.proof{position:fixed;z-index:45;display:flex;flex-direction:column;gap:8px;max-width:min(22rem,calc(100vw - 24px));padding:0;pointer-events:none}
+.proof[hidden]{display:none}
+.proof--bottom-left{left:16px;bottom:76px;align-items:flex-start}
+.proof--bottom-right{right:16px;bottom:76px;align-items:flex-end}
+.proof--top-left{left:16px;top:16px;align-items:flex-start}
+.proof--top-right{right:16px;top:16px;align-items:flex-end}
+.proof-card{position:relative;width:100%;border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px 14px;box-shadow:0 10px 28px rgba(15,23,42,.14);opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease;pointer-events:auto}
+.proof-card.is-visible{opacity:1;transform:none}
+.proof-card--ticker{border-radius:10px;background:rgba(255,255,255,.98);padding:10px 34px 10px 14px}
+.proof-card--card{border-color:var(--accent);padding-left:14px}
+.proof-head{margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.proof-text{margin:0;font-size:13px;line-height:1.45}
+.proof-when{margin:3px 0 0;font-size:11px;color:var(--muted)}
+.proof-link{display:block;color:inherit;text-decoration:none}
+.proof-close{position:absolute;top:6px;right:6px;width:22px;height:22px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
+.proof-close:hover{background:rgba(15,23,42,.06)}
+@media(max-width:640px){
+  /* Full width at the bottom, but always above the fixed donate bar: the card must never cover the one tap a page asks for. */
+  .proof{max-width:none;left:0;right:0}
+  .proof--bottom-left,.proof--bottom-right{bottom:76px}
+  .proof--top-left,.proof--top-right{top:0;bottom:auto}
+  .proof-card{border-radius:0;border-width:1px 0}
+}
+@media(prefers-reduced-motion:reduce){.proof-card{transition:none}}

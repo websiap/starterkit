@@ -4,6 +4,7 @@ import { database } from '@/server/db'
 import { sessionToken } from '@/features/auth/http'
 import { CampaignDetail } from '@/features/donations/public/CampaignDetail'
 import { denyFraming } from '@/features/donations/embed-headers'
+import { ProofWidget } from '@/features/donations/public/Proof'
 
 // The campaign's short link (INVENTORY 2.5): `/k/<slug>`, also through an old address kept as an alias. A draft or a
 // campaign in review is not public; its preview needs an authorized session, which comes with the workspace. The
@@ -16,5 +17,10 @@ export const GET: Handler<Env> = async (c) => {
   denyFraming(c)
   const session = await database(c.env).authStatus(sessionToken(c))
   const donors = await database(c.env).donationsPublicDonations({ slug: campaign.slug, limit: 20 })
-  return c.render(<CampaignDetail campaign={campaign} loggedIn={!!session.user} donors={donors} />)
+  // Social proof on a campaign page speaks about this campaign only: another campaign's gift would be noise here.
+  const proof = campaign.proof.enabled ? await database(c.env).donationsPublicDonations({ slug: campaign.slug, limit: 12 }) : []
+  return c.render(<>
+    <CampaignDetail campaign={campaign} loggedIn={!!session.user} donors={donors} />
+    <ProofWidget proof={campaign.proof} donations={proof} />
+  </>)
 }

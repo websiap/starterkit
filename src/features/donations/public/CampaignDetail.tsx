@@ -126,15 +126,29 @@ export function CampaignDetail({ campaign, loggedIn, donors }: { campaign: Publi
       </article>
       {/* The box only exists once the campaign's form has a variant; a placeholder form (type null) shows no box. */}
       {campaign.form?.type && <aside class="donate-aside" id="donate">
+        {campaign.cta.external && <a class="donate-external" id="donate-external" href={campaign.cta.external.url}
+          target="_blank" rel="noopener noreferrer nofollow">{campaign.cta.external.label}</a>}
         <div class="donate-box" id="donate-box">
           <noscript>Aktifkan JavaScript untuk berdonasi.</noscript>
         </div>
         <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, loggedIn) }} />
       </aside>}
     </div>
-    {campaign.form?.type && campaign.status === 'published' && <div class="donate-cta" id="donate-cta">
+    {/* The call to action (INVENTORY 2.24): a bar that follows the screen, no button at all (the box is in the page), or a
+        button that lifts the same box into a popup — the box itself is never duplicated, so there is one form and one
+        set of ids whether it sits in the page or in the popup. */}
+    {campaign.form?.type && campaign.status === 'published' && campaign.cta.mode === 'fixed' && <div class="donate-cta" id="donate-cta">
       <a class="donate-cta-btn" href="#donate">Donasi sekarang</a>
     </div>}
+    {campaign.form?.type && campaign.status === 'published' && campaign.cta.mode === 'popup' && <>
+      <button type="button" class="donate-cta donate-cta--popup" id="donate-open" data-open-donate
+        aria-controls="donate-popup" aria-expanded="false"><span class="donate-cta-btn">Donasi sekarang</span></button>
+      <div class="donate-popup" id="donate-popup" role="dialog" aria-modal="true" aria-label="Formulir donasi" hidden>
+        <button type="button" class="donate-popup-close" id="donate-close" aria-label="Tutup formulir">×</button>
+        <div class="donate-popup-body"></div>
+      </div>
+    </>}
     <Script src="/src/features/donations/public/donate.ts" />
+    {campaign.form?.type && <Script src="/src/features/donations/public/donate-popup.ts" />}
   </main></PublicLayout>
 }

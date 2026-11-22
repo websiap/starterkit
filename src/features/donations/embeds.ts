@@ -3,7 +3,8 @@
 // totals, progress, donors and updates. Everything here answers from published campaigns only and never returns a
 // contact, an invoice id, a capability token or a prayer author. Runs inside the Durable Object.
 import { adminActor } from './accounts'
-import { listingInput, LISTING_STYLES, type DomainError, type Listing, type ListingInput, type PublicCampaignCard, type PublicDonation, type PublicListing, type PublicTotals } from './contract'
+import { getSetting } from '@/features/settings/read'
+import { listingInput, LISTING_STYLES, PROOF_POSITIONS, PROOF_STYLES, type DomainError, type EffectiveProof, type Listing, type ListingInput, type PublicCampaignCard, type PublicDonation, type PublicListing, type PublicTotals } from './contract'
 import { publicList } from './campaigns'
 import { displayAmount, fromSqlMoney, formatAmount, type Currency } from './money'
 import type { FormType } from './form-meta'
@@ -195,6 +196,24 @@ export function publicDonations(sql: SqlStorage, filter: DonationFilter = {}): P
     campaignSlug: row.slug, campaignTitle: row.title, paidAt: row.paid_at,
     prayer: row.prayer,
   }))
+}
+
+/**
+ * The social proof the listing page shows (PLAN phase 8 item 3): the institution-wide switch and timing, plus the
+ * newest confirmed gifts of every public campaign. A campaign's own override applies on its own page only.
+ */
+export function publicProof(sql: SqlStorage): { proof: EffectiveProof; donations: PublicDonation[] } {
+  const delay = Number(getSetting(sql, 'donations.proofDelay'))
+  const interval = Number(getSetting(sql, 'donations.proofInterval'))
+  const proof: EffectiveProof = {
+    enabled: getSetting(sql, 'donations.proofEnabled') === true,
+    text: String(getSetting(sql, 'donations.proofText') ?? ''),
+    position: PROOF_POSITIONS.find(position => position.value === getSetting(sql, 'donations.proofPosition'))?.value ?? 'bottom-left',
+    style: PROOF_STYLES.find(style => style.value === getSetting(sql, 'donations.proofStyle'))?.value ?? 'toast',
+    delay: Number.isFinite(delay) ? Math.min(Math.max(Math.round(delay), 3), 120) : 12,
+    interval: Number.isFinite(interval) ? Math.min(Math.max(Math.round(interval), 5), 300) : 20,
+  }
+  return { proof, donations: proof.enabled ? publicDonations(sql, { limit: 12 }) : [] }
 }
 
 /** The year an embed's `tahun` segment names, or null when it is not one (a four-digit year inside 2000–2999). */

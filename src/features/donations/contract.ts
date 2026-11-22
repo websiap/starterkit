@@ -318,11 +318,89 @@ export type CampaignDetail = CampaignRow & {
   formType: FormType | null
   /** The campaign's unique-code setting (INVENTORY 2.15). */
   uniqueCode: UniqueCodeSetting
+  /** The campaign's distribution choices (INVENTORY 2.18, 2.24; PLAN phase 8 item 3): social proof and the CTA. */
+  distribution: CampaignDistribution
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   createdAt: number
   publishedAt: number | null
   archivedAt: number | null
+}
+
+/** Where the social-proof card sits on the page (INVENTORY 2.18 `socialproof_position`). */
+export const PROOF_POSITIONS = [
+  { value: 'bottom-left', label: 'Kiri bawah' },
+  { value: 'bottom-right', label: 'Kanan bawah' },
+  { value: 'top-left', label: 'Kiri atas' },
+  { value: 'top-right', label: 'Kanan atas' },
+] as const
+export type ProofPosition = (typeof PROOF_POSITIONS)[number]['value']
+
+/** How a SocialProof card reads: a floating toast, a card with a heading, or one line that scrolls. */
+export const PROOF_STYLES = [
+  { value: 'toast', label: 'Kartu melayang' },
+  { value: 'card', label: 'Kartu dengan judul' },
+  { value: 'ticker', label: 'Satu baris berjalan' },
+] as const
+export type ProofStyle = (typeof PROOF_STYLES)[number]['value']
+
+/** How the call to donate appears (INVENTORY 2.24): a bar that follows the page, inside the page, or a popup form. */
+export const CTA_MODES = [
+  { value: 'fixed', label: 'Bar mengikuti layar' },
+  { value: 'inline', label: 'Di dalam halaman' },
+  { value: 'popup', label: 'Popup formulir' },
+] as const
+export type CtaMode = (typeof CTA_MODES)[number]['value']
+
+/** A campaign's distribution: its own social proof and call-to-action, over the institution-wide defaults. Every
+ *  value is an allowlisted choice or a bounded string; nothing here is markup or a script. */
+export type CampaignDistribution = {
+  proofEnabled: boolean | null
+  /** The card's text; `{nama}`, `{nominal}` and `{kampanye}` are filled from the real gift. */
+  proofText: string
+  proofPosition: ProofPosition | null
+  ctaMode: CtaMode | null
+  /** The generic external button (INVENTORY 2.24/2.26): a label, and a link the server cleans before rendering. */
+  externalLabel: string
+  externalUrl: string
+}
+
+const PROOF_TEXT_MAX = 200
+
+/** A proof text: plain text only, no markup, trimmed and bounded. Empty follows the institution-wide text. */
+export function proofText(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/[<>]/g, '').trim().slice(0, PROOF_TEXT_MAX) : ''
+}
+
+/** An external link: http(s) only, absolute, cleaned of whitespace. Anything else is cleared rather than rendered. */
+export function externalUrl(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!/^https?:\/\/[^\s]+$/i.test(text) || text.length > 300) return ''
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString().slice(0, 300) : ''
+  } catch { return '' }
+}
+
+/** Validates the distribution editor's payload; the whole shape must be present, so a client bug is a 400. */
+export function distributionInput(value: unknown): CampaignDistribution | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  const keys = ['proofEnabled', 'proofText', 'proofPosition', 'ctaMode', 'externalLabel', 'externalUrl']
+  if (Object.keys(input).length !== keys.length || keys.some(key => !(key in input))) return null
+  const proofEnabled = input.proofEnabled
+  if (proofEnabled !== null && typeof proofEnabled !== 'boolean') return null
+  if (input.proofPosition !== null && !PROOF_POSITIONS.some(entry => entry.value === input.proofPosition)) return null
+  if (input.ctaMode !== null && !CTA_MODES.some(entry => entry.value === input.ctaMode)) return null
+  if (typeof input.externalLabel !== 'string') return null
+  return {
+    proofEnabled,
+    proofText: proofText(input.proofText),
+    proofPosition: input.proofPosition as ProofPosition | null,
+    ctaMode: input.ctaMode as CtaMode | null,
+    externalLabel: input.externalLabel.trim().slice(0, 40),
+    externalUrl: externalUrl(input.externalUrl),
+  }
 }
 
 /** The editable basics of a campaign. The story, form and payment settings arrive with later slices. */
@@ -684,6 +762,21 @@ export type PublicCampaign = {
   progress: number | null
   /** The active manual-transfer bank accounts donors may pay to (INVENTORY 6.1); public on the invoice. */
   banks: { id: number; label: string; number: string; holder: string }[]
+  /** The effective social proof of this page (INVENTORY 2.18): the campaign's choice, else the institution's. */
+  proof: EffectiveProof
+  /** The effective call to action (INVENTORY 2.24), and the generic external button when one is set. */
+  cta: { mode: CtaMode; external: { label: string; url: string } | null }
+}
+
+/** The social proof a page actually shows: whether it is on, its text, where its card sits, and how it times itself. */
+export type EffectiveProof = {
+  enabled: boolean
+  text: string
+  position: ProofPosition
+  style: ProofStyle
+  /** Seconds before the first card, and between two cards. */
+  delay: number
+  interval: number
 }
 
 /** One card of the public campaign listing (the prototype's `pub-beranda.html`): published, listed, in a public

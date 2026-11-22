@@ -648,4 +648,17 @@ export const migrations = [
     PRIMARY KEY (listing_id, campaign_id)
   ) STRICT;`,
   },
+  {
+    // Per-campaign distribution choices (INVENTORY 2.18, 2.24; PLAN phase 8 item 3): the social proof of this page, its
+    // text and position, the call-to-action mode, and the generic external link button that replaces the legacy
+    // hard-coded zakat referral. Every column is an allowlisted value or a bounded string; null follows the
+    // institution-wide default, and the empty string means "not set" — never arbitrary settings or markup.
+    name: 'donations_0021_distribution',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN proof_enabled INTEGER CHECK(proof_enabled IN (0, 1));
+  ALTER TABLE donations_campaigns ADD COLUMN proof_text TEXT NOT NULL DEFAULT '' CHECK(length(proof_text) <= 200);
+  ALTER TABLE donations_campaigns ADD COLUMN proof_position TEXT CHECK(proof_position IN ('bottom-left', 'bottom-right', 'top-left', 'top-right'));
+  ALTER TABLE donations_campaigns ADD COLUMN cta_mode TEXT CHECK(cta_mode IN ('fixed', 'inline', 'popup'));
+  ALTER TABLE donations_campaigns ADD COLUMN cta_external_label TEXT NOT NULL DEFAULT '' CHECK(length(cta_external_label) <= 40);
+  ALTER TABLE donations_campaigns ADD COLUMN cta_external_url TEXT NOT NULL DEFAULT '' CHECK(length(cta_external_url) <= 300);`,
+  },
 ]

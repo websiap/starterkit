@@ -13,7 +13,8 @@ import { mediaPath } from './files'
 import { formOf, seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
-  type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
+  type CampaignAction, type CampaignDetail, type CampaignDistribution, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
+  CTA_MODES, PROOF_POSITIONS, PROOF_STYLES,
   type DomainError, type PageOptionsInput, type PublicCampaign, type PublicCampaignCard, type UniqueCodeMode, type UniqueCodeSetting,
 } from './contract'
 import type { FormType } from './form-meta'
@@ -191,7 +192,21 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at, campaigns.unique_code_mode, campaigns.unique_code_fixed, campaigns.unique_code_min, campaigns.unique_code_max`
+/** The distribution columns, as stored: nulls follow the institution-wide defaults (phase 8 item 3). */
+type DistributionSql = { proof_enabled: number | null; proof_text: string; proof_position: 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right' | null; cta_mode: 'fixed' | 'inline' | 'popup' | null; cta_external_label: string; cta_external_url: string }
+
+const toDistribution = (row: DistributionSql): CampaignDistribution => ({
+  proofEnabled: row.proof_enabled === null ? null : row.proof_enabled === 1,
+  proofText: row.proof_text,
+  proofPosition: row.proof_position,
+  ctaMode: row.cta_mode,
+  externalLabel: row.cta_external_label,
+  externalUrl: row.cta_external_url,
+})
+
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at, campaigns.unique_code_mode, campaigns.unique_code_fixed, campaigns.unique_code_min, campaigns.unique_code_max,
+  campaigns.proof_enabled, campaigns.proof_text, campaigns.proof_position, campaigns.cta_mode,
+  campaigns.cta_external_label, campaigns.cta_external_url`
 
 /** The stored unique-code columns as the setting the editor edits (nulls folded into the mode's defaults). */
 const toUniqueCode = (row: { unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): UniqueCodeSetting =>
@@ -199,17 +214,18 @@ const toUniqueCode = (row: { unique_code_mode: UniqueCodeMode; unique_code_fixed
   : row.unique_code_mode === 'random' ? { mode: 'random', fixed: null, min: row.unique_code_min ?? 1, max: row.unique_code_max ?? 999 }
   : { mode: 'off', fixed: null, min: null, max: null }
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): CampaignDetail => ({
+const toDetail = (row: CampaignRowSql & DistributionSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }): CampaignDetail => ({
   ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
   menuType: row.menu_type, readmore: row.readmore === null ? null : row.readmore === 1,
   formType: row.form_type,
   uniqueCode: toUniqueCode(row),
+  distribution: toDistribution(row),
   cover: row.cover_key === null ? null : mediaPath(row.cover_key),
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }>(
+  sql.exec<CampaignRowSql & DistributionSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null; unique_code_mode: UniqueCodeMode; unique_code_fixed: number | null; unique_code_min: number | null; unique_code_max: number | null }>(
     `SELECT ${DETAIL_COLUMNS}, cover.object_key AS cover_key FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.id = ?`, id).toArray().map(toDetail)[0] ?? null
@@ -360,6 +376,28 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
   })
 }
 
+/**
+ * Saves the campaign's distribution choices (INVENTORY 2.18, 2.24; PLAN phase 8 item 3): its social proof (on/off, the
+ * text and where the card sits) and its call-to-action (the follow bar, in the page, a popup form, plus the generic
+ * external button). The payload is the whole allowlisted shape from contract.ts, so a missing key is a client bug; the
+ * external link is cleaned again here, and a campaign can never store script or markup.
+ */
+export function saveDistribution(storage: Storage, userId: number, id: number, input: CampaignDistribution | null): CampaignDetail | DomainError {
+  if (!input) return badInput('Input tidak valid.')
+  return storage.transactionSync(() => {
+    const sql = storage.sql
+    const actor = adminActor(sql, userId)
+    if ('error' in actor) return actor
+    if (!sql.exec<{ id: number }>('SELECT id FROM donations_campaigns WHERE id = ?', id).toArray()[0]) return missing
+    sql.exec(
+      `UPDATE donations_campaigns SET proof_enabled = ?, proof_text = ?, proof_position = ?, cta_mode = ?,
+         cta_external_label = ?, cta_external_url = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
+      input.proofEnabled === null ? null : input.proofEnabled ? 1 : 0, input.proofText, input.proofPosition,
+      input.ctaMode, input.externalLabel, input.externalUrl, Date.now(), userId, id)
+    return detailOf(sql, id)!
+  })
+}
+
 // ---- The public page
 
 /**
@@ -392,10 +430,12 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
-  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null; collected: string | null; donors: number }>(
+  const row = sql.exec<DistributionSql & { id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null; collected: string | null; donors: number }>(
     `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
        donations_campaigns.location_url, donations_campaigns.story, donations_campaigns.menu_type, donations_campaigns.readmore,
+       donations_campaigns.proof_enabled, donations_campaigns.proof_text, donations_campaigns.proof_position,
+       donations_campaigns.cta_mode, donations_campaigns.cta_external_label, donations_campaigns.cta_external_url,
        donations_categories.name AS category_name, cover.object_key AS cover_key,
        (SELECT sum(payable) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS collected,
        (SELECT count(*) FROM donations_donations WHERE campaign_id = donations_campaigns.id AND status = 'paid') AS donors
@@ -408,6 +448,20 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
   // The effective page options (INVENTORY 2.25): the campaign's override, else the institution-wide default.
   const menuType = row.menu_type ?? (getSetting(sql, 'donations.campaignMenuType') === 'list' ? 'list' : 'tab')
   const readmore = row.readmore === null ? getSetting(sql, 'donations.campaignReadmore') !== false : row.readmore === 1
+  // The institution-wide proof defaults, then the campaign's own choice (INVENTORY 2.18). A text of its own wins; the
+  // delay and the interval are institution-wide, so a page cannot be turned into a flicker by one campaign.
+  const proofDelay = Number(getSetting(sql, 'donations.proofDelay'))
+  const proofInterval = Number(getSetting(sql, 'donations.proofInterval'))
+  const proofStyle = PROOF_STYLES.find(style => style.value === getSetting(sql, 'donations.proofStyle'))?.value ?? 'toast'
+  const proof = {
+    enabled: row.proof_enabled === null ? getSetting(sql, 'donations.proofEnabled') === true : row.proof_enabled === 1,
+    text: row.proof_text || String(getSetting(sql, 'donations.proofText') ?? ''),
+    position: row.proof_position ?? PROOF_POSITIONS.find(position => position.value === getSetting(sql, 'donations.proofPosition'))?.value ?? 'bottom-left',
+    style: proofStyle,
+    delay: Number.isFinite(proofDelay) ? Math.min(Math.max(Math.round(proofDelay), 3), 120) : 12,
+    interval: Number.isFinite(proofInterval) ? Math.min(Math.max(Math.round(proofInterval), 5), 300) : 20,
+  }
+  const ctaMode = row.cta_mode ?? CTA_MODES.find(mode => mode.value === getSetting(sql, 'donations.ctaMode'))?.value ?? 'fixed'
   return {
     id: row.id,
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
@@ -422,5 +476,10 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
       : Math.min(100, Math.round(Number(fromSqlMoney(row.collected)! * 1000n / fromSqlMoney(row.target_text)!) / 10)),
     banks: sql.exec<{ id: number; label: string; number: string; holder: string }>(
       'SELECT id, label, number, holder FROM donations_payment_accounts WHERE active = 1 ORDER BY id').toArray(),
+    proof,
+    cta: {
+      mode: ctaMode,
+      external: row.cta_external_url && row.cta_external_label ? { label: row.cta_external_label, url: row.cta_external_url } : null,
+    },
   }
 }

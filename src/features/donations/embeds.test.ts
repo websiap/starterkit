@@ -303,3 +303,90 @@ describe('embed framing and publication state', () => {
     expect(await page404.text()).toContain('Konten ini belum tersedia')
   })
 })
+
+describe('social proof and the call to action', () => {
+  const distribute = (cookie: string, id: number, body: Record<string, unknown>) =>
+    call(`/api/admin/kampanye/${id}/distribusi`, { method: 'PUT', cookie, body: {
+      proofEnabled: null, proofText: '', proofPosition: null, ctaMode: null, externalLabel: '', externalUrl: '', ...body,
+    } })
+
+  it('keeps the allowlist: an unknown campaign is a 404 and a script URL is refused, not stored', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    expect((await distribute(admin, 9999, {})).status).toBe(404)
+    const live = await campaign(admin, 'Sedekah Quran')
+    const bad = await distribute(admin, live.id, { externalLabel: 'Donasi luar', externalUrl: 'javascript:alert(1)' })
+    expect(bad.status).toBe(200)
+    const { campaign: saved } = await bad.json<{ campaign: { distribution: { externalUrl: string } } }>()
+    expect(saved.distribution.externalUrl).toBe('')
+    // A body that is not the whole allowlisted shape is a client bug, and is refused rather than half-applied.
+    const missing = await call(`/api/admin/kampanye/${live.id}/distribusi`, { method: 'PUT', cookie: admin, body: { proofEnabled: true } })
+    expect(missing.status).toBe(400)
+  })
+
+  it('reads the institution default, then the campaign override, on the public page', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Beasiswa Santri')
+    // Proof is off by default, so the card exists only behind the switch.
+    expect((await (await call(`/k/${live.slug}`)).text()).includes('id="proof-config"')).toBe(false)
+
+    expect((await call('/api/admin/settings/donations-proof', { method: 'PUT', cookie: admin, body: { changes: {
+      'donations.proofEnabled': true, 'donations.proofStyle': 'card', 'donations.proofPosition': 'top-right',
+      'donations.proofText': '{nama} berdonasi {nominal} untuk {kampanye}', 'donations.proofDelay': 8, 'donations.proofInterval': 15,
+    } } })).status).toBe(200)
+    await bankAccount(admin)
+    await paid(live.id, 'Siti Rahma', 100000)
+    const on = await (await call(`/k/${live.slug}`)).text()
+    expect(on).toContain('"style":"card"')
+    expect(on).toContain('"position":"top-right"')
+    expect(on).toContain('Siti Rahma')
+    expect(on).toContain('"delay":8')
+
+    // The campaign may turn it off for itself, and may name its own corner.
+    expect((await distribute(admin, live.id, { proofEnabled: false })).status).toBe(200)
+    const silenced = await (await call(`/k/${live.slug}`)).text()
+    expect(silenced.includes('id="proof-config"')).toBe(false)
+    expect((await distribute(admin, live.id, { proofEnabled: true, proofPosition: 'bottom-left' })).status).toBe(200)
+    expect(await (await call(`/k/${live.slug}`)).text()).toContain('"position":"bottom-left"')
+  })
+
+  it('shows only confirmed gifts, keeps anonymity and names no contact', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Bantu Korban Banjir')
+    await bankAccount(admin)
+    await paid(live.id, 'Rahmat Hidayat', 250000)
+    await paid(live.id, 'Donatur Tertutup', 50000, { anonim: true })
+    await paid(live.id, 'Belum Lunas', 100000, { status: 'pending' })
+    const proof = await (await call(`/api/donasi/bukti?kampanye=${live.slug}`)).json<{ donations: { name: string; amount: string; campaignTitle: string }[] }>()
+    expect(proof.donations.map(donation => donation.name).sort()).toEqual(['Hamba Allah', 'Rahmat Hidayat'])
+    expect(proof.donations.every(donation => donation.campaignTitle === 'Bantu Korban Banjir')).toBe(true)
+    expect(proof.donations.every(donation => !('whatsapp' in donation) && !('invoice' in donation))).toBe(true)
+    // An unknown or hostile slug answers an empty list, not an error or another campaign's gifts.
+    expect((await (await call('/api/donasi/bukti?kampanye=../../etc')).json<{ donations: unknown[] }>()).donations).toEqual([])
+    expect((await (await call('/api/donasi/bukti?kampanye=tidak-ada')).json<{ donations: unknown[] }>()).donations).toEqual([])
+  })
+
+  it('renders the external button only when both its label and its address are set', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Wakaf Sumur')
+    expect((await (await call(`/k/${live.slug}`)).text()).includes('id="donate-external"')).toBe(false)
+    expect((await distribute(admin, live.id, { externalLabel: 'Donasi lewat Baznas', externalUrl: 'https://baznas.example/donasi' })).status).toBe(200)
+    const page = await (await call(`/k/${live.slug}`)).text()
+    expect(page).toContain('href="https://baznas.example/donasi"')
+    expect(page).toContain('Donasi lewat Baznas')
+    expect(page).toContain('rel="noopener noreferrer nofollow"')
+  })
+
+  it('moves the mobile button to a popup, and leaves the bar when the mode is fixed', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Renovasi Madrasah')
+    expect((await (await call(`/k/${live.slug}`)).text())).toContain('id="donate-cta"')
+    expect((await distribute(admin, live.id, { ctaMode: 'inline' })).status).toBe(200)
+    const inline = await (await call(`/k/${live.slug}`)).text()
+    expect(inline.includes('id="donate-cta"')).toBe(false)
+    expect(inline.includes('id="donate-popup"')).toBe(false)
+    expect((await distribute(admin, live.id, { ctaMode: 'popup' })).status).toBe(200)
+    const popup = await (await call(`/k/${live.slug}`)).text()
+    expect(popup).toContain('data-open-donate')
+    expect(popup).toContain('role="dialog"')
+  })
+})

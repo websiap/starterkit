@@ -2,6 +2,7 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import * as accounts from './accounts'
 import * as assignment from './assignment'
 import * as campaigns from './campaigns'
+import { distributionInput } from './contract'
 import type { BankInput, CampaignAction, CampaignCsInput, CampaignInput, CategoryInput, CodePurpose, PageOptionsInput, ProfileInput, StaffInput, UpdateInput, VerificationAction } from './contract'
 import * as codes from './codes'
 import * as content from './content'
@@ -210,11 +211,15 @@ const plugin = definePlugin({
     donationsListings: read(({ sql }: RpcContext, userId: number) => embeds.listings(sql, userId)),
     donationsListing: read(({ sql }: RpcContext, userId: number, id: number) => embeds.listingDetail(sql, userId, id)),
     donationsSaveListing: write(({ storage }: RpcContext, userId: number, id: number | null, value: unknown, copyFrom: number | null) => embeds.saveListing(storage, userId, id, value, copyFrom)),
+    /** The campaign's distribution choices (INVENTORY 2.18, 2.24; phase 8 item 3): social proof and the CTA. */
+    donationsSaveCampaignDistribution: write(({ storage }: RpcContext, userId: number, id: number, value: unknown) => campaigns.saveDistribution(storage, userId, id, distributionInput(value))),
     donationsDeleteListing: write(({ storage }: RpcContext, userId: number, id: number) => embeds.deleteListing(storage, userId, id)),
     donationsPublicListing: read(({ sql }: RpcContext, key: string, page: number) => embeds.embedListing(sql, key, page)),
     /** The fragments' public reads: real paid donations (anonymous when the gift is), and the totals per currency. */
     donationsPublicDonations: read(({ sql }: RpcContext, filter: embeds.DonationFilter) => embeds.publicDonations(sql, filter)),
     donationsPublicTotals: read(({ sql }: RpcContext, filter: { slug?: string | null; year?: number | null }) => embeds.publicTotals(sql, filter)),
+    /** The listing's social proof: the institution-wide switch and its real recent gifts (phase 8 item 3). */
+    donationsPublicProof: read(({ sql }: RpcContext) => embeds.publicProof(sql)),
   },
 })
 

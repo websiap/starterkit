@@ -1,10 +1,12 @@
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
+import { CTA_MODES, PROOF_POSITIONS, PROOF_STYLES } from './contract'
 
 const declaration = defineSettings({
   sections: [
     { id: 'donations-accounts', title: 'Akun donatur', description: 'Pendaftaran akun donatur dan penggalang.', order: 200 },
     { id: 'donations-campaign-pages', title: 'Halaman kampanye', description: 'Tampilan bawaan halaman kampanye. Setiap kampanye bisa mengatur ulang lewat Tampilan halaman di workspacenya.', order: 210 },
     { id: 'donations-embeds', title: 'Embed', description: 'Daftar kampanye dan potongan halaman yang bisa dipasang di situs lain sebagai iframe.', order: 215 },
+    { id: 'donations-proof', title: 'Social proof & tombol donasi', description: 'Kartu “baru saja berdonasi” dan tombol ajakan berdonasi di halaman publik. Isinya selalu donasi lunas yang nyata, dan nama donatur anonim tetap “Hamba Allah”.', order: 216 },
     { id: 'donations-receipts', title: 'Kuitansi', description: 'Tampilan kuitansi publik di /kuitansi/<nomor invoice> yang dibuka lewat kode QR dan bisa dicetak atau diunduh dari browser.', order: 220 },
   ],
   settings: {
@@ -32,6 +34,45 @@ const declaration = defineSettings({
     'donations.embedOrigins': {
       section: 'donations-embeds', type: 'textarea', label: 'Origin yang boleh memasang embed', default: '', maxLength: 500, public: true,
       description: 'Satu origin per baris, misalnya https://yayasan.org. Hanya halaman dari origin ini yang boleh menampilkan embed; origin lain ditolak peramban. Kosongkan berarti hanya situs ini.',
+    },
+    'donations.proofEnabled': {
+      section: 'donations-proof', type: 'boolean', label: 'Tampilkan social proof', default: false, public: true,
+      description: 'Kartu kecil berisi donasi yang baru lunas, tampil di halaman publik setelah beberapa detik. Kampanye bisa mematikannya sendiri lewat Pengaturan → Distribusi.',
+    },
+    'donations.proofText': {
+      section: 'donations-proof', type: 'text', label: 'Kalimat social proof', default: '{nama} baru saja berdonasi {nominal} untuk {kampanye}', maxLength: 200, public: true,
+      description: 'Gunakan {nama}, {nominal} dan {kampanye}. Nama donatur anonim diganti “Hamba Allah”, dan nominal adalah donasi pokok tanpa kode unik.',
+    },
+    'donations.proofStyle': {
+      section: 'donations-proof', type: 'select', label: 'Gaya kartu', default: 'toast', public: true,
+      options: PROOF_STYLES.map(style => ({ value: style.value, label: style.label })),
+      description: 'Kartu melayang muncul lalu hilang sendiri; kartu berjudul punya kepala dan tombol tutup; satu baris berjalan memakai satu baris di tepi bawah.',
+    },
+    'donations.proofPosition': {
+      section: 'donations-proof', type: 'select', label: 'Posisi kartu', default: 'bottom-left', public: true,
+      options: PROOF_POSITIONS.map(position => ({ value: position.value, label: position.label })),
+      description: 'Sudut tempat kartu social proof muncul. Di layar ponsel kartu selalu selebar layar di tepi bawah.',
+    },
+    'donations.proofDelay': {
+      section: 'donations-proof', type: 'number', label: 'Jeda sebelum kartu pertama (detik)', default: 12, min: 3, max: 120, integer: true, public: true,
+      description: 'Berapa lama pengunjung membaca halaman sebelum kartu pertama muncul.',
+    },
+    'donations.proofInterval': {
+      section: 'donations-proof', type: 'number', label: 'Jeda antar kartu (detik)', default: 20, min: 5, max: 300, integer: true, public: true,
+      description: 'Setelah kartu hilang, jarak ke kartu berikutnya. Tidak ada kartu yang dipaksakan bila donasi lunas belum ada.',
+    },
+    'donations.ctaMode': {
+      section: 'donations-proof', type: 'select', label: 'Tombol ajakan berdonasi', default: 'fixed', public: true,
+      options: CTA_MODES.map(mode => ({ value: mode.value, label: mode.label })),
+      description: 'Bar mengikuti layar: tombol donasi menempel di bawah. Di dalam halaman: hanya di kotak donasi. Popup: tombol membuka formulir di atas halaman.',
+    },
+    'donations.whatsappButton': {
+      section: 'donations-proof', type: 'text', label: 'Tombol WhatsApp melayang', default: '', maxLength: 24, public: true,
+      description: 'Nomor WhatsApp yang dihubungi tombol melayang di halaman publik. Kosongkan untuk menyembunyikannya.',
+    },
+    'donations.whatsappButtonText': {
+      section: 'donations-proof', type: 'text', label: 'Teks gelembung WhatsApp', default: 'Butuh bantuan?', maxLength: 60, public: true,
+      description: 'Kalimat kecil di samping tombol WhatsApp melayang. Kosongkan bila tidak perlu.',
     },
     'donations.receiptTitle': {
       section: 'donations-receipts', type: 'text', label: 'Judul kuitansi', default: 'Kuitansi donasi', maxLength: 60, public: true,

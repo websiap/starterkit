@@ -6,6 +6,7 @@ import { PublicLayout } from '@/public/layout'
 import { denyFraming } from '@/features/donations/embed-headers'
 import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
 import { CampaignList } from '@/features/donations/public/Listing'
+import { ProofWidget } from '@/features/donations/public/Proof'
 
 // The public campaign listing (the prototype's `pub-beranda.html`): the institution's name over the running
 // campaigns — published, listed, in a public category only. Search, the category tabs, the layout ("gaya") and "Muat
@@ -22,6 +23,7 @@ const layoutOf = (value: string | null): ListingStyle =>
 export const GET: Handler<Env> = async (c) => {
   denyFraming(c)
   const all = await database(c.env).donationsPublicList()
+  const proof = await database(c.env).donationsPublicProof()
   const query = new URL(c.req.url).searchParams
   const q = (query.get('q') ?? '').trim().slice(0, 60).toLowerCase()
   const category = query.get('kategori') ?? ''
@@ -84,6 +86,7 @@ export const GET: Handler<Env> = async (c) => {
           <a class="button" href={campaignPath(zakat.slug)}>Hitung zakat</a>
         </section>}
       </main>
+      <ProofWidget proof={proof.proof} donations={proof.donations} />
     </PublicLayout>
   )
 }
