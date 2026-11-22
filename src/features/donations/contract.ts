@@ -1,4 +1,5 @@
 // Shapes shared by the donations routes, the Durable Object and the browser. Pure.
+import { fieldKey, FORM_ALLOCS, FORM_TYPES, MONEY_LIMIT, moneyOk, PAKET_UNITS, QURBAN_SHARES, ZAKAT_KINDS, type FormAlloc, type FormConfig, type FormField, type FormType, type FormSpec, type ZakatKind } from './form-meta'
 import { formatAmount, isCurrency, parseAmount, type Currency } from './money'
 
 export type DomainError = { error: string; status: 400 | 403 | 404 | 409 | 429 }
@@ -312,6 +313,8 @@ export type CampaignDetail = CampaignRow & {
   /** The campaign's page options (INVENTORY 2.25); null follows the institution-wide default. */
   menuType: 'tab' | 'list' | null
   readmore: boolean | null
+  /** The campaign's donation form type (INVENTORY 3.1), as configured in the workspace. */
+  formType: FormType | null
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   createdAt: number
@@ -382,6 +385,199 @@ export function pageOptionsInput(value: unknown): PageOptionsInput | null {
   if (readmore !== null && typeof readmore !== 'boolean') return null
   return { menuType, readmore: readmore }
 }
+
+/** The campaign's donation form (INVENTORY 3.1–3.11, the prototype's "Formulir donasi"): the variant, its
+ *  configuration, the donor side, extra fields and the optional total formula, and the texts. Stored as a versioned
+ *  validated configuration — this allowlist is the whole schema, never free-form settings (DESIGN §6). */
+export type CampaignForm = FormSpec & { version: number; since: number | null }
+
+const str = (value: unknown, max: number) => (typeof value === 'string' && value.length <= max ? value : null)
+const bool = (value: unknown) => (typeof value === 'boolean' ? value : null)
+const int = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) ? value : null)
+
+/** Validates one variant's configuration against its fixed allowlist. Returns null on any unknown key, wrong type,
+ *  out-of-range money value or broken structure — a client bug, answered 400. */
+export function formConfigInput(type: FormType, value: unknown): FormConfig | null {
+  if (!value || typeof value !== 'object') return null
+  const c = value as Record<string, unknown>
+  // The editor echoes the discriminated `kind` back; it must agree with the type (the editor's copy round-trips it).
+  if (c.kind !== undefined && c.kind !== type) return null
+  const money = (v: unknown): number | null | 'bad' => {
+    if (v === null) return null
+    if (typeof v !== 'number' || !moneyOk(v)) return 'bad'
+    return v
+  }
+  const moneyField = (v: unknown): number | null | 'bad' => {
+    const m = money(v)
+    return m === 'bad' || m === null ? m : m
+  }
+  switch (type) {
+    case 'preset-card': case 'preset-list': {
+      if (!Array.isArray(c.amounts) || c.amounts.length === 0 || c.amounts.length > 20) return null
+      const amounts = []
+      for (const raw of c.amounts) {
+        if (!raw || typeof raw !== 'object') return null
+        const row = raw as Record<string, unknown>
+        const n = int(row.n)
+        if (n === null || n <= 0 || n > MONEY_LIMIT) return null
+        if (type === 'preset-list') {
+          const l = str(row.l, 60)
+          if (l === null) return null
+          amounts.push({ n, l, pop: row.pop === true })
+          if (Object.keys(row).some(k => !['n', 'l', 'pop'].includes(k))) return null
+        } else {
+          amounts.push({ n, pop: row.pop === true })
+          if (Object.keys(row).some(k => !['n', 'pop'].includes(k))) return null
+        }
+      }
+      const min = moneyField(c.min), max = moneyField(c.max)
+      if (min === 'bad' || max === 'bad') return null
+      if (Object.keys(c).some(k => !['kind', 'amounts', 'other', 'min', 'max'].includes(k))) return null
+      return type === 'preset-card'
+        ? { kind: 'preset-card', amounts: amounts as { n: number; pop: boolean }[], other: c.other === true, min, max }
+        : { kind: 'preset-list', amounts: amounts as { n: number; l: string; pop: boolean }[], other: c.other === true, min, max }
+    }
+    case 'bebas': {
+      const min = moneyField(c.min), max = moneyField(c.max), suggest = moneyField(c.suggest)
+      if (min === 'bad' || max === 'bad' || suggest === 'bad') return null
+      if (Object.keys(c).some(k => !['kind', 'min', 'max', 'suggest'].includes(k))) return null
+      return { kind: 'bebas', min, max, suggest }
+    }
+    case 'paket': {
+      const name = str(c.name, 60), price = int(c.price)
+      if (name === null || name.trim() === '' || price === null || price <= 0 || price > MONEY_LIMIT) return null
+      if (!PAKET_UNITS.includes(c.unit as (typeof PAKET_UNITS)[number])) return null
+      const max = int(c.max)
+      if (max !== null && (max < 1 || max > 10_000)) return null
+      if (Object.keys(c).some(k => !['kind', 'name', 'price', 'unit', 'max'].includes(k))) return null
+      return { kind: 'paket', name, price, unit: c.unit as (typeof PAKET_UNITS)[number], max }
+    }
+    case 'multi': {
+      if (!Array.isArray(c.items) || c.items.length === 0 || c.items.length > 20) return null
+      const items = []
+      for (const raw of c.items) {
+        if (!raw || typeof raw !== 'object') return null
+        const row = raw as Record<string, unknown>
+        const l = str(row.l, 60), n = int(row.n)
+        if (l === null || l.trim() === '' || n === null || n <= 0 || n > MONEY_LIMIT) return null
+        if (Object.keys(row).some(k => !['l', 'n'].includes(k))) return null
+        items.push({ l, n })
+      }
+      const max = int(c.max)
+      if (max !== null && (max < 1 || max > 10_000)) return null
+      if (Object.keys(c).some(k => !['kind', 'items', 'max'].includes(k))) return null
+      return { kind: 'multi', items, max }
+    }
+    case 'qurban': {
+      if (!Array.isArray(c.animals) || c.animals.length === 0 || c.animals.length > 10) return null
+      const animals = []
+      for (const raw of c.animals) {
+        if (!raw || typeof raw !== 'object') return null
+        const row = raw as Record<string, unknown>
+        const l = str(row.l, 60), n = int(row.n)
+        if (l === null || l.trim() === '' || n === null || n <= 0 || n > MONEY_LIMIT) return null
+        if (!QURBAN_SHARES.includes(row.share as (typeof QURBAN_SHARES)[number])) return null
+        if (Object.keys(row).some(k => !['l', 'share', 'n'].includes(k))) return null
+        animals.push({ l, share: row.share as (typeof QURBAN_SHARES)[number], n })
+      }
+      if (Object.keys(c).some(k => !['kind', 'animals'].includes(k))) return null
+      return { kind: 'qurban', animals }
+    }
+    case 'zakat': {
+      const gold = int(c.gold), grain = int(c.grain)
+      if (gold === null || gold <= 0 || gold > MONEY_LIMIT || grain === null || grain <= 0 || grain > MONEY_LIMIT) return null
+      if (!Array.isArray(c.kinds) || c.kinds.length === 0 || c.kinds.length > ZAKAT_KINDS.length) return null
+      const kinds: ZakatKind[] = []
+      for (const k of c.kinds) {
+        if (typeof k !== 'string' || !ZAKAT_KINDS.includes(k as (typeof ZAKAT_KINDS)[number])) return null
+        if (kinds.includes(k as (typeof ZAKAT_KINDS)[number])) return null
+        kinds.push(k as (typeof ZAKAT_KINDS)[number])
+      }
+      if (Object.keys(c).some(k => !['kind', 'gold', 'grain', 'kinds'].includes(k))) return null
+      return { kind: 'zakat', gold, grain, kinds }
+    }
+    case 'fitrah': {
+      const price = int(c.price)
+      if (price === null || price <= 0 || price > MONEY_LIMIT) return null
+      const max = int(c.max)
+      if (max !== null && (max < 1 || max > 10_000)) return null
+      if (Object.keys(c).some(k => !['kind', 'price', 'max'].includes(k))) return null
+      return { kind: 'fitrah', price, max }
+    }
+  }
+}
+
+/** Validates the whole form the editor sends. Every section is required with exactly its own keys — the schema is
+ *  fixed, so an unknown or missing key is a client bug and answers 400. */
+export function formInput(value: unknown): (Omit<FormSpec, 'config'> & { config: unknown; type: FormType }) | null {
+  if (!value || typeof value !== 'object') return null
+  const input = value as Record<string, unknown>
+  if (Object.keys(input).some(k => !['type', 'config', 'donor', 'fields', 'formula', 'texts'].includes(k))) return null
+  const type = input.type
+  if (typeof type !== 'string' || !FORM_TYPES.includes(type as FormType)) return null
+
+  const donor = input.donor
+  if (!donor || typeof donor !== 'object') return null
+  const d = donor as Record<string, unknown>
+  if (Object.keys(d).some(k => !['sapaan', 'sapaanOptions', 'anonim', 'anonimLabel', 'doa', 'email', 'login'].includes(k))) return null
+  const sapaan = bool(d.sapaan), anonim = bool(d.anonim), doa = bool(d.doa), email = bool(d.email), login = bool(d.login)
+  if (sapaan === null || anonim === null || doa === null || email === null || login === null) return null
+  const sapaanOptions = str(d.sapaanOptions, 120), anonimLabel = str(d.anonimLabel, 60)
+  if (sapaanOptions === null || anonimLabel === null) return null
+
+  if (!Array.isArray(input.fields) || input.fields.length > 10) return null
+  const fields: FormField[] = []
+  const keys = new Set<string>(['total'])
+  for (const raw of input.fields) {
+    if (!raw || typeof raw !== 'object') return null
+    const row = raw as Record<string, unknown>
+    if (Object.keys(row).some(k => !['label', 'type', 'req', 'options'].includes(k))) return null
+    const label = str(row.label, 80)
+    if (label === null || label.trim() === '') return null
+    if (row.type !== 'angka' && row.type !== 'teks' && row.type !== 'pilihan') return null
+    const req = bool(row.req)
+    if (req === null) return null
+    let options: string[] = []
+    if (row.type === 'pilihan') {
+      if (!Array.isArray(row.options) || row.options.length < 2 || row.options.length > 10) return null
+      for (const o of row.options) {
+        const option = str(o, 60)
+        if (option === null || option.trim() === '') return null
+        options.push(option)
+      }
+    } else if (row.options !== undefined && (!Array.isArray(row.options) || row.options.length > 0)) return null
+    if (row.type === 'angka') {
+      const key = fieldKey(label)
+      if (!key || keys.has(key)) return null
+      keys.add(key)
+    }
+    fields.push({ label, type: row.type, req, options })
+  }
+
+  const formula = input.formula
+  if (formula !== null && (!formula || typeof formula !== 'object')) return null
+  let parsedFormula: { on: boolean; expr: string } | null = null
+  if (formula) {
+    const f = formula as Record<string, unknown>
+    if (Object.keys(f).some(k => !['on', 'expr'].includes(k))) return null
+    const on = bool(f.on), expr = str(f.expr, 200)
+    if (on === null || expr === null) return null
+    parsedFormula = { on, expr }
+  }
+
+  const texts = input.texts
+  if (!texts || typeof texts !== 'object') return null
+  const t = texts as Record<string, unknown>
+  if (Object.keys(t).some(k => !['title', 'alloc', 'intro', 'info', 'button'].includes(k))) return null
+  const title = str(t.title, 80), intro = str(t.intro, 300), info = str(t.info, 300), button = str(t.button, 40)
+  if (title === null || intro === null || info === null || button === null) return null
+  if (t.alloc !== null && (typeof t.alloc !== 'string' || !FORM_ALLOCS.includes(t.alloc as FormAlloc))) return null
+
+  return { type: type as FormType, config: input.config, donor: { sapaan, sapaanOptions, anonim, anonimLabel, doa, email, login }, fields, formula: parsedFormula, texts: { title, alloc: (t.alloc ?? 'Donasi') as FormAlloc, intro, info, button } }
+}
+
+/** The names the total formula may use: `total` and every `angka` field's key. */
+export const formulaNames = (fields: FormField[]) => ['total', ...fields.filter(f => f.type === 'angka').map(f => fieldKey(f.label))]
 
 /** The campaign's story (INVENTORY 2.5): constrained rich text as an HTML source. The server sanitizes it on save
  *  (sanitize.ts), so this only checks that it is a string the editor could have sent. Empty clears the story. */

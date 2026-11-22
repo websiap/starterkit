@@ -10,11 +10,13 @@ import { getSetting } from '@/features/settings/read'
 import { adminActor } from './accounts'
 import { updatesOf } from './content'
 import { mediaPath } from './files'
+import { seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
   type DomainError, type PageOptionsInput, type PublicCampaign,
 } from './contract'
+import type { FormType } from './form-meta'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -188,17 +190,18 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.created_at, campaigns.published_at, campaigns.archived_at`
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.form_type, campaigns.created_at, campaigns.published_at, campaigns.archived_at`
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }): CampaignDetail => ({
+const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }): CampaignDetail => ({
   ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
   menuType: row.menu_type, readmore: row.readmore === null ? null : row.readmore === 1,
+  formType: row.form_type,
   cover: row.cover_key === null ? null : mediaPath(row.cover_key),
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }>(
+  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; form_type: FormType | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }>(
     `SELECT ${DETAIL_COLUMNS}, cover.object_key AS cover_key FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.id = ?`, id).toArray().map(toDetail)[0] ?? null
@@ -236,6 +239,8 @@ export function createCampaign(storage: Storage, userId: number, value: unknown)
     // The copy shares the original's cover object by reference; replacing either cover claims it only once both stop
     // using it.
     if (source) sql.exec('UPDATE donations_campaigns SET cover_asset_id = (SELECT cover_asset_id FROM donations_campaigns WHERE id = ?) WHERE id = ?', input.copyFrom, id)
+    // Every campaign starts with version 1 of the form: the prototype's first variant at its default configuration.
+    seedForm(sql, id, now)
     return detailOf(sql, id)!
   })
 }

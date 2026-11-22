@@ -3,14 +3,15 @@
 // column is the grouped section navigation (a select on mobile), and whose right column shows the section named
 // by the URL. Only the built sections appear in the nav; the groups are the prototype's, ready to hold the rest
 // (Ringkasan: Dasbor, Laporan / Penggalangan: Donasi, Tindak lanjut, Penggalang / Halaman & formulir: Cerita &
-// kabar, Formulir donasi / Tim: Penugasan CS / Kampanye: Pengaturan). The form editor, payment settings and the
-// native workspace header arrive with the next slices.
+// kabar, Formulir donasi / Tim: Penugasan CS / Kampanye: Pengaturan). The payment settings and the native
+// workspace header arrive with the next slices.
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2 } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { CAMPAIGN_STATUS, campaignPath, showDeadline, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
+import { FORM_TYPE_META } from '@/features/donations/form-meta'
 import { displayAmount } from '@/features/donations/money'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -29,10 +30,11 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { CategorySelect } from './CreateCampaign'
 import { CampaignCs } from './CampaignCs'
 import { StoryUpdates } from './StoryUpdates'
+import { FormEditor } from './FormEditor'
 
 /** The workspace's sections, grouped as the prototype's navigation is. Only built sections are listed. */
 const GROUPS: { label: string; items: { id: string; label: string; icon: typeof Settings }[] }[] = [
-  { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }] },
+  { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }, { id: 'formulir', label: 'Formulir donasi', icon: Wallet }] },
   { label: 'Tim', items: [{ id: 'cs', label: 'Penugasan CS', icon: Headset }] },
   { label: 'Kampanye', items: [{ id: 'pengaturan', label: 'Pengaturan', icon: Settings }] },
 ]
@@ -107,6 +109,7 @@ export default function CampaignSettings() {
           <CalendarClock className="size-4" />
           {campaign.deadline && <>Berakhir {showDeadline(campaign.deadline)} · </>}
           {campaign.target ? `Target ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'Tanpa target'}
+          {campaign.formType && <> · Formulir {FORM_TYPE_META[campaign.formType].label}</>}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -151,6 +154,7 @@ export default function CampaignSettings() {
 
       <div className="min-w-0">
         {section === 'konten' && <StoryUpdates campaign={campaign} />}
+        {section === 'formulir' && <FormEditor campaign={campaign} />}
         {section === 'cs' && <CampaignCs campaignId={campaign.id} />}
         {section === 'pengaturan' && <Pengaturan campaign={campaign} categories={categoryData?.categories ?? []} busy={busy} onAct={act} />}
       </div>

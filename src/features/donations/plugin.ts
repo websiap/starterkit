@@ -10,6 +10,7 @@ import * as members from './members'
 import * as resets from './resets'
 import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
+import * as forms from './forms'
 import * as media from './media'
 import type { AssetMeta } from './media'
 import { migrations } from './schema'
@@ -94,6 +95,10 @@ const plugin = definePlugin({
     donationsAttachCampaignCover: write(({ storage, env }: RpcContext, userId: number, campaignId: number, meta: AssetMeta) => media.attachCampaignCover(storage, userId, campaignId, meta, env)),
     donationsAttachProfilePhoto: write(({ storage, env }: RpcContext, userId: number, meta: AssetMeta) => media.attachProfilePhoto(storage, userId, meta, env)),
     donationsMediaAsset: read(({ sql }: RpcContext, path: string) => media.publicMedia(sql, path)),
+
+    /** The donation form (INVENTORY 3.1–3.11): the current version, and its save as a new immutable version. */
+    donationsForm: read(({ sql }: RpcContext, id: number) => forms.formOf(sql, id)),
+    donationsSaveForm: write(({ storage }: RpcContext, userId: number, id: number, value: unknown) => forms.saveForm(storage, userId, id, value)),
   },
 })
 

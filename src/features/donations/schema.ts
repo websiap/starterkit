@@ -272,4 +272,26 @@ export const migrations = [
   ALTER TABLE donations_campaigns ADD COLUMN cover_asset_id INTEGER REFERENCES donations_assets(id);
   ALTER TABLE donations_parties ADD COLUMN photo_asset_id INTEGER REFERENCES donations_assets(id);`,
   },
+  {
+    // The donation form (INVENTORY 3.1–3.11, the prototype's "Formulir donasi"): a versioned, validated
+    // configuration, never free-form settings (DESIGN §6). The campaign points at its current version; every save
+    // that changes anything writes a new immutable row in `donations_form_versions`, so a donation (phase 3) keeps
+    // the form it was made under. The JSON itself is validated against a per-type allowlist in forms.ts before it
+    // is stored; the CHECK here is defense in depth on the type column only.
+    name: 'donations_0011_form',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN form_type TEXT CHECK(form_type IS NULL OR form_type IN
+    ('preset-card', 'preset-list', 'bebas', 'paket', 'multi', 'qurban', 'zakat', 'fitrah'));
+  ALTER TABLE donations_campaigns ADD COLUMN form_config TEXT;
+  ALTER TABLE donations_campaigns ADD COLUMN form_version INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE donations_campaigns ADD COLUMN form_since INTEGER;
+  CREATE TABLE donations_form_versions (
+    id INTEGER PRIMARY KEY,
+    campaign_id INTEGER NOT NULL REFERENCES donations_campaigns(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    config TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(campaign_id, version)
+  ) STRICT;`,
+  },
 ]
