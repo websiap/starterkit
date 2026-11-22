@@ -413,4 +413,37 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_donation_proofs_donation ON donations_donation_proofs(donation_id, created_at);`,
   },
+  {
+    // The money events (DESIGN §4.5, §7) and the audit log. A donation's payment status is derived from these
+    // events and never edited directly: a receipt marks it paid, a reversal marks it reversed — each with its
+    // actor, source and (for a reversal) an explicit reason. Two genuine receipts for one invoice are both kept;
+    // the second is an overpayment question for review, not a duplicate delivery. `donations_audit` records the
+    // actions that moved no money (a duplicate confirmation ignored, a bank change) so the trail stays complete.
+    name: 'donations_0014_settlement',
+    sql: `CREATE TABLE donations_money_events (
+    id INTEGER PRIMARY KEY,
+    donation_id INTEGER NOT NULL REFERENCES donations_donations(id) ON DELETE RESTRICT,
+    kind TEXT NOT NULL CHECK(kind IN ('receipt', 'reversal')),
+    currency TEXT NOT NULL CHECK(currency IN ('IDR', 'MYR')),
+    amount TEXT NOT NULL,
+    reference TEXT NOT NULL DEFAULT '' CHECK(length(reference) <= 120),
+    reason TEXT NOT NULL DEFAULT '' CHECK(length(reason) <= 500),
+    source TEXT NOT NULL CHECK(source IN ('manual')),
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_name TEXT NOT NULL CHECK(length(actor_name) BETWEEN 1 AND 120),
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX donations_money_events_donation ON donations_money_events(donation_id, created_at);
+
+  CREATE TABLE donations_audit (
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor_name TEXT NOT NULL CHECK(length(actor_name) BETWEEN 1 AND 120),
+    action TEXT NOT NULL CHECK(length(action) BETWEEN 1 AND 60),
+    subject TEXT NOT NULL CHECK(length(subject) <= 120),
+    note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 500)
+  ) STRICT;
+  CREATE INDEX donations_audit_subject ON donations_audit(subject, at);`,
+  },
 ]

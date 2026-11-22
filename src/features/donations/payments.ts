@@ -65,12 +65,14 @@ export const UNIQUE_ALLOCATION_RELEASE: JobKind = {
     if (!Number.isSafeInteger(id) || id <= 0) return { fail: 'Alokasi tidak dikenal.' }
     return write(() => {
       const row = sql.exec<{ donation_id: number | null; status: string | null }>(
-        `SELECT allocations.donation_id, donations.status AS status
+        `SELECT allocations.donation_id, donations_donations.status AS status
          FROM donations_unique_allocations AS allocations
-         LEFT JOIN donations_donations ON donations.id = allocations.donation_id
+         LEFT JOIN donations_donations ON donations_donations.id = allocations.donation_id
          WHERE allocations.id = ? AND allocations.released_at IS NULL`, id).toArray()[0]
       if (!row) return { done: true }
-      if (row.status === 'paid' || row.status === 'reversed') return { done: true }
+      // A paid donation keeps its allocation: its payable amount was received, and freeing the code would let an
+      // equal transfer become ambiguous. A reversed one gave the money back, so its code is freed like an expired
+      // one (the settlement enqueues this release for exactly that).
       sql.exec('UPDATE donations_unique_allocations SET released_at = ? WHERE id = ? AND released_at IS NULL', Date.now(), id)
       return { done: true }
     })

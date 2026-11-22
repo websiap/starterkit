@@ -16,18 +16,19 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
  * Who is acting. `cs` is the CS capability (a member's, never an admin's: an admin can do everything CS can).
  * Fundraiser enrollment is per campaign and arrives with phase 6.
  */
-export type Actor = { userId: number; role: 'admin' | 'member'; partyId: number | null; cs: { canMarkPaid: boolean } | null }
+export type Actor = { userId: number; role: 'admin' | 'member'; name: string; partyId: number | null; cs: { canMarkPaid: boolean } | null }
 
 /** The account behind a request, re-read from SQL, or null when it is gone, inactive or must change its password. */
 export function actorOf(sql: SqlStorage, userId: number): Actor | null {
-  const row = sql.exec<{ id: number; role: 'admin' | 'member'; party_id: number | null; staff: number | null; can_mark_paid: number | null }>(
-    `SELECT users.id, users.role, donations_parties.id AS party_id, donations_staff.user_id AS staff, donations_staff.can_mark_paid FROM users
+  const row = sql.exec<{ id: number; role: 'admin' | 'member'; name: string; party_id: number | null; staff: number | null; can_mark_paid: number | null }>(
+    `SELECT users.id, users.role, coalesce(donations_parties.name, nullif(users.display_name, ''), users.username) AS name,
+            donations_parties.id AS party_id, donations_staff.user_id AS staff, donations_staff.can_mark_paid FROM users
      LEFT JOIN donations_parties ON donations_parties.user_id = users.id
      LEFT JOIN donations_staff ON donations_staff.user_id = users.id
      WHERE users.id = ? AND users.active = 1 AND users.must_change_password = 0`, userId).toArray()[0]
   if (!row) return null
   const cs = row.role === 'member' && row.staff !== null ? { canMarkPaid: row.can_mark_paid === 1 } : null
-  return { userId: row.id, role: row.role, partyId: row.party_id, cs }
+  return { userId: row.id, role: row.role, name: row.name, partyId: row.party_id, cs }
 }
 
 /** Administrators and CS: who may open operational screens. Row scope (assigned campaigns) is checked per query. */
@@ -160,12 +161,17 @@ export async function saveMyBank(storage: Storage, pepper: string, userId: numbe
   if (!ok) return { error: 'Kata sandi salah.', status: 403 }
   return storage.transactionSync(() => {
     const sql = storage.sql
+    const actor = actorOf(sql, userId)
+    if (!actor) return signedOut
     // The password may have changed while it was being checked: then this check proves nothing.
     const current = sql.exec<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ? AND active = 1', userId).toArray()[0]
     if (!current || current.password_hash !== read.hash) return { error: 'Kata sandi salah.', status: 403 } as DomainError
     clearAttemptKeys(sql, [`reauth:${userId}`])
     sql.exec('UPDATE donations_parties SET bank_name = ?, bank_account = ?, bank_holder = ?, bank_changed_at = ?, updated_at = ? WHERE id = ?',
       input.name, input.account, input.holder, Date.now(), Date.now(), read.partyId)
+    // A bank change is where diverted payouts would start: it leaves an audit row (the settlement's audit table).
+    sql.exec('INSERT INTO donations_audit (at, actor_user_id, actor_name, action, subject, note) VALUES (?, ?, ?, ?, ?, ?)',
+      Date.now(), userId, actor.name, 'bank.changed', `party:${read.partyId}`, 'Rekening payout diganti.')
     return toProfile(partyWithPhoto(sql, 'id', read.partyId))
   })
 }

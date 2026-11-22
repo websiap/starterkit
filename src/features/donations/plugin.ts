@@ -13,6 +13,7 @@ import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
 import * as forms from './forms'
 import * as checkout from './checkout'
 import * as invoice from './invoice'
+import * as settlement from './settlement'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -138,6 +139,16 @@ const plugin = definePlugin({
       return invoice.openDonationProof(sql, name, tokenHash, userId, proofId)
     }),
     donationsReceiptAssertion: read(({ sql }: RpcContext, name: string) => invoice.receiptAssertion(sql, name)),
+
+    /** The staff donation queue and the settlement (DESIGN §4.5, §7): the one audited path a donation takes to
+     *  "paid" — an administrator anywhere, a CS with `canMarkPaid` on the donations assigned to them. Money
+     *  events are written here and nowhere else. */
+    donationsStaffDonations: read(({ sql }: RpcContext, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open') => settlement.listDonations(sql, userId, status)),
+    donationsStaffDonation: read(({ sql }: RpcContext, userId: number, id: number) => settlement.donationDetail(sql, userId, id)),
+    donationsSettle: write(({ storage, env }: RpcContext, userId: number, id: number, value: unknown) => settlement.settle(storage, env, userId, id, value)),
+    donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),
+    /** Opening a donor's proof is a read of sensitive bytes: logged like the verification documents are. */
+    donationsOpenStaffProof: write(({ storage }: RpcContext, userId: number, donationId: number, proofId: number) => settlement.openStaffProof(storage, userId, donationId, proofId)),
   },
 })
 

@@ -3,7 +3,7 @@ import { fieldKey, FORM_ALLOCS, FORM_TYPES, MONEY_LIMIT, moneyOk, PAKET_UNITS, Q
 import { formatAmount, isCurrency, parseAmount, type Currency } from './money'
 import { whatsappNumber } from './whatsapp'
 
-export type DomainError = { error: string; status: 400 | 403 | 404 | 409 | 429 }
+export type DomainError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 429 }
 
 export type SignupInput = { name: string; whatsapp: string; password: string; email: string; consent: boolean }
 
@@ -873,4 +873,61 @@ export type ReportTransferInput = { note: string }
 export const reportTransferInput = (value: unknown): ReportTransferInput | null => {
   const note = value && typeof value === 'object' ? (value as Record<string, unknown>).note : null
   return typeof note === 'string' && note.trim().length >= 3 && note.trim().length <= 500 ? { note: note.trim() } : null
+}
+
+/** The staff donation queue (DESIGN §4.5): one row per donation, scoped by role — an admin sees every donation,
+ *  a CS only the ones assigned to them. The amounts are canonical; the pages format them. */
+export type StaffDonation = {
+  id: number
+  invoice: string
+  campaignId: number
+  campaignTitle: string
+  status: 'pending' | 'expired' | 'paid' | 'reversed'
+  currency: Currency
+  principal: string
+  uniqueCode: number | null
+  payable: string
+  donorName: string
+  whatsapp: string
+  anonim: boolean
+  createdAt: number
+  paidAt: number | null
+  assignedCs: number | null
+  assignedCsName: string | null
+  proofs: number
+}
+export type MoneyEventView = {
+  id: number
+  kind: 'receipt' | 'reversal'
+  /** Signed, canonical: a receipt is positive, a reversal negative. */
+  amount: string
+  reference: string
+  reason: string
+  source: 'manual'
+  actorName: string
+  createdAt: number
+}
+export type StaffDonationDetail = Omit<StaffDonation, 'proofs'> & {
+  items: { label: string; qty: number; unit: string; total: string }[]
+  answers: { label: string; value: string }[]
+  prayer: string | null
+  proofs: InvoiceProof[]
+  events: MoneyEventView[]
+}
+
+/** The one settlement action an authorized member of staff may take on one donation. A confirmation takes the
+ *  bank reference it was matched against; a reversal must say why. */
+export type SettlementInput = { action: 'confirm' | 'reverse'; reference?: string; reason?: string }
+export const settlementInput = (value: unknown): SettlementInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const action = v.action
+  if (action !== 'confirm' && action !== 'reverse') return null
+  const text = (key: string) => (typeof v[key] === 'string' ? (v[key] as string).trim() : undefined)
+  const reference = text('reference')
+  const reason = text('reason')
+  if (reference !== undefined && (reference.length < 1 || reference.length > 120)) return null
+  if (action === 'reverse' && (reason === undefined || reason.length < 3 || reason.length > 500)) return null
+  if (reason !== undefined && reason.length > 500) return null
+  return { action, reference, reason }
 }

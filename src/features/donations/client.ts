@@ -1,4 +1,4 @@
-import { BadgeCheck, Building2, Home, LayoutDashboard, Megaphone, MessageCircle, UserRound, UsersRound } from 'lucide-react'
+import { BadgeCheck, Building2, HandCoins, Home, LayoutDashboard, Megaphone, MessageCircle, UserRound, UsersRound } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
@@ -6,6 +6,7 @@ export default defineClient({
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'app', path: '/app/akun', label: 'Profil & verifikasi', icon: UserRound, order: 90 },
     { area: 'app', path: '/app/operasional/nomor', label: 'Verifikasi nomor', icon: MessageCircle, order: 91 },
+    { area: 'app', path: '/app/operasional/donasi', label: 'Donasi masuk', icon: HandCoins, order: 92 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0 },
     { area: 'admin', path: '/admin/kampanye', label: 'Kampanye', icon: Megaphone, order: 10 },
     { area: 'admin', path: '/admin/anggota', label: 'Anggota', icon: UsersRound, order: 15 },
