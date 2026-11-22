@@ -19,11 +19,50 @@ export type Profile = {
   email: string
   bio: string
   address: string
+  region: Region | null
   bank: { name: string; account: string; holder: string } | null
 }
 
-export type ProfileInput = Pick<Profile, 'name' | 'salutation' | 'email' | 'bio' | 'address'>
+export type ProfileInput = Pick<Profile, 'name' | 'salutation' | 'email' | 'bio' | 'address' | 'region'>
 export type BankInput = { name: string; account: string; holder: string; password: string }
+
+/** One administrative region of the wilayah.id reference data (INVENTORY 9.9). */
+export type RegionItem = { code: string; name: string }
+
+/** The structured part of an address. Each level needs its parent; every level is optional. */
+export type Region = {
+  province: RegionItem | null
+  regency: RegionItem | null
+  district: RegionItem | null
+  village: RegionItem | null
+}
+
+const REGION_CODE = /^\d{2}(\.\d{2,4}){0,3}$/
+
+const regionItem = (value: unknown): RegionItem | null => {
+  if (!value || typeof value !== 'object') return null
+  const { code, name } = value as Record<string, unknown>
+  if (typeof code !== 'string' || !REGION_CODE.test(code)) return null
+  if (typeof name !== 'string' || !name.trim() || name.length > 120) return null
+  return { code, name: name.trim() }
+}
+
+/** Validates a structured address. Absent or null means "no region". A given but malformed level, or one that skips
+ *  its parent, is invalid (null). An all-empty object is a valid cleared region. Pure. */
+export function regionInput(value: unknown): Region | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'object') return null
+  const given = value as Record<string, unknown>
+  const province = regionItem(given.province)
+  const regency = regionItem(given.regency)
+  const district = regionItem(given.district)
+  const village = regionItem(given.village)
+  if ((given.province != null && !province) || (given.regency != null && !regency) || (given.district != null && !district) || (given.village != null && !village)) return null
+  if ((regency || district || village) && !province) return null
+  if ((district || village) && !regency) return null
+  if (village && !district) return null
+  return { province, regency, district, village }
+}
 
 const text = (value: unknown, max: number) => typeof value === 'string' && value.trim().length <= max ? value.trim() : null
 
@@ -36,9 +75,12 @@ export function profileInput(value: unknown): ProfileInput | null {
   const email = text(input.email ?? '', 254)
   const bio = text(input.bio ?? '', 1000)
   const address = text(input.address ?? '', 500)
+  // An absent key and an explicit null both mean "no region"; anything present must parse.
+  const region = input.region === undefined ? null : regionInput(input.region)
+  if (input.region !== undefined && input.region !== null && region === null) return null
   if (!name || salutation === null || email === null || bio === null || address === null) return null
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
-  return { name, salutation, email: email.toLowerCase(), bio, address }
+  return { name, salutation, email: email.toLowerCase(), bio, address, region }
 }
 
 /** Validates a bank change; the password is checked by the server. */

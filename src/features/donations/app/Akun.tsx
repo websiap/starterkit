@@ -3,7 +3,7 @@
 // bank account (changing it asks for the password), and identity verification for withdrawing commission.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Profile } from '@/features/donations/contract'
+import type { Profile, Region } from '@/features/donations/contract'
 import { showNumber } from '@/features/donations/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -15,6 +15,7 @@ import { Textarea } from '@/ui/components/textarea'
 import { PasswordInput } from '@/ui/PasswordInput'
 import { request } from '@/ui/shared'
 import { NumberCard } from './NomorCard'
+import { emptyRegion, RegionFields } from './RegionFields'
 import { VerificationCard } from './Verifikasi'
 
 const KEY = ['/api/akun/profil']
@@ -42,17 +43,19 @@ function useSave(path: string, done: string) {
 
 function ProfileForm({ profile }: { profile: Profile | null }) {
   const save = useSave('/api/akun/profil', 'Profil tersimpan.')
+  const [region, setRegion] = useState<Region>(profile?.region ?? emptyRegion)
   return <Card>
     <CardHeader><CardTitle>Data diri</CardTitle><CardDescription>Nama dan sapaan dipakai di pesan dan kuitansi.</CardDescription></CardHeader>
     <CardContent>
-      <form onSubmit={event => { const data = new FormData(event.currentTarget); void save.submit(event, Object.fromEntries(['name', 'salutation', 'email', 'bio', 'address'].map(key => [key, data.get(key)]))) }}>
+      <form onSubmit={event => { const data = new FormData(event.currentTarget); void save.submit(event, { ...Object.fromEntries(['name', 'salutation', 'email', 'bio', 'address'].map(key => [key, data.get(key)])), region }) }}>
         <fieldset disabled={save.busy} className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
             <Field id="salutation" label="Sapaan"><Input id="salutation" name="salutation" defaultValue={profile?.salutation} maxLength={20} placeholder="Bapak/Ibu" /></Field>
             <Field id="name" label="Nama"><Input id="name" name="name" defaultValue={profile?.name} required maxLength={120} autoComplete="name" /></Field>
           </div>
           <Field id="email" label="Email (opsional)"><Input id="email" name="email" type="email" defaultValue={profile?.email} maxLength={254} autoComplete="email" /></Field>
-          <Field id="address" label="Alamat"><Textarea id="address" name="address" defaultValue={profile?.address} maxLength={500} rows={2} autoComplete="street-address" /></Field>
+          <RegionFields region={region} onChange={setRegion} />
+          <Field id="address" label="Alamat" hint="Tulis lanjutannya (nama jalan, nomor, RT/RW) di sini."><Textarea id="address" name="address" defaultValue={profile?.address} maxLength={500} rows={2} autoComplete="street-address" /></Field>
           <Field id="bio" label="Tentang saya"><Textarea id="bio" name="bio" defaultValue={profile?.bio} maxLength={1000} rows={3} /></Field>
           {save.error && <Alert variant="destructive" role="alert"><AlertDescription>{save.error}</AlertDescription></Alert>}
           {save.ok && <Alert role="status"><AlertDescription>{save.ok}</AlertDescription></Alert>}

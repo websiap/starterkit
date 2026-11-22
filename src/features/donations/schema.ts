@@ -153,4 +153,10 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_reset_requests_open ON donations_reset_requests(status, requested_at);`,
   },
+  {
+    // The structured part of an address, from the wilayah.id reference data (INVENTORY 9.9): code and name per level,
+    // as one JSON object, so a later data revision cannot break a saved profile. The free-text address stays.
+    name: 'donations_0006_region',
+    sql: `ALTER TABLE donations_parties ADD COLUMN region TEXT;`,
+  },
 ]

@@ -5,7 +5,8 @@
 // never widen the core role. Every operation re-reads the account from SQL: active, not forced to change its password.
 import { addSession, clearAttemptKeys, hashPassword, insertAccount, reserveAttemptKeys, sessionHash, validPassword, verifyPassword } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
-import type { BankInput, DomainError, Profile, ProfileInput, SignupInput } from './contract'
+import type { BankInput, DomainError, Profile, ProfileInput, Region, SignupInput } from './contract'
+import { regionInput } from './contract'
 import { whatsappNumber } from './whatsapp'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -85,11 +86,17 @@ export async function signup(storage: Storage, pepper: string, value: unknown, c
   })
 }
 
-type PartyRow = { id: number; name: string; salutation: string; whatsapp: string | null; whatsapp_verified_at: number | null; email: string; bio: string; address: string; bank_name: string; bank_account: string; bank_holder: string }
+type PartyRow = { id: number; name: string; salutation: string; whatsapp: string | null; whatsapp_verified_at: number | null; email: string; bio: string; address: string; region: string | null; bank_name: string; bank_account: string; bank_holder: string }
+
+/** A saved region comes back as JSON; anything unreadable is simply absent. */
+const toRegion = (json: string | null): Region | null => {
+  if (!json) return null
+  try { return regionInput(JSON.parse(json)) } catch { return null }
+}
 
 const toProfile = (row: PartyRow): Profile => ({
   partyId: row.id, name: row.name, salutation: row.salutation, whatsapp: row.whatsapp, whatsappVerified: row.whatsapp_verified_at !== null,
-  email: row.email, bio: row.bio, address: row.address,
+  email: row.email, bio: row.bio, address: row.address, region: toRegion(row.region),
   bank: row.bank_account ? { name: row.bank_name, account: row.bank_account, holder: row.bank_holder } : null,
 })
 
@@ -110,11 +117,11 @@ export function saveMyProfile(storage: Storage, userId: number, input: ProfileIn
     const now = Date.now()
     if (actor.partyId === null) {
       const login = sql.exec<{ username: string }>('SELECT username FROM users WHERE id = ?', userId).one().username
-      sql.exec(`INSERT INTO donations_parties (user_id, name, salutation, whatsapp, email, bio, address, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        userId, input.name, input.salutation, whatsappNumber(login), input.email, input.bio, input.address, now, now)
+      sql.exec(`INSERT INTO donations_parties (user_id, name, salutation, whatsapp, email, bio, address, region, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        userId, input.name, input.salutation, whatsappNumber(login), input.email, input.bio, input.address, input.region?.province ? JSON.stringify(input.region) : null, now, now)
     } else {
-      sql.exec('UPDATE donations_parties SET name = ?, salutation = ?, email = ?, bio = ?, address = ?, updated_at = ? WHERE id = ?',
-        input.name, input.salutation, input.email, input.bio, input.address, now, actor.partyId)
+      sql.exec('UPDATE donations_parties SET name = ?, salutation = ?, email = ?, bio = ?, address = ?, region = ?, updated_at = ? WHERE id = ?',
+        input.name, input.salutation, input.email, input.bio, input.address, input.region?.province ? JSON.stringify(input.region) : null, now, actor.partyId)
     }
     return toProfile(sql.exec<PartyRow>('SELECT * FROM donations_parties WHERE user_id = ?', userId).one())
   })
