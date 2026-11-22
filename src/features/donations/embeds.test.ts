@@ -390,3 +390,72 @@ describe('social proof and the call to action', () => {
     expect(popup).toContain('role="dialog"')
   })
 })
+
+describe('sharing, search and the help line', () => {
+  const head = async (path: string) => (await call(path)).text()
+
+  it('gives a campaign its own canonical link, description, share image and structured data', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Bantu Korban Gempa')
+    const page = await head(`/k/${live.slug}`)
+    expect(page).toContain(`<link rel="canonical" href="http://example.com/k/${live.slug}"/>`)
+    expect(page).toContain('<meta property="og:title" content="Bantu Korban Gempa')
+    expect(page).toContain(`<meta property="og:url" content="http://example.com/k/${live.slug}"/>`)
+    expect(page).toContain('<meta property="og:type" content="article"/>')
+    expect(page).toContain('application/ld+json')
+    // The head never names a donor, an invoice or a receipt, even after a gift exists.
+    await bankAccount(admin)
+    await paid(live.id, 'Nama Rahasia Donatur', 50000)
+    const after = await head(`/k/${live.slug}`)
+    const meta = after.slice(after.indexOf('<head>'), after.indexOf('</head>'))
+    expect(meta).not.toContain('Nama Rahasia Donatur')
+    expect(meta).not.toContain('DJ-')
+    expect(meta).not.toContain('wa.me/?text')
+  })
+
+  it('lists exactly the public campaigns in the sitemap and points robots at it', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Sedekah Jumat')
+    await campaign(admin, 'Masih Draf', { publish: false })
+    await campaign(admin, 'Tautan Terbatas', { listed: false })
+    const response = await call('/sitemap.xml')
+    expect(response.headers.get('content-type')).toContain('application/xml')
+    const xml = await response.text()
+    expect(xml).toContain(`http://example.com/k/${live.slug}`)
+    expect(xml).not.toContain('masih-draf')
+    expect(xml).not.toContain('tautan-terbatas')
+    const robots = await (await call('/robots.txt')).text()
+    expect(robots).toContain('Disallow: /embed/')
+    expect(robots).toContain('Disallow: /kuitansi/')
+    expect(robots).toContain('Sitemap: http://example.com/sitemap.xml')
+  })
+
+  it('keeps embeds and private pages out of indexes', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Wakaf Buku')
+    expect(await head(`/embed/progres/${live.slug}`)).toContain('<meta name="robots" content="noindex, nofollow"/>')
+    await bankAccount(admin)
+    const invoice = await paid(live.id, 'Hadi', 50000)
+    expect(await head(`/invoice/${invoice}`)).toContain('noindex')
+    expect(await head(`/kuitansi/${invoice}`)).toContain('noindex')
+  })
+
+  it('offers the share row built from the slug alone, and the help line only when a number is set', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const live = await campaign(admin, 'Beasiswa Yatim')
+    const plain = await head(`/k/${live.slug}`)
+    expect(plain).toContain('data-share-path="/k/beasiswa-yatim"')
+    expect(plain).toContain('wa.me/?text=')
+    expect(plain.includes('wa-float-btn')).toBe(false)
+
+    expect((await call('/api/admin/settings/donations-proof', { method: 'PUT', cookie: admin, body: { changes: {
+      'donations.whatsappButton': '0812-3456-7890', 'donations.whatsappButtonText': 'Butuh bantuan?',
+    } } })).status).toBe(200)
+    const withHelp = await head(`/k/${live.slug}`)
+    expect(withHelp).toContain('https://wa.me/6281234567890')
+    expect(withHelp).toContain('Butuh bantuan?')
+    // A number that is not a phone number shows nothing rather than a broken link.
+    await call('/api/admin/settings/donations-proof', { method: 'PUT', cookie: admin, body: { changes: { 'donations.whatsappButton': 'bukan nomor' } } })
+    expect((await head(`/k/${live.slug}`)).includes('wa-float-btn')).toBe(false)
+  })
+})

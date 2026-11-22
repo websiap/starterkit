@@ -7,6 +7,9 @@ import { denyFraming } from '@/features/donations/embed-headers'
 import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
 import { CampaignList } from '@/features/donations/public/Listing'
 import { ProofWidget } from '@/features/donations/public/Proof'
+import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
+import { helpLine } from '@/features/donations/public/help-line'
+import { absoluteUrl, setPageHead } from '@/project/page-head'
 
 // The public campaign listing (the prototype's `pub-beranda.html`): the institution's name over the running
 // campaigns — published, listed, in a public category only. Search, the category tabs, the layout ("gaya") and "Muat
@@ -51,6 +54,15 @@ export const GET: Handler<Env> = async (c) => {
     return text ? `/?${text}` : '/'
   }
 
+  // The listing's own head: a description of the site and its canonical address. A filtered view is not canonical:
+  // it points at itself with its parameters, so a shared "kategori=santunan" link keeps meaning the same page.
+  const where = new URL(c.req.url).search
+  setPageHead(c, {
+    description: `${siteTitle(c.get('publicSettings'))} — daftar kampanye yang sedang berjalan. Pilih kampanye, lihat perkembangannya, dan donasi langsung dari halaman kampanye.`,
+    canonical: absoluteUrl(c, `/${where}`),
+  })
+  const help = helpLine(c)
+
   return c.render(
     <PublicLayout>
       <main class="beranda">
@@ -87,6 +99,7 @@ export const GET: Handler<Env> = async (c) => {
         </section>}
       </main>
       <ProofWidget proof={proof.proof} donations={proof.donations} />
+      <WhatsAppButton number={help.number} text={help.text} />
     </PublicLayout>
   )
 }

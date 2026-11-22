@@ -5,12 +5,15 @@ import { database } from '@/server/db'
 import { campaignPath } from '@/features/donations/contract'
 import { EmbedPage } from '@/features/donations/public/EmbedPage'
 import { allowFraming } from '@/features/donations/embed-headers'
+import { setPageHead } from '@/project/page-head'
 
 // The wealth calculator embed (INVENTORY 13.6): the zakat calculator on its own, for a page that is not a campaign.
 // It computes with the same exact arithmetic the donation form charges by (form-meta's computeVariant) and points the
 // visitor at the newest zakat campaign to give through; it never takes money itself.
 export const GET: Handler<Env> = async (c) => {
   allowFraming(c)
+  // A fragment is made for a frame, not for a search result: keep it out of indexes and share previews.
+  setPageHead(c, { noindex: true })
   const cards = await database(c.env).donationsPublicList()
   const zakat = cards.find(card => card.formType === 'zakat') ?? null
   const currency = zakat?.currency ?? 'IDR'

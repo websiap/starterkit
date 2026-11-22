@@ -16,6 +16,30 @@ import { boxConfig, DonorFragment } from './fragments'
  * src/project/public.css.
  */
 
+/**
+ * The share row (INVENTORY 2.23): the campaign's own short link into WhatsApp, Facebook, Telegram and email, plus a copy
+ * button. Every address is built from the campaign's slug on the current origin — no donor name, no invoice number, no
+ * private key — and the links are plain anchors, so sharing works without JavaScript. Only the copy button needs the
+ * tiny script, which falls back to a prompt where the clipboard is unavailable.
+ */
+function Share({ campaign }: { campaign: PublicCampaign }) {
+  const target = `/k/${campaign.slug}`
+  const text = `${campaign.title} — ${campaign.shortPath}`
+  const links = [
+    { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(text)}` },
+    { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(target)}` },
+    { label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(target)}&text=${encodeURIComponent(campaign.title)}` },
+    { label: 'Email', href: `mailto:?subject=${encodeURIComponent(campaign.title)}&body=${encodeURIComponent(text)}` },
+  ]
+  return <div class="campaign-share" id="campaign-share" data-share-path={target}>
+    <span class="campaign-share-label">Bagikan</span>
+    {links.map(link => <a class="campaign-share-btn" href={link.href} key={link.label} target="_blank" rel="noopener noreferrer nofollow">{link.label}</a>)}
+    <button type="button" class="campaign-share-btn campaign-share-copy" data-share-copy>Salin tautan</button>
+    <span class="campaign-share-note" data-share-note role="status" aria-live="polite"></span>
+    <Script src="/src/features/donations/public/share.ts" />
+  </div>
+}
+
 /** The story, cut with a native expander when the page's readmore option says so and the story is long enough. */
 function Story({ html, readmore }: { html: string; readmore: boolean }) {
   const cut = readmore ? readmoreCut(html) : null
@@ -106,6 +130,7 @@ export function CampaignDetail({ campaign, loggedIn, donors }: { campaign: Publi
           {campaign.location && <p class="campaign-location">{campaign.location}
             {campaign.locationUrl && <> · <a href={campaign.locationUrl} rel="noopener noreferrer nofollow" target="_blank">Lihat di peta</a></>}
           </p>}
+          <Share campaign={campaign} />
         </header>
         {tabbed
           ? <div class="campaign-tabs-root">
