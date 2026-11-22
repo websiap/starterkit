@@ -14,6 +14,7 @@ import * as forms from './forms'
 import * as checkout from './checkout'
 import * as invoice from './invoice'
 import * as settlement from './settlement'
+import * as contacts from './contacts'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -149,6 +150,16 @@ const plugin = definePlugin({
     donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),
     /** Opening a donor's proof is a read of sensitive bytes: logged like the verification documents are. */
     donationsOpenStaffProof: write(({ storage }: RpcContext, userId: number, donationId: number, proofId: number) => settlement.openStaffProof(storage, userId, donationId, proofId)),
+
+    donationsContacts: read(({ sql }: RpcContext, userId: number, filter: contacts.ContactFilter) => contacts.listContacts(sql, userId, filter)),
+    donationsContact: read(({ sql }: RpcContext, userId: number, id: number) => contacts.contactDetail(sql, userId, id)),
+    donationsContactCreate: write(({ sql }: RpcContext, userId: number, input: contacts.ContactInput) => contacts.createContact(sql, userId, input)),
+    donationsContactUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: contacts.ContactInput) => contacts.updateContact(sql, userId, id, input)),
+    donationsContactDelete: write(({ sql }: RpcContext, userId: number, id: number) => contacts.deleteContact(sql, userId, id)),
+    donationsContactGroups: read(({ sql }: RpcContext, userId: number) => contacts.listGroups(sql, userId)),
+    donationsContactGroupCreate: write(({ sql }: RpcContext, userId: number, input: contacts.GroupInput) => contacts.createGroup(sql, userId, input)),
+    donationsContactGroupUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: contacts.GroupInput) => contacts.updateGroup(sql, userId, id, input)),
+    donationsContactGroupDelete: write(({ sql }: RpcContext, userId: number, id: number) => contacts.deleteGroup(sql, userId, id)),
   },
 })
 

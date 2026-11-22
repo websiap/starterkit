@@ -446,4 +446,39 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_audit_subject ON donations_audit(subject, at);`,
   },
+  {
+    // Contacts and groups (DESIGN §5, INVENTORY 8.1–8.2): the recipients of CS messages and scheduled
+    // broadcasts. One WhatsApp number is one contact; `opted_out_at` holds scheduled/group messages back
+    // (the donor's own tasks still go), `blocked_at` never contacts them again. Membership is a pair.
+    name: 'donations_0015_contacts',
+    sql: `CREATE TABLE donations_contacts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    whatsapp TEXT NOT NULL UNIQUE CHECK(whatsapp NOT GLOB '*[^0-9]*' AND length(whatsapp) BETWEEN 10 AND 15),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+    salutation TEXT NOT NULL DEFAULT '' CHECK(length(salutation) <= 40),
+    source TEXT NOT NULL CHECK(source IN ('donation', 'manual', 'import', 'migration')),
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    opted_out_at INTEGER,
+    opt_out_note TEXT NOT NULL DEFAULT '' CHECK(length(opt_out_note) <= 200),
+    blocked_at INTEGER,
+    blocked_note TEXT NOT NULL DEFAULT '' CHECK(length(blocked_note) <= 200),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_contact_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 80),
+    cs_visible INTEGER NOT NULL CHECK(cs_visible IN (0, 1)),
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE donations_contact_members (
+    group_id INTEGER NOT NULL REFERENCES donations_contact_groups(id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES donations_contacts(id) ON DELETE CASCADE,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (group_id, contact_id)
+  ) STRICT;
+  CREATE INDEX donations_contact_member_contact ON donations_contact_members(contact_id);`,
+  },
 ]

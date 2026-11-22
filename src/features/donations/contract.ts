@@ -931,3 +931,67 @@ export const settlementInput = (value: unknown): SettlementInput | null => {
   if (reason !== undefined && reason.length > 500) return null
   return { action, reference, reason }
 }
+
+/** A contact: one WhatsApp number, normalized to its stored digits. `optedOut` holds scheduled and group
+ *  messages back (the donor's own tasks still go); `blocked` is never contacted again. */
+export type Contact = {
+  id: number
+  whatsapp: string
+  name: string
+  salutation: string
+  source: 'donation' | 'manual' | 'import' | 'migration'
+  groups: { id: number; name: string }[]
+  optedOut: boolean
+  optOutNote: string
+  blocked: boolean
+  blockedNote: string
+  createdAt: number
+}
+
+/** A contact group. `csVisible` groups are the ones a CS may see and message; the rest are administrator bookkeeping. */
+export type ContactGroup = { id: number; name: string; csVisible: boolean; members: number; optedOut: number }
+
+export type ContactList = {
+  groups: ContactGroup[]
+  contacts: (Contact & { paidCount: number; paidTotal: string | null; currency: 'IDR' | 'MYR' | null })[]
+  total: number
+}
+
+export type ContactInput = {
+  name: string
+  whatsapp: string
+  salutation?: string
+  groups: number[]
+  optedOut?: boolean
+  optOutNote?: string
+  blocked?: boolean
+  blockedNote?: string
+}
+export const contactInput = (value: unknown): ContactInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (name.length < 1 || name.length > 120) return null
+  if (typeof v.whatsapp !== 'string') return null
+  const salutation = typeof v.salutation === 'string' ? v.salutation.trim() : ''
+  if (salutation.length > 40) return null
+  if (!Array.isArray(v.groups) || v.groups.some(g => !Number.isSafeInteger(g) || (g as number) <= 0)) return null
+  const optOutNote = typeof v.optOutNote === 'string' ? v.optOutNote.trim() : ''
+  if (optOutNote.length > 200) return null
+  const blockedNote = typeof v.blockedNote === 'string' ? v.blockedNote.trim() : ''
+  if (blockedNote.length > 200) return null
+  return {
+    name, whatsapp: v.whatsapp, salutation: salutation || undefined, groups: v.groups as number[],
+    optedOut: v.optedOut === true, optOutNote: optOutNote || undefined,
+    blocked: v.blocked === true, blockedNote: blockedNote || undefined,
+  }
+}
+
+export type GroupInput = { name: string; csVisible: boolean }
+export const groupInput = (value: unknown): GroupInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (name.length < 1 || name.length > 80) return null
+  return { name, csVisible: v.csVisible === true }
+}
