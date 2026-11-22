@@ -216,6 +216,29 @@ describe('fragments', () => {
     expect((await call('/embed/tahun/abcd')).status).toBe(404)
   })
 
+  it('shows a MYR campaign with a decimal target and gifts on every public surface', async () => {
+    // Over HTTP a MYR amount is a decimal string ("50000.00"); a page that read it as whole units answered 500.
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    await bankAccount(admin)
+    const myr = await campaign(admin, 'Bantuan Banjir', { currency: 'MYR' })
+    const categoryId = (await categories(admin)).categories[0]!.id
+    expect((await call(`/api/admin/kampanye/${myr.id}`, { method: 'PUT', cookie: admin, body: {
+      slug: myr.slug, title: 'Bantuan Banjir', categoryId, currency: 'MYR', target: '50000.00', deadline: '2099-12-31', location: 'Kuala Lumpur', locationUrl: '', listed: true,
+    } })).status).toBe(200)
+    await paid(myr.id, 'Aminah', 50000)
+
+    const home = await call('/')
+    expect(home.status).toBe(200)
+    const listing = await home.text()
+    expect(listing).toContain('RM 500,00')
+    expect(listing).toContain('RM 50.000,00')
+    expect((await call(`/k/${myr.slug}`)).status).toBe(200)
+    const donors = await call(`/embed/donatur/${myr.slug}`)
+    expect(donors.status).toBe(200)
+    expect(await donors.text()).toContain('RM 500,00')
+    expect((await call(`/embed/kampanye/${myr.slug}`)).status).toBe(200)
+  })
+
   it('the donor list keeps anonymity and carries no contact or invoice', async () => {
     const { cookie: admin } = await bootstrapAdmin('6281100000001')
     await bankAccount(admin)

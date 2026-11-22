@@ -57,6 +57,11 @@ export function displayAmount(units: bigint, currency: Currency): string {
   return units < 0n ? `-${symbol} ${number.replace('-', '')}` : `${symbol} ${number}`
 }
 
+/** `displayAmount` for a decimal string as it travels over HTTP ("24600000", "500.00"); null or malformed shows zero. */
+export function displayDecimal(value: string | null, currency: Currency): string {
+  return displayAmount(value === null ? 0n : (parseAmount(value, currency) ?? 0n), currency)
+}
+
 /** The sum, or null when it leaves the INTEGER range (a total to refuse, not to wrap or round). */
 export function sumAmounts(values: Iterable<bigint>): bigint | null {
   let total = 0n

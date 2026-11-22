@@ -7,7 +7,7 @@
 import { Script } from 'vite-ssr-components/hono'
 import type { PublicCampaign, PublicDonation, PublicTotals } from '@/features/donations/contract'
 import { campaignPath, showDeadline, timeAgo } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, displayDecimal, parseAmount } from '@/features/donations/money'
 import { deadlineNote } from './Listing'
 
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
@@ -16,7 +16,7 @@ export const boxConfig = (campaign: PublicCampaign, loggedIn: boolean, turnstile
   banks: campaign.banks, turnstileSiteKey,
 }).replace(/</g, '\\u003c')
 
-const collectedOf = (campaign: PublicCampaign) => campaign.collected ?? displayAmount(0n, campaign.currency)
+const collectedOf = (campaign: PublicCampaign) => displayDecimal(campaign.collected, campaign.currency)
 
 const daysLeftNote = (campaign: PublicCampaign) => campaign.deadline ? deadlineNote(campaign.deadline) : null
 
@@ -27,7 +27,7 @@ export function ProgressFragment({ campaign }: { campaign: PublicCampaign }) {
     <div class="campaign-stats-main">
       <div>
         <p class="campaign-target">{collectedOf(campaign)}</p>
-        <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount(BigInt(campaign.target), campaign.currency)}</> : ''}</p>
+        <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}</> : ''}</p>
       </div>
       {daysLeftNote(campaign) && <p class="campaign-stats-note">{daysLeftNote(campaign)}</p>}
     </div>
@@ -63,7 +63,7 @@ export function DonorFragment({ donations, empty = 'Belum ada donasi yang masuk.
         <p class="fragment-donor-note">{donation.campaignTitle} · {timeAgo(donation.paidAt)}</p>
         {donation.prayer && <p class="fragment-donor-prayer">“{donation.prayer}”</p>}
       </div>
-      <p class="fragment-donor-amount">{displayAmount(BigInt(donation.amount), donation.currency)}</p>
+      <p class="fragment-donor-amount">{displayAmount((parseAmount(donation.amount, donation.currency) ?? 0n), donation.currency)}</p>
     </div>)}
   </div>
 }
@@ -98,7 +98,7 @@ export function CampaignFragment({ campaign }: { campaign: PublicCampaign }) {
         <div class="campaign-card-amounts">
           <div>
             <p class="campaign-card-got">{collectedOf(campaign)}</p>
-            <p class="campaign-card-note">{campaign.target ? `dari ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'terkumpul'}</p>
+            <p class="campaign-card-note">{campaign.target ? `dari ${displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}` : 'terkumpul'}</p>
           </div>
           <p class="campaign-card-note">{deadlineNote(campaign.deadline)}</p>
         </div>

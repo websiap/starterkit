@@ -5,7 +5,7 @@
 // proof off, so a new site never shows an empty box.
 import { Script } from 'vite-ssr-components/hono'
 import type { EffectiveProof, PublicDonation } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, parseAmount } from '@/features/donations/money'
 
 export function ProofWidget({ proof, donations }: { proof: EffectiveProof; donations: PublicDonation[] }) {
   if (!proof.enabled || donations.length === 0) return null
@@ -16,7 +16,7 @@ export function ProofWidget({ proof, donations }: { proof: EffectiveProof; donat
     interval: proof.interval,
     text: proof.text,
     items: donations.map(donation => ({
-      name: donation.name, amount: displayAmount(BigInt(donation.amount), donation.currency), currency: donation.currency,
+      name: donation.name, amount: displayAmount((parseAmount(donation.amount, donation.currency) ?? 0n), donation.currency), currency: donation.currency,
       campaign: donation.campaignTitle, slug: donation.campaignSlug, paidAt: donation.paidAt,
     })),
   }).replace(/</g, '\\u003c')

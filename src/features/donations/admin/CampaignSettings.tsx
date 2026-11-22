@@ -12,7 +12,7 @@ import { CalendarClock, ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2
 import { toast } from 'sonner'
 import { CAMPAIGN_STATUS, campaignPath, showDeadline, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
 import { FORM_TYPE_META } from '@/features/donations/form-meta'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, parseAmount } from '@/features/donations/money'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -110,7 +110,7 @@ export default function CampaignSettings() {
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <CalendarClock className="size-4" />
           {campaign.deadline && <>Berakhir {showDeadline(campaign.deadline)} · </>}
-          {campaign.target ? `Target ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'Tanpa target'}
+          {campaign.target ? `Target ${displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}` : 'Tanpa target'}
           {campaign.formType && <> · Formulir {FORM_TYPE_META[campaign.formType].label}</>}
         </p>
       </div>

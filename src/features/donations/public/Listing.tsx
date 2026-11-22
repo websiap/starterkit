@@ -6,7 +6,7 @@
  */
 import type { PublicCampaignCard } from '@/features/donations/contract'
 import { campaignPath, showDeadline } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, displayDecimal, parseAmount } from '@/features/donations/money'
 
 /** The days still left before the deadline, for "N hari lagi"; null once it has passed. */
 export const daysLeft = (deadline: string) => {
@@ -22,15 +22,15 @@ export const deadlineNote = (deadline: string | null) => {
   return left === 0 ? 'Berakhir hari ini' : `${left} hari lagi`
 }
 
-const collectedOf = (campaign: PublicCampaignCard) => campaign.collected ?? displayAmount(0n, campaign.currency)
+const collectedOf = (campaign: PublicCampaignCard) => displayDecimal(campaign.collected, campaign.currency)
 
 /** The collected share of the target, 0–100 with one decimal; null without a target (the bar then reads as full,
  *  dimmed, like the prototype's untargeted campaigns). */
 const progressOf = (campaign: PublicCampaignCard) => {
   if (!campaign.target) return null
-  const target = BigInt(campaign.target)
+  const target = (parseAmount(campaign.target, campaign.currency) ?? 0n)
   if (target <= 0n) return null
-  const collected = campaign.collected === null ? 0n : BigInt(campaign.collected)
+  const collected = campaign.collected === null ? 0n : (parseAmount(campaign.collected, campaign.currency) ?? 0n)
   return Math.min(100, Math.round(Number((collected * 1000n) / target) / 10))
 }
 
@@ -48,7 +48,7 @@ function Amounts({ campaign }: { campaign: PublicCampaignCard }) {
     <div class="campaign-card-amounts">
       <div>
         <p class="campaign-card-got">{collectedOf(campaign)}</p>
-        <p class="campaign-card-note">{campaign.target ? `dari ${displayAmount(BigInt(campaign.target), campaign.currency)}` : 'terkumpul'}</p>
+        <p class="campaign-card-note">{campaign.target ? `dari ${displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}` : 'terkumpul'}</p>
       </div>
       <p class="campaign-card-note">{deadlineNote(campaign.deadline)}</p>
     </div>

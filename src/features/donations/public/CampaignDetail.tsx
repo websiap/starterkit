@@ -1,7 +1,7 @@
 import { Script } from 'vite-ssr-components/hono'
 import { PublicLayout } from '@/public/layout'
 import { readmoreCut, showDeadline, type PublicCampaign, type PublicDonation } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, displayDecimal, parseAmount } from '@/features/donations/money'
 import { boxConfig, DonorFragment } from './fragments'
 
 /**
@@ -101,7 +101,7 @@ export function CampaignDetail({ campaign, loggedIn, donors, turnstileSiteKey = 
   const tabbed = campaign.menuType === 'tab' && sections.length > 1
   const deadline = deadlineNote(campaign.deadline, campaign.status === 'archived')
   // The confirmed total and the donor count come from the paid donations (slice 3's checkout).
-  const collected = campaign.collected ?? displayAmount(0n, campaign.currency)
+  const collected = displayDecimal(campaign.collected, campaign.currency)
   const progress = campaign.progress ?? 0
 
   return <PublicLayout><main class="campaign-page">
@@ -117,7 +117,7 @@ export function CampaignDetail({ campaign, loggedIn, donors, turnstileSiteKey = 
             <div class="campaign-stats-main">
               <div>
                 <p class="campaign-target">{collected}</p>
-                <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount(BigInt(campaign.target), campaign.currency)}</> : ''}</p>
+                <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}</> : ''}</p>
               </div>
               {deadline && <p class="campaign-stats-note">{deadline}</p>}
             </div>

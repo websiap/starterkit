@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Plus, Tags } from 'lucide-react'
 import { CAMPAIGN_STATUS, showDeadline, type CampaignRow, type Category } from '@/features/donations/contract'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, parseAmount } from '@/features/donations/money'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
@@ -47,7 +47,7 @@ export default function Kampanye() {
     },
     {
       id: 'target', header: 'Target', className: 'hidden lg:table-cell', cell: campaign => campaign.target
-        ? <span className="tabular-nums">{displayAmount(BigInt(campaign.target), campaign.currency)}</span>
+        ? <span className="tabular-nums">{displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}</span>
         : <span className="text-muted-foreground">tanpa target</span>,
     },
     { id: 'deadline', header: 'Berakhir', sortable: true, className: 'hidden lg:table-cell', cell: campaign => <span className="text-muted-foreground">{showDeadline(campaign.deadline) ?? '—'}</span> },
