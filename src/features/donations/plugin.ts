@@ -187,8 +187,8 @@ const plugin = definePlugin({
     donationsContactGroupUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: contacts.GroupInput) => contacts.updateGroup(sql, userId, id, input)),
     donationsContactGroupDelete: write(({ sql }: RpcContext, userId: number, id: number) => contacts.deleteGroup(sql, userId, id)),
 
-    donationsTasks: read(({ sql }: RpcContext, userId: number, tab: tasks.TaskTab, kind: tasks.TaskKind | 'all') => tasks.listTasks(sql, userId, tab, kind)),
-    donationsTask: read(({ sql }: RpcContext, userId: number, id: number) => tasks.taskDetail(sql, userId, id)),
+    donationsTasks: write(({ sql }: RpcContext, userId: number, tab: tasks.TaskTab, kind: tasks.TaskKind | 'all') => tasks.listTasks(sql, userId, tab, kind)),
+    donationsTask: write(({ sql }: RpcContext, userId: number, id: number) => tasks.taskDetail(sql, userId, id)),
     donationsTaskCreate: write(({ storage }: RpcContext, userId: number, donationId: number) => tasks.createReceiptLinkTask(storage, userId, donationId)),
     donationsTaskMark: write(({ sql }: RpcContext, userId: number, id: number, value: unknown) => tasks.markTask(sql, userId, id, value)),
     donationsTaskTemplates: read(({ sql }: RpcContext, userId: number) => tasks.listTemplates(sql, userId)),

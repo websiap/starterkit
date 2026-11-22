@@ -17,6 +17,7 @@ import { formatAmount, fromSqlMoney, toSqlMoney, type Currency } from './money'
 import { CAPABILITY_TTL } from './capability'
 import { taskForNewDonation } from './tasks'
 import { gate, spamRules, verifyTurnstile } from './security'
+import { dateIn, timezoneOf } from './region'
 
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
@@ -154,7 +155,7 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       'SELECT id, status, currency, deadline, unique_code_mode, unique_code_fixed, unique_code_min, unique_code_max FROM donations_campaigns WHERE id = ?', input.campaignId).toArray()[0]
     if (!campaign || campaign.status === 'draft' || campaign.status === 'review') return { error: 'Kampanye tidak ditemukan.', status: 404 }
     if (campaign.status === 'archived') return conflict('Kampanye ini sudah berakhir dan tidak lagi menerima donasi.')
-    if (campaign.deadline && campaign.deadline < new Date().toISOString().slice(0, 10)) {
+    if (campaign.deadline && campaign.deadline < dateIn(Date.now(), timezoneOf(sql))) {
       return conflict('Kampanye ini sudah melewati batas waktunya.')
     }
     const currency = campaign.currency

@@ -1,7 +1,7 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { FOLLOWUP_SCAN, SCHEDULE_SCAN, nextOccurrence } from './followup'
+import { FOLLOWUP_SCAN, SCHEDULE_SCAN, dueOccurrences, nextOccurrence, scheduleFloor } from './followup'
 import { ORIGIN, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 // The five follow-up stages and the schedules (PLAN phase 5 item 3). A stage task appears when its delay has
@@ -126,6 +126,18 @@ describe('follow-up stages and schedules', () => {
     // A one-off in the past has no next occurrence.
     const once = nextOccurrence({ rule: 'once', weekday: null, monthday: null, time: '09:00', timezone: 'Asia/Jakarta', start_at: '2026-01-01' }, after)
     expect(once).toBeNull()
+  })
+
+  it('counts a start date from local midnight, so an early slot on the start day is not dropped', () => {
+    // 05:00 in Jakarta on 2026-03-02 is 22:00 UTC the day before, earlier than UTC midnight of the start date.
+    const slot = Date.parse('2026-03-01T22:00:00Z')
+    const created = Date.parse('2026-02-28T10:00:00Z')
+    const base = { weekday: null, monthday: null, time: '05:00', timezone: 'Asia/Jakarta', start_at: '2026-03-02' }
+    expect(scheduleFloor({ ...base, created_at: created })).toBe(Date.parse('2026-03-01T17:00:00Z'))
+    expect(scheduleFloor({ ...base, created_at: slot + 1 })).toBe(slot + 1)
+    const floor = scheduleFloor({ ...base, created_at: created })
+    expect(dueOccurrences({ ...base, rule: 'once' }, floor, slot + 60_000)).toEqual([{ epoch: slot, key: '2026-03-02' }])
+    expect(dueOccurrences({ ...base, rule: 'daily' }, floor, slot + 60_000).map(o => o.key)).toEqual(['2026-03-02'])
   })
 
   it('turns a due schedule into one occurrence and a batch of tasks, staggered by the batch delay, and never duplicates it', async () => {

@@ -220,6 +220,11 @@ const fitsRule = (schedule: { rule: string; weekday: number | null; monthday: nu
   || (schedule.rule === 'monthly' && Number(date.slice(8, 10)) === Math.min(schedule.monthday ?? 1,
     daysInMonth(Number(date.slice(0, 4)), Number(date.slice(5, 7)))))
 
+/** Nothing before the schedule existed: its start date counts from local midnight in its own zone (not UTC midnight,
+ *  which is 07:00 in Jakarta and would drop the early slots of the start day), or its creation, whichever is later. */
+export const scheduleFloor = (schedule: { start_at: string; timezone: string; created_at: number }): number =>
+  Math.max(epochOf(schedule.start_at, '00:00', schedule.timezone) || 0, schedule.created_at)
+
 /** The occurrences of a schedule that have come due between `floor` (nothing before a schedule exists) and `now`:
  *  the work a scanner wake missed while the Worker was down, oldest first. A schedule created after its day's
  *  slot starts with tomorrow, never with a backfill of the slot it missed by seconds. */
@@ -233,7 +238,9 @@ export function dueOccurrences(schedule: {
     return epoch <= now && epoch >= floor ? [{ epoch, key: schedule.start_at }] : []
   }
   const out: { epoch: number; key: string }[] = []
-  let date = partsOf(Math.max(floor, start), schedule.timezone).date
+  // The start date is a local date: its first instant is local midnight in the schedule's zone, not UTC midnight
+  // (which is 07:00 in Jakarta and would skip the early slots of the start day).
+  let date = partsOf(Math.max(floor, epochOf(schedule.start_at, '00:00', schedule.timezone)), schedule.timezone).date
   for (let i = 0; i < 400; i++) {
     const epoch = epochOf(date, schedule.time, schedule.timezone)
     if (epoch > now) break
@@ -346,7 +353,7 @@ export const SCHEDULE_SCAN: JobKind = {
          FROM donations_schedules AS s WHERE s.paused = 0`).toArray()) {
         // Nothing before the schedule existed: a resume after downtime catches up, a new schedule does not
         // backfill the slot it was created seconds after.
-        const floor = Math.max(Date.parse(`${schedule.start_at}T00:00:00Z`) || 0, schedule.created_at)
+        const floor = scheduleFloor(schedule)
         const template = sql.exec<{ id: number; name: string; body: string }>(
           'SELECT id, name, body FROM donations_task_templates WHERE id = ?', schedule.template_id).toArray()[0]
         if (!template) continue

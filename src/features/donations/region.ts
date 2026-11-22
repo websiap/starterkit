@@ -24,5 +24,12 @@ export function yearIn(epochMs: number, zone: Timezone): number {
   return new Date(epochMs + offset * 3_600_000).getUTCFullYear()
 }
 
+/** The calendar date `YYYY-MM-DD` an instant falls on, in the institution's zone: a deadline's last day ends at
+ *  local midnight, not at UTC midnight (which is 07:00 in Jakarta). */
+export function dateIn(epochMs: number, zone: Timezone): string {
+  const offset = TIMEZONES.find(one => one.value === zone)?.offset ?? 7
+  return new Date(epochMs + offset * 3_600_000).toISOString().slice(0, 10)
+}
+
 /** The currency of a page that has no campaign of its own — the zakat calculator, say. History keeps its own currency. */
 export const currencyOf = (sql: SqlStorage): Currency => getSetting(sql, 'donations.defaultCurrency') === 'MYR' ? 'MYR' : 'IDR'

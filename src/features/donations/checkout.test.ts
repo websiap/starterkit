@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 import { DEFAULT_DONOR, DEFAULT_TEXTS } from './form-meta'
+import { dateIn } from './region'
 import type { CampaignDetail, Category, CheckoutResult, PaymentAccount } from './contract'
 
 // The checkout (DESIGN §4.1, INVENTORY 4.1–4.5): idempotency, the immutable snapshots, the invoice ids, the CS
@@ -131,6 +132,14 @@ describe('the checkout', () => {
     await call(`/api/admin/kampanye/${campaignId}`, { method: 'PUT', cookie: admin, body: basics(1) })
     const off = await (await checkout(body(campaignId))).json<CheckoutResult>()
     expect(off.donation).toMatchObject({ uniqueCode: null, payable: '50000' })
+  })
+
+  it('ends a deadline day at local midnight, not at UTC midnight', () => {
+    // 03:00 on 2026-03-02 in Jakarta is still 2026-03-01 in UTC: the deadline day 2026-03-01 is over there.
+    const instant = Date.parse('2026-03-01T20:00:00Z')
+    expect(dateIn(instant, 'Asia/Jakarta')).toBe('2026-03-02')
+    expect('2026-03-01' < dateIn(instant, 'Asia/Jakarta')).toBe(true)
+    expect(dateIn(Date.parse('2026-03-01T16:59:00Z'), 'Asia/Jakarta')).toBe('2026-03-01')
   })
 
   it('refuses a past-deadline or archived campaign', async () => {
