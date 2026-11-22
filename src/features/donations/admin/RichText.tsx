@@ -6,11 +6,11 @@
 // Uploaded images wait for the campaign asset store; the video row inserts the provider's own player address, which
 // the sanitizer rebuilds from the id, never embed code from the user.
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { Bold, Heading2, Italic, Link2, List, ListOrdered, SquarePlay } from 'lucide-react'
+import { Bold, Heading2, Image as ImageIcon, Italic, Link2, List, ListOrdered, SquarePlay } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 
-type Cmd = 'bold' | 'italic' | 'h2' | 'ul' | 'ol' | 'link' | 'video'
+type Cmd = 'bold' | 'italic' | 'h2' | 'ul' | 'ol' | 'link' | 'image' | 'video'
 
 const TOOLS: { cmd: Cmd; icon: typeof Bold; label: string }[] = [
   { cmd: 'bold', icon: Bold, label: 'Tebal' },
@@ -19,6 +19,7 @@ const TOOLS: { cmd: Cmd; icon: typeof Bold; label: string }[] = [
   { cmd: 'ul', icon: List, label: 'Daftar' },
   { cmd: 'ol', icon: ListOrdered, label: 'Daftar bernomor' },
   { cmd: 'link', icon: Link2, label: 'Tautan' },
+  { cmd: 'image', icon: ImageIcon, label: 'Gambar' },
   { cmd: 'video', icon: SquarePlay, label: 'Video' },
 ]
 
@@ -34,13 +35,15 @@ const videoSrc = (raw: string): string | null => {
  *  cards, without a second stylesheet for the admin app. */
 export const RICH_STYLES = '[&_h2]:mt-4 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:text-base [&_h3]:font-semibold [&_h4]:mt-3 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_img]:mt-2 [&_img]:max-w-full [&_img]:rounded-md [&_iframe]:mt-2 [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-md'
 
-export function RichText({ value, onChange, label, video = false, minRows = 64 }: {
+export function RichText({ value, onChange, label, video = false, minRows = 64, onImage }: {
   value: string
   onChange: (html: string) => void
   label: string
-  /** The story allows video embeds; update bodies do not (the prototype's toolbar omits it there). */
+  /** The story allows video embeds and uploaded images; update bodies allow neither (the prototype's toolbar). */
   video?: boolean
   minRows?: number
+  /** Uploads a chosen image and answers its media path. Absent: the toolbar has no image button. */
+  onImage?: (file: File) => Promise<string>
 }) {
   const editor = useRef<HTMLDivElement>(null)
   const savedRange = useRef<Range | null>(null)
@@ -79,8 +82,29 @@ export function RichText({ value, onChange, label, video = false, minRows = 64 }
     else if (cmd === 'h2') document.execCommand('formatBlock', false, document.queryCommandValue('formatBlock') === 'h2' ? 'p' : 'h2')
     else if (cmd === 'ul') document.execCommand('insertUnorderedList')
     else if (cmd === 'ol') document.execCommand('insertOrderedList')
+    else if (cmd === 'image') { remember(); pickImage() }
     else { remember(); setRowValue(''); setMsg({ text: '', bad: false }); setRow(cmd); return }
     report()
+  }
+
+  /** The image button opens a file picker; the upload runs while the insertion point is remembered. */
+  function pickImage() {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/jpeg,image/png,image/webp'
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file || !onImage) return
+      setMsg({ text: 'Mengunggah gambar…', bad: false })
+      try {
+        const path = await onImage(file)
+        restore()
+        document.execCommand('insertHTML', false, `<img src="${path}" alt="">`)
+        setMsg({ text: '', bad: false })
+        report()
+      } catch (error) { setMsg({ text: error instanceof Error ? error.message : 'Gagal mengunggah gambar.', bad: true }) }
+    }
+    input.click()
   }
 
   function submitRow(kind: 'link' | 'video') {
@@ -111,7 +135,7 @@ export function RichText({ value, onChange, label, video = false, minRows = 64 }
     <span id={labelId} className="text-sm font-medium">{label}</span>
     <div className="rounded-md border border-input shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50">
       <div className="flex flex-wrap items-center gap-0.5 border-b p-1" role="toolbar" aria-label={label}>
-        {TOOLS.filter(tool => tool.cmd !== 'video' || video).map(tool => (
+        {TOOLS.filter(tool => (tool.cmd !== 'video' && tool.cmd !== 'image') || (tool.cmd === 'video' && video) || (tool.cmd === 'image' && !!onImage)).map(tool => (
           <Button key={tool.cmd} type="button" variant="ghost" size="icon" className="size-8" aria-label={tool.label}
             title={tool.label} onMouseDown={event => event.preventDefault()} onClick={() => command(tool.cmd)}>
             <tool.icon />

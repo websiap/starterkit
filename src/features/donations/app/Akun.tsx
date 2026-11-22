@@ -3,6 +3,7 @@
 // bank account (changing it asks for the password), and identity verification for withdrawing commission.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { UserRound } from 'lucide-react'
 import type { Profile, Region } from '@/features/donations/contract'
 import { showNumber } from '@/features/donations/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -87,6 +88,42 @@ function BankForm({ profile }: { profile: Profile }) {
   </Card>
 }
 
+/** The member's profile photo (the asset store's first member-facing use): a public image of at most 5 MB, replaced
+ *  through a file picker. The upload stages the image and attaches it; the previous photo is claimed for cleanup. */
+function PhotoCard({ profile }: { profile: Profile }) {
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function replace(file: File) {
+    setBusy(true); setError('')
+    try {
+      const form = new FormData()
+      form.set('file', file)
+      const response = await fetch('/api/akun/foto', { method: 'POST', body: form })
+      const body = await response.json().catch(() => ({})) as { error?: string }
+      if (!response.ok) throw new Error(body.error ?? 'Gagal mengunggah.')
+      client.invalidateQueries({ queryKey: KEY })
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Gagal mengunggah.') }
+    setBusy(false)
+  }
+  return <Card>
+    <CardHeader><CardTitle>Foto profil</CardTitle><CardDescription>Tampil di halaman kampanye Anda sebagai penggalang.</CardDescription></CardHeader>
+    <CardContent className="space-y-3">
+      <div className="flex items-center gap-4">
+        {profile.photo
+          ? <img src={profile.photo} alt="Foto profil" className="size-16 rounded-full border object-cover" />
+          : <div className="flex size-16 items-center justify-center rounded-full border bg-muted text-muted-foreground"><UserRound /></div>}
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm shadow-xs">
+          {busy ? 'Mengunggah…' : 'Ganti foto'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy}
+            onChange={event => { const file = event.target.files?.[0]; if (file) void replace(file); event.target.value = '' }} />
+        </label>
+      </div>
+      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+    </CardContent>
+  </Card>
+}
+
 export default function Akun() {
   const { data, error } = useQuery<{ profile: Profile | null }>({ queryKey: KEY })
   const profile = data?.profile ?? null
@@ -97,6 +134,7 @@ export default function Akun() {
       {profile?.whatsapp && <NumberCard whatsapp={profile.whatsapp} verified={profile.whatsappVerified} />}
       {!profile && data && <Alert role="status"><AlertDescription>Lengkapi data diri Anda untuk mulai.</AlertDescription></Alert>}
       <ProfileForm key={profile?.partyId ?? 'new'} profile={profile} />
+      {profile && <PhotoCard profile={profile} />}
       {profile && <BankForm profile={profile} />}
       <VerificationCard hasProfile={!!profile} />
     </>}

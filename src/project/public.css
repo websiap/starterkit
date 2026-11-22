@@ -2,6 +2,7 @@
 .campaign-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
 .campaign-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere;margin-bottom:14px}
 .campaign-banner{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));margin-bottom:28px;min-height:160px}
+.campaign-banner-img{aspect-ratio:16/9;border-radius:16px;margin-bottom:28px;min-height:160px;object-fit:cover;width:100%}
 .campaign-header{margin-bottom:34px}
 .campaign-eyebrow,.eyebrow{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:6px}
 .campaign-stats{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:18px 0 14px}

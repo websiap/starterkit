@@ -6,10 +6,11 @@
 // YouTube/Vimeo embeds survive. The stored value is what the public page renders as HTML. Sanitizing is pure and
 // happens before the writing transaction; the length is refused after sanitizing, because escaping can grow text.
 import { adminActor } from './accounts'
+import { reconcileStoryImages, type EffectsEnv } from './media'
 import { sanitizeRichText } from './sanitize'
 import type { CampaignUpdate, DomainError, UpdateInput } from './contract'
 
-type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
+type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
 
 const badInput = (error: string): DomainError => ({ error, status: 400 })
 const missing: DomainError = { error: 'Kampanye tidak ditemukan.', status: 404 }
@@ -35,9 +36,11 @@ export const updatesOf = (sql: SqlStorage, campaignId: number): CampaignUpdate[]
 
 /**
  * Replaces the campaign's story. The raw editor HTML is sanitized first; whatever survives it is what is stored and
- * what the public page renders. An empty story clears it.
+ * what the public page renders. An empty story clears it. The story's images are reconciled in the same
+ * transaction: every media path the new story names is attached, and an image no campaign names anymore is
+ * claimed for the cleanup job.
  */
-export async function saveStory(storage: Storage, userId: number, id: number, html: unknown): Promise<{ story: string } | DomainError> {
+export async function saveStory(storage: Storage, userId: number, id: number, html: unknown, env?: EffectsEnv): Promise<{ story: string } | DomainError> {
   if (typeof html !== 'string') return badInput('Input tidak valid.')
   const story = await sanitizeRichText(html)
   if (story.length > MAX_STORY) return badInput('Cerita terlalu panjang setelah dibersihkan.')
@@ -46,7 +49,9 @@ export async function saveStory(storage: Storage, userId: number, id: number, ht
     const actor = adminActor(sql, userId)
     if ('error' in actor) return actor
     if (!campaignOf(sql, id)) return missing
-    sql.exec('UPDATE donations_campaigns SET story = ?, updated_at = ?, updated_by = ? WHERE id = ?', story, Date.now(), userId, id)
+    const now = Date.now()
+    sql.exec('UPDATE donations_campaigns SET story = ?, updated_at = ?, updated_by = ? WHERE id = ?', story, now, userId, id)
+    if (env) reconcileStoryImages(storage, userId, story, env)
     return { story }
   })
 }

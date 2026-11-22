@@ -31,13 +31,13 @@ describe('the story', () => {
     const id = await published(admin)
     const hostile = '<p>Amal <strong>ikhlas</strong></p><script>alert(1)</script><style>p{}</style>'
       + '<a href="javascript:alert(2)">jebakan</a><a href="https://amal.org">amal.org</a>'
-      + '<img src="/media/sampul.webp" alt="Sampul"><img src="https://evil.example/x.png">'
+      + '<img src="/api/media/sampul.webp" alt="Sampul"><img src="https://evil.example/x.png">'
       + '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe><iframe src="https://evil.example/x"></iframe>'
     const saved = await (await story(admin, id, hostile)).json<{ story: string }>()
     // The unsafe link is unwrapped (its text stays), the safe one is normalized and marked, the off-site image is
     // dropped, and the YouTube iframe is rebuilt from its id.
     expect(saved.story).toBe('<p>Amal <strong>ikhlas</strong></p>jebakan<a href="https://amal.org/" rel="noopener noreferrer nofollow ugc" target="_blank">amal.org</a>'
-      + '<img src="/media/sampul.webp" alt="Sampul" loading="lazy">'
+      + '<img src="/api/media/sampul.webp" alt="Sampul" loading="lazy">'
       + '<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" title="Video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>')
     // Sanitizing is idempotent, and the preview equals the save without writing.
     expect((await (await story(admin, id, saved.story)).json<{ story: string }>()).story).toBe(saved.story)

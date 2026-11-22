@@ -33,6 +33,9 @@ export async function checkFile(file: unknown, allowPdf: boolean): Promise<Check
 /** A fresh key for a private object: random, so it says nothing about its owner or content. */
 export const privateKey = () => `private/${crypto.randomUUID()}`
 
+/** A fresh key for a public object: random and immutable, served from the site's own /media/ route. */
+export const publicKey = () => `public/${crypto.randomUUID()}`
+
 /** Headers for a private file shown in the browser: never cached, never sniffed, never run. */
 export const privateFileHeaders = (type: string, size: number) => ({
   'Content-Type': type,
@@ -44,3 +47,23 @@ export const privateFileHeaders = (type: string, size: number) => ({
   'X-Robots-Tag': 'noindex',
   'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
 })
+
+/** Headers for a public media object: cacheable anywhere, because its key is immutable and never reused. */
+export const publicFileHeaders = (type: string, size: number) => ({
+  'Content-Type': type,
+  'Content-Length': String(size),
+  'Content-Disposition': 'inline',
+  'Cache-Control': 'public, max-age=31536000, immutable',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+})
+
+/** The /api/media/ path an object key is served from (the public media route), and the key such a path names
+ *  (public keys only, exact shape). */
+export const MEDIA_PREFIX = '/api/media/'
+export const mediaPath = (key: string) => `${MEDIA_PREFIX}${key}`
+export const keyOfMediaPath = (path: string): string | null => {
+  if (!path.startsWith(MEDIA_PREFIX)) return null
+  const key = path.slice(MEDIA_PREFIX.length)
+  return /^public\/[0-9a-f-]{36}$/.test(key) ? key : null
+}

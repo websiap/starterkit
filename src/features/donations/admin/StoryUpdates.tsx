@@ -10,6 +10,7 @@ import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { showDeadline, pageOptionsInput, type CampaignDetail, type CampaignUpdate, type PageOptionsInput, type UpdateInput } from '@/features/donations/contract'
 import { RichText, RICH_STYLES } from '@/features/donations/admin/RichText'
+import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -25,6 +26,16 @@ import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { FormDialog } from '@/features/auth/admin/UserDialogs'
 
 const UPDATES = `/api/admin/kampanye`
+
+/** Uploads a file as multipart/form-data and answers the JSON, or throws the server's error. */
+async function uploadFile(path: string, field: string, file: File): Promise<Record<string, string>> {
+  const form = new FormData()
+  form.set('file', file)
+  const response = await fetch(path, { method: 'POST', body: form })
+  const body = await response.json().catch(() => ({})) as { error?: string }
+  if (!response.ok) throw new Error(body.error ?? 'Gagal mengunggah.')
+  return body
+}
 
 /** The story tab and the updates tab of one campaign, as the prototype lays them out. */
 export function StoryUpdates({ campaign }: { campaign: CampaignDetail }) {
@@ -70,7 +81,8 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
   return <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
     <Card>
       <CardContent className="space-y-3 pt-6">
-        <RichText value={text} onChange={setText} label="Isi cerita" video />
+        <RichText value={text} onChange={setText} label="Isi cerita" video minRows={64}
+          onImage={file => uploadFile('/api/admin/gambar', 'file', file).then(body => body.path!)} />
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void run(false)}>Pratinjau</Button>
           <Button disabled={busy} onClick={() => void run(true)}>Simpan</Button>
@@ -82,6 +94,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
       </CardContent>
     </Card>
     <div className="space-y-4">
+      <CoverCard campaign={campaign} />
       <PageOptionsCard campaign={campaign} />
       <Card>
         <CardHeader><CardTitle className="text-base">Yang diizinkan</CardTitle></CardHeader>
@@ -91,16 +104,48 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">
-        Gambar yang diunggah hadir dengan penyimpanan aset kampanye.
+        Gambar diunggah ke penyimpanan aset dan disisipkan dengan tautannya sendiri.
       </p>
     </div>
   </div>
 }
 
 /** Renders sanitized rich text. The HTML comes from the server's sanitizer, never from the visitor. */
-export function StoryBody({ html }: { html: string }) {
-  // eslint-disable-next-line react/no-danger -- the sanitizer produced this HTML; see content.ts.
+export function StoryBody({ html }: { html: string }) {  // eslint-disable-next-line react/no-danger -- the sanitizer produced this HTML; see content.ts.
   return <div className={`story-body space-y-3 text-sm leading-relaxed ${RICH_STYLES}`} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/** The campaign's cover (prototype app-workspace.html): a 16:9 image, replaced through a file picker. The upload
+ *  stages the image into the public bucket and attaches it; the previous cover is claimed for the cleanup job. */
+function CoverCard({ campaign }: { campaign: CampaignDetail }) {
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function replace(file: File) {
+    setBusy(true); setError('')
+    try {
+      await uploadFile(`${UPDATES}/${campaign.id}/sampul`, 'file', file)
+      client.invalidateQueries({ queryKey: [`${UPDATES}`] })
+      toast.success('Sampul diganti.')
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Gagal mengunggah.') }
+    setBusy(false)
+  }
+  return <Card>
+    <CardHeader><CardTitle className="text-base">Sampul</CardTitle></CardHeader>
+    <CardContent className="space-y-2">
+      <div className="relative aspect-video overflow-hidden rounded-lg border bg-gradient-to-br from-primary/30 via-primary/10 to-accent">
+        {campaign.cover && <img src={campaign.cover} alt={`Sampul ${campaign.title}`} className="size-full object-cover" />}
+        <label className="absolute inset-x-0 bottom-0 flex cursor-pointer items-center justify-between gap-2 bg-gradient-to-t from-black/50 p-3 text-xs text-white">
+          <span>{busy ? 'Mengunggah…' : 'JPEG, PNG, atau WebP, maksimal 5 MB'}</span>
+          <span className="rounded-md border border-white/40 px-2 py-1">Ganti sampul</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy}
+            onChange={event => { const file = event.target.files?.[0]; if (file) void replace(file); event.target.value = '' }} />
+        </label>
+      </div>
+      <p className="text-xs text-muted-foreground">Rasio 16:9 tampil paling baik; gambar ini juga dipakai saat tautan dibagikan.</p>
+      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+    </CardContent>
+  </Card>
 }
 
 /** The campaign's page options (INVENTORY 2.25): how its public page arranges its sections, and whether a long story

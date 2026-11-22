@@ -23,7 +23,7 @@ describe('sanitizeRichText', () => {
 
   it('removes every attribute it does not know, including event handlers', async () => {
     expect(await clean('<p onclick="x()" class="c" id="i" style="s">t</p>')).toBe('<p>t</p>')
-    expect(await clean('<img src="/media/a.jpg" onerror="alert(1)" alt="foto">')).toBe('<img src="/media/a.jpg" alt="foto" loading="lazy">')
+    expect(await clean('<img src="/api/media/a.jpg" onerror="alert(1)" alt="foto">')).toBe('<img src="/api/media/a.jpg" alt="foto" loading="lazy">')
   })
 
   it('accepts only http(s) links and site paths, decoding references first', async () => {
@@ -36,9 +36,9 @@ describe('sanitizeRichText', () => {
 
   it('keeps images only from this site’s media unless told otherwise', async () => {
     expect(await clean('<img src="https://tracker.test/p.gif">')).toBe('')
-    expect(await clean('<img src="/media/a.jpg" width="640" height="abc">')).toBe('<img src="/media/a.jpg" alt="" loading="lazy" width="640">')
-    const mapped = await sanitizeRichText('<img src="https://lama.test/wp-content/uploads/a.jpg">', { image: src => src.includes('/wp-content/') ? '/media/legacy/a.jpg' : null })
-    expect(mapped).toBe('<img src="/media/legacy/a.jpg" alt="" loading="lazy">')
+    expect(await clean('<img src="/api/media/a.jpg" width="640" height="abc">')).toBe('<img src="/api/media/a.jpg" alt="" loading="lazy" width="640">')
+    const mapped = await sanitizeRichText('<img src="https://lama.test/wp-content/uploads/a.jpg">', { image: src => src.includes('/wp-content/') ? '/api/media/legacy/a.jpg' : null })
+    expect(mapped).toBe('<img src="/api/media/legacy/a.jpg" alt="" loading="lazy">')
   })
 
   it('turns YouTube and Vimeo players into iframes built from their id, and drops other iframes', async () => {
@@ -63,12 +63,12 @@ describe('sanitizeRichText', () => {
   it('escapes text and drops comments', async () => {
     expect(await clean('<p>a < b &amp; c > d</p><!-- rahasia --><!DOCTYPE html>')).toBe('<p>a &lt; b &amp; c &gt; d</p>')
     expect(await clean('&lt;script&gt;alert(1)&lt;/script&gt;')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;')
-    expect(await clean('<img src="/media/a.jpg" alt="&quot; onerror=&quot;x">')).toBe('<img src="/media/a.jpg" alt="&quot; onerror=&quot;x" loading="lazy">')
+    expect(await clean('<img src="/api/media/a.jpg" alt="&quot; onerror=&quot;x">')).toBe('<img src="/api/media/a.jpg" alt="&quot; onerror=&quot;x" loading="lazy">')
   })
 
   it('returns sanitized content unchanged', async () => {
     const inputs = [
-      '<h1>T</h1><p>a<p>b<ul><li>x<li>y</ul></div><a href="https://x.test/?a=1&amp;b=2">l</a><img src="/media/a.jpg" alt="&lt;x&gt;">',
+      '<h1>T</h1><p>a<p>b<ul><li>x<li>y</ul></div><a href="https://x.test/?a=1&amp;b=2">l</a><img src="/api/media/a.jpg" alt="&lt;x&gt;">',
       '<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe><p>a < b</p>',
     ]
     for (const input of inputs) {

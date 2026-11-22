@@ -21,6 +21,8 @@ export type Profile = {
   bio: string
   address: string
   region: Region | null
+  /** The profile photo's media path, or null when there is none. */
+  photo: string | null
   bank: { name: string; account: string; holder: string } | null
 }
 
@@ -310,6 +312,8 @@ export type CampaignDetail = CampaignRow & {
   /** The campaign's page options (INVENTORY 2.25); null follows the institution-wide default. */
   menuType: 'tab' | 'list' | null
   readmore: boolean | null
+  /** The cover image's media path, or null when there is none. */
+  cover: string | null
   createdAt: number
   publishedAt: number | null
   archivedAt: number | null
@@ -441,6 +445,8 @@ export type PublicCampaign = {
   story: string
   menuType: 'tab' | 'list'
   readmore: boolean
+  /** The cover image's media path, or null when there is none. */
+  cover: string | null
   updates: { id: number; title: string; shownAt: string; body: string }[]
 }
 

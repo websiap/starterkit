@@ -12,7 +12,7 @@
 // Sanitizing sanitized content returns it unchanged, so it can be applied on save and again on migration.
 
 export type SanitizeOptions = {
-  /** The image URL to store for a typed `src`, or null to drop the image. Default: only this site's `/media/` paths. */
+  /** The image URL to store for a typed `src`, or null to drop the image. Default: only this site's media paths. */
   image?: (src: string) => string | null
 }
 
@@ -58,7 +58,7 @@ function safeLink(raw: string): string | null {
 
 const defaultImage = (src: string) => {
   const path = safeLink(src)
-  return path && path.startsWith('/media/') ? path : null
+  return path && path.startsWith('/api/media/') ? path : null
 }
 
 /** The embed URL for a YouTube or Vimeo player address, built from its id, or null. */

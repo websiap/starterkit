@@ -7,6 +7,7 @@ import { addSession, clearAttemptKeys, hashPassword, insertAccount, reserveAttem
 import { getSetting } from '@/features/settings/read'
 import type { BankInput, DomainError, Profile, ProfileInput, Region, SignupInput } from './contract'
 import { regionInput } from './contract'
+import { mediaPath } from './files'
 import { whatsappNumber } from './whatsapp'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
@@ -101,18 +102,25 @@ const toRegion = (json: string | null): Region | null => {
   try { return regionInput(JSON.parse(json)) } catch { return null }
 }
 
-const toProfile = (row: PartyRow): Profile => ({
+const toProfile = (row: PartyRow & { photo_key: string | null }): Profile => ({
   partyId: row.id, name: row.name, salutation: row.salutation, whatsapp: row.whatsapp, whatsappVerified: row.whatsapp_verified_at !== null,
   email: row.email, bio: row.bio, address: row.address, region: toRegion(row.region),
+  photo: row.photo_key ? mediaPath(row.photo_key) : null,
   bank: row.bank_account ? { name: row.bank_name, account: row.bank_account, holder: row.bank_holder } : null,
 })
+
+/** The party row with its photo's object key, for `toProfile`. */
+const partyWithPhoto = (sql: SqlStorage, where: string, value: number) =>
+  sql.exec<PartyRow & { photo_key: string | null }>(
+    `SELECT donations_parties.*, photo.object_key AS photo_key FROM donations_parties
+     LEFT JOIN donations_assets AS photo ON photo.id = donations_parties.photo_asset_id WHERE donations_parties.${where} = ?`, value).one()
 
 /** The caller's own profile, or null when the account has none yet (an administrator made by setup). */
 export function myProfile(sql: SqlStorage, userId: number): Profile | null | DomainError {
   const actor = actorOf(sql, userId)
   if (!actor) return signedOut
   if (actor.partyId === null) return null
-  return toProfile(sql.exec<PartyRow>('SELECT * FROM donations_parties WHERE id = ?', actor.partyId).one())
+  return toProfile(partyWithPhoto(sql, 'id', actor.partyId))
 }
 
 /** Saves the caller's profile, creating its party on first save (its number is the login). */
@@ -130,7 +138,7 @@ export function saveMyProfile(storage: Storage, userId: number, input: ProfileIn
       sql.exec('UPDATE donations_parties SET name = ?, salutation = ?, email = ?, bio = ?, address = ?, region = ?, updated_at = ? WHERE id = ?',
         input.name, input.salutation, input.email, input.bio, input.address, input.region?.province ? JSON.stringify(input.region) : null, now, actor.partyId)
     }
-    return toProfile(sql.exec<PartyRow>('SELECT * FROM donations_parties WHERE user_id = ?', userId).one())
+    return toProfile(partyWithPhoto(sql, 'user_id', userId))
   })
 }
 
@@ -158,7 +166,7 @@ export async function saveMyBank(storage: Storage, pepper: string, userId: numbe
     clearAttemptKeys(sql, [`reauth:${userId}`])
     sql.exec('UPDATE donations_parties SET bank_name = ?, bank_account = ?, bank_holder = ?, bank_changed_at = ?, updated_at = ? WHERE id = ?',
       input.name, input.account, input.holder, Date.now(), Date.now(), read.partyId)
-    return toProfile(sql.exec<PartyRow>('SELECT * FROM donations_parties WHERE id = ?', read.partyId).one())
+    return toProfile(partyWithPhoto(sql, 'id', read.partyId))
   })
 }
 

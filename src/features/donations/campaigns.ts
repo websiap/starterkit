@@ -9,6 +9,7 @@ import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
 import { adminActor } from './accounts'
 import { updatesOf } from './content'
+import { mediaPath } from './files'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
@@ -167,7 +168,7 @@ const toRow = (row: CampaignRowSql): CampaignRow => ({
   updatedAt: row.updated_at,
 })
 
-const ROW_COLUMNS = 'id, slug, title, category_id, category_name, category_private, status, listed, currency, target_text, deadline, updated_at'
+const ROW_COLUMNS = 'campaigns.id, campaigns.slug, campaigns.title, campaigns.category_id, campaigns.category_name, campaigns.category_private, campaigns.status, campaigns.listed, campaigns.currency, campaigns.target_text, campaigns.deadline, campaigns.updated_at'
 
 /** The administrator's campaign list; the category facet uses the categories that exist now. */
 export function listCampaigns(sql: SqlStorage, userId: number, search: string): ListPage<CampaignRow> | DomainError {
@@ -187,17 +188,20 @@ export function listCampaigns(sql: SqlStorage, userId: number, search: string): 
   return { total: page.total, items: page.items.map(toRow) }
 }
 
-const DETAIL_COLUMNS = `${ROW_COLUMNS}, location, location_url, story, menu_type, readmore, created_at, published_at, archived_at`
+const DETAIL_COLUMNS = `${ROW_COLUMNS}, campaigns.location, campaigns.location_url, campaigns.story, campaigns.menu_type, campaigns.readmore, campaigns.created_at, campaigns.published_at, campaigns.archived_at`
 
-const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null }): CampaignDetail => ({
+const toDetail = (row: CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }): CampaignDetail => ({
   ...toRow(row), location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug), story: row.story,
   menuType: row.menu_type, readmore: row.readmore === null ? null : row.readmore === 1,
+  cover: row.cover_key === null ? null : mediaPath(row.cover_key),
   createdAt: row.created_at, publishedAt: row.published_at, archivedAt: row.archived_at,
 })
 
 const detailOf = (sql: SqlStorage, id: number): CampaignDetail | null =>
-  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null }>(
-    `SELECT ${DETAIL_COLUMNS} FROM ${CAMPAIGNS} WHERE id = ?`, id).toArray().map(toDetail)[0] ?? null
+  sql.exec<CampaignRowSql & { location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; created_at: number; published_at: number | null; archived_at: number | null; cover_key: string | null }>(
+    `SELECT ${DETAIL_COLUMNS}, cover.object_key AS cover_key FROM ${CAMPAIGNS}
+     LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
+     WHERE campaigns.id = ?`, id).toArray().map(toDetail)[0] ?? null
 
 export function campaignDetail(sql: SqlStorage, userId: number, id: number): CampaignDetail | DomainError {
   const actor = adminActor(sql, userId)
@@ -229,6 +233,9 @@ export function createCampaign(storage: Storage, userId: number, value: unknown)
       slug, input.title, input.categoryId, input.currency,
       source ? source.target : null, source ? source.deadline : null, source?.location ?? '', source?.locationUrl ?? '',
       source ? source.story : '', source && !source.listed ? 0 : 1, now, userId, now, userId).one().id
+    // The copy shares the original's cover object by reference; replacing either cover claims it only once both stop
+    // using it.
+    if (source) sql.exec('UPDATE donations_campaigns SET cover_asset_id = (SELECT cover_asset_id FROM donations_campaigns WHERE id = ?) WHERE id = ?', input.copyFrom, id)
     return detailOf(sql, id)!
   })
 }
@@ -348,12 +355,13 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
  * session, which arrives with the workspace (phase 2's next slice).
  */
 export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | null {
-  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string }>(
+  const row = sql.exec<{ id: number; slug: string; title: string; status: CampaignStatus; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; location: string; location_url: string; story: string; menu_type: 'tab' | 'list' | null; readmore: number | null; category_name: string; cover_key: string | null }>(
     `SELECT donations_campaigns.id, donations_campaigns.slug, donations_campaigns.title, donations_campaigns.status, donations_campaigns.currency,
        CAST(donations_campaigns.target AS TEXT) AS target_text, donations_campaigns.deadline, donations_campaigns.location,
        donations_campaigns.location_url, donations_campaigns.story, donations_campaigns.menu_type, donations_campaigns.readmore,
-       donations_categories.name AS category_name
+       donations_categories.name AS category_name, cover.object_key AS cover_key
      FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
+     LEFT JOIN donations_assets AS cover ON cover.id = donations_campaigns.cover_asset_id
      WHERE (donations_campaigns.slug = ? OR donations_campaigns.id IN (SELECT campaign_id FROM donations_campaign_slugs WHERE slug = ?))
        AND donations_campaigns.status IN ('published', 'archived')
      LIMIT 1`, slug, slug).toArray()[0]
@@ -365,6 +373,7 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
-    story: row.story, menuType, readmore, updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
+    story: row.story, menuType, readmore, cover: row.cover_key === null ? null : mediaPath(row.cover_key),
+    updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
   }
 }

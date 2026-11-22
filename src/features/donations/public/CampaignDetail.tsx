@@ -58,7 +58,9 @@ export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
   const tabbed = campaign.menuType === 'tab' && sections.length > 1
 
   return <PublicLayout><main class="campaign-page">
-    <div class="campaign-banner" aria-hidden="true"></div>
+    {campaign.cover
+      ? <img class="campaign-banner-img" src={campaign.cover} alt={`Sampul ${campaign.title}`} />
+      : <div class="campaign-banner" aria-hidden="true"></div>}
     <header class="campaign-header">
       <p class="eyebrow">{campaign.category}</p>
       <h1>{campaign.title}</h1>

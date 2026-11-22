@@ -252,4 +252,24 @@ export const migrations = [
     sql: `ALTER TABLE donations_campaigns ADD COLUMN menu_type TEXT CHECK(menu_type IS NULL OR menu_type IN ('tab', 'list'));
   ALTER TABLE donations_campaigns ADD COLUMN readmore INTEGER CHECK(readmore IS NULL OR readmore IN (0, 1));`,
   },
+  {
+    // The asset lifecycle (DESIGN §6): staged immutable uploads, attach and delete claims, and deferred cleanup. The
+    // `state` CHECK cannot be changed without rebuilding the table (its rows are referenced by foreign keys), so the
+    // lifecycle extends it with timestamps instead of new states. Reading a row's real state:
+    //   staged            state 'detached' AND attached_at IS NULL AND deletion_claimed_at IS NULL — uploaded, registered,
+    //                     not yet referenced (a story image waiting for its save); a new reference may attach it.
+    //   attached          state 'attached' — referenced by live content (cover, story, profile photo, document).
+    //   detached          state 'detached' AND attached_at IS NOT NULL — was attached, kept for retention (a replaced
+    //                     verification document); never cleaned up automatically (phase 10 decides).
+    //   deletion-claimed  deletion_claimed_at IS NOT NULL — no live reference remains; its bytes are deleted by the
+    //                     `asset.cleanup` job after a grace window. A new reference may NOT attach it.
+    //   deleted           deleted_at IS NOT NULL — the bytes are gone; the row stays as a tombstone for manifests.
+    name: 'donations_0010_asset_lifecycle',
+    sql: `ALTER TABLE donations_assets ADD COLUMN attached_at INTEGER;
+  ALTER TABLE donations_assets ADD COLUMN deletion_claimed_at INTEGER;
+  ALTER TABLE donations_assets ADD COLUMN deleted_at INTEGER;
+  UPDATE donations_assets SET attached_at = created_at WHERE state = 'attached';
+  ALTER TABLE donations_campaigns ADD COLUMN cover_asset_id INTEGER REFERENCES donations_assets(id);
+  ALTER TABLE donations_parties ADD COLUMN photo_asset_id INTEGER REFERENCES donations_assets(id);`,
+  },
 ]

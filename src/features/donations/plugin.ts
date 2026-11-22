@@ -10,6 +10,8 @@ import * as members from './members'
 import * as resets from './resets'
 import * as verification from './verification'
 import { fenceOf, rearmJobs, runJobs, setDispatchPaused } from './jobs'
+import * as media from './media'
+import type { AssetMeta } from './media'
 import { migrations } from './schema'
 
 // Fundraising (docs/donations/SPEC.md, DESIGN.md): campaigns, donations, payments, fundraisers and payouts. Serves
@@ -76,7 +78,7 @@ const plugin = definePlugin({
     donationsPublicCampaign: read(({ sql }: RpcContext, slug: string) => campaigns.publicCampaign(sql, slug)),
 
     /** The campaign's story and updates (DESIGN §6): the editor's HTML is sanitized before it is stored. */
-    donationsSaveStory: write(async ({ storage }: RpcContext, userId: number, id: number, html: unknown) => content.saveStory(storage, userId, id, html)),
+    donationsSaveStory: write(async ({ storage, env }: RpcContext, userId: number, id: number, html: unknown) => content.saveStory(storage, userId, id, html, env)),
     donationsPreviewRichText: read(async ({ sql }: RpcContext, userId: number, html: unknown) => content.previewRichText(sql, userId, html)),
     donationsUpdates: read(({ sql }: RpcContext, userId: number, id: number) => content.listUpdates(sql, userId, id)),
     donationsSaveUpdate: write(async ({ storage }: RpcContext, userId: number, id: number, updateId: number | null, input: UpdateInput) => content.saveUpdate(storage, userId, id, updateId, input)),
@@ -85,6 +87,13 @@ const plugin = definePlugin({
     /** The weighted CS team of a campaign (DESIGN §3 `campaign_cs`). */
     donationsCampaignCs: read(({ sql }: RpcContext, userId: number, id: number) => assignment.listCampaignCs(sql, userId, id)),
     donationsSetCampaignCs: write(({ storage }: RpcContext, userId: number, id: number, targetId: number, weight: number | null) => assignment.setCampaignCs(storage, userId, id, targetId, weight)),
+
+    /** The public asset store (DESIGN §6): a staged upload is registered, then attached under domain authorization;
+     *  the media route looks a media path up here. Replaced assets are claimed and cleaned up by the job. */
+    donationsStageAsset: write(({ storage, env }: RpcContext, userId: number, meta: AssetMeta) => media.stageAsset(storage, userId, meta, env)),
+    donationsAttachCampaignCover: write(({ storage, env }: RpcContext, userId: number, campaignId: number, meta: AssetMeta) => media.attachCampaignCover(storage, userId, campaignId, meta, env)),
+    donationsAttachProfilePhoto: write(({ storage, env }: RpcContext, userId: number, meta: AssetMeta) => media.attachProfilePhoto(storage, userId, meta, env)),
+    donationsMediaAsset: read(({ sql }: RpcContext, path: string) => media.publicMedia(sql, path)),
   },
 })
 
