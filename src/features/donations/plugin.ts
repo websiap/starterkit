@@ -155,6 +155,9 @@ const plugin = definePlugin({
     donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),
     /** The campaign/global dashboard (phase 7): the same row scope as the staff queue, aggregated per currency. */
     donationsReport: read(({ sql }: RpcContext, userId: number, filter: reports.ReportFilter) => reports.reportView(sql, userId, filter)),
+    /** The export's pages (phase 7): the same filter and scope as the report, read in chunks the browser then writes
+     *  to XLSX. Nothing is stored server-side. */
+    donationsReportExport: read(({ sql }: RpcContext, userId: number, filter: reports.ReportFilter, offset: number, limit: number) => reports.reportExportPage(sql, userId, filter, offset, limit)),
     /** Imports by paste (phase 7): the targets, the preview (a read that writes nothing) and the all-or-nothing,
      *  idempotent save. Administrator only; imported paid history is inert. */
     donationsImportTargets: read(({ sql }: RpcContext, userId: number) => imports.importTargets(sql, userId)),

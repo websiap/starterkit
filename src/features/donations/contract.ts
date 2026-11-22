@@ -1230,3 +1230,42 @@ export type ReportView = {
   staff: { id: number; name: string }[]
   sections: ReportSection[]
 }
+
+/** An export row (PLAN phase 7 item 4): the legacy 30-field coverage over the same scoped read as the report, with
+ *  principal, unique code, fee and payable as separate money columns and their currency explicit. Written to XLSX in
+ *  the browser; amounts are stored-unit decimal strings, as everywhere else over HTTP. */
+export type ReportExportRow = {
+  invoice: string
+  campaign: string
+  status: string
+  createdAt: number
+  paidAt: number | null
+  name: string
+  salutation: string
+  whatsapp: string
+  email: string
+  anonim: boolean
+  prayer: string
+  currency: Currency
+  principal: string
+  uniqueCode: string
+  fee: string
+  payable: string
+  method: string
+  bankLabel: string
+  bankNumber: string
+  bankHolder: string
+  assignedCs: string
+  referralCode: string
+  utmSource: string
+  utmMedium: string
+  utmCampaign: string
+  utmTerm: string
+  utmContent: string
+  utmId: string
+  deviceKind: string
+  deviceOs: string
+}
+
+/** One page of export rows and the total the filter matches, so the browser knows when to stop paging. */
+export type ReportExportPage = { total: number; rows: ReportExportRow[] }

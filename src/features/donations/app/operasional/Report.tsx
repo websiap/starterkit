@@ -4,11 +4,15 @@
 // per-campaign/per-CS tables. Every metric is derived from recorded donations (imported history included); a CS
 // sees only the donations assigned to them, so the CS filter and the per-CS table exist for administrators only.
 // The fundraiser filter's slot is prepared for phase 6: the API accepts a referral code, the dropdown waits for the
-// enrollment list that would fill it. The export button arrives with the XLSX slice.
+// enrollment list that would fill it. The export button writes the same filtered rows to XLSX in the browser.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Download } from 'lucide-react'
+import { toast } from 'sonner'
 import type { ReportBucket, ReportSection, ReportView } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
+import { exportReport } from '@/features/donations/report-export'
+import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
@@ -75,6 +79,7 @@ export default function Report({ campaignId }: { campaignId?: number }) {
   const [cs, setCs] = useState('all')
   const [campaign, setCampaign] = useState(campaignId ? String(campaignId) : 'all')
   const [currencyTab, setCurrencyTab] = useState<string>('')
+  const [exporting, setExporting] = useState(false)
 
   const window = useMemo(() => {
     const today = wibToday()
@@ -143,7 +148,21 @@ export default function Report({ campaignId }: { campaignId?: number }) {
           </SelectContent>
         </Select>
       </div>
-      {sections.length > 1 && <Tabs className="ml-auto" value={section?.currency ?? ''} onValueChange={setCurrencyTab}>
+      <Button type="button" variant="outline" className="sm:ml-auto" disabled={exporting} onClick={async () => {
+        setExporting(true)
+        try {
+          const result = await exportReport({
+            fromDay: window.from, toDay: window.to,
+            campaignId: campaignId ?? (campaign === 'all' ? null : Number(campaign)),
+            csId: cs === 'all' ? null : Number(cs),
+            fundraiser: '', paidOnly: status === 'paid',
+          })
+          toast.success(`${count(result.rows)} baris diekspor ke ${result.file}.`)
+        } catch (problem) {
+          toast.error(problem instanceof Error ? problem.message : 'Gagal mengekspor.')
+        } finally { setExporting(false) }
+      }}><Download />{exporting ? 'Menyiapkan…' : 'Ekspor XLSX'}</Button>
+      {sections.length > 1 && <Tabs className="sm:ml-2" value={section?.currency ?? ''} onValueChange={setCurrencyTab}>
         <TabsList aria-label="Mata uang">
           {sections.map(item => <TabsTrigger key={item.currency} value={item.currency}>{item.currency}</TabsTrigger>)}
         </TabsList>

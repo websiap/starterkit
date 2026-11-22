@@ -48,7 +48,8 @@ export type XlsxWriter = (data: Cell[][], options: {
  *  tests replace this loader (the real writer's bytes were proven in Chrome, see the phase 0 log). */
 /** Tests replace `current` (workerd cannot fetch remote modules); the browser path is the default. */
 export const xlsxLoader = {
-  current: (): Promise<XlsxWriter> => import(/* @vite-ignore */ XLSX_WRITER) as Promise<XlsxWriter>,
+  // `import()` of a remote ES module answers a namespace object, so the writer is its `default` (esm.sh's entry).
+  current: (): Promise<XlsxWriter> => import(/* @vite-ignore */ XLSX_WRITER).then(module => ((module as { default?: XlsxWriter }).default ?? module) as XlsxWriter),
 }
 
 /** The workbook as a Blob: a header row, then one row per item. */

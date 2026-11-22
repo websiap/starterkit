@@ -260,4 +260,48 @@ describe('reports', () => {
     const scoped = await report(admin, `${window()}&kampanye=${idr}`)
     expect(scoped.body.sections[0]!.utm.map(row => row.source)).toEqual(['instagram', 'whatsapp'])
   })
+
+  it('pages the export under the same scope, one row per donation with the money columns apart', async () => {
+    const { admin, cs, csId, idr, myr } = await setup()
+    const now = Date.now()
+    const mine = await checkout(idr, 'Ahmad Fauzi', 100000, { source: 'instagram', medium: 'social', campaign: 'ramadhan' })
+    const foreign = await checkout(myr, 'Hasan Basri', 100000)
+    await shape(mine.invoice, { status: 'paid', paid: now - HOUR, created: now - 2 * HOUR, device: 'mobile' })
+    await assign(mine.invoice, csId)
+    await shape(foreign.invoice, { status: 'pending', created: now - HOUR })
+
+    const page = async (cookie: string, query: string) =>
+      call(`/api/operasional/laporan/ekspor?${query}`, { cookie }).then(async r => ({ status: r.status, body: await r.json<{ total: number; rows: Record<string, unknown>[]; error?: string }>() }))
+
+    const all = await page(admin, `${window()}&limit=1000`)
+    expect(all.status).toBe(200)
+    expect(all.body.total).toBe(2)
+    const idrRow = all.body.rows.find(row => row.invoice === mine.invoice)!
+    // The legacy field coverage: identity, campaign, money columns apart with their currency, attribution.
+    expect(idrRow).toMatchObject({
+      campaign: 'Santunan Yatim Ramadhan', status: 'paid', name: 'Ahmad Fauzi', whatsapp: '6281234567890',
+      currency: 'IDR', principal: '100000', method: 'manual-transfer', utmSource: 'instagram',
+      utmMedium: 'social', utmCampaign: 'ramadhan', deviceKind: 'mobile',
+    })
+    expect(idrRow.paidAt).toBe(now - HOUR)
+    expect(String(idrRow.uniqueCode)).toMatch(/^\d+$/)
+    expect(all.body.rows.find(row => row.invoice === foreign.invoice)).toMatchObject({ currency: 'MYR', status: 'pending', paidAt: null })
+
+    // Paging reports the same total and hands out the rows once.
+    const first = await page(admin, `${window()}&limit=1&offset=0`)
+    const second = await page(admin, `${window()}&limit=1&offset=1`)
+    expect(first.body).toMatchObject({ total: 2 })
+    expect(first.body.rows).toHaveLength(1)
+    expect(second.body.rows[0]!.invoice).not.toBe(first.body.rows[0]!.invoice)
+
+    // A CS exports only their assignments, even when the query asks for everything.
+    const scoped = await page(cs, `${window()}&limit=1000`)
+    expect(scoped.body.total).toBe(1)
+    expect(scoped.body.rows[0]!.invoice).toBe(mine.invoice)
+    expect((await page(cs, `${window()}&cs=999999`)).body.total).toBe(1)
+
+    const outsider = await member(admin, '081100000005', 'Warga Biasa')
+    expect((await page(outsider, window())).status).toBe(403)
+    expect((await page(admin, 'from=2026-13-40')).status).toBe(400)
+  })
 })

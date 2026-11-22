@@ -5,7 +5,7 @@
 // never mixed: each present currency gets its own section. Day boundaries are WIB (UTC+7, no DST in Indonesia).
 // Scope: an administrator sees everything; a CS only the donations assigned to them — the same row scope the
 // staff queue uses. Runs inside the Durable Object.
-import type { DomainError, ReportBucket, ReportCampaignRow, ReportCsRow, ReportFilter, ReportSection, ReportView } from './contract'
+import type { DomainError, ReportBucket, ReportCampaignRow, ReportCsRow, ReportExportPage, ReportExportRow, ReportFilter, ReportSection, ReportView } from './contract'
 import { actorOf, signedOut, type Actor } from './accounts'
 import { fromSqlMoney, toSqlMoney, type Currency } from './money'
 
@@ -79,6 +79,20 @@ const buckets = (counts: Map<string, number>, labels: Record<string, string>, fa
 
 const sum = (values: bigint[]) => values.reduce((total, value) => total + value, 0n)
 
+/** The row scope both the report and the export read: one definition, so the file can never contain a donation the
+ *  dashboard (or the staff queue) would not show. An administrator sees everything, a CS only their assignments. */
+function scoped(actor: Actor, filter: ReportFilter): { where: string[]; args: unknown[] } {
+  const admin = actor.role === 'admin'
+  const where = ['d.trashed_at IS NULL', 'd.created_at >= ?', 'd.created_at < ?']
+  const args: unknown[] = [dayStart(filter.fromDay), dayStart(filter.toDay) + DAY]
+  if (filter.campaignId) { where.push('d.campaign_id = ?'); args.push(filter.campaignId) }
+  const csId = admin ? filter.csId : actor.userId
+  if (csId) { where.push('d.assigned_cs = ?'); args.push(csId) }
+  if (filter.fundraiser) { where.push('d.referral_code = ?'); args.push(filter.fundraiser) }
+  if (filter.paidOnly) where.push(`d.status = 'paid'`)
+  return { where, args }
+}
+
 /** The dashboard: one scoped row read, then everything aggregated per currency in memory. The window is bounded
  *  (≤ 366 days), so the row set stays proportional to the period the viewer asked for. */
 export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter): ReportView | DomainError {
@@ -87,13 +101,7 @@ export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter
   if (actor.role !== 'admin' && actor.cs === null) return { error: 'Halaman ini khusus petugas.', status: 403 }
   const admin = actor.role === 'admin'
 
-  const where = ['d.trashed_at IS NULL', 'd.created_at >= ?', 'd.created_at < ?']
-  const args: unknown[] = [dayStart(filter.fromDay), dayStart(filter.toDay) + DAY]
-  if (filter.campaignId) { where.push('d.campaign_id = ?'); args.push(filter.campaignId) }
-  const csId = admin ? filter.csId : actor.userId
-  if (csId) { where.push('d.assigned_cs = ?'); args.push(csId) }
-  if (filter.fundraiser) { where.push('d.referral_code = ?'); args.push(filter.fundraiser) }
-  if (filter.paidOnly) where.push(`d.status = 'paid'`)
+  const { where, args } = scoped(actor, filter)
 
   const rows = sql.exec<Row>(
     `SELECT d.campaign_id, c.title AS campaign_title, d.status, d.currency, d.principal, d.unique_code,
@@ -224,4 +232,78 @@ export function reportView(sql: SqlStorage, userId: number, filter: ReportFilter
     : []
 
   return { from: filter.fromDay, to: filter.toDay, fundraiserAvailable: false, campaigns, staff, sections }
+}
+
+/** At most this many rows per export page; the browser asks for the next page until it has them all. */
+export const EXPORT_PAGE_LIMIT = 1000
+
+type ExportRow = {
+  invoice: string; campaign_title: string; status: string; created_at: number; paid_at: number | null
+  name: string; salutation: string; whatsapp: string; email: string; anonim: number; prayer: string
+  currency: Currency; principal: string; unique_code: number | null; fee: string; payable: string; method: string
+  bank_label: string | null; bank_number: string | null; bank_holder: string | null; cs_name: string | null
+  referral_code: string; utm_source: string; utm_medium: string; utm_campaign: string; utm_term: string
+  utm_content: string; utm_id: string; device_kind: string; device_os: string
+}
+
+/** One page of export rows under the same filter and scope as the report (DESIGN §8): the browser writes the XLSX,
+ *  so the Worker only reads what the caller may already see. `total` lets the caller stop paging. */
+export function reportExportPage(sql: SqlStorage, userId: number, filter: ReportFilter, offset: unknown, limit: unknown): ReportExportPage | DomainError {
+  const actor: Actor | null = actorOf(sql, userId)
+  if (!actor) return signedOut
+  if (actor.role !== 'admin' && actor.cs === null) return { error: 'Halaman ini khusus petugas.', status: 403 }
+  const start = typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? offset : 0
+  const size = typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, EXPORT_PAGE_LIMIT) : EXPORT_PAGE_LIMIT
+  const { where, args } = scoped(actor, filter)
+  const total = sql.exec<{ total: number }>(
+    `SELECT count(*) AS total FROM donations_donations AS d WHERE ${where.join(' AND ')}`, ...args).one().total
+  const rows = sql.exec<ExportRow>(
+    `SELECT d.invoice, c.title AS campaign_title, d.status, d.created_at, d.paid_at, d.name, d.salutation,
+            d.whatsapp, d.email, d.anonim, d.prayer, d.currency, d.principal, d.unique_code, d.fee, d.payable,
+            d.method, d.bank_label, d.bank_number, d.bank_holder,
+            coalesce(p.name, nullif(u.display_name, ''), u.username) AS cs_name,
+            d.referral_code, d.utm_source, d.utm_medium, d.utm_campaign, d.utm_term, d.utm_content, d.utm_id,
+            d.device_kind, d.device_os
+     FROM donations_donations AS d
+     JOIN donations_campaigns AS c ON c.id = d.campaign_id
+     LEFT JOIN users AS u ON u.id = d.assigned_cs
+     LEFT JOIN donations_parties AS p ON p.user_id = d.assigned_cs
+     WHERE ${where.join(' AND ')}
+     ORDER BY d.created_at, d.id
+     LIMIT ? OFFSET ?`, ...args, size, start).toArray()
+  return {
+    total,
+    rows: rows.map((row): ReportExportRow => ({
+      invoice: row.invoice,
+      campaign: row.campaign_title,
+      status: row.status,
+      createdAt: row.created_at,
+      paidAt: row.paid_at,
+      name: row.name,
+      salutation: row.salutation,
+      whatsapp: row.whatsapp,
+      email: row.email,
+      anonim: row.anonim === 1,
+      prayer: row.prayer,
+      currency: row.currency,
+      principal: row.principal,
+      uniqueCode: String(row.unique_code ?? 0),
+      fee: row.fee,
+      payable: row.payable,
+      method: row.method,
+      bankLabel: row.bank_label ?? '',
+      bankNumber: row.bank_number ?? '',
+      bankHolder: row.bank_holder ?? '',
+      assignedCs: row.cs_name ?? '',
+      referralCode: row.referral_code,
+      utmSource: row.utm_source,
+      utmMedium: row.utm_medium,
+      utmCampaign: row.utm_campaign,
+      utmTerm: row.utm_term,
+      utmContent: row.utm_content,
+      utmId: row.utm_id,
+      deviceKind: row.device_kind,
+      deviceOs: row.device_os,
+    })),
+  }
 }
