@@ -1,7 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { EmbedPage } from '@/features/donations/public/EmbedPage'
+import { EmbedPage, missingEmbed } from '@/features/donations/public/EmbedPage'
+import { allowFraming } from '@/features/donations/embed-headers'
 import { TotalsFragment } from '@/features/donations/public/fragments'
 
 // The totals fragment (INVENTORY 13.3): the confirmed money of one campaign, per currency, with `?tahun=` as the
@@ -12,7 +13,8 @@ export const GET: Handler<Env> = async (c) => {
   const year = /^\d{4}$/.test(yearText) && Number(yearText) >= 2000 && Number(yearText) <= 2999 ? Number(yearText) : null
   const totals = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 60
     ? await database(c.env).donationsPublicTotals({ slug, year }) : null
-  if (!totals) return c.notFound()
+  if (!totals) return missingEmbed(c)
+  allowFraming(c)
   c.header('Cache-Control', 'public, max-age=60')
   return c.render(<EmbedPage label={`Total donasi ${totals.campaign?.title ?? ''}`}><TotalsFragment totals={totals} /></EmbedPage>)
 }

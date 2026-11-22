@@ -4,6 +4,7 @@ const declaration = defineSettings({
   sections: [
     { id: 'donations-accounts', title: 'Akun donatur', description: 'Pendaftaran akun donatur dan penggalang.', order: 200 },
     { id: 'donations-campaign-pages', title: 'Halaman kampanye', description: 'Tampilan bawaan halaman kampanye. Setiap kampanye bisa mengatur ulang lewat Tampilan halaman di workspacenya.', order: 210 },
+    { id: 'donations-embeds', title: 'Embed', description: 'Daftar kampanye dan potongan halaman yang bisa dipasang di situs lain sebagai iframe.', order: 215 },
     { id: 'donations-receipts', title: 'Kuitansi', description: 'Tampilan kuitansi publik di /kuitansi/<nomor invoice> yang dibuka lewat kode QR dan bisa dicetak atau diunduh dari browser.', order: 220 },
   ],
   settings: {
@@ -27,6 +28,10 @@ const declaration = defineSettings({
     'donations.campaignReadmore': {
       section: 'donations-campaign-pages', type: 'boolean', label: 'Potong cerita panjang', default: true, public: true,
       description: 'Tampilkan tombol “Baca selengkapnya” pada cerita yang panjang di halaman kampanye. Kampanye bisa mengatur ulang lewat Tampilan halaman di workspacenya.',
+    },
+    'donations.embedOrigins': {
+      section: 'donations-embeds', type: 'textarea', label: 'Origin yang boleh memasang embed', default: '', maxLength: 500, public: true,
+      description: 'Satu origin per baris, misalnya https://yayasan.org. Hanya halaman dari origin ini yang boleh menampilkan embed; origin lain ditolak peramban. Kosongkan berarti hanya situs ini.',
     },
     'donations.receiptTitle': {
       section: 'donations-receipts', type: 'text', label: 'Judul kuitansi', default: 'Kuitansi donasi', maxLength: 60, public: true,

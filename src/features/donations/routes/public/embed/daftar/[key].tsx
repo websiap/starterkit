@@ -1,7 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { EmbedPage } from '@/features/donations/public/EmbedPage'
+import { EmbedPage, missingEmbed } from '@/features/donations/public/EmbedPage'
+import { allowFraming } from '@/features/donations/embed-headers'
 import { CampaignList } from '@/features/donations/public/Listing'
 
 // A stored listing definition as an embed (INVENTORY 13.1): its layout, its source (a category, or the team's own
@@ -14,7 +15,8 @@ export const GET: Handler<Env> = async (c) => {
   const parsed = Number.parseInt(new URL(c.req.url).searchParams.get('lanjut') ?? '0', 10)
   const page = Number.isSafeInteger(parsed) ? Math.min(Math.max(parsed, 0), MAX_PAGE) : 0
   const listing = await database(c.env).donationsPublicListing(key, page)
-  if (!listing) return c.notFound()
+  if (!listing) return missingEmbed(c, 'Daftar tidak ditemukan')
+  allowFraming(c)
   const more = listing.loadMore && listing.total > listing.campaigns.length
   c.header('Cache-Control', 'public, max-age=60')
   return c.render(<EmbedPage label={listing.name}>

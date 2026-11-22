@@ -5,7 +5,7 @@
 // Cloning, editing and deleting are here; the whole definition is validated again by the server.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Code, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { LISTING_SOURCES, LISTING_STYLES, type CampaignRow, type Category, type Listing, type ListingInput } from '@/features/donations/contract'
 import { Badge } from '@/ui/components/badge'
@@ -17,7 +17,7 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
-import { Snippet } from './Snippet'
+import { FragmentSnippet, Snippet } from './Snippet'
 
 type CampaignPage = { items?: CampaignRow[]; rows?: CampaignRow[] }
 
@@ -39,6 +39,7 @@ export default function Embed() {
   const [draft, setDraft] = useState<{ id: number | null; value: ListingInput } | null>(null)
   const [deleting, setDeleting] = useState<Listing | null>(null)
   const [sharing, setSharing] = useState<Listing | null>(null)
+  const [fragments, setFragments] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const editOf = (listing: Listing): ListingInput => ({
@@ -91,7 +92,10 @@ export default function Embed() {
         <h1 className="text-2xl font-semibold tracking-tight">Embed &amp; daftar</h1>
         <p className="text-sm text-muted-foreground">Daftar kampanye yang bisa dipasang di halaman lain sebagai iframe. Gaya, sumber kampanye, dan batasnya tersimpan di sini.</p>
       </div>
-      <Button onClick={() => setDraft({ id: null, value: { ...empty } })}><Plus />Buat daftar</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setFragments(true)}><Code />Snippet potongan</Button>
+        <Button onClick={() => setDraft({ id: null, value: { ...empty } })}><Plus />Buat daftar</Button>
+      </div>
     </div>
 
     {listings.length === 0
@@ -135,6 +139,7 @@ export default function Embed() {
     {draft && <ListingSheet draft={draft} categories={categories} campaigns={campaigns} busy={busy}
       onChange={value => setDraft({ ...draft, value })} onClose={() => setDraft(null)} onSubmit={() => void save()} />}
     {sharing && <Snippet listing={sharing} onClose={() => setSharing(null)} />}
+    {fragments && <FragmentSnippet campaigns={campaigns} onClose={() => setFragments(false)} />}
     <ConfirmDialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)} title="Hapus daftar?"
       description="Snippet yang sudah dipasang di halaman lain akan berhenti menampilkan kampanye. Kampanyenya sendiri tidak terhapus."
       confirmLabel="Hapus" destructive onConfirm={() => void remove()} />

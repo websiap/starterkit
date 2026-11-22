@@ -266,3 +266,40 @@ describe('the public listing', () => {
     expect(searched).not.toContain('Wakaf Sumur')
   })
 })
+
+describe('embed framing and publication state', () => {
+  const settings = (cookie: string, changes: unknown) => call('/api/admin/settings/donations-embeds', { method: 'PUT', cookie, body: { changes } })
+
+  it('lets only this site and the listed origins frame an embed, and nobody frame a page', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const live = await campaign(admin, 'Santunan Yatim')
+    const [made] = await saveList(admin, listing({ categoryId }))
+    const policy = async (path: string) => (await call(path)).headers.get('content-security-policy')
+
+    expect(await policy(`/embed/daftar/${made!.key}`)).toBe("frame-ancestors 'self'")
+    expect(await policy('/embed/kalkulator')).toBe("frame-ancestors 'self'")
+    expect(await policy(`/k/${live.slug}`)).toBe("frame-ancestors 'none'")
+    expect(await policy('/')).toBe("frame-ancestors 'none'")
+
+    // Only a bare https origin survives; a path, a wildcard and a plain-http site are refused, localhost is kept.
+    expect((await settings(admin, { 'donations.embedOrigins': 'https://yayasan.org\nhttp://localhost:3000\nhttps://bad.example/x\n*\nhttp://plain.example' })).status).toBe(200)
+    expect(await policy(`/embed/daftar/${made!.key}`)).toBe("frame-ancestors 'self' https://yayasan.org http://localhost:3000")
+    expect(await policy(`/embed/kampanye/${live.slug}`)).toBe("frame-ancestors 'self' https://yayasan.org http://localhost:3000")
+  })
+
+  it('answers a not-public campaign with an uncached fragment instead of the site 404 page', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const draft = await campaign(admin, 'Belum Terbit', { publish: false })
+    const response = await call(`/embed/progres/${draft.slug}`)
+    expect(response.status).toBe(404)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'self'")
+    const page = await response.text()
+    expect(page).toContain('Konten ini belum tersedia')
+    // A deleted listing answers the same way, and an unknown key is not a crash.
+    const page404 = await call('/embed/daftar/aaaaaaaaaaaaaaaa')
+    expect(page404.status).toBe(404)
+    expect(await page404.text()).toContain('Konten ini belum tersedia')
+  })
+})

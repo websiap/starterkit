@@ -3,6 +3,7 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { siteTitle } from '@/features/site/title'
 import { PublicLayout } from '@/public/layout'
+import { denyFraming } from '@/features/donations/embed-headers'
 import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
 import { CampaignList } from '@/features/donations/public/Listing'
 
@@ -19,6 +20,7 @@ const layoutOf = (value: string | null): ListingStyle =>
   LISTING_STYLES.find(style => style.value === value)?.value ?? 'grid'
 
 export const GET: Handler<Env> = async (c) => {
+  denyFraming(c)
   const all = await database(c.env).donationsPublicList()
   const query = new URL(c.req.url).searchParams
   const q = (query.get('q') ?? '').trim().slice(0, 60).toLowerCase()

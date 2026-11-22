@@ -1,7 +1,8 @@
 import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
-import { EmbedPage } from '@/features/donations/public/EmbedPage'
+import { EmbedPage, missingEmbed } from '@/features/donations/public/EmbedPage'
+import { allowFraming } from '@/features/donations/embed-headers'
 import { CampaignFragment } from '@/features/donations/public/fragments'
 
 // The campaign card fragment (INVENTORY 13.4): one published campaign, as its public page would show it. A draft or a
@@ -10,7 +11,8 @@ export const GET: Handler<Env> = async (c) => {
   const slug = c.req.param('slug') ?? ''
   const campaign = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 60
     ? await database(c.env).donationsPublicCampaign(slug) : null
-  if (!campaign) return c.notFound()
+  if (!campaign) return missingEmbed(c)
+  allowFraming(c)
   c.header('Cache-Control', 'public, max-age=60')
   return c.render(<EmbedPage label={campaign.title}><CampaignFragment campaign={campaign} /></EmbedPage>)
 }
