@@ -24,6 +24,8 @@ export async function status(storage: DurableObjectStorage, env: Cloudflare.Env)
     tokenUsable: saved && (await botToken(storage, env)) !== null,
     settingsKeyMissing: !settingsKeyUsable((env as unknown as Record<string, unknown>).SETTINGS_KEY),
     chatId: getSetting(storage.sql, 'telegram.chatId').trim(),
+    rules: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM mailbox_rules WHERE telegram = 1 AND is_enabled = 1').one().n,
+    appUrl: getSetting(storage.sql, 'telegram.appUrl'),
   }
 }
 
@@ -32,10 +34,10 @@ export async function target(storage: DurableObjectStorage, env: Cloudflare.Env,
   if (requireEnabled && !getSetting(storage.sql, 'telegram.enabled')) return null
   const token = await botToken(storage, env)
   if (!token) return null
-  return { token, chatId: getSetting(storage.sql, 'telegram.chatId').trim() }
+  return { token, chatId: getSetting(storage.sql, 'telegram.chatId').trim(), appUrl: getSetting(storage.sql, 'telegram.appUrl') }
 }
 
-export type TelegramChanges = { botToken?: string; chatId?: string | null; enabled?: boolean }
+export type TelegramChanges = { botToken?: string; chatId?: string | null; enabled?: boolean; appUrl?: string }
 
 /**
  * Saves the Telegram settings into the starter's `settings` table, the token encrypted as the starter does it. The
@@ -52,6 +54,7 @@ export async function save(storage: DurableObjectStorage, env: Cloudflare.Env, a
   }
   if (changes.chatId !== undefined) writes.push(['telegram.chatId', changes.chatId])
   if (changes.enabled !== undefined) writes.push(['telegram.enabled', changes.enabled])
+  if (changes.appUrl !== undefined) writes.push(['telegram.appUrl', changes.appUrl])
   // After the encryption, no more `await`: the writes are one step.
   storage.transactionSync(() => {
     for (const [key, value] of writes) {

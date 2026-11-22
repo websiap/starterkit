@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountSession, call } from '../../../tests/helpers'
+import { ORIGIN, accountSession, call } from '../../../tests/helpers'
 import { deliver, emptyBucket, eml, setting, setup, sql, userId } from '../mailbox/fixtures'
 import { MAX_PARTS, PART_SIZE, formatEmail, splitText } from './telegram'
 
@@ -47,33 +47,72 @@ async function save(cookie: string, changes: Record<string, unknown>) {
   }
 }
 
+/** A rule that sends the matching messages to Telegram. */
+async function telegramRule(cookie: string, rule: Record<string, unknown> = {}) {
+  const response = await call('/api/admin/mailbox-rules', { method: 'POST', cookie, body: { field: 'any', match: 'contains', action: 'store', telegram: true, ...rule } })
+  expect(response.status).toBe(201)
+}
+
+/** Token, chat, forwarding on, and a rule sending every message. */
 async function configured(changes: Record<string, unknown> = {}) {
   const world = await setup()
   await save(world.cookie, { 'telegram.botToken': TOKEN, 'telegram.chatId': '-1001234567890', 'telegram.enabled': true, ...changes })
+  await telegramRule(world.cookie)
   return world
 }
 const messages = () => sent.filter(call => call.method === 'sendMessage')
 
 describe('formatEmail', () => {
-  const email = { fromAddress: 'laras@studio.example', fromName: 'Laras', toAddress: 'kerja@contoh.id', subject: 'Notulen', bodyText: 'Isi email.', attachments: 2 }
+  const email = { id: 'e-1', fromAddress: 'laras@studio.example', fromName: 'Laras', toAddress: 'kerja@contoh.id', subject: 'Notulen', bodyText: 'Isi email.', attachments: 2 }
+  const plain = (format: 'full' | 'short' | 'notify') => ({ format, rich: false })
+  const APP = 'https://surat.contoh.id'
 
-  it('puts the sender, subject, and attachment count above the body', () => {
-    expect(formatEmail(email)).toEqual(['Surat baru untuk kerja@contoh.id\nDari: Laras <laras@studio.example>\nSubjek: Notulen\nLampiran: 2\n\nIsi email.'])
-    expect(formatEmail({ ...email, fromName: '', subject: '', bodyText: '  ', attachments: 0 })[0])
-      .toBe('Surat baru untuk kerja@contoh.id\nDari: laras@studio.example\nSubjek: (tanpa subjek)\n\n(tanpa isi teks)')
+  it('full: the sender, subject, attachment count, and link above the whole body', () => {
+    expect(formatEmail(email, plain('full'), APP)).toEqual({ html: false, parts: [
+      'Surat baru untuk kerja@contoh.id\nDari: Laras <laras@studio.example>\nSubjek: Notulen\nLampiran: 2\nBuka: https://surat.contoh.id/app/mail?m=e-1\n\nIsi email.',
+    ] })
+    expect(formatEmail({ ...email, fromName: '', subject: '', bodyText: '  ', attachments: 0 }, plain('full')).parts)
+      .toEqual(['Surat baru untuk kerja@contoh.id\nDari: laras@studio.example\nSubjek: (tanpa subjek)\n\n(tanpa isi teks)'])
   })
 
-  it('splits a long body under the limit and stops after MAX_PARTS with a note', () => {
+  it('short: the header and a snippet; notify: one line and the link', () => {
+    const long = { ...email, bodyText: 'kata\n\n'.repeat(200) }
+    const [short] = formatEmail(long, plain('short'), APP).parts
+    expect(short).toMatch(/^Surat baru untuk kerja@contoh.id\n.*\nBuka: https:\/\/surat.contoh.id\/app\/mail\?m=e-1\n\nkata kata .*…$/s)
+    expect(short!.split('\n\n')[1]!.length).toBeLessThanOrEqual(301)
+    expect(formatEmail(long, plain('notify'), APP).parts).toEqual(['Laras: Notulen\nBuka: https://surat.contoh.id/app/mail?m=e-1'])
+    expect(formatEmail({ ...email, fromName: '' }, plain('notify')).parts).toEqual(['laras@studio.example: Notulen'])
+  })
+
+  it('rich: bold labels and a link in HTML, the mail\'s own text escaped', () => {
+    const hostile = { ...email, fromName: '<b>Bos</b>', subject: 'A & B <script>', bodyText: '1 < 2 & 3 > 2' }
+    expect(formatEmail(hostile, { format: 'full', rich: true }, APP)).toEqual({ html: true, parts: [
+      '<b>Surat baru</b> untuk kerja@contoh.id\n<b>Dari:</b> &lt;b&gt;Bos&lt;/b&gt; &lt;laras@studio.example&gt;\n<b>Subjek:</b> A &amp; B &lt;script&gt;\n' +
+      '<b>Lampiran:</b> 2\n<a href="https://surat.contoh.id/app/mail?m=e-1">Buka di aplikasi</a>\n\n1 &lt; 2 &amp; 3 &gt; 2',
+    ] })
+    expect(formatEmail(hostile, { format: 'notify', rich: true }).parts).toEqual(['<b>&lt;b&gt;Bos&lt;/b&gt;</b>: A &amp; B &lt;script&gt;'])
+  })
+
+  it('splits a long body under the limit, escaped or not, and stops after MAX_PARTS with a note', () => {
     const line = 'kata '.repeat(30) + '\n'
-    const parts = formatEmail({ ...email, bodyText: line.repeat(100) })
+    const { parts } = formatEmail({ ...email, bodyText: line.repeat(100) }, plain('full'))
     expect(parts.length).toBe(4)
     expect(parts[1]).toMatch(/^\(lanjutan 2\)\n\n/)
+    expect(parts.join('').split('kata').length - 1).toBe(3000)
     for (const part of parts) expect(part.length).toBeLessThanOrEqual(PART_SIZE)
 
-    const huge = formatEmail({ ...email, bodyText: line.repeat(2000) })
+    const huge = formatEmail({ ...email, bodyText: line.repeat(2000) }, plain('full')).parts
     expect(huge.length).toBe(MAX_PARTS)
     expect(huge.at(-1)).toMatch(/terpotong, baca selengkapnya di aplikasi\)$/)
     for (const part of huge) expect(part.length).toBeLessThanOrEqual(PART_SIZE)
+
+    // `&` becomes five characters: the parts still fit, and no entity is cut in half.
+    const ampersands = formatEmail({ ...email, bodyText: '& '.repeat(5000) }, { format: 'full', rich: true }).parts
+    expect(ampersands.length).toBe(MAX_PARTS)
+    for (const part of ampersands) {
+      expect(part.length).toBeLessThanOrEqual(PART_SIZE)
+      expect(part.replace(/&(amp|lt|gt);/g, '')).not.toMatch(/&/)
+    }
   })
 
   it('never cuts an emoji in half', () => {
@@ -89,7 +128,25 @@ describe('forwarding after a message is stored', () => {
     expect(await deliver('kerja@contoh.id', eml({ subject: 'Faktur Oktober', text: 'Terlampir faktur.' }))).toEqual([])
     expect(messages()).toHaveLength(1)
     expect(messages()[0]!.body).toMatchObject({ chat_id: '-1001234567890' })
-    expect(messages()[0]!.body.text).toBe('Surat baru untuk kerja@contoh.id\nDari: Laras Wibowo <laras@studio.example>\nSubjek: Faktur Oktober\n\nTerlampir faktur.')
+    const id = await sql(db => db.exec<{ id: string }>('SELECT id FROM mailbox_emails').one().id)
+    // The link uses the address the admin saved the token from.
+    expect(messages()[0]!.body.text).toBe(`Surat baru untuk kerja@contoh.id\nDari: Laras Wibowo <laras@studio.example>\nSubjek: Faktur Oktober\nBuka: ${ORIGIN}/app/mail?m=${id}\n\nTerlampir faktur.`)
+    expect(messages()[0]!.body).not.toHaveProperty('parse_mode')
+  })
+
+  it('sends only what a rule chooses, in that rule\'s style', async () => {
+    const { cookie } = await setup()
+    await save(cookie, { 'telegram.botToken': TOKEN, 'telegram.chatId': '-1001234567890', 'telegram.enabled': true })
+    await deliver('kerja@contoh.id', eml({ subject: 'Tanpa aturan' }))
+    expect(messages()).toEqual([])
+
+    await telegramRule(cookie, { field: 'subject', value: 'faktur', telegramFormat: 'notify', telegramRich: true })
+    await call('/api/admin/mailbox-rules', { method: 'POST', cookie, body: { field: 'from', match: 'contains', value: 'laras', action: 'store' } })
+    await deliver('kerja@contoh.id', eml({ subject: 'Faktur & kuitansi' }))
+    await deliver('kerja@contoh.id', eml({ subject: 'Rapat' })) // the second rule matches: stored, not sent
+    expect(messages().map(call => call.body)).toEqual([expect.objectContaining({
+      parse_mode: 'HTML', text: expect.stringMatching(/^<b>Laras Wibowo<\/b>: Faktur &amp; kuitansi\n<a href="http:\/\/[^"]+\/app\/mail\?m=[0-9a-f-]+">Buka di aplikasi<\/a>$/),
+    })])
   })
 
   it('sends nothing while off, without a chat id, or for a refused message', async () => {
@@ -115,6 +172,14 @@ describe('forwarding after a message is stored', () => {
 })
 
 describe('settings and admin routes', () => {
+  it('saves the app\'s address on the first visit of the page, for the links', async () => {
+    const { cookie } = await setup()
+    const appUrl = () => sql(db => db.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'telegram.appUrl'").toArray()[0]?.value)
+    expect(await appUrl()).toBeUndefined()
+    expect(await (await call('/api/admin/mailbox-telegram', { cookie })).json()).toMatchObject({ appUrl: ORIGIN })
+    expect(await appUrl()).toBe(JSON.stringify(ORIGIN))
+  })
+
   it('lives only on /admin/telegram: hidden from the settings form, which refuses it', async () => {
     const { cookie } = await setup()
     const form = await (await call('/api/admin/settings', { cookie })).json<{ settings: Record<string, unknown> }>()
@@ -136,7 +201,7 @@ describe('settings and admin routes', () => {
     const { cookie } = await configured()
     const response = await call('/api/admin/mailbox-telegram', { cookie })
     const text = await response.text()
-    expect(JSON.parse(text)).toEqual({ enabled: true, tokenSaved: true, tokenUsable: true, settingsKeyMissing: false, chatId: '-1001234567890' })
+    expect(JSON.parse(text)).toEqual({ enabled: true, tokenSaved: true, tokenUsable: true, settingsKeyMissing: false, chatId: '-1001234567890', rules: 1, appUrl: ORIGIN })
     expect(text).not.toContain(TOKEN)
     const member = await accountSession(cookie, 'budi')
     for (const path of ['', '/chats']) expect((await call(`/api/admin/mailbox-telegram${path}`, { cookie: member })).status).toBe(403)

@@ -47,7 +47,7 @@ export default function TelegramPage() {
   const connected = hasToken && !!status?.chatId
   return <div className="max-w-3xl space-y-6">
     <PageHeader title="Telegram"
-      description="Setiap surat yang masuk dikirim juga ke satu chat Telegram, pribadi atau grup: pengirim, subjek, dan isi teksnya. Lampiran dan tampilan HTML tetap di aplikasi." />
+      description="Surat yang dipilih di Aturan dikirim juga ke satu chat Telegram, pribadi atau grup. Formatnya (lengkap, ringkas, atau notifikasi) juga dipilih per aturan. Lampiran dan tampilan HTML tetap di aplikasi." />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
     {status?.settingsKeyMissing && <Alert variant="destructive"><AlertDescription>SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan. Jalankan ulang deploy, atau atur secret itu di Cloudflare.</AlertDescription></Alert>}
 
@@ -64,6 +64,15 @@ export default function TelegramPage() {
           {!hasToken ? <p className="text-muted-foreground">Simpan token bot dulu.</p>
             : connected ? <Connected status={status} onChange={() => void refetch()} />
               : <Connect onBot={setBot} onConnected={() => void refetch()} />}
+        </Step>
+
+        <Step n={3} title="Pilih surat yang dikirim" done={status.rules > 0}>
+          {status.rules > 0
+            ? <p className="text-muted-foreground">{status.rules} aturan aktif mengirim ke Telegram. Ubah di <a className="underline" href="/admin/rules">Aturan</a>.</p>
+            : <div className="space-y-3">
+              <p className="text-muted-foreground">Belum ada aturan yang mengirim ke Telegram, jadi belum ada surat yang dikirim. Buat aturan dengan <strong className="text-foreground">Kirim juga ke Telegram</strong>, misalnya kondisi <strong className="text-foreground">Semua surat</strong> untuk mengirim semuanya.</p>
+              <Button size="sm" variant="outline" asChild><a href="/admin/rules">Buka Aturan</a></Button>
+            </div>}
         </Step>
       </CardContent>
     </Card>}
@@ -176,7 +185,7 @@ function Connected({ status, onChange }: { status: TelegramStatus; onChange: () 
     <div className="flex items-center gap-3">
       <Switch id="telegram-enabled" checked={status.enabled} disabled={busy !== null}
         onCheckedChange={enabled => run('enabled', () => request(API, 'PATCH', { enabled }))} />
-      <Label htmlFor="telegram-enabled">Teruskan surat baru ke Telegram</Label>
+      <Label htmlFor="telegram-enabled">Kirim ke Telegram (matikan untuk jeda semua aturan Telegram)</Label>
     </div>
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run('test', () => request(`${API}/test`, 'POST', {}), 'Pesan uji terkirim. Periksa Telegram.')}>

@@ -20,7 +20,7 @@ export const POST: Handler<Env> = async (c) => {
     if (!chat) return c.json({ chat: null })
     const refused = await saveTelegram(c, { chatId: chat.id, enabled: true })
     if (refused) return refused
-    await sendText({ token: target.token, chatId: chat.id }, `Terhubung. Surat yang masuk ke ${new URL(c.req.url).host} akan dikirim ke chat ini.`)
+    await sendText({ token: target.token, chatId: chat.id }, `Terhubung ke ${new URL(c.req.url).host}. Surat yang dipilih di Aturan akan dikirim ke chat ini.`)
     return c.json({ chat })
   } catch (error) {
     return telegramRefused(c, error)

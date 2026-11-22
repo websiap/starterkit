@@ -38,6 +38,15 @@ const declaration = defineSettings({
       maxLength: 40,
       validate: (value) => (value === '' || CHAT_ID.test(value.trim()) ? null : 'Tulis angka seperti -1001234567890 atau @namakanal.'),
     },
+    'telegram.appUrl': {
+      section: 'mailbox-telegram',
+      hidden: true,
+      type: 'text',
+      label: 'Alamat aplikasi',
+      description: 'Untuk link "Buka di aplikasi". Diisi sendiri dari alamat yang dipakai admin.',
+      default: '',
+      maxLength: 200,
+    },
   },
 })
 export default declaration

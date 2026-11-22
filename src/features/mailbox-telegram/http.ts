@@ -8,9 +8,12 @@ import { TelegramError } from './telegram'
 
 export { BOT_TOKEN, CHAT_ID } from './settings'
 
-/** Saves Telegram settings as the signed-in admin. Null when saved; otherwise the response to send. */
+/**
+ * Saves Telegram settings as the signed-in admin. Null when saved; otherwise the response to send. The app's address is
+ * saved along, from this request, for the links in the messages: the email handler has no request to learn it from.
+ */
 export async function saveTelegram(c: Context<Env>, changes: TelegramChanges): Promise<Response | null> {
-  const result = await database(c.env).mailboxTelegramSave(c.get('user').id, changes)
+  const result = await database(c.env).mailboxTelegramSave(c.get('user').id, { ...changes, appUrl: new URL(c.req.url).origin })
   return result === 'keyMissing' ? c.json({ error: 'SETTINGS_KEY belum diatur di Worker, jadi token tidak bisa disimpan.' }, 503) : null
 }
 

@@ -7,8 +7,15 @@ import type { TelegramChanges } from '@/features/mailbox-telegram/server'
 
 // Under /api/admin, so admins only.
 
-/** The forwarding's state for the admin page. Never the token. */
-export const GET: Handler<Env> = async (c) => c.json(await database(c.env).mailboxTelegramStatus())
+/**
+ * The forwarding's state for the admin page. Never the token. The first visit also saves the app's address, for the
+ * links in messages (an installation upgraded from before links has none).
+ */
+export const GET: Handler<Env> = async (c) => {
+  const status = await database(c.env).mailboxTelegramStatus()
+  if (status.appUrl) return c.json(status)
+  return (await saveTelegram(c, {})) ?? c.json(await database(c.env).mailboxTelegramStatus())
+}
 
 /** `{ enabled?, chatId? }`: the on/off switch, and a chat id typed by hand (the manual way). Answers the new state. */
 export const PATCH: Handler<Env> = async (c) => {

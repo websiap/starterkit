@@ -6,13 +6,15 @@ import { MAX_RULES, matches, type Envelope, type RuleInfo, type RuleInput, type 
 
 type Row = {
   id: string; position: number; name: string; field: RuleInfo['field']; match: RuleInfo['match']; value: string; action: RuleInfo['action']
-  forward_to: string; keep_copy: number; is_enabled: number; hits: number; last_hit_at: number | null
+  forward_to: string; keep_copy: number; telegram: number; telegram_format: RuleInfo['telegramFormat']; telegram_rich: number
+  is_enabled: number; hits: number; last_hit_at: number | null
 }
 
 const now = () => Math.floor(Date.now() / 1000)
 const toInfo = (row: Row): RuleInfo => ({
   id: row.id, position: row.position, name: row.name, field: row.field, match: row.match, value: row.value, action: row.action,
-  forwardTo: row.forward_to, keepCopy: row.keep_copy === 1, enabled: row.is_enabled === 1, hits: row.hits, last_hit_at: row.last_hit_at,
+  forwardTo: row.forward_to, keepCopy: row.keep_copy === 1,
+  telegram: row.telegram === 1, telegramFormat: row.telegram_format, telegramRich: row.telegram_rich === 1, enabled: row.is_enabled === 1, hits: row.hits, last_hit_at: row.last_hit_at,
 })
 const rows = (sql: SqlStorage) => sql.exec<Row>('SELECT * FROM mailbox_rules ORDER BY position').toArray()
 const one = (sql: SqlStorage, id: string) => sql.exec<Row>('SELECT * FROM mailbox_rules WHERE id = ?', id).toArray()[0]
@@ -35,9 +37,10 @@ export function createRule(sql: SqlStorage, input: RuleInput): RuleInfo | Refusa
   const { n, last } = sql.exec<{ n: number; last: number | null }>('SELECT count(*) AS n, max(position) AS last FROM mailbox_rules').one()
   if (n >= MAX_RULES) return 'full'
   const id = crypto.randomUUID()
-  sql.exec(`INSERT INTO mailbox_rules (id, position, name, field, match, value, action, forward_to, keep_copy, is_enabled, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  id, (last ?? 0) + 1, input.name, input.field, input.match, input.value, input.action, input.forwardTo, input.keepCopy ? 1 : 0, input.enabled ? 1 : 0, now())
+  sql.exec(`INSERT INTO mailbox_rules (id, position, name, field, match, value, action, forward_to, keep_copy, telegram, telegram_format, telegram_rich, is_enabled, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  id, (last ?? 0) + 1, input.name, input.field, input.match, input.value, input.action, input.forwardTo, input.keepCopy ? 1 : 0,
+  input.telegram ? 1 : 0, input.telegramFormat, input.telegramRich ? 1 : 0, input.enabled ? 1 : 0, now())
   return toInfo(one(sql, id)!)
 }
 
@@ -45,8 +48,10 @@ export function createRule(sql: SqlStorage, input: RuleInput): RuleInfo | Refusa
 export function updateRule(sql: SqlStorage, id: string, input: RuleInput): RuleInfo | Refusal | null {
   if (!one(sql, id)) return null
   if (loops(sql, input)) return 'loop'
-  sql.exec('UPDATE mailbox_rules SET name = ?, field = ?, match = ?, value = ?, action = ?, forward_to = ?, keep_copy = ?, is_enabled = ? WHERE id = ?',
-    input.name, input.field, input.match, input.value, input.action, input.forwardTo, input.keepCopy ? 1 : 0, input.enabled ? 1 : 0, id)
+  sql.exec(`UPDATE mailbox_rules SET name = ?, field = ?, match = ?, value = ?, action = ?, forward_to = ?, keep_copy = ?,
+    telegram = ?, telegram_format = ?, telegram_rich = ?, is_enabled = ? WHERE id = ?`,
+  input.name, input.field, input.match, input.value, input.action, input.forwardTo, input.keepCopy ? 1 : 0,
+  input.telegram ? 1 : 0, input.telegramFormat, input.telegramRich ? 1 : 0, input.enabled ? 1 : 0, id)
   return toInfo(one(sql, id)!)
 }
 
@@ -72,5 +77,8 @@ export function verdict(sql: SqlStorage, envelope: Envelope): Verdict | null {
   const rule = sql.exec<Row>('SELECT * FROM mailbox_rules WHERE is_enabled = 1 ORDER BY position').toArray().find(row => matches(row, envelope))
   if (!rule) return null
   sql.exec('UPDATE mailbox_rules SET hits = hits + 1, last_hit_at = ? WHERE id = ?', now(), rule.id)
-  return { ruleId: rule.id, action: rule.action, forwardTo: rule.forward_to, keepCopy: rule.keep_copy === 1 }
+  return {
+    ruleId: rule.id, action: rule.action, forwardTo: rule.forward_to, keepCopy: rule.keep_copy === 1,
+    telegram: rule.telegram === 1 ? { format: rule.telegram_format, rich: rule.telegram_rich === 1 } : null,
+  }
 }

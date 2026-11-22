@@ -15,7 +15,7 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
   // Routing rules first, on the envelope and headers alone: a rule may reject, drop, or forward before anything is
   // stored or an alias is created. `plugins` is read here, not at import (it imports this file).
   const enabled = (name: string) => plugins.active.some(plugin => plugin.name === name)
-  const outcome = enabled('mailbox-rules') ? await applyRules(message, env) : 'store'
+  const { outcome, telegram } = enabled('mailbox-rules') ? await applyRules(message, env) : { outcome: 'store' as const, telegram: null }
   if (outcome === 'stop') return
   // A forwarded message is delivered already: it is not refused afterwards, only left unstored.
   const refuse = (reason: string) => (outcome === 'copy' ? undefined : message.setReject(reason))
@@ -82,8 +82,8 @@ export async function receive(message: ForwardableEmailMessage, env: Cloudflare.
   // The alias was deleted while this message was parsed: nothing points at the files, so they go too.
   if (!stored) return void await env.MAIL.delete([rawKey, ...(htmlKey ? [htmlKey] : []), ...attachments.map(file => file.key)])
 
-  // After the delivery is accepted: Telegram's answer never decides it.
-  if (enabled('mailbox-telegram')) {
-    ctx.waitUntil(forwardEmail(env, id, { ...email, attachments: attachments.length }))
+  // Only when the matching rule asks for it, after the delivery is accepted: Telegram's answer never decides it.
+  if (telegram && enabled('mailbox-telegram')) {
+    ctx.waitUntil(forwardEmail(env, { ...email, attachments: attachments.length }, telegram))
   }
 }

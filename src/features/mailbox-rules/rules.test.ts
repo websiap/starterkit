@@ -25,12 +25,26 @@ const aliasCount = () => sql(db => db.exec('SELECT count(*) AS n FROM mailbox_al
 describe('rule input and matching', () => {
   it('needs a condition, a value, and an action; forwarding needs an address', () => {
     expect(parseRule({ field: 'from', match: 'contains', value: ' Promo ', action: 'reject' }))
-      .toEqual({ name: '', field: 'from', match: 'contains', value: 'promo', action: 'reject', forwardTo: '', keepCopy: false, enabled: true })
+      .toEqual({ name: '', field: 'from', match: 'contains', value: 'promo', action: 'reject', forwardTo: '', keepCopy: false, telegram: false, telegramFormat: 'full', telegramRich: false, enabled: true })
     expect(parseRule({ field: 'to', match: 'equals', value: 'a@contoh.id', action: 'forward', forwardTo: 'Bendahara@Gmail.com' }))
       .toMatchObject({ forwardTo: 'bendahara@gmail.com', keepCopy: true })
     for (const bad of [{ field: 'body' }, { match: 'regex' }, { value: '' }, { value: 'x'.repeat(201) }, { action: 'delete' }, { action: 'forward' }, { action: 'forward', forwardTo: 'bukan alamat' }, { enabled: 'ya' }]) {
       expect(parseRule({ ...rule({}), ...bad } as Record<string, unknown>)).toBeNull()
     }
+  })
+
+  it('takes "every message" without a value, and Telegram only for a message that is stored', () => {
+    expect(parseRule({ field: 'any', match: 'contains', value: 'diabaikan', action: 'store', telegram: true, telegramFormat: 'notify', telegramRich: true }))
+      .toMatchObject({ field: 'any', value: '', telegram: true, telegramFormat: 'notify', telegramRich: true })
+    expect(parseRule({ ...rule({}), telegram: true, telegramRich: true })).toMatchObject({ telegram: true, telegramFormat: 'full', telegramRich: true })
+    expect(parseRule({ ...rule({}), telegramRich: true })).toMatchObject({ telegram: false, telegramRich: false })
+    for (const bad of [
+      { action: 'reject', telegram: true }, { action: 'drop', telegram: true },
+      { action: 'forward', forwardTo: 'a@gmail.com', keepCopy: false, telegram: true },
+      { telegram: true, telegramFormat: 'html' }, { telegram: 'ya' },
+    ]) expect(parseRule({ ...rule({}), ...bad } as Record<string, unknown>)).toBeNull()
+    expect(parseRule({ ...rule({}), action: 'forward', forwardTo: 'a@gmail.com', telegram: true })).toMatchObject({ keepCopy: true, telegram: true })
+    expect(matches({ field: 'any', match: 'contains', value: '' }, { to: 'x@contoh.id', from: [], subject: '' })).toBe(true)
   })
 
   it('compares without case; the sender matches on any of its forms', () => {
