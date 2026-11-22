@@ -1,12 +1,13 @@
+import { Script } from 'vite-ssr-components/hono'
 import { PublicLayout } from '@/public/layout'
 import { readmoreCut, showDeadline, type PublicCampaign } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
 
 /**
  * The public campaign page at its short link, laid out like the prototype: the banner, the category eyebrow and
- * title over a stats card (target and deadline; the collected total, its progress and the donor count arrive with
- * the donation phase), then the story and the updates. The story and update bodies are sanitized on save
- * (content.ts), so they render as HTML; Hono JSX escapes everything else.
+ * title over a stats card, then the story and the updates, with the donation box aside on wide screens (the box
+ * itself is the client entry public/donate.ts, driven by the campaign's current form). The story and update bodies
+ * are sanitized on save (content.ts), so they render as HTML; Hono JSX escapes everything else.
  *
  * The page's sections follow the campaign's menu option (INVENTORY 2.25): "tab" shows them as tabs like the
  * prototype, "list" stacks them. The donor and prayer tabs arrive with the donation phase. A long story is cut with
@@ -61,6 +62,11 @@ function deadlineNote(deadline: string | null, archived: boolean) {
   return `${left} hari lagi`
 }
 
+/** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
+const boxConfig = (campaign: PublicCampaign) => JSON.stringify({
+  slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived',
+}).replace(/</g, '\\u003c')
+
 export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
@@ -70,48 +76,63 @@ export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
   ].filter(Boolean) as { name: 'cerita' | 'kabar' | 'donatur' | 'doa'; label: string; count?: number }[]
   const tabbed = campaign.menuType === 'tab' && sections.length > 1
   const deadline = deadlineNote(campaign.deadline, campaign.status === 'archived')
+  const collected = displayAmount(0n, campaign.currency)
 
   return <PublicLayout><main class="campaign-page">
     {campaign.cover
       ? <img class="campaign-banner-img" src={campaign.cover} alt={`Sampul ${campaign.title}`} />
       : <div class="campaign-banner" aria-hidden="true"></div>}
-    <header class="campaign-header">
-      <p class="eyebrow">{campaign.category}</p>
-      <h1>{campaign.title}</h1>
-      <div class="campaign-stats">
-        <div class="campaign-stats-main">
-          <div>
-            <p class="campaign-target">Rp 0</p>
-            <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount(BigInt(campaign.target), campaign.currency)}</> : ''}</p>
+    <div class="campaign-layout">
+      <article class="campaign-article">
+        <header class="campaign-header">
+          <p class="eyebrow">{campaign.category}</p>
+          <h1>{campaign.title}</h1>
+          <div class="campaign-stats">
+            <div class="campaign-stats-main">
+              <div>
+                <p class="campaign-target">{collected}</p>
+                <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount(BigInt(campaign.target), campaign.currency)}</> : ''}</p>
+              </div>
+              {deadline && <p class="campaign-stats-note">{deadline}</p>}
+            </div>
+            <div class="progress-bar" role="img" aria-label={`Terkumpul ${collected}`}>
+              <div class="progress-fill" style={`width:0%${campaign.target ? '' : ';opacity:.35'}`}></div>
+            </div>
+            <p class="campaign-stats-note">Belum ada donatur</p>
+            {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
           </div>
-          {deadline && <p class="campaign-stats-note">{deadline}</p>}
+          {campaign.location && <p class="campaign-location">{campaign.location}
+            {campaign.locationUrl && <> · <a href={campaign.locationUrl} rel="noopener noreferrer nofollow" target="_blank">Lihat di peta</a></>}
+          </p>}
+        </header>
+        {tabbed
+          ? <div class="campaign-tabs-root">
+            <div class="campaign-tabs" role="tablist" aria-label="Bagian kampanye">
+              {sections.map((section, index) => <button type="button" class="campaign-tab" data-tab={section.name}
+                aria-selected={index === 0 ? 'true' : 'false'} key={section.name}>{section.label}
+                {section.count && <span class="campaign-tab-count">{section.count}</span>}
+              </button>)}
+            </div>
+            {sections.map((section, index) => <section class="campaign-panel" data-panel={section.name}
+              hidden={index !== 0 ? true : undefined} key={section.name}><Section campaign={campaign} which={section.name} /></section>)}
+            <TabsScript />
+          </div>
+          : sections.map(section => <section class="campaign-story-section" key={section.name}>
+            <h2>{section.label}</h2>
+            <Section campaign={campaign} which={section.name} />
+          </section>)}
+      </article>
+      {/* The box only exists once the campaign's form has a variant; a placeholder form (type null) shows no box. */}
+      {campaign.form?.type && <aside class="donate-aside" id="donate">
+        <div class="donate-box" id="donate-box">
+          <noscript>Aktifkan JavaScript untuk berdonasi.</noscript>
         </div>
-        <div class="progress-bar" role="img" aria-label="Belum ada donasi yang masuk">
-          <div class="progress-fill" style={`width:0%${campaign.target ? '' : ';opacity:.35'}`}></div>
-        </div>
-        <p class="campaign-stats-note">Belum ada donatur</p>
-        {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
-      </div>
-      {campaign.location && <p class="campaign-location">{campaign.location}
-        {campaign.locationUrl && <> · <a href={campaign.locationUrl} rel="noopener noreferrer nofollow" target="_blank">Lihat di peta</a></>}
-      </p>}
-    </header>
-    {tabbed
-      ? <div class="campaign-tabs-root">
-        <div class="campaign-tabs" role="tablist" aria-label="Bagian kampanye">
-          {sections.map((section, index) => <button type="button" class="campaign-tab" data-tab={section.name}
-            aria-selected={index === 0 ? 'true' : 'false'} key={section.name}>{section.label}
-            {section.count && <span class="campaign-tab-count">{section.count}</span>}
-          </button>)}
-        </div>
-        {sections.map((section, index) => <section class="campaign-panel" data-panel={section.name}
-          hidden={index !== 0 ? true : undefined} key={section.name}><Section campaign={campaign} which={section.name} /></section>)}
-        <TabsScript />
-      </div>
-      : sections.map(section => <section class="campaign-story-section" key={section.name}>
-        <h2>{section.label}</h2>
-        <Section campaign={campaign} which={section.name} />
-      </section>)}
-    <p class="campaign-note">Penggalangan dana belum dibuka.</p>
+        <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign) }} />
+      </aside>}
+    </div>
+    {campaign.form?.type && campaign.status === 'published' && <div class="donate-cta" id="donate-cta">
+      <a class="donate-cta-btn" href="#donate">Donasi sekarang</a>
+    </div>}
+    <Script src="/src/features/donations/public/donate.ts" />
   </main></PublicLayout>
 }

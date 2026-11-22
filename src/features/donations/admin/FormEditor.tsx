@@ -189,9 +189,9 @@ function DonorEditor({ donor, fields, formula, currency, previewTotal, samples, 
   const exprRef = useRef<HTMLInputElement>(null)
   const names = useMemo(() => fields.filter(f => f.type === 'angka' && fieldKey(f.label)).map(f => fieldKey(f.label)), [fields])
   const expr = formula?.on ? formula.expr : ''
-  const evaluated = useMemo(() => (expr ? evalFormula(expr, Object.fromEntries([['total', previewTotal], ...names.map(k => [k, samples[k] ?? 0])])) : null), [expr, names, samples, previewTotal])
+  const evaluated = useMemo(() => (expr ? evalFormula(expr, Object.fromEntries([['total', BigInt(previewTotal)], ...names.map(k => [k, BigInt(samples[k] ?? 0)])] as [string, bigint][])) : null), [expr, names, samples, previewTotal])
   const error = typeof evaluated === 'string' ? evaluated : ''
-  const value = typeof evaluated === 'number' ? evaluated : null
+  const value = typeof evaluated === 'bigint' ? evaluated : null
 
   const move = (i: number, by: -1 | 1) => {
     const next = [...fields]
@@ -263,10 +263,10 @@ function DonorEditor({ donor, fields, formula, currency, previewTotal, samples, 
           {expr.trim() && (error
             ? <p className="text-xs text-destructive">{error}</p>
             : <p className="text-xs text-emerald-600">Rumus bisa dipakai.</p>)}
-          {value !== null && !error && <p className="text-xs text-muted-foreground">Dengan isian di pratinjau: total {rp(previewTotal, currency)} = {rp(Math.max(0, value), currency)}. Ini yang dibayar donatur.</p>}
+          {value !== null && !error && <p className="text-xs text-muted-foreground">Dengan isian di pratinjau: total {rp(previewTotal, currency)} = {displayAmount(value, currency)}. Ini yang dibayar donatur.</p>}
           {value !== null && !error && <div className="flex items-center justify-between gap-3 rounded-md bg-muted px-3 py-2">
             <span className="text-sm text-muted-foreground">Total bayar</span>
-            <span className="font-semibold tabular-nums">{rp(Math.max(0, value), currency)}</span>
+            <span className="font-semibold tabular-nums">{displayAmount(value, currency)}</span>
           </div>}
         </div>}
       </div>

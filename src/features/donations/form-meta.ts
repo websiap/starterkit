@@ -1,10 +1,16 @@
-// The eight donation form variants (INVENTORY 3.1–3.8, the prototype's "Formulir donasi"). Pure data and the
-// formula parser, shared by the server (validation, later the authoritative checkout arithmetic) and the browser
-// (the editor and its preview). No server or browser imports here.
+// The eight donation form variants (INVENTORY 3.1–3.8, the prototype's "Formulir donasi"). Pure data, the formula
+// parser and the variants' arithmetic, shared by the server (the authoritative checkout computation, phase 3) and the
+// browser (the editor, its preview and the public donation box). No server or browser imports here.
+//
+// Legacy form type 9 (an administrator option with no public rendering, INVENTORY 3.9) is deliberately absent: it is
+// an explicit import exception in phase 9, never a ninth variant here.
+
+import { displayAmount, parseAmount, share, type Currency } from './money'
 
 /** The variant ids, in the type cards' order. */
 export const FORM_TYPES = ['preset-card', 'preset-list', 'bebas', 'paket', 'multi', 'qurban', 'zakat', 'fitrah'] as const
 export type FormType = (typeof FORM_TYPES)[number]
+
 
 export const FORM_TYPE_META: Record<FormType, { label: string; desc: string }> = {
   'preset-card': { label: 'Nominal pilihan', desc: 'Tombol nominal dalam kotak, plus nominal lain.' },
@@ -130,28 +136,62 @@ const tokenize = (src: string): Token[] | FormulaError => {
   return tokens
 }
 
+// ---- Exact arithmetic for the totals (DESIGN §3: no unsafe JS number ever becomes money).
+
+/** A rational number: exact bigint numerator over a positive bigint denominator, kept in lowest terms. */
+type Rat = { n: bigint; d: bigint }
+
+const gcd = (a: bigint, b: bigint): bigint => { while (b) { [a, b] = [b, a % b] } return a }
+
+const rat = (n: bigint, d: bigint): Rat => {
+  if (d === 0n) throw new RangeError('division by zero')
+  if (d < 0n) { n = -n; d = -d }
+  const g = gcd(n < 0n ? -n : n, d) || 1n
+  return { n: n / g, d: d / g }
+}
+
+const ratAdd = (a: Rat, b: Rat) => rat(a.n * b.d + b.n * a.d, a.d * b.d)
+const ratSub = (a: Rat, b: Rat) => rat(a.n * b.d - b.n * a.d, a.d * b.d)
+const ratMul = (a: Rat, b: Rat) => rat(a.n * b.n, a.d * b.d)
+const ratDiv = (a: Rat, b: Rat) => rat(a.n * b.d, a.d * b.n)
+
+/** A formula literal: digits with at most one decimal point. */
+const ratOfLiteral = (literal: string): Rat => {
+  const dot = literal.indexOf('.')
+  return dot === -1 ? { n: BigInt(literal), d: 1n } : rat(BigInt(literal.slice(0, dot) + literal.slice(dot + 1)), 10n ** BigInt(literal.length - dot - 1))
+}
+
+/** Rounds a rational half away from zero (2.5 → 3, -2.5 → -3), the same rule as money.ts `share`. */
+const ratRound = (a: Rat): bigint => {
+  const negative = a.n < 0n
+  const magnitude = negative ? -a.n : a.n
+  const rounded = (magnitude * 2n + a.d) / (a.d * 2n)
+  return negative ? -rounded : rounded
+}
+
 /**
- * Parses and evaluates the formula with the given variable values (Numbers; the preview and the server's sample
- * evaluation share these semantics: usual precedence, unary minus, division by zero refused, result rounded once
- * at the end). Returns the error message the editor shows when the formula cannot be used.
+ * Parses and evaluates the formula with the given variable values, exactly, in bigint rationals: usual precedence,
+ * unary minus, division by zero refused, the result rounded once at the end. The editor's live evaluation, the public
+ * box and the server's authoritative checkout share these semantics, so the preview can never drift from the charge.
+ * Returns the error message the editor shows when the formula cannot be used.
  */
-export function evalFormula(src: string, vars: Record<string, number>): number | FormulaError {
+export function evalFormula(src: string, vars: Record<string, bigint>): bigint | FormulaError {
   const normalized = src.trim().toLowerCase().replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
   if (!normalized) return 'Tulis rumusnya, atau matikan pilihan ini.'
   const tokens = tokenize(normalized)
   if (typeof tokens === 'string') return tokens
   let p = 0
   const peek = () => tokens[p]
-  const atom = (): number | FormulaError => {
+  const atom = (): Rat | FormulaError => {
     const t = tokens[p++]
     if (!t) return 'Rumus belum lengkap.'
     if (t.t === 'lparen') return sum()
-    if (t.t === 'op' && t.v === '-') { const v = atom(); return typeof v === 'string' ? v : -v }
-    if (t.t === 'num') return Number(t.v)
-    if (t.t === 'name') return t.v in vars ? vars[t.v] : `“${t.v}” tidak ada. Klik salah satu nama di atas untuk menyisipkannya.`
+    if (t.t === 'op' && t.v === '-') { const v = atom(); return typeof v === 'string' ? v : { n: -v.n, d: v.d } }
+    if (t.t === 'num') return ratOfLiteral(t.v)
+    if (t.t === 'name') return t.v in vars ? { n: vars[t.v]!, d: 1n } : `“${t.v}” tidak ada. Klik salah satu nama di atas untuk menyisipkannya.`
     return `Tanda “${t.v}” tidak diizinkan.`
   }
-  const product = (): number | FormulaError => {
+  const product = (): Rat | FormulaError => {
     const first = atom(); if (typeof first === 'string') return first
     let v = first
     for (;;) {
@@ -159,11 +199,11 @@ export function evalFormula(src: string, vars: Record<string, number>): number |
       if (!t || t.t !== 'op' || (t.v !== '*' && t.v !== '/')) return v
       p++
       const r = atom(); if (typeof r === 'string') return r
-      if (t.v === '/' && r === 0) return 'Pembagian dengan nol.'
-      v = t.v === '*' ? v * r : v / r
+      if (t.v === '/' && r.n === 0n) return 'Pembagian dengan nol.'
+      v = t.v === '*' ? ratMul(v, r) : ratDiv(v, r)
     }
   }
-  const sum = (): number | FormulaError => {
+  const sum = (): Rat | FormulaError => {
     const first = product(); if (typeof first === 'string') return first
     let v = first
     for (;;) {
@@ -171,13 +211,13 @@ export function evalFormula(src: string, vars: Record<string, number>): number |
       if (!t || t.t !== 'op' || (t.v !== '+' && t.v !== '-')) return v
       p++
       const r = product(); if (typeof r === 'string') return r
-      v = t.v === '+' ? v + r : v - r
+      v = t.v === '+' ? ratAdd(v, r) : ratSub(v, r)
     }
   }
   const result = sum()
   if (typeof result === 'string') return result
   if (p < tokens.length) return `Tanda “${tokens[p].v}” tidak diharapkan.`
-  return Math.round(result)
+  return ratRound(result)
 }
 
 /** Validates the formula's shape without values: syntax, allowed names, and no literal division by zero. */
@@ -224,3 +264,190 @@ export function formulaOk(src: string, allowedNames: readonly string[]): Formula
   if (expectAtom) return 'Rumus belum lengkap.'
   return null
 }
+
+// ---- The variants' arithmetic, server-authoritative (DESIGN §3): the box and the preview call this same function,
+// so what the donor sees is exactly what the server charges. Money answers arrive as canonical decimal strings and
+// every amount is a bigint in the campaign currency's stored unit.
+
+/** One line of the donation: what the invoice's item list shows. Amounts are stored units. */
+export type VariantLine = { label: string; qty: number; unit: bigint; total: bigint }
+
+/** A beneficiary the donation is made for: a qurban share ("1", "1/7"…) or a fitrah soul (share null). */
+export type Beneficiary = { name: string; share: string | null }
+
+/** One row of the calculator's breakdown, already formatted for display. */
+export type VariantRow = { label: string; value: string }
+
+/** What the donor answered for one variant. Money answers are canonical decimal strings ("" = not filled). */
+export type VariantAnswer =
+  | { t: 'preset'; preset: number | null; custom: string }
+  | { t: 'bebas'; amount: string }
+  | { t: 'paket'; qty: number }
+  | { t: 'multi'; qtys: number[] }
+  | { t: 'qurban'; animal: number; qty: number; names: string[] }
+  | { t: 'zakat'; kind: ZakatKind; income: string; debt: string; grams: number; harvest: number; irrigation: number }
+  | { t: 'fitrah'; qty: number; names: string[] }
+
+export type VariantOk = {
+  /** The variant's total before the form's total formula (which `applyFormula` combines it with). */
+  total: bigint
+  lines: VariantLine[]
+  beneficiaries: Beneficiary[]
+  /** The zakat kinds say it: below the nisab the zakat is 0 and there is nothing to donate through this form. */
+  belowNisab: boolean
+  rows: VariantRow[]
+}
+export type VariantResult = { ok: true } & VariantOk | { ok: false; error: string }
+
+const NAME_LIMIT = 120
+
+const nameOf = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null
+  const name = value.trim()
+  return name && name.length <= NAME_LIMIT ? name : null
+}
+
+/** The zakat computation proper (INVENTORY 3.4): exact bigint arithmetic over the evidenced parameters — the nisab
+ *  of 85 g of gold (yearly; ÷ 12 monthly for income), the 2.5% rate as 1/40, and agriculture on 653 kg of grain
+ *  with 5% for costlier irrigation and 10% for rain-fed. Pure. */
+export function zakatOf(config: Extract<FormConfig, { kind: 'zakat' }>, kind: ZakatKind, input: { income: bigint; debt: bigint; grams: number; harvest: number; irrigation: number }, format: (units: bigint) => string): VariantOk {
+  const fail = (): VariantOk => ({ total: 0n, lines: [], beneficiaries: [], belowNisab: true, rows: [] })
+  if (kind === 'pertanian') {
+    const value = BigInt(input.harvest) * BigInt(config.grain)
+    if (input.harvest < 653) return { ...fail(), rows: [{ label: 'Nilai panen', value: format(value) }, { label: 'Nisab', value: '653 kg gabah' }, { label: `Zakat ${input.irrigation}%`, value: format(0n) }] }
+    const zakat = share(value, BigInt(input.irrigation), 100n)!
+    return { total: zakat, lines: [], beneficiaries: [], belowNisab: false, rows: [
+      { label: 'Nilai panen', value: format(value) }, { label: 'Nisab', value: '653 kg gabah' },
+      { label: `Zakat ${input.irrigation}%`, value: format(zakat) }] }
+  }
+  if (kind === 'emas') {
+    const value = BigInt(input.grams) * BigInt(config.gold)
+    if (input.grams < 85) return { ...fail(), rows: [{ label: 'Nilai emas', value: format(value) }, { label: 'Nisab', value: '85 g emas' }, { label: 'Zakat 2,5%', value: format(0n) }] }
+    const zakat = share(value, 1n, 40n)!
+    return { total: zakat, lines: [], beneficiaries: [], belowNisab: false, rows: [
+      { label: 'Nilai emas', value: format(value) }, { label: 'Nisab', value: '85 g emas' }, { label: 'Zakat 2,5%', value: format(zakat) }] }
+  }
+  const base = input.income > input.debt ? input.income - input.debt : 0n
+  const nisab = kind === 'penghasilan' ? share(BigInt(config.gold) * 85n, 1n, 12n)! : BigInt(config.gold) * 85n
+  const zakat = base < nisab ? 0n : share(base, 1n, 40n)!
+  return { total: zakat, lines: [], beneficiaries: [], belowNisab: base < nisab, rows: [
+    { label: 'Harta bersih', value: format(base) },
+    { label: kind === 'penghasilan' ? 'Nisab bulanan (85 g emas ÷ 12)' : 'Nisab tahunan (85 g emas)', value: format(nisab) },
+    { label: 'Zakat 2,5%', value: format(zakat) }] }
+}
+
+/** The donor-facing note when the zakat lands below the nisab: nothing is due, the breakdown still shows. */
+export const belowNisabMessage = (currency: Currency) => `Di bawah nisab: zakat ${displayAmount(0n, currency)}. Anda tetap bisa berinfak.`
+
+/**
+ * Computes one variant's donation from the donor's answer. This is the arithmetic the server charges by; the box and
+ * the editor's preview only display its result. Returns the error the donor sees when the answer is incomplete or
+ * out of range. A zakat below the nisab is `ok` with total 0 and `belowNisab` set: the caller refuses it with
+ * `belowNisabMessage`. Pure.
+ */
+export function computeVariant(config: FormConfig, answer: VariantAnswer, currency: Currency): VariantResult {
+  const show = (units: bigint) => displayAmount(units, currency)
+  const parse = (value: string) => parseAmount(value, currency)
+  switch (config.kind) {
+    case 'preset-card': case 'preset-list': {
+      const custom = answer.t === 'preset' ? answer.custom.trim() : ''
+      if (custom) {
+        if (!config.other) return { ok: false, error: 'Nominal lain sedang ditutup. Pilih salah satu nominal.' }
+        const units = parse(custom)
+        if (units === null || units <= 0n) return { ok: false, error: `Nominal ${custom} tidak valid.` }
+        if (config.min !== null && units < BigInt(config.min)) return { ok: false, error: `Minimal ${show(BigInt(config.min))}.` }
+        if (config.max !== null && units > BigInt(config.max)) return { ok: false, error: `Maksimal ${show(BigInt(config.max))}.` }
+        return { ok: true, total: units, lines: [{ label: 'Donasi', qty: 1, unit: units, total: units }], beneficiaries: [], belowNisab: false, rows: [] }
+      }
+      const preset = answer.t === 'preset' ? answer.preset : null
+      if (preset === null) return { ok: false, error: 'Pilih nominal donasi.' }
+      const row = config.amounts.find(a => a.n === preset)
+      if (!row) return { ok: false, error: 'Pilih salah satu nominal yang tersedia.' }
+      const label = 'l' in row ? String(row.l) : 'Donasi'
+      return { ok: true, total: BigInt(row.n), lines: [{ label, qty: 1, unit: BigInt(row.n), total: BigInt(row.n) }], beneficiaries: [], belowNisab: false, rows: [] }
+    }
+    case 'bebas': {
+      const raw = answer.t === 'bebas' ? answer.amount.trim() : ''
+      const units = raw ? parse(raw) : null
+      if (!raw || units === null || units <= 0n) return { ok: false, error: raw ? `Nominal ${raw} tidak valid.` : 'Isi nominal donasi.' }
+      if (config.min !== null && units < BigInt(config.min)) return { ok: false, error: `Minimal ${show(BigInt(config.min))}.` }
+      if (config.max !== null && units > BigInt(config.max)) return { ok: false, error: `Maksimal ${show(BigInt(config.max))}.` }
+      return { ok: true, total: units, lines: [{ label: 'Donasi', qty: 1, unit: units, total: units }], beneficiaries: [], belowNisab: false, rows: [] }
+    }
+    case 'paket': {
+      const qty = answer.t === 'paket' ? answer.qty : 0
+      if (!Number.isSafeInteger(qty) || qty < 1) return { ok: false, error: 'Isi jumlah paket.' }
+      if (config.max !== null && qty > config.max) return { ok: false, error: `Maksimal ${config.max} ${config.unit}.` }
+      const total = BigInt(qty) * BigInt(config.price)
+      return { ok: true, total, lines: [{ label: config.name, qty, unit: BigInt(config.price), total }], beneficiaries: [], belowNisab: false, rows: [] }
+    }
+    case 'multi': {
+      const qtys = answer.t === 'multi' ? answer.qtys : []
+      if (!Array.isArray(qtys) || qtys.length !== config.items.length) return { ok: false, error: 'Jumlah paket tidak lengkap.' }
+      if (qtys.some(q => !Number.isSafeInteger(q) || q < 0)) return { ok: false, error: 'Jumlah paket tidak valid.' }
+      const max = config.max
+      if (max !== null && qtys.some(q => q > max)) return { ok: false, error: `Maksimal ${max} per paket.` }
+      const lines: VariantLine[] = []
+      config.items.forEach((item, i) => {
+        if (qtys[i]! > 0) lines.push({ label: item.l, qty: qtys[i]!, unit: BigInt(item.n), total: BigInt(qtys[i]!) * BigInt(item.n) })
+      })
+      if (!lines.length) return { ok: false, error: 'Pilih jumlah salah satu paket.' }
+      return { ok: true, total: lines.reduce((sum, line) => sum + line.total, 0n), lines, beneficiaries: [], belowNisab: false, rows: [] }
+    }
+    case 'qurban': {
+      if (answer.t !== 'qurban') return { ok: false, error: 'Pilih hewan qurban.' }
+      const animal = config.animals[answer.animal]
+      if (!animal) return { ok: false, error: 'Pilih salah satu hewan qurban.' }
+      const qty = answer.qty
+      if (!Number.isSafeInteger(qty) || qty < 1) return { ok: false, error: 'Isi jumlah.' }
+      if (qty > 100) return { ok: false, error: 'Maksimal 100 sekaligus. Pisahkan menjadi beberapa donasi.' }
+      if (!Array.isArray(answer.names) || answer.names.length !== qty) return { ok: false, error: `Isi ${qty} nama pequrban.` }
+      const names: Beneficiary[] = []
+      for (const raw of answer.names) {
+        const name = nameOf(raw)
+        if (!name) return { ok: false, error: 'Setiap pequrban perlu namanya.' }
+        names.push({ name, share: animal.share })
+      }
+      const total = BigInt(qty) * BigInt(animal.n)
+      const unit = animal.share === '1' ? 'ekor' : 'bagian'
+      return { ok: true, total, lines: [{ label: `${animal.l} (${animal.share === '1' ? 'utuh' : animal.share})`, qty, unit: BigInt(animal.n), total }], beneficiaries: names, belowNisab: false, rows: [] }
+    }
+    case 'zakat': {
+      if (answer.t !== 'zakat') return { ok: false, error: 'Isi kalkulator zakat.' }
+      if (!config.kinds.includes(answer.kind)) return { ok: false, error: 'Pilih salah satu jenis zakat.' }
+      const income = parse(answer.income), debt = parse(answer.debt)
+      if (income === null || income < 0n || debt === null || debt < 0n) return { ok: false, error: 'Isi harta dan kewajiban dengan angka yang valid.' }
+      if (!Number.isSafeInteger(answer.grams) || answer.grams < 0 || !Number.isSafeInteger(answer.harvest) || answer.harvest < 0) return { ok: false, error: 'Isi dengan angka yang valid.' }
+      if (answer.irrigation !== 5 && answer.irrigation !== 10) return { ok: false, error: 'Pilih jenis pengairan.' }
+      const result = zakatOf(config, answer.kind, { income, debt, grams: answer.grams, harvest: answer.harvest, irrigation: answer.irrigation }, show)
+      return { ok: true, ...result }
+    }
+    case 'fitrah': {
+      if (answer.t !== 'fitrah') return { ok: false, error: 'Isi jumlah jiwa.' }
+      const qty = answer.qty
+      if (!Number.isSafeInteger(qty) || qty < 1) return { ok: false, error: 'Isi jumlah jiwa.' }
+      if (config.max !== null && qty > config.max) return { ok: false, error: `Maksimal ${config.max} jiwa.` }
+      if (!Array.isArray(answer.names) || answer.names.length !== qty) return { ok: false, error: `Isi ${qty} nama.` }
+      const names: Beneficiary[] = []
+      for (const raw of answer.names) {
+        const name = nameOf(raw)
+        if (!name) return { ok: false, error: 'Setiap jiwa perlu namanya.' }
+        names.push({ name, share: null })
+      }
+      const total = BigInt(qty) * BigInt(config.price)
+      return { ok: true, total, lines: [{ label: 'Zakat fitrah', qty, unit: BigInt(config.price), total }], beneficiaries: names, belowNisab: false, rows: [] }
+    }
+  }
+}
+
+/**
+ * The form's total formula over the variant's total and the donor's `angka` answers (INVENTORY 3.11): exact bigint
+ * rationals, rounded once. Off or absent leaves the variant's total. The caller checks the result's range.
+ */
+export function applyFormula(formula: { on: boolean; expr: string } | null, total: bigint, answers: Record<string, bigint>): bigint | FormulaError {
+  if (!formula?.on) return total
+  return evalFormula(formula.expr, { total, ...answers })
+}
+
+/** Legacy form type 9 (INVENTORY 3.9) has no variant here: imports archive it as an exception (phase 9). */
+export const LEGACY_UNSUPPORTED_TYPE = 9

@@ -10,7 +10,7 @@ import { getSetting } from '@/features/settings/read'
 import { adminActor } from './accounts'
 import { updatesOf } from './content'
 import { mediaPath } from './files'
-import { seedForm } from './forms'
+import { formOf, seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
@@ -400,5 +400,6 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
     story: row.story, menuType, readmore, cover: row.cover_key === null ? null : mediaPath(row.cover_key),
     updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
+    form: formOf(sql, row.id),
   }
 }

@@ -5,12 +5,12 @@ import { displayAmount } from '@/features/donations/money'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import {
-  ZAKAT_KIND_META, type FormConfig, type FormType, type ZakatKind,
+  belowNisabMessage, computeVariant, ZAKAT_KIND_META, type FormConfig, type FormType, type VariantAnswer, type ZakatKind,
 } from '@/features/donations/form-meta'
 
 // The donor-facing side of the eight donation form variants (the prototype's assets/forms.js), shared by the
-// editor's preview and — later, with checkout — the public donation box. Amounts are integers in the campaign
-// currency's stored unit; every total shown here is a preview: the server recomputes it (DESIGN §3).
+// editor's preview and the public donation box. The arithmetic lives in form-meta's `computeVariant` — the same
+// function the server charges by — so a preview can never drift from the invoice (DESIGN §3).
 
 /** Reads a typed money/count field as an integer of stored units: digits only, grouping refused by stripping. */
 const digits = (value: string) => {
@@ -37,59 +37,24 @@ function initialState(type: FormType, config: FormConfig): State {
   }
 }
 
-function compute(type: FormType, config: FormConfig, s: State, currency: 'IDR' | 'MYR'): { t: number; msg: string; rows?: [string, string][] } {
+/** The interactive state as the variant answer the server would receive. */
+function answerOf(type: FormType, config: FormConfig, s: State): VariantAnswer {
   const num = (k: string) => Number(s[k] ?? 0)
+  const names = ((s.names as string[]) ?? []).map(n => String(n ?? ''))
   switch (type) {
     case 'preset-card': case 'preset-list': {
-      const t = num('custom') || num('pick')
-      const c = config.kind === 'preset-card' || config.kind === 'preset-list' ? config : null
-      const msg = num('custom') && c ? (!t ? '' : c.min && t < c.min ? `Minimal ${rp(c.min, currency)}.` : c.max && t > c.max ? `Maksimal ${rp(c.max, currency)}.` : '') : ''
-      return { t, msg }
+      const custom = num('custom')
+      return { t: 'preset', preset: custom ? null : num('pick') || null, custom: custom ? String(custom) : '' }
     }
-    case 'bebas': {
-      const c = config.kind === 'bebas' ? config : null
-      const t = num('amount')
-      const msg = c && t ? (c.min && t < c.min ? `Minimal ${rp(c.min, currency)}.` : c.max && t > c.max ? `Maksimal ${rp(c.max, currency)}.` : '') : ''
-      return { t, msg }
+    case 'bebas': return { t: 'bebas', amount: num('amount') ? String(num('amount')) : '' }
+    case 'paket': return { t: 'paket', qty: num('qty') }
+    case 'multi': return { t: 'multi', qtys: (config.kind === 'multi' ? config.items : []).map((_, i) => num(`m${i}`)) }
+    case 'qurban': return { t: 'qurban', animal: num('animal'), qty: num('qty'), names }
+    case 'zakat': return {
+      t: 'zakat', kind: (s.kind as ZakatKind) in ZAKAT_KIND_META ? s.kind as ZakatKind : 'penghasilan',
+      income: String(num('income')), debt: String(num('debt')), grams: num('grams'), harvest: num('harvest'), irrigation: num('irrigation'),
     }
-    case 'paket': {
-      const c = config.kind === 'paket' ? config : null
-      if (!c) return { t: 0, msg: '' }
-      return { t: num('qty') * c.price, msg: c.max && num('qty') > c.max ? `Maksimal ${c.max} ${c.unit}.` : '' }
-    }
-    case 'multi': {
-      const c = config.kind === 'multi' ? config : null
-      if (!c) return { t: 0, msg: '' }
-      return { t: c.items.reduce((sum, it, i) => sum + num(`m${i}`) * it.n, 0), msg: '' }
-    }
-    case 'qurban': {
-      const c = config.kind === 'qurban' ? config : null
-      const animal = c ? c.animals[num('animal')] ?? c.animals[0] : null
-      return { t: animal ? num('qty') * animal.n : 0, msg: '' }
-    }
-    case 'fitrah': {
-      const c = config.kind === 'fitrah' ? config : null
-      if (!c) return { t: 0, msg: '' }
-      return { t: num('qty') * c.price, msg: c.max && num('qty') > c.max ? `Maksimal ${c.max} jiwa.` : '' }
-    }
-    case 'zakat': {
-      const c = config.kind === 'zakat' ? config : null
-      if (!c) return { t: 0, msg: '' }
-      const below = 'Di bawah nisab: zakat Rp 0. Anda tetap bisa berinfak.'
-      const kind = (s.kind as ZakatKind) in ZAKAT_KIND_META ? (s.kind as ZakatKind) : 'penghasilan'
-      if (kind === 'pertanian') {
-        const zakat = num('harvest') >= 653 ? Math.round(num('harvest') * c.grain * num('irrigation') / 100) : 0
-        return { t: zakat, msg: zakat ? '' : below, rows: [['Nilai panen', rp(num('harvest') * c.grain, currency)], ['Nisab', '653 kg gabah'], [`Zakat ${num('irrigation')}%`, rp(zakat, currency)]] }
-      }
-      if (kind === 'emas') {
-        const zakat = num('grams') >= 85 ? Math.round(num('grams') * c.gold * 0.025) : 0
-        return { t: zakat, msg: zakat ? '' : below, rows: [['Nilai emas', rp(num('grams') * c.gold, currency)], ['Nisab', '85 g emas'], ['Zakat 2,5%', rp(zakat, currency)]] }
-      }
-      const base = Math.max(0, num('income') - num('debt'))
-      const nisab = kind === 'penghasilan' ? Math.round(85 * c.gold / 12) : 85 * c.gold
-      const zakat = base >= nisab ? Math.round(base * 0.025) : 0
-      return { t: zakat, msg: zakat ? '' : below, rows: [['Harta bersih', rp(base, currency)], [`Nisab ${kind === 'penghasilan' ? 'bulanan (85 g emas ÷ 12)' : 'tahunan (85 g emas)'}`, rp(nisab, currency)], ['Zakat 2,5%', rp(zakat, currency)]] }
-    }
+    case 'fitrah': return { t: 'fitrah', qty: num('qty'), names }
   }
 }
 
@@ -121,8 +86,9 @@ export function FormView({ type, config, currency, onTotal }: {
   const num = (key: string) => Number(state[key] ?? 0)
   const names = (state.names as string[]) ?? []
   const setName = (i: number, value: string) => setState(s => { const n = [...((s.names as string[]) ?? [])]; n[i] = value; return { ...s, names: n } })
-  const result = useMemo(() => compute(type, config, state, currency), [type, config, state, currency])
-  useEffect(() => { onTotal?.(result.t, result.msg) }, [result, onTotal])
+  const result = useMemo(() => computeVariant(config, answerOf(type, config, state), currency), [type, config, state, currency])
+  const message = !result.ok ? result.error : result.belowNisab ? belowNisabMessage(currency) : ''
+  useEffect(() => { onTotal?.(result.ok && !result.belowNisab ? Number(result.total) : 0, message) }, [result, message, onTotal])
 
   const moneyInput = (key: string, value: number, label: string, placeholder = 'Rp') =>
     <Input inputMode="numeric" className="tabular-nums" aria-label={label} placeholder={placeholder} value={value ? rp(value, currency) : ''}
@@ -252,11 +218,11 @@ export function FormView({ type, config, currency, onTotal }: {
     {body}
     <div className="flex items-center justify-between gap-3 border-t pt-3">
       <span className="text-sm text-muted-foreground">Total donasi</span>
-      <span className="text-lg font-semibold tabular-nums">{result.t ? rp(result.t, currency) : '—'}</span>
+      <span className="text-lg font-semibold tabular-nums">{result.ok && result.total > 0n ? rp(Number(result.total), currency) : '—'}</span>
     </div>
-    {result.msg && <p className="text-sm text-destructive">{result.msg}</p>}
-    {result.rows && <div className="divide-y rounded-lg border px-3">
-      {result.rows.map(([k, v]) => <div key={k} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-muted-foreground">{k}</span><span className="font-medium tabular-nums">{v}</span></div>)}
+    {message && <p className="text-sm text-destructive">{message}</p>}
+    {result.ok && result.rows.length > 0 && <div className="divide-y rounded-lg border px-3">
+      {result.rows.map(row => <div key={row.label} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-muted-foreground">{row.label}</span><span className="font-medium tabular-nums">{row.value}</span></div>)}
     </div>}
   </div>
 }

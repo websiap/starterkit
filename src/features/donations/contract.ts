@@ -626,7 +626,8 @@ export type CampaignCsPage = { members: CampaignCs[]; eligible: { userId: number
 
 /** A campaign as the public page shows it: published, or archived at its old link. No draft, no contact data. The
  *  story and updates are already sanitized on save; the page renders them as HTML. `menuType` and `readmore` are the
- *  effective page options: the campaign's override, else the institution-wide default (INVENTORY 2.25). */
+ *  effective page options: the campaign's override, else the institution-wide default (INVENTORY 2.25). The donation
+ *  form is the campaign's current version: the box renders it and the checkout re-reads the same version. */
 export type PublicCampaign = {
   slug: string
   title: string
@@ -644,6 +645,7 @@ export type PublicCampaign = {
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   updates: { id: number; title: string; shownAt: string; body: string }[]
+  form: CampaignForm | null
 }
 
 /** One card of the public campaign listing (the prototype's `pub-beranda.html`): published, listed, in a public

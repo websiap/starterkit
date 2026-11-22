@@ -345,6 +345,13 @@ describe('the public campaign page progress (pub-kampanye)', () => {
     expect(page).toContain('Doa')
     expect(page).toContain('Belum ada donasi yang masuk.')
     expect(page).toContain('Belum ada doa yang masuk.')
+    // The donation box sits in the page with the campaign's current form for the client entry, and the mobile CTA
+    // points at it.
+    expect(page).toContain('id="donate-box"')
+    expect(page).toContain('id="donate-config"')
+    expect(page).toContain('"slug":"santunan-yatim"')
+    expect(page).toContain('"form":{')
+    expect(page).toContain('donate-cta-btn')
     // Stacked pages show them as sections with headings.
     await call(`/api/admin/kampanye/${made.id}/tampilan`, { method: 'PUT', cookie: admin, body: { menuType: 'list', readmore: null } })
     const stacked = await (await publicPage('santunan-yatim')).text()
