@@ -5,12 +5,12 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - `main` has the `email` hook (`ad9dce2`). `usecase/mailbox` (worktree `~/Projects/fullstack-hono-react-cf-mailbox`) is pushed up to `6bbfa6e`; `20b6c66` (phase 1: API, pages, ownership tests) is committed, **not pushed**.
-- **Uncommitted**: phase 2 (organise and live): labels, bulk, search, live updates, trash purge alarm, `userDeleted`, their pages (`app/LabelList.tsx`, the rewritten `app/MailView.tsx`, `app/live-client.ts`), `organise.test.ts`, and the SPEC/PLAN/`spec-interactive.html` edits. `check`, `test` (413), and `build` pass; checked in a browser (live row and toast, label menu, bulk bar, search, labels page, command palette).
+- Committed in `a048433`, not pushed: phase 2 (organise and live): labels, bulk, search, live updates, trash purge alarm, `userDeleted`, their pages (`app/LabelList.tsx`, the rewritten `app/MailView.tsx`, `app/live-client.ts`), `organise.test.ts`, and the SPEC/PLAN/`spec-interactive.html` edits (the README block of phase 3 is uncommitted). `check`, `test` (413), and `build` pass; checked in a browser (live row and toast, label menu, bulk bar, search, labels page, command palette).
 - Phases 0 to 2 are done. Not tested: a message postal-mime cannot parse; an alias deleted between resolve and store.
 
 ## Next
 
-PLAN.md phase 3: the README block (Email Routing setup, Workers Paid, R2 not in backups), then a deploy to a test account and domain (needs the user: R2 bucket, secrets, Email Routing). That deploy also answers what Email Routing tells the sender when the hook throws (SPEC, open question 3). Phases 4 (Telegram) and 5 (rules) follow.
+PLAN.md phase 3: the README block is written; what is left is a deploy to a test account and domain (needs the user: R2 bucket, secrets, Email Routing). That deploy also answers what Email Routing tells the sender when the hook throws (SPEC, open question 3). Phases 4 (Telegram) and 5 (rules) follow.
 
 Small things left over: "empty trash" button, sidebar unread badge (no slot in the starter's nav), a member's session checked in a browser (tests cover it).
 

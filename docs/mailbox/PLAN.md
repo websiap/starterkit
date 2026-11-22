@@ -46,7 +46,7 @@ Rules for every step:
 - [x] Tests (`organise.test.ts`): labels per account, bulk over 100 ids, search never crosses accounts, socket signals only for the owner and admins, purge age, retention, batching and next run, user deletion empties the prefix.
 
 ### 3. Deploy notes
-- [ ] README block: Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups.
+- [x] README block "Mailbox (this branch)": Email Routing setup (catch-all to the Worker), Workers Paid recommendation, R2 not in backups, refusals are final.
 - [ ] Deployed once to a test account and domain (needs the user).
 
 ### 4. Telegram (`mailbox-telegram`)
