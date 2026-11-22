@@ -24,13 +24,14 @@ Rules for every step:
 - [x] Write SPEC.md and PLAN.md.
 - [x] Visual spec `spec-interactive.html` (diagrams) and clickable prototypes in `prototypes/` (starter theme, made-up data).
 - [x] User reviews the spec: questions 1, 2, 4 decided; 3 is researched in phase 1.
-- [ ] `src/project/config.ts` (`appName`, `disabled: ['notes']`), `src/project/env.d.ts` (`MAIL: R2Bucket`), `r2_buckets` in `wrangler.jsonc`, `postal-mime` dependency.
+- [x] `src/project/config.ts` (`appName`, `disabled: ['notes']`), `src/project/env.d.ts` (`MAIL: R2Bucket`), `r2_buckets` in `wrangler.jsonc`, `postal-mime` 4 dependency.
 
 ### 1. Receive and read
-- [ ] Migration `mailbox_0001_mailbox`: aliases, emails, attachments, labels, email_labels, FTS5 table and triggers, indexes.
-- [ ] `settings.ts`: domain, catch-all, catch-all owner, daily limit, retention.
-- [ ] `email` hook: recipient split, `mailboxResolveRecipient`, raw to R2, parse, attachments and HTML to R2, `mailboxStoreEmail`. Fallback row when parsing fails.
-- [ ] Tests: known, disabled, unknown alias; other domain; empty domain; invalid local part; daily limit; `+tag`; raw stored before parse; malformed message still listed; attachments and Content-ID; text cap.
+- [x] Migration `mailbox_0001_mailbox`: aliases, emails, attachments, labels, email_labels, FTS5 table and triggers, indexes.
+- [x] `settings.ts`: domain, catch-all, catch-all owner (a username; empty or inactive: first admin), daily limit, retention.
+- [x] `email` hook (`ingest.ts`): recipient split, `mailboxResolveRecipient`, raw to R2, parse, attachments and HTML to R2, `mailboxStoreEmail`. Fallback row when parsing fails; files removed when the alias vanished meanwhile.
+- [x] Tests (`ingest.test.ts`): known, disabled, unknown alias; other domain; empty domain; invalid local part; catch-all off; daily limit; catch-all owner and its fallback; `+tag` and case; raw file; FTS; HTML stripped, remote images, attachments and Content-ID; HTML-only text; text cap.
+- [ ] Not tested yet: a message postal-mime cannot parse (no input found that makes it throw), and an alias deleted between resolve and store.
 - [ ] API: list (folders, alias, cursor), details, flags, delete, counts, body (CSP, `?images=1`, `cid:` inlining, no SVG), raw, attachment (headers).
 - [ ] Ownership tests: for a member, another account's alias, email, attachment answer 404 and search never crosses accounts; an admin reaches them all, filters by account, and opening another account's email leaves it unread.
 - [ ] `/app/mail` list and reading pane, `/app/aliases`; sidebar entries; Indonesian copy.
