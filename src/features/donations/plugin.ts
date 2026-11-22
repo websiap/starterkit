@@ -16,6 +16,7 @@ import * as invoice from './invoice'
 import * as settlement from './settlement'
 import * as contacts from './contacts'
 import * as tasks from './tasks'
+import * as followup from './followup'
 import * as payments from './payments'
 import * as media from './media'
 import type { AssetMeta } from './media'
@@ -169,6 +170,16 @@ const plugin = definePlugin({
     donationsTaskTemplates: read(({ sql }: RpcContext, userId: number) => tasks.listTemplates(sql, userId)),
     donationsTaskTemplateUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: tasks.TemplateInput) => tasks.updateTemplate(sql, userId, id, input)),
     donationsTeamAlerts: read(({ sql }: RpcContext, userId: number) => tasks.teamAlerts(sql, userId)),
+
+    donationsFollowupStages: read(({ sql }: RpcContext, userId: number) => followup.listStages(sql, userId)),
+    donationsFollowupStageUpdate: write(({ storage }: RpcContext, userId: number, stage: number, value: unknown) => followup.updateStage(storage, userId, stage, value)),
+    donationsCampaignFollowup: write(({ storage }: RpcContext, userId: number, campaignId: number, enabled: unknown) => followup.setCampaignFollowup(storage, userId, campaignId, enabled)),
+    donationsSchedules: read(({ sql }: RpcContext, userId: number, groupId: number) => {
+      const error = contacts.staffActor(sql, userId)
+      return 'error' in error ? error : followup.listSchedules(sql, groupId)
+    }),
+    donationsScheduleSave: write(({ storage, env }: RpcContext, userId: number, id: number | null, value: unknown) => followup.saveSchedule(storage, env, userId, id, value)),
+    donationsScheduleDelete: write(({ storage }: RpcContext, userId: number, id: number, groupId: number) => followup.deleteSchedule(storage, userId, id, groupId)),
   },
 })
 

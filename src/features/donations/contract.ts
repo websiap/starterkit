@@ -1072,3 +1072,70 @@ export const taskCreateInput = (value: unknown): TaskCreateInput | null => {
   if (typeof donationId !== 'number' || !Number.isSafeInteger(donationId) || donationId <= 0) return null
   return { kind: 'receipt_link', donationId }
 }
+
+/** One of the five follow-up stages (DESIGN §5): a delay after checkout, the followup template it renders, and
+ *  its on/off switch. */
+export type FollowupStageView = { stage: number; delayHours: number; templateId: number; templateName: string; enabled: boolean }
+export type StageInput = { delayHours: number; templateId: number; enabled: boolean }
+export const stageInput = (value: unknown): StageInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const delayHours = v.delayHours
+  if (typeof delayHours !== 'number' || !Number.isSafeInteger(delayHours) || delayHours < 1 || delayHours > 8760) return null
+  const templateId = v.templateId
+  if (typeof templateId !== 'number' || !Number.isSafeInteger(templateId) || templateId <= 0) return null
+  if (typeof v.enabled !== 'boolean') return null
+  return { delayHours, templateId, enabled: v.enabled }
+}
+
+/** A message schedule (PLAN phase 5 item 3): a rule that turns into occurrences, each occurrence into a batch of
+ *  tasks for one contact group. `weekday` 0 = Sunday … 6 = Saturday; `monthday` clamps to the month's last day. */
+export type ScheduleView = {
+  id: number; name: string; groupId: number; groupName: string; templateId: number; templateName: string
+  rule: 'once' | 'daily' | 'weekly' | 'monthly'; weekday: number | null; monthday: number | null
+  time: string; timezone: string; startAt: string; batchSize: number; batchDelayMinutes: number
+  assignee: number | null; assigneeName: string | null; paused: boolean; version: number
+}
+export type ScheduleInput = {
+  name: string; groupId: number; templateId: number; rule: 'once' | 'daily' | 'weekly' | 'monthly'
+  weekday: number | null; monthday: number | null; time: string; timezone: string; startAt: string
+  batchSize: number; batchDelayMinutes: number; assignee: number | null; paused: boolean
+}
+export const scheduleInput = (value: unknown): ScheduleInput | null => {
+  if (!value || typeof value !== 'object') return null
+  const v = value as Record<string, unknown>
+  const name = typeof v.name === 'string' ? v.name.trim() : ''
+  if (name.length < 1 || name.length > 80) return null
+  const groupId = v.groupId
+  if (typeof groupId !== 'number' || !Number.isSafeInteger(groupId) || groupId <= 0) return null
+  const templateId = v.templateId
+  if (typeof templateId !== 'number' || !Number.isSafeInteger(templateId) || templateId <= 0) return null
+  const rules = ['once', 'daily', 'weekly', 'monthly'] as const
+  if (typeof v.rule !== 'string' || !rules.includes(v.rule as ScheduleInput['rule'])) return null
+  const rule = v.rule as ScheduleInput['rule']
+  let weekday: number | null = null
+  if (rule === 'weekly') {
+    if (typeof v.weekday !== 'number' || !Number.isInteger(v.weekday) || v.weekday < 0 || v.weekday > 6) return null
+    weekday = v.weekday
+  }
+  let monthday: number | null = null
+  if (rule === 'monthly') {
+    if (typeof v.monthday !== 'number' || !Number.isInteger(v.monthday) || v.monthday < 1 || v.monthday > 31) return null
+    monthday = v.monthday
+  }
+  const time = typeof v.time === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v.time) ? v.time : null
+  if (!time) return null
+  const timezone = typeof v.timezone === 'string' && v.timezone.trim().length >= 1 && v.timezone.trim().length <= 40 ? v.timezone.trim() : null
+  if (!timezone) return null
+  const startAt = typeof v.startAt === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v.startAt) ? v.startAt : null
+  if (!startAt) return null
+  const batchSize = v.batchSize
+  if (typeof batchSize !== 'number' || !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 500) return null
+  const batchDelayMinutes = v.batchDelayMinutes
+  if (typeof batchDelayMinutes !== 'number' || !Number.isSafeInteger(batchDelayMinutes) || batchDelayMinutes < 0 || batchDelayMinutes > 1440) return null
+  const assignee = v.assignee === null || v.assignee === undefined ? null
+    : typeof v.assignee === 'number' && Number.isSafeInteger(v.assignee) && v.assignee > 0 ? v.assignee : null
+  if (typeof v.paused !== 'boolean') return null
+  return { name, groupId, templateId, rule, weekday, monthday,
+    time, timezone, startAt, batchSize, batchDelayMinutes, assignee, paused: v.paused }
+}

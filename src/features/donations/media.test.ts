@@ -44,7 +44,7 @@ const assetRow = (key: string) => inMain(ctx => ctx.sql.exec<{ id: number; state
 /** Runs the real cleanup job for one asset, the way the alarm would. */
 const runCleanup = (assetId: number) => inMain(ctx => ASSET_CLEANUP.run(
   { id: 1, kind: ASSET_CLEANUP.name, entity: String(assetId), entityVersion: null, payload: {}, attempts: 1 },
-  { env: ctx.env, sql: ctx.sql, write: ctx.write, signal: new AbortController().signal }))
+  { env: ctx.env, sql: ctx.sql, write: ctx.write, storage: ctx.storage, signal: new AbortController().signal }))
 
 /** Makes a claim (or a staged upload) due, as if the grace had passed. */
 const ageClaim = (key: string) => inMain(ctx => {

@@ -213,7 +213,7 @@ describe('cs tasks', () => {
     const list = await call('/api/admin/pesan', { cookie: admin }).then(async r => ({ status: r.status, body: await r.json<{ templates?: TemplateView[] }>() }))
     expect(list.status).toBe(200)
     const names = list.body.templates!.map(t => t.name).sort()
-    expect(names.sort()).toEqual(['Bukti transfer masuk', 'Donasi baru', 'Terima kasih', 'Tautan invoice'].sort())
+    expect(names.sort()).toEqual(['Bukti transfer masuk', 'Donasi baru', 'Pengingat tahap 1', 'Pengingat tahap 2', 'Pengingat tahap 3', 'Pengingat tahap 4', 'Pengingat tahap 5', 'Terima kasih', 'Tautan invoice'].sort())
     expect((await call('/api/admin/pesan', { cookie: cs })).status).toBe(403)
     const first = list.body.templates![0]!
     const saved = await call(`/api/admin/pesan/${first.id}`, { method: 'PUT', cookie: admin, body: { kind: first.kind, stage: first.stage, name: first.name, body: 'Halo {nama}, donasi {invoice} dari *{kampanye}* {rahasia}' } })

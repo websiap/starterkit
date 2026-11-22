@@ -176,7 +176,7 @@ describe('the settlement', () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async (_, state) => {
       await UNIQUE_ALLOCATION_RELEASE.run(
         { id: 0, kind: 'unique-allocation.release', entity: job!.entity, entityVersion: null, payload: {}, attempts: 0 },
-        { env, sql: state.storage.sql, write: async (fn) => fn(), signal: new AbortController().signal })
+        { env, sql: state.storage.sql, write: async (fn) => fn(), storage: state.storage, signal: new AbortController().signal })
     })
     expect(await inMain(sql => sql.exec<{ released: number | null }>(
       'SELECT released_at AS released FROM donations_unique_allocations WHERE donation_id = ?', id).toArray()[0]))

@@ -8,17 +8,20 @@ import { useState, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CheckCheck, CircleCheck, CircleX, ListOrdered, MessageCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TaskDetail, TaskKind, TaskView } from '@/features/donations/contract'
+import type { FollowupStageView, TaskDetail, TaskKind, TaskView } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
+import { Checkbox } from '@/ui/components/checkbox'
+import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Textarea } from '@/ui/components/textarea'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
+import { useOutletContext } from 'react-router-dom'
 
 const when = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const rp = (value: string, currency: 'IDR' | 'MYR') => displayAmount(BigInt(value), currency)
@@ -150,7 +153,66 @@ function OpenCard({ task, onCompose }: { task: TaskView; onCompose: () => void }
 
 const STATE_BADGE = { sent: { label: 'Terkirim', variant: 'success' as const }, skipped: { label: 'Dilewati', variant: 'secondary' as const }, dropped: { label: 'Gugur', variant: 'outline' as const }, cancelled: { label: 'Dibatalkan', variant: 'outline' as const } }
 
+/** The five follow-up stages (administrator only): how long after checkout each reminder waits, which template
+ *  it renders, and whether it is on. A stage's already-created tasks stay as they are when this changes. */
+function StagesCard() {
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const stages = useQuery({ queryKey: ['/api/operasional/tahap'], queryFn: () => request<{ stages: FollowupStageView[] }>('/api/operasional/tahap', 'GET') })
+  const templates = useQuery({ queryKey: ['/api/admin/pesan'], queryFn: () => request<{ templates: { id: number; kind: string; name: string }[] }>('/api/admin/pesan', 'GET'), retry: false })
+  const followups = (templates.data?.templates ?? []).filter(t => t.kind === 'followup')
+  const [draft, setDraft] = useState<Record<number, { delayHours: number; templateId: number; enabled: boolean }>>({})
+  const row = (stage: FollowupStageView) => draft[stage.stage] ?? { delayHours: stage.delayHours, templateId: stage.templateId, enabled: stage.enabled }
+  const save = async (stage: FollowupStageView) => {
+    setBusy(true)
+    try {
+      await request(`/api/operasional/tahap/${stage.stage}`, 'PUT', row(stage))
+      toast.success(`Tahap ${stage.stage} disimpan.`)
+      void client.invalidateQueries({ queryKey: ['/api/operasional/tahap'] })
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Gagal menyimpan.') } finally { setBusy(false) }
+  }
+  return <Card>
+    <CardContent className="space-y-3 py-5">
+      <div>
+        <h3 className="font-semibold">Tahap pengingat</h3>
+        <p className="text-sm text-muted-foreground">Lima tahap tindak lanjut donasi yang menunggu. Setiap tahap membuat satu tugas per donasi — pengirimannya tetap lewat CS.</p>
+      </div>
+      {stages.isLoading && <Skeleton className="h-24 w-full" />}
+      <div className="space-y-2">
+        {(stages.data?.stages ?? []).map(stage => {
+          const value = row(stage)
+          const dirty = value.delayHours !== stage.delayHours || value.templateId !== stage.templateId || value.enabled !== stage.enabled
+          return <div key={stage.stage} className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
+            <div className="w-20 space-y-1">
+              <Label htmlFor={`stage-${stage.stage}`}>Tahap</Label>
+              <div id={`stage-${stage.stage}`} className="py-2 text-sm font-medium">{stage.stage}</div>
+            </div>
+            <div className="w-28 space-y-1">
+              <Label htmlFor={`delay-${stage.stage}`}>Jeda (jam)</Label>
+              <Input id={`delay-${stage.stage}`} type="number" min={1} max={8760} value={value.delayHours}
+                onChange={e => setDraft({ ...draft, [stage.stage]: { ...value, delayHours: Math.max(1, Math.min(8760, Number(e.target.value) || 1)) } })} />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label>Template</Label>
+              <Select value={String(value.templateId)} onValueChange={v => setDraft({ ...draft, [stage.stage]: { ...value, templateId: Number(v) } })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{followups.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <label className="flex items-center gap-2 pb-2 text-sm">
+              <Checkbox checked={value.enabled} onCheckedChange={checked => setDraft({ ...draft, [stage.stage]: { ...value, enabled: checked === true } })} />
+              Aktif
+            </label>
+            <Button type="button" size="sm" variant={dirty ? 'default' : 'outline'} disabled={!dirty || busy} onClick={() => void save(stage)}>Simpan</Button>
+          </div>
+        })}
+      </div>
+    </CardContent>
+  </Card>
+}
+
 export default function Tugas() {
+  const { user } = useOutletContext<Workspace>()
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('open')
   const [kind, setKind] = useState<TaskKind | 'all'>('all')
   const [composeId, setComposeId] = useState<number | null>(null)
@@ -217,5 +279,6 @@ export default function Tugas() {
       </Table>
     </div>}
     {composeId !== null && <ComposeDialog id={composeId} onClose={() => setComposeId(null)} />}
+    {user.role === 'admin' && <StagesCard />}
   </div>
 }

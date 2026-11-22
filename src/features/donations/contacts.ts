@@ -12,7 +12,7 @@ import { whatsappNumber } from './whatsapp'
 export type { Contact, ContactGroup, ContactInput, ContactList, GroupInput }
 
 /** Contacts are staff work: an administrator, or a CS. A plain member is answered like a stranger. */
-const staffActor = (sql: SqlStorage, userId: number): Actor | DomainError => {
+export const staffActor = (sql: SqlStorage, userId: number): Actor | DomainError => {
   const actor = actorOf(sql, userId)
   if (!actor) return { error: 'Masuk untuk melanjutkan.', status: 401 }
   if (actor.role !== 'admin' && actor.cs === null) return { error: 'Halaman ini khusus petugas.', status: 403 }

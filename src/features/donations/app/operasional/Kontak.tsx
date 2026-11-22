@@ -4,9 +4,9 @@
 // requested groups instead of making a second row. Opening this screen sends nothing.
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardPaste, Download, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { CalendarPlus, ClipboardPaste, Download, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Contact, ContactGroup, ContactList } from '@/features/donations/contract'
+import type { Contact, ContactGroup, ContactList, ScheduleView } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -158,6 +158,179 @@ function GroupDialog({ initial, onClose }: { initial: ContactGroup | null; onClo
   </Dialog>
 }
 
+const RULE_LABEL: Record<ScheduleView['rule'], string> = { once: 'Sekali', daily: 'Setiap hari', weekly: 'Setiap minggu', monthly: 'Setiap bulan' }
+const WEEKDAYS = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+const ZONES = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura']
+
+type ScheduleForm = {
+  name: string; rule: ScheduleView['rule']; weekday: number | null; monthday: number | null; time: string
+  timezone: string; startAt: string; batchSize: number; batchDelayMinutes: number; assignee: number | null; paused: boolean
+}
+
+/** The schedule form: one rule turning into occurrences, each occurrence into a batch of tasks in Tindak lanjut. */
+function ScheduleDialog({ group, initial, onClose }: { group: ContactGroup; initial: ScheduleView | null; onClose: () => void }) {
+  const client = useQueryClient()
+  const [form, setForm] = useState<ScheduleForm & { templateId: number | null }>({
+    name: initial?.name ?? '', rule: initial?.rule ?? 'daily', weekday: initial?.weekday ?? 5, monthday: initial?.monthday ?? 1,
+    time: initial?.time ?? '09:00', timezone: initial?.timezone ?? 'Asia/Jakarta',
+    startAt: initial?.startAt ?? new Date().toISOString().slice(0, 10), templateId: initial?.templateId ?? null,
+    batchSize: initial?.batchSize ?? 50, batchDelayMinutes: initial?.batchDelayMinutes ?? 0,
+    assignee: initial?.assignee ?? null, paused: initial?.paused ?? false,
+  })
+  const [busy, setBusy] = useState(false)
+  const templates = useQuery({ queryKey: ['/api/admin/pesan'], queryFn: () => request<{ templates: { id: number; name: string }[] }>('/api/admin/pesan', 'GET'), retry: false })
+  const staff = useQuery({ queryKey: ['/api/admin/anggota'], queryFn: () => request<{ items: { userId: number; name: string; kind: string }[] }>('/api/admin/anggota', 'GET'), retry: false })
+  const csList = (staff.data?.items ?? []).filter(entry => entry.kind === 'cs' || entry.kind === 'admin')
+  const save = async () => {
+    if (!form.templateId) return
+    setBusy(true)
+    try {
+      await request(initial ? `/api/operasional/jadwal/${initial.id}` : '/api/operasional/jadwal', initial ? 'PUT' : 'POST', { ...form, templateId: form.templateId, groupId: group.id })
+      toast.success('Jadwal disimpan. Tugasnya muncul di Tindak lanjut saat jatuh tempo.')
+      void client.invalidateQueries({ queryKey: ['/api/operasional/jadwal'] })
+      onClose()
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Gagal menyimpan.') } finally { setBusy(false) }
+  }
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+    <DialogContent className="max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{initial ? 'Ubah jadwal' : 'Jadwal pesan baru'}</DialogTitle>
+        <DialogDescription>Untuk grup {group.name}. Saat jatuh tempo, jadwal membuat tugas untuk CS di Tindak lanjut — tidak mengirim apa pun sendiri.</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="ds-name">Nama jadwal</Label>
+          <Input id="ds-name" value={form.name} maxLength={80} placeholder="Misal: Kabar mingguan" onChange={e => setForm({ ...form, name: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-rule">Ulangi</Label>
+          <Select value={form.rule} onValueChange={value => setForm({ ...form, rule: value as ScheduleView['rule'] })}>
+            <SelectTrigger id="ds-rule"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="once">Sekali</SelectItem>
+              <SelectItem value="daily">Setiap hari</SelectItem>
+              <SelectItem value="weekly">Setiap minggu</SelectItem>
+              <SelectItem value="monthly">Setiap bulan</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {form.rule === 'weekly' && <div className="space-y-2">
+          <Label htmlFor="ds-day">Hari</Label>
+          <Select value={String(form.weekday ?? 5)} onValueChange={value => setForm({ ...form, weekday: Number(value) })}>
+            <SelectTrigger id="ds-day"><SelectValue /></SelectTrigger>
+            <SelectContent>{WEEKDAYS.map((label, index) => <SelectItem key={index} value={String(index)}>{label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>}
+        {form.rule === 'monthly' && <div className="space-y-2">
+          <Label htmlFor="ds-monthday">Tanggal (1–31)</Label>
+          <Input id="ds-monthday" type="number" min={1} max={31} value={form.monthday ?? 1}
+            onChange={e => setForm({ ...form, monthday: Math.max(1, Math.min(31, Number(e.target.value) || 1)) })} />
+        </div>}
+        <div className="space-y-2">
+          <Label htmlFor="ds-time">Jam</Label>
+          <Input id="ds-time" type="time" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-zone">Zona waktu</Label>
+          <Select value={form.timezone} onValueChange={value => setForm({ ...form, timezone: value })}>
+            <SelectTrigger id="ds-zone"><SelectValue /></SelectTrigger>
+            <SelectContent>{ZONES.map(zone => <SelectItem key={zone} value={zone}>{zone}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-start">Mulai tanggal</Label>
+          <Input id="ds-start" type="date" value={form.startAt} onChange={e => setForm({ ...form, startAt: e.target.value })} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-template">Template pesan</Label>
+          <Select value={form.templateId ? String(form.templateId) : ''} onValueChange={value => setForm({ ...form, templateId: Number(value) })}>
+            <SelectTrigger id="ds-template"><SelectValue placeholder="Pilih template" /></SelectTrigger>
+            <SelectContent>{(templates.data?.templates ?? []).map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}</SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">Sapaan dan nama diisi per kontak.</p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-cs">Tugas untuk</Label>
+          <Select value={form.assignee === null ? 'all' : String(form.assignee)} onValueChange={value => setForm({ ...form, assignee: value === 'all' ? null : Number(value) })}>
+            <SelectTrigger id="ds-cs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Dibagi ke semua CS</SelectItem>
+              {csList.map(entry => <SelectItem key={entry.userId} value={String(entry.userId)}>{entry.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-batch">Ukuran batch</Label>
+          <Input id="ds-batch" type="number" min={1} max={500} value={form.batchSize} onChange={e => setForm({ ...form, batchSize: Math.max(1, Math.min(500, Number(e.target.value) || 1)) })} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="ds-delay">Jeda antar batch (menit)</Label>
+          <Input id="ds-delay" type="number" min={0} max={1440} value={form.batchDelayMinutes} onChange={e => setForm({ ...form, batchDelayMinutes: Math.max(0, Math.min(1440, Number(e.target.value) || 0)) })} />
+        </div>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <Checkbox checked={form.paused} onCheckedChange={checked => setForm({ ...form, paused: checked === true })} />
+          <span>Dijeda<span className="block text-xs text-muted-foreground">Kejadian yang terlewat saat dijeda tidak dibuat ulang.</span></span>
+        </label>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
+        <Button type="button" disabled={busy || !form.name.trim() || !form.templateId} onClick={() => void save()}>Simpan jadwal</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+}
+
+/** The schedules card under a selected group: what will create tasks, and when. */
+function SchedulesCard({ group, admin }: { group: ContactGroup; admin: boolean }) {
+  const client = useQueryClient()
+  const [dialog, setDialog] = useState<ScheduleView | 'new' | null>(null)
+  const [busy, setBusy] = useState<number | null>(null)
+  const { data, isLoading } = useQuery({
+    queryKey: ['/api/operasional/jadwal', group.id],
+    queryFn: () => request<{ schedules: ScheduleView[] }>(`/api/operasional/jadwal?groupId=${group.id}`, 'GET'),
+  })
+  const schedules = data?.schedules ?? []
+  const act = async (id: number, run: () => Promise<unknown>, message: string) => {
+    setBusy(id)
+    try { await run(); toast.success(message); void client.invalidateQueries({ queryKey: ['/api/operasional/jadwal'] }) }
+    catch (err) { toast.error(err instanceof Error ? err.message : 'Gagal.') } finally { setBusy(null) }
+  }
+  const describe = (s: ScheduleView) => {
+    const day = s.rule === 'weekly' ? ` · ${WEEKDAYS[s.weekday ?? 0]}` : s.rule === 'monthly' ? ` · tgl ${s.monthday}` : ''
+    return `${RULE_LABEL[s.rule]}${day} · ${s.time} ${s.timezone.split('/')[1] ?? s.timezone} · ${s.templateName} · ${s.assigneeName ?? 'semua CS'}${s.paused ? ' · dijeda' : ''}`
+  }
+  return <Card>
+    <CardContent className="space-y-3 py-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">Jadwal pesan ke grup ini</h3>
+          <p className="text-sm text-muted-foreground">Saat jatuh tempo, jadwal membuat tugas untuk CS di Tindak lanjut. Kontak yang berhenti berlangganan dilewati.</p>
+        </div>
+        {admin && <Button type="button" variant="outline" size="sm" onClick={() => setDialog('new')}><CalendarPlus />Jadwal baru</Button>}
+      </div>
+      {isLoading && <Skeleton className="h-16 w-full" />}
+      {!isLoading && !schedules.length && <p className="text-sm text-muted-foreground">Belum ada jadwal.</p>}
+      {!!schedules.length && <div className="divide-y rounded-lg border">
+        {schedules.map(s => <div key={s.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{s.name}</p>
+            <p className="text-xs text-muted-foreground">{describe(s)}</p>
+          </div>
+          {s.paused ? <Badge variant="warning">Dijeda</Badge> : <Badge variant="success">Aktif</Badge>}
+          {admin && <>
+            <Button type="button" variant="ghost" size="sm" disabled={busy === s.id}
+              onClick={() => void act(s.id, () => request(`/api/operasional/jadwal/${s.id}`, 'PUT', { ...s, paused: !s.paused }), s.paused ? 'Jadwal aktif.' : 'Jadwal dijeda.')}>{s.paused ? 'Aktifkan' : 'Jeda'}</Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Ubah jadwal" onClick={() => setDialog(s)}><Pencil /></Button>
+            <Button type="button" variant="ghost" size="icon" aria-label="Hapus jadwal" disabled={busy === s.id}
+              onClick={() => { if (window.confirm(`Hapus jadwal ${s.name}? Tugas yang sudah dibuat tetap ada.`)) void act(s.id, () => request(`/api/operasional/jadwal/${s.id}?groupId=${group.id}`, 'DELETE'), 'Jadwal dihapus.') }}><Trash2 /></Button>
+          </>}
+        </div>)}
+      </div>}
+    </CardContent>
+    {dialog && <ScheduleDialog group={group} initial={dialog === 'new' ? null : dialog} onClose={() => setDialog(null)} />}
+  </Card>
+}
+
 function DeleteGroupDialog({ group, onClose }: { group: ContactGroup; onClose: () => void }) {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -302,6 +475,7 @@ export default function Kontak() {
           </Table>
         </div>}
         <p className="text-sm text-muted-foreground">{contacts.length} dari {data?.total ?? 0} kontak</p>
+        {current && <SchedulesCard group={current} admin={admin} />}
         {admin && <Card>
           <CardContent className="flex flex-wrap items-center gap-2 py-4">
             <Button type="button" variant="outline" size="sm"><ClipboardPaste />Tempel dari spreadsheet</Button>

@@ -100,7 +100,7 @@ const donationContext = (sql: SqlStorage, donationId: number) => {
 
 /** Renders a template for one donation, filling the donor and CS tokens from the database. `override` replaces
  *  individual context values first (a fresh capability link, say). */
-function renderForDonation(sql: SqlStorage, body: string, donationId: number, csName: string,
+export function renderForDonation(sql: SqlStorage, body: string, donationId: number, csName: string,
   override: Partial<Record<(typeof TOKENS)[number], string>> = {}): string | null {
   const found = donationContext(sql, donationId)
   if (!found) return null
@@ -108,7 +108,7 @@ function renderForDonation(sql: SqlStorage, body: string, donationId: number, cs
 }
 
 /** The staff name a task is attributed to: the assigned CS when there is one, otherwise the organization. */
-const csNameFor = (sql: SqlStorage, donationId: number): string => {
+export const csNameFor = (sql: SqlStorage, donationId: number): string => {
   const row = sql.exec<{ name: string | null }>(
     `SELECT coalesce(party.name, nullif(staff.display_name, ''), staff.username) AS name
      FROM donations_donations AS d

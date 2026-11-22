@@ -26,7 +26,7 @@ export type JobResult =
 
 export type Job = { id: number; kind: string; entity: string | null; entityVersion: number | null; payload: unknown; attempts: number }
 
-export type JobRunContext = Pick<RpcContext, 'env' | 'sql' | 'write'> & {
+export type JobRunContext = Pick<RpcContext, 'env' | 'sql' | 'write' | 'storage'> & {
   /** Aborted when the job's time is up: pass it to `fetch`. */
   signal: AbortSignal
 }
@@ -222,7 +222,7 @@ async function execute(ctx: RpcContext, kinds: ReadonlyMap<string, JobKind>, job
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<'timeout'>(resolve => { timer = setTimeout(() => { controller.abort(); resolve('timeout') }, limits.timeoutMs) })
   try {
-    const result = await Promise.race([kind.run(job, { env: ctx.env, sql: ctx.sql, write: ctx.write, signal: controller.signal }), timeout])
+    const result = await Promise.race([kind.run(job, { env: ctx.env, sql: ctx.sql, write: ctx.write, storage: ctx.storage, signal: controller.signal }), timeout])
     return result === 'timeout' ? unclear('Waktu habis sebelum ada jawaban.') : result
   } catch (error) {
     if (!isBusy(error)) console.error('donations job failed', job.kind, job.id, error instanceof Error ? error.message : error)

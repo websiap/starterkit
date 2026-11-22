@@ -561,4 +561,32 @@ export const migrations = [
   CREATE UNIQUE INDEX donations_tasks_proof_open ON donations_tasks(donation_id) WHERE kind = 'proof' AND state = 'open';
   CREATE UNIQUE INDEX donations_tasks_recipient ON donations_tasks(occurrence_id, contact_id) WHERE occurrence_id IS NOT NULL;`,
   },
+  {
+    // The five follow-up stages and the per-campaign switch (DESIGN §5, INVENTORY 7.1). A stage pairs a delay with
+    // a followup template; the scan job creates each pending donation's next stage task when its delay has passed.
+    // The five stage texts are seeded here (the tasks migration seeds none) so the stages reference real rows.
+    name: 'donations_0017_followup',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN followup INTEGER NOT NULL DEFAULT 1 CHECK(followup IN (0, 1));
+
+  CREATE TABLE donations_followup_stages (
+    stage INTEGER PRIMARY KEY CHECK(stage BETWEEN 1 AND 5),
+    delay_hours INTEGER NOT NULL CHECK(delay_hours BETWEEN 1 AND 8760),
+    template_id INTEGER NOT NULL REFERENCES donations_task_templates(id),
+    enabled INTEGER NOT NULL CHECK(enabled IN (0, 1))
+  ) STRICT;
+
+  INSERT INTO donations_task_templates (kind, stage, name, body, created_at, updated_at) VALUES
+    ('followup', 1, 'Pengingat tahap 1', 'Assalamu''alaikum {sapaan} {nama},\n\nSekadar mengingatkan: donasi Anda {invoice} sebesar *{jumlah}* untuk *{kampanye}* masih menunggu pembayaran.\n\nTransfer ke {bank}{kode_unik}.\n\nTautan donasi: {tautan_invoice}\n\nSalam, {cs}', 0, 0),
+    ('followup', 2, 'Pengingat tahap 2', 'Assalamu''alaikum {sapaan} {nama},\n\nApakah ada kendala saat pembayaran donasi {invoice}? Kami siap membantu.\n\nTransfer ke {bank}{kode_unik} atau buka lagi: {tautan_invoice}\n\nSalam, {cs}', 0, 0),
+    ('followup', 3, 'Pengingat tahap 3', 'Assalamu''alaikum {sapaan} {nama},\n\nDonasi {invoice} untuk *{kampanye}* masih kami tunggu. Bila niatnya sudah berubah, abaikan pesan ini ya.\n\nTautan donasi: {tautan_invoice}\n\nSalam, {cs}', 0, 0),
+    ('followup', 4, 'Pengingat tahap 4', 'Assalamu''alaikum {sapaan} {nama},\n\nIni pengingat terakhir untuk donasi {invoice} sebesar *{jumlah}*. Sebelum jatuh tempo, masih bisa dibayar lewat:\n\n{bank}{kode_unik}\n\nSalam, {cs}', 0, 0),
+    ('followup', 5, 'Pengingat tahap 5', 'Assalamu''alaikum {sapaan} {nama},\n\nBatas waktu pembayaran donasi {invoice} sebesar *{jumlah}* sudah sangat dekat. Mohon selesaikan transfernya hari ini:\n\n{bank}{kode_unik}\n\nSalam, {cs}', 0, 0);
+
+  INSERT INTO donations_followup_stages (stage, delay_hours, template_id, enabled) VALUES
+    (1, 6, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 1'), 1),
+    (2, 24, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 2'), 1),
+    (3, 40, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 3'), 1),
+    (4, 46, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 4'), 1),
+    (5, 47, (SELECT id FROM donations_task_templates WHERE name = 'Pengingat tahap 5'), 1);`,
+  },
 ]
