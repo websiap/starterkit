@@ -646,6 +646,21 @@ export type PublicCampaign = {
   updates: { id: number; title: string; shownAt: string; body: string }[]
 }
 
+/** One card of the public campaign listing (the prototype's `pub-beranda.html`): published, listed, in a public
+ *  category. The collected total and donor count arrive with the donation phase; the card shows an empty progress. */
+export type PublicCampaignCard = {
+  slug: string
+  title: string
+  category: string
+  categorySlug: string
+  currency: Currency
+  target: string | null
+  deadline: string | null
+  cover: string | null
+  /** The campaign's donation form type; the listing's zakat card links to a zakat campaign. */
+  formType: FormType | null
+}
+
 /** How much of the story is shown before "Baca selengkapnya" (INVENTORY 2.25 `readmore_description`). */
 export const READMORE_LIMIT = 1200
 

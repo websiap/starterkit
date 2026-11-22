@@ -14,7 +14,7 @@ import { seedForm } from './forms'
 import {
   campaignPath, categoryName, slugify,
   type CampaignAction, type CampaignDetail, type CampaignInput, type CampaignRow, type CampaignStatus, type Category, type CategoryInput,
-  type DomainError, type PageOptionsInput, type PublicCampaign,
+  type DomainError, type PageOptionsInput, type PublicCampaign, type PublicCampaignCard,
 } from './contract'
 import type { FormType } from './form-meta'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
@@ -154,7 +154,8 @@ function renumberCategories(sql: SqlStorage, now: number) {
 
 const CAMPAIGNS = `(
   SELECT donations_campaigns.*, CAST(donations_campaigns.target AS TEXT) AS target_text,
-    donations_categories.name AS category_name, donations_categories.private AS category_private
+    donations_categories.name AS category_name, donations_categories.slug AS category_slug,
+    donations_categories.private AS category_private
   FROM donations_campaigns JOIN donations_categories ON donations_categories.id = donations_campaigns.category_id
 ) AS campaigns`
 
@@ -352,6 +353,25 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
 }
 
 // ---- The public page
+
+/**
+ * Every card of the public listing (the prototype's `pub-beranda.html`): published, listed, in a public category —
+ * private categories and unlisted campaigns never appear. Newest first. The page filters and paginates this in
+ * memory; the listing definitions with their own limits and orders arrive with the embeds (phase 8).
+ */
+export function publicList(sql: SqlStorage): PublicCampaignCard[] {
+  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null }>(
+    `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.currency,
+       campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type
+     FROM ${CAMPAIGNS}
+     LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
+     WHERE campaigns.status = 'published' AND campaigns.listed = 1 AND campaigns.category_private = 0
+     ORDER BY campaigns.published_at DESC, campaigns.id DESC`).toArray().map(row => ({
+      slug: row.slug, title: row.title, category: row.category_name, categorySlug: row.category_slug,
+      currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
+      deadline: row.deadline, cover: row.cover_key === null ? null : mediaPath(row.cover_key), formType: row.form_type,
+    }))
+}
 
 /**
  * The campaign behind a public short link, or null. A published campaign is public whether or not it is listed and

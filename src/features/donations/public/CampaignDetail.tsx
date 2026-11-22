@@ -27,16 +27,18 @@ function Story({ html, readmore }: { html: string; readmore: boolean }) {
   </>
 }
 
-/** One section of the page: the story, or the updates. */
-function Section({ campaign, which }: { campaign: PublicCampaign; which: 'cerita' | 'kabar' }) {
+/** One section of the page: the story, the updates, or an empty donor or prayer list. */
+function Section({ campaign, which }: { campaign: PublicCampaign; which: 'cerita' | 'kabar' | 'donatur' | 'doa' }) {
   if (which === 'cerita') return <Story html={campaign.story} readmore={campaign.readmore} />
-  return <div class="campaign-updates-list">
+  if (which === 'kabar') return <div class="campaign-updates-list">
     {campaign.updates.map(update => <article class="campaign-update" key={update.id}>
       <p class="update-date">{showDeadline(update.shownAt)}</p>
       <h3>{update.title}</h3>
       <div class="campaign-story" dangerouslySetInnerHTML={{ __html: update.body }} />
     </article>)}
   </div>
+  // The donors and prayers arrive with the donation phase; the sections already sit in the page's tab list.
+  return <p class="campaign-empty">{which === 'donatur' ? 'Belum ada donasi yang masuk.' : 'Belum ada doa yang masuk.'}</p>
 }
 
 /** Tabs for the page's sections, as the prototype's tab list; a small script switches the panels. */
@@ -50,12 +52,24 @@ function TabsScript() {
     `})})` }} />
 }
 
+/** The deadline note next to the progress: the days left, or the date itself once the deadline has passed. */
+function deadlineNote(deadline: string | null, archived: boolean) {
+  if (!deadline) return null
+  const left = Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - Date.now()) / 86_400_000)
+  if (archived || left < 0) return `Berakhir ${showDeadline(deadline)}`
+  if (left === 0) return 'Berakhir hari ini'
+  return `${left} hari lagi`
+}
+
 export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
   const sections = [
     campaign.story && { name: 'cerita', label: 'Cerita' },
     campaign.updates.length > 0 && { name: 'kabar', label: 'Kabar', count: campaign.updates.length },
-  ].filter(Boolean) as { name: 'cerita' | 'kabar'; label: string; count?: number }[]
+    { name: 'donatur', label: 'Donatur' },
+    { name: 'doa', label: 'Doa' },
+  ].filter(Boolean) as { name: 'cerita' | 'kabar' | 'donatur' | 'doa'; label: string; count?: number }[]
   const tabbed = campaign.menuType === 'tab' && sections.length > 1
+  const deadline = deadlineNote(campaign.deadline, campaign.status === 'archived')
 
   return <PublicLayout><main class="campaign-page">
     {campaign.cover
@@ -66,12 +80,16 @@ export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
       <h1>{campaign.title}</h1>
       <div class="campaign-stats">
         <div class="campaign-stats-main">
-          <p class="campaign-target">{campaign.target ? displayAmount(BigInt(campaign.target), campaign.currency) : 'Tanpa target'}</p>
-          <p class="campaign-stats-note">
-            {campaign.target ? 'target donasi' : 'kampanye ini meminta seikhlasnya'}
-            {campaign.deadline && <> · Berakhir {showDeadline(campaign.deadline)}</>}
-          </p>
+          <div>
+            <p class="campaign-target">Rp 0</p>
+            <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount(BigInt(campaign.target), campaign.currency)}</> : ''}</p>
+          </div>
+          {deadline && <p class="campaign-stats-note">{deadline}</p>}
         </div>
+        <div class="progress-bar" role="img" aria-label="Belum ada donasi yang masuk">
+          <div class="progress-fill" style={`width:0%${campaign.target ? '' : ';opacity:.35'}`}></div>
+        </div>
+        <p class="campaign-stats-note">Belum ada donatur</p>
         {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
       </div>
       {campaign.location && <p class="campaign-location">{campaign.location}
@@ -91,7 +109,7 @@ export function CampaignDetail({ campaign }: { campaign: PublicCampaign }) {
         <TabsScript />
       </div>
       : sections.map(section => <section class="campaign-story-section" key={section.name}>
-        <h2>{section.name === 'cerita' ? 'Cerita' : 'Kabar terbaru'}</h2>
+        <h2>{section.label}</h2>
         <Section campaign={campaign} which={section.name} />
       </section>)}
     <p class="campaign-note">Penggalangan dana belum dibuka.</p>

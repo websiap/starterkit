@@ -2,6 +2,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { ListPage } from '@/features/list/contract'
+import { DEFAULT_DONOR, DEFAULT_TEXTS } from './form-meta'
 import type { CampaignDetail, CampaignRow, Category } from './contract'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
@@ -259,5 +260,96 @@ describe('who may call what', () => {
     expect(await statuses('/api/admin/kategori')).toEqual({ guest: 401, donor: 403, cs: 403, admin: 200 })
     expect(await statuses('/api/admin/kategori/999', { method: 'PUT', body: { name: 'x' } })).toEqual({ guest: 401, donor: 403, cs: 403, admin: 404 })
     expect(await statuses('/k/tidak-ada')).toEqual({ guest: 404, donor: 404, cs: 404, admin: 404 })
+  })
+})
+
+describe('the public listing (pub-beranda)', () => {
+  const make = async (admin: string, over: Record<string, unknown>) => {
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { slug: over.slug as string, title: over.title as string, categoryId, currency: 'IDR', target: null, deadline: null, location: '', locationUrl: '', listed: true, ...over })
+    if (over.publish !== false) await act(admin, made.id, 'publish')
+    return made
+  }
+
+  it('shows published listed campaigns in public categories, newest first, with search, category and load-more', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    await call('/api/admin/kategori', { method: 'POST', cookie: admin, body: { name: 'Wakaf' } })
+    const wakaf = (await categories(admin)).categories.find(category => category.name === 'Wakaf')!
+    for (let i = 1; i <= 13; i++) await make(admin, { slug: `kampanye-${i}`, title: `Kampanye ${i}` })
+    const wakafCampaign = await make(admin, { slug: 'sumur-desa', title: 'Sumur Desa Sukamaju', categoryId: wakaf.id, target: '60000000' })
+    const home = async (query = '') => (await call(`/${query}`)).text()
+
+    // The first page shows twelve cards, newest first; the rest behind "Muat lebih banyak".
+    let page = await home()
+    expect(page).toContain('Kampanye berjalan')
+    expect(page).toContain('/k/kampanye-13')
+    expect(page).not.toContain('href="/k/kampanye-1"')
+    expect(page).toContain('Muat lebih banyak')
+    expect(await home('?lanjut=1')).toContain('href="/k/kampanye-1"')
+    // An unlisted campaign keeps its page but leaves the listing.
+    await save(admin, wakafCampaign.id, { slug: 'sumur-desa', title: 'Sumur Desa Sukamaju', categoryId: wakaf.id, currency: 'IDR', target: '60000000', deadline: null, location: '', locationUrl: '', listed: false })
+    expect(await home()).not.toContain('/k/sumur-desa')
+    await save(admin, wakafCampaign.id, { slug: 'sumur-desa', title: 'Sumur Desa Sukamaju', categoryId: wakaf.id, currency: 'IDR', target: '60000000', deadline: null, location: '', locationUrl: '', listed: true })
+    // A draft never appears.
+    await make(admin, { slug: 'masih-draf', title: 'Masih Draf', publish: false })
+    expect(await home()).not.toContain('/k/masih-draf')
+    // Search and the category tab filter; a search without a match shows the empty state.
+    expect(await home('?q=sumur')).toContain('/k/sumur-desa')
+    expect(await home('?q=sumur')).not.toContain('/k/kampanye-13')
+    expect(await home('?kategori=wakaf')).toContain('/k/sumur-desa')
+    expect(await home('?kategori=wakaf')).not.toContain('/k/kampanye-13')
+    expect(await home('?q=tidak-ada')).toContain('Tidak ada kampanye yang cocok')
+    // A private category hides its campaigns from the listing (its own link keeps working).
+    await call(`/api/admin/kategori/${wakaf.id}`, { method: 'PUT', cookie: admin, body: { private: true } })
+    expect(await home()).not.toContain('/k/sumur-desa')
+    expect((await call('/k/sumur-desa')).status).toBe(200)
+  })
+
+  it('links its zakat card to a zakat campaign, and shows none without one', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const made = await make(admin, { slug: 'zakat-penghasilan', title: 'Zakat Penghasilan' })
+    let page = await (await call('/')).text()
+    expect(page).not.toContain('Hitung zakat')
+    const saved = await call(`/api/admin/kampanye/${made.id}/formulir`, { method: 'PUT', cookie: admin, body: {
+      type: 'zakat', config: { kinds: ['penghasilan'], gold: 2000000, grain: 8000 }, donor: DEFAULT_DONOR, fields: [], formula: null, texts: DEFAULT_TEXTS,
+    } })
+    expect(saved.status).toBe(200)
+    page = await (await call('/')).text()
+    expect(page).toContain('Ingin menghitung zakat?')
+    expect(page).toContain('href="/k/zakat-penghasilan"')
+  })
+
+  it('an empty institution shows the empty state, not an error', async () => {
+    await bootstrapAdmin('6281100000001')
+    const page = await (await call('/')).text()
+    expect(page).toContain('Kampanye berjalan')
+    expect(page).toContain('Tidak ada kampanye yang cocok')
+  })
+})
+
+describe('the public campaign page progress (pub-kampanye)', () => {
+  it('shows the empty progress, the days left, and the donor and prayer sections', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const made = await create(admin, { title: 'Santunan Yatim', categoryId, currency: 'IDR' })
+    await save(admin, made.id, basics(categoryId, { slug: 'santunan-yatim', deadline: '2199-03-30' }))
+    await act(admin, made.id, 'publish')
+    await call(`/api/admin/kampanye/${made.id}/cerita`, { method: 'PUT', cookie: admin, body: { html: '<p>Ceritanya.</p>' } })
+    const page = await (await publicPage('santunan-yatim')).text()
+    expect(page).toContain('Rp 0')
+    expect(page).toContain('terkumpul dari Rp 50.000.000')
+    expect(page).toContain('hari lagi')
+    expect(page).toContain('Belum ada donatur')
+    // The donor and prayer tabs sit in the page's tab list with their empty states.
+    expect(page).toContain('Donatur')
+    expect(page).toContain('Doa')
+    expect(page).toContain('Belum ada donasi yang masuk.')
+    expect(page).toContain('Belum ada doa yang masuk.')
+    // Stacked pages show them as sections with headings.
+    await call(`/api/admin/kampanye/${made.id}/tampilan`, { method: 'PUT', cookie: admin, body: { menuType: 'list', readmore: null } })
+    const stacked = await (await publicPage('santunan-yatim')).text()
+    expect(stacked).not.toContain('campaign-tabs')
+    expect(stacked).toContain('<h2>Donatur</h2>')
+    expect(stacked).toContain('<h2>Doa</h2>')
   })
 })

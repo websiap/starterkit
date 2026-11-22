@@ -78,6 +78,9 @@ const plugin = definePlugin({
     /** The public campaign page behind a short link: no session, published and archived only. */
     donationsPublicCampaign: read(({ sql }: RpcContext, slug: string) => campaigns.publicCampaign(sql, slug)),
 
+    /** The public listing's cards (the prototype's `pub-beranda.html`): published, listed, public categories. */
+    donationsPublicList: read(({ sql }: RpcContext) => campaigns.publicList(sql)),
+
     /** The campaign's story and updates (DESIGN §6): the editor's HTML is sanitized before it is stored. */
     donationsSaveStory: write(async ({ storage, env }: RpcContext, userId: number, id: number, html: unknown) => content.saveStory(storage, userId, id, html, env)),
     donationsPreviewRichText: read(async ({ sql }: RpcContext, userId: number, html: unknown) => content.previewRichText(sql, userId, html)),
