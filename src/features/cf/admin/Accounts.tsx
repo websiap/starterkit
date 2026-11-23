@@ -17,6 +17,10 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
 import { PermBadges, relative, SyncBadge } from './shared'
 
+function copyTokenLink() {
+  navigator.clipboard.writeText(TOKEN_LINK).then(() => toast.success('Tautan pembuat token disalin'), () => toast.error('Tidak bisa menyalin. Buka tautannya lalu salin dari address bar.'))
+}
+
 /** Tokens and the accounts they reach (docs/cf-manager/SPEC.md "Tokens and accounts"). */
 export default function Accounts() {
   const { data: tokens, error } = useQuery<Token[]>({
@@ -49,6 +53,7 @@ export default function Accounts() {
       description="Satu API Token per login Cloudflare. Akun ditemukan otomatis dari token. Token disimpan terenkripsi dan tidak pernah dikirim kembali ke browser; yang terlihat hanya 4 karakter terakhir."
       actions={<>
         <Button variant="outline" asChild><a href={TOKEN_LINK} target="_blank" rel="noreferrer"><ExternalLink />Buat token di Cloudflare</a></Button>
+        <Button variant="outline" onClick={copyTokenLink}><Copy />Salin tautan token</Button>
         <Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>
       </>} />
     {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
@@ -145,7 +150,10 @@ function TokenDialog({ editing, onClose }: { editing: Token | 'new' | null; onCl
         <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
           <b className="text-foreground">Izin yang diminta</b>
           <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">{PERMS.map((p) => <li key={p}>{PERM_INFO[p].scope} → {PERM_INFO[p].label}: <b>{PERM_INFO[p].level}</b>{PERM_INFO[p].manual && ' (opsional, tambahkan manual)'}</li>)}</ul>
-          <a className="mt-2 inline-flex items-center gap-1 text-primary underline underline-offset-2" href={TOKEN_LINK} target="_blank" rel="noreferrer">Buat token dengan izin ini<ExternalLink className="size-3" /></a>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <a className="inline-flex items-center gap-1 text-primary underline underline-offset-2" href={TOKEN_LINK} target="_blank" rel="noreferrer">Buat token dengan izin ini<ExternalLink className="size-3" /></a>
+            <button type="button" className="inline-flex items-center gap-1 text-primary underline underline-offset-2" onClick={copyTokenLink}>Salin tautan<Copy className="size-3" /></button>
+          </div>
         </div>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <DialogFooter>
