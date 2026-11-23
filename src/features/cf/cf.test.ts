@@ -174,7 +174,8 @@ describe('sync', () => {
     await runDurableObjectAlarm(stub())
     const names = await inDb((sql) => sql.exec<{ name: string }>('SELECT name FROM cf_zones ORDER BY name').toArray().map((z) => z.name))
     expect(names).toEqual(['baru.id', 'contoh.my.id', 'lab.dev'])
-    expect((await accounts()).map((a) => a.sync_status)).toEqual(['ok', 'ok']) // no product plugin registered yet
+    expect((await accounts()).map((a) => a.sync_status)).toEqual(['partial', 'partial']) // cftunnel: no Tunnel permission
+    expect((await accounts())[0]!.sync_error).toBe('Tunnel: token kurang izin')
   })
 
   it('marks a token Cloudflare now refuses, and retries a rate-limited account later', async () => {

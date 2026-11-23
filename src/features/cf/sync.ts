@@ -49,11 +49,21 @@ const RATE_LIMITED = 30_000
 
 const interval = (sql: SqlStorage) => Number(getSetting(sql, 'cf.syncHours')) * HOUR
 
-/** Books the periodic run when no alarm is set. Scheduling does not write tables, so `init` may call it. */
+/**
+ * At each start: runs the alarm now when accounts wait (a product plugin's migration queues every account, so a deploy
+ * that adds a product fills its snapshot at once), else books the periodic run when none is set. Scheduling does not
+ * write tables, so `init` may call it.
+ */
 export function bookAlarm(ctx: RpcContext) {
-  const every = interval(ctx.sql)
-  if (every > 0) void ctx.state.storage.getAlarm().then((at) => (at === null ? ctx.state.storage.setAlarm(Date.now() + every) : undefined))
+  const every = interval(ctx.sql), waiting = queuedCount(ctx.sql) > 0
+  void ctx.state.storage.getAlarm().then((at) => {
+    if (waiting && (at === null || at > Date.now() + RETRY)) return ctx.state.storage.setAlarm(Date.now())
+    if (at === null && every > 0) return ctx.state.storage.setAlarm(Date.now() + every)
+  })
 }
+
+/** SQL for a product plugin's first migration: queue every account, so the new product's snapshot fills after deploy. */
+export const QUEUE_ALL = `UPDATE cf_accounts SET queued = 1, sync_progress = NULL;`
 
 /** Stores a checked token (tokens.ts) and wakes the alarm for its first sync. Runs inside a write. */
 export async function storeToken(ctx: RpcContext, label: string, checked: Checked, legacy: boolean): Promise<AddResult> {

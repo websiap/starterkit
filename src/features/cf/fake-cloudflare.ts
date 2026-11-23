@@ -19,6 +19,7 @@ export function fakeCloudflare() {
   const zones: { id: string; name: string; account: string; status: string }[] = []
   const tokens = new Map<string, FakeToken>()
   const routes: Route[] = []
+  const sites = new Map<string, () => Response>()
   const calls: string[] = []
   let limited = 0
 
@@ -49,7 +50,11 @@ export function fakeCloudflare() {
   const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = new Request(input as RequestInfo, init)
     const url = new URL(request.url)
-    if (!request.url.startsWith(CF_API)) throw new Error(`unexpected fetch in a test: ${request.url}`)
+    if (!request.url.startsWith(CF_API)) {
+      const site = sites.get(url.hostname)
+      if (site) return site()
+      throw new Error(`unexpected fetch in a test: ${request.url}`)
+    }
     const path = url.pathname.slice(new URL(CF_API).pathname.length)
     calls.push(`${request.method} ${path}${url.search}`)
     if (limited > 0) { limited--; return fail(429, 'Rate limited') }
@@ -70,6 +75,8 @@ export function fakeCloudflare() {
     removeZone(name: string) { zones.splice(zones.findIndex((z) => z.name === name), 1) },
     token(t: FakeToken) { tokens.set(t.value, t); return t },
     route(r: Route) { routes.unshift(r) },
+    /** A website at `hostname` (for status checks); other hostnames fail like an unreachable host. */
+    site(hostname: string, answer: () => Response) { sites.set(hostname, answer) },
     /** For product routes: a list answer with paging, the permission check, and a zone's account. */
     page,
     can,
