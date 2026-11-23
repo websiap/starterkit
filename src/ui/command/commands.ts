@@ -2,6 +2,7 @@
 // Shell.tsx call these with the client modules (`commands` and `search` in each plugin's client.ts).
 import type { LucideIcon } from 'lucide-react'
 import type { ProjectConfig } from '@/server/plugin'
+import type { AuthUser } from '@/features/auth/contract'
 import { clientHooks, navGroups, type AreaName, type ClientPlugin, type Command, type SearchResult } from '@/ui/pages'
 
 type ClientModules = Record<string, { default: ClientPlugin }>
@@ -19,12 +20,13 @@ export type PaletteCommand = {
 }
 
 /**
- * The palette's static rows for a user in an area: the sidebar pages they see (group "Halaman"), then the enabled
+ * The palette's static rows for `user` in an area: the sidebar pages they see (group "Halaman"), then the enabled
  * clients' commands for the same areas (combined areas: /app, plus /admin for admins) and their role. Throws when two
  * commands share a shortcut.
  */
-export function commandList(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): PaletteCommand[] {
-  const pages: PaletteCommand[] = navGroups(area, role, modules, project).flatMap((group) => group.items)
+export function commandList(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): PaletteCommand[] {
+  const { role } = user
+  const pages: PaletteCommand[] = navGroups(area, user, modules, project).flatMap((group) => group.items)
     .map((item) => ({ id: `page:${item.path}`, label: item.label, group: 'Halaman', icon: item.icon, href: item.path }))
   const areas: AreaName[] = project.areas === 'combined' ? (role === 'admin' ? ['app', 'admin'] : ['app']) : [area]
   const commands = clientHooks(modules, project).flatMap((client) => client.commands ?? [])
