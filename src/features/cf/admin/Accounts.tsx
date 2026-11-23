@@ -141,7 +141,7 @@ function TokenDialog({ editing, onClose }: { editing: Token | 'new' | null; onCl
         <div className="space-y-2"><Label htmlFor="cf-token">API Token</Label><Input id="cf-token" className="font-mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} /></div>
         <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
           <b className="text-foreground">Izin yang diminta</b>
-          <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">{PERMS.map((p) => <li key={p}>{PERM_INFO[p].scope} → {PERM_INFO[p].label}: <b>{PERM_INFO[p].level}</b></li>)}</ul>
+          <ul className="mt-1 grid gap-0.5 sm:grid-cols-2">{PERMS.map((p) => <li key={p}>{PERM_INFO[p].scope} → {PERM_INFO[p].label}: <b>{PERM_INFO[p].level}</b>{PERM_INFO[p].manual && ' (opsional, tambahkan manual)'}</li>)}</ul>
           <a className="mt-2 inline-flex items-center gap-1 text-primary underline underline-offset-2" href={TOKEN_LINK} target="_blank" rel="noreferrer">Buat token dengan izin ini<ExternalLink className="size-3" /></a>
         </div>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}

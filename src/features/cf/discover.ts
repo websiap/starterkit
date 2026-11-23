@@ -14,18 +14,22 @@ const zoneRow = (z: CfZone): ZoneRow => ({ zone_id: z.id, name: z.name, status: 
 /** Read calls per permission. Edit rights cannot be seen without writing, so DNS and Tunnel are checked by reading. */
 async function probe(token: string, accountId: string, zones: ZoneRow[], listed: boolean): Promise<Perm[]> {
   const zone = zones[0]?.zone_id
+  let tag: string | undefined
   const [dns, tunnel, workers, routes] = await Promise.all([
     zone ? allowed(() => cfFetch(token, `/zones/${zone}/dns_records?per_page=5`)) : false,
     allowed(() => cfFetch(token, `/accounts/${accountId}/cfd_tunnel?is_deleted=false&per_page=1`)),
-    allowed(() => cfFetch(token, `/accounts/${accountId}/workers/scripts`)),
+    allowed(async () => { tag = (await cfFetch<{ tag?: string }[]>(token, `/accounts/${accountId}/workers/scripts`))?.[0]?.tag }),
     zone ? allowed(() => cfFetch(token, `/zones/${zone}/workers/routes`)) : false,
   ])
+  // Workers Builds (Workers CI: Read): a Worker's build triggers when there is a Worker, else the account's build limits.
+  const ci = await allowed(() => cfFetch(token, tag ? `/accounts/${accountId}/builds/workers/${tag}/triggers` : `/accounts/${accountId}/builds/account/limits`))
   const perms: Perm[] = ['zone']
   if (dns) perms.push('dns')
   if (tunnel) perms.push('tunnel')
   if (listed) perms.push('account')
   if (workers) perms.push('workers')
   if (routes) perms.push('routes')
+  if (ci) perms.push('ci')
   return perms
 }
 

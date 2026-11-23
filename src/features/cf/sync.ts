@@ -91,7 +91,7 @@ type Job = { account: Queued; step: SyncStep; scan: boolean }
 /** The steps an account still needs: its scan, or the products' steps not done yet. Empty when it is finished. */
 function pending(sql: SqlStorage, account: Queued, active: ProductSync[]): Job[] {
   if (!account.progress) {
-    const cost = 1 + Math.ceil(account.zones / 50) + 4
+    const cost = 1 + Math.ceil(account.zones / 50) + 5
     return [{ account, scan: true, step: { key: 'scan', cost, run: async (token) => {
       const scan = await scanAccount(token, account.account_id, account.name, account.perms.includes('account'))
       const skipped = active.filter((p) => !scan.perms.includes(p.perm)).map((p) => `${p.label}: token kurang izin`)
