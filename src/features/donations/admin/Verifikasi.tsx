@@ -102,7 +102,7 @@ export default function Verifikasi() {
     { id: 'status', header: 'Status', cell: row => <Badge variant={STATUS[row.status].variant}>{STATUS[row.status].label}</Badge> },
   ]
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Verifikasi</h1>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Verifikasi identitas</h1>
       <p className="text-sm text-muted-foreground">Identitas member. Verifikasi dibutuhkan sebelum komisi penggalangan bisa dicairkan.</p></div>
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={row => row.id} searchPlaceholder="Cari nama atau nomor…" empty="Belum ada pengajuan." />
     {view.id && <Review id={view.id} onClose={view.close} />}

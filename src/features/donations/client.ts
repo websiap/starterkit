@@ -2,22 +2,25 @@ import { BarChart3, ShieldCheck, BadgeCheck, Building2, CodeXml, HandCoins, Home
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
+  // Combined areas: the /app entries come first, then the admin's. Groups appear in the order of their first entry,
+  // so "Menu" (Beranda, Profil, Dashboard) and "Operasional" lead; ungrouped /admin entries sit under the starter's
+  // "Pengelolaan" with Pengguna (10), Pengaturan (80) and Backup (90).
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
-    { area: 'app', path: '/app/akun', label: 'Profil & verifikasi', icon: UserRound, order: 90 },
-    { area: 'app', path: '/app/operasional/nomor', label: 'Verifikasi nomor', icon: MessageCircle, order: 91 },
-    { area: 'app', path: '/app/operasional/donasi', label: 'Donasi masuk', icon: HandCoins, order: 92 },
-    { area: 'app', path: '/app/operasional/kontak', label: 'Kontak & grup', icon: Users, order: 93 },
-    { area: 'app', path: '/app/operasional/tugas', label: 'Tindak lanjut', icon: ListTodo, order: 94 },
-    { area: 'app', path: '/app/operasional/laporan', label: 'Laporan', icon: BarChart3, order: 96 },
-    { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0 },
-    { area: 'admin', path: '/admin/kampanye', label: 'Kampanye', icon: Megaphone, order: 10 },
-    { area: 'admin', path: '/admin/anggota', label: 'Anggota', icon: UsersRound, order: 15 },
-    { area: 'admin', path: '/admin/verifikasi', label: 'Verifikasi', icon: BadgeCheck, order: 16 },
+    { area: 'app', path: '/app/akun', label: 'Profil & verifikasi', icon: UserRound, order: 1 },
+    { area: 'app', path: '/app/operasional/donasi', label: 'Donasi masuk', icon: HandCoins, order: 90, group: 'Operasional' },
+    { area: 'app', path: '/app/operasional/tugas', label: 'Tindak lanjut', icon: ListTodo, order: 91, group: 'Operasional' },
+    { area: 'app', path: '/app/operasional/kontak', label: 'Kontak & grup', icon: Users, order: 92, group: 'Operasional' },
+    { area: 'app', path: '/app/operasional/nomor', label: 'Verifikasi nomor', icon: MessageCircle, order: 93, group: 'Operasional' },
+    { area: 'app', path: '/app/operasional/laporan', label: 'Laporan', icon: BarChart3, order: 94, group: 'Operasional' },
+    { area: 'app', path: '/app/operasional/pekerjaan', label: 'Antrean kerja', icon: TimerReset, order: 95, group: 'Operasional' },
+    { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0, group: 'Menu' },
+    { area: 'admin', path: '/admin/kampanye', label: 'Kampanye', icon: Megaphone, order: 1, group: 'Kampanye' },
+    { area: 'admin', path: '/admin/verifikasi', label: 'Verifikasi identitas', icon: BadgeCheck, order: 2, group: 'Kampanye' },
+    { area: 'admin', path: '/admin/anggota', label: 'Anggota', icon: UsersRound, order: 3, group: 'Kampanye' },
     { area: 'admin', path: '/admin/pembayaran', label: 'Pembayaran', icon: Building2, order: 17 },
     { area: 'admin', path: '/admin/impor', label: 'Impor & ekspor', icon: Upload, order: 18 },
     { area: 'admin', path: '/admin/embed', label: 'Embed & daftar', icon: CodeXml, order: 19 },
     { area: 'admin', path: '/admin/keamanan', label: 'Keamanan', icon: ShieldCheck, order: 20 },
-    { area: 'app', path: '/app/operasional/pekerjaan', label: 'Antrean kerja', icon: TimerReset, order: 95 },
   ],
 })

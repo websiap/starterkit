@@ -2,7 +2,9 @@
 
 ## Current state
 
-Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`): documents, prototypes and the donation implementation through phase 8. Until 2026-11-22 the local branch and `origin/usecase/donations` were identical (the reviewer had pushed everything through `b19c163`). After that the branch merged `origin/main` (`sync-main`, merge commit `64a5630`) and a documentation commit; the user pushed them. The sample-data seeder and the MYR display fixes (below) are uncommitted until the user says otherwise.
+Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`): documents, prototypes and the donation implementation through phase 8. Until 2026-11-22 the local branch and `origin/usecase/donations` were identical (the reviewer had pushed everything through `b19c163`). After that the branch merged `origin/main` (`sync-main`, merge commit `64a5630`), and later commits (seeder, MYR fixes, review fixes) are all pushed. The latest commit regroups the sidebar (not pushed).
+
+Sidebar (2026-11-23, user request: the menu was long and flat): `src/features/donations/client.ts` groups entries into Menu (Beranda, Profil & verifikasi, Dashboard), Operasional (the six `/app/operasional/*` pages), Kampanye (Kampanye, Verifikasi identitas, Anggota); the remaining admin pages sit under the starter's Pengelolaan. Combined areas place every `/app` group before the admin groups, so Dashboard joins "Menu" and Antrean kerja stays in Operasional. In progress next: a per-role filter for sidebar entries (`role` on `NavEntry`), made on `main` first and then synced, so members stop seeing the CS/admin-only Operasional entries.
 
 Requirements, technical design, implementation plan and the feature inventory's dispositions are approved by the user. On 2026-11-22 the user authorized implementing phase 0, including the starter change on `main`. Deployment, service activation, spending and production changes each still need separate authorization.
 
