@@ -18,7 +18,7 @@ import {
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/ui/components/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request, type Workspace } from '@/ui/shared'
@@ -62,12 +62,13 @@ function ContactSheet({ editor, groups, onClose }: { editor: Editor; groups: Con
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Gagal menghapus.') } finally { setBusy(false) }
   }
   return <Sheet open onOpenChange={open => { if (!open) onClose() }}>
-    <SheetContent className="flex w-full flex-col gap-4 overflow-y-auto sm:max-w-md">
-      <SheetHeader>
+    {/* An existing contact opens without focusing (and selecting) its first field; a new one starts typing at once. */}
+    <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md" onOpenAutoFocus={event => { if (!fresh) event.preventDefault() }}>
+      <SheetHeader className="pr-10">
         <SheetTitle>{fresh ? 'Tambah kontak' : form.name}</SheetTitle>
-        <p className="text-sm text-muted-foreground">{fresh ? 'Nomor yang sudah tercatat tidak dibuat ganda; kontaknya ditambahkan ke grup.' : 'Perubahan langsung disimpan saat tombol Simpan ditekan.'}</p>
+        <SheetDescription>{fresh ? 'Nomor yang sudah tercatat tidak dibuat ganda; kontaknya ditambahkan ke grup.' : 'Perubahan baru tersimpan setelah Anda menekan Simpan.'}</SheetDescription>
       </SheetHeader>
-      <div className="space-y-4">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4">
         <div className="grid grid-cols-[6rem_1fr] gap-2">
           <div className="space-y-2">
             <Label htmlFor="f-sapaan">Sapaan</Label>
@@ -108,7 +109,7 @@ function ContactSheet({ editor, groups, onClose }: { editor: Editor; groups: Con
           {form.blocked && <Input value={form.blockedNote} maxLength={200} placeholder="Alasan blokir" onChange={e => setForm({ ...form, blockedNote: e.target.value })} />}
         </div>
       </div>
-      <div className="mt-auto flex flex-wrap justify-between gap-2 border-t pt-4">
+      <div className="flex flex-wrap justify-between gap-2 border-t p-4">
         <div>{!fresh && <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void remove()}><Trash2 />Hapus kontak</Button>}</div>
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
