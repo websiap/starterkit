@@ -5,8 +5,8 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0–4 done (PLAN.md); `check`, `test`, and `init-project --check` pass.
-- Plugins: `cf` (tokens, accounts, step sync within 40 calls per alarm run, activity log, overview with a tab registry), `cfdns` (record snapshot, live zone CRUD, cross-account search), `cftunnel` (tunnels, Hostname tab with status check, ingress editor with preview, version check, DNS reconciliation), `cfworkers` (read-only: scripts, custom domains, routes; Workers tab).
-- Deployed and checked by the user up to phase 3 (a real tunnel edit worked). Phase 4 is not deployed yet.
+- Plugins: `cf` (tokens, accounts, step sync within 40 calls per alarm run, activity log, overview with a tab registry), `cfdns` (record snapshot, live zone CRUD, cross-account search), `cftunnel` (tunnels, Hostname tab with status check, ingress editor with preview, version check, DNS reconciliation), `cfworkers` (read-only: scripts, custom domains, routes, workers.dev links, GitHub repositories, a detail sheet with deployment, versions, settings, bindings, cron, and builds; Workers tab).
+- Deployed and checked by the user up to phase 3 (a real tunnel edit worked). Phase 4 and the later cfworkers commits (repositories, detail sheet) are not deployed yet. Last commit: `9d26574` (full account ID with a copy button; the Builds permission is named "Workers Builds Configuration", as in the dashboard).
 
 ## Next
 
@@ -15,6 +15,8 @@ Rewrite this file at the end of every session.
 3. Ideas noted, not planned: rotate the legacy tokens (the UI marks them), Workers writes, BIND export, bulk DNS actions.
 
 ## Good to know
+
+- Builds permission: the token needs **Account → Workers Builds Configuration → Read** for repositories and builds (the API reference calls it "Workers CI"). Rolling (regenerating) a token keeps its permissions: add it with Edit on `dash.cloudflare.com/profile/api-tokens`, then press Sinkronkan. The Builds API needs a user-scoped token. Without the permission Cloudflare answers 403 (code 10000) on `/accounts/{id}/builds/workers/{tag}/triggers`; with it, 200 (an empty list for a Worker not connected to Builds). The probe's fallback for an account without Workers, `builds/account/limits`, is not in the documentation and was not verified.
 
 - Read `AGENTS.project.md` for the plugin rules of this project.
 - Source apps: `~/Projects/cf-tunnel-manager` and `~/Projects/cf-dns-manager` (vanilla Worker `src/index.js` + `public/app.js`). Logic still to port: `withCatchAll`, `findZoneForHostname` (longest suffix), `upsertDnsRecord` / `removeDnsRecordIfOwned` / `reconcileDns`, the Worker custom domain lookup, the status probe (`handleIsUp`). Their D1 holds plaintext tokens: never copy values into the repo or logs.
