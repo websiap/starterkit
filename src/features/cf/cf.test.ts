@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ActivityPage, ImportReport, Overview, Token, TokenResult } from './contract'
 import { PERMS } from './contract'
 import { fakeCloudflare, tokenValue } from './fake-cloudflare'
+import { SYNC_BUDGET } from './sync'
 import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 const stub = () => env.DB.get(env.DB.idFromName('main'))
@@ -119,8 +120,9 @@ describe('tokens', () => {
 })
 
 describe('sync', () => {
-  async function withToken(perms = ALL) {
+  async function withToken(perms = ALL, before?: (s: Awaited<ReturnType<typeof setup>>) => void) {
     const s = await setup()
+    before?.(s)
     fake.token({ value: tokenValue('p'), accounts: [s.pribadi, s.lab], perms })
     await add(s.cookie, 'Pribadi', tokenValue('p'))
     return s
@@ -128,15 +130,23 @@ describe('sync', () => {
   const accounts = () => inDb((sql) => sql.exec<{ name: string; queued: number; sync_status: string; sync_error: string | null }>(
     'SELECT name, queued, sync_status, sync_error FROM cf_accounts ORDER BY name').toArray())
 
-  it('drains the queue a few accounts per alarm run, follows every page of zones, then books the next run', async () => {
-    const { pribadi } = await withToken()
-    for (let i = 0; i < 120; i++) fake.zone(pribadi, `d${i}.contoh.id`)
-    await inDb((sql) => sql.exec(`INSERT INTO settings (key, value, updated_at) VALUES ('cf.syncParallel', '1', 'now')`))
+  it('spends at most the call budget per alarm run and goes on where it stopped, following every page of zones', async () => {
+    // Without DNS, so no product adds a step per zone: this test is about the scan alone.
+    const { pribadi } = await withToken(['zone', 'account', 'tunnel'], (s) => { for (let i = 0; i < 2000; i++) fake.zone(s.pribadi, `d${i}.contoh.id`) }) // its scan alone costs more than the budget
+    fake.calls.length = 0
     expect(await runDurableObjectAlarm(stub())).toBe(true)
-    expect((await accounts()).map((a) => a.queued)).toEqual([0, 1]) // Lab first (never synced), Pribadi waits
-    expect(await runDurableObjectAlarm(stub())).toBe(true)
-    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[0, 'ok'], [0, 'ok']])
-    expect(await inDb((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM cf_zones WHERE account_id = ?`, pribadi).one().n)).toBe(122)
+    expect((await accounts()).map((a) => [a.name, a.queued, a.sync_status])).toEqual([['Lab', 0, 'partial'], ['Pribadi', 1, 'never']])
+    expect(fake.calls.length).toBeLessThanOrEqual(SYNC_BUDGET)
+    fake.calls.length = 0
+    await runDurableObjectAlarm(stub()) // Pribadi alone: a step larger than the budget runs at the start of a run
+    expect(fake.calls.filter((c) => c.startsWith('GET /zones?account.id')).length).toBe(41)
+    for (let i = 0; i < 10 && (await accounts()).some((a) => a.queued); i++) {
+      fake.calls.length = 0
+      await runDurableObjectAlarm(stub())
+      expect(fake.calls.length).toBeLessThanOrEqual(SYNC_BUDGET)
+    }
+    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[0, 'partial'], [0, 'partial']])
+    expect(await inDb((sql) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM cf_zones WHERE account_id = ?`, pribadi).one().n)).toBe(2002)
     const next = await inDb((_, storage) => storage.getAlarm())
     expect(next! - Date.now()).toBeGreaterThan(5 * 3_600_000)
   })
@@ -171,7 +181,7 @@ describe('sync', () => {
     const { cookie } = await withToken()
     fake.rateLimit(100)
     await runDurableObjectAlarm(stub())
-    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[1, 'error'], [1, 'error']])
+    expect((await accounts()).map((a) => [a.queued, a.sync_status])).toEqual([[1, 'never'], [1, 'never']]) // still queued
     const retry = await inDb((_, storage) => storage.getAlarm())
     expect(retry! - Date.now()).toBeGreaterThan(20_000)
     fake.rateLimit(0)

@@ -1,27 +1,38 @@
-// The snapshot sync (docs/cf-manager/SPEC.md "Snapshot and sync"): a queue of accounts drained a few at a time by the
-// Durable Object's alarm. Network calls happen outside the lock; each account's results are written in one step.
+// The snapshot sync (docs/cf-manager/SPEC.md "Snapshot and sync"). Queued accounts are synced in small steps: first a
+// scan of the account (zones and permissions), then each product plugin's steps (one per zone, say). An alarm run
+// makes at most SYNC_BUDGET Cloudflare calls, because a Worker invocation may make only so many (50 on the Free plan);
+// progress is kept per account, so the next run goes on where this one stopped. Network calls happen outside the lock;
+// each step's results are written in one transaction.
 import type { RpcContext } from '@/server/plugin'
 import { getSetting } from '@/features/settings/server'
 import { CfError } from './api'
 import type { Perm } from './contract'
 import { openToken } from './crypto'
-import { scanAccount, type Scan, type ZoneRow } from './discover'
-import { finishAccount, insertToken, purgeActivity, queueAccounts, queuedCount, refuseToken, replaceToken, takeQueued, type AddResult, type Queued, type ReplaceResult } from './server'
+import { scanAccount, type ZoneRow } from './discover'
+import {
+  accountZones, finishAccount, insertToken, purgeActivity, queueAccounts, queuedCount, refuseToken, replaceToken, startAccount, stepDone, takeQueued,
+  type AddResult, type Queued, type ReplaceResult,
+} from './server'
 import type { Checked } from './tokens'
 
-/**
- * A product plugin's part of a sync. `fetch` reads Cloudflare for one account and returns a function that replaces
- * the product's snapshot of that account; it runs inside the same transaction as the account's own results.
- */
+/** One unit of a sync. `cost` estimates its Cloudflare calls; `run` fetches and returns the write of its results. */
+export type SyncStep = { key: string; cost: number; run: (token: string) => Promise<(sql: SqlStorage) => void> }
+
+/** A product plugin's part of a sync, registered from its plugin.ts. `steps` reads the snapshot only. */
 export type ProductSync = {
   plugin: string
+  /** The permission without which the product is skipped (the sync is then "partial"). */
   perm: Perm
-  fetch: (token: string, account: { account_id: string; zones: ZoneRow[] }) => Promise<(sql: SqlStorage) => void>
+  label: string
+  steps: (sql: SqlStorage, account: { account_id: string; perms: Perm[]; zones: ZoneRow[] }) => SyncStep[]
 }
+
+/** Cloudflare calls one alarm run may make, below the Free plan's 50 subrequests per invocation. */
+export const SYNC_BUDGET = 40
 
 const products: ProductSync[] = []
 
-/** Called from a product plugin's plugin.ts, at load. A disabled plugin's step is skipped at run time. */
+/** Called from a product plugin's plugin.ts, at load. A disabled plugin's steps are skipped at run time. */
 export function registerProductSync(product: ProductSync) {
   if (!products.some((p) => p.plugin === product.plugin)) products.push(product)
 }
@@ -65,40 +76,30 @@ export async function requestSync(ctx: RpcContext, accountId: string | null): Pr
   return n
 }
 
-type Outcome = { rateLimited: boolean }
+type Job = { account: Queued; step: SyncStep; scan: boolean }
 
-async function syncAccount(ctx: RpcContext, account: Queued, active: ProductSync[]): Promise<Outcome> {
-  let scan: Scan | null = null
-  try {
-    const token = await openToken(ctx.env, account)
-    scan = await scanAccount(token, account.account_id, account.name, account.perms.includes('account'))
-    const writers: ((sql: SqlStorage) => void)[] = []
-    const problems: string[] = []
-    for (const product of active) {
-      if (!scan.perms.includes(product.perm)) { problems.push(`${product.plugin}: token kurang izin`); continue }
-      try {
-        writers.push(await product.fetch(token, { account_id: account.account_id, zones: scan.zones }))
-      } catch (error) {
-        if (error instanceof CfError && error.status === 429) throw error
-        problems.push(`${product.plugin}: ${error instanceof CfError ? error.message : 'gagal'}`)
-      }
-    }
-    const done = scan
-    await ctx.write(() => finishAccount(ctx.sql, account.account_id, done, problems.length ? 'partial' : 'ok', problems.join('; ') || null, writers))
-    return { rateLimited: false }
-  } catch (error) {
-    const message = error instanceof CfError ? error.message : 'Sinkronisasi gagal.'
-    if (!(error instanceof CfError)) console.error('cf: sync failed', account.account_id, error)
-    if (error instanceof CfError && error.status === 401) await ctx.write(() => refuseToken(ctx.sql, account.token_id, message))
-    else await ctx.write(() => finishAccount(ctx.sql, account.account_id, null, 'error', message, [], error instanceof CfError && error.status === 429))
-    return { rateLimited: error instanceof CfError && error.status === 429 }
+/** The steps an account still needs: its scan, or the products' steps not done yet. Empty when it is finished. */
+function pending(sql: SqlStorage, account: Queued, active: ProductSync[]): Job[] {
+  if (!account.progress) {
+    const cost = 1 + Math.ceil(account.zones / 50) + 4
+    return [{ account, scan: true, step: { key: 'scan', cost, run: async (token) => {
+      const scan = await scanAccount(token, account.account_id, account.name, account.perms.includes('account'))
+      const skipped = active.filter((p) => !scan.perms.includes(p.perm)).map((p) => `${p.label}: token kurang izin`)
+      return (db) => startAccount(db, scan, skipped)
+    } } }]
   }
+  const done = new Set(account.progress.done)
+  const zones = accountZones(sql, account.account_id)
+  return active.filter((p) => account.perms.includes(p.perm))
+    .flatMap((p) => p.steps(sql, { account_id: account.account_id, perms: account.perms, zones }))
+    .filter((step) => !done.has(step.key))
+    .map((step) => ({ account, step, scan: false }))
 }
 
 /**
- * The alarm: purges old activity, takes a few queued accounts (all of them on a periodic run that finds the queue
- * empty), syncs them in parallel, and books the next run: soon while accounts wait, else after the interval.
- * Errors are logged, not rethrown (the runtime would retry at once).
+ * The alarm: purges old activity, queues every account on a periodic run that finds the queue empty, then runs steps
+ * in batches (at most `cf.syncParallel` at once) until the budget is spent or nothing is left, and books the next run:
+ * soon while accounts wait, else after the interval. Errors are logged, not rethrown (the runtime would retry at once).
  */
 export async function alarm(ctx: RpcContext) {
   let next: number | null = null
@@ -109,16 +110,58 @@ export async function alarm(ctx: RpcContext) {
       if (every <= 0) return
       await ctx.write(() => queueAccounts(ctx.sql, null))
     }
-    const batch = takeQueued(ctx.sql, Number(getSetting(ctx.sql, 'cf.syncParallel')))
+    const parallel = Number(getSetting(ctx.sql, 'cf.syncParallel'))
     const active = await enabledProducts()
-    const outcomes = await Promise.all(batch.map((account) => syncAccount(ctx, account, active)))
-    next = queuedCount(ctx.sql)
-      ? Date.now() + (outcomes.some((o) => o.rateLimited) ? RATE_LIMITED : RETRY)
-      : every > 0 ? Date.now() + every : null
+    const tokens = new Map<number, Promise<string>>()
+    const tokenOf = (a: Queued) => {
+      let token = tokens.get(a.token_id)
+      if (!token) { token = openToken(ctx.env, a); tokens.set(a.token_id, token) }
+      return token
+    }
+    let used = 0, limited = false
+    while (!limited) {
+      const batch: Job[] = []
+      let room = SYNC_BUDGET - used
+      for (const account of takeQueued(ctx.sql)) {
+        const jobs = pending(ctx.sql, account, active)
+        if (!jobs.length) { await ctx.write(() => finishAccount(ctx.sql, account.account_id)); continue }
+        for (const job of jobs) {
+          if (batch.length >= parallel) break
+          // A step larger than the whole budget still runs, alone, at the start of a run.
+          if (job.step.cost > room && !(used === 0 && !batch.length)) { room = 0; break }
+          batch.push(job)
+          room -= job.step.cost
+        }
+        if (batch.length >= parallel || room <= 0) break
+      }
+      if (!batch.length) break
+      used += batch.reduce((sum, job) => sum + job.step.cost, 0)
+      const outcomes = await Promise.all(batch.map((job) => runJob(ctx, job, tokenOf)))
+      limited = outcomes.includes('limited')
+      if (used >= SYNC_BUDGET) break
+    }
+    next = queuedCount(ctx.sql) ? Date.now() + (limited ? RATE_LIMITED : RETRY) : every > 0 ? Date.now() + every : null
   } catch (error) {
     console.error('cf: alarm failed', error)
     next = Date.now() + RATE_LIMITED
   } finally {
     if (next !== null) await ctx.state.storage.setAlarm(next)
+  }
+}
+
+async function runJob(ctx: RpcContext, { account, step, scan }: Job, tokenOf: (a: Queued) => Promise<string>): Promise<'ok' | 'limited'> {
+  const id = account.account_id
+  try {
+    const write = await step.run(await tokenOf(account))
+    await ctx.write(() => (scan ? write(ctx.sql) : stepDone(ctx.sql, id, step.key, write, null)))
+    return 'ok'
+  } catch (error) {
+    if (error instanceof CfError && error.status === 429) return 'limited' // stays queued with its progress
+    if (!(error instanceof CfError)) console.error('cf: sync step failed', id, step.key, error)
+    const message = error instanceof CfError ? error.message : 'Sinkronisasi gagal.'
+    if (error instanceof CfError && error.status === 401) await ctx.write(() => refuseToken(ctx.sql, account.token_id, message))
+    else if (scan) await ctx.write(() => finishAccount(ctx.sql, id, message))
+    else await ctx.write(() => stepDone(ctx.sql, id, step.key, null, `${step.key}: ${message}`))
+    return 'ok'
   }
 }

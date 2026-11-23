@@ -9,7 +9,7 @@ import type { Checked } from './tokens'
 const plugin = definePlugin({
   name: 'cf',
   after: ['settings'],
-  migrations: [{ name: 'cf_0001_core', sql: cf.MIGRATION }],
+  migrations: [{ name: 'cf_0001_core', sql: cf.MIGRATION }, { name: 'cf_0002_sync_progress', sql: cf.MIGRATION_PROGRESS }],
   rpc: {
     cfListTokens: read(({ sql }: RpcContext) => cf.listTokens(sql)),
     cfAddToken: write((ctx: RpcContext, label: string, checked: Checked, legacy = false) => storeToken(ctx, label, checked, legacy)),

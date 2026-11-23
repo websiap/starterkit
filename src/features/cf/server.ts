@@ -82,9 +82,23 @@ function writeScan(sql: SqlStorage, scan: Scan) {
   writeZones(sql, scan.account_id, scan.zones)
 }
 
+/**
+ * Makes an account's zones match `zones`. Rows are updated in place, never replaced: product snapshots reference
+ * cf_zones with ON DELETE CASCADE, so only a zone gone from Cloudflare takes its records with it.
+ */
 export function writeZones(sql: SqlStorage, accountId: string, zones: ZoneRow[]) {
-  sql.exec('DELETE FROM cf_zones WHERE account_id = ?', accountId)
-  for (const z of zones) sql.exec('INSERT OR REPLACE INTO cf_zones (zone_id, account_id, name, status, plan) VALUES (?, ?, ?, ?, ?)', z.zone_id, accountId, z.name, z.status, z.plan)
+  const keep = new Set(zones.map((z) => z.zone_id))
+  for (const { zone_id } of sql.exec<{ zone_id: string }>('SELECT zone_id FROM cf_zones WHERE account_id = ?', accountId).toArray()) {
+    if (!keep.has(zone_id)) sql.exec('DELETE FROM cf_zones WHERE zone_id = ?', zone_id)
+  }
+  for (const z of zones) sql.exec(`INSERT INTO cf_zones (zone_id, account_id, name, status, plan) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(zone_id) DO UPDATE SET account_id = excluded.account_id, name = excluded.name, status = excluded.status, plan = excluded.plan`,
+  z.zone_id, accountId, z.name, z.status, z.plan)
+}
+
+/** An account's zones in the snapshot, by name. */
+export function accountZones(sql: SqlStorage, accountId: string): ZoneRow[] {
+  return sql.exec<ZoneRow>('SELECT zone_id, name, status, plan FROM cf_zones WHERE account_id = ? ORDER BY name', accountId).toArray()
 }
 
 const found = (scans: Scan[], taken: Map<string, string>): FoundAccount[] =>
@@ -126,7 +140,7 @@ export function replaceToken(sql: SqlStorage, id: number, last4: string, sealed:
   sql.exec('UPDATE cf_tokens SET ciphertext = ?, iv = ?, last4 = ?, status = ?, legacy = 0, verified_at = ? WHERE id = ?', sealed.ciphertext, sealed.iv, last4, 'ok', now(), id)
   for (const s of scans.filter((s) => !taken.has(s.account_id))) {
     sql.exec(`INSERT INTO cf_accounts (account_id, token_id, name, queued) VALUES (?, ?, ?, 1)
-      ON CONFLICT(account_id) DO UPDATE SET queued = 1, sync_error = NULL`, s.account_id, id, s.name)
+      ON CONFLICT(account_id) DO UPDATE SET queued = 1, sync_error = NULL, sync_progress = NULL`, s.account_id, id, s.name)
     writeScan(sql, s)
   }
   logActivity(sql, { kind: 'token', action: 'Ganti token', target: old.label, before: `••••${old.last4}`, after: `••••${last4}` })
@@ -152,35 +166,71 @@ function uniqueLabel(sql: SqlStorage, name: string) {
 
 // ---- Sync queue ----
 
-/** Queues one account (or every account of a working token). Returns how many are queued now. */
+export const MIGRATION_PROGRESS = `ALTER TABLE cf_accounts ADD COLUMN sync_progress TEXT;`
+
+/** How far a queued account's sync got: null before its scan, then the steps done and the problems met. */
+export type Progress = { done: string[]; problems: string[] }
+
+/**
+ * Queues one account (or every account of a working token). An account already queued keeps its progress. Returns how
+ * many are queued now.
+ */
 export function queueAccounts(sql: SqlStorage, accountId: string | null): number {
-  if (accountId) sql.exec(`UPDATE cf_accounts SET queued = 1 WHERE account_id = ? AND token_id IN (SELECT id FROM cf_tokens WHERE status = 'ok')`, accountId)
-  else sql.exec(`UPDATE cf_accounts SET queued = 1 WHERE token_id IN (SELECT id FROM cf_tokens WHERE status = 'ok')`)
+  sql.exec(`UPDATE cf_accounts SET queued = 1, sync_progress = CASE WHEN queued = 1 THEN sync_progress ELSE NULL END
+    WHERE token_id IN (SELECT id FROM cf_tokens WHERE status = 'ok')${accountId ? ' AND account_id = ?' : ''}`, ...(accountId ? [accountId] : []))
   return queuedCount(sql)
 }
 
 export const queuedCount = (sql: SqlStorage) => sql.exec<{ n: number }>('SELECT count(*) AS n FROM cf_accounts WHERE queued = 1').one().n
 
-export type Queued = Sealed & { account_id: string; name: string; token_id: number; perms: Perm[] }
-export function takeQueued(sql: SqlStorage, limit: number): Queued[] {
-  return sql.exec<Sealed & { account_id: string; name: string; token_id: number; perms: string }>(
-    `SELECT a.account_id, a.name, a.token_id, a.perms, t.ciphertext, t.iv FROM cf_accounts a JOIN cf_tokens t ON t.id = a.token_id
-     WHERE a.queued = 1 AND t.status = 'ok' ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.name COLLATE NOCASE LIMIT ?`, limit).toArray()
-    .map((r) => ({ ...r, perms: parsePerms(r.perms) }))
+export type Queued = Sealed & { account_id: string; name: string; token_id: number; perms: Perm[]; progress: Progress | null; zones: number }
+
+/** Queued accounts of working tokens, never-synced and oldest first. */
+export function takeQueued(sql: SqlStorage): Queued[] {
+  return sql.exec<Sealed & { account_id: string; name: string; token_id: number; perms: string; sync_progress: string | null; zones: number }>(
+    `SELECT a.account_id, a.name, a.token_id, a.perms, a.sync_progress, t.ciphertext, t.iv,
+       (SELECT count(*) FROM cf_zones z WHERE z.account_id = a.account_id) AS zones
+     FROM cf_accounts a JOIN cf_tokens t ON t.id = a.token_id
+     WHERE a.queued = 1 AND t.status = 'ok' ORDER BY a.synced_at IS NOT NULL, a.synced_at, a.name COLLATE NOCASE`).toArray()
+    .map(({ sync_progress, perms, ...r }) => ({ ...r, perms: parsePerms(perms), progress: sync_progress ? JSON.parse(sync_progress) as Progress : null }))
 }
 
-/** Records a finished account. `writers` replace the products' snapshots in the same transaction. */
-export function finishAccount(sql: SqlStorage, accountId: string, scan: Scan | null, status: SyncStatus, error: string | null, writers: ((sql: SqlStorage) => void)[], requeue = false) {
-  if (!sql.exec('SELECT 1 FROM cf_accounts WHERE account_id = ?', accountId).toArray().length) return // deleted meanwhile
-  if (scan) writeScan(sql, scan)
-  for (const w of writers) w(sql)
-  sql.exec('UPDATE cf_accounts SET synced_at = ?, sync_status = ?, sync_error = ?, queued = ? WHERE account_id = ?', now(), status, error, requeue ? 1 : 0, accountId)
+const exists = (sql: SqlStorage, accountId: string) => sql.exec('SELECT 1 FROM cf_accounts WHERE account_id = ? AND queued = 1', accountId).toArray().length > 0
+const readProgress = (sql: SqlStorage, accountId: string): Progress | null => {
+  const text = sql.exec<{ p: string | null }>('SELECT sync_progress AS p FROM cf_accounts WHERE account_id = ?', accountId).toArray()[0]?.p
+  return text ? JSON.parse(text) as Progress : null
+}
+
+/** The scan step finished: new zones and permissions, and the products skipped for lack of permission. */
+export function startAccount(sql: SqlStorage, scan: Scan, problems: string[]) {
+  if (!exists(sql, scan.account_id)) return // deleted or no longer queued meanwhile
+  writeScan(sql, scan)
+  sql.exec('UPDATE cf_accounts SET sync_progress = ? WHERE account_id = ?', JSON.stringify({ done: [], problems } satisfies Progress), scan.account_id)
+}
+
+/** A product step finished: its writer replaces that part of the snapshot, in the same transaction as the progress. */
+export function stepDone(sql: SqlStorage, accountId: string, key: string, writer: ((sql: SqlStorage) => void) | null, problem: string | null) {
+  const progress = exists(sql, accountId) ? readProgress(sql, accountId) : null
+  if (!progress) return
+  writer?.(sql)
+  progress.done.push(key)
+  if (problem) progress.problems.push(problem)
+  sql.exec('UPDATE cf_accounts SET sync_progress = ? WHERE account_id = ?', JSON.stringify(progress), accountId)
+}
+
+/** Ends an account's sync. With `error`, the scan failed; otherwise the status follows the problems met. */
+export function finishAccount(sql: SqlStorage, accountId: string, error: string | null = null) {
+  if (!exists(sql, accountId)) return
+  const problems = readProgress(sql, accountId)?.problems ?? []
+  const status: SyncStatus = error ? 'error' : problems.length ? 'partial' : 'ok'
+  sql.exec('UPDATE cf_accounts SET synced_at = ?, sync_status = ?, sync_error = ?, queued = 0, sync_progress = NULL WHERE account_id = ?',
+    now(), status, error ?? (problems.join('; ') || null), accountId)
 }
 
 /** Cloudflare refused the token: stop syncing its accounts until it is replaced. */
 export function refuseToken(sql: SqlStorage, tokenId: number, error: string) {
   sql.exec(`UPDATE cf_tokens SET status = 'invalid' WHERE id = ?`, tokenId)
-  sql.exec(`UPDATE cf_accounts SET queued = 0, sync_status = 'error', sync_error = ?, synced_at = ? WHERE token_id = ?`, error, now(), tokenId)
+  sql.exec(`UPDATE cf_accounts SET queued = 0, sync_progress = NULL, sync_status = 'error', sync_error = ?, synced_at = ? WHERE token_id = ?`, error, now(), tokenId)
 }
 
 // ---- Overview ----

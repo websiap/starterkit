@@ -40,6 +40,7 @@ export function fakeCloudflare() {
     }
     let m = path.match(/^\/zones\/([0-9a-f]{32})\/(dns_records|workers\/routes)$/)
     if (m) { const z = zoneOf(m[1]!); return z && can(t, z.account, m[2] === 'dns_records' ? 'dns' : 'routes') ? page([], query) : fail(403, 'Authentication error') }
+    if (/^\/accounts\/[0-9a-f]{32}\/workers\/domains$/.test(path)) return can(t, path.split('/')[2]!, 'workers') ? ok([]) : fail(403, 'Authentication error')
     m = path.match(/^\/accounts\/([0-9a-f]{32})\/(cfd_tunnel|workers\/scripts)$/)
     if (m) return can(t, m[1]!, m[2] === 'cfd_tunnel' ? 'tunnel' : 'workers') ? page([], query) : fail(403, 'Authentication error')
     return null
@@ -69,6 +70,10 @@ export function fakeCloudflare() {
     removeZone(name: string) { zones.splice(zones.findIndex((z) => z.name === name), 1) },
     token(t: FakeToken) { tokens.set(t.value, t); return t },
     route(r: Route) { routes.unshift(r) },
+    /** For product routes: a list answer with paging, the permission check, and a zone's account. */
+    page,
+    can,
+    zoneAccount: (id: string) => zoneOf(id)?.account,
     /** The next `n` calls answer 429. */
     rateLimit(n: number) { limited = n },
     restore: () => spy.mockRestore(),
