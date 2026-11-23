@@ -80,12 +80,14 @@ export function FormView({ type, config, currency, onTotal }: {
   onTotal?: (total: number, error: string) => void
 }) {
   const [state, setState] = useState<State>(() => initialState(type, config))
-  useEffect(() => { setState(initialState(type, config)) }, [type, config]) // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (key: string, value: number | string | string[]) => setState(s => ({ ...s, [key]: value }))
-  const setNum = (key: string, value: number) => setState(s => ({ ...s, [key]: value }))
+  // As in the public box (public/donate.ts), the variant's refusals only show once the form was touched.
+  const [touched, setTouched] = useState(false)
+  useEffect(() => { setState(initialState(type, config)); setTouched(false) }, [type, config]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (key: string, value: number | string | string[]) => { setTouched(true); setState(s => ({ ...s, [key]: value })) }
+  const setNum = (key: string, value: number) => { setTouched(true); setState(s => ({ ...s, [key]: value })) }
   const num = (key: string) => Number(state[key] ?? 0)
   const names = (state.names as string[]) ?? []
-  const setName = (i: number, value: string) => setState(s => { const n = [...((s.names as string[]) ?? [])]; n[i] = value; return { ...s, names: n } })
+  const setName = (i: number, value: string) => { setTouched(true); setState(s => { const n = [...((s.names as string[]) ?? [])]; n[i] = value; return { ...s, names: n } }) }
   const result = useMemo(() => computeVariant(config, answerOf(type, config, state), currency), [type, config, state, currency])
   const message = !result.ok ? result.error : result.belowNisab ? belowNisabMessage(currency) : ''
   useEffect(() => { onTotal?.(result.ok && !result.belowNisab ? Number(result.total) : 0, message) }, [result, message, onTotal])
@@ -220,7 +222,7 @@ export function FormView({ type, config, currency, onTotal }: {
       <span className="text-sm text-muted-foreground">Total donasi</span>
       <span className="text-lg font-semibold tabular-nums">{result.ok && result.total > 0n ? rp(Number(result.total), currency) : '—'}</span>
     </div>
-    {message && <p className="text-sm text-destructive">{message}</p>}
+    {touched && message && <p className="text-sm text-destructive">{message}</p>}
     {result.ok && result.rows.length > 0 && <div className="divide-y rounded-lg border px-3">
       {result.rows.map(row => <div key={row.label} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-muted-foreground">{row.label}</span><span className="font-medium tabular-nums">{row.value}</span></div>)}
     </div>}

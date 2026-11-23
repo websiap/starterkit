@@ -16,12 +16,11 @@ const HTML = new TextEncoder().encode('<html><script>alert(1)</script></html>')
 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
-async function member(admin: string, number: string, name: string) {
+async function member(admin: string, number: string) {
   await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: number, password: 'Initial-password-123!', role: 'member' } })
   const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: 'Initial-password-123!' } }))
   await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: 'Initial-password-123!', newPassword: PASS } })
   const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASS } }))
-  await call('/api/akun/profil', { method: 'PUT', cookie, body: { name, salutation: '', email: '', bio: '', address: '' } })
   return cookie
 }
 
@@ -111,26 +110,18 @@ describe('the capability exchange', () => {
     expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: 'donasi_invoice=' + token })).status).toBe(404)
   })
 
-  it('lets the owner or an assigned CS open the invoice without the link, and the owner revokes it', async () => {
+  it('lets the team open the invoice without the link and revoke the link', async () => {
     const { admin, campaignId } = await setup()
-    const owner = await member(admin, '6281200000011', 'Hadi Santoso')
-    const cs = await member(admin, '6281200000012', 'Rina CS')
-    await call(`/api/admin/anggota/${await inMain(sql => sql.exec<{ id: number }>('SELECT id FROM users WHERE username = ?', '6281200000012').one().id)}`, { method: 'PUT', cookie: admin, body: { cs: true } })
-    const { donation, token } = await checkout(campaignId, owner)
-    // The owner's session opens it without any cookie; a stranger finds nothing.
-    const own = await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: owner })
-    expect(await own.json<{ view: InvoiceView }>()).toMatchObject({ view: { view: 'owner' } })
-    expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: await member(admin, '6281200000013', 'Stranger') })).status).toBe(404)
-    // The CS assigned to the donation sees it as staff; before the assignment they find nothing of it.
-    expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: cs })).status).toBe(404)
-    await inMain(sql => sql.exec('UPDATE donations_donations SET assigned_cs = (SELECT id FROM users WHERE username = ?) WHERE invoice = ?', '6281200000012', donation.invoice))
+    const cs = await member(admin, '6281200000012')
+    const { donation, token } = await checkout(campaignId)
+    // Without the link or a team session, nothing is found.
+    expect((await call(`/api/donasi/invoice/${donation.invoice}`)).status).toBe(404)
     const staffView = await (await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: cs })).json<{ view: InvoiceView }>()
     expect(staffView.view.view).toBe('staff')
-    // A member cannot revoke; the owner can, and the link dies while the owner's own access survives.
-    expect((await call(`/api/donasi/invoice/${donation.invoice}/cabut`, { method: 'POST', cookie: await member(admin, '6281200000014', 'Other') })).status).toBe(404)
-    expect((await call(`/api/donasi/invoice/${donation.invoice}/cabut`, { method: 'POST', cookie: owner })).status).toBe(200)
+    // Revoking kills the link; the team's own access survives.
+    expect((await call(`/api/donasi/invoice/${donation.invoice}/cabut`, { method: 'POST', cookie: cs })).status).toBe(200)
     expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: 'donasi_invoice=' + token })).status).toBe(404)
-    expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: owner })).status).toBe(200)
+    expect((await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: cs })).status).toBe(200)
     // Exchanging the revoked token again is refused with the same message as an unknown one.
     expect((await exchange(token)).status).toBe(403)
   })

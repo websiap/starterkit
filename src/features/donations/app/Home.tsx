@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
-// The team home (the "Beranda" prototype screen): the work waiting today, as counts that link into the queues.
-// The alerts are in-app only — no email, WhatsApp or Telegram leaves the release (phase 12 adds senders).
+// The team home: the work waiting in the donation queue, as counts that link into it.
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, ClipboardCheck, HandCoins, ListTodo } from 'lucide-react'
-import type { TeamAlerts } from '@/features/donations/tasks'
+import { ArrowRight, ClipboardCheck, HandCoins, Megaphone } from 'lucide-react'
+import type { TeamSummary } from '@/features/donations/settlement'
 import { request, type Workspace } from '@/ui/shared'
 
 function Alert({ to, icon, title, note }: { to: string; icon: React.ReactNode; title: string; note: string }) {
@@ -20,33 +19,24 @@ function Alert({ to, icon, title, note }: { to: string; icon: React.ReactNode; t
 
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
-  // The alerts API answers a plain member with 403; the failed query simply renders nothing here.
-  const { data, isLoading } = useQuery<TeamAlerts>({
+  const { data } = useQuery<TeamSummary>({
     queryKey: ['/api/operasional/ringkasan'],
-    queryFn: () => request<TeamAlerts>('/api/operasional/ringkasan', 'GET'),
-    retry: false,
+    queryFn: () => request<TeamSummary>('/api/operasional/ringkasan', 'GET'),
   })
-  // The donation alerts lead to the donation queue, which only an administrator or a CS who may mark paid can open.
-  const { data: roles } = useQuery<{ admin: boolean; cs: { canMarkPaid: boolean } | null }>({ queryKey: ['/api/akun/peran'], retry: false })
-  const settles = user.role === 'admin' || roles?.cs?.canMarkPaid !== false
+  const quiet = data && data.donationsWaiting === 0 && data.proofsWaiting === 0
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Beranda</h1>
-      {/* Without a profile name the login is only a number: greet plainly and point to the profile instead. */}
-      <p className="text-sm text-muted-foreground">{user.display_name
-        ? <>Halo, {user.display_name}.</>
-        : <>Halo. <Link to="/app/akun" className="underline underline-offset-2">Lengkapi nama Anda di profil</Link> agar tim mengenali Anda.</>}</p>
+      <p className="text-sm text-muted-foreground">Halo{user.display_name ? `, ${user.display_name}` : ''}.</p>
     </div>
-    {(data) && ((settles && (data.donationsWaiting > 0 || data.proofsWaiting > 0)) || data.tasksDue > 0)
-      ? <section className="max-w-xl space-y-2" aria-label="Notifikasi tim">
-        <h2 className="text-sm font-medium text-muted-foreground">Perlu ditindaklanjuti</h2>
-        {settles && data.proofsWaiting > 0 && <Alert to="/app/operasional/donasi?status=open" icon={<ClipboardCheck className="size-4" />}
-          title={`${data.proofsWaiting} bukti transfer menunggu`} note="Periksa sebelum menandai lunas" />}
-        {settles && data.donationsWaiting > 0 && <Alert to="/app/operasional/donasi?status=open" icon={<HandCoins className="size-4" />}
-          title={`${data.donationsWaiting} donasi menunggu pembayaran`} note="Kabar dan pengingat lewat Tindak lanjut" />}
-        {data.tasksDue > 0 && <Alert to="/app/operasional/tugas" icon={<ListTodo className="size-4" />}
-          title={`${data.tasksDue} tindak lanjut jatuh tempo`} note={data.tasksToday > data.tasksDue ? `${data.tasksToday - data.tasksDue} lagi hari ini` : 'Pengingat bayar dan ucapan terima kasih'} />}
-      </section>
-      : null}
+    {data && <section className="max-w-xl space-y-2" aria-label="Pekerjaan tim">
+      <h2 className="text-sm font-medium text-muted-foreground">{quiet ? 'Tidak ada donasi yang menunggu.' : 'Perlu ditindaklanjuti'}</h2>
+      {data.proofsWaiting > 0 && <Alert to="/app/donasi?status=open" icon={<ClipboardCheck className="size-4" />}
+        title={`${data.proofsWaiting} bukti transfer menunggu`} note="Periksa sebelum menandai lunas" />}
+      {data.donationsWaiting > 0 && <Alert to="/app/donasi?status=open" icon={<HandCoins className="size-4" />}
+        title={`${data.donationsWaiting} donasi menunggu pembayaran`} note="Ingatkan donatur lewat tombol WhatsApp di detail donasi" />}
+      {user.role === 'admin' && <Alert to="/admin/kampanye" icon={<Megaphone className="size-4" />}
+        title={`${data.activeCampaigns} kampanye tayang`} note="Kelola kampanye, formulir dan kabar" />}
+    </section>}
   </div>
 }

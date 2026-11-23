@@ -6,8 +6,8 @@ import { DEFAULT_DONOR, DEFAULT_TEXTS } from './form-meta'
 import { dateIn } from './region'
 import type { CampaignDetail, Category, CheckoutResult, PaymentAccount } from './contract'
 
-// The checkout (DESIGN §4.1, INVENTORY 4.1–4.5): idempotency, the immutable snapshots, the invoice ids, the CS
-// assignment, the referral attribution and the transactional unique-code allocation with its visible exhaustion.
+// The checkout (DESIGN §4.1, INVENTORY 4.1–4.5): idempotency, the immutable snapshots, the invoice ids,
+// the referral attribution and the transactional unique-code allocation with its visible exhaustion.
 
 const donor = { salutation: 'Bapak', name: 'Hadi', whatsapp: '0812-3456-7890', email: '', anonim: false, prayer: '', answers: {} }
 /** The variant answer the box sends for a picked preset card: the card's amount, not its index. */
@@ -92,24 +92,6 @@ describe('the checkout', () => {
     expect(next.donation.payable).toBe('75000')
   })
 
-  it('assigns CS by the weighted rotator and grows the counters', async () => {
-    const { admin, campaignId } = await setup()
-    const makeCs = async (number: string) => {
-      const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: number, password: 'Initial-password-123!', role: 'member' } })
-      const { user } = await created.json<{ user: { id: number } }>()
-      await call(`/api/admin/anggota/${user.id}`, { method: 'PUT', cookie: admin, body: { cs: true, canMarkPaid: false } })
-      return user.id
-    }
-    const first = await makeCs('6281200000001')
-    const second = await makeCs('6281200000002')
-    await call(`/api/admin/kampanye/${campaignId}/cs`, { method: 'PUT', cookie: admin, body: { userId: first, weight: 1 } })
-    await call(`/api/admin/kampanye/${campaignId}/cs`, { method: 'PUT', cookie: admin, body: { userId: second, weight: 1 } })
-    for (let index = 0; index < 4; index++) expect((await checkout(body(campaignId))).status).toBe(200)
-    const team = await (await call(`/api/admin/kampanye/${campaignId}/cs`, { cookie: admin })).json<{ members: { userId: number; assigned: number }[] }>()
-    // Equal weights converge to equal counts, and both members took donations.
-    expect(team.members.map(member => member.assigned).sort()).toEqual([2, 2])
-  })
-
   it('allocates unique codes per bank and amount, and refuses visibly when they run out', async () => {
     const { admin, campaignId } = await setup({ uniqueCode: { mode: 'random', fixed: null, min: 1, max: 2 } })
     const first = await (await checkout(body(campaignId))).json<CheckoutResult>()
@@ -161,30 +143,6 @@ describe('the checkout', () => {
     await call(`/api/admin/kampanye/${campaignId}`, { method: 'PUT', cookie: admin, body: basics(1) })
     expect(await (await call('/')).text()).toContain('/k/santunan-yatim-ramadhan')
     expect(await (await call('/k/santunan-yatim-ramadhan')).text()).toContain('"closed":false')
-  })
-
-  it('asks a guest to sign in on a login-required form, and takes a member\'s contact from the party', async () => {
-    const { admin, campaignId } = await setup()
-    await call(`/api/admin/kampanye/${campaignId}/formulir`, {
-      method: 'PUT', cookie: admin,
-      body: {
-        type: 'preset-card', config: { kind: 'preset-card', amounts: [{ n: 50000, pop: false }], other: true, min: 10000, max: 100000000 },
-        donor: { ...DEFAULT_DONOR, login: true }, fields: [], formula: null, texts: { ...DEFAULT_TEXTS },
-      },
-    })
-    const refused = await checkout(body(campaignId))
-    expect(refused.status).toBe(403)
-    expect((await refused.json<{ error: string }>()).error).toBe('Masuk untuk berdonasi di formulir ini.')
-    // A member without a profile has no party to take the contact from.
-    const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: '6281200000009', password: 'Initial-password-123!', role: 'member' } })
-    expect(created.status).toBe(201)
-    const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: '6281200000009', password: 'Initial-password-123!' } }))
-    await call('/api/auth/password', { method: 'POST', cookie, body: { currentPassword: 'Initial-password-123!', newPassword: 'Permanent-member-123!' } })
-    const session = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: '6281200000009', password: 'Permanent-member-123!' } }))
-    expect((await checkout(body(campaignId), session)).status).toBe(409)
-    // With a profile, the donation is created under the party's own contact.
-    await call('/api/akun/profil', { method: 'PUT', cookie: session, body: { name: 'Siti Aminah', salutation: 'Ibu', email: 'siti@example.test', bio: '', address: '' } })
-    expect((await checkout(body(campaignId), session)).status).toBe(200)
   })
 
   it('manages the bank accounts the checkout snapshots', async () => {

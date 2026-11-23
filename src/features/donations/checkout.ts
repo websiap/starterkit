@@ -8,14 +8,11 @@
 // database state.
 import { enqueueJob, fenceOf, type Fence } from './jobs'
 import { UNIQUE_ALLOCATION_RELEASE } from './payments'
-import { FOLLOWUP_SCAN } from './followup'
-import { pickAssignee } from './assignment'
 import { formOf } from './forms'
 import { computeVariant, belowNisabMessage, type VariantAnswer } from './form-meta'
 import { donationDonor, checkoutInput, type CheckoutDonation, type CheckoutInput, type CheckoutResult, type DonationDonor, type DomainError } from './contract'
 import { formatAmount, fromSqlMoney, toSqlMoney, type Currency } from './money'
 import { CAPABILITY_TTL } from './capability'
-import { taskForNewDonation } from './tasks'
 import { gate, spamRules, verifyTurnstile } from './security'
 import { dateIn, timezoneOf } from './region'
 
@@ -135,7 +132,7 @@ function allocateCode(sql: SqlStorage, bankId: number, currency: Currency, princ
 }
 
 /** The checkout proper. Returns the created (or replayed) donation and the invoice capability token. */
-export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH_PEPPER' | 'DONATIONS_EFFECTS_ENABLED'>, value: unknown, device: DeviceData, userId: number | null): Promise<CheckoutResult | DomainError> {
+export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH_PEPPER' | 'DONATIONS_EFFECTS_ENABLED'>, value: unknown, device: DeviceData): Promise<CheckoutResult | DomainError> {
   const input = checkoutInput(value)
   if (!input) return badInput('Input donasi tidak valid.')
   const { token, hash: tokenHash } = await capabilityToken(env.AUTH_PEPPER, input.key)
@@ -166,7 +163,7 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       'SELECT id, intent FROM donations_donations WHERE idempotency_key = ?', input.key).toArray()[0]
     if (replay) {
       const form = formOf(sql, input.campaignId)
-      const donor = form ? donationDonor(form, input.donor, { loggedIn: userId !== null, currency }) : null
+      const donor = form ? donationDonor(form, input.donor, { currency }) : null
       if (donor && !('error' in donor) && intentOf(input, donor, currency) === replay.intent) {
         const donation = donationOf(sql, replay.id)
         return donation ? { donation, token } : conflict('Donasi dengan kunci ini tidak ditemukan.')
@@ -176,20 +173,11 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
 
     const form = formOf(sql, input.campaignId)
     if (!form) return conflict('Formulir donasi kampanye ini belum tersedia.')
-    const donor = donationDonor(form, input.donor, { loggedIn: userId !== null, currency })
+    const donor = donationDonor(form, input.donor, { currency })
     if ('error' in donor) return donor
+    const contact = donor
 
-    // A login-required form takes the contact from the party (DESIGN §3): the account's own name and number.
-    let contact = donor
-    if (form.donor.login) {
-      if (userId === null) return { error: 'Masuk untuk berdonasi di formulir ini.', status: 403 }
-      const party = sql.exec<{ salutation: string; name: string; whatsapp: string | null; email: string }>(
-        'SELECT salutation, name, whatsapp, email FROM donations_parties WHERE user_id = ?', userId).toArray()[0]
-      if (!party) return { error: 'Lengkapi profil terlebih dahulu.', status: 409 }
-      contact = { ...donor, salutation: party.salutation, name: party.name, whatsapp: party.whatsapp ?? '', email: party.email }
-    }
-
-    // The access lists and the spam limits (INVENTORY 16.1–16.3): checked inside the transaction, before anything is
+    // The spam limits (INVENTORY 16.3): checked inside the transaction, before anything is
     // written, on the address the request came from and the number the donor gave.
     const gateResult = gate(sql, { ip: device.ip, number: contact.whatsapp, rules, now })
     if ('refuse' in gateResult) return gateResult.refuse
@@ -217,17 +205,6 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
       payable = picked.payable
     }
 
-    // CS assignment (INVENTORY 4.3): the weighted pick over the campaign's team, seeded by how many donations the
-    // team has already taken, so the counts converge to the weights.
-    const members = sql.exec<{ user_id: number; weight: number }>(
-      'SELECT user_id, weight FROM donations_campaign_cs WHERE campaign_id = ? ORDER BY user_id', input.campaignId).toArray()
-    const assignedRow = sql.exec<{ assigned: number | null }>(
-      'SELECT sum(assigned) AS assigned FROM donations_campaign_cs WHERE campaign_id = ?', input.campaignId).toArray()[0]
-    const assignee = members.length ? pickAssignee(members.map(member => ({ userId: member.user_id, weight: member.weight })), assignedRow?.assigned ?? 0) : null
-    if (assignee !== null) {
-      sql.exec('UPDATE donations_campaign_cs SET assigned = assigned + 1 WHERE campaign_id = ? AND user_id = ?', input.campaignId, assignee)
-    }
-
     // The invoice id is outward-only; a collision is re-drawn from fresh randomness, never resolved by mutation.
     let invoice = newInvoice()
     for (let attempt = 0; attempt < 3 && sql.exec<{ taken: number }>('SELECT 1 AS taken FROM donations_donations WHERE invoice = ?', invoice).toArray().length; attempt++) {
@@ -236,22 +213,20 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
 
     const intent = intentOf(input, donor, currency)
     const donationId = sql.exec<{ id: number }>(
-      `INSERT INTO donations_donations (invoice, campaign_id, form_type, form_version, party_id, user_id,
+      `INSERT INTO donations_donations (invoice, campaign_id, form_type, form_version,
          salutation, name, whatsapp, email, anonim, prayer, currency, principal, unique_code, fee, payable,
-         bank_label, bank_number, bank_holder, method, status, assigned_cs, device_ip, device_os, device_browser,
+         bank_label, bank_number, bank_holder, method, status, device_ip, device_os, device_browser,
          device_kind, referral_code, utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id,
-         idempotency_key, intent, event_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?, 'manual-transfer', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         idempotency_key, intent, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?, 'manual-transfer', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
       invoice, input.campaignId, form.type, form.version,
-      userId === null ? null : sql.exec<{ party_id: number | null }>('SELECT id AS party_id FROM donations_parties WHERE user_id = ?', userId).toArray()[0]?.party_id ?? null,
-      userId,
       contact.salutation, contact.name, contact.whatsapp, contact.email, donor.anonim ? 1 : 0, donor.prayer,
       currency, toSqlMoney(principal), code, toSqlMoney(payable),
       bank.bank.label, bank.bank.number, bank.bank.holder,
-      assignee, device.ip, device.os, device.browser, device.kind, input.referralCode,
+      device.ip, device.os, device.browser, device.kind, input.referralCode,
       input.utm.source, input.utm.medium, input.utm.campaign, input.utm.term, input.utm.content, input.utm.id,
-      input.key, intent, input.eventId, now).one().id
+      input.key, intent, now).one().id
 
     for (const line of variant.lines) {
       sql.exec('INSERT INTO donations_donation_items (donation_id, label, qty, unit, total) VALUES (?, ?, ?, ?, ?)',
@@ -278,24 +253,6 @@ export async function checkout(storage: Storage, env: Pick<Cloudflare.Env, 'AUTH
     if (allocationId !== null) {
       const fence: Fence = fenceOf(sql, env)
       enqueueJob(storage, fence, UNIQUE_ALLOCATION_RELEASE, { key: `ualloc:${allocationId}`, dueAt: allocation!.expiresAt, entity: String(allocationId) }, now)
-    }
-
-    // The CS's new-donation message is born with the donation, in the same transaction (tasks.ts).
-    taskForNewDonation(sql, donationId, now)
-
-    // Under the "review" limit the gift is taken but flagged, so a person looks at it before it settles. The donor is not
-    // a staff account, so the entry carries no actor id — only the name the form gave.
-    if ('review' in gateResult) {
-      sql.exec('INSERT INTO donations_audit (at, actor_user_id, actor_name, action, subject, note) VALUES (?, NULL, ?, ?, ?, ?)',
-        now, contact.name, 'donation.spam-review', `donation:${invoice}`, gateResult.review)
-    }
-
-    // The daily follow-up scan must exist for the stages to ever fire; the key is tomorrow's WIB day, so this is
-    // idempotent across donations and each scan re-arms the one after it (followup.ts).
-    {
-      const fence: Fence = fenceOf(sql, env)
-      const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(now + 86_400_000))
-      enqueueJob(storage, fence, FOLLOWUP_SCAN, { key: `followup-scan:${tomorrow}`, dueAt: Date.parse(`${tomorrow}T00:00:00+07:00`) }, now)
     }
 
     const donation = donationOf(sql, donationId)

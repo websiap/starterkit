@@ -4,8 +4,7 @@
 // asset is claimed for deletion and its bytes are deleted later by the `asset.cleanup` job — no atomic SQL+R2
 // transaction exists, so attach failure leaves a staged object for cleanup and deletion happens only after the
 // claim's references are re-checked inside the job. A deletion-claimed (or deleted) object never takes a new
-// reference. Retained history (verification documents) is never claimed; backup manifests (phase 10) will add
-// their own retention on top.
+// reference. Backup manifests (phase 10) will add their own retention on top.
 import { adminActor } from './accounts'
 import { keyOfMediaPath, mediaPath } from './files'
 import type { DomainError } from './contract'
@@ -23,8 +22,6 @@ const conflict = (error: string): DomainError => ({ error, status: 409 })
 const PURPOSES: Record<string, 'public' | 'private'> = {
   'campaign-cover': 'public',
   'campaign-story': 'public',
-  'profile-photo': 'public',
-  'verification-document': 'private',
   'donation-proof': 'private',
 }
 
@@ -69,8 +66,7 @@ const attach = (sql: SqlStorage, assetId: number, now: number) =>
 
 /**
  * Claims an asset for deletion when nothing references it anymore. References are the live covers, the /media/
- * paths inside any campaign's story (a clone shares its original's images), the profile photos, and the retained
- * verification documents — which are therefore never claimed. Returns whether the claim was made.
+ * paths inside any campaign's story (a clone shares its original's images). Returns whether the claim was made.
  */
 export function claimIfUnreferenced(sql: SqlStorage, assetId: number, now: number): boolean {
   const row = sql.exec<{ key: string; deleted_at: number | null }>('SELECT object_key AS key, deleted_at FROM donations_assets WHERE id = ?', assetId).toArray()[0]
@@ -79,10 +75,8 @@ export function claimIfUnreferenced(sql: SqlStorage, assetId: number, now: numbe
   const path = mediaPath(row.key)
   const referenced =
     sql.exec<{ n: number }>(`SELECT
-      (SELECT count(*) FROM donations_campaigns WHERE cover_asset_id = ? OR instr(story, ?) > 0) +
-      (SELECT count(*) FROM donations_parties WHERE photo_asset_id = ?) +
-      (SELECT count(*) FROM donations_verification_documents WHERE asset_id = ?) AS n`,
-      assetId, path, assetId, assetId).one().n
+      (SELECT count(*) FROM donations_campaigns WHERE cover_asset_id = ? OR instr(story, ?) > 0) AS n`,
+      assetId, path).one().n
   if (referenced > 0) return false
   sql.exec('UPDATE donations_assets SET deletion_claimed_at = ? WHERE id = ? AND deletion_claimed_at IS NULL', now, assetId)
   return true
@@ -100,23 +94,6 @@ export function attachCampaignCover(storage: Storage, userId: number, campaignId
     const now = Date.now()
     const previous = sql.exec<{ cover_asset_id: number | null }>('SELECT cover_asset_id FROM donations_campaigns WHERE id = ?', campaignId).toArray()[0].cover_asset_id
     sql.exec('UPDATE donations_campaigns SET cover_asset_id = ?, updated_at = ?, updated_by = ? WHERE id = ?', staged.id, now, userId, campaignId)
-    attach(sql, staged.id, now)
-    if (previous !== null && claimIfUnreferenced(sql, previous, now)) enqueueCleanup(storage, fenceOf(sql, env), previous, 'claim', now + CLEANUP_GRACE_MS)
-    return { path: staged.path }
-  })
-}
-
-/** Attaches a staged public asset as the member's own profile photo, claiming the previous one if nothing else uses it. */
-export function attachProfilePhoto(storage: Storage, userId: number, meta: AssetMeta, env: EffectsEnv): { path: string } | DomainError {
-  if (PURPOSES[meta.purpose] !== 'public' || !keyOk(meta.key, 'public')) return badInput('Jenis aset tidak dikenal.')
-  return storage.transactionSync(() => {
-    const sql = storage.sql
-    const party = sql.exec<{ id: number }>('SELECT id FROM donations_parties WHERE user_id = ?', userId).toArray()[0]
-    if (!party) return missing
-    const staged = insertAsset(sql, userId, meta, 'public')
-    const now = Date.now()
-    const previous = sql.exec<{ photo_asset_id: number | null }>('SELECT photo_asset_id FROM donations_parties WHERE id = ?', party.id).toArray()[0].photo_asset_id
-    sql.exec('UPDATE donations_parties SET photo_asset_id = ? WHERE id = ?', staged.id, party.id)
     attach(sql, staged.id, now)
     if (previous !== null && claimIfUnreferenced(sql, previous, now)) enqueueCleanup(storage, fenceOf(sql, env), previous, 'claim', now + CLEANUP_GRACE_MS)
     return { path: staged.path }
@@ -150,9 +127,7 @@ export function reconcileStoryImages(storage: Storage, userId: number, html: str
   const orphans = sql.exec<{ id: number }>(
     `SELECT id FROM donations_assets WHERE purpose = 'campaign-story' AND state = 'attached' AND deleted_at IS NULL
      AND object_key NOT IN (${placeholders})
-     AND id NOT IN (SELECT cover_asset_id FROM donations_campaigns WHERE cover_asset_id IS NOT NULL)
-     AND id NOT IN (SELECT photo_asset_id FROM donations_parties WHERE photo_asset_id IS NOT NULL)
-     AND id NOT IN (SELECT asset_id FROM donations_verification_documents)`, ...named).toArray()
+     AND id NOT IN (SELECT cover_asset_id FROM donations_campaigns WHERE cover_asset_id IS NOT NULL)`, ...named).toArray()
   for (const orphan of orphans) {
     if (claimIfUnreferenced(sql, orphan.id, now)) enqueueCleanup(storage, fenceOf(sql, env), orphan.id, 'claim', now + CLEANUP_GRACE_MS)
   }
@@ -211,10 +186,8 @@ export function takeForDeletion(sql: SqlStorage, assetId: number, now: number): 
   const path = mediaPath(row.key)
   const referenced =
     sql.exec<{ n: number }>(`SELECT
-      (SELECT count(*) FROM donations_campaigns WHERE cover_asset_id = ? OR instr(story, ?) > 0) +
-      (SELECT count(*) FROM donations_parties WHERE photo_asset_id = ?) +
-      (SELECT count(*) FROM donations_verification_documents WHERE asset_id = ?) AS n`,
-      assetId, path, assetId, assetId).one().n
+      (SELECT count(*) FROM donations_campaigns WHERE cover_asset_id = ? OR instr(story, ?) > 0) AS n`,
+      assetId, path).one().n
   if (referenced > 0) return null
   sql.exec('UPDATE donations_assets SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL', now, assetId)
   return { bucket: row.bucket, key: row.key }

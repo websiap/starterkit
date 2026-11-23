@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { CTA_MODES, PROOF_POSITIONS, distributionInput, externalUrl, pageOptionsInput, showDeadline, trackingInput, type CampaignDetail, type CampaignDistribution, type CampaignTracking, type CampaignUpdate, type PageOptionsInput, type UpdateInput } from '@/features/donations/contract'
+import { pageOptionsInput, showDeadline, type CampaignDetail, type CampaignUpdate, type UpdateInput } from '@/features/donations/contract'
 import { RichText, RICH_STYLES } from '@/features/donations/admin/RichText'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -96,8 +96,6 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
     <div className="space-y-4">
       <CoverCard campaign={campaign} />
       <PageOptionsCard campaign={campaign} />
-      <DistributionCard campaign={campaign} />
-      <TrackingCard campaign={campaign} />
       <Card>
         <CardHeader><CardTitle className="text-base">Yang diizinkan</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -206,162 +204,6 @@ function PageOptionsCard({ campaign }: { campaign: CampaignDetail }) {
   </Card>
 }
 
-/**
- * The campaign's distribution (INVENTORY 2.18 social proof, 2.24 call to action): whether its page shows the social
- * proof card, the text and the corner it sits in, how the donate button appears, and the generic external link button
- * that replaced the legacy hard-coded referral. "Ikuti pengaturan institusi" is a null, so clearing an override is the
- * same save as setting one. The text is plain (no markup), and the external link must be an http(s) address.
- */
-function DistributionCard({ campaign }: { campaign: CampaignDetail }) {
-  const client = useQueryClient()
-  const settings = useQuery<{ settings: Record<string, { value: unknown }> }>({ queryKey: ['/api/admin/settings'] })
-  const [value, setValue] = useState<CampaignDistribution>(campaign.distribution)
-  const [busy, setBusy] = useState(false)
-  const institutionProof = settings.data?.settings['donations.proofEnabled']?.value === true
-  const institutionCta = CTA_MODES.find(mode => mode.value === settings.data?.settings['donations.ctaMode']?.value)?.label ?? 'Bar mengikuti layar'
-  const set = <K extends keyof CampaignDistribution>(key: K, next: CampaignDistribution[K]) => setValue({ ...value, [key]: next })
-  const validUrl = !value.externalUrl || externalUrl(value.externalUrl) !== ''
-  const dirty = JSON.stringify(value) !== JSON.stringify(campaign.distribution)
-
-  async function save() {
-    const input = distributionInput(value)
-    if (!input) return
-    setBusy(true)
-    try {
-      await request<{ campaign: CampaignDetail }>(`${UPDATES}/${campaign.id}/distribusi`, 'PUT', input)
-      client.invalidateQueries({ queryKey: [UPDATES] })
-      setValue(input)
-      toast.success('Distribusi disimpan.')
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
-    setBusy(false)
-  }
-
-  return <Card>
-    <CardHeader>
-      <CardTitle className="text-base">Distribusi</CardTitle>
-      <CardDescription>Social proof dan tombol donasi halaman ini. Bawaannya diatur di Pengaturan → Social proof &amp; tombol donasi.</CardDescription>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="dist-proof">Social proof</Label>
-        <Select value={value.proofEnabled === null ? 'default' : value.proofEnabled ? 'on' : 'off'}
-          onValueChange={next => set('proofEnabled', next === 'default' ? null : next === 'on')}>
-          <SelectTrigger id="dist-proof" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="default">Ikuti pengaturan institusi ({institutionProof ? 'tampil' : 'tidak tampil'})</SelectItem>
-            <SelectItem value="on">Tampilkan</SelectItem>
-            <SelectItem value="off">Jangan tampilkan</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="dist-proof-text">Kalimat social proof</Label>
-        <Input id="dist-proof-text" value={value.proofText} maxLength={200} placeholder="Ikuti kalimat institusi"
-          onChange={event => set('proofText', event.target.value)} />
-        <p className="text-xs text-muted-foreground">{`{nama}, {nominal} dan {kampanye} diisi dari donasi lunas yang nyata.`}</p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="dist-proof-position">Posisi kartu</Label>
-        <Select value={value.proofPosition ?? 'default'} onValueChange={next => set('proofPosition', next === 'default' ? null : next as CampaignDistribution['proofPosition'])}>
-          <SelectTrigger id="dist-proof-position" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="default">Ikuti pengaturan institusi</SelectItem>
-            {PROOF_POSITIONS.map(position => <SelectItem value={position.value} key={position.value}>{position.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="dist-cta">Tombol ajakan berdonasi</Label>
-        <Select value={value.ctaMode ?? 'default'} onValueChange={next => set('ctaMode', next === 'default' ? null : next as CampaignDistribution['ctaMode'])}>
-          <SelectTrigger id="dist-cta" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="default">Ikuti pengaturan institusi ({institutionCta})</SelectItem>
-            {CTA_MODES.map(mode => <SelectItem value={mode.value} key={mode.value}>{mode.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="dist-external-label">Tombol tautan luar</Label>
-        <Input id="dist-external-label" value={value.externalLabel} maxLength={40} placeholder="Misalnya: Donasi lewat Baznas"
-          onChange={event => set('externalLabel', event.target.value)} />
-        <Input aria-label="Alamat tombol tautan luar" value={value.externalUrl} maxLength={300} placeholder="https://…"
-          aria-invalid={!validUrl} onChange={event => set('externalUrl', event.target.value)} />
-        {!validUrl && <p className="text-xs text-destructive">Alamat harus diawali https:// atau http://.</p>}
-        <p className="text-xs text-muted-foreground">Tampil di kotak donasi sebagai tombol kedua. Kosongkan keduanya untuk menyembunyikannya.</p>
-      </div>
-      <Button size="sm" disabled={busy || !dirty || !validUrl} onClick={() => void save()}>Simpan</Button>
-    </CardContent>
-  </Card>
-}
-
-/**
- * The campaign's tracking override (INVENTORY 2.17; PLAN phase 8 item 4): its own Meta/TikTok pixel and GTM container, or
- * the institution's. A field left empty falls back to the institution's; "Jangan lacak" turns every tag off on this page.
- * Only ids are editable — there is no place to paste a script — and each is checked by its provider's shape before save.
- */
-function TrackingCard({ campaign }: { campaign: CampaignDetail }) {
-  const client = useQueryClient()
-  const [value, setValue] = useState<CampaignTracking>(campaign.tracking)
-  const [busy, setBusy] = useState(false)
-  const dirty = JSON.stringify(value) !== JSON.stringify(campaign.tracking)
-  const set = <K extends keyof CampaignTracking>(key: K, next: CampaignTracking[K]) => setValue({ ...value, [key]: next })
-  const valid = (!value.metaPixelId || /^\d{6,20}$/.test(value.metaPixelId))
-    && (!value.tiktokPixelId || /^[A-Za-z0-9-]{6,32}$/.test(value.tiktokPixelId))
-    && (!value.gtmId || /^GTM-[A-Za-z0-9]{4,12}$/i.test(value.gtmId))
-
-  async function save() {
-    const input = trackingInput(value)
-    if (!input) return
-    setBusy(true)
-    try {
-      const { campaign: saved } = await request<{ campaign: CampaignDetail }>(`${UPDATES}/${campaign.id}/pelacakan`, 'PUT', input)
-      setValue(saved.tracking)
-      client.invalidateQueries({ queryKey: [UPDATES] })
-      toast.success('Pelacakan disimpan.')
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menyimpan.') }
-    setBusy(false)
-  }
-
-  return <Card>
-    <CardHeader>
-      <CardTitle className="text-base">Pelacakan</CardTitle>
-      <CardDescription>Pixel untuk halaman kampanye ini. Bawaannya diatur di Pengaturan → Pelacakan &amp; analitik.</CardDescription>
-    </CardHeader>
-    <CardContent className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="track-enabled">Pelacakan halaman ini</Label>
-        <Select value={value.enabled === null ? 'default' : value.enabled ? 'on' : 'off'}
-          onValueChange={next => set('enabled', next === 'default' ? null : next === 'on')}>
-          <SelectTrigger id="track-enabled" className="w-full"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="default">Ikuti pengaturan institusi</SelectItem>
-            <SelectItem value="on">Aktifkan</SelectItem>
-            <SelectItem value="off">Jangan lacak halaman ini</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="track-meta">Meta Pixel ID</Label>
-        <Input id="track-meta" value={value.metaPixelId} maxLength={20} inputMode="numeric" placeholder="Kosongkan untuk ikut institusi"
-          aria-invalid={!!value.metaPixelId && !/^\d{6,20}$/.test(value.metaPixelId)} onChange={event => set('metaPixelId', event.target.value.trim())} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="track-tiktok">TikTok Pixel ID</Label>
-        <Input id="track-tiktok" value={value.tiktokPixelId} maxLength={32} placeholder="Kosongkan untuk ikut institusi"
-          onChange={event => set('tiktokPixelId', event.target.value.trim())} />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="track-gtm">Google Tag Manager</Label>
-        <Input id="track-gtm" value={value.gtmId} maxLength={32} placeholder="GTM-XXXXXXX"
-          onChange={event => set('gtmId', event.target.value.trim())} />
-      </div>
-      <p className="text-xs text-muted-foreground">Skrip baru dimuat setelah pengunjung menyetujui pelacakan, dan halaman invoice tidak pernah memuatnya.</p>
-      <Button size="sm" disabled={busy || !dirty || !valid} onClick={() => void save()}>Simpan</Button>
-    </CardContent>
-  </Card>
-}
-
-/** The updates ("kabar"), newest shown date first; a date may be set into the past. */
 function Updates({ campaignId }: { campaignId: number }) {
   const client = useQueryClient()
   const { data, isLoading } = useQuery<{ updates: CampaignUpdate[] }>({ queryKey: [`${UPDATES}/${campaignId}/kabar`] })

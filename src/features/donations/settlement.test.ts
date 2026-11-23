@@ -6,7 +6,7 @@ import { UNIQUE_ALLOCATION_RELEASE } from './payments'
 import { ORIGIN, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 // The settlement (DESIGN §4.5, §7): the one audited path a donation takes to "paid" — and back to "reversed".
-// The queue scopes by role; the money events carry the actor, the reference and the reversal's reason; donor
+// The whole team works the queue; only an administrator reverses. The money events carry the actor, the reference and the reversal's reason; donor
 // evidence never settles anything; a duplicate confirmation is a kept no-op; a reversal frees the allocation.
 
 const donor = { salutation: 'Bapak', name: 'Hadi', whatsapp: '0812-3456-7890', email: '', anonim: false, prayer: '', answers: {} }
@@ -16,16 +16,15 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(200).fill(7)])
 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
-async function member(admin: string, number: string, name: string) {
+async function member(admin: string, number: string) {
   await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: number, password: 'Initial-password-123!', role: 'member' } })
   const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: 'Initial-password-123!' } }))
   await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: 'Initial-password-123!', newPassword: PASS } })
   const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASS } }))
-  await call('/api/akun/profil', { method: 'PUT', cookie, body: { name, salutation: '', email: '', bio: '', address: '' } })
   return cookie
 }
 
-/** A published campaign with one active bank account; `cs` puts one member on its weighted CS team. */
+/** A published campaign with one active bank account, and one CS account. */
 async function setup() {
   const { cookie: admin } = await bootstrapAdmin('6281100000001')
   const { categories } = await (await call('/api/admin/kategori', { cookie: admin })).json<{ categories: Category[] }>()
@@ -34,22 +33,13 @@ async function setup() {
   }).then(async response => (await response.json<{ campaign: { id: number } }>()))
   expect((await call(`/api/admin/kampanye/${made.campaign.id}`, { method: 'POST', cookie: admin, body: { action: 'publish' } })).status).toBe(200)
   await call('/api/admin/rekening', { method: 'POST', cookie: admin, body: { label: 'BCA', number: '123 456 7890', holder: 'Yayasan Amal Sejahtera' } })
-  // The staff: one CS who may settle, one CS who may not, one plain member as the donor.
-  const helper = await member(admin, '081100000002', 'Siti Pembantu')
-  const idle = await member(admin, '081100000003', 'Dewi Cadangan')
-  const donorCookie = await member(admin, '081100000004', 'Hadi Santoso')
-  const staff = await (await call('/api/admin/anggota', { cookie: admin })).json<{ items: { userId: number; name: string }[] }>()
-  const helperId = staff.items.find(entry => entry.name === 'Siti Pembantu')!.userId
-  const idleId = staff.items.find(entry => entry.name === 'Dewi Cadangan')!.userId
-  await call(`/api/admin/anggota/${helperId}`, { method: 'PUT', cookie: admin, body: { cs: true, canMarkPaid: true } })
-  await call(`/api/admin/anggota/${idleId}`, { method: 'PUT', cookie: admin, body: { cs: true, canMarkPaid: false } })
-  expect((await call(`/api/admin/kampanye/${made.campaign.id}/cs`, { method: 'PUT', cookie: admin, body: { userId: helperId, weight: 3 } })).status).toBe(200)
-  return { admin, campaignId: made.campaign.id, helper, idle, donorCookie, helperId, idleId }
+  const cs = await member(admin, '081100000002')
+  return { admin, campaignId: made.campaign.id, cs }
 }
 
-const checkout = async (campaignId: number, cookie = '') => {
+const checkout = async (campaignId: number) => {
   const response = await call('/api/donasi/checkout', {
-    method: 'POST', cookie, body: { key: `key-${crypto.randomUUID()}-${crypto.randomUUID().slice(0, 8)}`, campaignId, answer: preset(50000), donor, bankAccountId: null, referralCode: '' },
+    method: 'POST', body: { key: `key-${crypto.randomUUID()}-${crypto.randomUUID().slice(0, 8)}`, campaignId, answer: preset(50000), donor, bankAccountId: null, referralCode: '' },
   })
   expect(response.status).toBe(200)
   return response.json<CheckoutResult>()
@@ -68,28 +58,32 @@ const uploadProof = (invoice: string, cookie: string, note = '') => {
   return exports.default.fetch(new Request(`${ORIGIN}/api/donasi/invoice/${invoice}/bukti`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: cookie }, body: form }))
 }
 
+/** The donor's own view of the invoice, through the link's token. */
+const donorView = async (invoice: string, token: string) => {
+  const cookie = cookieOf(await call('/api/donasi/invoice/tukar', { method: 'POST', body: { token } }))
+  return (await call(`/api/donasi/invoice/${invoice}`, { cookie })).json<{ view: InvoiceView }>()
+}
+
 /** The checkout's view has no database id; the queue and the settlement work with ids. */
 const donationId = (invoice: string) => inMain(sql => sql.exec<{ id: number }>('SELECT id FROM donations_donations WHERE invoice = ?', invoice).one().id)
 
 describe('the staff queue', () => {
-  it('scopes by role: an admin sees everything, an assigned CS theirs, anyone else nothing', async () => {
-    const { admin, campaignId, helper, idle, donorCookie } = await setup()
-    const { donation } = await checkout(campaignId, donorCookie)
-    expect((await queue(donorCookie)).status).toBe(403)
-    expect((await queue(idle)).status).toBe(403)
-    const seen = await queue(helper)
+  it('is open to the whole team, and closed without a session', async () => {
+    const { admin, campaignId, cs } = await setup()
+    const { donation } = await checkout(campaignId)
+    expect((await queue('')).status).toBe(401)
+    const seen = await queue(cs)
     expect(seen.status).toBe(200)
     expect(seen.body.donations!.map(row => row.invoice)).toEqual([donation.invoice])
-    expect(seen.body.donations![0]).toMatchObject({ status: 'pending', payable: '50000', proofs: 0, assignedCsName: expect.any(String) })
-    const all = await queue(admin)
-    expect(all.body.donations!.map(row => row.invoice)).toContain(donation.invoice)
+    expect(seen.body.donations![0]).toMatchObject({ status: 'pending', payable: '50000', proofs: 0 })
+    expect((await queue(admin)).body.donations!.map(row => row.invoice)).toEqual([donation.invoice])
   })
 
-  it('shows one donation with its items, proofs and events, and refuses strangers with a 404', async () => {
-    const { admin, campaignId, donorCookie, idle } = await setup()
-    const { donation } = await checkout(campaignId, donorCookie)
-    expect((await call(`/api/operasional/donasi/${await donationId(donation.invoice)}`, { cookie: idle })).status).toBe(404)
-    const detail = await call(`/api/operasional/donasi/${await donationId(donation.invoice)}`, { cookie: admin })
+  it('shows one donation with its items, proofs and events', async () => {
+    const { campaignId, cs } = await setup()
+    const { donation } = await checkout(campaignId)
+    expect((await call(`/api/operasional/donasi/${await donationId(donation.invoice)}`)).status).toBe(401)
+    const detail = await call(`/api/operasional/donasi/${await donationId(donation.invoice)}`, { cookie: cs })
     expect(detail.status).toBe(200)
     const body = await detail.json<{ donation: StaffDonationDetail }>()
     expect(body.donation.items).toEqual([{ label: expect.any(String), qty: 1, unit: '50000', total: '50000' }])
@@ -99,8 +93,8 @@ describe('the staff queue', () => {
 
 describe('the settlement', () => {
   it('marks paid with one receipt event; a duplicate confirmation changes nothing but is kept in the audit', async () => {
-    const { admin, campaignId, donorCookie } = await setup()
-    const { donation } = await checkout(campaignId, donorCookie)
+    const { admin, campaignId } = await setup()
+    const { donation, token } = await checkout(campaignId)
     const first = await settle(await donationId(donation.invoice), admin, { action: 'confirm', reference: 'BCA 12/03 mutasi 50.000' })
     expect(first.status).toBe(200)
     expect(first.body.donation).toMatchObject({ status: 'paid', paidAt: expect.any(Number) })
@@ -108,8 +102,7 @@ describe('the settlement', () => {
       { id: expect.any(Number), kind: 'receipt', amount: '50000', reference: 'BCA 12/03 mutasi 50.000', reason: '', source: 'manual', actorName: expect.any(String), createdAt: expect.any(Number) },
     ])
     // The invoice page now shows the paid state, and the receipt assertion the paid date.
-    const view = await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: donorCookie })
-    expect(((await view.json<{ view: InvoiceView }>())).view.status).toBe('paid')
+    expect((await donorView(donation.invoice, token)).view.status).toBe('paid')
     // The duplicate: no second event, an audit row instead.
     const again = await settle(await donationId(donation.invoice), admin, { action: 'confirm' })
     expect(again.status).toBe(200)
@@ -118,24 +111,20 @@ describe('the settlement', () => {
     expect(audit).toContain('donation.settle-duplicate')
   })
 
-  it('lets an assigned CS with canMarkPaid settle, and answers everyone else with a 404', async () => {
-    const { admin, campaignId, helper, idle, donorCookie } = await setup()
-    const first = await checkout(campaignId, donorCookie)
-    const second = await checkout(campaignId, donorCookie)
-    expect((await settle(await donationId(first.donation.invoice), idle, { action: 'confirm' })).status).toBe(404)
-    expect((await settle(await donationId(first.donation.invoice), donorCookie, { action: 'confirm' })).status).toBe(404)
-    const byCs = await settle(await donationId(second.donation.invoice), helper, { action: 'confirm', reference: 'OK' })
+  it('lets a CS confirm a transfer, and keeps the reversal to administrators', async () => {
+    const { admin, campaignId, cs } = await setup()
+    const { donation } = await checkout(campaignId)
+    const id = await donationId(donation.invoice)
+    const byCs = await settle(id, cs, { action: 'confirm', reference: 'OK' })
     expect(byCs.status).toBe(200)
     expect(byCs.body.donation!.status).toBe('paid')
-    // The admin confirms the first one: two donations, two receipt events, no cross-talk.
-    expect((await settle(await donationId(first.donation.invoice), admin, { action: 'confirm' })).body.donation!.status).toBe('paid')
-    expect((await call(`/api/operasional/donasi/${await donationId(first.donation.invoice)}`, { cookie: helper })).status).toBe(200)
-    expect(await inMain(sql => sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM donations_money_events').one().n)).toBe(2)
+    expect((await settle(id, cs, { action: 'reverse', reason: 'Salah konfirmasi' })).status).toBe(403)
+    expect((await settle(id, admin, { action: 'reverse', reason: 'Salah konfirmasi' })).body.donation!.status).toBe('reversed')
   })
 
   it('never lets donor evidence settle, and refuses to confirm a reversed donation', async () => {
-    const { admin, campaignId, donorCookie } = await setup()
-    const { donation, token } = await checkout(campaignId, donorCookie)
+    const { admin, campaignId } = await setup()
+    const { donation, token } = await checkout(campaignId)
     const exchange = await call('/api/donasi/invoice/tukar', { method: 'POST', body: { token } })
     const cookie = exchange.headers.get('set-cookie')!.split(';')[0]!
     expect((await uploadProof(donation.invoice, cookie, 'Sudah transfer tadi pagi')).status).toBe(200)
@@ -150,13 +139,13 @@ describe('the settlement', () => {
   })
 
   it('reverses with a reason: the negative event, the freed allocation and the invoice in reversed state', async () => {
-    const { admin, campaignId, donorCookie } = await setup()
+    const { admin, campaignId } = await setup()
     await call(`/api/admin/kampanye/${campaignId}`, { method: 'PUT', cookie: admin, body: {
       slug: 'santunan-yatim-ramadhan', title: 'Santunan Yatim Ramadhan', categoryId: 1, currency: 'IDR',
       target: null, deadline: null, location: '', locationUrl: '', listed: true,
       uniqueCode: { mode: 'random', fixed: null, min: 1, max: 9 },
     } })
-    const { donation } = await checkout(campaignId, donorCookie)
+    const { donation, token } = await checkout(campaignId)
     expect(donation.uniqueCode).not.toBeNull()
     expect((await settle(await donationId(donation.invoice), admin, { action: 'confirm', reference: 'mutasi cocok' })).status).toBe(200)
     const reversed = await settle(await donationId(donation.invoice), admin, { action: 'reverse', reason: 'Transfer ganda, dikembalikan ke donatur' })
@@ -167,8 +156,7 @@ describe('the settlement', () => {
     })
     expect(reversed.body.donation!.events![0]).toMatchObject({ kind: 'receipt', amount: donation.payable })
     expect(reversed.body.donation!.paidAt).toBeNull()
-    const view = await call(`/api/donasi/invoice/${donation.invoice}`, { cookie: donorCookie })
-    expect(((await view.json<{ view: InvoiceView }>())).view.status).toBe('reversed')
+    expect((await donorView(donation.invoice, token)).view.status).toBe('reversed')
     const id = await donationId(donation.invoice)
     // The release travels as a job; run it the way the alarm would (the job row proves the enqueue).
     const job = await inMain(sql => sql.exec<{ entity: string }>("SELECT entity FROM donations_jobs WHERE kind = 'unique-allocation.release' ORDER BY id DESC").toArray()[0])
@@ -184,8 +172,8 @@ describe('the settlement', () => {
   })
 
   it('still confirms an expired donation, and flags it in the audit', async () => {
-    const { admin, campaignId, donorCookie } = await setup()
-    const { donation } = await checkout(campaignId, donorCookie)
+    const { admin, campaignId } = await setup()
+    const { donation } = await checkout(campaignId)
     const expiring = await donationId(donation.invoice)
     await inMain(sql => sql.exec("UPDATE donations_donations SET status = 'expired' WHERE id = ?", expiring))
     const late = await settle(await donationId(donation.invoice), admin, { action: 'confirm', reference: 'transfer terlambat' })
@@ -196,8 +184,8 @@ describe('the settlement', () => {
   })
 
   it('logs every opening of a donor proof', async () => {
-    const { admin, campaignId, donorCookie } = await setup()
-    const { donation, token } = await checkout(campaignId, donorCookie)
+    const { admin, campaignId } = await setup()
+    const { donation, token } = await checkout(campaignId)
     const cookie = (await call('/api/donasi/invoice/tukar', { method: 'POST', body: { token } })).headers.get('set-cookie')!.split(';')[0]!
     expect((await uploadProof(donation.invoice, cookie)).status).toBe(200)
     const detail = await (await call(`/api/operasional/donasi/${await donationId(donation.invoice)}`, { cookie: admin })).json<{ donation: StaffDonationDetail }>()
@@ -210,8 +198,8 @@ describe('the settlement', () => {
     expect(opened[0]).toMatchObject({ action: 'donation.proof-opened', note: expect.stringContaining(`#${proof.id}`) })
   })
 
-  it('narrows the queue by campaign and search inside the caller\'s scope, and offers the scoped campaigns', async () => {
-    const { admin, campaignId, idle } = await setup()
+  it('narrows the queue by campaign and search, and offers every campaign', async () => {
+    const { admin, campaignId, cs } = await setup()
     const first = await checkout(campaignId)
     await checkout(campaignId)
     const list = (cookie: string, query: string) => call(`/api/operasional/donasi?status=open&${query}`, { cookie })
@@ -223,7 +211,7 @@ describe('the settlement', () => {
     expect((await list(admin, 'q=0812-3456')).body.donations).toHaveLength(2)
     expect((await list(admin, 'q=%25')).body.donations).toHaveLength(0)
     expect((await list(admin, 'opsi=1')).body.campaigns).toEqual([{ id: campaignId, title: 'Santunan Yatim Ramadhan' }])
-    // A CS who may not settle still gets 403, filter or not.
-    expect((await list(idle, `kampanye=${campaignId}`)).status).toBe(403)
+    // A CS gets the same queue.
+    expect((await list(cs, `kampanye=${campaignId}`)).body.donations).toHaveLength(2)
   })
 })

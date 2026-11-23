@@ -1,8 +1,10 @@
 # Fundraising implementation plan
 
+> **Scope reset, 2026-11-23:** the app was cut down to campaigns, donations and payments ([SPEC.md](SPEC.md), "Scope"). Parts of this document describe removed features (donor accounts, parties, verification, CS assignment, contacts and follow-up, fundraisers, imports and migration, embeds, tracking); they are kept as history. Where they disagree with SPEC's Scope section or the code, those win.
+
 Status: approved by the user. Approval covers the documents only; application implementation, deployment, paid-service activation and production migration require separate authorization.
 
-Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the full scope; they do not defer disabled DonasiAja features out of the release. Two exceptions, decided by the user: automated email and WhatsApp delivery (Resend, Wanotif) is phase 12, and payment gateways other than Duitku, plus Moota, are phase 13. Both are optional and outside the release gate. Phases 0–11 run those flows as manual compose tasks and manual transfer confirmation.
+Requirements: [SPEC.md](SPEC.md). Technical contracts and acceptance: [DESIGN.md](DESIGN.md). Phases sequence the scope; since 2026-11-23 that scope is SPEC's "Scope" section, not the DonasiAja inventory. Two exceptions, decided by the user: automated email and WhatsApp delivery (Resend, Wanotif) is phase 12, and payment gateways other than Duitku, plus Moota, are phase 13. Both are optional and outside the release gate. Phases 0–11 run those flows as manual compose tasks and manual transfer confirmation.
 
 ## Execution rules
 
@@ -30,6 +32,8 @@ Depends on: approved design/plan and explicit implementation authorization.
 Exit: inventory committed and its dispositions approved by the user; runnable checks demonstrate rollback/wake-up, lease loss/restart and dispatch fence of the job core, and exact monetary boundaries; project-name/core-edit checks pass. No service is live and no external effects are enabled. If the proposed alarm transaction is not supported by installed APIs, revise that design before dependent implementation.
 
 ### 1. Accounts, permissions and retained identity
+
+*Reduced 2026-11-23: only the team has accounts (core roles admin/CS); donor accounts, parties' use, verification, reverse number verification and the CS reset were removed.*
 
 Depends on: phase 0.
 
@@ -78,6 +82,8 @@ Exit: official Duitku contract recorded; sandbox create→return→authenticated
 
 ### 5. Contacts, follow-up tasks and scheduling
 
+*Removed 2026-11-23: a CS contacts a donor through the `wa.me` button on the donation's detail. The job core stays (unique-code release, asset cleanup).*
+
 Depends on: phases 1, 3–4; the job core built in phase 0.
 
 - [x] Add operator job status/actions (queue, unknown/failed review, duplicate-risk warning before manual resend) on top of the phase 0 job core. *(2026-11-22, `5bd311f`: `/app/operasional/pekerjaan`, retry of `unknown` gated by an explicit duplicate-risk acknowledgment, dispatch pause/resume, audit rows for every operator action.)*
@@ -88,6 +94,8 @@ Depends on: phases 1, 3–4; the job core built in phase 0.
 Exit: restart/lease loss and earlier-deadline races retain work; duplicate settlement creates one success task; schedule occurrence/recipient dedupe, month end/timezone behavior and opt-out hold; no code path sends to a donor. Observe the task list and compose flow on desktop/360px, the team home alerts and queue/unknown/error screens.
 
 ### 6. Referrals, commissions and payouts
+
+*Removed 2026-11-23 (no fundraisers).*
 
 Depends on: phases 1, 3–5.
 
@@ -112,6 +120,8 @@ Exit: reports/export share filters and reconcile with stored money events/curren
 
 ### 8. Embeds, tracking and institution settings
 
+*Reduced 2026-11-23: embeds, listings, social proof, CTA modes, tracking and block lists removed; brand, region, receipt, spam limit, Turnstile and the WhatsApp button stay.*
+
 Depends on: phases 2–7.
 
 - [x] Implement list/grid/slider/expandable listings, category/manual order, initial/load-more/mobile limits; campaign/form/progress/totals/year/donor/update fragments and wealth-calculator embed.
@@ -123,6 +133,8 @@ Depends on: phases 2–7.
 Exit: embed cannot expose draft/private data or accept arbitrary-origin control messages; social proof is genuine and anonymous when required; refused consent sends no optional tags; browser/server conversion dedupes; invalid/expired Turnstile is rejected server-side; legacy currency is never relabelled. Observe embed on a separate local origin and public settings variants.
 
 ### 9. Full migration tooling and staging rehearsal
+
+*Removed 2026-11-23 (no migration from DonasiAja; imports removed too).*
 
 Depends on: final schemas/contracts from phases 1–8. Read-only inventory/transform work can begin earlier; apply waits for target contracts.
 
@@ -254,3 +266,4 @@ Design approval does not authorize a production cutover, service expenditure or 
 - 2026-11-23: code review pass, three fixes with tests. (1) `donationsTasks` and `donationsTask` were `read(...)` but drop ineligible tasks (UPDATE): now `write(...)`, as AGENTS.md requires; found with a call-graph scan of every `read` method, the only check that can catch it. (2) `SCHEDULE_SCAN` took a schedule's `start_at` as UTC midnight (07:00 in Jakarta): a slot before 07:00 local on the start day was dropped, so a one-off 05:00 broadcast never ran; `scheduleFloor` now counts from local midnight in the schedule's zone (the two integration tests in `followup.test.ts` failed whenever run before 07:00 WIB; a fixed-clock test now covers it). (3) The checkout closed a campaign by UTC date, accepting gifts up to 7 hours after a Jakarta deadline; `dateIn` in `region.ts` uses the institution's zone. 599 tests pass.
 - 2026-11-23: access review, no code change needed. Against seeded ephemeral state (kecil): every `/api/admin` and `/api/operasional` route answered guest 401 and member 403/404; valid multipart uploads (`/api/admin/gambar`, campaign cover) refused for guest (401), member and CS (403); a member could not write any operasional route with a valid body; a CS without `canMarkPaid`, and a CS on another CS's donation, got 404 on confirm and on detail; a CS's report held 9 submissions against the administrator's 162. Public surfaces (receipt, social-proof feed, campaign page, donor embed, sitemap) leaked no WhatsApp number, invoice id or anonymous name; draft and review campaigns answered 404 and stayed out of the sitemap; an invoice without its capability answers 404 like an unknown id. Layering: no SQL in routes; the three client imports of server modules are `import type`. Note: an upload route answers 415 to a JSON request before it checks the session, which is harmless.
 - 2026-11-23: navigation and two UI fixes (user requests). The sidebar is grouped (Menu, Operasional, Kampanye; starter pages under Pengelolaan), the admin's Verifikasi is renamed Verifikasi identitas, and the `/admin` Dashboard entry (a greeting only) is gone. `main` gained `NavEntry.visible(user)` (`7fa2729`, `check-branches` green on 14 of 15 branches; `ai-agent-meal-helper` conflicts in `bun.lock` with `main` before this change too); after `sync-main` the Operasional entries show to admins and CS only, Antrean kerja to admins only. The contact sheet pads its body (it touched both edges) and no longer focuses Sapaan for an existing contact. The campaign workspace's Laporan sent no `kampanye` filter (an inverted condition in `Report.tsx`), so it showed the global report; it is now the campaign's. Full suite 69 files, 599 passed, 3 skipped.
+- 2026-11-23: scope reset by the user (the app had become complicated and CRM-like; keep it focused on campaigns, donations and payments, as `usecase/event` is): no migration, donors have no accounts, form variants stay and are tidied. Removed with their code, routes, pages, settings and tests: signup/profile/bank, identity and number verification, the CS reset, CS staff flags and per-campaign assignment, contacts/groups, follow-up tasks/stages/schedules, the job operator page, imports, embeds/listings, social proof, CTA modes, external button, tracking pixels and CAPI, IP/number lists, the zakat calculator embed. Migration `donations_0025_scope` drops their tables and deletes queued jobs of the removed kinds (`donations_parties` stays: donations and assets reference it). Permissions: every team account works the whole donation queue and confirms transfers; reversals are administrator-only. Navigation: Beranda, Donasi (`/app/donasi`), Laporan (`/app/laporan`), Kampanye, Pembayaran, then the starter's Pengguna/Pengaturan/Backup. Settings: section "Kontak CS" (`donations.csWhatsapp`, now public, also feeds the floating button). Form editor: the variant shows as one row with "Ganti jenis", the save bar sticks to the bottom with a dirty state, the preview sits beside the editor when the section is wide (container query) and in a sheet otherwise, and the preview's refusals wait for a touch. The seed creates CS accounts through the starter's users API and makes guest checkouts only (no backdated history: no API accepts past dates). `bun run check` and `bun run test` pass (55 files, 492 tests, 3 skipped); browser-checked on the ephemeral state at 1440 and 390.

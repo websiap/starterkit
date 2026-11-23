@@ -11,8 +11,7 @@ const money = (row: ReportExportRow, value: string | null): XlsxValue => {
   return units === null ? null : { money: units, currency: row.currency }
 }
 
-/** The legacy 30-field coverage, with principal, unique code, fee and payable as separate columns. The fundraiser
- *  column waits for phase 6 (deferred by the user) and is not faked here. */
+/** The legacy field coverage, with principal, unique code, fee and payable as separate columns. */
 export const EXPORT_COLUMNS: XlsxColumn<ReportExportRow>[] = [
   { header: 'Invoice', width: 22, value: row => ({ text: row.invoice }) },
   { header: 'Kampanye', width: 32, value: row => ({ text: row.campaign }) },
@@ -34,7 +33,6 @@ export const EXPORT_COLUMNS: XlsxColumn<ReportExportRow>[] = [
   { header: 'Bank', width: 12, value: row => ({ text: row.bankLabel }) },
   { header: 'Nomor rekening', width: 20, value: row => ({ text: row.bankNumber }) },
   { header: 'Atas nama', width: 26, value: row => ({ text: row.bankHolder }) },
-  { header: 'CS', width: 20, value: row => ({ text: row.assignedCs }) },
   { header: 'Kode rujukan', width: 16, value: row => ({ text: row.referralCode }) },
   { header: 'UTM sumber', width: 18, value: row => ({ text: row.utmSource }) },
   { header: 'UTM medium', width: 18, value: row => ({ text: row.utmMedium }) },
@@ -52,8 +50,6 @@ const queryOf = (filter: ReportFilter, offset: number) => new URLSearchParams({
   from: filter.fromDay,
   to: filter.toDay,
   ...(filter.campaignId ? { kampanye: String(filter.campaignId) } : {}),
-  ...(filter.csId ? { cs: String(filter.csId) } : {}),
-  ...(filter.fundraiser ? { fundraiser: filter.fundraiser } : {}),
   ...(filter.paidOnly ? { status: 'paid' } : {}),
   offset: String(offset),
   limit: String(PAGE),

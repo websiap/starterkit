@@ -1,16 +1,15 @@
 // The private invoice (docs/donations/DESIGN.md §4.6, §6; the prototype's pub-invoice.html). A donation is opened
 // either through its invoice capability — the token the checkout minted, exchanged once for an invoice-scoped
-// cookie — or by its logged-in owner or an assigned member of staff. The capability is stored only as a hash, has
+// cookie — or by the team's own session. The capability is stored only as a hash, has
 // an explicit expiry (30 days from checkout) and can be revoked; a leaked link is a private-data disclosure, so
 // revocation is its own action. Everything a donor reports here (a transfer proof, a "sudah transfer" report) is
 // evidence only: nothing in this file changes a donation's payment status — that is the settlement function's alone.
 import { actorOf } from './accounts'
 import { reserveAttemptKeys } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
-import { organizationNumber } from './codes'
 import { reportTransferInput, type DomainError, type ExchangedCapability, type InvoiceProof, type InvoiceView } from './contract'
 import { formatAmount, fromSqlMoney, displayAmount } from './money'
-import { taskForProof } from './tasks'
+import { whatsappNumber } from './whatsapp'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -28,12 +27,17 @@ const missing: DomainError = { error: 'Invoice tidak ditemukan.', status: 404 }
 const refused: DomainError = { error: 'Tautan tidak valid atau sudah kedaluwarsa.', status: 403 }
 const conflict = (error: string): DomainError => ({ error, status: 409 })
 
-/** How a request may touch one donation. `capability` is the exchanged link; `owner` the logged-in donor's own
- *  session; `staff` an administrator or the CS member the donation was assigned to. */
-export type Access = { donationId: number; view: 'capability' | 'owner' | 'staff' }
+/** How a request may touch one donation. `capability` is the exchanged link; `staff` a team session. */
+export type Access = { donationId: number; view: 'capability' | 'staff' }
+
+/** The organization's WhatsApp number, as digits for a `wa.me` link, or null while the setting is empty. */
+const organizationNumber = (sql: SqlStorage): string | null => {
+  const typed = String(getSetting(sql, 'donations.csWhatsapp') ?? '').trim()
+  return typed ? whatsappNumber(typed) : null
+}
 
 type DonationRow = {
-  id: number; invoice: string; user_id: number | null; assigned_cs: number | null; status: 'pending' | 'expired' | 'paid' | 'reversed'
+  id: number; invoice: string; status: 'pending' | 'expired' | 'paid' | 'reversed'
   currency: 'IDR' | 'MYR'; principal: string; unique_code: number | null; payable: string
   bank_label: string | null; bank_number: string | null; bank_holder: string | null
   name: string; created_at: number; paid_at: number | null
@@ -42,7 +46,7 @@ type DonationRow = {
 
 const donationOf = (sql: SqlStorage, invoice: string): DonationRow | null =>
   sql.exec<DonationRow>(
-    `SELECT d.id, d.invoice, d.user_id, d.assigned_cs, d.status, d.currency, d.principal, d.unique_code, d.payable,
+    `SELECT d.id, d.invoice, d.status, d.currency, d.principal, d.unique_code, d.payable,
        d.bank_label, d.bank_number, d.bank_holder, d.name, d.created_at, d.paid_at,
        c.id AS campaign_id, c.title AS campaign_title, c.slug AS campaign_slug
      FROM donations_donations AS d JOIN donations_campaigns AS c ON c.id = d.campaign_id
@@ -50,17 +54,13 @@ const donationOf = (sql: SqlStorage, invoice: string): DonationRow | null =>
 
 /**
  * Resolves what the caller may do with this invoice. A valid capability (right hash, not revoked, not expired) or
- * an owner/staff session opens it; anything else finds nothing — an unknown invoice and a refused one look alike.
+ * a team session opens it; anything else finds nothing — an unknown invoice and a refused one look alike.
  */
 export function accessOf(sql: SqlStorage, invoice: string, tokenHash: string | null, userId: number | null): Access | null {
   const row = donationOf(sql, invoice)
   if (!row) return null
   if (userId !== null) {
-    const actor = actorOf(sql, userId)
-    if (actor) {
-      if (row.user_id === userId) return { donationId: row.id, view: 'owner' }
-      if (actor.role === 'admin' || row.assigned_cs === userId) return { donationId: row.id, view: 'staff' }
-    }
+    if (actorOf(sql, userId)) return { donationId: row.id, view: 'staff' }
   }
   if (tokenHash && sql.exec<{ id: number }>(
     `SELECT id FROM donations_invoice_capabilities
@@ -153,8 +153,7 @@ export function reportTransfer(storage: Storage, invoice: string, tokenHash: str
     if (limited) return limited as DomainError
     sql.exec(`INSERT INTO donations_donation_proofs (donation_id, asset_id, note, source, reported_by, created_at)
       VALUES (?, NULL, ?, 'donor', NULL, ?)`, access.donationId, input.note, Date.now())
-    // A donor report is evidence, never a settlement — but it is work for the queue: a review task appears.
-    taskForProof(sql, access.donationId, Date.now())
+    // A donor report is evidence, never a settlement: the team sees it in the queue and confirms by hand.
     return { ok: true }
   })
 }
@@ -186,23 +185,20 @@ export function attachDonationProof(storage: Storage, invoice: string, tokenHash
       file.key, file.type, file.size, file.sha256, now, now).one().id
     sql.exec(`INSERT INTO donations_donation_proofs (donation_id, asset_id, note, source, reported_by, created_at)
       VALUES (?, ?, ?, 'donor', NULL, ?)`, access.donationId, assetId, note, now)
-    taskForProof(sql, access.donationId, now)
     return { ok: true }
   })
 }
 
 /**
  * Revokes every live capability of a donation (DESIGN §6: a shared link is a disclosure and can be taken back).
- * The owner's session and the staff keep their own access; only the link dies. Idempotent.
+ * The team keeps its own access; only the link dies. Idempotent.
  */
 export function revokeCapabilities(storage: Storage, userId: number, invoice: string): { ok: true } | DomainError {
   return storage.transactionSync(() => {
     const sql = storage.sql
     const row = donationOf(sql, invoice)
     if (!row) return missing
-    const actor = actorOf(sql, userId)
-    if (!actor) return { error: 'Silakan login.', status: 403 }
-    if (row.user_id !== userId && actor.role !== 'admin' && row.assigned_cs !== userId) return missing
+    if (!actorOf(sql, userId)) return { error: 'Silakan login.', status: 403 }
     sql.exec('UPDATE donations_invoice_capabilities SET revoked_at = ? WHERE donation_id = ? AND revoked_at IS NULL', Date.now(), row.id)
     return { ok: true }
   })

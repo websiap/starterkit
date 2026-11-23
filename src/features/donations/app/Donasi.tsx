@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// The staff donation queue (DESIGN §4.5, the "donasi" tab of the staff prototype): every donation an authorized
-// member of staff may see — all of them for an administrator, the assigned ones for a CS with `canMarkPaid`.
-// Settling is the one audited path to "paid": a confirmation takes the bank reference it was matched against,
-// a reversal must say why. The donor's proofs open inline; each opening is logged server-side.
+// The team's donation queue (DESIGN §4.5, the "donasi" tab of the staff prototype): every donation, for every team
+// account. Settling is the one audited path to "paid": a confirmation takes the bank reference it was matched against;
+// a reversal (administrators only) must say why. The donor's proofs open inline; each opening is logged server-side.
 import { useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Eye, Search, Undo2 } from 'lucide-react'
+import { Check, ChevronDown, Eye, MessageCircle, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { StaffDonation, StaffDonationDetail } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
@@ -16,7 +16,7 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
-import { request } from '@/ui/shared'
+import { request, type Workspace } from '@/ui/shared'
 
 const when = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const rp = (value: string, currency: 'IDR' | 'MYR') => displayAmount(BigInt(value), currency)
@@ -48,7 +48,18 @@ function ProofLinks({ donation }: { donation: StaffDonationDetail }) {
   </ul>
 }
 
+/** A `wa.me` link to the donor with a message to start from: a payment reminder while the donation waits, a thank-you
+ *  with the public receipt once it is paid. Opening it sends nothing; the CS edits and sends from their own WhatsApp. */
+function whatsappLink(donation: StaffDonationDetail): string {
+  const amount = rp(donation.payable, donation.currency)
+  const text = donation.status === 'paid'
+    ? `Terima kasih, ${donation.donorName}. Donasi Anda sebesar ${amount} untuk ${donation.campaignTitle} sudah kami terima. Kuitansi: ${location.origin}/kuitansi/${donation.invoice}`
+    : `Halo ${donation.donorName}, terima kasih sudah berdonasi untuk ${donation.campaignTitle}. Donasi ${donation.invoice} sebesar ${amount} masih menunggu pembayaran. Bila sudah transfer, balas pesan ini dengan bukti transfernya.`
+  return `https://wa.me/${donation.whatsapp}?text=${encodeURIComponent(text)}`
+}
+
 function Detail({ id }: { id: number }) {
+  const { user } = useOutletContext<Workspace>()
   const client = useQueryClient()
   const [reference, setReference] = useState('')
   const [reason, setReason] = useState('')
@@ -95,6 +106,9 @@ function Detail({ id }: { id: number }) {
         </li>)}
       </ul>
     </div>}
+    <Button asChild variant="outline" size="sm">
+      <a href={whatsappLink(donation)} target="_blank" rel="noopener noreferrer"><MessageCircle />Kirim WhatsApp ke donatur</a>
+    </Button>
     {canSettle && <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
       <div className="space-y-1.5">
         <Label htmlFor={`ref-${id}`}>Referensi transfer (opsional)</Label>
@@ -103,11 +117,10 @@ function Detail({ id }: { id: number }) {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={busy} onClick={() => void settle('confirm')}><Check />Tandai lunas</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void settle('reverse')}><Undo2 />Batalkan pembayaran</Button>
       </div>
       {donation.status === 'expired' && <p className="text-xs text-muted-foreground">Donasi ini sudah kedaluwarsa; konfirmasi tetap bisa, dan pencatatannya ditandai untuk diperiksa.</p>}
     </div>}
-    {donation.status === 'paid' && <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+    {donation.status === 'paid' && user.role === 'admin' && <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
       <div className="space-y-1.5">
         <Label htmlFor={`reason-${id}`}>Alasan pembatalan (wajib)</Label>
         <Input id={`reason-${id}`} value={reason} onChange={event => setReason(event.target.value)} maxLength={500}

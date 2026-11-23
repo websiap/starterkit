@@ -1,5 +1,7 @@
 # Fundraising technical design
 
+> **Scope reset, 2026-11-23:** the app was cut down to campaigns, donations and payments ([SPEC.md](SPEC.md), "Scope"). Parts of this document describe removed features (donor accounts, parties, verification, CS assignment, contacts and follow-up, fundraisers, imports and migration, embeds, tracking); they are kept as history. Where they disagree with SPEC's Scope section or the code, those win.
+
 Status: approved by the user. Application implementation, deployment, service activation and production changes remain unauthorized.
 
 Implementation sequence and verification gates: [PLAN.md](PLAN.md). Resume state: [HANDOFF.md](HANDOFF.md).

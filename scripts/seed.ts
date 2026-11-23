@@ -1,12 +1,11 @@
 // `bun run seed`: fills a running Worker (local or deployed) with realistic sample data, only through the app's own
-// HTTP API, so every rule (settlement, unique codes, CS assignment, snapshots) holds for the sample as for real data.
+// HTTP API, so every rule (settlement, unique codes, snapshots) holds for the sample as for real data.
 // Run it and answer the questions, or give every answer as an option (`bun run seed -- --help`) to run without
 // questions (CI, scripts).
 //
-// What it makes: the standard dev accounts (AGENTS.project.md), a handful of donor accounts, bank accounts,
-// categories, 15 campaigns that use all eight form variants and every lifecycle state, a backdated paid/waiting
-// history (through the paste import, the only door that accepts past dates), and recent live checkouts that stay
-// pending, get reported, get proof, are confirmed or are reversed. Re-running is safe: it stops when the first
+// What it makes: the standard dev accounts (AGENTS.project.md), bank accounts, categories, 15 campaigns that use all
+// eight form variants and every lifecycle state, and guest checkouts that stay pending, get reported, get proof, are
+// confirmed or are reversed. Every donation is dated today: the API accepts no past date. Re-running is safe: it stops when the first
 // campaign already exists. To start over locally, stop the server and delete `.wrangler/state`.
 //
 // The sample accounts get a password you choose: use a real secret on anything that is not your machine.
@@ -80,12 +79,6 @@ const weighted = <T,>(items: readonly T[], weights: readonly number[]): T => {
 
 const DAY = 86_400_000
 const dateOnly = (at: number) => new Date(at).toISOString().slice(0, 10)
-const pad = (n: number) => String(n).padStart(2, '0')
-/** `2026-11-01 08:12` in the organization's zone (UTC+7), the import's date format. */
-const importStamp = (at: number) => {
-  const d = new Date(at + 7 * 3_600_000)
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // People
@@ -122,17 +115,11 @@ function makeDonor(): Donor {
   return { name, whatsapp, email }
 }
 
-// The people with accounts. The first three are the standard dev logins in AGENTS.project.md.
-const ADMIN = { name: 'Admin Donasi', whatsapp: '6281100000001' }
+// The team's accounts (donors have none). With the administrator, these are the standard dev logins in
+// AGENTS.project.md.
 const STAFF = [
-  { name: 'Siti Rahmawati', whatsapp: '6281200000002', canMarkPaid: true },
-  { name: 'Dimas Prasetyo', whatsapp: '6281200000004', canMarkPaid: false },
-]
-const MEMBERS = [
+  { name: 'Siti Rahmawati', whatsapp: '6281200000002' },
   { name: 'Andi Wijaya', whatsapp: '6281200000003' },
-  { name: 'Rina Marlina', whatsapp: '6281200000005' },
-  { name: 'Bambang Hartono', whatsapp: '6281200000006' },
-  { name: 'Nurul Hidayah', whatsapp: '6281200000007' },
 ]
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -192,7 +179,6 @@ const imageForm = (bytes: Uint8Array, name: string, note?: string) => {
 // Campaigns
 
 type FormSpec = { type: FormType; config: FormConfig; donor?: Partial<FormDonor>; fields?: FormField[]; texts?: Partial<FormTexts> }
-type History = { count: number; daysBack: number; amount: () => number; waiting: number }
 type Spec = {
   slug: string
   title: string
@@ -210,8 +196,6 @@ type Spec = {
   bullets?: string[]
   updates?: { title: string; body: string; daysAgo: number }[]
   colors: [string, string]
-  cs?: string[]
-  history?: History
   /** Live checkouts to make (needs the campaign open). */
   live?: number
 }
@@ -219,14 +203,11 @@ type Spec = {
 const preset = (amounts: number[], popular: number, extra: Partial<Extract<FormConfig, { kind: 'preset-card' }>> = {}): FormConfig =>
   ({ kind: 'preset-card', amounts: amounts.map((n, i) => ({ n, pop: i === popular })), other: true, min: 10_000, max: 100_000_000, ...extra })
 
-const money = (spread: [number, number][]) => () => { const [lo, hi] = pick(spread); return Math.round(int(lo, hi) / 5000) * 5000 }
-const fixed = (values: number[], weights: number[]) => () => weighted(values, weights)
 
 const SPECS: Spec[] = [
   {
     slug: 'bantu-operasi-jantung-adik-rafa', title: 'Bantu Operasi Jantung Adik Rafa', category: 'Kesehatan', currency: 'IDR',
     target: '150000000', deadlineDays: 45, location: 'Semarang, Jawa Tengah', status: 'published', uniqueCode: true, colors: ['#be123c', '#fb7185'],
-    cs: ['Siti Rahmawati', 'Dimas Prasetyo'],
     form: { type: 'preset-card', config: preset([25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000], 2), donor: { email: true }, texts: { title: 'Pilih nominal bantuan', alloc: 'Donasi', button: 'Bantu Rafa sekarang' } },
     paragraphs: [
       'Rafa baru berusia 4 tahun, tetapi sejak lahir ia hidup dengan kebocoran pada dinding jantungnya. Napasnya mudah tersengal, dan badannya lebih kecil dari anak seusianya.',
@@ -237,13 +218,11 @@ const SPECS: Spec[] = [
       { title: 'Rafa sudah dijadwalkan operasi', body: 'Alhamdulillah, rumah sakit menetapkan jadwal operasi Rafa bulan depan. Terima kasih untuk semua yang sudah membantu.', daysAgo: 12 },
       { title: 'Hasil pemeriksaan lanjutan', body: 'Pemeriksaan ekokardiografi terbaru menunjukkan kondisi Rafa stabil. Tim dokter meminta Rafa tetap dijaga dari kelelahan.', daysAgo: 4 },
     ],
-    history: { count: 96, daysBack: 58, amount: fixed([25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000], [14, 24, 28, 18, 9, 4]), waiting: 0.12 },
     live: 14,
   },
   {
     slug: 'banjir-demak-dapur-umum-pengungsi', title: 'Banjir Demak: Dapur Umum untuk Pengungsi', category: 'Bencana Alam', currency: 'IDR',
     target: '200000000', deadlineDays: 10, location: 'Demak, Jawa Tengah', status: 'published', uniqueCode: true, colors: ['#0369a1', '#38bdf8'],
-    cs: ['Siti Rahmawati'],
     form: { type: 'bebas', config: { kind: 'bebas', min: 10_000, max: 100_000_000, suggest: 100_000 }, texts: { title: 'Tulis nominal bantuan', alloc: 'Sedekah', button: 'Kirim bantuan' } },
     paragraphs: [
       'Hujan deras tiga hari terakhir membuat tanggul sungai di beberapa kecamatan di Demak jebol. Ribuan warga mengungsi ke balai desa dan masjid, banyak di antaranya anak-anak dan lansia.',
@@ -254,131 +233,108 @@ const SPECS: Spec[] = [
       { title: 'Hari ke-3: 1.200 porsi tersalurkan', body: 'Dapur umum di dua titik mulai berjalan. Relawan memasak sejak subuh dan membagikan makanan sebelum zuhur.', daysAgo: 3 },
       { title: 'Kebutuhan mendesak: selimut dan popok', body: 'Air mulai surut, tetapi cuaca dingin. Kami membutuhkan selimut dan popok bayi untuk posko Kecamatan Sayung.', daysAgo: 1 },
     ],
-    history: { count: 120, daysBack: 9, amount: money([[10_000, 50_000], [50_000, 150_000], [100_000, 500_000], [500_000, 2_000_000]]), waiting: 0.1 },
     live: 18,
   },
   {
     slug: 'beasiswa-santri-penghafal-quran', title: 'Beasiswa Santri Penghafal Qur’an 2026', category: 'Pendidikan', currency: 'IDR',
     target: '80000000', deadlineDays: null, location: 'Yogyakarta', status: 'published', colors: ['#047857', '#34d399'],
-    cs: ['Dimas Prasetyo'],
     form: {
       type: 'preset-list',
       config: { kind: 'preset-list', other: true, min: 10_000, max: 50_000_000, amounts: [
         { n: 50_000, l: 'Buku dan alat tulis satu santri', pop: false }, { n: 150_000, l: 'Uang saku satu bulan', pop: true },
         { n: 350_000, l: 'Biaya asrama satu bulan', pop: false }, { n: 1_200_000, l: 'Beasiswa satu santri satu semester', pop: false }] },
-      donor: { login: true }, texts: { title: 'Pilih bentuk beasiswa', alloc: 'Infak', button: 'Dukung santri' },
+      texts: { title: 'Pilih bentuk beasiswa', alloc: 'Infak', button: 'Dukung santri' },
     },
     paragraphs: [
       'Pesantren Tahfidz di pinggiran Yogyakarta membina 62 santri dari keluarga kurang mampu. Mereka belajar menghafal Al-Qur’an sambil bersekolah formal, tanpa dipungut biaya.',
       'Program beasiswa ini menutup kebutuhan dasar santri: asrama, makan, buku dan uang saku, sehingga mereka bisa fokus belajar. Formulir ini meminta Anda masuk dengan akun supaya laporan beasiswa bisa dikirim ke nomor Anda.',
     ],
     updates: [{ title: 'Wisuda hafalan 30 juz', body: 'Tiga santri putra menyelesaikan hafalan 30 juz bulan ini. Terima kasih atas dukungan para donatur.', daysAgo: 20 }],
-    history: { count: 64, daysBack: 85, amount: fixed([50_000, 150_000, 350_000, 1_200_000], [20, 40, 22, 6]), waiting: 0.1 },
     live: 8,
   },
   {
     slug: 'qurban-berbagi-1448-h', title: 'Qurban Berbagi 1448 H', category: 'Keagamaan', currency: 'IDR',
     target: null, deadlineDays: 190, location: 'Wonosobo dan sekitarnya', status: 'published', colors: ['#92400e', '#fbbf24'],
-    cs: ['Siti Rahmawati', 'Dimas Prasetyo'],
     form: { type: 'qurban', config: { kind: 'qurban', animals: [{ l: 'Kambing', share: '1', n: 2_900_000 }, { l: 'Domba', share: '1', n: 2_600_000 }, { l: 'Sapi', share: '1/7', n: 3_300_000 }] }, texts: { title: 'Pilih hewan qurban', alloc: 'Qurban', button: 'Tunaikan qurban' } },
     paragraphs: [
       'Daging qurban Anda kami salurkan ke desa-desa di lereng Dieng yang jarang menerima daging sepanjang tahun. Setiap hewan dipotong sesuai syariat dan didokumentasikan.',
       'Tulis nama pequrban dengan benar; nama inilah yang kami bacakan saat penyembelihan.',
     ],
-    history: { count: 26, daysBack: 40, amount: fixed([2_900_000, 2_600_000, 3_300_000, 5_800_000, 6_600_000], [30, 20, 28, 8, 8]), waiting: 0.1 },
     live: 8,
   },
   {
     slug: 'zakat-maal-dan-penghasilan', title: 'Zakat Maal dan Penghasilan', category: 'Keagamaan', currency: 'IDR',
     target: null, deadlineDays: null, location: 'Nasional', status: 'published', colors: ['#4338ca', '#818cf8'],
-    cs: ['Siti Rahmawati'],
     form: { type: 'zakat', config: { kind: 'zakat', gold: 1_350_000, grain: 6_500, kinds: ['penghasilan', 'maal', 'perdagangan', 'emas', 'pertanian'] }, donor: { email: true }, texts: { title: 'Hitung zakat Anda', alloc: 'Zakat', button: 'Tunaikan zakat' } },
     paragraphs: [
       'Hitung dan tunaikan zakat Anda di sini. Kalkulator mengikuti nisab emas dan hasil bumi yang berlaku, dan hasilnya langsung menjadi nominal donasi.',
       'Zakat disalurkan kepada delapan golongan penerima melalui program pemberdayaan dan bantuan pangan kami.',
     ],
-    history: { count: 38, daysBack: 70, amount: money([[250_000, 1_000_000], [1_000_000, 5_000_000], [5_000_000, 20_000_000]]), waiting: 0.08 },
     live: 7,
   },
   {
     slug: 'zakat-fitrah-keluarga-dhuafa', title: 'Zakat Fitrah untuk Keluarga Dhuafa', category: 'Keagamaan', currency: 'IDR',
     target: '60000000', deadlineDays: 120, location: 'Boyolali, Jawa Tengah', status: 'published', colors: ['#7e22ce', '#c084fc'],
-    cs: ['Dimas Prasetyo'],
     form: { type: 'fitrah', config: { kind: 'fitrah', price: 45_000, max: 20 }, texts: { title: 'Zakat fitrah per jiwa', alloc: 'Zakat', button: 'Tunaikan fitrah' } },
     paragraphs: ['Zakat fitrah dikumpulkan lebih awal supaya bisa diserahkan kepada keluarga dhuafa sebelum Idulfitri. Satu jiwa Rp45.000, setara dengan beras sekitar 2,5 kg.'],
-    history: { count: 20, daysBack: 30, amount: fixed([45_000, 90_000, 135_000, 180_000, 270_000], [10, 30, 25, 20, 15]), waiting: 0.1 },
     live: 5,
   },
   {
     slug: 'sumur-wakaf-desa-kekeringan-ntt', title: 'Sumur Wakaf untuk Desa Kekeringan di NTT', category: 'Sosial & Kemanusiaan', currency: 'IDR',
     target: '120000000', deadlineDays: 60, location: 'Timor Tengah Selatan, NTT', status: 'published', uniqueCode: true, colors: ['#0e7490', '#67e8f9'],
-    cs: ['Siti Rahmawati', 'Dimas Prasetyo'],
     form: { type: 'paket', config: { kind: 'paket', name: 'Patungan sumur bor', price: 500_000, unit: 'paket', max: 40 }, donor: { email: true }, texts: { title: 'Berapa paket patungan?', alloc: 'Infak', button: 'Wakafkan air' } },
     paragraphs: [
       'Warga tiga dusun di Timor Tengah Selatan harus berjalan 4 kilometer setiap hari untuk mengambil air. Saat kemarau panjang, sumber air mengering sama sekali.',
       'Satu sumur bor dengan pompa tenaga surya dapat melayani sekitar 150 keluarga. Satu paket patungan Rp500.000.',
     ],
     updates: [{ title: 'Survei titik sumur selesai', body: 'Tim geolog menetapkan dua titik pengeboran dengan potensi air tanah terbaik. Pengeboran dimulai begitu dana terkumpul 60%.', daysAgo: 9 }],
-    history: { count: 52, daysBack: 50, amount: fixed([500_000, 1_000_000, 1_500_000, 2_500_000, 5_000_000], [40, 28, 12, 12, 8]), waiting: 0.1 },
     live: 9,
   },
   {
     slug: 'paket-sembako-keluarga-dhuafa', title: 'Paket Sembako Keluarga Dhuafa', category: 'Sosial & Kemanusiaan', currency: 'IDR',
     target: null, deadlineDays: null, location: 'Bekasi dan Bogor', status: 'published', colors: ['#c2410c', '#fdba74'],
-    cs: ['Dimas Prasetyo'],
     form: {
       type: 'multi', config: { kind: 'multi', max: 20, items: [{ l: 'Paket sembako (beras 5 kg, minyak, gula)', n: 150_000 }, { l: 'Paket protein (telur dan ikan kaleng)', n: 90_000 }, { l: 'Susu dan makanan bayi', n: 120_000 }] },
       fields: [{ label: 'Titik penyaluran', type: 'pilihan', req: true, options: ['Bekasi', 'Bogor', 'Mana saja yang paling butuh'] }, { label: 'Catatan untuk tim', type: 'teks', req: false, options: [] }],
       texts: { title: 'Pilih paket dan jumlahnya', alloc: 'Sedekah', button: 'Kirim paket' },
     },
     paragraphs: ['Setiap bulan kami menyalurkan paket pangan kepada keluarga dhuafa yang terdata oleh pengurus RW. Pilih satu atau beberapa jenis paket dan tentukan jumlahnya.'],
-    history: { count: 60, daysBack: 75, amount: fixed([90_000, 120_000, 150_000, 240_000, 300_000, 450_000], [15, 12, 25, 18, 20, 10]), waiting: 0.1 },
     live: 8,
   },
   {
     slug: 'wakaf-alquran-untuk-pesantren-pelosok', title: 'Wakaf Al-Qur’an untuk Pesantren Pelosok', category: 'Pendidikan', currency: 'IDR',
     target: '45000000', deadlineDays: 75, location: 'Lombok Utara, NTB', status: 'published', colors: ['#115e59', '#5eead4'],
-    cs: ['Siti Rahmawati'],
     form: { type: 'paket', config: { kind: 'paket', name: 'Wakaf satu mushaf', price: 125_000, unit: 'porsi', max: 100 }, texts: { title: 'Berapa mushaf yang diwakafkan?', alloc: 'Infak', button: 'Wakafkan' } },
     paragraphs: ['Banyak pesantren di pelosok Lombok Utara belajar dengan mushaf yang lembaran-lembarannya sudah lepas. Satu mushaf Rp125.000 sampai ke tangan santri beserta cap wakaf.'],
-    history: { count: 30, daysBack: 40, amount: fixed([125_000, 250_000, 375_000, 625_000, 1_250_000], [25, 30, 15, 20, 10]), waiting: 0.1 },
     live: 5,
   },
   {
     slug: 'gaza-emergency-relief', title: 'Gaza Emergency Relief (MYR)', category: 'Sosial & Kemanusiaan', currency: 'MYR',
     target: '50000.00', deadlineDays: 30, location: 'Kuala Lumpur, Malaysia', status: 'published', colors: ['#1e293b', '#94a3b8'],
-    cs: ['Siti Rahmawati'],
     form: { type: 'preset-card', config: preset([2_000, 5_000, 10_000, 25_000, 50_000], 1, { min: 1_000, max: 5_000_000 }), donor: { email: true }, texts: { title: 'Pilih jumlah (MYR)', alloc: 'Donasi', button: 'Donate now' } },
     paragraphs: ['Donasi dalam ringgit untuk donatur di Malaysia. Dana disalurkan melalui mitra lapangan untuk makanan, air bersih dan layanan medis darurat. Pembayaran hanya lewat transfer manual.'],
-    history: { count: 22, daysBack: 25, amount: fixed([20, 50, 100, 250, 500], [18, 34, 28, 14, 6]), waiting: 0.1 },
     live: 4,
   },
   {
     slug: 'infak-jumat-berkah', title: 'Infak Jumat Berkah', category: 'Keagamaan', currency: 'IDR',
     target: null, deadlineDays: null, location: 'Masjid Al-Hikmah, Depok', status: 'published', colors: ['#166534', '#86efac'],
-    cs: ['Dimas Prasetyo'],
     form: { type: 'preset-card', config: preset([5_000, 10_000, 20_000, 50_000], 1, { min: 1_000 }), donor: { anonim: true }, texts: { title: 'Infak hari ini', alloc: 'Infak', button: 'Berinfak' } },
     paragraphs: ['Setiap Jumat kami membagikan nasi kotak untuk jemaah dan warga sekitar masjid. Infak kecil Anda yang rutin membuat program ini bisa berjalan lebih dari dua tahun.'],
-    history: { count: 140, daysBack: 28, amount: fixed([5_000, 10_000, 20_000, 50_000, 75_000, 100_000], [20, 34, 26, 12, 5, 3]), waiting: 0.06 },
     live: 6,
   },
   {
     slug: 'paket-sembako-ramadan-1447', title: 'Paket Sembako Ramadan 1447 H', category: 'Sosial & Kemanusiaan', currency: 'IDR',
     target: '75000000', deadlineDays: -230, location: 'Jakarta Timur', status: 'published', colors: ['#a16207', '#fde047'],
-    cs: ['Siti Rahmawati'],
     form: { type: 'preset-list', config: { kind: 'preset-list', other: true, min: 10_000, max: 50_000_000, amounts: [{ n: 150_000, l: 'Satu paket sembako', pop: true }, { n: 450_000, l: 'Tiga paket sembako', pop: false }, { n: 1_500_000, l: 'Sepuluh paket sembako', pop: false }] } },
     paragraphs: ['Program ini sudah berakhir. Terima kasih kepada seluruh donatur: 500 paket sembako sudah sampai kepada keluarga penerima menjelang Idulfitri.'],
     updates: [{ title: 'Laporan akhir: 500 paket tersalurkan', body: 'Seluruh paket dibagikan dalam tiga hari menjelang Idulfitri bersama pengurus RW setempat.', daysAgo: 215 }],
-    history: { count: 70, daysBack: 300, amount: fixed([150_000, 450_000, 1_500_000, 300_000, 750_000], [50, 20, 6, 16, 8]), waiting: 0.08 },
   },
   {
     slug: 'santunan-anak-yatim-muharram', title: 'Santunan Anak Yatim Bulan Muharram', category: 'Sosial & Kemanusiaan', currency: 'IDR',
     target: '30000000', deadlineDays: null, location: 'Cirebon, Jawa Barat', status: 'archived', colors: ['#9f1239', '#fda4af'],
-    cs: ['Dimas Prasetyo'],
     form: { type: 'preset-card', config: preset([50_000, 100_000, 250_000, 500_000], 1) },
     paragraphs: ['Santunan untuk 120 anak yatim sudah diserahkan dan program ini ditutup. Terima kasih. Program serupa akan dibuka lagi tahun depan, insyaallah.'],
     updates: [{ title: 'Santunan sudah diserahkan', body: 'Sebanyak 120 anak yatim menerima santunan tunai dan perlengkapan sekolah.', daysAgo: 90 }],
-    history: { count: 48, daysBack: 150, amount: fixed([50_000, 100_000, 250_000, 500_000], [20, 38, 28, 14]), waiting: 0.08 },
   },
   {
     slug: 'bantuan-alat-sekolah-anak-yatim', title: 'Bantuan Alat Sekolah untuk Anak Yatim', category: 'Pendidikan', currency: 'IDR',
@@ -454,9 +410,8 @@ type Options = {
   adminPassword: string
   setupCode: string | undefined
   accountPassword: string
-  /** Multiplies the history and live counts: 0.25 small, 1 standard, 3 large. */
+  /** Multiplies the checkout counts: 0.25 small, 1 standard, 3 large. */
   scale: number
-  live: boolean
 }
 
 /** True when it seeded, false when the data was already there. */
@@ -475,29 +430,22 @@ async function main(options: Options): Promise<boolean> {
   const existing = await must('daftar kampanye', api('/api/admin/kampanye', { cookie: adminCookie }))
   const rows: any[] = existing.campaigns ?? existing.rows ?? existing.items ?? []
   if (rows.some(row => row.slug === SPECS[0]!.slug)) { log('Sudah ada data contoh di server ini; tidak ada yang diubah.'); return false }
+  if (me.json?.setup === true) await must('nama admin', api('/api/auth/profile', { method: 'PUT', cookie: adminCookie, body: { display_name: 'Admin Donasi' } }))
   log(`✓ ${me.json?.setup === true ? 'akun admin dibuat dan login' : 'login'} sebagai ${options.adminNumber}`)
 
-  // 2. Accounts. Signup is closed by default: open it for the run and close it again at the end.
-  const setSignup = (open: boolean) => must('pengaturan pendaftaran', api('/api/admin/settings/donations-accounts', { method: 'PUT', cookie: adminCookie, body: { changes: { 'donations.signupOpen': open, 'donations.csWhatsapp': '0812-0000-0100' } } }))
-  await setSignup(true)
+  // 2. The CS accounts: made by the administrator, then signed in once to replace the first-login password.
+  await must('nomor WhatsApp CS', api('/api/admin/settings/donations-contact', { method: 'PUT', cookie: adminCookie, body: { changes: { 'donations.csWhatsapp': '0812-0000-0100' } } }))
   const cookies = new Map<string, string>()
-  try {
-    for (const person of [...STAFF, ...MEMBERS]) {
-      const reply = await api('/api/akun/daftar', { method: 'POST', body: { name: person.name, whatsapp: person.whatsapp, password: PASSWORD, email: `${person.name.toLowerCase().replace(/[^a-z]+/g, '.')}@contoh.id`, consent: true } })
-      if (reply.status !== 200) throw new Error(`daftar ${person.name}: ${reply.status} ${reply.text.slice(0, 200)}`)
-      cookies.set(person.name, reply.cookie)
-    }
-  } finally { await setSignup(false) }
-  const members = await must('daftar anggota', api('/api/admin/anggota?perPage=100', { cookie: adminCookie }))
-  const memberRows: any[] = members.members ?? members.rows ?? members.items ?? []
-  const userIdOf = (whatsapp: string): number => {
-    const row = memberRows.find(m => m.whatsapp === whatsapp)
-    if (!row?.userId) throw new Error(`akun ${whatsapp} tidak ditemukan di daftar anggota`)
-    return row.userId
+  for (const person of STAFF) {
+    const first = `${PASSWORD}-awal`
+    await must(`akun ${person.name}`, api('/api/admin/users', { method: 'POST', cookie: adminCookie, body: { username: person.whatsapp, password: first, role: 'member' } }))
+    const login = await api('/api/auth/login', { method: 'POST', body: { username: person.whatsapp, password: first } })
+    await must(`kata sandi ${person.name}`, api('/api/auth/password', { method: 'POST', cookie: login.cookie, body: { currentPassword: first, newPassword: PASSWORD } }))
+    const session = await api('/api/auth/login', { method: 'POST', body: { username: person.whatsapp, password: PASSWORD } })
+    await must(`nama ${person.name}`, api('/api/auth/profile', { method: 'PUT', cookie: session.cookie, body: { display_name: person.name } }))
+    cookies.set(person.name, session.cookie)
   }
-  for (const staff of STAFF) await must(`CS ${staff.name}`, api(`/api/admin/anggota/${userIdOf(staff.whatsapp)}`, { method: 'PUT', cookie: adminCookie, body: { cs: true, canMarkPaid: staff.canMarkPaid } }))
-  log(`✓ ${STAFF.length} CS dan ${MEMBERS.length} anggota`)
-  const csIds = new Map(STAFF.map(s => [s.name, userIdOf(s.whatsapp)]))
+  log(`✓ ${STAFF.length} akun CS`)
 
   // 3. Bank accounts and categories
   const banks: number[] = []
@@ -541,40 +489,13 @@ async function main(options: Options): Promise<boolean> {
     for (const update of spec.updates ?? []) {
       await must(`kabar ${spec.slug}`, api(`/api/admin/kampanye/${id}/kabar`, { method: 'POST', cookie: adminCookie, body: { title: update.title, body: `<p>${update.body}</p>`, shownAt: dateOnly(today - update.daysAgo * DAY) } }))
     }
-    for (const name of spec.cs ?? []) {
-      await must(`CS ${spec.slug}`, api(`/api/admin/kampanye/${id}/cs`, { method: 'PUT', cookie: adminCookie, body: { userId: csIds.get(name), weight: name === 'Siti Rahmawati' ? 2 : 1 } }))
-    }
     const action = (name: string) => must(`${name} ${spec.slug}`, api(`/api/admin/kampanye/${id}`, { method: 'POST', cookie: adminCookie, body: { action: name } }))
     if (spec.status !== 'draft') await action('submit')
     if (spec.status === 'published' || spec.status === 'archived') await action('publish')
   }
   log(`✓ ${SPECS.length} kampanye`)
 
-  // 5. Backdated history through the paste import (the only way to set a past date)
-  let imported = 0
-  for (const spec of SPECS) {
-    if (!spec.history) continue
-    const history = spec.history
-    const records = Array.from({ length: scaled(history.count, 3) }, () => {
-      const donor = makeDonor()
-      const age = Math.pow(random(), 1.6) * history.daysBack + 1.5
-      const hour = weighted([6, 7, 8, 9, 10, 12, 13, 16, 19, 20, 21, 22], [3, 5, 6, 5, 4, 4, 3, 3, 7, 8, 6, 3])
-      const at = today - age * DAY
-      const stamp = new Date(at); stamp.setUTCHours(hour - 7, int(0, 59))
-      const waiting = chance(history.waiting)
-      return {
-        name: donor.name, wa: donor.whatsapp, email: donor.email, comment: chance(0.4) ? pick(PRAYERS) : '', anon: chance(0.22) ? '1' : '0',
-        amount: String(history.amount()), status: waiting ? 'waiting' : 'success', method: pick(['bca', 'bsi', 'mandiri', 'qris']), date: importStamp(stamp.getTime()),
-      }
-    })
-    const reply = await api('/api/admin/impor/donasi', { method: 'POST', cookie: adminCookie, body: { action: 'save', targetId: created.get(spec.slug), key: `seed-${spec.slug}`, records } })
-    if (reply.status !== 200) throw new Error(`impor ${spec.slug}: ${reply.status} ${reply.text.slice(0, 400)}`)
-    imported += records.length
-  }
-  log(`✓ ${imported} donasi riwayat (diimpor)`)
-
-  // 6. Live checkouts: guests and logged-in members, with UTM, several devices, unique codes and CS assignment
-  const accountDonors = [...MEMBERS, STAFF[0]!].map(person => ({ name: person.name, whatsapp: person.whatsapp, email: '', cookie: cookies.get(person.name)! }))
+  // 5. Checkouts by guests, with UTM, several devices and unique codes
   const UTMS = [
     { source: 'whatsapp', medium: 'share', campaign: 'broadcast-pekan-ini', term: '', content: '', id: '' },
     { source: 'instagram', medium: 'story', campaign: 'galang-dana', term: '', content: '', id: '' },
@@ -586,13 +507,10 @@ async function main(options: Options): Promise<boolean> {
   const placed: Placed[] = []
   let checkouts = 0
   for (const spec of SPECS) {
-    if (!spec.live || !options.live) continue
+    if (!spec.live) continue
     const campaignId = created.get(spec.slug)!
-    const needsLogin = spec.form.donor?.login === true
     for (let i = 0; i < scaled(spec.live, 2); i++) {
-      const loggedIn = needsLogin || chance(0.12)
-      const account = loggedIn ? pick(accountDonors) : null
-      const donor = account ?? makeDonor()
+      const donor = makeDonor()
       const anonim = (spec.form.donor?.anonim ?? true) && chance(0.2)
       const fields = spec.form.fields ?? []
       const answers: Record<string, string> = {}
@@ -605,13 +523,13 @@ async function main(options: Options): Promise<boolean> {
         key: crypto.randomUUID().replace(/-/g, '') + String(i),
         campaignId,
         answer: myrAnswer(answerFor(spec.form)),
-        donor: needsLogin ? { anonim, prayer: chance(0.5) ? pick(PRAYERS) : '', answers } : {
+        donor: {
           salutation: chance(0.4) ? pick(['Bapak', 'Ibu', 'Kak']) : '', name: donor.name, whatsapp: donor.whatsapp, email: spec.form.donor?.email ? donor.email : '', anonim,
           prayer: chance(0.45) ? pick(PRAYERS) : '', answers,
         },
-        bankAccountId: pick(banks), referralCode: '', utm: weighted(UTMS, [30, 24, 14, 10, 40]), eventId: '',
+        bankAccountId: pick(banks), referralCode: '', utm: weighted(UTMS, [30, 24, 14, 10, 40]),
       }
-      const reply = await api('/api/donasi/checkout', { method: 'POST', body, cookie: account?.cookie, ua })
+      const reply = await api('/api/donasi/checkout', { method: 'POST', body, ua })
       if (reply.status !== 200) { log(`  ! checkout ${spec.slug}: ${reply.status} ${reply.text.slice(0, 160)}`); continue }
       placed.push({ invoice: reply.json.donation.invoice, token: reply.json.token, slug: spec.slug, name: donor.name })
       checkouts++
@@ -619,7 +537,7 @@ async function main(options: Options): Promise<boolean> {
   }
   log(`✓ ${checkouts} checkout langsung`)
 
-  // 7. What happens next to them: a transfer report, proof, confirmation by a CS or the administrator, a few reversals
+  // 6. What happens next to them: a transfer report, proof, confirmation by a CS or the administrator, a few reversals
   const waiting = await must('antrean donasi', api('/api/operasional/donasi?status=pending', { cookie: adminCookie }))
   const idOf = new Map<string, number>((waiting.donations as any[]).map(d => [d.invoice, d.id]))
   const csCookie = cookies.get(STAFF[0]!.name)!
@@ -643,11 +561,7 @@ async function main(options: Options): Promise<boolean> {
     const id = idOf.get(donation.invoice)
     if (!id) continue
     const settle = await api(`/api/operasional/donasi/${id}`, { method: 'POST', cookie: fate === 'paid-cs' ? csCookie : adminCookie, body: { action: 'confirm', reference: `MUT-${int(100000, 999999)}` } })
-    if (settle.status === 200) { confirmed++; confirmedIds.push(id) } else if (fate === 'paid-cs') {
-      // The CS may only settle donations assigned to them; the administrator can settle anywhere.
-      const again = await api(`/api/operasional/donasi/${id}`, { method: 'POST', cookie: adminCookie, body: { action: 'confirm', reference: `MUT-${int(100000, 999999)}` } })
-      if (again.status === 200) { confirmed++; confirmedIds.push(id) }
-    }
+    if (settle.status === 200) { confirmed++; confirmedIds.push(id) }
   }
   const reasons = ['Transfer ganda, selisih dikembalikan ke donatur.', 'Donatur salah memilih kampanye dan meminta pembatalan.', 'Bukti transfer tidak sesuai mutasi rekening.']
   for (const id of confirmedIds.slice(0, 3)) {
@@ -656,16 +570,15 @@ async function main(options: Options): Promise<boolean> {
   }
   log(`✓ ${confirmed} dikonfirmasi (${reversed} dibatalkan), ${reported} laporan transfer, ${proofs} bukti transfer; sisanya menunggu`)
 
-  // 8. Archive the campaign that is meant to be archived last, after its donations
+  // 7. Archive the campaign that is meant to be archived last, after its donations
   const archived = SPECS.find(s => s.status === 'archived')
   if (archived) await must('arsip', api(`/api/admin/kampanye/${created.get(archived.slug)}`, { method: 'POST', cookie: adminCookie, body: { action: 'archive' } }))
 
   log('')
   log('Selesai. Masuk di ' + BASE + '/masuk dengan nomor WhatsApp berikut:')
   log(`  admin   ${options.adminNumber}  (kata sandi yang Anda isi)`)
-  for (const staff of STAFF) log(`  CS      ${staff.whatsapp}  (${staff.name}${staff.canMarkPaid ? ', boleh konfirmasi bayar' : ', tidak boleh konfirmasi'})`)
-  for (const member of MEMBERS) log(`  member  ${member.whatsapp}  (${member.name})`)
-  log(`  kata sandi akun contoh (selain admin): ${PASSWORD}`)
+  for (const staff of STAFF) log(`  CS      ${staff.whatsapp}  (${staff.name})`)
+  log(`  kata sandi akun CS: ${PASSWORD}`)
   return true
 }
 
@@ -674,16 +587,14 @@ async function main(options: Options): Promise<boolean> {
 
 const HELP = `Pemakaian: bun run seed [-- opsi]
 
-Mengisi database yang masih kosong dengan data contoh lembaga donasi: akun admin, CS dan member, rekening,
-kategori, 15 kampanye (semua varian form dan status), ratusan donasi riwayat bertanggal mundur, lalu
-checkout terbaru yang menunggu, dilaporkan, diberi bukti, dikonfirmasi atau dibatalkan.
+Mengisi database yang masih kosong dengan data contoh lembaga donasi: akun admin dan CS, rekening,
+kategori, 15 kampanye (semua varian form dan status), lalu donasi tamu yang menunggu, dilaporkan, diberi bukti, dikonfirmasi atau dibatalkan.
 
 Tanpa opsi, skrip bertanya satu per satu. Opsi yang diberikan tidak ditanyakan lagi.
 
   --url <url>          alamat Worker (contoh http://localhost:5173 atau https://demo.example.com)
   --admin <nomor>      nomor WhatsApp admin: dipakai login, atau dibuat bila database belum punya akun
-  --size <ukuran>      kecil, standar, atau besar (jumlah donasi riwayat dan checkout terbaru)
-  --no-live            lewati checkout terbaru (hanya riwayat impor)
+  --size <ukuran>      kecil, standar, atau besar (jumlah donasi)
   --seed <n>           seed yang sama menghasilkan data yang sama (default 20261122)
   --yes, -y            tidak bertanya sama sekali: yang tidak diberikan memakai default
   --help, -h           bantuan ini
@@ -697,7 +608,6 @@ const { values } = parseArgs({
     url: { type: 'string' },
     admin: { type: 'string' },
     size: { type: 'string' },
-    'no-live': { type: 'boolean' },
     seed: { type: 'string' },
     yes: { type: 'boolean', short: 'y' },
     help: { type: 'boolean', short: 'h' },
@@ -749,16 +659,13 @@ async function run() {
   if (size && !(size in SIZES)) fail(`--size harus salah satu dari: ${Object.keys(SIZES).join(', ')}`)
   if (!size && interactive) {
     console.log('Ukuran data:')
-    console.log('  1. kecil    sekitar 200 donasi riwayat dan 25 checkout terbaru')
-    console.log('  2. standar  sekitar 790 donasi riwayat dan 90 checkout terbaru')
-    console.log('  3. besar    sekitar 2.400 donasi riwayat dan 270 checkout terbaru')
+    console.log('  1. kecil    sekitar 25 donasi')
+    console.log('  2. standar  sekitar 90 donasi')
+    console.log('  3. besar    sekitar 270 donasi')
     const answer = await ask('Pilih', '2', a => (['1', '2', '3', ...Object.keys(SIZES)].includes(a) ? null : 'Ketik 1 sampai 3.'))
     size = (['kecil', 'standar', 'besar'] as const)[Number(answer) - 1] ?? (answer as Size)
   }
   size ??= 'standar'
-
-  let live = !values['no-live']
-  if (interactive && values['no-live'] === undefined) live = /^y/i.test(await ask('Buat juga checkout terbaru (menunggu, bukti, konfirmasi)? (y/n)', 'y', a => (/^[yn]/i.test(a) ? null : 'Ketik y atau n.')))
 
   const seed = values.seed === undefined ? 20261122 : Number(values.seed)
   if (!Number.isInteger(seed)) fail('--seed harus bilangan bulat.')
@@ -781,7 +688,7 @@ async function run() {
   if (!adminPassword) fail('Kata sandi admin kosong. Isi saat ditanya, atau lewat SEED_PASSWORD.')
 
   let accountPassword = process.env.SEED_ACCOUNT_PASSWORD
-  if (!accountPassword && interactive) accountPassword = (await secret(`Kata sandi untuk akun contoh (CS dan member)${local ? ` (Enter = ${LOCAL_PASSWORD})` : ''}`)) || (local ? LOCAL_PASSWORD : '')
+  if (!accountPassword && interactive) accountPassword = (await secret(`Kata sandi untuk akun CS contoh${local ? ` (Enter = ${LOCAL_PASSWORD})` : ''}`)) || (local ? LOCAL_PASSWORD : '')
   if (!accountPassword && local) accountPassword = LOCAL_PASSWORD
   if (!accountPassword) fail('Kata sandi akun contoh kosong. Isi saat ditanya, atau lewat SEED_ACCOUNT_PASSWORD.')
 
@@ -789,7 +696,7 @@ async function run() {
   if (fresh && status.json?.setupCode && !setupCode && interactive) setupCode = await secret('Kode setup (SETUP_CODE Worker)')
 
   // Confirm, then seed. A remote Worker needs a typed yes: it gets accounts and a lot of fictitious donations.
-  console.log(`\nAkan mengisi ${base.origin} dengan data contoh ukuran ${size}${live ? '' : ', tanpa checkout terbaru'}, admin ${adminNumber}${fresh ? ' (dibuat)' : ''}.`)
+  console.log(`\nAkan mengisi ${base.origin} dengan data contoh ukuran ${size}, admin ${adminNumber}${fresh ? ' (dibuat)' : ''}.`)
   if (interactive) {
     if (local) {
       if (/^n/i.test(await ask('Lanjut? (y/n)', 'y', a => (/^[yn]/i.test(a) ? null : 'Ketik y atau n.')))) { console.log('Dibatalkan.'); process.exit(0) }
@@ -801,7 +708,7 @@ async function run() {
   input.close()
 
   const started = Date.now()
-  const seeded = await main({ url: base.origin, adminNumber, adminPassword, setupCode, accountPassword, scale: SIZES[size], live })
+  const seeded = await main({ url: base.origin, adminNumber, adminPassword, setupCode, accountPassword, scale: SIZES[size] })
   if (seeded) log(`\nSelesai dalam ${Math.round((Date.now() - started) / 1000)} detik.`)
 }
 

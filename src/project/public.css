@@ -4,7 +4,7 @@
 .campaign-banner{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));margin-bottom:28px;min-height:160px}
 .campaign-banner-img{aspect-ratio:16/9;border-radius:16px;margin-bottom:28px;min-height:160px;object-fit:cover;width:100%}
 .campaign-header{margin-bottom:34px}
-.campaign-eyebrow,.eyebrow{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:6px}
+.eyebrow{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:6px}
 .campaign-stats{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:18px 0 14px}
 .campaign-stats-main{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
 .campaign-target{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.5px}
@@ -24,7 +24,6 @@
 .campaign-readmore summary{display:inline-block;border:1px solid var(--border);border-radius:7px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;list-style:none}
 .campaign-readmore summary::-webkit-details-marker{display:none}
 .campaign-readmore[open] summary{display:none}
-.campaign-note{border:1px dashed var(--border);border-radius:8px;padding:14px 16px;color:var(--muted);font-size:14px}
 
 /* The story and updates: sanitized rich text (paragraphs, headings, lists, links, images, video embeds). */
 .campaign-story{line-height:1.75}
@@ -52,7 +51,6 @@
 .beranda-cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
 .beranda-cat{flex-shrink:0;border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:14px;background:#fff}
 .beranda-cat[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
-.beranda-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
 .campaign-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff}
 .campaign-card-cover{aspect-ratio:16/9;width:100%;object-fit:cover;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));min-height:120px}
 .campaign-card-body{display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px}
@@ -140,8 +138,6 @@ select.donate-input{appearance:auto}
 .donate-check{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .donate-check input{width:16px;height:16px;accent-color:var(--accent)}
 .donate-area{height:auto;min-height:72px;padding:8px 12px;resize:vertical;font-family:inherit}
-.donate-note{border:1px solid var(--border);border-radius:8px;background:#f7f8f6;padding:10px 12px;font-size:13px;color:#4b5548}
-.donate-login{display:block;text-align:center;background:var(--accent);color:#fff;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px}
 .donate-hint-row{margin:0}
 
 /* The checkout: bank picker, submit and the confirmation (the prototype's pub-kampanye aside; the invoice page
@@ -228,50 +224,12 @@ select.donate-input{appearance:auto}
 }
 .invoice-qr-card.hidden{display:none}
 
-/* The listing's four layouts (public/Listing.tsx): grid cards, list rows, a slider and the expandable list. The grid's
-   column counts are the stored definition's, set as custom properties per listing. */
-.beranda-layouts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-.beranda-layout{border:1px solid var(--border);border-radius:7px;background:#fff;padding:4px 10px;font-size:13px}
-.beranda-layout[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-.listing-grid{display:grid;grid-template-columns:repeat(var(--listing-cols-mobile,1),minmax(0,1fr));gap:16px}
-@media(min-width:640px){.listing-grid{grid-template-columns:repeat(min(var(--listing-cols,3),2),minmax(0,1fr))}}
-@media(min-width:1000px){.listing-grid{grid-template-columns:repeat(var(--listing-cols,3),minmax(0,1fr))}}
-.listing-list{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-@media(min-width:1000px){.listing-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.campaign-row{display:flex;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px}
-.campaign-row-cover{aspect-ratio:1/1;width:6rem;flex-shrink:0;align-self:flex-start;border-radius:8px;object-fit:cover;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08))}
-@media(min-width:640px){.campaign-row-cover{aspect-ratio:4/3;width:10rem}}
-.campaign-row-body{display:flex;min-width:0;flex:1;flex-direction:column;gap:6px}
-.campaign-row-body h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.campaign-row-body .campaign-card-progress{margin-top:auto}
-.listing-slider{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin:0 -16px;padding-left:16px;padding-right:16px}
-.listing-slider>.campaign-card{width:18rem;flex-shrink:0;scroll-snap-align:start}
-@media(min-width:640px){.listing-slider{margin:0;padding-left:0;padding-right:0}}
-.listing-expand{display:flex;flex-direction:column;gap:8px}
-.campaign-expand{border:1px solid var(--border);border-radius:12px;background:#fff}
-.campaign-expand>summary{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;list-style:none}
-.campaign-expand>summary::-webkit-details-marker{display:none}
-.campaign-expand-title{min-width:0;flex:1}
-.campaign-expand-name{font-weight:600;overflow-wrap:anywhere}
-.campaign-expand-share{display:none;font-size:14px;font-variant-numeric:tabular-nums;color:var(--muted)}
-@media(min-width:640px){.campaign-expand-share{display:block}}
-.campaign-expand-chevron{color:var(--muted);transition:transform .15s}
-.campaign-expand[open] .campaign-expand-chevron{transform:rotate(180deg)}
-.campaign-expand-body{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding:14px 16px}
-.campaign-expand-actions{display:flex;gap:8px}
-.campaign-expand-actions .button{font-size:13px;padding:8px 14px}
-.button-outline{background:#fff;border:1px solid var(--border);color:#262c29}
-.button-outline:hover{background:#f3f6f2}
+/* The listing's grid of cards (public/Listing.tsx): one column on phones, two on tablets, three on desktops. */
+.listing-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:640px){.listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.listing-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-/* The embeds (routes/public/embed): the fragment alone, without the site's frame. */
-body:has(.embed-root){margin:0;padding:8px}
-.embed-root{display:flex;flex-direction:column;gap:12px}
-.embed-root .campaign-card,.embed-root .campaign-row,.embed-root .campaign-expand,.embed-root .donate-box{background:#fff}
-.fragment-progress{display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:12px;padding:16px 18px}
-.fragment-totals{display:flex;flex-wrap:wrap;gap:20px}
-.fragment-total{border:1px solid var(--border);border-radius:12px;padding:14px 18px;min-width:12rem}
-.fragment-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff;max-width:26rem}
-.fragment-card h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+/* The campaign page's donor list (public/fragments.tsx). */
 .fragment-donors{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;background:#fff}
 .fragment-donor{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 16px;font-size:14px}
 .fragment-donor+.fragment-donor{border-top:1px solid var(--border)}
@@ -280,55 +238,6 @@ body:has(.embed-root){margin:0;padding:8px}
 .fragment-donor-note{color:var(--muted);font-size:12px}
 .fragment-donor-prayer{margin-top:4px;color:#4b5548;font-size:13px;font-style:italic;overflow-wrap:anywhere}
 .fragment-donor-amount{font-variant-numeric:tabular-nums;white-space:nowrap}
-
-/* The standalone zakat calculator embed (INVENTORY 13.6). */
-.calc{display:flex;flex-direction:column;gap:14px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:18px;max-width:26rem}
-.calc .donate-submit{text-align:center;text-decoration:none}
-
-/* The generic external button of the donate box (INVENTORY 2.24): a second way to give, always a plain link. */
-.donate-external{display:block;margin-bottom:12px;border:1px solid var(--border);border-radius:10px;background:#fff;padding:11px 16px;text-align:center;font-weight:600;font-size:14px;text-decoration:none;color:var(--accent)}
-.donate-external:hover{border-color:var(--accent)}
-
-/* The popup call to action (INVENTORY 2.24): the same donate box, moved into an overlay. */
-.donate-popup{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.55);padding:0}
-.donate-popup[hidden]{display:none}
-.donate-popup-body{width:100%;max-width:30rem;max-height:88vh;overflow:auto;background:var(--bg);border-radius:14px 14px 0 0;padding:18px}
-.donate-popup-close{position:absolute;top:12px;right:14px;width:34px;height:34px;border-radius:999px;border:1px solid var(--border);background:#fff;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;z-index:1}
-.donate-popup[hidden] .donate-popup-close{display:none}
-.donate-is-open{overflow:hidden}
-.donate-cta--popup{border:0;background:transparent;backdrop-filter:none;padding:12px 16px;cursor:pointer}
-.donate-cta--popup .donate-cta-btn{width:100%;width:calc(100% - 0px)}
-@media(min-width:1000px){
-  .donate-cta--popup{display:none}
-  .donate-popup{align-items:center}
-  .donate-popup-body{border-radius:14px;max-height:86vh}
-}
-
-/* Social proof (INVENTORY 13.5): a real confirmed donation, at the institution's chosen corner. */
-.proof{position:fixed;z-index:45;display:flex;flex-direction:column;gap:8px;max-width:min(22rem,calc(100vw - 24px));padding:0;pointer-events:none}
-.proof[hidden]{display:none}
-.proof--bottom-left{left:16px;bottom:76px;align-items:flex-start}
-.proof--bottom-right{right:16px;bottom:76px;align-items:flex-end}
-.proof--top-left{left:16px;top:16px;align-items:flex-start}
-.proof--top-right{right:16px;top:16px;align-items:flex-end}
-.proof-card{position:relative;width:100%;border:1px solid var(--border);border-radius:12px;background:#fff;padding:12px 14px;box-shadow:0 10px 28px rgba(15,23,42,.14);opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease;pointer-events:auto}
-.proof-card.is-visible{opacity:1;transform:none}
-.proof-card--ticker{border-radius:10px;background:rgba(255,255,255,.98);padding:10px 34px 10px 14px}
-.proof-card--card{border-color:var(--accent);padding-left:14px}
-.proof-head{margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.proof-text{margin:0;font-size:13px;line-height:1.45}
-.proof-when{margin:3px 0 0;font-size:11px;color:var(--muted)}
-.proof-link{display:block;color:inherit;text-decoration:none}
-.proof-close{position:absolute;top:6px;right:6px;width:22px;height:22px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
-.proof-close:hover{background:rgba(15,23,42,.06)}
-@media(max-width:640px){
-  /* Full width at the bottom, but always above the fixed donate bar: the card must never cover the one tap a page asks for. */
-  .proof{max-width:none;left:0;right:0}
-  .proof--bottom-left,.proof--bottom-right{bottom:76px}
-  .proof--top-left,.proof--top-right{top:0;bottom:auto}
-  .proof-card{border-radius:0;border-width:1px 0}
-}
-@media(prefers-reduced-motion:reduce){.proof-card{transition:none}}
 
 /* The campaign's share row (INVENTORY 2.23): plain links, a copy button, and one status line. */
 .campaign-share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13px}
@@ -344,16 +253,6 @@ body:has(.embed-root){margin:0;padding:8px}
 .wa-float-text{max-width:12rem;border-radius:10px;background:#fff;border:1px solid var(--border);padding:6px 10px;font-size:12px;color:var(--muted);pointer-events:auto}
 @media(max-width:640px){.wa-float{bottom:150px}.wa-float-text{display:none}}
 @media print{.wa-float,.campaign-share{display:none !important}}
-
-/* The consent panel for optional tracking (PLAN phase 8 item 4): first-party, at the bottom, never over the donation box. */
-.tracking-consent{position:fixed;left:16px;bottom:16px;z-index:70;max-width:26rem;display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:14px 16px;box-shadow:0 12px 30px rgba(15,23,42,.16)}
-.tracking-consent p{margin:0;font-size:13px;line-height:1.5}
-.tracking-consent-actions{display:flex;gap:8px}
-.tracking-consent-accept,.tracking-consent-refuse{border-radius:8px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
-.tracking-consent-accept{border:0;background:var(--accent);color:#fff;font-weight:600}
-.tracking-consent-refuse{border:1px solid var(--border);background:#fff;color:inherit}
-@media(max-width:640px){.tracking-consent{left:0;right:0;bottom:0;max-width:none;border-radius:12px 12px 0 0}}
-@media print{.tracking-consent{display:none !important}}
 
 /* The institution's accent colour (PLAN phase 8 item 5): a closed set, set as data-accent by src/project/public.tsx,
    so a page can carry a colour but never a stylesheet. */

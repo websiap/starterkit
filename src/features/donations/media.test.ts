@@ -4,22 +4,20 @@ import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '@/server/plugin'
 import { contextOf } from '@/server/plugin'
 import { LOCK_LIMITS, WriteLock } from '@/server/lock'
-import type { CampaignDetail, Profile } from './contract'
+import type { CampaignDetail } from './contract'
 import { ASSET_CLEANUP, CLEANUP_GRACE_MS } from './media'
-import { PASSWORD, bootstrapAdmin, call, cookieOf, loginName } from '../../../tests/helpers'
+import { PASSWORD, bootstrapAdmin, call, cookieOf } from '../../../tests/helpers'
 
 const PASS = 'Permanent-member-123!'
 
-/** An account with a saved profile (a party), its session cookie and its profile. */
-async function memberWithProfile(admin: string, number: string) {
+/** A CS account (a member), signed in, with its id and session cookie. */
+async function teamMember(admin: string, number: string) {
   const created = await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: number, password: PASSWORD, role: 'member' } })
   const { user } = await created.json() as { user: { id: number } }
   const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASSWORD } }))
   await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: PASS } })
   const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: number, password: PASS } }))
-  await call('/api/akun/profil', { method: 'PUT', cookie, body: { name: 'Anggota Satu', salutation: '', email: '', bio: '', address: '', region: null } })
-  const { profile } = await (await call('/api/akun/profil', { cookie })).json() as { profile: Profile }
-  return { id: user.id, cookie, profile }
+  return { id: user.id, cookie }
 }
 
 /** A JPEG by content (the sniffer reads the bytes, never the name): a few bytes with the JPEG signature. */
@@ -142,23 +140,6 @@ describe('story images', () => {
   })
 })
 
-describe('profile photo', () => {
-  it('attaches to the member party, replaces with a claim, and answers 404 without a profile', async () => {
-    const { cookie: admin } = await bootstrapAdmin('6281100000004')
-    const donor = await memberWithProfile(admin, '6281200000001')
-    const first = await (await upload('/api/akun/foto', jpeg(), donor.cookie)).json<{ photo: string }>()
-    expect(first.photo).toMatch(/^\/api\/media\/public\//)
-    expect(((await (await call('/api/akun/profil', { cookie: donor.cookie })).json()) as { profile: Profile }).profile.photo).toBe(first.photo)
-
-    const second = await (await upload('/api/akun/foto', jpeg(), donor.cookie)).json<{ photo: string }>()
-    expect(second.photo).not.toBe(first.photo)
-    expect((await assetRow(first.photo.replace('/api/media/', ''))).deletion_claimed_at).not.toBeNull()
-
-    // An administrator made by setup has no party, so no photo either.
-    expect((await upload('/api/akun/foto', jpeg(), admin)).status).toBe(404)
-  })
-})
-
 describe('the media route and the uploads', () => {
   it('serve only existing public objects, to anyone', async () => {
     const { cookie: admin } = await bootstrapAdmin('6281100000005')
@@ -176,7 +157,7 @@ describe('the media route and the uploads', () => {
 
   it('check the bytes, the size, and who may call', async () => {
     const { cookie: admin } = await bootstrapAdmin('6281100000006')
-    const donor = await memberWithProfile(admin, '6281200000002')
+    const cs = await teamMember(admin, '6281200000002')
     const categoryId = ((await (await call('/api/admin/kategori', { cookie: admin })).json()) as { categories: { id: number }[] }).categories[0].id
     const made = await call('/api/admin/kampanye', { method: 'POST', cookie: admin, body: { title: 'Santunan Lagi', categoryId, currency: 'IDR' } })
     const id = ((await made.json()) as { campaign: CampaignDetail }).campaign.id
@@ -184,11 +165,9 @@ describe('the media route and the uploads', () => {
     expect((await upload(`/api/admin/kampanye/${id}/sampul`, html(), admin)).status).toBe(415)
     expect((await upload(`/api/admin/kampanye/${id}/sampul`, jpeg(6 * 1024 * 1024), admin)).status).toBe(413)
     expect((await upload('/api/admin/gambar', html(), admin)).status).toBe(415)
-    expect((await upload('/api/akun/foto', html(), donor.cookie)).status).toBe(415)
     expect((await upload(`/api/admin/kampanye/${id}/sampul`, jpeg(), '')).status).toBe(401)
-    expect((await upload(`/api/admin/kampanye/${id}/sampul`, jpeg(), donor.cookie)).status).toBe(403)
-    expect((await upload('/api/admin/gambar', jpeg(), donor.cookie)).status).toBe(403)
+    expect((await upload(`/api/admin/kampanye/${id}/sampul`, jpeg(), cs.cookie)).status).toBe(403)
+    expect((await upload('/api/admin/gambar', jpeg(), cs.cookie)).status).toBe(403)
     expect((await upload(`/api/admin/kampanye/${id}/sampul`, jpeg(), admin)).status).toBe(200)
-    expect((await upload('/api/akun/foto', jpeg(), donor.cookie)).status).toBe(200)
   })
 })

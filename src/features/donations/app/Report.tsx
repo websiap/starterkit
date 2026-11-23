@@ -1,10 +1,8 @@
 /** @jsxImportSource react */
 // The campaign/global report (PLAN phase 7, the prototype's "Laporan" screen): submissions, paid principal per
 // currency, closing rate, the labelled paid average, paid per day, time to pay, payment methods, devices and the
-// per-campaign/per-CS tables. Every metric is derived from recorded donations (imported history included); a CS
-// sees only the donations assigned to them, so the CS filter and the per-CS table exist for administrators only.
-// The fundraiser filter's slot is prepared for phase 6: the API accepts a referral code, the dropdown waits for the
-// enrollment list that would fill it. The export button writes the same filtered rows to XLSX in the browser.
+// per-campaign table. Every metric is derived from recorded donations, and every team account sees the same report.
+// The export button writes the same filtered rows to XLSX in the browser.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
@@ -80,7 +78,6 @@ export default function Report({ campaignId }: { campaignId?: number }) {
   const [fromDay, setFromDay] = useState(shiftDay(wibToday(), -29))
   const [toDay, setToDay] = useState(wibToday())
   const [status, setStatus] = useState<'all' | 'paid'>('all')
-  const [cs, setCs] = useState('all')
   const [campaign, setCampaign] = useState(campaignId ? String(campaignId) : 'all')
   const [currencyTab, setCurrencyTab] = useState<string>('')
   const [exporting, setExporting] = useState(false)
@@ -97,7 +94,6 @@ export default function Report({ campaignId }: { campaignId?: number }) {
   const params = new URLSearchParams({ from: window.from, to: window.to, status })
   // Inside a campaign's workspace the report is that campaign's; elsewhere the picker chooses one or all.
   if (campaign !== 'all') params.set('kampanye', campaign)
-  if (cs !== 'all') params.set('cs', cs)
   const key = `/api/operasional/laporan?${params.toString()}`
   const { data, error, isLoading } = useQuery<ReportView>({ queryKey: [key] })
 
@@ -133,16 +129,6 @@ export default function Report({ campaignId }: { campaignId?: number }) {
           </SelectContent>
         </Select>
       </div>}
-      {(data?.staff.length ?? 0) > 0 && <div className="grid gap-1.5">
-        <Label htmlFor="report-cs" className="text-xs text-muted-foreground">CS</Label>
-        <Select value={cs} onValueChange={setCs}>
-          <SelectTrigger id="report-cs" className="w-full sm:w-44"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Semua CS</SelectItem>
-            {(data?.staff ?? []).map(item => <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>}
       <div className="grid gap-1.5">
         <Label htmlFor="report-status" className="text-xs text-muted-foreground">Status</Label>
         <Select value={status} onValueChange={value => setStatus(value as 'all' | 'paid')}>
@@ -159,8 +145,7 @@ export default function Report({ campaignId }: { campaignId?: number }) {
           const result = await exportReport({
             fromDay: window.from, toDay: window.to,
             campaignId: campaignId ?? (campaign === 'all' ? null : Number(campaign)),
-            csId: cs === 'all' ? null : Number(cs),
-            fundraiser: '', paidOnly: status === 'paid',
+            paidOnly: status === 'paid',
           })
           toast.success(`${count(result.rows)} baris diekspor ke ${result.file}.`)
         } catch (problem) {
@@ -272,30 +257,11 @@ export default function Report({ campaignId }: { campaignId?: number }) {
             </TableRow>)}
           </TableBody></Table> : <p className="px-5 pb-4 text-sm text-muted-foreground">Belum ada data.</p>}
         </CardContent></Card>}
-        {section.byCs && <Card className="py-5"><CardHeader className="px-5">
-          <CardTitle className="text-base">Per CS</CardTitle>
-          <CardDescription>Rata-rata jam sampai lunas untuk donasi yang ditangani</CardDescription>
-        </CardHeader><CardContent className="px-0 pb-1 sm:px-5">
-          {section.byCs.length ? <Table><TableHeader><TableRow>
-            <TableHead>CS</TableHead><TableHead className="text-right">Pengajuan</TableHead>
-            <TableHead className="text-right">Lunas</TableHead><TableHead className="text-right">Closing</TableHead>
-            <TableHead className="text-right">Terkumpul</TableHead><TableHead className="text-right">Jam ke lunas</TableHead>
-          </TableRow></TableHeader><TableBody>
-            {section.byCs.map(row => <TableRow key={row.id}>
-              <TableCell className="font-medium">{row.name}</TableCell>
-              <TableCell className="text-right tabular-nums">{count(row.submissions)}</TableCell>
-              <TableCell className="text-right tabular-nums">{count(row.paid)}</TableCell>
-              <TableCell className="text-right tabular-nums">{percent(row.submissions ? row.paid / row.submissions : 0)}</TableCell>
-              <TableCell className="text-right tabular-nums">{money(row.principal, section.currency)}</TableCell>
-              <TableCell className="text-right tabular-nums">{row.hoursToPaid === null ? '—' : `${count(row.hoursToPaid)} jam`}</TableCell>
-            </TableRow>)}
-          </TableBody></Table> : <p className="px-5 pb-4 text-sm text-muted-foreground">Belum ada donasi yang ditugaskan.</p>}
-        </CardContent></Card>}
       </div>
 
       <p className="text-xs text-muted-foreground">
         IDR dan MYR tidak pernah dijumlahkan. Donasi di tempat sampah tidak dihitung. Angka berasal dari donasi
-        tercatat, termasuk hasil impor. Perhitungan per hari memakai batas hari WIB.
+        tercatat. Perhitungan per hari memakai batas hari WIB.
       </p>
     </>}
   </div>

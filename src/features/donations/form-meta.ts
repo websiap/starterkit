@@ -1,9 +1,6 @@
 // The eight donation form variants (INVENTORY 3.1–3.8, the prototype's "Formulir donasi"). Pure data, the formula
 // parser and the variants' arithmetic, shared by the server (the authoritative checkout computation, phase 3) and the
 // browser (the editor, its preview and the public donation box). No server or browser imports here.
-//
-// Legacy form type 9 (an administrator option with no public rendering, INVENTORY 3.9) is deliberately absent: it is
-// an explicit import exception in phase 9, never a ninth variant here.
 
 import { displayAmount, parseAmount, share, type Currency } from './money'
 
@@ -75,7 +72,6 @@ export function variantAnswerInput(value: unknown): VariantAnswer | null {
 export const FORM_TYPES = ['preset-card', 'preset-list', 'bebas', 'paket', 'multi', 'qurban', 'zakat', 'fitrah'] as const
 export type FormType = (typeof FORM_TYPES)[number]
 
-
 export const FORM_TYPE_META: Record<FormType, { label: string; desc: string }> = {
   'preset-card': { label: 'Nominal pilihan', desc: 'Tombol nominal dalam kotak, plus nominal lain.' },
   'preset-list': { label: 'Nominal berlabel', desc: 'Daftar nominal dengan keterangan, misal “santunan satu anak”.' },
@@ -137,7 +133,6 @@ export type FormDonor = {
   anonimLabel: string
   doa: boolean
   email: boolean
-  login: boolean
 }
 export type FormTexts = { title: string; alloc: FormAlloc; intro: string; info: string; button: string }
 
@@ -174,7 +169,7 @@ export const FORM_DEFAULTS: Record<FormType, FormConfig> = {
   fitrah: { kind: 'fitrah', price: 40000, max: 20 },
 }
 
-export const DEFAULT_DONOR: FormDonor = { sapaan: true, sapaanOptions: 'Bapak, Ibu, Kak', anonim: true, anonimLabel: 'Hamba Allah', doa: true, email: false, login: false }
+export const DEFAULT_DONOR: FormDonor = { sapaan: true, sapaanOptions: 'Bapak, Ibu, Kak', anonim: true, anonimLabel: 'Hamba Allah', doa: true, email: false }
 export const DEFAULT_TEXTS: FormTexts = { title: 'Pilih nominal donasi', alloc: 'Donasi', intro: '', info: '', button: 'Donasi sekarang' }
 
 /** The formula name an `angka` field's answer is reachable under (the prototype's `keyOf`). */
@@ -526,6 +521,3 @@ export function applyFormula(formula: { on: boolean; expr: string } | null, tota
   if (!formula?.on) return total
   return evalFormula(formula.expr, { total, ...answers })
 }
-
-/** Legacy form type 9 (INVENTORY 3.9) has no variant here: imports archive it as an exception (phase 9). */
-export const LEGACY_UNSUPPORTED_TYPE = 9

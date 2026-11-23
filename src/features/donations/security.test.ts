@@ -4,17 +4,12 @@ import { describe, expect, it } from 'vitest'
 import type { Category, CheckoutResult } from './contract'
 import { bootstrapAdmin, call } from '../../../tests/helpers'
 
-// The doors of the donation form (PLAN phase 8 item 5, INVENTORY 16.1–16.5). The promises checked here: a blocked address
-// or number is refused with a reason and never creates a donation; an allow entry wins over a limit; the daily limit
-// refuses now or takes the gift and flags it; Turnstile is answered by the server, so an invalid or expired token is a
-// refusal and a missing one is never a pass; and the list pages stay administrator-only.
+// The doors of the donation form (PLAN phase 8 item 5, INVENTORY 16.3–16.5). The promises checked here: the daily limit
+// refuses and never creates a donation; Turnstile is answered by the server, so an invalid or expired token is a refusal
+// and a missing one is never a pass.
 
 const inMain = <R>(callback: (sql: SqlStorage) => R) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => callback(state.storage.sql))
 
-type Entries = { entries: { id: number; kind: string; rule: string; value: string; note: string }[]; error?: string }
-
-const list = async (cookie: string) => (await call('/api/admin/keamanan', { cookie })).json<Entries>()
-const add = (cookie: string, body: Record<string, unknown>) => call('/api/admin/keamanan', { method: 'POST', cookie, body })
 const securitySettings = (cookie: string, changes: Record<string, unknown>) =>
   call('/api/admin/settings/donations-security', { method: 'PUT', cookie, body: { changes } })
 /** What the settings page would show: the saved state of every visible setting. */
@@ -51,49 +46,8 @@ const donate = (campaignId: number, whatsapp: string, address = '203.0.113.9', e
 const gifts = (whatsapp: string) => inMain(sql =>
   sql.exec<{ n: number }>("SELECT count(*) AS n FROM donations_donations WHERE whatsapp = ? AND status = 'pending'", whatsapp).one().n)
 
-describe('the security lists and the daily limits', () => {
-  it('blocks an address or a number with the reason it was given, and lets an allow entry win', async () => {
-    const { cookie: admin } = await bootstrapAdmin('6281100000002')
-    await bank(admin)
-    const live = await campaign(admin, 'Bantu Sekolah')
-
-    // A number written the common way matches the stored `62…` form, so 08… and +62… are one entry.
-    expect((await add(admin, { kind: 'number', rule: 'block', value: '0812-3456-7890', note: 'uji' })).status).toBe(200)
-    expect((await list(admin)).entries[0]).toMatchObject({ kind: 'number', rule: 'block', value: '6281234567890' })
-
-    const refused = await donate(live.id, '6281234567890')
-    expect(refused.status).toBe(400)
-    expect((await refused.json<{ error: string }>()).error).toContain('uji')
-    expect(await gifts('6281234567890')).toBe(0)
-
-    // The address is blocked too, but an allow entry for it clears the block: an office can be allowed inside a range.
-    await add(admin, { kind: 'ip', rule: 'block', value: '203.0.113.9' })
-    expect((await donate(live.id, '6281234567801')).status).toBe(400)
-    await add(admin, { kind: 'ip', rule: 'allow', value: '203.0.113.9' })
-    expect((await donate(live.id, '6281234567801')).status).toBe(200)
-
-    // A malformed value is refused and never stored.
-    expect((await add(admin, { kind: 'number', rule: 'block', value: '12345' })).status).toBe(400)
-    expect((await add(admin, { kind: 'ip', rule: 'block', value: 'bukan ip' })).status).toBe(400)
-    expect((await add(admin, { kind: 'ip', rule: 'block', value: '999.1.1.1<script>' })).status).toBe(400)
-
-    // Removing an entry re-opens the door; an unknown id answers 404 like a missing record everywhere else.
-    const entry = (await list(admin)).entries.find(one => one.value === '6281234567890')!
-    expect((await call(`/api/admin/keamanan/${entry.id}`, { method: 'DELETE', cookie: admin })).status).toBe(200)
-    expect((await donate(live.id, '6281234567890')).status).toBe(200)
-    expect((await call('/api/admin/keamanan/999999', { method: 'DELETE', cookie: admin })).status).toBe(404)
-  })
-
-  it('keeps the list to administrators', async () => {
-    const { cookie: admin } = await bootstrapAdmin('6281100000002')
-    await call('/api/admin/users', { method: 'POST', cookie: admin, body: { username: '6281100000003', password: 'Rahasia-anggota-2026!', role: 'member' } })
-    const member = await (await call('/api/auth/login', { method: 'POST', body: { username: '6281100000003', password: 'Rahasia-anggota-2026!' } })).headers.get('set-cookie') ?? ''
-    const cookie = member.split(';')[0]!
-    expect((await call('/api/admin/keamanan', { cookie })).status).toBe(403)
-    expect((await add(cookie, { kind: 'ip', rule: 'block', value: '203.0.113.9' })).status).toBe(403)
-  })
-
-  it('refuses over the daily limit, or takes the gift and flags it in review mode', async () => {
+describe('the daily limits', () => {
+  it('refuses over the daily limit, and the switch turns the limit off', async () => {
     const { cookie: admin } = await bootstrapAdmin('6281100000002')
     await bank(admin)
     const live = await campaign(admin, 'Sedekah Harian')
@@ -106,20 +60,11 @@ describe('the security lists and the daily limits', () => {
     expect((await over.json<{ error: string }>()).error).toContain('Terlalu banyak')
     expect(await gifts('6281234567800')).toBe(2)
 
-    // An allow entry for the address lifts the limit for everyone behind it.
-    await add(admin, { kind: 'ip', rule: 'allow', value: '203.0.113.9' })
-    expect((await donate(live.id, '6281234567800')).status).toBe(200)
+    // The limit per number counts across addresses.
+    await securitySettings(admin, { 'donations.spamPerNumber': 2 })
+    expect((await donate(live.id, '6281234567800', '203.0.113.10')).status).toBe(429)
 
-    // Review mode keeps the next gift from the same number, and writes the reason to the audit log.
-    await securitySettings(admin, { 'donations.spamPerNumber': 1, 'donations.spamMode': 'review' })
-    const reviewed = await donate(live.id, '6281234567800', '203.0.113.10')
-    expect(reviewed.status).toBe(200)
-    const rows = await inMain(sql => sql.exec<{ action: string; note: string }>(
-      "SELECT action, note FROM donations_audit WHERE action = 'donation.spam-review'").toArray())
-    expect(rows).toHaveLength(1)
-    expect(rows[0]!.note).toContain('nomor')
-
-    // The switch turns the limits off without touching the lists.
+    // The switch turns the limits off.
     await securitySettings(admin, { 'donations.spamEnabled': false })
     for (let i = 0; i < 3; i++) expect((await donate(live.id, '6281234567902', '203.0.113.11')).status).toBe(200)
   })
@@ -167,11 +112,7 @@ describe('the security lists and the daily limits', () => {
     const id = await inMain(sql => sql.exec<{ id: number }>('SELECT id FROM donations_donations WHERE invoice = ?', checkout.donation.invoice).one().id)
     await call(`/api/operasional/donasi/${id}`, { method: 'POST', cookie: admin, body: { action: 'confirm' } })
 
-    // The year filter of the totals fragment follows the institution's zone, not a hardcoded WIB.
-    const thisYear = new Date().getUTCFullYear()
     await call('/api/admin/settings/donations-region', { method: 'PUT', cookie: admin, body: { changes: { 'donations.timezone': 'Asia/Jayapura' } } })
     expect((await settingsNow(admin))['donations.timezone']?.value).toBe('Asia/Jayapura')
-    const totals = await (await call(`/api/donasi/total?tahun=${thisYear}`)).text()
-    expect(totals.length).toBeGreaterThan(0)
   })
 })

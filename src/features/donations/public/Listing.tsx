@@ -1,8 +1,6 @@
 /**
- * The campaign listing's four layouts (the prototype's `pub-beranda.html`, INVENTORY 13.1): grid cards, list rows, a
- * horizontally snapping slider, and an expandable list. The same markup serves the public listing at `/` and every
- * stored listing definition's embed, so a style never has two implementations. Server-rendered and link-driven: the
- * load-more step is a URL parameter, which keeps the fragments working without JavaScript inside an iframe.
+ * The campaign listing's grid cards (the prototype's `pub-beranda.html`): server-rendered and link-driven, so the
+ * listing works without JavaScript.
  */
 import type { PublicCampaignCard } from '@/features/donations/contract'
 import { campaignPath, showDeadline } from '@/features/donations/contract'
@@ -67,59 +65,15 @@ function Card({ campaign }: { campaign: PublicCampaignCard }) {
   </a>
 }
 
-/** A list row: the cover beside the title and its progress. */
-function Row({ campaign }: { campaign: PublicCampaignCard }) {
-  return <a class="campaign-row" href={campaignPath(campaign.slug)}>
-    <Cover campaign={campaign} className="campaign-row-cover" />
-    <div class="campaign-row-body">
-      <p class="eyebrow">{campaign.category}</p>
-      <h3>{campaign.title}</h3>
-      <div class="campaign-card-progress"><Amounts campaign={campaign} /></div>
-    </div>
-  </a>
-}
-
-/** An expandable row: the title first, then the progress, the donor count and its actions behind the summary. */
-function Expandable({ campaign, cta }: { campaign: PublicCampaignCard; cta: boolean }) {
-  const progress = progressOf(campaign)
-  return <details class="campaign-expand">
-    <summary>
-      <div class="campaign-expand-title">
-        <p class="eyebrow">{campaign.category}</p>
-        <p class="campaign-expand-name">{campaign.title}</p>
-      </div>
-      <span class="campaign-expand-share">{progress === null ? collectedOf(campaign) : `${progress}%`}</span>
-      <span class="campaign-expand-chevron" aria-hidden="true">▾</span>
-    </summary>
-    <div class="campaign-expand-body">
-      <Amounts campaign={campaign} />
-      <p class="campaign-card-note">{campaign.donors > 0 ? `${campaign.donors} donatur.` : 'Belum ada donatur.'}</p>
-      {cta && <div class="campaign-expand-actions">
-        <a class="button" href={`${campaignPath(campaign.slug)}#donate`}>Donasi</a>
-        <a class="button button-outline" href={campaignPath(campaign.slug)}>Lihat cerita</a>
-      </div>}
-    </div>
-  </details>
-}
-
-/** The four layouts' wrapper. `columns`/`mobileColumns` apply to the grid only; a slider keeps one row. */
-export function CampaignList({ campaigns, style, columns = 3, mobileColumns = 1, cta = false }: {
-  campaigns: PublicCampaignCard[]
-  style: 'grid' | 'list' | 'slider' | 'expandable'
-  columns?: number
-  mobileColumns?: number
-  cta?: boolean
-}) {
+/** The listing's grid of cards, or a note when nothing matches. */
+export function CampaignList({ campaigns }: { campaigns: PublicCampaignCard[] }) {
   if (campaigns.length === 0) {
     return <div class="beranda-empty">
       <p class="beranda-empty-title">Tidak ada kampanye yang cocok</p>
       <p class="beranda-empty-note">Coba kategori lain atau kata kunci yang berbeda.</p>
     </div>
   }
-  if (style === 'list') return <div class="listing-list">{campaigns.map(card => <Row campaign={card} key={card.slug} />)}</div>
-  if (style === 'slider') return <div class="listing-slider">{campaigns.map(card => <Card campaign={card} key={card.slug} />)}</div>
-  if (style === 'expandable') return <div class="listing-expand">{campaigns.map(card => <Expandable campaign={card} cta={cta} key={card.slug} />)}</div>
-  return <div class="listing-grid" style={`--listing-cols:${columns};--listing-cols-mobile:${mobileColumns}`}>
+  return <div class="listing-grid">
     {campaigns.map(card => <Card campaign={card} key={card.slug} />)}
   </div>
 }

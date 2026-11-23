@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { Receipt } from '@/features/donations/public/Receipt'
-import { denyFraming } from '@/features/donations/embed-headers'
+import { denyFraming } from '@/features/donations/frame'
 import { setPageHead } from '@/project/page-head'
 
 // The public receipt assertion (DESIGN §6): the target of the printable receipt's QR. Minimal on purpose — id,

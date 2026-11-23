@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  ArrowDown, ArrowUp, Beef, Boxes, Calculator, LayoutGrid, List, Package, PencilLine, Plus, Trash2, Wheat,
+  ArrowDown, ArrowUp, Beef, Boxes, Calculator, Eye, LayoutGrid, List, Package, PencilLine, Plus, Trash2, Wheat,
 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -12,6 +12,7 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { Textarea } from '@/ui/components/textarea'
 import { displayAmount } from '@/features/donations/money'
 import {
@@ -23,8 +24,8 @@ import {
 import { FormView } from '@/features/donations/form-view'
 import type { CampaignDetail, CampaignForm } from '@/features/donations/contract'
 
-// The workspace's "Formulir donasi" section (the prototype's four steps and sticky preview). The editor edits a
-// local copy of the stored form; Simpan validates it against the server's allowlist, which stores it as a new
+// The workspace's "Formulir donasi" section (the prototype's four steps and its preview). The editor edits a local
+// copy of the stored form; Simpan validates it against the server's allowlist, which stores it as a new
 // immutable version — donations already made keep the version they were made under. The preview never submits;
 // the server recomputes every total (DESIGN §3, §9).
 
@@ -92,7 +93,7 @@ function RowsEditor<T extends object>({ rows, cols, blank, addLabel, currency, o
 
 /** The per-variant configuration editor (the prototype's step 2). */
 function ConfigEditor({ type, config, currency, onChange }: { type: FormType; config: FormConfig; currency: 'IDR' | 'MYR'; onChange: (config: FormConfig) => void }) {
-  const grid = (...cells: ReactNode[]) => <div className="grid gap-4 sm:grid-cols-2">{cells}</div>
+  const grid = (...cells: ReactNode[]) => <div className="grid gap-4 sm:grid-cols-2">{cells.map((cell, index) => <Fragment key={index}>{cell}</Fragment>)}</div>
   const field = (key: string) => (config as unknown as Record<string, unknown>)[key]
   const patch = (key: string, value: unknown) => onChange({ ...config, [key]: value } as unknown as FormConfig)
   const money = (key: string, label: string, hint = '') => {
@@ -216,8 +217,6 @@ function DonorEditor({ donor, fields, formula, currency, previewTotal, samples, 
       <Checkbox checked={donor.doa} onCheckedChange={v => onChange({ donor: { ...donor, doa: v === true } })} />Kolom doa (tampil publik setelah donasi lunas)</label>
     <label className="flex items-center gap-2 text-sm">
       <Checkbox checked={donor.email} onCheckedChange={v => onChange({ donor: { ...donor, email: v === true } })} />Email (opsional, hanya disimpan)</label>
-    <label className="flex items-center gap-2 text-sm">
-      <Checkbox checked={donor.login} onCheckedChange={v => onChange({ donor: { ...donor, login: v === true } })} />Wajib masuk akun untuk berdonasi</label>
 
     <div className="space-y-3 border-t pt-4">
       <div className="flex items-center justify-between gap-3">
@@ -296,7 +295,6 @@ function DonorPreview({ donor, fields, samples, onSample }: {
 }) {
   const sapaan = donor.sapaanOptions.split(',').map(s => s.trim()).filter(Boolean)
   return <div className="space-y-3 border-t pt-4">
-    {donor.login && <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Donatur diminta masuk dulu sebelum mengisi.</p>}
     <div className="flex gap-2">
       {donor.sapaan && sapaan.length > 0 && <select className="input h-9 w-28 shrink-0 rounded-md border bg-transparent px-3 text-sm" aria-label="Sapaan">
         {sapaan.map(s => <option key={s}>{s}</option>)}</select>}
@@ -321,6 +319,55 @@ function DonorPreview({ donor, fields, samples, onSample }: {
   </div>
 }
 
+/** The live preview of the box, as the donor will see it. Never submits. */
+function Preview({ spec, currency, samples, onSample, onTotal }: {
+  spec: FormSpec; currency: 'IDR' | 'MYR'; samples: Record<string, number>
+  onSample: (key: string, n: number) => void; onTotal: (total: number) => void
+}) {
+  return <div className="rounded-xl border bg-muted/40 p-4"><div className="space-y-4 rounded-xl border bg-background p-4">
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2"><p className="font-semibold">{spec.texts.title || DEFAULT_TEXTS.title}</p><span className="rounded-full border px-2.5 py-0.5 text-xs">{spec.texts.alloc}</span></div>
+      {spec.texts.intro && <p className="text-sm text-muted-foreground">{spec.texts.intro}</p>}
+      {spec.texts.info && <p className="text-xs text-primary underline-offset-4 hover:underline" role="button" tabIndex={0}>Info selengkapnya</p>}
+    </div>
+    <FormView type={spec.type} config={spec.config} currency={currency} onTotal={onTotal} />
+    <DonorPreview donor={spec.donor} fields={spec.fields} samples={samples} onSample={onSample} />
+    <Button type="button" className="w-full">{spec.texts.button || DEFAULT_TEXTS.button}</Button>
+  </div></div>
+}
+
+/** The chosen variant as one row, with the full grid only while the type is being changed: a running campaign rarely
+ *  changes its type, so the eight cards need not fill the page every time. */
+function TypePicker({ type, onChange }: { type: FormType; onChange: (type: FormType) => void }) {
+  const [open, setOpen] = useState(false)
+  const Current = TYPE_ICONS[type]
+  if (!open) {
+    return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+      <div className="flex min-w-0 items-start gap-3 text-sm">
+        <Current className="mt-0.5 size-4 shrink-0 text-primary" />
+        <span><span className="block font-medium">{FORM_TYPE_META[type].label}</span><span className="block text-xs text-muted-foreground">{FORM_TYPE_META[type].desc}</span></span>
+      </div>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>Ganti jenis</Button>
+    </div>
+  }
+  return <div className="space-y-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Jenis formulir">
+      {FORM_TYPES.map(t => {
+        const Icon = TYPE_ICONS[t]
+        return <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => { onChange(t); setOpen(false) }}
+          className="flex items-start gap-3 rounded-lg border p-3 text-left text-sm hover:bg-accent aria-checked:border-primary aria-checked:bg-primary/5 aria-checked:ring-1 aria-checked:ring-primary">
+          <Icon className="mt-0.5 size-4 shrink-0 text-primary" />
+          <span><span className="block font-medium">{FORM_TYPE_META[t].label}</span><span className="block text-xs text-muted-foreground">{FORM_TYPE_META[t].desc}</span></span>
+        </button>
+      })}
+    </div>
+    <p className="text-xs text-muted-foreground">Mengganti jenis mengatur ulang nominal di langkah 2 ke contoh bawaan jenis itu.</p>
+  </div>
+}
+
+const specOf = (form: CampaignForm): FormSpec =>
+  ({ type: form.type, config: form.config, donor: form.donor, fields: form.fields, formula: form.formula, texts: form.texts })
+
 export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
   const FORM_URL = `/api/admin/kampanye/${campaign.id}/formulir`
   const client = useQueryClient()
@@ -331,16 +378,19 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
   const [error, setError] = useState('')
   const [previewTotal, setPreviewTotal] = useState(0)
   const [samples, setSamples] = useState<Record<string, number>>({})
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   // Editing works on a local copy, reseeded when the server's version changes (a save, or another editor).
   useEffect(() => {
     if (!stored) return
-    setSpec({ type: stored.type, config: stored.config, donor: stored.donor, fields: stored.fields, formula: stored.formula, texts: stored.texts })
+    setSpec(specOf(stored))
   }, [stored])
+  const dirty = useMemo(() => !!stored && !!spec && JSON.stringify(spec) !== JSON.stringify(specOf(stored)), [stored, spec])
   if (!spec) return <Card><CardContent className="text-sm text-muted-foreground">Memuat…</CardContent></Card>
 
   const currency = campaign.currency as 'IDR' | 'MYR'
-  const changeType = (type: FormType) => setSpec(s => s && { ...s, type, config: FORM_DEFAULTS[type] })
+  const changeType = (type: FormType) => setSpec(s => s && (s.type === type ? s : { ...s, type, config: FORM_DEFAULTS[type] }))
+  const onSample = (key: string, n: number) => setSamples(s => ({ ...s, [key]: n }))
   const save = async () => {
     setBusy(true); setError('')
     try {
@@ -354,35 +404,33 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
   }
 
   const step = (n: number, title: string, hint: string) => <div className="flex items-center gap-3">
-    <span className="flex size-7 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{n}</span>
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{n}</span>
     <div><h3 className="font-semibold">{title}</h3><p className="text-sm text-muted-foreground">{hint}</p></div>
   </div>
+  const preview = <Preview spec={spec} currency={currency} samples={samples} onSample={onSample} onTotal={setPreviewTotal} />
 
-  return <div className="space-y-4">
+  // The side preview needs room next to the editor: it depends on the width of this section, not of the window,
+  // because the app sidebar and the workspace navigation already take part of the screen. Narrower, a button opens it.
+  return <div className="@container space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><h2 className="text-lg font-semibold">Formulir donasi</h2><p className="text-sm text-muted-foreground">Pratinjau tidak mengirim donasi; server tetap menghitung ulang total.</p></div>
-      {stored && <span className="rounded-full border px-2.5 py-0.5 text-xs">Versi {stored.version} · dipakai sejak {stored.since ? new Date(stored.since).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span>}
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">Formulir donasi</h2>
+        <p className="text-sm text-muted-foreground">Yang diisi donatur di halaman kampanye. Server tetap menghitung ulang setiap total.</p>
+      </div>
+      <div className="flex items-center gap-2">
+        {stored && <span className="rounded-full border px-2.5 py-0.5 text-xs">Versi {stored.version} · sejak {stored.since ? new Date(stored.since).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span>}
+        <Button type="button" variant="outline" size="sm" className="@5xl:hidden" onClick={() => setPreviewOpen(true)}><Eye />Pratinjau</Button>
+      </div>
     </div>
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="space-y-6">
         <Card className="gap-4 py-5">
-          <CardHeader className="px-5">{step(1, 'Jenis formulir', 'Mengganti jenis membuat versi baru. Donasi lama tetap memakai versinya.')}</CardHeader>
-          <CardContent className="px-5">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-4" role="radiogroup" aria-label="Jenis formulir">
-              {FORM_TYPES.map(t => {
-                const Icon = TYPE_ICONS[t]
-                return <button key={t} type="button" role="radio" aria-checked={spec.type === t} onClick={() => changeType(t)}
-                  className={`flex items-start gap-3 rounded-lg border p-3 text-left text-sm hover:bg-accent aria-checked:border-primary aria-checked:bg-primary/5 aria-checked:ring-1 aria-checked:ring-primary`}>
-                  <Icon className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span><span className="block font-medium">{FORM_TYPE_META[t].label}</span><span className="block text-xs text-muted-foreground">{FORM_TYPE_META[t].desc}</span></span>
-                </button>
-              })}
-            </div>
-          </CardContent>
+          <CardHeader className="px-5">{step(1, 'Jenis formulir', 'Donasi lama tetap memakai versi formulir saat donasi dibuat.')}</CardHeader>
+          <CardContent className="px-5"><TypePicker type={spec.type} onChange={changeType} /></CardContent>
         </Card>
 
         <Card className="gap-4 py-5">
-          <CardHeader className="px-5">{step(2, FORM_TYPE_META[spec.type].label === 'Nominal bebas' ? 'Nominal' : FORM_TYPE_META[spec.type].label, 'Nilai dalam Rupiah. Urutan di sini sama dengan urutan di halaman.')}</CardHeader>
+          <CardHeader className="px-5">{step(2, FORM_TYPE_META[spec.type].label === 'Nominal bebas' ? 'Nominal' : FORM_TYPE_META[spec.type].label, currency === 'MYR' ? 'Nilai dalam Ringgit. Urutan di sini sama dengan urutan di halaman.' : 'Nilai dalam Rupiah. Urutan di sini sama dengan urutan di halaman.')}</CardHeader>
           <CardContent className="px-5"><ConfigEditor type={spec.type} config={spec.config} currency={currency} onChange={config => setSpec(s => s && { ...s, config })} /></CardContent>
         </Card>
 
@@ -390,36 +438,35 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
           <CardHeader className="px-5">{step(3, 'Isian donatur', 'Nama dan nomor WhatsApp selalu diminta.')}</CardHeader>
           <CardContent className="px-5">
             <DonorEditor donor={spec.donor} fields={spec.fields} formula={spec.formula} currency={currency} previewTotal={previewTotal}
-              samples={samples} onSample={(key, n) => setSamples(s => ({ ...s, [key]: n }))}
+              samples={samples} onSample={onSample}
               onChange={parts => setSpec(s => s && { ...s, ...parts })} />
           </CardContent>
         </Card>
 
         <Card className="gap-4 py-5">
-          <CardHeader className="px-5">{step(4, 'Teks formulir', 'Kosongkan untuk memakai teks bawaan institusi.')}</CardHeader>
+          <CardHeader className="px-5">{step(4, 'Teks formulir', 'Kosongkan untuk memakai teks bawaan.')}</CardHeader>
           <CardContent className="px-5"><TextsEditor texts={spec.texts} onChange={texts => setSpec(s => s && { ...s, texts })} /></CardContent>
         </Card>
 
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => { if (stored) setSpec({ type: stored.type, config: stored.config, donor: stored.donor, fields: stored.fields, formula: stored.formula, texts: stored.texts }) }}>Batal</Button>
-          <Button onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
+        {/* Always within reach: the bar stays at the bottom of the screen while the steps scroll under it. */}
+        <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background px-1 py-3">
+          <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">{dirty ? 'Belum disimpan.' : 'Tersimpan.'}</p>
+          <Button variant="outline" disabled={!dirty || busy} onClick={() => { if (stored) setSpec(specOf(stored)) }}>Batal</Button>
+          <Button onClick={save} disabled={!dirty || busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button>
         </div>
       </div>
 
-      <div className="xl:sticky xl:top-4 xl:self-start">
+      <div className="hidden @5xl:block @5xl:sticky @5xl:top-4 @5xl:self-start">
         <p className="mb-2 text-sm font-medium">Pratinjau</p>
-        <div className="rounded-xl border bg-muted/40 p-4"><div className="space-y-4 rounded-xl border bg-background p-4">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2"><p className="font-semibold">{spec.texts.title || DEFAULT_TEXTS.title}</p><span className="rounded-full border px-2.5 py-0.5 text-xs">{spec.texts.alloc}</span></div>
-            {spec.texts.intro && <p className="text-sm text-muted-foreground">{spec.texts.intro}</p>}
-            {spec.texts.info && <p className="text-xs text-primary underline-offset-4 hover:underline" role="button" tabIndex={0}>Info selengkapnya</p>}
-          </div>
-          <FormView type={spec.type} config={spec.config} currency={currency} onTotal={setPreviewTotal} />
-          <DonorPreview donor={spec.donor} fields={spec.fields} samples={samples} onSample={(key, n) => setSamples(s => ({ ...s, [key]: n }))} />
-          <Button type="button" className="w-full">{spec.texts.button || DEFAULT_TEXTS.button}</Button>
-        </div></div>
+        {preview}
       </div>
     </div>
+    <Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
+        <SheetHeader><SheetTitle>Pratinjau</SheetTitle><SheetDescription>Tidak mengirim donasi.</SheetDescription></SheetHeader>
+        <div className="px-4 pb-4">{preview}</div>
+      </SheetContent>
+    </Sheet>
   </div>
 }

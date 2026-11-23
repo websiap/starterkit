@@ -7,8 +7,7 @@ const form = (over: Partial<FormSpec> = {}): FormSpec => ({
   donor: { ...DEFAULT_DONOR }, fields: [], formula: null, texts: { ...DEFAULT_TEXTS }, ...over,
 })
 
-const guest = { loggedIn: false, currency: 'IDR' as const }
-const member = { loggedIn: true, currency: 'IDR' as const }
+const guest = { currency: 'IDR' as const }
 
 const good = {
   salutation: 'Bapak', name: 'Hadi', whatsapp: '0812-3456-7890', email: '', anonim: false, prayer: 'Semoga bermanfaat', answers: {},
@@ -64,15 +63,5 @@ describe("the donation's donor side (INVENTORY 3.10–3.12, DESIGN §3)", () => 
     // An answer for a field the form does not define is refused.
     expect(donationDonor(f, { ...good, answers: { jumlah_pohon: '10', waktu_penyerahan: 'Ramadhan', lain: 'x' } }, guest))
       .toMatchObject({ error: 'Isi data donatur.' })
-  })
-
-  it('a login-required form takes the contact from the account and asks a guest to sign in', () => {
-    const f = form({ donor: { ...DEFAULT_DONOR, login: true } })
-    expect(donationDonor(f, good, guest)).toMatchObject({ error: 'Masuk untuk berdonasi di formulir ini.', status: 403 })
-    const result = donationDonor(f, good, member) as DonationDonor
-    // The contact fields are empty: the checkout fills them from the party.
-    expect(result).toEqual({ salutation: '', name: '', whatsapp: '', email: '', anonim: false, prayer: 'Semoga bermanfaat', answers: {} })
-    // The optional answers still work under login.
-    expect(donationDonor(f, { ...good, anonim: true }, member)).toMatchObject({ anonim: true })
   })
 })

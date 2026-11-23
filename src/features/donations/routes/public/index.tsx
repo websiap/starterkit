@@ -3,35 +3,26 @@ import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { siteTitle } from '@/features/site/title'
 import { PublicLayout } from '@/public/layout'
-import { denyFraming } from '@/features/donations/embed-headers'
-import { campaignPath, LISTING_STYLES, type ListingStyle } from '@/features/donations/contract'
+import { denyFraming } from '@/features/donations/frame'
+import { campaignPath } from '@/features/donations/contract'
 import { CampaignList } from '@/features/donations/public/Listing'
-import { ProofWidget } from '@/features/donations/public/Proof'
-import { TrackingTags } from '@/features/donations/public/Tracking'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
 import { helpLine } from '@/features/donations/public/help-line'
 import { absoluteUrl, setPageHead } from '@/project/page-head'
 
 // The public campaign listing (the prototype's `pub-beranda.html`): the institution's name over the running
 // campaigns — published, listed, in a public category only. Search, the category tabs, the layout ("gaya") and "Muat
-// lebih banyak" all work as URL parameters, so the page also works without JavaScript. The four layouts are the same
-// components the stored listing embeds use (public/Listing.tsx), so a style never has two implementations. The recent
-// donations section and the social proof arrive with the tracking/proof slice.
+// lebih banyak" work as URL parameters, so the page also works without JavaScript.
 
 /** How many cards the page shows before "Muat lebih banyak" appends another page's worth. */
 const PAGE = 12
 
-const layoutOf = (value: string | null): ListingStyle =>
-  LISTING_STYLES.find(style => style.value === value)?.value ?? 'grid'
-
 export const GET: Handler<Env> = async (c) => {
   denyFraming(c)
   const all = await database(c.env).donationsPublicList()
-  const proof = await database(c.env).donationsPublicProof()
   const query = new URL(c.req.url).searchParams
   const q = (query.get('q') ?? '').trim().slice(0, 60).toLowerCase()
   const category = query.get('kategori') ?? ''
-  const style = layoutOf(query.get('gaya'))
   const extra = Math.min(Number.parseInt(query.get('lanjut') ?? '0', 10) || 0, 100)
 
   // The tabs follow the team's category order, not the newest campaign's.
@@ -43,12 +34,12 @@ export const GET: Handler<Env> = async (c) => {
     (!category || card.categorySlug === category) && (!q || card.title.toLowerCase().includes(q)))
   const shown = matching.slice(0, PAGE * (1 + extra))
   const more = matching.length > shown.length
-  // The zakat card links to the newest zakat campaign; the standalone calculator is its own embed.
+  // The zakat card links to the newest zakat campaign: its donation form is the calculator.
   const zakat = all.find(card => card.formType === 'zakat')
 
   const build = (over: Record<string, string | null>) => {
     const params = new URLSearchParams()
-    for (const [key, value] of Object.entries({ q: q || null, kategori: category || null, gaya: style === 'grid' ? null : style, ...over })) {
+    for (const [key, value] of Object.entries({ q: q || null, kategori: category || null, ...over })) {
       if (value) params.set(key, value)
     }
     const text = params.toString()
@@ -63,8 +54,6 @@ export const GET: Handler<Env> = async (c) => {
     canonical: absoluteUrl(c, `/${where}`),
   })
   const help = helpLine(c)
-  // The listing has no campaign of its own, so the institution's ids apply; the client still asks before loading them.
-  const tracking = await database(c.env).donationsPublicTracking(null)
 
   return c.render(
     <PublicLayout>
@@ -77,7 +66,6 @@ export const GET: Handler<Env> = async (c) => {
             <h2>Kampanye berjalan</h2>
             <form class="beranda-search" method="get" action="/" role="search">
               {category && <input type="hidden" name="kategori" value={category} />}
-              {style !== 'grid' && <input type="hidden" name="gaya" value={style} />}
               <input class="beranda-search-input" type="search" name="q" value={q} placeholder="Cari kampanye…" aria-label="Cari kampanye" maxLength={60} />
             </form>
           </div>
@@ -86,11 +74,7 @@ export const GET: Handler<Env> = async (c) => {
             {categories.map(([slug, name]) => <a class="beranda-cat" key={slug} href={build({ kategori: slug, lanjut: null })}
               aria-current={category === slug ? 'true' : undefined}>{name}</a>)}
           </nav>}
-          <nav class="beranda-layouts" aria-label="Gaya tampilan">
-            {LISTING_STYLES.map(option => <a class="beranda-layout" key={option.value} href={build({ gaya: option.value === 'grid' ? null : option.value, lanjut: null })}
-              aria-current={style === option.value ? 'true' : undefined}>{option.label}</a>)}
-          </nav>
-          <CampaignList campaigns={shown} style={style} columns={3} mobileColumns={1} />
+          <CampaignList campaigns={shown} />
           {more && <div class="beranda-more"><a class="button" href={build({ lanjut: String(extra + 1) })}>Muat lebih banyak</a></div>}
         </section>
         {zakat && <section class="beranda-zakat">
@@ -101,9 +85,7 @@ export const GET: Handler<Env> = async (c) => {
           <a class="button" href={campaignPath(zakat.slug)}>Hitung zakat</a>
         </section>}
       </main>
-      <ProofWidget proof={proof.proof} donations={proof.donations} />
       <WhatsAppButton number={help.number} text={help.text} />
-      <TrackingTags tracking={tracking} campaign={null} />
     </PublicLayout>
   )
 }

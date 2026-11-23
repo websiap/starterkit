@@ -699,4 +699,32 @@ export const migrations = [
     sql: `UPDATE users SET display_name = substr(p.name, 1, 200), display_name_custom = 1
   FROM donations_parties AS p WHERE p.user_id = users.id AND p.name <> '' AND users.display_name = '';`,
   },
+  {
+    // Scope reset (user decision 2026-11-23): no donor accounts, no CRM. Contacts and groups, follow-up tasks and
+    // schedules, identity and number verification, CS reset requests, CS staff and per-campaign assignment, imports,
+    // listing embeds and the access lists are gone with their code, so their tables go too. `donations_parties` stays:
+    // donations and assets still reference it (its rows simply stop growing). The jobs of the removed kinds would fail
+    // as unknown kinds, so they are deleted here.
+    name: 'donations_0025_scope',
+    sql: `DROP TABLE donations_tasks;
+  DROP TABLE donations_schedule_occurrences;
+  DROP TABLE donations_schedules;
+  DROP TABLE donations_followup_stages;
+  DROP TABLE donations_task_templates;
+  DROP TABLE donations_contact_members;
+  DROP TABLE donations_contact_groups;
+  DROP TABLE donations_contacts;
+  DROP TABLE donations_verification_documents;
+  DROP TABLE donations_verification_log;
+  DROP TABLE donations_verifications;
+  DROP TABLE donations_contact_codes;
+  DROP TABLE donations_reset_requests;
+  DROP TABLE donations_imports;
+  DROP TABLE donations_listing_campaigns;
+  DROP TABLE donations_listings;
+  DROP TABLE donations_access_rules;
+  DROP TABLE donations_campaign_cs;
+  DROP TABLE donations_staff;
+  DELETE FROM donations_jobs WHERE kind IN ('followup.scan', 'schedule.scan', 'tracking.conversion');`,
+  },
 ]

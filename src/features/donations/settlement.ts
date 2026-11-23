@@ -1,7 +1,7 @@
 // Settlement (docs/donations/DESIGN.md §4.5, §7): the one path a donation takes from "waiting" to "paid" — and,
 // when a payment must be undone, from "paid" to "reversed". Donor proofs and "sudah transfer" reports never
-// settle anything; only an authorized member of staff (an administrator, or a CS with `canMarkPaid` on a
-// donation assigned to them) moves money here, through money events. The status is derived from the events and
+// settle anything; only the team moves money here, through money events: any team account confirms a transfer, and
+// only an administrator reverses one. The status is derived from the events and
 // never edited directly, so the trail shows who did what, when and why. A duplicate confirmation is a no-op
 // that still leaves an audit row; a reversal needs an explicit reason and frees the unique-code allocation.
 import type { DomainError, InvoiceProof, MoneyEventView, SettlementInput, StaffDonation, StaffDonationDetail } from './contract'
@@ -10,8 +10,6 @@ import { actorOf } from './accounts'
 import { fenceOf, type Fence } from './jobs'
 import { enqueueJob } from './jobs'
 import { UNIQUE_ALLOCATION_RELEASE } from './payments'
-import { taskForSuccess } from './tasks'
-import { enqueueConversion } from './tracking'
 import { fromSqlMoney, toSqlMoney } from './money'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync' | 'setAlarm' | 'deleteAlarm'>
@@ -26,15 +24,13 @@ const donationRow = (sql: SqlStorage, id: number) =>
     id: number; invoice: string; campaign_id: number; campaign_title: string; status: string
     currency: 'IDR' | 'MYR'; principal: string; unique_code: number | null; payable: string
     name: string; whatsapp: string; anonim: number; created_at: number; paid_at: number | null
-    assigned_cs: number | null; assigned_cs_name: string | null; prayer: string
+    prayer: string
   }>(
     `SELECT d.id, d.invoice, d.campaign_id, c.title AS campaign_title, d.status, d.currency, d.principal,
             d.unique_code, d.payable, d.name, d.whatsapp, d.anonim, d.created_at, d.paid_at,
-            d.assigned_cs, coalesce(staff_party.name, nullif(staff.display_name, ''), staff.username) AS assigned_cs_name, d.prayer
+            d.prayer
      FROM donations_donations AS d
      JOIN donations_campaigns AS c ON c.id = d.campaign_id
-     LEFT JOIN users AS staff ON staff.id = d.assigned_cs
-     LEFT JOIN donations_parties AS staff_party ON staff_party.user_id = staff.id
      WHERE d.id = ?`, id).toArray()[0]
 
 const staffDonation = (row: NonNullable<ReturnType<typeof donationRow>>, proofs: number): StaffDonation => ({
@@ -52,51 +48,27 @@ const staffDonation = (row: NonNullable<ReturnType<typeof donationRow>>, proofs:
   anonim: row.anonim === 1,
   createdAt: row.created_at,
   paidAt: row.paid_at,
-  assignedCs: row.assigned_cs,
-  assignedCsName: row.assigned_cs_name,
   proofs,
 })
 
 const proofCount = (sql: SqlStorage, donationId: number): number =>
   sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM donations_donation_proofs WHERE donation_id = ?', donationId).one().n
 
-/** Who may see and settle this donation: an administrator anywhere, a CS with `canMarkPaid` on the donations
- *  assigned to them. Anyone else — including a CS without the permission — is answered like the record is
- *  missing, exactly as the ownership rule asks. */
-const staffAccess = (sql: SqlStorage, userId: number, donation: { assigned_cs: number | null }): 'admin' | 'cs' | null => {
-  const actor = actorOf(sql, userId)
-  if (!actor) return null
-  if (actor.role === 'admin') return 'admin'
-  if (actor.cs?.canMarkPaid && donation.assigned_cs === userId) return 'cs'
-  return null
-}
-
-/** The staff queue: every donation for an administrator, the assigned ones for a CS with `canMarkPaid`.
- *  `status` filters; the queue defaults to the donations still waiting for money. */
+/** The queue's filter: one campaign, and a search on the invoice, the donor's name or number. */
 export type DonationFilter = { campaignId?: number | null; search?: string }
 
-/** The campaigns the queue's filter offers: every campaign for an administrator, for a CS only those with a donation
- *  assigned to them (the same scope as the list, so a choice never leads to an empty page by permission). */
+/** Every campaign, for the queue's filter. */
 export function donationCampaigns(sql: SqlStorage, userId: number): { id: number; title: string }[] {
-  const actor = actorOf(sql, userId)
-  if (!actor || (actor.role !== 'admin' && !actor.cs?.canMarkPaid)) return []
-  return actor.role === 'admin'
-    ? sql.exec<{ id: number; title: string }>('SELECT id, title FROM donations_campaigns ORDER BY title COLLATE NOCASE').toArray()
-    : sql.exec<{ id: number; title: string }>(
-      `SELECT DISTINCT c.id, c.title FROM donations_campaigns AS c JOIN donations_donations AS d ON d.campaign_id = c.id
-       WHERE d.assigned_cs = ? ORDER BY c.title COLLATE NOCASE`, userId).toArray()
+  if (!actorOf(sql, userId)) return []
+  return sql.exec<{ id: number; title: string }>('SELECT id, title FROM donations_campaigns ORDER BY title COLLATE NOCASE').toArray()
 }
 
+/** The team's donation queue; `status` filters, `open` is every donation still waiting for money. */
 export function listDonations(sql: SqlStorage, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open', filter: DonationFilter = {}): StaffDonation[] | DomainError {
-  const actor = actorOf(sql, userId)
-  if (!actor || (actor.role !== 'admin' && !actor.cs?.canMarkPaid)) {
-    return { error: 'Halaman ini khusus petugas.', status: 403 }
-  }
-  const mine = actor.role === 'admin' ? '' : ' AND d.assigned_cs = ?'
-  const args: unknown[] = actor.role === 'admin' ? [] : [userId]
+  if (!actorOf(sql, userId)) return { error: 'Silakan login.', status: 403 }
+  const args: unknown[] = []
   const where = status === 'open' ? `d.status IN ('pending', 'expired')` : 'd.status = ?'
   if (status !== 'open') args.push(status)
-  // Narrowing inside the caller's scope: a CS filtering on a campaign still sees only their own assignments there.
   let narrow = ''
   if (filter.campaignId) { narrow += ' AND d.campaign_id = ?'; args.push(filter.campaignId) }
   const search = filter.search?.trim().slice(0, 100)
@@ -111,17 +83,15 @@ export function listDonations(sql: SqlStorage, userId: number, status: 'pending'
     id: number; invoice: string; campaign_id: number; campaign_title: string; status: string
     currency: 'IDR' | 'MYR'; principal: string; unique_code: number | null; payable: string
     name: string; whatsapp: string; anonim: number; created_at: number; paid_at: number | null
-    assigned_cs: number | null; assigned_cs_name: string | null; prayer: string; proofs: number
+    prayer: string; proofs: number
   }>(
     `SELECT d.id, d.invoice, d.campaign_id, c.title AS campaign_title, d.status, d.currency, d.principal,
             d.unique_code, d.payable, d.name, d.whatsapp, d.anonim, d.created_at, d.paid_at,
-            d.assigned_cs, coalesce(staff_party.name, nullif(staff.display_name, ''), staff.username) AS assigned_cs_name, d.prayer,
+            d.prayer,
             (SELECT COUNT(*) FROM donations_donation_proofs AS p WHERE p.donation_id = d.id) AS proofs
      FROM donations_donations AS d
      JOIN donations_campaigns AS c ON c.id = d.campaign_id
-     LEFT JOIN users AS staff ON staff.id = d.assigned_cs
-     LEFT JOIN donations_parties AS staff_party ON staff_party.user_id = staff.id
-     WHERE ${where}${mine}${narrow}
+     WHERE ${where}${narrow}
      ORDER BY d.created_at DESC LIMIT 200`, ...args).toArray()
     .map(row => staffDonation(row, row.proofs))
 }
@@ -142,7 +112,7 @@ const eventView = (row: { id: number; kind: string; amount: string; reference: s
 export function donationDetail(sql: SqlStorage, userId: number, id: number): StaffDonationDetail | DomainError {
   const row = donationRow(sql, id)
   if (!row) return { error: 'Donasi tidak ditemukan.', status: 404 }
-  if (!staffAccess(sql, userId, row)) return { error: 'Donasi tidak ditemukan.', status: 404 }
+  if (!actorOf(sql, userId)) return { error: 'Donasi tidak ditemukan.', status: 404 }
   const proofs = sql.exec<{ id: number; has_file: number; note: string; source: string; created_at: number }>(
     `SELECT p.id, a.id IS NOT NULL AS has_file, p.note, p.source, p.created_at
      FROM donations_donation_proofs AS p
@@ -190,8 +160,6 @@ export function settle(storage: Storage, env: Env, userId: number, donationId: n
     if (!actor) return { error: 'Masuk untuk melanjutkan.', status: 401 }
     const row = donationRow(sql, donationId)
     if (!row) return { error: 'Donasi tidak ditemukan.', status: 404 }
-    const access = staffAccess(sql, userId, row)
-    if (!access) return { error: 'Donasi tidak ditemukan.', status: 404 }
     const now = Date.now()
     const me = { userId, name: actor.name }
 
@@ -210,16 +178,12 @@ export function settle(storage: Storage, env: Env, userId: number, donationId: n
       sql.exec('UPDATE donations_donations SET status = \'paid\', paid_at = ? WHERE id = ?', now, donationId)
       audit(sql, me, 'donation.settled', `donation:${row.invoice}`,
         late ? 'Dikonfirmasi setelah kedaluwarsa; periksa bukti transfernya.' : 'Dikonfirmasi lunas.', now)
-      // The thank-you with the receipt link is born here, in the same transaction; a duplicate confirmation
-      // never reaches this line, so one paid donation means one success task.
-      taskForSuccess(sql, donationId, now)
-      // The conversion is queued here, in the same transaction, so a confirmation that rolls back never sends one and a
-      // repeated confirmation (which returns above) cannot send a second.
-      enqueueConversion(storage, env, donationId, now)
       return donationDetail(sql, userId, donationId) as StaffDonationDetail
     }
 
-    // A reversal: money that was received is being given back or corrected, so the reason is not optional.
+    // A reversal: money that was received is being given back or corrected, so the reason is not optional and only an
+    // administrator may do it.
+    if (actor.role !== 'admin') return { error: 'Hanya admin yang dapat membatalkan donasi lunas.', status: 403 }
     if (row.status !== 'paid') {
       return { error: row.status === 'reversed' ? 'Donasi ini sudah dibatalkan.' : 'Donasi ini belum lunas.', status: 409 }
     }
@@ -239,14 +203,13 @@ export function settle(storage: Storage, env: Env, userId: number, donationId: n
   })
 }
 
-/** One donor proof's bytes for an authorized member of staff; each opening is logged, like the verification
- *  documents are. */
+/** One donor proof's bytes for the team; each opening is logged. */
 export function openStaffProof(storage: Storage, userId: number, donationId: number, proofId: number): { key: string; type: string; size: number } | DomainError {
   return storage.transactionSync(() => {
     const sql = storage.sql
     const row = donationRow(sql, donationId)
     if (!row) return { error: 'Donasi tidak ditemukan.', status: 404 }
-    if (!staffAccess(sql, userId, row)) return { error: 'Donasi tidak ditemukan.', status: 404 }
+    if (!actorOf(sql, userId)) return { error: 'Donasi tidak ditemukan.', status: 404 }
     const asset = sql.exec<{ object_key: string; content_type: string; size: number }>(
       `SELECT a.object_key, a.content_type, a.size FROM donations_donation_proofs AS p
        JOIN donations_assets AS a ON a.id = p.asset_id
@@ -264,4 +227,25 @@ export function auditLog(sql: SqlStorage, userId: number): { id: number; at: num
   return sql.exec<{ id: number; at: number; actor_name: string; action: string; subject: string; note: string }>(
     'SELECT id, at, actor_name, action, subject, note FROM donations_audit ORDER BY id DESC LIMIT 200').toArray()
     .map(row => ({ id: row.id, at: row.at, actorName: row.actor_name, action: row.action, subject: row.subject, note: row.note }))
+}
+
+/** The team home's counts: the work waiting in the queue, in-app only. */
+export type TeamSummary = {
+  /** Donations still waiting for money. */
+  donationsWaiting: number
+  /** Waiting donations that already carry donor evidence: the first ones to check. */
+  proofsWaiting: number
+  /** Published campaigns. */
+  activeCampaigns: number
+}
+
+export function teamSummary(sql: SqlStorage, userId: number): TeamSummary | DomainError {
+  if (!actorOf(sql, userId)) return { error: 'Silakan login.', status: 403 }
+  const count = (query: string) => sql.exec<{ n: number }>(query).one().n
+  return {
+    donationsWaiting: count(`SELECT COUNT(*) AS n FROM donations_donations WHERE status = 'pending' AND trashed_at IS NULL`),
+    proofsWaiting: count(`SELECT COUNT(*) AS n FROM donations_donations AS d WHERE d.status = 'pending' AND d.trashed_at IS NULL
+      AND EXISTS (SELECT 1 FROM donations_donation_proofs AS p WHERE p.donation_id = d.id)`),
+    activeCampaigns: count(`SELECT COUNT(*) AS n FROM donations_campaigns WHERE status = 'published'`),
+  }
 }

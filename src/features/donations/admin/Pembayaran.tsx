@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
-// The payment settings page (the prototype's app-pengaturan.html "Akun & metode pembayaran"): the manual-transfer
-// bank accounts donors pay to (INVENTORY 6.1), with the gateway cards that arrive in phase 4 (Duitku) and the
-// optional phase 13 providers still marked unavailable.
+// The bank accounts page (the prototype's app-pengaturan.html "Akun & metode pembayaran"): the manual-transfer bank
+// accounts donors pay to (INVENTORY 6.1). Duitku arrives here with PLAN phase 4.
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PaymentAccount } from '@/features/donations/contract'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Card, CardContent } from '@/ui/components/card'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
@@ -100,10 +99,6 @@ export default function Pembayaran() {
         </TableBody>
       </Table>}
     </CardContent></Card>
-    <Card className="opacity-70"><CardHeader>
-      <CardTitle className="flex items-center gap-2"><Building2 className="size-4" />Pembayaran otomatis</CardTitle>
-      <CardDescription>Belum tersedia. Saat ini donatur membayar lewat transfer bank, lalu petugas menandai lunas di Donasi masuk.</CardDescription>
-    </CardHeader></Card>
     {editing !== undefined && <AccountDialog account={editing} onClose={() => setEditing(undefined)} />}
     <ConfirmDialog open={removing !== null} title={`Hapus ${removing?.label ?? ''}?`}
       description="Donasi yang sudah memakai rekening ini tetap menunjukkan rekening saat itu. Alokasi kode unik yang masih aktif ikut hilang."

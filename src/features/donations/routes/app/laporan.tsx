@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import Report from '@/features/donations/app/operasional/Report'
+import Report from '@/features/donations/app/Report'
 
 export default function Laporan() {
   return <div className="space-y-6">

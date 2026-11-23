@@ -1,5 +1,7 @@
 # DonasiAja feature inventory
 
+> **Scope reset, 2026-11-23:** the app was cut down to campaigns, donations and payments ([SPEC.md](SPEC.md), "Scope"). Parts of this document describe removed features (donor accounts, parties, verification, CS assignment, contacts and follow-up, fundraisers, imports and migration, embeds, tracking); they are kept as history. Where they disagree with SPEC's Scope section or the code, those win.
+
 Status: **dispositions approved by the user, 2026-11-22** (PLAN phase 0 exit). Rebuilt 2026-11-21 from the legacy source; replaces the lost session-local notes. A later change of disposition is recorded here and in the PLAN log.
 
 This is the checklist behind "no feature silently omitted": every feature found in DonasiAja 2.2.5 has one row with its evidence, its disposition and the phase that delivers it. A feature missing from this file was missed by the inventory, not dropped on purpose; add it here before deciding.

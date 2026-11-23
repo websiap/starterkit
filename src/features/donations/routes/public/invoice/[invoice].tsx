@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { database } from '@/server/db'
 import { InvoiceShell } from '@/features/donations/public/InvoicePage'
-import { denyFraming } from '@/features/donations/embed-headers'
+import { denyFraming } from '@/features/donations/frame'
 import { setPageHead } from '@/project/page-head'
 
 // The private invoice page (DESIGN §6). The address carries only the outward invoice id, which opens nothing by

@@ -1,14 +1,12 @@
 /** @jsxImportSource react */
 // The campaign's workspace (phase 2), laid out like the prototype: a header over a two-column grid whose left
 // column is the grouped section navigation (a select on mobile), and whose right column shows the section named
-// by the URL. Only the built sections appear in the nav; the groups are the prototype's, ready to hold the rest
-// (Ringkasan: Dasbor, Laporan / Penggalangan: Donasi, Tindak lanjut, Penggalang / Halaman & formulir: Cerita &
-// kabar, Formulir donasi / Tim: Penugasan CS / Kampanye: Pengaturan). The payment settings and the native
-// workspace header arrive with the next slices.
+// by the URL (Ringkasan: Laporan, Donasi / Halaman & formulir: Cerita & kabar, Formulir donasi / Kampanye:
+// Pengaturan).
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, FilePenLine, HandCoins, Headset, Settings, Share2, Wallet } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, FilePenLine, HandCoins, Settings, Share2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { CAMPAIGN_STATUS, campaignPath, showDeadline, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
 import { FORM_TYPE_META } from '@/features/donations/form-meta'
@@ -28,17 +26,15 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { CategorySelect } from './CreateCampaign'
-import { CampaignCs } from './CampaignCs'
 import { StoryUpdates } from './StoryUpdates'
 import { FormEditor } from './FormEditor'
-import Report from '@/features/donations/app/operasional/Report'
-import { DonationQueue } from '@/features/donations/app/operasional/Donasi'
+import Report from '@/features/donations/app/Report'
+import { DonationQueue } from '@/features/donations/app/Donasi'
 
 /** The workspace's sections, grouped as the prototype's navigation is. Only built sections are listed. */
 const GROUPS: { label: string; items: { id: string; label: string; icon: typeof Settings }[] }[] = [
   { label: 'Ringkasan', items: [{ id: 'laporan', label: 'Laporan', icon: CalendarClock }, { id: 'donasi', label: 'Donasi', icon: HandCoins }] },
   { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }, { id: 'formulir', label: 'Formulir donasi', icon: Wallet }] },
-  { label: 'Tim', items: [{ id: 'cs', label: 'Penugasan CS', icon: Headset }] },
   { label: 'Kampanye', items: [{ id: 'pengaturan', label: 'Pengaturan', icon: Settings }] },
 ]
 
@@ -174,7 +170,6 @@ export default function CampaignSettings() {
         {section === 'donasi' && <SectionHead title="Donasi" note="Donasi kampanye ini. Tandai lunas setelah transfernya dicocokkan."><DonationQueue campaignId={campaign.id} /></SectionHead>}
         {section === 'konten' && <StoryUpdates campaign={campaign} />}
         {section === 'formulir' && <FormEditor campaign={campaign} />}
-        {section === 'cs' && <CampaignCs campaignId={campaign.id} />}
         {section === 'pengaturan' && <Pengaturan campaign={campaign} categories={categoryData?.categories ?? []} busy={busy} onAct={act} />}
       </div>
     </div>

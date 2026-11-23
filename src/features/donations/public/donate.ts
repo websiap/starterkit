@@ -9,7 +9,7 @@ import {
 import { displayAmount, displayDecimal, type Currency } from '@/features/donations/money'
 import { mountTurnstile, resetTurnstile } from './turnstile-widget'
 
-type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean; banks: { id: number; label: string; number: string; holder: string }[]; turnstileSiteKey?: string }
+type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; banks: { id: number; label: string; number: string; holder: string }[]; turnstileSiteKey?: string }
 
 type CheckoutResponse = { donation: { invoice: string; currency: Currency; payable: string; uniqueCode: number | null; bank: { label: string; number: string; holder: string } | null }; token: string }
 
@@ -158,8 +158,7 @@ function variantBody(form: FormSpec, currency: 'IDR' | 'MYR'): string {
   }
 }
 
-/** Step 2's donor fields, as the prototype's pub-kampanye.html draws them, plus the form's custom fields. When the
- *  form requires login the contact is the account's, so only the optional and custom fields render. */
+/** Step 2's donor fields, as the prototype's pub-kampanye.html draws them, plus the form's custom fields. */
 function donorBody(form: FormSpec, data: BoxData): string {
   const d = donor
   const field = (id: string, label: string, inner: string, hint = '') =>
@@ -189,14 +188,6 @@ function donorBody(form: FormSpec, data: BoxData): string {
       ? field('dv-prayer', 'Doa (opsional, tampil publik)',
         `<textarea class="donate-input donate-area" id="dv-prayer" maxlength="280" data-donor="prayer">${esc(d.prayer)}</textarea>`)
       : '')
-  if (form.donor.login) {
-    // The contact is the account's; the checkout takes it from the party (DESIGN §3). A guest is asked to sign in.
-    if (!data.loggedIn) {
-      return `<p class="donate-note">Formulir ini menerima donasi dari akun terdaftar.</p>` +
-        `<a class="donate-login" href="/login?next=${encodeURIComponent(location.pathname)}">Masuk untuk berdonasi</a>` + optional + custom
-    }
-    return `<p class="donate-note">Donasi tercatat atas akun Anda; konfirmasi pembayaran lewat nomor WhatsApp akun.</p>` + optional + custom
-  }
   const salutations = form.donor.sapaanOptions.split(',').map(o => o.trim()).filter(Boolean)
   return `<div class="donate-row donate-contact">` +
       (form.donor.sapaan
@@ -297,9 +288,6 @@ function mount(root: HTMLElement, data: BoxData) {
           bankAccountId: bank && bank.value ? Number(bank.value) : null,
           referralCode: new URLSearchParams(location.search).get('ref') ?? '',
           utm: utm(),
-          // The same id the tracking entry gave this visit's funnel events: the server's conversion reuses it, so the two
-          // never count one gift twice. A visit with tracking off sends nothing here.
-          eventId: sessionStorage.getItem('donations:event-id') ?? '',
           // Turnstile's answer, checked by the server; empty when the institution has no key.
           turnstile: root.querySelector<HTMLInputElement>('[data-turnstile-token]')?.value ?? '',
         }),
