@@ -11,9 +11,13 @@ export type AreaName = 'app' | 'admin'
 
 /**
  * One sidebar entry of a plugin. `group` is the heading it sits under (Penjualan, Laporan); entries without one go
- * under "Menu" (in combined areas the /admin ones under "Pengelolaan").
+ * under "Menu" (in combined areas the /admin ones under "Pengelolaan"). `visible` hides the entry from users it
+ * returns false for (a page only a plugin's own role may use); it hides the entry only, the page checks access itself.
  */
-export type NavEntry = { area: AreaName; path: string; label: string; icon: LucideIcon; order: number; group?: string }
+export type NavEntry = {
+  area: AreaName; path: string; label: string; icon: LucideIcon; order: number; group?: string
+  visible?: (user: AuthUser) => boolean
+}
 export type NavItem = { path: string; label: string; icon: LucideIcon; group?: string }
 /** A palette entry: opens `href` (inside the SPA when it is a page of the area) or calls `run`. */
 export type Command = {
@@ -113,15 +117,16 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
 }
 
 /**
- * Sidebar entries of one area: enabled plugins' entries, without `nav.hide`, labels from `nav.rename`, ordered by
- * `nav.order` (paths listed there come first, in that order), then by each entry's `order`. Pure, for tests.
+ * Sidebar entries of one area: enabled plugins' entries, without `nav.hide` and (given `user`) without those whose
+ * `visible` refuses the user, labels from `nav.rename`, ordered by `nav.order` (paths listed there come first, in that
+ * order), then by each entry's `order`. Pure, for tests.
  */
-export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig): NavItem[] {
+export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig, user?: AuthUser): NavItem[] {
   const { hide = [], rename = {}, order = [] } = project.nav ?? {}
   const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
   return enabledClients(modules, project)
     .flatMap(client => client.nav ?? [])
-    .filter(entry => entry.area === area && !hide.includes(entry.path))
+    .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
     .map(({ path, label, icon, group }) => ({ path, label: rename[path] ?? label, icon, ...(group ? { group } : {}) }))
 }
@@ -148,16 +153,16 @@ export function areaLayout(area: AreaName, modules: ClientModules, project: Proj
 }
 
 /**
- * The sidebar of an area for a user with `role`. Separate areas: the area's entries. Combined areas
+ * The sidebar of an area for `user` (their role, and each entry's `visible`). Separate areas: the area's entries. Combined areas
  * (`project.areas`), on every page: the /app entries, then for admins the /admin entries. Each entry sits under its
  * `group`; one without a group under "Menu" (an /admin entry in combined areas under "Pengelolaan"). Groups come in
  * the order of their first entry, and two groups with the same label are one. An empty group is left out. Pure, for
  * tests.
  */
-export function navGroups(area: AreaName, role: string, modules: ClientModules, project: ProjectConfig): NavGroup[] {
+export function navGroups(area: AreaName, user: AuthUser, modules: ClientModules, project: ProjectConfig): NavGroup[] {
   const lists: [NavItem[], string][] = project.areas === 'combined'
-    ? [[navItems('app', modules, project), 'Menu'], ...(role === 'admin' ? [[navItems('admin', modules, project), 'Pengelolaan'] as [NavItem[], string]] : [])]
-    : [[navItems(area, modules, project), 'Menu']]
+    ? [[navItems('app', modules, project, user), 'Menu'], ...(user.role === 'admin' ? [[navItems('admin', modules, project, user), 'Pengelolaan'] as [NavItem[], string]] : [])]
+    : [[navItems(area, modules, project, user), 'Menu']]
   const groups = new Map<string, NavItem[]>()
   for (const [items, fallback] of lists) {
     for (const item of items) {

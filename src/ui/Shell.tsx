@@ -40,7 +40,7 @@ const clients = clientHooks(clientModules, PROJECT)
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
-const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
+const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user, clientModules, PROJECT)
 /** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
 const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
@@ -111,7 +111,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const title = useSiteTitle()
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
-  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user.role, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
+  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
   if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}<Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
