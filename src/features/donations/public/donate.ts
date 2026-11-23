@@ -2,6 +2,11 @@
 // on the campaign page: it renders the campaign's current form variant, computes the total with the same exact
 // arithmetic the server charges by (form-meta's computeVariant), and — with checkout (phase 3) — submits it.
 // The variant, donor fields and texts arrive as JSON in #donate-config; nothing here is authoritative.
+//
+// The box walks the donor through steps, one screen each: the amount, then the bank to transfer to (only when the
+// institution has more than one), then the donor's details with a summary of what was chosen. On narrow screens the
+// box is a full-screen sheet opened by the page's "Donasi sekarang" buttons through the `#donate` hash, so the phone's
+// back button closes it; on wide screens it stays beside the story.
 import {
   angkaAnswers, applyFormula, belowNisabMessage, computeVariant, fieldKey, ZAKAT_KIND_META, ZAKAT_KINDS,
   type FormSpec, type VariantAnswer, type ZakatKind,
@@ -71,6 +76,11 @@ const stepper = (key: string, value: number, min: number, label: string, currenc
   `<span class="donate-stepper-n">${value}</span>` +
   `<button type="button" data-step="${key}" data-by="1" aria-label="Tambah ${esc(label)}">${ICONS.plus}</button></span>`
 
+/** A typed number as the box shows it back: money with its currency, kilograms and grams as plain grouped digits. */
+const PLAIN_KEYS = new Set(['grams', 'harvest'])
+const shownIn = (key: string, value: number, currency: 'IDR' | 'MYR') =>
+  !value ? '' : PLAIN_KEYS.has(key) ? value.toLocaleString('id-ID') : displayAmount(BigInt(Math.trunc(value)), currency)
+
 const choice = (on: boolean) => `donate-choice${on ? ' is-on' : ''}`
 
 const ICONS = {
@@ -81,17 +91,16 @@ const ICONS = {
 /** One variant's donor-side body, as the prototype's forms.js draws it. */
 function variantBody(form: FormSpec, currency: 'IDR' | 'MYR'): string {
   const rp = (n: number) => displayAmount(BigInt(Math.trunc(n)), currency)
-  const short = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000} jt` : n >= 1000 ? `${n / 1000} rb` : rp(n))
   const pop = (on: boolean) => on ? '<span class="donate-pop">Sering dipilih</span>' : ''
   const money = (key: string, value: number, label: string) =>
     `<label class="donate-label" for="dv-${key}">${esc(label)}</label>` +
-    `<input class="donate-input donate-money" id="dv-${key}" inputmode="numeric" data-in="${key}" value="${value ? rp(value) : ''}">`
+    `<input class="donate-input donate-money" id="dv-${key}" inputmode="numeric" data-in="${key}" value="${shownIn(key, value, currency)}">`
   switch (form.type) {
     case 'preset-card': {
       const c = form.config.kind === 'preset-card' ? form.config : null
       if (!c) return ''
       return `<div class="donate-grid3">${c.amounts.filter(a => a.n).map(a =>
-        `<button type="button" data-pick="${a.n}" class="${choice(!(num('custom') > 0) && num('pick') === a.n)}"><b>${short(a.n)}</b>${pop(a.pop)}</button>`).join('')}</div>` +
+        `<button type="button" data-pick="${a.n}" class="${choice(!(num('custom') > 0) && num('pick') === a.n)}"><b>${rp(a.n)}</b>${pop(a.pop)}</button>`).join('')}</div>` +
         (c.other ? `<div class="donate-field"><label class="donate-label" for="dv-custom">Nominal lain</label><input class="donate-input donate-money" id="dv-custom" inputmode="numeric" data-in="custom" value="${num('custom') ? rp(num('custom')) : ''}"></div>` : '')
     }
     case 'preset-list': {
@@ -224,7 +233,10 @@ function mount(root: HTMLElement, data: BoxData) {
     const answers = angkaAnswers(form.fields, donor.answers, currency)
     const final = total > 0n ? applyFormula(form.formula, total, answers) : total
     const shown = typeof final === 'bigint' && final > 0n ? final : 0n
-    root.querySelector<HTMLElement>('[data-total]')!.textContent = shown > 0n ? rp(shown) : '—'
+    root.querySelectorAll<HTMLElement>('[data-total]').forEach(slot => {
+      slot.textContent = shown > 0n ? rp(shown) : 'Belum dipilih'
+      slot.classList.toggle('is-empty', shown === 0n)
+    })
     // A formula over a not-yet-answered custom field cannot show a total; say so instead of a bare dash.
     const hint = root.querySelector<HTMLElement>('[data-hint]')!
     hint.textContent = total > 0n && typeof final === 'string' ? 'Lengkapi isian tambahan — total dihitung setelah isian lengkap.' : ''
@@ -272,20 +284,19 @@ function mount(root: HTMLElement, data: BoxData) {
   }
   const submit = async () => {
     const result = computeVariant(form.config, answerOf(form), currency)
-    if (!result.ok || result.belowNisab) { touch(); update(); return }
+    if (!result.ok || result.belowNisab) { touch(); update(); go(0); return }
     const button = root.querySelector<HTMLButtonElement>('[data-submit]')!
     // The server's refusal (a missing name, a blocked number, a connection failure) sits beside the button that sent
     // the form, not in the amount step's slot, which belongs to the variant's own messages.
     const msg = root.querySelector<HTMLElement>('[data-submit-msg]')!
     msg.hidden = true
     button.disabled = true
-    const bank = root.querySelector('[data-bank]') as HTMLSelectElement | null
     try {
       const response = await fetch('/api/donasi/checkout', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           key: keyOf(), campaignId: data.id, answer: answerOf(form), donor,
-          bankAccountId: bank && bank.value ? Number(bank.value) : null,
+          bankAccountId: data.banks.length > 1 ? bankId : null,
           referralCode: new URLSearchParams(location.search).get('ref') ?? '',
           utm: utm(),
           // Turnstile's answer, checked by the server; empty when the institution has no key.
@@ -308,11 +319,77 @@ function mount(root: HTMLElement, data: BoxData) {
       button.disabled = false
     }
   }
+  // ---- Steps: the amount, the bank (only with a choice of banks), then the donor's details.
+  const steps: Step[] = ['amount', ...(data.banks.length > 1 ? ['bank' as const] : []), 'donor']
+  let at = 0
+  let bankId: number | null = data.banks[0]?.id ?? null
+  let turnstileMounted = false
+
+  const go = (index: number) => {
+    at = Math.max(0, Math.min(steps.length - 1, index))
+    const step = steps[at]!
+    root.querySelectorAll<HTMLElement>('[data-pane]').forEach(pane => { pane.hidden = pane.dataset.pane !== step })
+    root.querySelector<HTMLElement>('[data-step-title]')!.textContent = STEP_TITLES[step]
+    root.querySelector<HTMLElement>('[data-step-count]')!.textContent = `Langkah ${at + 1} dari ${steps.length}`
+    root.querySelector<HTMLElement>('[data-back]')!.classList.toggle('is-first', at === 0)
+    if (step === 'donor') {
+      summary()
+      // Turnstile mounts once its slot is on screen: a widget rendered into a hidden pane may never settle.
+      if (data.turnstileSiteKey && !turnstileMounted) { turnstileMounted = true; mountTurnstile(root) }
+    }
+    // A new step starts at its top, inside the sheet or on the page.
+    const sheet = root.closest<HTMLElement>('.donate-aside')
+    if (sheet?.classList.contains('is-open')) sheet.scrollTop = 0
+    else if (at > 0 || index !== 0) root.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** The donor step's recap of the earlier steps, each with a way back to change it. */
+  const summary = () => {
+    const bank = data.banks.find(b => b.id === bankId)
+    root.querySelector<HTMLElement>('[data-summary-bank]')!.innerHTML = bank
+      ? `<span>Transfer ke</span><b>${esc(bank.label)} · ${esc(bank.number)}</b>${steps.includes('bank') ? '<button type="button" class="donate-change" data-goto="bank">Ubah</button>' : ''}`
+      : ''
+  }
+
+  /** Leaves the amount step only with an amount the server would accept; otherwise its message says why. */
+  const next = () => {
+    if (steps[at] === 'amount') {
+      const result = computeVariant(form.config, answerOf(form), currency)
+      if (!result.ok || result.belowNisab || result.total <= 0n) {
+        touched = true
+        update()
+        if (result.ok && !result.belowNisab) {
+          const msg = root.querySelector<HTMLElement>('[data-msg]')!
+          msg.textContent = 'Pilih atau isi nominal donasi dulu.'
+          msg.hidden = false
+        }
+        return
+      }
+    }
+    go(at + 1)
+  }
+
   root.addEventListener('click', event => {
     touch()
     const target = (event.target as HTMLElement).closest('button')
     if (!target) return
     if (target.dataset.submit !== undefined) { void submit(); return }
+    if (target.dataset.next !== undefined) { next(); return }
+    if (target.dataset.back !== undefined) {
+      if (at > 0) go(at - 1)
+      else closeSheet()
+      return
+    }
+    if (target.dataset.goto) { go(steps.indexOf(target.dataset.goto as Step)); return }
+    if (target.dataset.bankPick) {
+      bankId = Number(target.dataset.bankPick)
+      root.querySelectorAll<HTMLElement>('[data-bank-pick]').forEach(b => {
+        const on = b === target
+        b.classList.toggle('is-on', on)
+        b.setAttribute('aria-checked', String(on))
+      })
+      return
+    }
     if (target.dataset.pick) { setNum('pick', Number(target.dataset.pick)); setNum('custom', 0); render() }
     else if (target.dataset.step) {
       const key = target.dataset.step
@@ -325,15 +402,27 @@ function mount(root: HTMLElement, data: BoxData) {
     touch()
     root.querySelector<HTMLElement>('[data-submit-msg]')!.hidden = true
     const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    const answerKey = (target as HTMLInputElement).dataset.answer
+    const input = target as HTMLInputElement
+    // The variant's own inputs: the names of a qurban or fitrah, and typed amounts or quantities.
+    if (input.dataset.name !== undefined) { setName(Number(input.dataset.name), input.value); update(); return }
+    const inKey = input.dataset.in
+    if (inKey && inKey !== 'irrigation') {
+      setNum(inKey, digits(input.value))
+      input.value = shownIn(inKey, num(inKey), currency)
+      // Typing another amount replaces the picked preset, so its button no longer reads as chosen.
+      if (inKey === 'custom') root.querySelectorAll('[data-pick]').forEach(b => b.classList.toggle('is-on', num('custom') === 0 && num('pick') === Number((b as HTMLElement).dataset.pick)))
+      update()
+      return
+    }
+    const answerKey = input.dataset.answer
     if (answerKey) {
       donor.answers[answerKey] = target.value
       update()
       return
     }
-    const key = (target as HTMLInputElement).dataset.donor
+    const key = input.dataset.donor
     if (!key) return
-    if (key === 'anonim') { donor.anonim = (target as HTMLInputElement).checked; return }
+    if (key === 'anonim') { donor.anonim = input.checked; return }
     donor[key as 'salutation' | 'name' | 'whatsapp' | 'email' | 'prayer'] = target.value
     update()
   })
@@ -344,7 +433,48 @@ function mount(root: HTMLElement, data: BoxData) {
     if (select.dataset.answer) { donor.answers[select.dataset.answer] = select.value; update() }
     if (select.dataset.in === 'irrigation') { setNum('irrigation', Number(select.value)); update() }
   })
+  // Enter in a field moves on instead of doing nothing (there is no <form> to submit).
+  root.addEventListener('keydown', event => {
+    const target = event.target as HTMLElement
+    if (event.key !== 'Enter' || target.tagName !== 'INPUT') return
+    event.preventDefault()
+    if (steps[at] === 'donor') void submit()
+    else next()
+  })
   render()
+  go(0)
+}
+
+type Step = 'amount' | 'bank' | 'donor'
+const STEP_TITLES: Record<Step, string> = { amount: 'Pilih nominal', bank: 'Pilih rekening tujuan', donor: 'Data Anda' }
+
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>'
+
+// ---- The sheet (narrow screens): open while the address ends in #donate, so the back button closes it.
+const SHEET_HASH = '#donate'
+const aside = () => document.getElementById('donate')
+let openedHere = false
+
+function syncSheet() {
+  const box = aside()
+  if (!box || box.classList.contains('is-done')) return
+  const open = location.hash === SHEET_HASH
+  box.classList.toggle('is-open', open)
+  document.documentElement.classList.toggle('donate-sheet-open', open)
+  if (!open) openedHere = false
+}
+
+function openSheet() {
+  if (location.hash === SHEET_HASH) { syncSheet(); return }
+  openedHere = true
+  location.hash = SHEET_HASH
+}
+
+function closeSheet() {
+  if (location.hash !== SHEET_HASH) return
+  // Opened from this page: step back in history, so the back button does not reopen it. Arrived with the hash: drop it.
+  if (openedHere) history.back()
+  else { history.replaceState(null, '', location.pathname + location.search); syncSheet() }
 }
 
 const boot = () => {
@@ -355,27 +485,43 @@ const boot = () => {
   try { data = JSON.parse(config.textContent!) as BoxData } catch { return }
   if (data.closed) { root.closest('.donate-aside')?.remove(); return }
   root.innerHTML = `
-    <div class="donate-step"><span class="donate-step-n">1</span><span class="donate-step-t">Nominal</span></div>
-    <div data-variant class="donate-variant"></div>
-    <div class="donate-total"><span>Total donasi</span><b data-total>—</b></div>
-    <p class="donate-msg" data-msg hidden></p>
-    <p class="donate-hint donate-hint-row" data-hint hidden></p>
-    <div class="donate-step donate-step-2"><span class="donate-step-n">2</span><span class="donate-step-t">Data Anda</span></div>
-    <div data-donor-body class="donate-variant"></div>
-    ${data.banks.length > 1 ? `<label class="donate-bank"><span>Transfer ke rekening</span><select data-bank>${data.banks.map(bank => `<option value="${bank.id}">${esc(bank.label)} · ${esc(bank.number)}</option>`).join('')}</select></label>` : ''}
-    ${data.turnstileSiteKey ? `<div class="turnstile-slot" data-turnstile data-sitekey="${esc(data.turnstileSiteKey)}"></div>
-      <input type="hidden" data-turnstile-token value="" />` : ''}
-    <p class="donate-msg donate-msg-submit" data-submit-msg role="alert" hidden></p>
-    <button type="button" class="donate-submit" data-submit>${esc(data.form.texts.button)}</button>`
-  // The widget is mounted before the rest of the box is wired: a blocked or slow Cloudflare script must never leave the
-  // form half-built. Without a token the server refuses the gift and says why, so this cannot fail open.
-  if (data.turnstileSiteKey) mountTurnstile(root)
+    <div class="donate-head">
+      <button type="button" class="donate-back" data-back aria-label="Kembali">${ARROW}</button>
+      <div class="donate-head-text"><p class="donate-head-title" data-step-title></p><p class="donate-head-count" data-step-count></p></div>
+    </div>
+    <section class="donate-pane" data-pane="amount">
+      <div data-variant class="donate-variant"></div>
+      <div class="donate-total"><span>Total donasi</span><b data-total>Belum dipilih</b></div>
+      <p class="donate-msg" data-msg hidden></p>
+      <div class="donate-actions"><button type="button" class="donate-submit" data-next>Lanjut</button></div>
+    </section>
+    ${data.banks.length > 1 ? `<section class="donate-pane" data-pane="bank" hidden>
+      <p class="donate-hint">Transfer bank, dicek manual oleh tim kami.</p>
+      <div class="donate-list" role="radiogroup" aria-label="Rekening tujuan">${data.banks.map((bank, i) =>
+        `<button type="button" role="radio" aria-checked="${i === 0}" data-bank-pick="${bank.id}" class="${choice(i === 0)} donate-bank-choice"><span><b>${esc(bank.label)}</b><small>${esc(bank.number)} · a.n. ${esc(bank.holder)}</small></span></button>`).join('')}</div>
+      <div class="donate-actions"><button type="button" class="donate-submit" data-next>Lanjut</button></div>
+    </section>` : ''}
+    <section class="donate-pane" data-pane="donor" hidden>
+      <div class="donate-summary">
+        <div class="donate-summary-row"><span>Total donasi</span><b data-total>Belum dipilih</b><button type="button" class="donate-change" data-goto="amount">Ubah</button></div>
+        <div class="donate-summary-row" data-summary-bank></div>
+      </div>
+      <p class="donate-hint donate-hint-row" data-hint hidden></p>
+      <div data-donor-body class="donate-variant"></div>
+      ${data.turnstileSiteKey ? `<div class="turnstile-slot" data-turnstile data-sitekey="${esc(data.turnstileSiteKey)}"></div>
+        <input type="hidden" data-turnstile-token value="" />` : ''}
+      <p class="donate-msg donate-msg-submit" data-submit-msg role="alert" hidden></p>
+      <div class="donate-actions"><button type="button" class="donate-submit" data-submit>${esc(data.form.texts.button)}</button></div>
+    </section>`
   mount(root, data)
-  // The mobile CTA hides while the box itself is on screen (the prototype's IntersectionObserver).
-  const cta = document.getElementById('donate-cta')
-  if (cta && 'IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => { cta.hidden = !!entry?.isIntersecting }).observe(root.closest('.donate-aside') ?? root)
-  }
+  // Every "Donasi sekarang" link on the page opens the sheet; on wide screens the hash only scrolls to the box.
+  document.querySelectorAll<HTMLAnchorElement>('a[href="#donate"]').forEach(link => link.addEventListener('click', event => {
+    if (!window.matchMedia('(max-width: 999px)').matches) return
+    event.preventDefault()
+    openSheet()
+  }))
+  window.addEventListener('hashchange', syncSheet)
+  syncSheet()
 }
 
 boot()
@@ -404,8 +550,18 @@ function done(root: HTMLElement, result: CheckoutResponse) {
         <button type="button" class="donate-secondary" data-copy-link>Salin tautan invoice</button>
       </div>
     </div>`
-  // The box is the confirmation now: the mobile "Donasi sekarang" bar would only lead back to it.
+  // The box is the confirmation now: the "Donasi sekarang" buttons would only lead back to it. On a phone the sheet
+  // closes and the confirmation takes the box's place on the page.
   document.getElementById('donate-cta')?.remove()
+  document.querySelectorAll('.campaign-donate-btn').forEach(link => link.remove())
+  const box = aside()
+  if (box) {
+    box.classList.remove('is-open')
+    box.classList.add('is-done')
+    document.documentElement.classList.remove('donate-sheet-open')
+    if (location.hash === SHEET_HASH) history.replaceState(null, '', location.pathname + location.search)
+    box.scrollIntoView({ block: 'start' })
+  }
   const copy = root.querySelector<HTMLButtonElement>('[data-copy-link]')!
   copy.addEventListener('click', () => {
     navigator.clipboard.writeText(link).then(

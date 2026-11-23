@@ -69,6 +69,8 @@ export type CampaignRow = {
   categoryPrivate: boolean
   status: CampaignStatus
   listed: boolean
+  /** Shown in the listing's "Pilihan" strip when it is also listed. */
+  featured: boolean
   currency: Currency
   /** The progress target; null is an unlimited campaign. */
   target: string | null
@@ -106,6 +108,7 @@ export type CampaignInput = {
   location: string
   locationUrl: string
   listed: boolean
+  featured: boolean
   uniqueCode: UniqueCodeSetting
 }
 
@@ -159,6 +162,7 @@ export function campaignInput(value: unknown): CampaignInput | null {
   return {
     slug, title, categoryId, currency, target: units === null ? null : formatAmount(units, currency), deadline, location, locationUrl,
     listed: input.listed !== false,
+    featured: input.featured === true,
     uniqueCode: uniqueCodeInput(input.uniqueCode) ?? { mode: 'off', fixed: null, min: null, max: null },
   }
 }
@@ -457,6 +461,8 @@ export type PublicCampaignCard = {
   formType: FormType | null
   collected: string | null
   donors: number
+  /** The team featured it: the listing shows it in the "Pilihan" strip too. */
+  featured: boolean
 }
 
 /** How much of the story is shown before "Baca selengkapnya" (INVENTORY 2.25 `readmore_description`). */

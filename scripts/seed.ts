@@ -191,6 +191,8 @@ type Spec = {
   form: FormSpec
   status: 'draft' | 'review' | 'published' | 'archived'
   listed?: boolean
+  /** Shown in the listing's "Pilihan" strip. */
+  featured?: boolean
   uniqueCode?: boolean
   paragraphs: string[]
   bullets?: string[]
@@ -207,7 +209,7 @@ const preset = (amounts: number[], popular: number, extra: Partial<Extract<FormC
 const SPECS: Spec[] = [
   {
     slug: 'bantu-operasi-jantung-adik-rafa', title: 'Bantu Operasi Jantung Adik Rafa', category: 'Kesehatan', currency: 'IDR',
-    target: '150000000', deadlineDays: 45, location: 'Semarang, Jawa Tengah', status: 'published', uniqueCode: true, colors: ['#be123c', '#fb7185'],
+    target: '150000000', deadlineDays: 45, location: 'Semarang, Jawa Tengah', status: 'published', featured: true, uniqueCode: true, colors: ['#be123c', '#fb7185'],
     form: { type: 'preset-card', config: preset([25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000], 2), donor: { email: true }, texts: { title: 'Pilih nominal bantuan', alloc: 'Donasi', button: 'Bantu Rafa sekarang' } },
     paragraphs: [
       'Rafa baru berusia 4 tahun, tetapi sejak lahir ia hidup dengan kebocoran pada dinding jantungnya. Napasnya mudah tersengal, dan badannya lebih kecil dari anak seusianya.',
@@ -222,7 +224,7 @@ const SPECS: Spec[] = [
   },
   {
     slug: 'banjir-demak-dapur-umum-pengungsi', title: 'Banjir Demak: Dapur Umum untuk Pengungsi', category: 'Bencana Alam', currency: 'IDR',
-    target: '200000000', deadlineDays: 10, location: 'Demak, Jawa Tengah', status: 'published', uniqueCode: true, colors: ['#0369a1', '#38bdf8'],
+    target: '200000000', deadlineDays: 10, location: 'Demak, Jawa Tengah', status: 'published', featured: true, uniqueCode: true, colors: ['#0369a1', '#38bdf8'],
     form: { type: 'bebas', config: { kind: 'bebas', min: 10_000, max: 100_000_000, suggest: 100_000 }, texts: { title: 'Tulis nominal bantuan', alloc: 'Sedekah', button: 'Kirim bantuan' } },
     paragraphs: [
       'Hujan deras tiga hari terakhir membuat tanggul sungai di beberapa kecamatan di Demak jebol. Ribuan warga mengungsi ke balai desa dan masjid, banyak di antaranya anak-anak dan lansia.',
@@ -281,7 +283,7 @@ const SPECS: Spec[] = [
   },
   {
     slug: 'sumur-wakaf-desa-kekeringan-ntt', title: 'Sumur Wakaf untuk Desa Kekeringan di NTT', category: 'Sosial & Kemanusiaan', currency: 'IDR',
-    target: '120000000', deadlineDays: 60, location: 'Timor Tengah Selatan, NTT', status: 'published', uniqueCode: true, colors: ['#0e7490', '#67e8f9'],
+    target: '120000000', deadlineDays: 60, location: 'Timor Tengah Selatan, NTT', status: 'published', featured: true, uniqueCode: true, colors: ['#0e7490', '#67e8f9'],
     form: { type: 'paket', config: { kind: 'paket', name: 'Patungan sumur bor', price: 500_000, unit: 'paket', max: 40 }, donor: { email: true }, texts: { title: 'Berapa paket patungan?', alloc: 'Infak', button: 'Wakafkan air' } },
     paragraphs: [
       'Warga tiga dusun di Timor Tengah Selatan harus berjalan 4 kilometer setiap hari untuk mengambil air. Saat kemarau panjang, sumber air mengering sama sekali.',
@@ -474,7 +476,7 @@ async function main(options: Options): Promise<boolean> {
     const deadline = spec.deadlineDays === null ? null : dateOnly(today + spec.deadlineDays * DAY)
     await must(`dasar ${spec.slug}`, api(`/api/admin/kampanye/${id}`, { method: 'PUT', cookie: adminCookie, body: {
       slug: spec.slug, title: spec.title, categoryId: categoryId(spec.category), currency: spec.currency, target: spec.target, deadline,
-      location: spec.location, locationUrl: '', listed: spec.listed !== false,
+      location: spec.location, locationUrl: '', listed: spec.listed !== false, featured: spec.featured === true,
       uniqueCode: spec.uniqueCode ? { mode: 'random', min: 1, max: 999 } : { mode: 'off' },
     } }))
     const form = spec.form

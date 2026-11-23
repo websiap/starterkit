@@ -193,6 +193,7 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
   const [unlimited, setUnlimited] = useState(campaign.target === null)
   const [noEnd, setNoEnd] = useState(campaign.deadline === null)
   const [listed, setListed] = useState(campaign.listed)
+  const [featured, setFeatured] = useState(campaign.featured)
   const [status, setStatus] = useState<CampaignStatus>(campaign.status)
   const [codeMode, setCodeMode] = useState(campaign.uniqueCode.mode)
 
@@ -216,6 +217,7 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
         location: data.get('location'),
         locationUrl: data.get('locationUrl'),
         listed,
+        featured,
         uniqueCode: {
           mode: codeMode,
           fixed: codeMode === 'fixed' ? Number(data.get('uniqueCodeFixed')) : null,
@@ -355,6 +357,12 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
                 <span className="block text-xs text-muted-foreground">Kalau mati, kampanye hanya bisa dibuka lewat tautan langsung. Kategori privat selalu tersembunyi dari daftar.</span>
               </span>
             </label>
+            <label className="mt-3 flex items-start gap-2 text-sm">
+              <Checkbox className="mt-0.5" checked={featured} onCheckedChange={value => setFeatured(value === true)} />
+              <span>Jadikan kampanye pilihan
+                <span className="block text-xs text-muted-foreground">Tampil di deretan "Pilihan" di atas daftar kampanye publik, selama kampanye ini juga tampil di daftar.</span>
+              </span>
+            </label>
           </div>
         </CardContent>
       </Card>
@@ -363,7 +371,7 @@ function Pengaturan({ campaign, categories, busy, onAct }: {
     <div className="flex justify-end gap-2">
       <Button type="button" variant="outline" disabled={state.busy} onClick={() => {
         setUnlimited(campaign.target === null); setNoEnd(campaign.deadline === null)
-        setListed(campaign.listed); setStatus(campaign.status); setCodeMode(campaign.uniqueCode.mode); setState({ busy: false, error: '' })
+        setListed(campaign.listed); setFeatured(campaign.featured); setStatus(campaign.status); setCodeMode(campaign.uniqueCode.mode); setState({ busy: false, error: '' })
       }}>Batal</Button>
       <Button type="submit" disabled={state.busy || busy}>{state.busy ? 'Menyimpan…' : 'Simpan'}</Button>
     </div>

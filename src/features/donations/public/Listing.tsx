@@ -53,7 +53,8 @@ function Amounts({ campaign }: { campaign: PublicCampaignCard }) {
   </>
 }
 
-/** A grid card: cover, category, title, progress. */
+/** A card: cover, category, title, progress. On phones the listing's cards lie flat (cover beside the text) so a
+ *  screen shows several campaigns; the "Pilihan" strip keeps them upright. */
 function Card({ campaign }: { campaign: PublicCampaignCard }) {
   return <a class="campaign-card" href={campaignPath(campaign.slug)}>
     <Cover campaign={campaign} className="campaign-card-cover" />
@@ -65,7 +66,7 @@ function Card({ campaign }: { campaign: PublicCampaignCard }) {
   </a>
 }
 
-/** The listing's grid of cards, or a note when nothing matches. */
+/** The listing's cards, or a note when nothing matches. */
 export function CampaignList({ campaigns }: { campaigns: PublicCampaignCard[] }) {
   if (campaigns.length === 0) {
     return <div class="beranda-empty">
@@ -76,4 +77,15 @@ export function CampaignList({ campaigns }: { campaigns: PublicCampaignCard[] })
   return <div class="listing-grid">
     {campaigns.map(card => <Card campaign={card} key={card.slug} />)}
   </div>
+}
+
+/** The featured campaigns as a strip that scrolls sideways (snapping card by card), above the full listing. */
+export function FeaturedStrip({ campaigns }: { campaigns: PublicCampaignCard[] }) {
+  if (campaigns.length === 0) return null
+  return <section class="beranda-featured" aria-labelledby="beranda-featured-title">
+    <h2 id="beranda-featured-title">Pilihan</h2>
+    <div class="featured-strip">
+      {campaigns.map(card => <Card campaign={card} key={card.slug} />)}
+    </div>
+  </section>
 }

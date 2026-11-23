@@ -4,7 +4,15 @@
 
 Branch `usecase/donations` (worktree `fullstack-hono-react-cf-donations`). On 2026-11-23 the user cut the scope down to **campaigns, donations and payments**, like `usecase/event`: no migration from DonasiAja, donors have no accounts, the eight form variants stay and were tidied. SPEC's "Scope" section is the authority; DESIGN, PLAN and INVENTORY carry a banner saying so, and their older sections describe removed features as history.
 
-The scope reset is in the working tree, **not committed yet** when this was written (check `git status` and `git log`). `bun run check` and `bun run test` pass (55 files, 492 tests, 3 skipped).
+The scope reset is committed (`ae84773` and after). On 2026-11-23 the public pages were also reworked against amalsholeh.com as the UX benchmark (user request); **this is in the working tree, not committed yet** (check `git status`). `bun run check`, `bun run test` (55 files, 493 tests, 3 skipped) and `init-project --check` pass.
+
+Public UI rework (2026-11-23):
+
+- Listing `/`: search bar at the top (the site name is a visually hidden H1), a "Pilihan" strip of featured campaigns (scrolls sideways, only on the unfiltered first page), then "Kampanye berjalan" with category chips. On phones (<640px) the cards lie flat (cover left, text right) and the frame is tighter (`--shell-pad` 16px, 60px header).
+- New campaign flag `featured` (migration `donations_0026_featured`, checkbox "Jadikan kampanye pilihan" in the workspace's Pengaturan; only shows while the campaign is also listed). The seed features three campaigns.
+- Campaign page: the banner bleeds to the edge on phones with one "Bagikan" button in its corner (native share sheet where available, else a `<details>` menu), a tighter "Dana terkumpul" card with a "Donasi sekarang" button (phones).
+- Donation box (`public/donate.ts`) is stepped: Pilih nominal → Pilih rekening tujuan (only with more than one bank; the choice is sent as `bankAccountId`) → Data Anda (recap with "Ubah"). Below 1000px it is a full-screen sheet opened by `#donate` (the back button closes it); on wide screens it stays in the aside. Preset buttons show full amounts (also in the editor preview).
+- Fixed a regression from `52b50f3`: the box ignored typed amounts ("Nominal lain", bebas), qurban/fitrah names and zakat inputs (the `data-in`/`data-name` input handler had been dropped).
 
 What the app is now:
 
@@ -21,7 +29,7 @@ Removed (code, routes, pages, settings, tests): signup/profile/bank, identity an
 
 ## Next
 
-1. Review the reset in the browser (the user), then commit it with this file.
+1. Review the public UI rework in the browser (the user), then commit it with this file. The shared dev state applies `donations_0026_featured` on the next `bun run dev`.
 2. Duitku (PLAN phase 4), modelled on `usecase/event` (`src/features/event/duitku.ts`, `payments.ts`, the webhook route). Needs a Duitku merchant account with sandbox access from the user.
 3. Then PLAN phases 10 and 11 (backup/restore rehearsal, release acceptance). Phase 12 (automated messages) and 13 (other gateways) stay optional.
 

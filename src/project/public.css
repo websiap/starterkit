@@ -1,13 +1,15 @@
 /* The project's public pages, after the starter's src/style.css (same palette). Campaign pages (phase 2). */
-.campaign-page{max-width:720px;min-height:60vh;margin:0 auto;padding:60px 0}
+.campaign-page{max-width:720px;min-height:60vh;margin:0 auto;padding:32px 0 60px}
 .campaign-page h1{font-size:clamp(28px,5vw,42px);letter-spacing:-1px;line-height:1.25;overflow-wrap:anywhere;margin-bottom:14px}
-.campaign-banner{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));margin-bottom:28px;min-height:160px}
-.campaign-banner-img{aspect-ratio:16/9;border-radius:16px;margin-bottom:28px;min-height:160px;object-fit:cover;width:100%}
-.campaign-header{margin-bottom:34px}
-.eyebrow{color:var(--accent);font-size:14px;font-weight:600;margin-bottom:6px}
-.campaign-stats{border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:18px 0 14px}
-.campaign-stats-main{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
-.campaign-target{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.5px}
+.campaign-banner{aspect-ratio:16/9;border-radius:16px;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));min-height:160px}
+.campaign-banner-img{display:block;aspect-ratio:16/9;border-radius:16px;min-height:160px;object-fit:cover;width:100%}
+.campaign-header{margin-bottom:28px}
+.eyebrow{color:var(--accent);font-size:13px;font-weight:600;letter-spacing:.2px;margin-bottom:6px}
+.campaign-stats{border:1px solid var(--border);border-radius:12px;background:#fff;padding:16px 18px;margin:16px 0 14px}
+.campaign-stats-label{color:var(--muted);font-size:13px;margin-bottom:2px}
+.campaign-stats-meta{display:flex;justify-content:space-between;gap:12px}
+.campaign-stats-meta b{color:#262c29;font-weight:600}
+.campaign-target{color:var(--accent);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-0.5px;margin-bottom:2px}
 .campaign-stats-note{color:var(--muted);font-size:14px}
 .campaign-closed{color:#a35a00;font-weight:600;margin-top:8px}
 .campaign-location{color:var(--muted);font-size:14px;line-height:1.7}
@@ -42,20 +44,28 @@
 .campaign-update .update-date{color:var(--muted);font-size:13px;margin-bottom:4px}
 .campaign-update h3{font-size:17px;margin-bottom:8px}
 /* The public listing (the prototype's pub-beranda.html) and the campaign page's progress card. */
-.beranda{padding:48px 0 64px}
-.beranda-hero h1{font-size:clamp(28px,5vw,40px);letter-spacing:-1px;line-height:1.2;margin-bottom:28px}
-.beranda-listing-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
-.beranda-listing-head h2{font-size:20px;letter-spacing:-0.5px}
-.beranda-search{width:100%;max-width:16rem}
-.beranda-search-input{width:100%;height:36px;border:1px solid var(--border);border-radius:8px;background:#fff;padding:0 12px;font-size:14px}
-.beranda-cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+.beranda{padding:24px 0 64px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.beranda-search{position:relative;margin-bottom:24px}
+.beranda-search-icon{position:absolute;left:14px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--accent);pointer-events:none}
+.beranda-search-input{width:100%;height:46px;border:1px solid var(--border);border-radius:12px;background:#fff;padding:0 14px 0 42px;font-size:15px}
+.beranda-search-input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.beranda-listing-title,.beranda-featured h2{font-size:18px;letter-spacing:-0.3px;margin:0 0 12px}
+.beranda-featured{margin-bottom:28px}
+/* The "Pilihan" strip: upright cards that scroll sideways and snap, bleeding to the screen's edge on phones. */
+.featured-strip{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,20rem);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-1 * var(--shell-pad));padding:0 var(--shell-pad) 6px;scroll-padding:0 var(--shell-pad);scrollbar-width:none}
+.featured-strip::-webkit-scrollbar{display:none}
+.featured-strip .campaign-card{scroll-snap-align:start}
+@media(min-width:1000px){.featured-strip{grid-auto-columns:calc((100% - 24px) / 3);margin:0;padding:0 0 6px}}
+.beranda-cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px;scrollbar-width:none}
 .beranda-cat{flex-shrink:0;border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:14px;background:#fff}
 .beranda-cat[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
-.campaign-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff}
+.campaign-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.campaign-card:hover{border-color:rgba(41,108,78,.35);box-shadow:0 4px 14px rgba(15,23,42,.06)}
 .campaign-card-cover{aspect-ratio:16/9;width:100%;object-fit:cover;background:linear-gradient(135deg,rgba(41,108,78,.30),rgba(41,108,78,.08));min-height:120px}
 .campaign-card-body{display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px}
 .campaign-card-body .eyebrow{margin-bottom:0}
-.campaign-card-body h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.campaign-card-body h3{font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .campaign-card-progress{margin-top:auto;display:flex;flex-direction:column;gap:8px}
 .progress-bar{height:8px;border-radius:999px;background:var(--border);overflow:hidden}
 .progress-fill{height:100%;border-radius:999px;background:var(--accent)}
@@ -82,9 +92,6 @@
 
 /* The donation box: the prototype's three steps, plain-stylesheet look. */
 .donate-box{border:1px solid var(--border);border-radius:12px;background:#fff;padding:20px}
-.donate-step{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:14px}
-.donate-step-n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600}
-.donate-step-t{font-weight:600}
 .donate-variant{display:flex;flex-direction:column;gap:14px}
 .donate-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .donate-grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -124,14 +131,12 @@ select.donate-input{appearance:auto}
 .donate-kv span{color:var(--muted)}
 .donate-kv b{font-weight:500;font-variant-numeric:tabular-nums}
 
-/* The mobile sticky CTA (the prototype's), hidden while the box is on screen by public/donate.ts. */
+/* The phone's call to action: a bar fixed to the bottom of the screen that opens the donation sheet. */
 .donate-cta{position:fixed;bottom:0;left:0;right:0;z-index:40;border-top:1px solid var(--border);background:rgba(255,255,255,.96);padding:12px 16px;backdrop-filter:blur(4px)}
 .donate-cta[hidden]{display:none}
 .donate-cta-btn{display:block;text-align:center;background:var(--accent);color:#fff;border-radius:10px;padding:12px 16px;font-weight:600;font-size:15px}
 @media(min-width:1000px){.donate-cta{display:none}}
 
-/* Step 2: the donor fields (the prototype's pub-kampanye.html step 2). */
-.donate-step-2{margin-top:4px;padding-top:14px;border-top:1px solid var(--border)}
 .donate-contact{align-items:flex-end}
 .donate-contact .donate-field{flex:1 1 6rem;min-width:0}
 .donate-contact span:first-child{flex:0 0 6rem}
@@ -142,8 +147,6 @@ select.donate-input{appearance:auto}
 
 /* The checkout: bank picker, submit and the confirmation (the prototype's pub-kampanye aside; the invoice page
    itself arrives with the next slice). */
-.donate-bank{display:grid;gap:6px;font-size:14px;font-weight:500}
-.donate-bank select{border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:14px;background:#fff}
 .donate-submit{display:block;width:100%;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:600;font-size:15px;cursor:pointer;margin-top:4px}
 .donate-submit:disabled{opacity:.6;cursor:default}
 .donate-done-title{font-weight:600;font-size:15px}
@@ -239,12 +242,18 @@ select.donate-input{appearance:auto}
 .fragment-donor-prayer{margin-top:4px;color:#4b5548;font-size:13px;font-style:italic;overflow-wrap:anywhere}
 .fragment-donor-amount{font-variant-numeric:tabular-nums;white-space:nowrap}
 
-/* The campaign's share row (INVENTORY 2.23): plain links, a copy button, and one status line. */
-.campaign-share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13px}
-.campaign-share-label{color:var(--muted);font-size:13px}
-.campaign-share-btn{border:1px solid var(--border);border-radius:999px;background:#fff;padding:5px 11px;font:inherit;font-size:13px;color:inherit;text-decoration:none;cursor:pointer}
-.campaign-share-btn:hover{border-color:var(--accent);color:var(--accent)}
-.campaign-share-note{color:var(--muted);font-size:12px}
+/* The campaign's share button (INVENTORY 2.23) in the banner's corner; its menu is a native <details>. */
+.campaign-hero{position:relative;margin-bottom:20px}
+.campaign-hero .campaign-banner,.campaign-hero .campaign-banner-img{max-height:440px}
+.campaign-share{position:absolute;top:12px;right:12px;z-index:2}
+.campaign-share-toggle{display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:rgba(255,255,255,.95);padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;list-style:none;box-shadow:0 2px 8px rgba(15,23,42,.15)}
+.campaign-share-toggle::-webkit-details-marker{display:none}
+.campaign-share-toggle svg{width:15px;height:15px}
+.campaign-share-menu{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;min-width:11rem;border:1px solid var(--border);border-radius:12px;background:#fff;padding:8px;box-shadow:0 10px 30px rgba(15,23,42,.12)}
+.campaign-share-btn{display:block;border:0;border-radius:8px;background:transparent;padding:8px 10px;font:inherit;font-size:14px;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.campaign-share-btn:hover{background:#f3f6f2;color:var(--accent)}
+.campaign-share-note{color:var(--muted);font-size:12px;padding:0 10px}
+.campaign-share-note:empty{display:none}
 
 /* The floating WhatsApp help line (INVENTORY 13.7): bottom-right, above the donate bar, and never in the way. */
 .wa-float{position:fixed;right:16px;bottom:88px;z-index:44;display:flex;align-items:center;gap:8px;pointer-events:none}
@@ -265,3 +274,69 @@ select.donate-input{appearance:auto}
 /* Turnstile (PLAN phase 8 item 5): the widget sits under the form, quiet until the donor submits. */
 .turnstile-slot{min-height:65px;margin:14px 0 0}
 .turnstile-slot:empty{min-height:0;margin:0}
+
+/* Phones: a tighter frame, flat listing cards that show several campaigns per screen, and a banner that bleeds to the
+   screen's edge (benchmark: mobile-first donation sites). */
+.public-shell{--shell-pad:24px;padding:0 var(--shell-pad)}
+@media(max-width:639px){
+  .public-shell{--shell-pad:16px}
+  .site-header{height:60px}
+  .brand{font-size:20px}
+  .beranda{padding-top:16px}
+  .listing-grid{gap:10px}
+  .listing-grid .campaign-card{flex-direction:row;gap:12px;padding:10px}
+  .listing-grid .campaign-card-cover{flex:none;align-self:flex-start;width:38%;aspect-ratio:4/3;min-height:0;border-radius:8px}
+  .listing-grid .campaign-card-body{padding:0;gap:4px;min-width:0;flex:1}
+  .listing-grid .campaign-card-body .eyebrow{font-size:11px}
+  .listing-grid .campaign-card-body h3{font-size:14px}
+  .listing-grid .campaign-card-progress{gap:6px}
+  .listing-grid .progress-bar{height:5px}
+  .listing-grid .campaign-card-got{font-size:14px}
+  .listing-grid .campaign-card-note{font-size:11.5px}
+  .campaign-page{padding-top:0}
+  .campaign-hero{margin:0 calc(-1 * var(--shell-pad)) 18px}
+  .campaign-banner,.campaign-banner-img{border-radius:0}
+  .campaign-page h1{font-size:24px;letter-spacing:-.5px;margin-bottom:10px}
+}
+
+/* The campaign page's own "Donasi sekarang" (phones only: on wide screens the box sits beside the story). */
+.campaign-donate-btn{display:block;margin-top:14px;text-align:center;background:var(--accent);color:#fff;border-radius:10px;padding:12px 16px;font-weight:600;font-size:15px}
+@media(min-width:1000px){.campaign-donate-btn{display:none}}
+@media(max-width:999px){.campaign-page{padding-bottom:96px}}
+
+/* The donation box's steps (public/donate.ts): a header with the way back and the step count, one pane per step. */
+.donate-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.donate-back{display:inline-flex;flex:none;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid var(--border);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
+.donate-back:hover{background:#f3f6f2}
+.donate-back svg{width:18px;height:18px}
+@media(min-width:1000px){.donate-back.is-first{display:none}}
+.donate-head-title{font-size:16px;font-weight:600;margin:0}
+.donate-head-count{color:var(--muted);font-size:12px;margin:0}
+.donate-pane{display:flex;flex-direction:column;gap:14px}
+.donate-pane[hidden]{display:none}
+.donate-grid3 .donate-choice{padding:12px 6px}
+.donate-grid3 .donate-choice b{font-size:13.5px;white-space:nowrap}
+.donate-total b.is-empty,.donate-summary b.is-empty{color:var(--muted);font-size:14px;font-weight:500}
+.donate-summary{border:1px solid var(--border);border-radius:10px;background:#f7f8f6;padding:2px 12px}
+.donate-summary-row{display:flex;align-items:center;gap:10px;padding:9px 0;font-size:14px}
+.donate-summary-row:empty{display:none}
+.donate-summary-row+.donate-summary-row{border-top:1px solid var(--border)}
+.donate-summary-row span{flex:1;color:var(--muted);font-size:13px}
+.donate-summary-row b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.donate-change{border:0;background:transparent;padding:2px 0 2px 6px;color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.donate-bank-choice small{display:block;margin-top:2px}
+.donate-actions{display:flex;flex-direction:column}
+
+/* Narrow screens: the box is a full-screen sheet, open while the address ends in #donate. */
+@media(max-width:999px){
+  .donate-aside{display:none}
+  .donate-aside.is-done{display:block}
+  .donate-aside.is-open{display:block;position:fixed;inset:0;z-index:60;overflow-y:auto;overscroll-behavior:contain;background:#fff}
+  .donate-aside.is-open .donate-box{display:flex;flex-direction:column;min-height:100%;max-width:34rem;margin:0 auto;border:0;border-radius:0;padding:0 16px}
+  .donate-aside.is-open .donate-head{position:sticky;top:0;z-index:1;background:#fff;margin:0 -16px 12px;padding:10px 16px;border-bottom:1px solid var(--border)}
+  .donate-aside.is-open .donate-pane:not([hidden]){flex:1}
+  .donate-aside.is-open .donate-actions{position:sticky;bottom:0;margin:auto -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--border)}
+  .donate-aside.is-open .donate-actions .donate-submit{margin-top:0}
+  html.donate-sheet-open{overflow:hidden}
+  html.donate-sheet-open .wa-float,html.donate-sheet-open .donate-cta{display:none}
+}

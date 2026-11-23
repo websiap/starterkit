@@ -20,9 +20,6 @@ const digits = (value: string) => {
 
 const rp = (n: number, currency: 'IDR' | 'MYR') => displayAmount(BigInt(Math.trunc(n)), currency)
 
-const short = (n: number, currency: 'IDR' | 'MYR') =>
-  n >= 1_000_000 ? `${n / 1_000_000} jt` : n >= 1000 ? `${n / 1000} rb` : rp(n, currency)
-
 type State = Record<string, number | string | string[]>
 
 function initialState(type: FormType, config: FormConfig): State {
@@ -105,7 +102,7 @@ export function FormView({ type, config, currency, onTotal }: {
           {c.amounts.filter(a => a.n).map(a =>
             <button key={a.n} type="button" onClick={() => { setNum('pick', a.n); setNum('custom', 0) }}
               className={`${choiceClass(!(num('custom') > 0) && num('pick') === a.n)} flex flex-col items-center font-medium tabular-nums`}>
-              {short(a.n, currency)}{a.pop && <span className="mt-1 rounded-full bg-secondary px-1.5 text-[10px] font-medium text-secondary-foreground">Sering dipilih</span>}
+              {rp(a.n, currency)}{a.pop && <span className="mt-1 rounded-full bg-secondary px-1.5 text-[10px] font-medium text-secondary-foreground">Sering dipilih</span>}
             </button>)}
         </div>
         {c.other && <div className="space-y-2"><Label>Nominal lain</Label>{moneyInput('custom', num('custom'), 'Nominal lain')}</div>}

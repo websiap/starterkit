@@ -162,17 +162,17 @@ const CAMPAIGNS = `(
 
 type CampaignRowSql = {
   id: number; slug: string; title: string; category_id: number; category_name: string; category_private: number
-  status: CampaignStatus; listed: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; updated_at: number
+  status: CampaignStatus; listed: number; featured: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; updated_at: number
 }
 
 const toRow = (row: CampaignRowSql): CampaignRow => ({
   id: row.id, slug: row.slug, title: row.title, categoryId: row.category_id, category: row.category_name,
-  categoryPrivate: row.category_private === 1, status: row.status, listed: row.listed === 1, currency: row.currency,
+  categoryPrivate: row.category_private === 1, status: row.status, listed: row.listed === 1, featured: row.featured === 1, currency: row.currency,
   target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency), deadline: row.deadline,
   updatedAt: row.updated_at,
 })
 
-const ROW_COLUMNS = 'campaigns.id, campaigns.slug, campaigns.title, campaigns.category_id, campaigns.category_name, campaigns.category_private, campaigns.status, campaigns.listed, campaigns.currency, campaigns.target_text, campaigns.deadline, campaigns.updated_at'
+const ROW_COLUMNS = 'campaigns.id, campaigns.slug, campaigns.title, campaigns.category_id, campaigns.category_name, campaigns.category_private, campaigns.status, campaigns.listed, campaigns.featured, campaigns.currency, campaigns.target_text, campaigns.deadline, campaigns.updated_at'
 
 /** The administrator's campaign list; the category facet uses the categories that exist now. */
 export function listCampaigns(sql: SqlStorage, userId: number, search: string): ListPage<CampaignRow> | DomainError {
@@ -291,9 +291,9 @@ export function saveCampaign(storage: Storage, userId: number, id: number, input
       sql.exec('INSERT INTO donations_campaign_slugs (slug, campaign_id, created_at) VALUES (?, ?, ?) ON CONFLICT(slug) DO UPDATE SET campaign_id = excluded.campaign_id', current.slug, id, now)
     }
     sql.exec(`UPDATE donations_campaigns SET slug = ?, title = ?, category_id = ?, currency = ?, target = ?, deadline = ?, location = ?,
-        location_url = ?, listed = ?, unique_code_mode = ?, unique_code_fixed = ?, unique_code_min = ?, unique_code_max = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
+        location_url = ?, listed = ?, featured = ?, unique_code_mode = ?, unique_code_fixed = ?, unique_code_min = ?, unique_code_max = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
       input.slug, input.title, input.categoryId, input.currency, units === null ? null : units.toString(), input.deadline,
-      input.location, input.locationUrl, input.listed ? 1 : 0,
+      input.location, input.locationUrl, input.listed ? 1 : 0, input.featured ? 1 : 0,
       input.uniqueCode.mode, input.uniqueCode.fixed, input.uniqueCode.min, input.uniqueCode.max, now, userId, id)
     return detailOf(sql, id)!
   })
@@ -369,9 +369,9 @@ export function savePageOptions(storage: Storage, userId: number, id: number, in
  * donations; its link still opens and says so). Newest first. The page filters and paginates this in memory.
  */
 export function publicList(sql: SqlStorage): PublicCampaignCard[] {
-  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number }>(
+  return sql.exec<{ slug: string; title: string; category_name: string; category_slug: string; category_position: number; currency: 'IDR' | 'MYR'; target_text: string | null; deadline: string | null; cover_key: string | null; form_type: FormType | null; collected: string | null; donors: number; featured: number }>(
     `SELECT campaigns.slug, campaigns.title, campaigns.category_name, campaigns.category_slug, campaigns.category_position, campaigns.currency,
-       campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type,
+       campaigns.target_text, campaigns.deadline, cover.object_key AS cover_key, campaigns.form_type, campaigns.featured,
        (SELECT sum(payable) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS collected,
        (SELECT count(*) FROM donations_donations WHERE campaign_id = campaigns.id AND status = 'paid') AS donors
      FROM ${CAMPAIGNS}
@@ -384,6 +384,7 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
       currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
       deadline: row.deadline, cover: row.cover_key === null ? null : mediaPath(row.cover_key), formType: row.form_type,
       collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency), donors: row.donors,
+      featured: row.featured === 1,
     }))
 }
 

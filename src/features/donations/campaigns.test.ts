@@ -319,6 +319,31 @@ describe('the public listing (pub-beranda)', () => {
     expect(page).toContain('href="/k/zakat-penghasilan"')
   })
 
+  it('shows featured campaigns in the "Pilihan" strip only while they are listed, and only on the unfiltered page', async () => {
+    const { cookie: admin } = await bootstrapAdmin('6281100000001')
+    const categoryId = (await categories(admin)).categories[0]!.id
+    const basics = { slug: 'sumur-pilihan', title: 'Sumur Pilihan', categoryId, currency: 'IDR', target: null, deadline: null, location: '', locationUrl: '' }
+    const made = await make(admin, basics)
+    await make(admin, { slug: 'biasa-saja', title: 'Biasa Saja' })
+    const strip = async (query = '') => {
+      const page = await (await call(`/${query}`)).text()
+      const start = page.indexOf('class="featured-strip"')
+      return start === -1 ? null : page.slice(start, page.indexOf('</section>', start))
+    }
+    expect(await strip()).toBeNull()
+    const saved = await save(admin, made.id, { ...basics, listed: true, featured: true })
+    expect(saved.status).toBe(200)
+    expect((await saved.json() as { campaign: { featured: boolean } }).campaign.featured).toBe(true)
+    const shown = await strip()
+    expect(shown).toContain('/k/sumur-pilihan')
+    expect(shown).not.toContain('/k/biasa-saja')
+    // A search or a category goes straight to its results.
+    expect(await strip('?q=sumur')).toBeNull()
+    // Featuring never makes an unlisted campaign appear.
+    await save(admin, made.id, { ...basics, listed: false, featured: true })
+    expect(await strip()).toBeNull()
+  })
+
   it('an empty institution shows the empty state, not an error', async () => {
     await bootstrapAdmin('6281100000001')
     const page = await (await call('/')).text()
@@ -337,21 +362,22 @@ describe('the public campaign page progress (pub-kampanye)', () => {
     await call(`/api/admin/kampanye/${made.id}/cerita`, { method: 'PUT', cookie: admin, body: { html: '<p>Ceritanya.</p>' } })
     const page = await (await publicPage('santunan-yatim')).text()
     expect(page).toContain('Rp 0')
-    expect(page).toContain('terkumpul dari Rp 50.000.000')
+    expect(page).toContain('dari target Rp 50.000.000')
     expect(page).toContain('hari lagi')
-    expect(page).toContain('Belum ada donatur')
+    expect(page).toContain('<b>0</b> donatur')
     // The donor and prayer tabs sit in the page's tab list with their empty states.
     expect(page).toContain('Donatur')
     expect(page).toContain('Doa')
     expect(page).toContain('Belum ada donasi yang masuk.')
     expect(page).toContain('Belum ada doa yang masuk.')
-    // The donation box sits in the page with the campaign's current form for the client entry, and the mobile CTA
-    // points at it.
+    // The donation box sits in the page with the campaign's current form for the client entry, and the mobile CTA and
+    // the stats card's button open it.
     expect(page).toContain('id="donate-box"')
     expect(page).toContain('id="donate-config"')
     expect(page).toContain('"slug":"santunan-yatim"')
     expect(page).toContain('"form":{')
     expect(page).toContain('donate-cta-btn')
+    expect(page).toContain('<a class="campaign-donate-btn" href="#donate">')
     // Donors have no accounts: a client still sending the old `login` option is accepted, and the option is dropped.
     const currentForm = await (await call('/api/admin/kampanye/' + made.id + '/formulir', { cookie: admin })).json<{ form: CampaignForm }>().then(r => r.form)
     const saved = await call('/api/admin/kampanye/' + made.id + '/formulir', {

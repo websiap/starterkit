@@ -5,7 +5,7 @@ import { siteTitle } from '@/features/site/title'
 import { PublicLayout } from '@/public/layout'
 import { denyFraming } from '@/features/donations/frame'
 import { campaignPath } from '@/features/donations/contract'
-import { CampaignList } from '@/features/donations/public/Listing'
+import { CampaignList, FeaturedStrip } from '@/features/donations/public/Listing'
 import { WhatsAppButton } from '@/features/donations/public/WhatsApp'
 import { helpLine } from '@/features/donations/public/help-line'
 import { absoluteUrl, setPageHead } from '@/project/page-head'
@@ -32,6 +32,8 @@ export const GET: Handler<Env> = async (c) => {
     .map(card => [card.slug, card.name] as const)).entries()]
   const matching = all.filter(card =>
     (!category || card.categorySlug === category) && (!q || card.title.toLowerCase().includes(q)))
+  // The "Pilihan" strip only greets the unfiltered first page; a search or a category goes straight to its results.
+  const featured = !q && !category && extra === 0 ? all.filter(card => card.featured) : []
   const shown = matching.slice(0, PAGE * (1 + extra))
   const more = matching.length > shown.length
   // The zakat card links to the newest zakat campaign: its donation form is the calculator.
@@ -58,17 +60,15 @@ export const GET: Handler<Env> = async (c) => {
   return c.render(
     <PublicLayout>
       <main class="beranda">
-        <section class="beranda-hero">
-          <h1>{siteTitle(c.get('publicSettings'))}</h1>
-        </section>
-        <section class="beranda-listing">
-          <div class="beranda-listing-head">
-            <h2>Kampanye berjalan</h2>
-            <form class="beranda-search" method="get" action="/" role="search">
-              {category && <input type="hidden" name="kategori" value={category} />}
-              <input class="beranda-search-input" type="search" name="q" value={q} placeholder="Cari kampanye…" aria-label="Cari kampanye" maxLength={60} />
-            </form>
-          </div>
+        <h1 class="sr-only">{siteTitle(c.get('publicSettings'))}</h1>
+        <form class="beranda-search" method="get" action="/" role="search">
+          {category && <input type="hidden" name="kategori" value={category} />}
+          <svg class="beranda-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input class="beranda-search-input" type="search" name="q" value={q} placeholder="Cari kampanye kebaikan…" aria-label="Cari kampanye" maxLength={60} />
+        </form>
+        <FeaturedStrip campaigns={featured} />
+        <section class="beranda-listing" aria-labelledby="beranda-listing-title">
+          <h2 id="beranda-listing-title" class="beranda-listing-title">{q ? `Hasil pencarian “${q}”` : 'Kampanye berjalan'}</h2>
           {categories.length > 1 && <nav class="beranda-cats" aria-label="Kategori">
             <a class="beranda-cat" href={build({ kategori: null, lanjut: null })} aria-current={category ? undefined : 'true'}>Semua</a>
             {categories.map(([slug, name]) => <a class="beranda-cat" key={slug} href={build({ kategori: slug, lanjut: null })}

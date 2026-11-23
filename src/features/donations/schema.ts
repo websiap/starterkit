@@ -727,4 +727,10 @@ export const migrations = [
   DROP TABLE donations_staff;
   DELETE FROM donations_jobs WHERE kind IN ('followup.scan', 'schedule.scan', 'tracking.conversion');`,
   },
+  {
+    // A campaign the team features (the listing's "Pilihan" strip, like the benchmark's highlighted row). Only a
+    // published, listed campaign in a public category shows there; the flag alone never makes a campaign public.
+    name: 'donations_0026_featured',
+    sql: `ALTER TABLE donations_campaigns ADD COLUMN featured INTEGER NOT NULL DEFAULT 0 CHECK(featured IN (0, 1));`,
+  },
 ]

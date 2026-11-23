@@ -17,11 +17,13 @@ import { boxConfig, closedNote, DonorFragment } from './fragments'
  */
 
 /**
- * The share row (INVENTORY 2.23): the campaign's own short link into WhatsApp, Facebook, Telegram and email, plus a copy
- * button. Every address is built from the campaign's slug on the current origin — no donor name, no invoice number, no
- * private key — and the links are plain anchors, so sharing works without JavaScript. Only the copy button needs the
- * tiny script, which falls back to a prompt where the clipboard is unavailable.
+ * The share button (INVENTORY 2.23), in the banner's corner: one "Bagikan" that opens the phone's own share sheet where
+ * there is one (public/share.ts), and otherwise a small menu of the campaign's short link into WhatsApp, Facebook,
+ * Telegram and email, plus a copy button. Every address is built from the campaign's slug on the current origin — no
+ * donor name, no invoice number, no private key — and the menu is a native <details>, so it works without JavaScript.
  */
+const SHARE_ICON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></svg>
+
 function Share({ campaign }: { campaign: PublicCampaign }) {
   const target = `/k/${campaign.slug}`
   const text = `${campaign.title} — ${campaign.shortPath}`
@@ -31,13 +33,15 @@ function Share({ campaign }: { campaign: PublicCampaign }) {
     { label: 'Telegram', href: `https://t.me/share/url?url=${encodeURIComponent(target)}&text=${encodeURIComponent(campaign.title)}` },
     { label: 'Email', href: `mailto:?subject=${encodeURIComponent(campaign.title)}&body=${encodeURIComponent(text)}` },
   ]
-  return <div class="campaign-share" id="campaign-share" data-share-path={target}>
-    <span class="campaign-share-label">Bagikan</span>
-    {links.map(link => <a class="campaign-share-btn" href={link.href} key={link.label} target="_blank" rel="noopener noreferrer nofollow">{link.label}</a>)}
-    <button type="button" class="campaign-share-btn campaign-share-copy" data-share-copy>Salin tautan</button>
-    <span class="campaign-share-note" data-share-note role="status" aria-live="polite"></span>
+  return <details class="campaign-share" id="campaign-share" data-share-path={target} data-share-title={campaign.title}>
+    <summary class="campaign-share-toggle">{SHARE_ICON}<span>Bagikan</span></summary>
+    <div class="campaign-share-menu">
+      {links.map(link => <a class="campaign-share-btn" href={link.href} key={link.label} target="_blank" rel="noopener noreferrer nofollow">{link.label}</a>)}
+      <button type="button" class="campaign-share-btn campaign-share-copy" data-share-copy>Salin tautan</button>
+      <span class="campaign-share-note" data-share-note role="status" aria-live="polite"></span>
+    </div>
     <Script src="/src/features/donations/public/share.ts" />
-  </div>
+  </details>
 }
 
 /** The story, cut with a native expander when the page's readmore option says so and the story is long enough. */
@@ -104,33 +108,38 @@ export function CampaignDetail({ campaign, donors, turnstileSiteKey = '' }: { ca
   const collected = displayDecimal(campaign.collected, campaign.currency)
   const progress = campaign.progress ?? 0
 
+  const open = !!campaign.form?.type && !closedNote(campaign)
+
   return <PublicLayout><main class="campaign-page">
-    {campaign.cover
-      ? <img class="campaign-banner-img" src={campaign.cover} alt={`Sampul ${campaign.title}`} />
-      : <div class="campaign-banner" aria-hidden="true"></div>}
+    <div class="campaign-hero">
+      {campaign.cover
+        ? <img class="campaign-banner-img" src={campaign.cover} alt={`Sampul ${campaign.title}`} />
+        : <div class="campaign-banner" aria-hidden="true"></div>}
+      <Share campaign={campaign} />
+    </div>
     <div class="campaign-layout">
       <article class="campaign-article">
         <header class="campaign-header">
           <p class="eyebrow">{campaign.category}</p>
           <h1>{campaign.title}</h1>
           <div class="campaign-stats">
-            <div class="campaign-stats-main">
-              <div>
-                <p class="campaign-target">{collected}</p>
-                <p class="campaign-stats-note">terkumpul{campaign.target ? <> dari {displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}</> : ''}</p>
-              </div>
-              {deadline && <p class="campaign-stats-note">{deadline}</p>}
-            </div>
+            <p class="campaign-stats-label">Dana terkumpul</p>
+            <p class="campaign-target">{collected}</p>
+            {campaign.target && <p class="campaign-stats-note">dari target {displayAmount((parseAmount(campaign.target, campaign.currency) ?? 0n), campaign.currency)}</p>}
             <div class="progress-bar" role="img" aria-label={`Terkumpul ${collected}`}>
               <div class="progress-fill" style={`width:${progress}%${campaign.target ? '' : ';opacity:.35'}`}></div>
             </div>
-            <p class="campaign-stats-note">{campaign.donors > 0 ? `${campaign.donors} donatur` : 'Belum ada donatur'}</p>
+            <div class="campaign-stats-meta">
+              <p class="campaign-stats-note"><b>{campaign.donors}</b> donatur</p>
+              <p class="campaign-stats-note">{deadline ? <b>{deadline}</b> : 'Tanpa batas waktu'}</p>
+            </div>
             {closedNote(campaign) && <p class="campaign-closed">{closedNote(campaign)}</p>}
+            {/* On phones the box is a sheet: this opens it, like the bar at the bottom of the screen. */}
+            {open && <a class="campaign-donate-btn" href="#donate">Donasi sekarang</a>}
           </div>
           {campaign.location && <p class="campaign-location">{campaign.location}
             {campaign.locationUrl && <> · <a href={campaign.locationUrl} rel="noopener noreferrer nofollow" target="_blank">Lihat di peta</a></>}
           </p>}
-          <Share campaign={campaign} />
         </header>
         {tabbed
           ? <div class="campaign-tabs-root">
@@ -157,8 +166,8 @@ export function CampaignDetail({ campaign, donors, turnstileSiteKey = '' }: { ca
         <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, turnstileSiteKey) }} />
       </aside>}
     </div>
-    {/* The call to action: a bar that follows the screen until the box itself is in view. */}
-    {campaign.form?.type && !closedNote(campaign) && <div class="donate-cta" id="donate-cta">
+    {/* The call to action on phones: a bar fixed to the bottom of the screen that opens the donation sheet. */}
+    {open && <div class="donate-cta" id="donate-cta">
       <a class="donate-cta-btn" href="#donate">Donasi sekarang</a>
     </div>}
     <Script src="/src/features/donations/public/donate.ts" />
