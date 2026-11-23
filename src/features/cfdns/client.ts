@@ -4,7 +4,7 @@ import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 
 export default defineClient({
-  nav: [{ area: 'admin', path: '/admin/dns', label: 'DNS', icon: Globe, order: 20 }],
+  nav: [{ area: 'admin', path: '/admin/dns', label: 'DNS', icon: Globe, order: 20, group: 'Cloudflare' }],
   // The command palette finds domains and records (from the snapshot).
   search: async (query, area) => {
     if (area !== 'admin') return []

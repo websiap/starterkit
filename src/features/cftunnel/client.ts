@@ -7,5 +7,5 @@ import HostnamesTab from './admin/HostnamesTab'
 registerOverviewTab({ id: 'hostname', label: 'Hostname tunnel', icon: Cable, order: 10, Component: HostnamesTab })
 
 export default defineClient({
-  nav: [{ area: 'admin', path: '/admin/tunnel', label: 'Tunnel', icon: Cable, order: 21 }],
+  nav: [{ area: 'admin', path: '/admin/tunnel', label: 'Tunnel', icon: Cable, order: 21, group: 'Cloudflare' }],
 })

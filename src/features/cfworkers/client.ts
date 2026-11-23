@@ -6,5 +6,5 @@ import WorkersTab from './admin/WorkersTab'
 registerOverviewTab({ id: 'workers', label: 'Workers', icon: Cpu, order: 30, Component: WorkersTab })
 
 export default defineClient({
-  nav: [{ area: 'admin', path: '/admin/workers', label: 'Workers', icon: Cpu, order: 22 }],
+  nav: [{ area: 'admin', path: '/admin/workers', label: 'Workers', icon: Cpu, order: 22, group: 'Cloudflare' }],
 })
