@@ -63,11 +63,12 @@ export default function InvoiceList() {
       <span className={`whitespace-nowrap ${invoice.overdue ? 'text-destructive' : ''}`}>{formatDate(invoice.due_date)}</span> },
     { id: 'total', header: 'Total', sortable: true, className: 'hidden text-right sm:table-cell', cell: (invoice) => <span className="tabular-nums">{format(invoice.total)}</span> },
     { id: 'balance', header: 'Sisa', sortable: true, className: 'text-right', cell: (invoice) => <span className="tabular-nums">{invoice.status === 'draft' ? <span className="text-muted-foreground">—</span> : format(invoice.balance)}</span> },
+    { id: 'payments', header: 'Bayar', sortable: true, className: 'hidden text-right lg:table-cell', cell: (invoice) => <span className="tabular-nums">{invoice.payment_count}×</span> },
     { id: 'status', header: 'Status', className: 'hidden md:table-cell', cell: (invoice) => <InvoiceStatusBadge invoice={invoice} /> },
   ]
 
-  const tsv = () => [['Nomor', 'Pelanggan', 'Referensi', 'Tanggal', 'Jatuh tempo', 'Total', 'Sisa', 'Status'],
-    ...items.map((invoice) => [invoice.number, invoice.contact_name, invoice.reference, invoice.date, invoice.due_date, invoice.total, invoice.status === 'draft' ? '' : invoice.balance, invoiceStatusText(invoice)])]
+  const tsv = () => [['Nomor', 'Pelanggan', 'Referensi', 'Tanggal', 'Jatuh tempo', 'Total', 'Jumlah pembayaran', 'Sisa', 'Status'],
+    ...items.map((invoice) => [invoice.number, invoice.contact_name, invoice.reference, invoice.date, invoice.due_date, invoice.total, invoice.payment_count, invoice.status === 'draft' ? '' : invoice.balance, invoiceStatusText(invoice)])]
 
   return <div className="space-y-6">
     <PageHeader title="Faktur penjualan" description="Penjualan secara kredit: menambah piutang pelanggan sampai dibayar."

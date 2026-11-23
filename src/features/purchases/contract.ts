@@ -37,6 +37,8 @@ export type BillSummary = {
   total: number
   /** `total - paid - credited`, never below zero. */
   balance: number
+  /** How many payments have money allocated to it (more than one is an installment plan). */
+  payment_count: number
   status: BillStatus
   /** Unpaid or partly paid, and past the due date today. */
   overdue: boolean

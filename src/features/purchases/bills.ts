@@ -39,12 +39,12 @@ const BALANCE = '(b.total - b.paid_total - b.credited_total)'
 
 /** The list is read from a view of the bills with their balance and whether they are overdue today. */
 const summaryQuery = (today: string) => `(SELECT b.id, b.number, b.contact_id, c.display_name AS contact_name, b.vendor_reference, b.date, b.due_date, b.total,
-    ${BALANCE} AS balance, b.status, CASE WHEN b.status IN ('unpaid', 'partial') AND b.due_date < '${today}' THEN 1 ELSE 0 END AS overdue
+    ${BALANCE} AS balance, (SELECT count(DISTINCT a.payment_id) FROM payment_made_allocations a WHERE a.bill_id = b.id) AS payment_count, b.status, CASE WHEN b.status IN ('unpaid', 'partial') AND b.due_date < '${today}' THEN 1 ELSE 0 END AS overdue
   FROM bills b JOIN contacts c ON c.id = b.contact_id)`
 
 const BILL_LIST: ListSpec = {
   search: "number || ' ' || contact_name || ' ' || vendor_reference",
-  sort: { date: 'date', number: 'number', due: 'due_date', total: 'total', balance: 'balance', contact: 'contact_name COLLATE NOCASE', reference: 'vendor_reference COLLATE NOCASE' },
+  sort: { date: 'date', number: 'number', due: 'due_date', total: 'total', balance: 'balance', payments: 'payment_count', contact: 'contact_name COLLATE NOCASE', reference: 'vendor_reference COLLATE NOCASE' },
   defaultSort: '-date',
   facets: {
     status: { column: 'status', values: { draft: 'draft', unpaid: 'unpaid', partial: 'partial', paid: 'paid' } },
@@ -81,7 +81,7 @@ export function billCounts(sql: SqlStorage): BillCounts {
     FROM bills b`, today, today).one()
 }
 
-type HeaderRow = Omit<Bill, 'lines' | 'payments' | 'credits' | 'totals' | 'overdue' | 'prices_include_tax'> & { overdue: number; prices_include_tax: number }
+type HeaderRow = Omit<Bill, 'lines' | 'payments' | 'credits' | 'totals' | 'overdue' | 'prices_include_tax' | 'payment_count'> & { overdue: number; prices_include_tax: number }
 
 export function getBill(sql: SqlStorage, id: number): Bill | null {
   const books = getBooks(sql)
@@ -97,7 +97,7 @@ export function getBill(sql: SqlStorage, id: number): Bill | null {
     WHERE a.bill_id = ? ORDER BY p.date DESC, p.id DESC`, id).toArray()
   const credits = sql.exec<BillCredit>(`SELECT n.id AS vendor_credit_id, n.number, a.date, a.amount FROM vendor_credit_allocations a JOIN vendor_credits n ON n.id = a.vendor_credit_id
     WHERE a.bill_id = ? ORDER BY a.date DESC, a.id DESC`, id).toArray()
-  return { ...header, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits,
+  return { ...header, payment_count: payments.length, overdue: header.overdue === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 

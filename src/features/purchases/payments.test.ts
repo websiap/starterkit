@@ -58,6 +58,16 @@ describe('recording a payment made', () => {
     expect(await balanceOf(vendor.id)).toBe(0)
   })
 
+  it('counts the payments of a bill in the list, and sorts by it', async () => {
+    const [once, twice, none] = [await bill(100_000), await bill(100_000), await bill(100_000)]
+    await pay({ amount: 100_000, allocations: [{ billId: once.id, amount: 100_000 }] })
+    await pay({ amount: 40_000, allocations: [{ billId: twice.id, amount: 40_000 }] })
+    await pay({ amount: 60_000, allocations: [{ billId: twice.id, amount: 60_000 }] })
+    const { body } = await send<ListPage<{ id: number; payment_count: number }>>('/api/bills?sort=-payments')
+    expect(body.items.map((b) => [b.id, b.payment_count])).toEqual([[twice.id, 2], [once.id, 1], [none.id, 0]])
+    expect((await getBill(twice.id)).payment_count).toBe(2)
+  })
+
   it('pays a bill in parts, and keeps the rest of a larger payment as credit with the vendor (AC-F3-04 twin)', async () => {
     const due = await bill(100_000)
     await pay({ amount: 30_000, allocations: [{ billId: due.id, amount: 30_000 }] })

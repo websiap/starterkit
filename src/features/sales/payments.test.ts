@@ -68,6 +68,16 @@ describe('recording a payment', () => {
     expect(await getInvoice(due.id)).toMatchObject({ status: 'paid', balance: 0, payments: [expect.objectContaining({ number: 'PB-00002' }), expect.objectContaining({ number: 'PB-00001' })] })
   })
 
+  it('counts the payments of an invoice in the list, and sorts by it', async () => {
+    const [once, twice, none] = [await invoice(100_000), await invoice(100_000), await invoice(100_000)]
+    await pay({ amount: 100_000, allocations: [{ invoiceId: once.id, amount: 100_000 }] })
+    await pay({ amount: 40_000, allocations: [{ invoiceId: twice.id, amount: 40_000 }] })
+    await pay({ amount: 60_000, allocations: [{ invoiceId: twice.id, amount: 60_000 }] })
+    const { body } = await send<ListPage<{ id: number; payment_count: number }>>('/api/invoices?sort=-payments')
+    expect(body.items.map((i) => [i.id, i.payment_count])).toEqual([[twice.id, 2], [once.id, 1], [none.id, 0]])
+    expect((await getInvoice(twice.id)).payment_count).toBe(2)
+  })
+
   it('spreads one payment over several invoices', async () => {
     const [a, b] = [await invoice(60_000), await invoice(40_000)]
     await pay({ amount: 100_000, allocations: [{ invoiceId: a.id, amount: 60_000 }, { invoiceId: b.id, amount: 40_000 }] })

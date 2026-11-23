@@ -9,7 +9,7 @@ const fmt = { money: (value: number) => `Rp ${value.toLocaleString('id-ID')}`, d
 
 function bill(over: Partial<Bill> = {}): Bill {
   return {
-    id: 1, number: 'TG-00001', contact_id: 3, contact_name: 'PT Sumber <Makmur>', vendor_reference: 'INV/77', date: '2026-02-10', due_date: '2026-02-24', total: 111_000, balance: 111_000, status: 'unpaid', overdue: false,
+    id: 1, number: 'TG-00001', contact_id: 3, contact_name: 'PT Sumber <Makmur>', vendor_reference: 'INV/77', date: '2026-02-10', due_date: '2026-02-24', total: 111_000, balance: 111_000, payment_count: 0, status: 'unpaid', overdue: false,
     currency_code: 'IDR', exchange_rate: '1', notes: 'Barang diterima lengkap', prices_include_tax: false, discount_kind: 'percent', discount_value: 0, subtotal: 100_000, discount_total: 0, adjustment: 0, tax_total: 11_000,
     paid_total: 0, credited_total: 0, payments: [], credits: [], version: 1, created_at: '', created_by_name: null, updated_at: '', updated_by_name: null,
     lines: [{ line_no: 1, item_id: null, item_name: null, description: 'Bahan baku', account_id: 6, account_code: '6-10000', account_name: 'Beban', quantity: 2000, unit_price: 50_000, discount_rate: 0, tax_rate_id: 1, tax_name: 'PPN 11%', tax_rate: 1100, amount: 100_000 }],

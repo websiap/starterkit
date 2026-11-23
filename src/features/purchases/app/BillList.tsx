@@ -63,11 +63,12 @@ export default function BillList() {
       <span className={`whitespace-nowrap ${bill.overdue ? 'text-destructive' : ''}`}>{formatDate(bill.due_date)}</span> },
     { id: 'total', header: 'Total', sortable: true, className: 'hidden text-right sm:table-cell', cell: (bill) => <span className="tabular-nums">{format(bill.total)}</span> },
     { id: 'balance', header: 'Sisa', sortable: true, className: 'text-right', cell: (bill) => <span className="tabular-nums">{bill.status === 'draft' ? <span className="text-muted-foreground">—</span> : format(bill.balance)}</span> },
+    { id: 'payments', header: 'Bayar', sortable: true, className: 'hidden text-right lg:table-cell', cell: (bill) => <span className="tabular-nums">{bill.payment_count}×</span> },
     { id: 'status', header: 'Status', className: 'hidden md:table-cell', cell: (bill) => <BillStatusBadge bill={bill} /> },
   ]
 
-  const tsv = () => [['Nomor', 'Pemasok', 'No. faktur pemasok', 'Tanggal', 'Jatuh tempo', 'Total', 'Sisa', 'Status'],
-    ...items.map((bill) => [bill.number, bill.contact_name, bill.vendor_reference, bill.date, bill.due_date, bill.total, bill.status === 'draft' ? '' : bill.balance, billStatusText(bill)])]
+  const tsv = () => [['Nomor', 'Pemasok', 'No. faktur pemasok', 'Tanggal', 'Jatuh tempo', 'Total', 'Jumlah pembayaran', 'Sisa', 'Status'],
+    ...items.map((bill) => [bill.number, bill.contact_name, bill.vendor_reference, bill.date, bill.due_date, bill.total, bill.payment_count, bill.status === 'draft' ? '' : bill.balance, billStatusText(bill)])]
 
   return <div className="space-y-6">
     <PageHeader title="Tagihan pembelian" description="Pembelian secara kredit: menambah utang kepada pemasok sampai dibayar."

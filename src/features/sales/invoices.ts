@@ -39,12 +39,12 @@ const BALANCE = '(i.total - i.paid_total - i.credited_total - i.written_off_tota
 
 /** The list is read from a view of the invoices with their balance and whether they are overdue today. */
 const summaryQuery = (today: string) => `(SELECT i.id, i.number, i.contact_id, c.display_name AS contact_name, i.date, i.due_date, i.reference, i.total, i.written_off_total,
-    ${BALANCE} AS balance, i.status, CASE WHEN i.status IN ('unpaid', 'partial') AND i.due_date < '${today}' THEN 1 ELSE 0 END AS overdue, i.sent_at
+    ${BALANCE} AS balance, (SELECT count(DISTINCT a.payment_id) FROM payment_received_allocations a WHERE a.invoice_id = i.id) AS payment_count, i.status, CASE WHEN i.status IN ('unpaid', 'partial') AND i.due_date < '${today}' THEN 1 ELSE 0 END AS overdue, i.sent_at
   FROM invoices i JOIN contacts c ON c.id = i.contact_id)`
 
 const INVOICE_LIST: ListSpec = {
   search: "number || ' ' || contact_name || ' ' || reference",
-  sort: { date: 'date', number: 'number', due: 'due_date', total: 'total', balance: 'balance', contact: 'contact_name COLLATE NOCASE' },
+  sort: { date: 'date', number: 'number', due: 'due_date', total: 'total', balance: 'balance', payments: 'payment_count', contact: 'contact_name COLLATE NOCASE' },
   defaultSort: '-date',
   facets: {
     status: { column: 'status', values: { draft: 'draft', unpaid: 'unpaid', partial: 'partial', paid: 'paid' } },
@@ -81,7 +81,7 @@ export function invoiceCounts(sql: SqlStorage): InvoiceCounts {
     FROM invoices i`, today, today).one()
 }
 
-type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'write_offs' | 'totals' | 'overdue' | 'prices_include_tax' | 'shared'> & { overdue: number; prices_include_tax: number; shared: number }
+type HeaderRow = Omit<Invoice, 'lines' | 'payments' | 'credits' | 'write_offs' | 'totals' | 'overdue' | 'prices_include_tax' | 'shared' | 'payment_count'> & { overdue: number; prices_include_tax: number; shared: number }
 
 export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
   const books = getBooks(sql)
@@ -99,7 +99,7 @@ export function getInvoice(sql: SqlStorage, id: number): Invoice | null {
     WHERE a.invoice_id = ? ORDER BY a.date DESC, a.id DESC`, id).toArray()
   const write_offs = sql.exec<InvoiceWriteOff>(`SELECT w.id, w.date, w.account_id, a.code || ' ' || a.name AS account_name, w.amount, w.memo FROM invoice_write_offs w JOIN accounts a ON a.id = w.account_id
     WHERE w.invoice_id = ? ORDER BY w.date, w.id`, id).toArray()
-  return { ...header, overdue: header.overdue === 1, shared: header.shared === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits, write_offs,
+  return { ...header, payment_count: payments.length, overdue: header.overdue === 1, shared: header.shared === 1, prices_include_tax: header.prices_include_tax === 1, lines, payments, credits, write_offs,
     totals: storedTotals(lines, { prices_include_tax: header.prices_include_tax === 1, discount_kind: header.discount_kind, discount_value: header.discount_value, adjustment: header.adjustment }) }
 }
 
