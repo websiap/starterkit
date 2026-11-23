@@ -409,7 +409,8 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
   </div>
   const preview = <Preview spec={spec} currency={currency} samples={samples} onSample={onSample} onTotal={setPreviewTotal} />
 
-  // The side preview needs room next to the editor: it depends on the width of this section, not of the window,
+  // On a wide screen the preview stays beside the editor and sticks while the steps scroll (scrolling inside itself when
+  // it is taller than the window). "Wide" is the width of this section (48rem, a 1440px window), not of the window,
   // because the app sidebar and the workspace navigation already take part of the screen. Narrower, a button opens it.
   return <div className="@container space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -419,10 +420,10 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
       </div>
       <div className="flex items-center gap-2">
         {stored && <span className="rounded-full border px-2.5 py-0.5 text-xs">Versi {stored.version} · sejak {stored.since ? new Date(stored.since).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span>}
-        <Button type="button" variant="outline" size="sm" className="@5xl:hidden" onClick={() => setPreviewOpen(true)}><Eye />Pratinjau</Button>
+        <Button type="button" variant="outline" size="sm" className="@3xl:hidden" onClick={() => setPreviewOpen(true)}><Eye />Pratinjau</Button>
       </div>
     </div>
-    <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="space-y-6">
         <Card className="gap-4 py-5">
           <CardHeader className="px-5">{step(1, 'Jenis formulir', 'Donasi lama tetap memakai versi formulir saat donasi dibuat.')}</CardHeader>
@@ -457,7 +458,7 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
         </div>
       </div>
 
-      <div className="hidden @5xl:block @5xl:sticky @5xl:top-4 @5xl:self-start">
+      <div className="hidden @3xl:block @3xl:sticky @3xl:top-4 @3xl:self-start @3xl:max-h-[calc(100vh-2rem)] @3xl:overflow-y-auto">
         <p className="mb-2 text-sm font-medium">Pratinjau</p>
         {preview}
       </div>
