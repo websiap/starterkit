@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ExternalLink, KeyRound, Plus, RefreshCw, Replace, Search, ShieldAlert, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink, KeyRound, Plus, RefreshCw, Replace, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PERM_INFO, PERMS, TOKEN_LINK, type Token, type TokenResult } from '@/features/cf/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -84,7 +84,10 @@ export default function Accounts() {
           <TableHeader><TableRow><TableHead>Akun Cloudflare</TableHead><TableHead>Izin</TableHead><TableHead>Domain</TableHead><TableHead>Sinkron</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
             {t.accounts.map((a) => <TableRow key={a.account_id}>
-              <TableCell><div className="font-medium">{a.name}</div><div className="font-mono text-xs text-muted-foreground">{a.account_id.slice(0, 8)}…</div></TableCell>
+              <TableCell><div className="font-medium">{a.name}</div><div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                <span className="select-all break-all">{a.account_id}</span>
+                <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Salin ID akun" onClick={() => navigator.clipboard.writeText(a.account_id).then(() => toast.success('ID akun disalin'), () => toast.error('Tidak bisa menyalin. Salin ID secara manual.'))}><Copy className="size-3" /></Button>
+              </div></TableCell>
               <TableCell className="whitespace-normal"><PermBadges perms={a.perms} /></TableCell>
               <TableCell className="tabular-nums">{a.zones}</TableCell>
               <TableCell><SyncBadge account={a} invalid={t.status === 'invalid'} /></TableCell>

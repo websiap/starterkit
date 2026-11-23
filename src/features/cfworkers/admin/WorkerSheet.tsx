@@ -45,7 +45,7 @@ export function WorkerSheet({ worker, onClose }: { worker: Worker | null; onClos
                 : <span className="inline-flex items-center gap-1.5 font-medium"><GitBranch className="size-4" />{d.repo.name}</span>}
               {d.repo.branch && <div className="text-muted-foreground">Branch produksi: {d.repo.branch}</div>}
             </div>
-            : !d.canCi ? <p className="text-sm text-muted-foreground">Token akun ini belum punya izin Workers CI: Read, jadi repo dan build tidak terbaca. <Link className="underline underline-offset-2" to="/admin/akun">Ganti token</Link>.</p>
+            : !d.canCi ? <p className="text-sm text-muted-foreground">Token akun ini belum punya izin Workers Builds Configuration: Read, jadi repo dan build tidak terbaca. <Link className="underline underline-offset-2" to="/admin/akun">Ganti token</Link>.</p>
             : <p className="text-sm text-muted-foreground">Worker ini tidak terhubung ke repo lewat Workers Builds (misalnya di-deploy dengan wrangler atau GitHub Actions).</p>}
             {!!d.rawTriggers && <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">Data trigger mentah (bentuknya belum dikenali)</summary>
               <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-2">{JSON.stringify(d.rawTriggers, null, 2)}</pre></details>}

@@ -21,7 +21,7 @@ async function probe(token: string, accountId: string, zones: ZoneRow[], listed:
     allowed(async () => { tag = (await cfFetch<{ tag?: string }[]>(token, `/accounts/${accountId}/workers/scripts`))?.[0]?.tag }),
     zone ? allowed(() => cfFetch(token, `/zones/${zone}/workers/routes`)) : false,
   ])
-  // Workers Builds (Workers CI: Read): a Worker's build triggers when there is a Worker, else the account's build limits.
+  // Workers Builds (Workers Builds Configuration: Read): a Worker's build triggers when there is a Worker, else the account's build limits.
   const ci = await allowed(() => cfFetch(token, tag ? `/accounts/${accountId}/builds/workers/${tag}/triggers` : `/accounts/${accountId}/builds/account/limits`))
   const perms: Perm[] = ['zone']
   if (dns) perms.push('dns')

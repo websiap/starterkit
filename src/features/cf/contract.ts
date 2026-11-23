@@ -12,7 +12,7 @@ export const PERM_INFO: Record<Perm, { label: string; scope: 'Account' | 'Zone';
   account: { label: 'Account Settings', scope: 'Account', level: 'Read', usedFor: 'nama akun' },
   workers: { label: 'Workers Scripts', scope: 'Account', level: 'Read', usedFor: 'Workers dan badge Worker di DNS' },
   routes: { label: 'Workers Routes', scope: 'Zone', level: 'Read', usedFor: 'route Workers' },
-  ci: { label: 'Workers CI', scope: 'Account', level: 'Read', usedFor: 'repo GitHub dan build Worker (Workers Builds)', manual: true },
+  ci: { label: 'Workers Builds Configuration', scope: 'Account', level: 'Read', usedFor: 'repo GitHub dan build Worker (Workers Builds)', manual: true },
 }
 
 /** The pre-filled "create token" link with every permission above, so a token is made once. */
