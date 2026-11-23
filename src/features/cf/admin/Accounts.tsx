@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ExternalLink, KeyRound, Plus, RefreshCw, Replace, ShieldAlert, Trash2 } from 'lucide-react'
+import { ExternalLink, KeyRound, Plus, RefreshCw, Replace, Search, ShieldAlert, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PERM_INFO, PERMS, TOKEN_LINK, type Token, type TokenResult } from '@/features/cf/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
@@ -25,6 +25,7 @@ export default function Accounts() {
   })
   const [editing, setEditing] = useState<Token | 'new' | null>(null)
   const [removing, setRemoving] = useState<Token | null>(null)
+  const [q, setQ] = useState('')
   const sync = useMutation({
     mutationFn: (account: string) => request<{ queued: number }>('/api/admin/cf/sync', 'POST', { account }),
     onSuccess: () => toast.success('Akun masuk antrean sinkron.'),
@@ -33,6 +34,16 @@ export default function Accounts() {
   useEffect(() => { if (tokens && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' }) }, [tokens])
 
   const legacy = tokens?.filter((t) => t.legacy).length ?? 0
+  // A token whose label or last characters match shows all its accounts; otherwise only the accounts that match.
+  const term = q.trim().toLowerCase()
+  const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(term))
+  const shown = (tokens ?? []).flatMap((t) => {
+    if (!term || has(t.label, t.last4)) return [t]
+    const accounts = t.accounts.filter((a) => has(a.name, a.account_id))
+    return accounts.length ? [{ ...t, accounts }] : []
+  })
+  // Replacing or deleting acts on the whole token (every account), whatever the search shows.
+  const full = (t: Token) => tokens?.find((x) => x.id === t.id) ?? t
   return <div className="space-y-6">
     <PageHeader title="Akun & token"
       description="Satu API Token per login Cloudflare. Akun ditemukan otomatis dari token. Token disimpan terenkripsi dan tidak pernah dikirim kembali ke browser; yang terlihat hanya 4 karakter terakhir."
@@ -44,10 +55,15 @@ export default function Accounts() {
     {legacy > 0 && <Alert className="border-warning/40 bg-warning/10"><ShieldAlert className="text-warning" /><AlertDescription>
       <span><b>{legacy} token berasal dari aplikasi lama</b> dan pernah tersimpan tanpa enkripsi. Token itu tetap berfungsi; ganti satu per satu saat sempat, sebaiknya dengan token baru yang memakai semua izin di bawah.</span>
     </AlertDescription></Alert>}
+    {!!tokens?.length && <div className="relative max-w-md">
+      <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+      <Input className="pl-8" placeholder="Cari label token, nama akun, atau account ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari token atau akun" />
+    </div>}
+    {term && !shown.length && <p className="py-8 text-center text-sm text-muted-foreground">Tidak ada token atau akun yang cocok dengan “{q.trim()}”.</p>}
     {tokens && !tokens.length && <EmptyState icon={KeyRound} title="Belum ada token" description="Buat API Token di Cloudflare dengan link di atas (izinnya sudah terisi), lalu tempel di sini."
       action={<Button onClick={() => setEditing('new')}><Plus />Tambah token</Button>} />}
 
-    {tokens?.map((t) => <Card key={t.id} id={`token-${t.id}`} className="gap-4 px-6 target:ring-2 target:ring-ring">
+    {shown.map((t) => <Card key={t.id} id={`token-${t.id}`} className="gap-4 px-6 target:ring-2 target:ring-ring">
       <div className="flex flex-wrap items-start gap-3">
         <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><KeyRound className="size-4" /></span>
         <div className="min-w-0 flex-1">
@@ -59,8 +75,8 @@ export default function Accounts() {
           <div className="text-xs text-muted-foreground">Diverifikasi {relative(t.verified_at)}</div>
         </div>
         <div className="flex gap-1">
-          <Button variant="outline" size="sm" onClick={() => setEditing(t)}><Replace />Ganti token</Button>
-          <Button variant="ghost" size="icon" className="size-8 text-destructive" title="Hapus token" aria-label={`Hapus token ${t.label}`} onClick={() => setRemoving(t)}><Trash2 /></Button>
+          <Button variant="outline" size="sm" onClick={() => setEditing(full(t))}><Replace />Ganti token</Button>
+          <Button variant="ghost" size="icon" className="size-8 text-destructive" title="Hapus token" aria-label={`Hapus token ${t.label}`} onClick={() => setRemoving(full(t))}><Trash2 /></Button>
         </div>
       </div>
       <div className="overflow-x-auto rounded-lg border">
