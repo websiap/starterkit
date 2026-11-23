@@ -1,12 +1,8 @@
 /** @jsxImportSource react */
-import { useOutletContext } from 'react-router-dom'
-import type { Workspace } from '@/ui/shared'
+import { Navigate } from 'react-router-dom'
 
-// The administrator dashboard: operations, queues and finance totals (phases 2–7). A greeting until then.
+// Combined areas make /app's Beranda the one home: its alerts are what an administrator acts on. /admin has no page
+// of its own (it had only a greeting), so it leads there instead of a dead end.
 export default function Dashboard() {
-  const { user } = useOutletContext<Workspace>()
-  return <div className="space-y-1">
-    <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-    <p className="text-sm text-muted-foreground">Halo, {user.display_name || user.username}.</p>
-  </div>
+  return <Navigate to="/app" replace />
 }

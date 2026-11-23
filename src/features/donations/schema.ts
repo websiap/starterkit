@@ -692,4 +692,11 @@ export const migrations = [
   ) STRICT;
   CREATE INDEX donations_access_rules_lookup ON donations_access_rules(kind, value);`,
   },
+  {
+    // The profile's name becomes the account's display name (accounts.ts `syncDisplayName`); accounts whose profile was
+    // filled before that keep showing their login number in the sidebar until this copies the name over once.
+    name: 'donations_0024_display_names',
+    sql: `UPDATE users SET display_name = substr(p.name, 1, 200), display_name_custom = 1
+  FROM donations_parties AS p WHERE p.user_id = users.id AND p.name <> '' AND users.display_name = '';`,
+  },
 ]

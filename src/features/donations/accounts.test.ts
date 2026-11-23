@@ -62,6 +62,13 @@ describe('signup at /daftar', () => {
 })
 
 describe('own profile', () => {
+  it('gives the account the profile\'s name, so the sidebar and greetings stop showing the login number', async () => {
+    const { cookie } = await bootstrapAdmin('6281100000001')
+    await call('/api/akun/profil', { method: 'PUT', cookie, body: { name: 'Admin Yayasan', salutation: '', bio: '', address: '' } })
+    const me = await (await call('/api/auth/me', { cookie })).json<{ user: { display_name?: string } }>()
+    expect(me.user.display_name).toBe('Admin Yayasan')
+  })
+
   it('an administrator from setup has none until the first save, which takes the login number', async () => {
     const { cookie } = await bootstrapAdmin('6281100000001')
     expect(await (await call('/api/akun/profil', { cookie })).json()).toEqual({ profile: null })

@@ -5,6 +5,7 @@
 // lists what was decided by hand and lets the operator add or remove it.
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { Plus, ShieldBan, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
@@ -72,7 +73,7 @@ export default function Security() {
       note="Entri di sini selalu lolos, termasuk saat batas kiriman per IP terlampaui — untuk kantor atau warnet." />
 
     <p className="text-sm text-muted-foreground">
-      Batas per IP dan per nomor, mode saat batas terlampaui, serta kunci Turnstile ada di Pengaturan → Keamanan &amp; anti-spam.
+      Batas per IP dan per nomor, mode saat batas terlampaui, serta kunci Turnstile ada di <Link to="/admin/settings" className="underline underline-offset-2">Pengaturan → Keamanan &amp; anti-spam</Link>.
       Turnstile diperiksa di server, jadi token yang salah atau kedaluwarsa selalu ditolak.
     </p>
 

@@ -6,12 +6,12 @@ import {
   angkaAnswers, applyFormula, belowNisabMessage, computeVariant, fieldKey, ZAKAT_KIND_META, ZAKAT_KINDS,
   type FormSpec, type VariantAnswer, type ZakatKind,
 } from '@/features/donations/form-meta'
-import { displayAmount } from '@/features/donations/money'
+import { displayAmount, displayDecimal, type Currency } from '@/features/donations/money'
 import { mountTurnstile, resetTurnstile } from './turnstile-widget'
 
 type BoxData = { id: number; slug: string; currency: 'IDR' | 'MYR'; form: FormSpec; closed: boolean; loggedIn: boolean; banks: { id: number; label: string; number: string; holder: string }[]; turnstileSiteKey?: string }
 
-type CheckoutResponse = { donation: { invoice: string; payable: string; uniqueCode: number | null; bank: { label: string; number: string; holder: string } | null }; token: string }
+type CheckoutResponse = { donation: { invoice: string; currency: Currency; payable: string; uniqueCode: number | null; bank: { label: string; number: string; holder: string } | null }; token: string }
 
 /** The donor side the box collects (step 2), already shaped like the checkout's `DonationDonor`. */
 export type BoxDonor = { salutation: string; name: string; whatsapp: string; email: string; anonim: boolean; prayer: string; answers: Record<string, string> }
@@ -243,9 +243,12 @@ function mount(root: HTMLElement, data: BoxData) {
     msg.textContent = message
     msg.hidden = !message
     const rows = result.ok ? result.rows : []
-    const breakdown = root.querySelector<HTMLElement>('[data-rows]')!
-    breakdown.innerHTML = rows.map(row => `<div class="donate-kv"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join('')
-    breakdown.hidden = rows.length === 0
+    // Only the zakat calculator draws a breakdown slot; the other variants have none.
+    const breakdown = root.querySelector<HTMLElement>('[data-rows]')
+    if (breakdown) {
+      breakdown.innerHTML = rows.map(row => `<div class="donate-kv"><span>${esc(row.label)}</span><b>${esc(row.value)}</b></div>`).join('')
+      breakdown.hidden = rows.length === 0
+    }
   }
 
   const touch = () => { touched = true }
@@ -280,7 +283,10 @@ function mount(root: HTMLElement, data: BoxData) {
     const result = computeVariant(form.config, answerOf(form), currency)
     if (!result.ok || result.belowNisab) { touch(); update(); return }
     const button = root.querySelector<HTMLButtonElement>('[data-submit]')!
-    const msg = root.querySelector<HTMLElement>('[data-msg]')!
+    // The server's refusal (a missing name, a blocked number, a connection failure) sits beside the button that sent
+    // the form, not in the amount step's slot, which belongs to the variant's own messages.
+    const msg = root.querySelector<HTMLElement>('[data-submit-msg]')!
+    msg.hidden = true
     button.disabled = true
     const bank = root.querySelector('[data-bank]') as HTMLSelectElement | null
     try {
@@ -329,6 +335,7 @@ function mount(root: HTMLElement, data: BoxData) {
   })
   root.addEventListener('input', event => {
     touch()
+    root.querySelector<HTMLElement>('[data-submit-msg]')!.hidden = true
     const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
     const answerKey = (target as HTMLInputElement).dataset.answer
     if (answerKey) {
@@ -370,6 +377,7 @@ const boot = () => {
     ${data.banks.length > 1 ? `<label class="donate-bank"><span>Transfer ke rekening</span><select data-bank>${data.banks.map(bank => `<option value="${bank.id}">${esc(bank.label)} · ${esc(bank.number)}</option>`).join('')}</select></label>` : ''}
     ${data.turnstileSiteKey ? `<div class="turnstile-slot" data-turnstile data-sitekey="${esc(data.turnstileSiteKey)}"></div>
       <input type="hidden" data-turnstile-token value="" />` : ''}
+    <p class="donate-msg donate-msg-submit" data-submit-msg role="alert" hidden></p>
     <button type="button" class="donate-submit" data-submit>${esc(data.form.texts.button)}</button>`
   // The widget is mounted before the rest of the box is wired: a blocked or slow Cloudflare script must never leave the
   // form half-built. Without a token the server refuses the gift and says why, so this cannot fail open.
@@ -397,15 +405,24 @@ function done(root: HTMLElement, result: CheckoutResponse) {
       <p class="donate-done-title">Terima kasih. Donasi Anda tercatat.</p>
       <p class="donate-done-invoice">Nomor invoice <b>${esc(donation.invoice)}</b></p>
       <div class="donate-done-box">
-        ${kv('Total transfer', donation.payable)}
+        ${kv('Total transfer', displayDecimal(donation.payable, donation.currency))}
         ${donation.uniqueCode === null ? '' : kv('Kode unik', String(donation.uniqueCode))}
         ${donation.bank === null ? '' : kv('Bank', donation.bank.label) + kv('Nomor rekening', donation.bank.number) + kv('Atas nama', donation.bank.holder)}
       </div>
-      <p class="donate-done-note">Transfer sesuai jumlah di atas (termasuk kode uniknya), lalu tim kami akan mencocokkan donasi Anda.</p>
+      <p class="donate-done-note">Transfer sesuai jumlah di atas${donation.uniqueCode === null ? '' : ' (termasuk kode uniknya)'}, lalu tim kami akan mencocokkan donasi Anda.</p>
       <div class="donate-done-link">
         <p><b>Simpan tautan invoice Anda.</b> Tautan ini pribadi — simpan atau bagikan hanya ke diri sendiri.</p>
-        <button type="button" class="donate-submit" data-copy-link>Salin tautan invoice</button>
+        <a class="donate-submit donate-done-open" href="${esc(link)}">Buka invoice</a>
+        <button type="button" class="donate-secondary" data-copy-link>Salin tautan invoice</button>
       </div>
     </div>`
-  root.querySelector<HTMLButtonElement>('[data-copy-link]')?.addEventListener('click', () => { void navigator.clipboard.writeText(link) })
+  // The box is the confirmation now: the mobile "Donasi sekarang" bar would only lead back to it.
+  document.getElementById('donate-cta')?.remove()
+  const copy = root.querySelector<HTMLButtonElement>('[data-copy-link]')!
+  copy.addEventListener('click', () => {
+    navigator.clipboard.writeText(link).then(
+      () => { copy.textContent = 'Tautan tersalin' },
+      () => { copy.textContent = 'Gagal menyalin — buka invoice lalu simpan alamatnya' },
+    )
+  })
 }

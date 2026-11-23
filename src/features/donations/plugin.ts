@@ -157,7 +157,8 @@ const plugin = definePlugin({
     /** The staff donation queue and the settlement (DESIGN §4.5, §7): the one audited path a donation takes to
      *  "paid" — an administrator anywhere, a CS with `canMarkPaid` on the donations assigned to them. Money
      *  events are written here and nowhere else. */
-    donationsStaffDonations: read(({ sql }: RpcContext, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open') => settlement.listDonations(sql, userId, status)),
+    donationsStaffDonationCampaigns: read(({ sql }: RpcContext, userId: number) => settlement.donationCampaigns(sql, userId)),
+    donationsStaffDonations: read(({ sql }: RpcContext, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open', filter?: settlement.DonationFilter) => settlement.listDonations(sql, userId, status, filter)),
     donationsStaffDonation: read(({ sql }: RpcContext, userId: number, id: number) => settlement.donationDetail(sql, userId, id)),
     donationsSettle: write(({ storage, env }: RpcContext, userId: number, id: number, value: unknown) => settlement.settle(storage, env, userId, id, value)),
     donationsAuditLog: read(({ sql }: RpcContext, userId: number) => settlement.auditLog(sql, userId)),

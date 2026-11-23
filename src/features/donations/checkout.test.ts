@@ -151,6 +151,18 @@ describe('the checkout', () => {
     expect((await checkout(body(campaignId))).status).toBe(409)
   })
 
+  it('takes a past-deadline campaign off the listing and closes its page\'s box, keeping the link', async () => {
+    const { admin, campaignId } = await setup({ deadline: '2020-01-01' })
+    expect(await (await call('/')).text()).not.toContain('/k/santunan-yatim-ramadhan')
+    const page = await (await call('/k/santunan-yatim-ramadhan')).text()
+    expect(page).toContain('sudah berakhir dan tidak menerima donasi baru')
+    expect(page).toContain('"closed":true')
+    expect(page).not.toContain('id="donate-cta"')
+    await call(`/api/admin/kampanye/${campaignId}`, { method: 'PUT', cookie: admin, body: basics(1) })
+    expect(await (await call('/')).text()).toContain('/k/santunan-yatim-ramadhan')
+    expect(await (await call('/k/santunan-yatim-ramadhan')).text()).toContain('"closed":false')
+  })
+
   it('asks a guest to sign in on a login-required form, and takes a member\'s contact from the party', async () => {
     const { admin, campaignId } = await setup()
     await call(`/api/admin/kampanye/${campaignId}/formulir`, {

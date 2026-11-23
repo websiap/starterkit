@@ -3,9 +3,9 @@
 // member of staff may see — all of them for an administrator, the assigned ones for a CS with `canMarkPaid`.
 // Settling is the one audited path to "paid": a confirmation takes the bank reference it was matched against,
 // a reversal must say why. The donor's proofs open inline; each opening is logged server-side.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Eye, Undo2 } from 'lucide-react'
+import { Check, ChevronDown, Eye, Search, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { StaffDonation, StaffDonationDetail } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
@@ -14,6 +14,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { Skeleton } from '@/ui/components/skeleton'
 import { request } from '@/ui/shared'
 
@@ -119,8 +120,8 @@ function Detail({ id }: { id: number }) {
 
 function Row({ donation }: { donation: StaffDonation }) {
   const [open, setOpen] = useState(false)
-  return <Card>
-    <CardContent className="py-4">
+  return <Card className="gap-0 py-0">
+    <CardContent className="py-3.5">
       <button type="button" className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-left" onClick={() => setOpen(value => !value)}
         aria-expanded={open}>
         <div className="min-w-0 flex-1 basis-48">
@@ -139,25 +140,66 @@ function Row({ donation }: { donation: StaffDonation }) {
   </Card>
 }
 
-export default function Donasi() {
+/** The queue itself: status tabs, search, and — on the operations page — a campaign filter. A campaign's workspace
+ *  passes `campaignId` and gets the same queue fixed to that campaign. */
+export function DonationQueue({ campaignId }: { campaignId?: number }) {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('open')
+  const [campaign, setCampaign] = useState('all')
+  const [typed, setTyped] = useState('')
+  const [search, setSearch] = useState('')
+  useEffect(() => { const timer = setTimeout(() => setSearch(typed.trim()), 300); return () => clearTimeout(timer) }, [typed])
+  const params = new URLSearchParams({ status: tab })
+  const fixed = campaignId ?? (campaign === 'all' ? null : Number(campaign))
+  if (fixed) params.set('kampanye', String(fixed))
+  if (search) params.set('q', search)
   const { data, error, isLoading } = useQuery<{ donations: StaffDonation[] }>({
-    queryKey: [...KEY, tab],
-    queryFn: () => request<{ donations: StaffDonation[] }>(`/api/operasional/donasi?status=${tab}`, 'GET'),
+    queryKey: [...KEY, tab, fixed, search],
+    queryFn: () => request<{ donations: StaffDonation[] }>(`/api/operasional/donasi?${params.toString()}`, 'GET'),
+  })
+  const options = useQuery<{ campaigns?: { id: number; title: string }[] }>({
+    queryKey: [...KEY, 'opsi'],
+    queryFn: () => request<{ campaigns?: { id: number; title: string }[] }>('/api/operasional/donasi?status=open&opsi=1', 'GET'),
+    enabled: campaignId === undefined,
   })
   const donations = data?.donations ?? []
-  return <div className="mx-auto max-w-3xl space-y-6">
-    <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Donasi masuk</h1>
-      <p className="text-sm text-muted-foreground">Cocokkan transfer dengan nomor invoice dan jumlahnya, lalu tandai lunas. Bukti donatur tidak pernah mengubah status — hanya petugas di sini yang bisa.</p>
-    </div>
-    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status donasi">
-      {TABS.map(entry => <Button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key}
-        variant={tab === entry.key ? 'default' : 'outline'} size="sm" onClick={() => setTab(entry.key)}>{entry.label}</Button>)}
+  // A workspace's own campaign is the page's scope, not a filter the user chose.
+  const filtered = campaign !== 'all' || !!search
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status donasi">
+        {TABS.map(entry => <Button key={entry.key} type="button" role="tab" aria-selected={tab === entry.key}
+          variant={tab === entry.key ? 'default' : 'outline'} size="sm" onClick={() => setTab(entry.key)}>{entry.label}</Button>)}
+      </div>
+      <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={typed} onChange={event => setTyped(event.target.value)} placeholder="Cari invoice, nama, atau nomor…"
+            aria-label="Cari donasi" className="pl-8" />
+        </div>
+        {campaignId === undefined && <Select value={campaign} onValueChange={setCampaign}>
+          <SelectTrigger className="w-full sm:w-56" aria-label="Kampanye"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua kampanye</SelectItem>
+            {(options.data?.campaigns ?? []).map(item => <SelectItem key={item.id} value={String(item.id)}>{item.title}</SelectItem>)}
+          </SelectContent>
+        </Select>}
+      </div>
     </div>
     {error && <p className="text-sm text-destructive">{error instanceof Error ? error.message : 'Gagal memuat.'}</p>}
     {isLoading && <Skeleton className="h-24 w-full" />}
-    {!isLoading && !error && !donations.length && <p className="text-sm text-muted-foreground">Tidak ada donasi pada status ini.</p>}
-    <div className="space-y-3">{donations.map(donation => <Row key={donation.id} donation={donation} />)}</div>
+    {!isLoading && !error && !donations.length && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+      {filtered ? 'Tidak ada donasi yang cocok dengan pencarian atau filter ini.' : 'Tidak ada donasi pada status ini.'}</p>}
+    {donations.length === 200 && <p className="text-xs text-muted-foreground">Menampilkan 200 donasi terbaru. Persempit dengan pencarian atau filter kampanye.</p>}
+    <div className="space-y-2">{donations.map(donation => <Row key={donation.id} donation={donation} />)}</div>
+  </div>
+}
+
+export default function Donasi() {
+  return <div className="space-y-6">
+    <div className="space-y-1">
+      <h1 className="text-2xl font-semibold tracking-tight">Donasi masuk</h1>
+      <p className="text-sm text-muted-foreground">Cocokkan transfer dengan nomor invoice dan jumlahnya, lalu tandai lunas. Bukti dari donatur tidak mengubah status — hanya petugas yang bisa menandai lunas.</p>
+    </div>
+    <DonationQueue />
   </div>
 }

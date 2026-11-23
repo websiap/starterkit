@@ -191,8 +191,15 @@ async function report() {
   }
 }
 
-const copy = async (value: string) => {
-  try { await navigator.clipboard.writeText(value) } catch { /* a refused clipboard is not worth a banner */ }
+// The button says it worked for a moment: a silent copy leaves the donor guessing. A refused clipboard stays silent.
+const copy = async (value: string, button?: HTMLElement) => {
+  try { await navigator.clipboard.writeText(value) } catch { return }
+  if (!button || button.classList.contains('is-copied')) return
+  const before = button.innerHTML
+  button.classList.add('is-copied')
+  // A labelled button says so in words; the icon-only one beside the account number only changes colour.
+  if (button.classList.contains('invoice-btn')) button.innerHTML = `${ICONS.copy}Tersalin`
+  setTimeout(() => { button.classList.remove('is-copied'); button.innerHTML = before }, 1500)
 }
 
 async function share(view: InvoiceView) {
@@ -238,8 +245,8 @@ const boot = async () => {
 const delegate = (event: Event) => {
   const target = (event.target as HTMLElement).closest('[data-copy],[data-copy-link],[data-share],[data-revoke],[data-report]') as HTMLElement | null
   if (!target) return
-  if (target.dataset.copy) void copy(target.dataset.copy)
-  else if (target.dataset.copyLink !== undefined) void copy(`${location.origin}/invoice/${config.invoice}${token ? `#${token}` : ''}`)
+  if (target.dataset.copy) void copy(target.dataset.copy, target)
+  else if (target.dataset.copyLink !== undefined) void copy(`${location.origin}/invoice/${config.invoice}${token ? `#${token}` : ''}`, target)
   else if (target.dataset.share !== undefined) void shareCurrent()
   else if (target.dataset.revoke !== undefined) void revoke()
   else if (target.dataset.report !== undefined) void report()

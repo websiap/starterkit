@@ -133,7 +133,7 @@ function ComposeDialog({ id, onClose }: { id: number; onClose: () => void }) {
 
 function OpenCard({ task, onCompose }: { task: TaskView; onCompose: () => void }) {
   const batch = task.occurrenceId !== null
-  return <Card>
+  return <Card className="gap-0 py-0">
     <CardContent className="flex flex-wrap items-center gap-4 py-4">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -171,7 +171,7 @@ function StagesCard() {
       void client.invalidateQueries({ queryKey: ['/api/operasional/tahap'] })
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Gagal menyimpan.') } finally { setBusy(false) }
   }
-  return <Card>
+  return <Card className="gap-0 py-0">
     <CardContent className="space-y-3 py-5">
       <div>
         <h3 className="font-semibold">Tahap pengingat</h3>
@@ -222,7 +222,7 @@ export default function Tugas() {
     queryFn: () => request<{ tasks: TaskView[] }>(`/api/operasional/tugas?${query}`, 'GET'),
   })
   const tasks = data?.tasks ?? []
-  return <div className="mx-auto max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Tindak lanjut</h1>
       <p className="text-sm text-muted-foreground">Pesan yang perlu Anda kirim sendiri lewat WhatsApp. Membuka WhatsApp belum dihitung terkirim: tandai setelah pesan benar-benar terkirim.</p>

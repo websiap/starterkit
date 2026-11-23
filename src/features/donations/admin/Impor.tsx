@@ -63,7 +63,7 @@ export default function Impor() {
   return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Impor &amp; ekspor</h1>
-      <p className="text-sm text-muted-foreground">Hanya administrator. Impor dilakukan dengan menempel sel dari Excel atau Google Sheets. Impor tidak pernah mengirim pesan, membuat tugas tindak lanjut, atau menghitung ulang komisi.</p>
+      <p className="text-sm text-muted-foreground">Tempel sel dari Excel atau Google Sheets. Impor tidak pernah mengirim pesan, membuat tugas tindak lanjut, atau menghitung ulang komisi.</p>
     </div>
 
     {isLoading && <Skeleton className="h-48 w-full" />}

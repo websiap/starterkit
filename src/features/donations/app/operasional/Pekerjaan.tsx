@@ -24,18 +24,27 @@ const KEY = ['/api/admin/pekerjaan']
 
 const TABS = [
   { key: 'open', label: 'Antrean' },
-  { key: 'unknown', label: 'Unknown' },
+  { key: 'unknown', label: 'Belum pasti' },
   { key: 'failed', label: 'Gagal' },
   { key: 'settled', label: 'Selesai' },
 ] as const
 
 const EFFECT_BADGE = { internal: 'secondary', destructive: 'warning', external: 'default' } as const
+const EFFECT_LABEL = { internal: 'Internal', destructive: 'Menghapus data', external: 'Layanan luar' } as const
+/** What each job does, in words; an unlisted kind shows its code. */
+const KIND_LABEL: Record<string, string> = {
+  'tracking.conversion': 'Kirim konversi iklan',
+  'followup.scan': 'Pindai tindak lanjut harian',
+  'schedule.scan': 'Jalankan jadwal pesan',
+  'asset.cleanup': 'Bersihkan berkas tak terpakai',
+  'unique-allocation.release': 'Lepas kode unik',
+}
 const STATE_BADGE: Record<JobRow['state'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'destructive' }> = {
   pending: { label: 'Menunggu', variant: 'secondary' },
   leased: { label: 'Berjalan', variant: 'default' },
   succeeded: { label: 'Selesai', variant: 'success' },
   failed: { label: 'Gagal', variant: 'destructive' },
-  unknown: { label: 'Unknown', variant: 'warning' },
+  unknown: { label: 'Belum pasti', variant: 'warning' },
   cancelled: { label: 'Dibatalkan', variant: 'outline' },
 }
 
@@ -56,11 +65,11 @@ function RetryDialog({ job, onClose }: { job: JobRow; onClose: () => void }) {
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
     <DialogContent className="max-w-md">
       <DialogHeader>
-        <DialogTitle>Jalankan ulang pekerjaan unknown?</DialogTitle>
+        <DialogTitle>Jalankan ulang pekerjaan yang belum pasti?</DialogTitle>
         <DialogDescription>
-          Pekerjaan <span className="font-medium">{job.kind}</span> ({job.dedupeKey}) berhenti tanpa hasil tercatat —
+          Pekerjaan <span className="font-medium">{KIND_LABEL[job.kind] ?? job.kind}</span> ({job.dedupeKey}) berhenti tanpa hasil tercatat —
           dampaknya mungkin sudah terjadi. Menjalankannya lagi bisa mengulang efek itu (pesan ganda, permintaan ganda
-          ke penyedia). Lanjutkan hanya bila Anda yakin efeknya belum terjadi, atau pengulangannya berbahaya tidak.
+          ke penyedia). Lanjutkan hanya bila Anda yakin efeknya belum terjadi, atau pengulangannya tidak berbahaya.
         </DialogDescription>
       </DialogHeader>
       <label className="flex items-start gap-2 text-sm">
@@ -127,16 +136,16 @@ export default function Pekerjaan() {
         <TableBody>
           {jobs.map(job => <TableRow key={job.id}>
             <TableCell className="pl-3">
-              <div className="font-medium">{job.kind}</div>
+              <div className="font-medium">{KIND_LABEL[job.kind] ?? job.kind}</div>
               <div className="max-w-72 truncate text-xs text-muted-foreground">{job.dedupeKey}</div>
             </TableCell>
             <TableCell className="space-x-1 whitespace-nowrap">
               <Badge variant={STATE_BADGE[job.state].variant}>{STATE_BADGE[job.state].label}</Badge>
-              <Badge variant={EFFECT_BADGE[job.effect]}>{job.effect}</Badge>
+              <Badge variant={EFFECT_BADGE[job.effect]}>{EFFECT_LABEL[job.effect]}</Badge>
             </TableCell>
             <TableCell className="tabular-nums whitespace-nowrap">{job.attempts}/{job.maxAttempts}</TableCell>
             <TableCell className="text-muted-foreground whitespace-nowrap">
-              {job.state === 'leased' && job.leaseUntil ? `lease ${when.format(job.leaseUntil)}` : when.format(job.dueAt)}
+              {job.state === 'leased' && job.leaseUntil ? `berjalan s.d. ${when.format(job.leaseUntil)}` : when.format(job.dueAt)}
             </TableCell>
             <TableCell className="max-w-80 text-xs text-muted-foreground">{job.lastError ?? ''}</TableCell>
             <TableCell className="text-right whitespace-nowrap">
@@ -151,7 +160,7 @@ export default function Pekerjaan() {
             </TableCell>
           </TableRow>)}
           {!jobs.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-            {tab === 'unknown' ? 'Tidak ada pekerjaan unknown.' : tab === 'failed' ? 'Tidak ada pekerjaan gagal.' : 'Tidak ada pekerjaan.'}
+            {tab === 'unknown' ? 'Tidak ada pekerjaan yang belum pasti.' : tab === 'failed' ? 'Tidak ada pekerjaan gagal.' : 'Tidak ada pekerjaan.'}
           </TableCell></TableRow>}
         </TableBody>
       </Table>

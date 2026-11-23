@@ -73,7 +73,21 @@ const staffAccess = (sql: SqlStorage, userId: number, donation: { assigned_cs: n
 
 /** The staff queue: every donation for an administrator, the assigned ones for a CS with `canMarkPaid`.
  *  `status` filters; the queue defaults to the donations still waiting for money. */
-export function listDonations(sql: SqlStorage, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open'): StaffDonation[] | DomainError {
+export type DonationFilter = { campaignId?: number | null; search?: string }
+
+/** The campaigns the queue's filter offers: every campaign for an administrator, for a CS only those with a donation
+ *  assigned to them (the same scope as the list, so a choice never leads to an empty page by permission). */
+export function donationCampaigns(sql: SqlStorage, userId: number): { id: number; title: string }[] {
+  const actor = actorOf(sql, userId)
+  if (!actor || (actor.role !== 'admin' && !actor.cs?.canMarkPaid)) return []
+  return actor.role === 'admin'
+    ? sql.exec<{ id: number; title: string }>('SELECT id, title FROM donations_campaigns ORDER BY title COLLATE NOCASE').toArray()
+    : sql.exec<{ id: number; title: string }>(
+      `SELECT DISTINCT c.id, c.title FROM donations_campaigns AS c JOIN donations_donations AS d ON d.campaign_id = c.id
+       WHERE d.assigned_cs = ? ORDER BY c.title COLLATE NOCASE`, userId).toArray()
+}
+
+export function listDonations(sql: SqlStorage, userId: number, status: 'pending' | 'expired' | 'paid' | 'reversed' | 'open', filter: DonationFilter = {}): StaffDonation[] | DomainError {
   const actor = actorOf(sql, userId)
   if (!actor || (actor.role !== 'admin' && !actor.cs?.canMarkPaid)) {
     return { error: 'Halaman ini khusus petugas.', status: 403 }
@@ -82,6 +96,17 @@ export function listDonations(sql: SqlStorage, userId: number, status: 'pending'
   const args: unknown[] = actor.role === 'admin' ? [] : [userId]
   const where = status === 'open' ? `d.status IN ('pending', 'expired')` : 'd.status = ?'
   if (status !== 'open') args.push(status)
+  // Narrowing inside the caller's scope: a CS filtering on a campaign still sees only their own assignments there.
+  let narrow = ''
+  if (filter.campaignId) { narrow += ' AND d.campaign_id = ?'; args.push(filter.campaignId) }
+  const search = filter.search?.trim().slice(0, 100)
+  if (search) {
+    const like = `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`
+    const digits = search.replace(/\D/g, '')
+    narrow += ` AND (d.invoice LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\'${digits.length >= 4 ? ' OR d.whatsapp LIKE ?' : ''})`
+    args.push(like, like)
+    if (digits.length >= 4) args.push(`%${digits.replace(/^0/, '')}%`)
+  }
   return sql.exec<{
     id: number; invoice: string; campaign_id: number; campaign_title: string; status: string
     currency: 'IDR' | 'MYR'; principal: string; unique_code: number | null; payable: string
@@ -96,7 +121,7 @@ export function listDonations(sql: SqlStorage, userId: number, status: 'pending'
      JOIN donations_campaigns AS c ON c.id = d.campaign_id
      LEFT JOIN users AS staff ON staff.id = d.assigned_cs
      LEFT JOIN donations_parties AS staff_party ON staff_party.user_id = staff.id
-     WHERE ${where}${mine}
+     WHERE ${where}${mine}${narrow}
      ORDER BY d.created_at DESC LIMIT 200`, ...args).toArray()
     .map(row => staffDonation(row, row.proofs))
 }

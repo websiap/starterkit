@@ -19,6 +19,7 @@ import {
 } from './contract'
 import type { FormType } from './form-meta'
 import { formatAmount, fromSqlMoney, parseAmount } from './money'
+import { dateIn, timezoneOf } from './region'
 
 type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
 
@@ -432,7 +433,8 @@ export function saveTracking(storage: Storage, userId: number, id: number, input
 
 /**
  * Every card of the public listing (the prototype's `pub-beranda.html`): published, listed, in a public category —
- * private categories and unlisted campaigns never appear. Newest first. The page filters and paginates this in
+ * private categories and unlisted campaigns never appear, and neither does one past its deadline (it no longer takes
+ * donations; its link still opens and says so). Newest first. The page filters and paginates this in
  * memory; the listing definitions with their own limits and orders arrive with the embeds (phase 8).
  */
 export function publicList(sql: SqlStorage): PublicCampaignCard[] {
@@ -444,7 +446,8 @@ export function publicList(sql: SqlStorage): PublicCampaignCard[] {
      FROM ${CAMPAIGNS}
      LEFT JOIN donations_assets AS cover ON cover.id = campaigns.cover_asset_id
      WHERE campaigns.status = 'published' AND campaigns.listed = 1 AND campaigns.category_private = 0
-     ORDER BY campaigns.published_at DESC, campaigns.id DESC`).toArray().map(row => ({
+       AND (campaigns.deadline IS NULL OR campaigns.deadline >= ?)
+     ORDER BY campaigns.published_at DESC, campaigns.id DESC`, dateIn(Date.now(), timezoneOf(sql))).toArray().map(row => ({
       slug: row.slug, title: row.title, category: row.category_name, categorySlug: row.category_slug,
       categoryPosition: row.category_position,
       currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
@@ -497,7 +500,7 @@ export function publicCampaign(sql: SqlStorage, slug: string): PublicCampaign | 
     slug: row.slug, title: row.title, category: row.category_name, status: row.status === 'archived' ? 'archived' : 'published',
     currency: row.currency, target: row.target_text === null ? null : formatAmount(fromSqlMoney(row.target_text)!, row.currency),
     deadline: row.deadline, location: row.location, locationUrl: row.location_url, shortPath: campaignPath(row.slug),
-    story: row.story, menuType, readmore, cover: row.cover_key === null ? null : mediaPath(row.cover_key),
+    story: row.story, menuType, readmore, ended: row.deadline !== null && row.deadline < dateIn(Date.now(), timezoneOf(sql)), cover: row.cover_key === null ? null : mediaPath(row.cover_key),
     updates: updatesOf(sql, row.id).map(({ id, title, shownAt, body }) => ({ id, title, shownAt, body })),
     form: formOf(sql, row.id),
     collected: row.collected === null ? null : formatAmount(fromSqlMoney(row.collected)!, row.currency),

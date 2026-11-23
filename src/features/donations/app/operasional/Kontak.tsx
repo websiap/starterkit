@@ -4,7 +4,7 @@
 // requested groups instead of making a second row. Opening this screen sends nothing.
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, ClipboardPaste, Download, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { CalendarPlus, ClipboardPaste, Pencil, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Contact, ContactGroup, ContactList, ScheduleView } from '@/features/donations/contract'
 import { displayAmount } from '@/features/donations/money'
@@ -22,7 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/ui/components/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { request, type Workspace } from '@/ui/shared'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 
 const phone = (whatsapp: string) => `+${whatsapp.replace(/^(\d{2})(\d{3})(\d{4})(\d*)$/, '$1 $2-$3-$4')}`
 const rp = (value: string, currency: 'IDR' | 'MYR') => displayAmount(BigInt(value), currency)
@@ -300,7 +300,7 @@ function SchedulesCard({ group, admin }: { group: ContactGroup; admin: boolean }
     const day = s.rule === 'weekly' ? ` · ${WEEKDAYS[s.weekday ?? 0]}` : s.rule === 'monthly' ? ` · tgl ${s.monthday}` : ''
     return `${RULE_LABEL[s.rule]}${day} · ${s.time} ${s.timezone.split('/')[1] ?? s.timezone} · ${s.templateName} · ${s.assigneeName ?? 'semua CS'}${s.paused ? ' · dijeda' : ''}`
   }
-  return <Card>
+  return <Card className="gap-0 py-0">
     <CardContent className="space-y-3 py-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -477,11 +477,10 @@ export default function Kontak() {
         </div>}
         <p className="text-sm text-muted-foreground">{contacts.length} dari {data?.total ?? 0} kontak</p>
         {current && <SchedulesCard group={current} admin={admin} />}
-        {admin && <Card>
+        {admin && <Card className="gap-0 py-0">
           <CardContent className="flex flex-wrap items-center gap-2 py-4">
-            <Button type="button" variant="outline" size="sm"><ClipboardPaste />Tempel dari spreadsheet</Button>
-            <Button type="button" variant="outline" size="sm"><Download />Ekspor</Button>
-            <p className="text-xs text-muted-foreground">Impor dan ekspor kontak dibangun di fase 7.</p>
+            <Button asChild variant="outline" size="sm"><Link to="/admin/impor"><ClipboardPaste />Impor kontak dari spreadsheet</Link></Button>
+            <p className="text-xs text-muted-foreground">Tempel daftar nama dan nomor di Impor &amp; ekspor → Impor kontak.</p>
           </CardContent>
         </Card>}
       </div>

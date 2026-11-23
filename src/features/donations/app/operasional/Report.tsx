@@ -22,6 +22,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { request } from '@/ui/shared'
 
+const dayFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** "25 Okt 2026" for a `YYYY-MM-DD` day, as the rest of the app writes dates. */
+const showDay = (day: string | undefined) => day ? dayFormat.format(new Date(`${day}T00:00:00Z`)) : ''
+
 const DAY = 86_400_000
 const wibToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)
 const shiftDay = (day: string, delta: number) => new Date(Date.parse(`${day}T00:00:00Z`) + delta * DAY).toISOString().slice(0, 10)
@@ -63,10 +67,10 @@ function DailyChart({ section }: { section: ReportSection }) {
     <div className="flex h-40 items-end gap-0.5">
       {section.daily.map(day => <div key={day.day} className="flex-1 rounded-t bg-primary/80 hover:bg-primary"
         style={{ height: `${Math.max(2, Number(day.principal) / max * 100)}%` }}
-        title={`${day.day}: ${money(day.principal, section.currency)} · ${count(day.count)} donasi lunas`} />)}
+        title={`${showDay(day.day)}: ${money(day.principal, section.currency)} · ${count(day.count)} donasi lunas`} />)}
     </div>
     <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-      <span>{section.daily[0]?.day}</span><span>{section.daily.at(-1)?.day}</span>
+      <span>{showDay(section.daily[0]?.day)}</span><span>{showDay(section.daily.at(-1)?.day)}</span>
     </div>
   </>
 }
@@ -173,7 +177,7 @@ export default function Report({ campaignId }: { campaignId?: number }) {
     {isLoading && <Skeleton className="h-64 w-full" />}
     {error && <p className="text-sm text-destructive">{error instanceof Error ? error.message : 'Gagal memuat laporan.'}</p>}
 
-    {!isLoading && !error && !section && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">
+    {!isLoading && !error && !section && <Card className="py-0"><CardContent className="py-10 text-center text-sm text-muted-foreground">
       Belum ada donasi pada periode dan filter ini.
     </CardContent></Card>}
 
@@ -182,7 +186,7 @@ export default function Report({ campaignId }: { campaignId?: number }) {
         <Card className="gap-1 py-5"><CardHeader className="px-5 pb-0"><CardDescription>Terkumpul (lunas)</CardDescription></CardHeader>
           <CardContent className="px-5">
             <p className="text-2xl font-semibold tabular-nums">{money(section.paidPrincipal, section.currency)}</p>
-            <p className="text-xs text-muted-foreground">Pokok donasi, tanpa kode unik{section.paidUnique !== '0' ? ` (${money(section.paidUnique, section.currency)})` : ''}</p>
+            <p className="text-xs text-muted-foreground">Pokok donasi{section.paidUnique !== '0' ? `; kode unik ${money(section.paidUnique, section.currency)} tidak dihitung` : ''}</p>
           </CardContent></Card>
         <Card className="gap-1 py-5"><CardHeader className="px-5 pb-0"><CardDescription>Donasi lunas</CardDescription></CardHeader>
           <CardContent className="px-5">
@@ -197,18 +201,18 @@ export default function Report({ campaignId }: { campaignId?: number }) {
         <Card className="gap-1 py-5"><CardHeader className="px-5 pb-0"><CardDescription>Closing rate</CardDescription></CardHeader>
           <CardContent className="px-5">
             <p className="text-2xl font-semibold tabular-nums">{percent(section.closingRate)}</p>
-            <p className="text-xs text-muted-foreground">Lunas ÷ semua pengajuan (tanpa sampah)</p>
+            <p className="text-xs text-muted-foreground">Donasi lunas dibagi semua pengajuan (tanpa sampah)</p>
           </CardContent></Card>
         <Card className="gap-1 py-5"><CardHeader className="px-5 pb-0"><CardDescription>Rata-rata donasi</CardDescription></CardHeader>
           <CardContent className="px-5">
             <p className="text-2xl font-semibold tabular-nums">{money(section.averagePaid, section.currency)}</p>
-            <p className="text-xs text-muted-foreground">Pokok lunas ÷ jumlah lunas</p>
+            <p className="text-xs text-muted-foreground">Total pokok lunas dibagi jumlah donasi lunas</p>
           </CardContent></Card>
       </div>
 
       <Card className="py-5"><CardHeader className="px-5">
         <CardTitle className="text-base">Donasi lunas per hari</CardTitle>
-        <CardDescription>{window.from} – {window.to} · {section.currency} · menurut tanggal lunas (WIB)</CardDescription>
+        <CardDescription>{showDay(window.from)} – {showDay(window.to)} · {section.currency} · menurut tanggal lunas (WIB)</CardDescription>
       </CardHeader><CardContent className="px-5"><DailyChart section={section} /></CardContent></Card>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

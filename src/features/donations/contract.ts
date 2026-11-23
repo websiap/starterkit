@@ -779,6 +779,9 @@ export type PublicCampaign = {
   story: string
   menuType: 'tab' | 'list'
   readmore: boolean
+  /** The deadline has passed in the organization's timezone: the page stays, but takes no donation (the checkout
+   *  refuses one too). */
+  ended: boolean
   /** The cover image's media path, or null when there is none. */
   cover: string | null
   updates: { id: number; title: string; shownAt: string; body: string }[]

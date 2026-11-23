@@ -6,7 +6,7 @@ import type { ImportField } from '@/ui/paste/PasteImport'
 /** The 13 legacy donation columns, with DonasiAja's header names as aliases. */
 export const DONATION_FIELDS: ImportField[] = [
   { id: 'invoice', label: 'Invoice', aliases: ['invoice_id', 'no invoice'], hint: 'Kunci duplikat. Kosong = dibuatkan.' },
-  { id: 'user', label: 'ID pengguna lama', aliases: ['user_id'], hint: 'Belum dipakai: tautan akun lama menyusul.' },
+  { id: 'user', label: 'ID pengguna lama', aliases: ['user_id'], hint: 'Diabaikan: akun lama tidak ditautkan.' },
   { id: 'name', label: 'Nama', required: true, aliases: ['nama donatur'] },
   { id: 'wa', label: 'WhatsApp', required: true, aliases: ['whatsapp', 'no wa', 'nomor whatsapp', 'hp'], hint: '08… atau 62…' },
   { id: 'email', label: 'Email' },

@@ -10,9 +10,14 @@ import { campaignPath, showDeadline, timeAgo } from '@/features/donations/contra
 import { displayAmount, displayDecimal, parseAmount } from '@/features/donations/money'
 import { deadlineNote } from './Listing'
 
+/** Why a campaign takes no donation, or null while it does: archived, or past its deadline. */
+export const closedNote = (campaign: PublicCampaign) => campaign.status === 'archived'
+  ? 'Kampanye ini sudah diarsipkan dan tidak menerima donasi baru.'
+  : campaign.ended ? 'Kampanye ini sudah berakhir dan tidak menerima donasi baru.' : null
+
 /** The donation box's data, for the client entry. `<` is escaped so a value can never close the tag. */
 export const boxConfig = (campaign: PublicCampaign, loggedIn: boolean, turnstileSiteKey = '') => JSON.stringify({
-  id: campaign.id, slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived', loggedIn,
+  id: campaign.id, slug: campaign.slug, currency: campaign.currency, form: campaign.form, closed: campaign.status === 'archived' || campaign.ended, loggedIn,
   banks: campaign.banks, turnstileSiteKey,
 }).replace(/</g, '\\u003c')
 
@@ -35,7 +40,7 @@ export function ProgressFragment({ campaign }: { campaign: PublicCampaign }) {
       <div class="progress-fill" style={`width:${progress}%${campaign.target ? '' : ';opacity:.35'}`}></div>
     </div>
     <p class="campaign-stats-note">{campaign.donors > 0 ? `${campaign.donors} donatur` : 'Belum ada donatur'}</p>
-    {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
+    {closedNote(campaign) && <p class="campaign-closed">{closedNote(campaign)}</p>}
   </div>
 }
 
@@ -111,7 +116,7 @@ export function CampaignFragment({ campaign }: { campaign: PublicCampaign }) {
  *  client entry the campaign page uses, so the arithmetic and the checkout are never a second implementation. */
 export function FormFragment({ campaign, loggedIn }: { campaign: PublicCampaign; loggedIn: boolean }) {
   if (!campaign.form?.type) return <p class="campaign-empty">Kampanye ini belum membuka formulir donasi.</p>
-  if (campaign.status === 'archived') return <p class="campaign-empty">Kampanye ini sudah diarsipkan dan tidak menerima donasi baru.</p>
+  if (closedNote(campaign)) return <p class="campaign-empty">{closedNote(campaign)}</p>
   return <>
     <div class="donate-box" id="donate-box"><noscript>Aktifkan JavaScript untuk berdonasi.</noscript></div>
     <script id="donate-config" type="application/json" dangerouslySetInnerHTML={{ __html: boxConfig(campaign, loggedIn) }} />

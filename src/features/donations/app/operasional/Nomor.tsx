@@ -32,7 +32,7 @@ function CodeCard({ code }: { code: PendingCode }) {
       refresh()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal.'); setBusy(false) }
   }
-  return <Card><CardContent className="flex flex-wrap items-center gap-4 py-4">
+  return <Card className="gap-0 py-0"><CardContent className="flex flex-wrap items-center gap-4 py-4">
     <div className="min-w-0 flex-1 space-y-0.5">
       <p className="font-medium">{code.name}</p>
       <p className="text-sm tabular-nums">{code.number !== code.whatsapp ? `${showNumber(code.whatsapp ?? '')} → ${showNumber(code.number)}` : showNumber(code.number)}</p>
@@ -50,7 +50,7 @@ function CodeCard({ code }: { code: PendingCode }) {
 export default function Nomor() {
   const { data, error, isLoading } = useQuery<{ codes: PendingCode[] }>({ queryKey: KEY })
   const codes = data?.codes ?? []
-  return <div className="mx-auto max-w-3xl space-y-6">
+  return <div className="space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Verifikasi nomor</h1>
       <p className="text-sm text-muted-foreground">Kepemilikan nomor WhatsApp member, dibuktikan dengan kode yang dikirim member sendiri.</p>

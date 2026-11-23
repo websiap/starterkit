@@ -2,7 +2,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { PublicLayout } from '@/public/layout'
 import { readmoreCut, showDeadline, type PublicCampaign, type PublicDonation } from '@/features/donations/contract'
 import { displayAmount, displayDecimal, parseAmount } from '@/features/donations/money'
-import { boxConfig, DonorFragment } from './fragments'
+import { boxConfig, closedNote, DonorFragment } from './fragments'
 
 /**
  * The public campaign page at its short link, laid out like the prototype: the banner, the category eyebrow and
@@ -125,7 +125,7 @@ export function CampaignDetail({ campaign, loggedIn, donors, turnstileSiteKey = 
               <div class="progress-fill" style={`width:${progress}%${campaign.target ? '' : ';opacity:.35'}`}></div>
             </div>
             <p class="campaign-stats-note">{campaign.donors > 0 ? `${campaign.donors} donatur` : 'Belum ada donatur'}</p>
-            {campaign.status === 'archived' && <p class="campaign-closed">Kampanye ini sudah diarsipkan.</p>}
+            {closedNote(campaign) && <p class="campaign-closed">{closedNote(campaign)}</p>}
           </div>
           {campaign.location && <p class="campaign-location">{campaign.location}
             {campaign.locationUrl && <> · <a href={campaign.locationUrl} rel="noopener noreferrer nofollow" target="_blank">Lihat di peta</a></>}
@@ -162,10 +162,10 @@ export function CampaignDetail({ campaign, loggedIn, donors, turnstileSiteKey = 
     {/* The call to action (INVENTORY 2.24): a bar that follows the screen, no button at all (the box is in the page), or a
         button that lifts the same box into a popup — the box itself is never duplicated, so there is one form and one
         set of ids whether it sits in the page or in the popup. */}
-    {campaign.form?.type && campaign.status === 'published' && campaign.cta.mode === 'fixed' && <div class="donate-cta" id="donate-cta">
+    {campaign.form?.type && !closedNote(campaign) && campaign.cta.mode === 'fixed' && <div class="donate-cta" id="donate-cta">
       <a class="donate-cta-btn" href="#donate">Donasi sekarang</a>
     </div>}
-    {campaign.form?.type && campaign.status === 'published' && campaign.cta.mode === 'popup' && <>
+    {campaign.form?.type && !closedNote(campaign) && campaign.cta.mode === 'popup' && <>
       <button type="button" class="donate-cta donate-cta--popup" id="donate-open" data-open-donate
         aria-controls="donate-popup" aria-expanded="false"><span class="donate-cta-btn">Donasi sekarang</span></button>
       <div class="donate-popup" id="donate-popup" role="dialog" aria-modal="true" aria-label="Formulir donasi" hidden>

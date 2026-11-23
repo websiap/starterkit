@@ -5,10 +5,10 @@
 // (Ringkasan: Dasbor, Laporan / Penggalangan: Donasi, Tindak lanjut, Penggalang / Halaman & formulir: Cerita &
 // kabar, Formulir donasi / Tim: Penugasan CS / Kampanye: Pengaturan). The payment settings and the native
 // workspace header arrive with the next slices.
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, ChevronLeft, Eye, FilePenLine, Headset, Settings, Share2, Wallet } from 'lucide-react'
+import { CalendarClock, ChevronLeft, Eye, FilePenLine, HandCoins, Headset, Settings, Share2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { CAMPAIGN_STATUS, campaignPath, showDeadline, type CampaignDetail, type CampaignStatus, type Category } from '@/features/donations/contract'
 import { FORM_TYPE_META } from '@/features/donations/form-meta'
@@ -32,17 +32,32 @@ import { CampaignCs } from './CampaignCs'
 import { StoryUpdates } from './StoryUpdates'
 import { FormEditor } from './FormEditor'
 import Report from '@/features/donations/app/operasional/Report'
+import { DonationQueue } from '@/features/donations/app/operasional/Donasi'
 
 /** The workspace's sections, grouped as the prototype's navigation is. Only built sections are listed. */
 const GROUPS: { label: string; items: { id: string; label: string; icon: typeof Settings }[] }[] = [
-  { label: 'Ringkasan', items: [{ id: 'laporan', label: 'Laporan', icon: CalendarClock }] },
+  { label: 'Ringkasan', items: [{ id: 'laporan', label: 'Laporan', icon: CalendarClock }, { id: 'donasi', label: 'Donasi', icon: HandCoins }] },
   { label: 'Halaman & formulir', items: [{ id: 'konten', label: 'Cerita & kabar', icon: FilePenLine }, { id: 'formulir', label: 'Formulir donasi', icon: Wallet }] },
   { label: 'Tim', items: [{ id: 'cs', label: 'Penugasan CS', icon: Headset }] },
   { label: 'Kampanye', items: [{ id: 'pengaturan', label: 'Pengaturan', icon: Settings }] },
 ]
 
 const SECTION_IDS = GROUPS.flatMap(group => group.items.map(item => item.id))
-const sectionOf = (value: string | undefined) => (SECTION_IDS.includes(value ?? '') ? value! : 'pengaturan')
+/** The section the URL names; without one, a campaign that runs opens on its report and one still being prepared
+ *  (draft, review) on its settings, where its next step is. */
+const sectionOf = (value: string | undefined, status: CampaignStatus | undefined) =>
+  SECTION_IDS.includes(value ?? '') ? value! : status === 'draft' || status === 'review' ? 'pengaturan' : 'laporan'
+
+/** A section's title and note above its body, as the other sections draw theirs. */
+function SectionHead({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return <div className="space-y-4">
+    <div className="space-y-1">
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{note}</p>
+    </div>
+    {children}
+  </div>
+}
 
 /** The lifecycle action that takes a campaign from its current status to the one a radio chose, if any. */
 const TRANSITIONS: Record<CampaignStatus, Partial<Record<CampaignStatus, string>>> = {
@@ -58,8 +73,8 @@ export default function CampaignSettings() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const valid = Number.isSafeInteger(id) && id > 0
-  const section = sectionOf(params.section)
   const { data, error, isLoading, refetch } = useQuery<{ campaign: CampaignDetail }>({ queryKey: [`/api/admin/kampanye/${id}`], enabled: valid })
+  const section = sectionOf(params.section, data?.campaign.status)
   const { data: categoryData } = useQuery<{ categories: Category[] }>({ queryKey: ['/api/admin/kategori'] })
   const campaign = data?.campaign
   const [busy, setBusy] = useState(false)
@@ -73,7 +88,7 @@ export default function CampaignSettings() {
   </div>
 
   function open(next: string) {
-    navigate(next === 'pengaturan' ? `/admin/kampanye/${id}` : `/admin/kampanye/${id}/${next}`, { replace: false })
+    navigate(`/admin/kampanye/${id}/${next}`, { replace: false })
   }
 
   async function act(action: string, done: string) {
@@ -155,7 +170,8 @@ export default function CampaignSettings() {
       </nav>
 
       <div className="min-w-0">
-        {section === 'laporan' && <Report campaignId={campaign.id} />}
+        {section === 'laporan' && <SectionHead title="Laporan" note="Ringkasan donasi kampanye ini. Laporan semua kampanye ada di Operasional → Laporan."><Report campaignId={campaign.id} /></SectionHead>}
+        {section === 'donasi' && <SectionHead title="Donasi" note="Donasi kampanye ini. Tandai lunas setelah transfernya dicocokkan."><DonationQueue campaignId={campaign.id} /></SectionHead>}
         {section === 'konten' && <StoryUpdates campaign={campaign} />}
         {section === 'formulir' && <FormEditor campaign={campaign} />}
         {section === 'cs' && <CampaignCs campaignId={campaign.id} />}

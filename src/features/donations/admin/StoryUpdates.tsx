@@ -80,7 +80,7 @@ function Story({ campaign }: { campaign: CampaignDetail }) {
 
   return <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
     <Card>
-      <CardContent className="space-y-3 pt-6">
+      <CardContent className="space-y-3">
         <RichText value={text} onChange={setText} label="Isi cerita" video minRows={64}
           onImage={file => uploadFile('/api/admin/gambar', 'file', file).then(body => body.path!)} />
         <div className="flex flex-wrap gap-2">

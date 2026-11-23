@@ -213,7 +213,7 @@ function DonorEditor({ donor, fields, formula, currency, previewTotal, samples, 
       </span>
     </label>
     <label className="flex items-center gap-2 text-sm">
-      <Checkbox checked={donor.doa} onCheckedChange={v => onChange({ donor: { ...donor, doa: v === true } })} />Kolom doa (tampil publik setelah moderasi)</label>
+      <Checkbox checked={donor.doa} onCheckedChange={v => onChange({ donor: { ...donor, doa: v === true } })} />Kolom doa (tampil publik setelah donasi lunas)</label>
     <label className="flex items-center gap-2 text-sm">
       <Checkbox checked={donor.email} onCheckedChange={v => onChange({ donor: { ...donor, email: v === true } })} />Email (opsional, hanya disimpan)</label>
     <label className="flex items-center gap-2 text-sm">

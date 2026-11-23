@@ -72,16 +72,16 @@ export default function Pembayaran() {
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : 'Gagal.') }
     setRemoving(null)
   }
-  return <div className="mx-auto grid w-full max-w-5xl gap-6">
+  return <div className="grid gap-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <h1 className="text-lg font-semibold">Akun &amp; metode pembayaran</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Pembayaran</h1>
         <p className="text-sm text-muted-foreground">Rekening transfer bank yang bisa dipilih donatur. Perubahan hanya berlaku untuk donasi baru.</p>
       </div>
-      <Button onClick={() => setEditing(null)}><Plus />Tambah akun</Button>
+      <Button onClick={() => setEditing(null)}><Plus />Tambah rekening</Button>
     </div>
     {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
-    <Card><CardContent className="pt-6">
+    <Card><CardContent>
       {isLoading && <div className="grid gap-2">{[0, 1].map(index => <Skeleton key={index} className="h-12 w-full" />)}</div>}
       {!isLoading && !accounts.length && <p className="text-sm text-muted-foreground">Belum ada rekening. Tambahkan satu agar donatur bisa transfer bank.</p>}
       {!!accounts.length && <Table>
@@ -101,8 +101,8 @@ export default function Pembayaran() {
       </Table>}
     </CardContent></Card>
     <Card className="opacity-70"><CardHeader>
-      <CardTitle className="flex items-center gap-2"><Building2 className="size-4" />Gateway &amp; cek mutasi</CardTitle>
-      <CardDescription>QRIS dan POP (Duitku) menyusul di fase 4. Flip, iPaymu, Tripay, Midtrans, Remit Cepat dan Moota fase 13.</CardDescription>
+      <CardTitle className="flex items-center gap-2"><Building2 className="size-4" />Pembayaran otomatis</CardTitle>
+      <CardDescription>Belum tersedia. Saat ini donatur membayar lewat transfer bank, lalu petugas menandai lunas di Donasi masuk.</CardDescription>
     </CardHeader></Card>
     {editing !== undefined && <AccountDialog account={editing} onClose={() => setEditing(undefined)} />}
     <ConfirmDialog open={removing !== null} title={`Hapus ${removing?.label ?? ''}?`}

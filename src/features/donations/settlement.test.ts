@@ -209,4 +209,21 @@ describe('the settlement', () => {
     const opened = await inMain(sql => sql.exec<{ action: string; note: string }>("SELECT action, note FROM donations_audit WHERE action = 'donation.proof-opened'").toArray())
     expect(opened[0]).toMatchObject({ action: 'donation.proof-opened', note: expect.stringContaining(`#${proof.id}`) })
   })
+
+  it('narrows the queue by campaign and search inside the caller\'s scope, and offers the scoped campaigns', async () => {
+    const { admin, campaignId, idle } = await setup()
+    const first = await checkout(campaignId)
+    await checkout(campaignId)
+    const list = (cookie: string, query: string) => call(`/api/operasional/donasi?status=open&${query}`, { cookie })
+      .then(async r => ({ status: r.status, body: await r.json<{ donations?: StaffDonation[]; campaigns?: { id: number; title: string }[] }>() }))
+    expect((await list(admin, `kampanye=${campaignId}`)).body.donations).toHaveLength(2)
+    expect((await list(admin, `kampanye=${campaignId + 999}`)).body.donations).toHaveLength(0)
+    expect((await list(admin, `q=${first.donation.invoice.toLowerCase()}`)).body.donations!.map(d => d.invoice)).toEqual([first.donation.invoice])
+    expect((await list(admin, 'q=Hadi')).body.donations).toHaveLength(2)
+    expect((await list(admin, 'q=0812-3456')).body.donations).toHaveLength(2)
+    expect((await list(admin, 'q=%25')).body.donations).toHaveLength(0)
+    expect((await list(admin, 'opsi=1')).body.campaigns).toEqual([{ id: campaignId, title: 'Santunan Yatim Ramadhan' }])
+    // A CS who may not settle still gets 403, filter or not.
+    expect((await list(idle, `kampanye=${campaignId}`)).status).toBe(403)
+  })
 })

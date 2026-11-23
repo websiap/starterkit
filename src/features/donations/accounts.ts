@@ -16,6 +16,12 @@ type Storage = Pick<DurableObjectStorage, 'sql' | 'transactionSync'>
  * Who is acting. `cs` is the CS capability (a member's, never an admin's: an admin can do everything CS can).
  * Fundraiser enrollment is per campaign and arrives with phase 6.
  */
+/** The profile's name is the account's display name too: the shell's sidebar and greetings read `users.display_name`,
+ *  which would otherwise keep showing the login number. Marked custom, as the starter does for a name the user typed. */
+function syncDisplayName(sql: SqlStorage, userId: number, name: string) {
+  sql.exec('UPDATE users SET display_name = ?, display_name_custom = 1 WHERE id = ?', name.slice(0, 200), userId)
+}
+
 export type Actor = { userId: number; role: 'admin' | 'member'; name: string; partyId: number | null; cs: { canMarkPaid: boolean } | null }
 
 /** The account behind a request, re-read from SQL, or null when it is gone, inactive or must change its password. */
@@ -90,6 +96,7 @@ export async function signup(storage: Storage, pepper: string, value: unknown, c
     const now = Date.now()
     sql.exec(`INSERT INTO donations_parties (user_id, name, whatsapp, email, consent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       created.user.id, input.name, input.whatsapp, input.email, input.consent ? now : null, now, now)
+    syncDisplayName(sql, created.user.id, input.name)
     addSession(sql, created.user.id, tokenHash!)
     return { userId: created.user.id, token }
   })
@@ -139,6 +146,7 @@ export function saveMyProfile(storage: Storage, userId: number, input: ProfileIn
       sql.exec('UPDATE donations_parties SET name = ?, salutation = ?, email = ?, bio = ?, address = ?, region = ?, updated_at = ? WHERE id = ?',
         input.name, input.salutation, input.email, input.bio, input.address, input.region?.province ? JSON.stringify(input.region) : null, now, actor.partyId)
     }
+    syncDisplayName(sql, userId, input.name)
     return toProfile(partyWithPhoto(sql, 'user_id', userId))
   })
 }
