@@ -38,10 +38,12 @@ Rules for every step:
 - [ ] Ringkasan tabs Hostname tunnel and Workers, and record search: with phases 2–4 (the Domain table is the only one now).
 
 ### 2. `cfdns`
-- [ ] Snapshot of records; Domain tab in Ringkasan (search by name and content).
-- [ ] `/app/dns/<account>/<zone>`: live list with paging, type tabs, search, Worker badge, tunnel CNAMEs read-only.
-- [ ] Create, edit, delete (with confirmation), activity log, sync after write.
-- [ ] Tests.
+- [x] cf sync in steps within a call budget per alarm run (`cf_0002_sync_progress`), zones upserted in place.
+- [x] Snapshot of records, one sync step per zone, plus Worker custom domains (`cfdns_0001_records`); search across accounts by name and content (`/admin/dns`, command palette). Ringkasan's domain names link to the zone page.
+- [x] `/admin/dns/<account>/<zone>`: live list with paging, type tabs with counts, search, Worker badge, tunnel CNAMEs read-only; zone switcher.
+- [x] Create, edit, delete (with confirmation), activity log, snapshot row updated after each write (no full resync needed). MX, SRV, CAA forms.
+- [x] Tests (`cfdns.test.ts`, 8): snapshot and search, rescan keeps records and a removed zone drops them, many zones over several runs within the budget, partial without DNS, live list with badges and account check, create/change/delete with log, refusals (tunnel, type change, input, Cloudflare, no DNS), MX/SRV/CAA bodies. Checked in Chrome with mocked data.
+- [ ] On the deployed app: open a real zone and change a test record (needs the user).
 
 ### 3. `cftunnel`
 - [ ] Snapshot of tunnels and ingress; Hostname Tunnel tab with status check (row and "Cek semua").
@@ -60,6 +62,7 @@ Rules for every step:
 ## Log
 
 - 2026-11-23: decisions made in an interview (SPEC.md).
+- 2026-11-23: phase 2: the import hit the Free plan's 50 subrequests per invocation, so the sync became steps within a budget of 40 calls per alarm run, with progress per account; the parallelism setting now caps steps run at once.
 - 2026-11-23: phase 1: everything moved to the admin area (`/admin/…`, `/api/admin/cf…`) so a member account can never reach a token; tokens are checked in the Worker and stored by plain write RPCs (no `steps`: a steps method must take the lock even when it fails early, and the shared lock test calls it without arguments); permissions are probed by reading.
 - 2026-11-23: phase 0: `home` stays enabled until `cf` can serve `/` and `/app` (phase 1), so the app never has a 404 home in between.
 - 2026-11-23: while drawing the prototypes: Aktivitas gets its own page; URLs use the Cloudflare account ID; status check runs in the Worker; sync is a queue drained a few accounts per alarm run; settings for parallelism and the auto-DNS default; ingress save is preview then PUT with the version.

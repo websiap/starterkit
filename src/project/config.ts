@@ -6,4 +6,6 @@ export default {
   appName: 'CF Manager',
   disabled: ['notes', 'home'],
   areas: 'combined',
+  // The admin's work first; the starter's users, settings, and backup after.
+  nav: { order: ['/admin', '/admin/dns', '/admin/tunnel', '/admin/workers', '/admin/akun', '/admin/aktivitas'] },
 } satisfies ProjectConfig

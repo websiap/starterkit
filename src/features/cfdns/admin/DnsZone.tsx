@@ -1,0 +1,174 @@
+/** @jsxImportSource react */
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Cable, Cloud, CloudOff, Cpu, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { PROXIABLE, RECORD_TYPES, type DnsRecord, type DnsZone, type RecordInput, type RecordType, type ZoneRecords } from '@/features/cfdns/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card } from '@/ui/components/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Skeleton } from '@/ui/components/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { PageHeader } from '@/ui/page'
+import { request } from '@/ui/shared'
+
+const select = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs'
+const ttlText = (ttl: number) => (ttl === 1 ? 'Otomatis' : ttl % 86400 === 0 ? `${ttl / 86400} hari` : ttl % 3600 === 0 ? `${ttl / 3600} jam` : ttl % 60 === 0 ? `${ttl / 60} menit` : `${ttl} dtk`)
+
+/** /admin/dns/:account/:zone: the zone's records, live from Cloudflare (docs/cf-manager/SPEC.md "DNS"). */
+export default function DnsZone() {
+  const { account = '', zone = '' } = useParams()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const base = `/api/admin/cfdns/${account}/${zone}/records`
+  const { data, error, isFetching, dataUpdatedAt } = useQuery<ZoneRecords>({ queryKey: [base] })
+  const { data: zones } = useQuery<DnsZone[]>({ queryKey: ['/api/admin/cfdns/zones'] })
+  const [type, setType] = useState<string>('')
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const [editing, setEditing] = useState<DnsRecord | 'new' | null>(null)
+  const [removing, setRemoving] = useState<DnsRecord | null>(null)
+
+  const all = data?.records ?? []
+  const count = (t: string) => all.filter((r) => !t || r.type === t).length
+  const shown = all.filter((r) => (!type || r.type === type) && (!q || `${r.name} ${r.content}`.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => RECORD_TYPES.indexOf(a.type as RecordType) - RECORD_TYPES.indexOf(b.type as RecordType) || a.name.localeCompare(b.name))
+  const siblings = (zones ?? []).filter((z) => z.account_id === account)
+  const relative = (name: string) => (data && name === data.zone.name ? '@' : data ? name.replace(new RegExp(`\\.${data.zone.name.replace(/\./g, '\\.')}$`), '') : name)
+
+  return <div className="space-y-6">
+    <PageHeader back={{ to: '/admin/dns', label: 'Semua domain' }} title={data?.zone.name ?? <Skeleton className="h-8 w-56" />}
+      description={data ? <>{data.zone.account_name} · {isFetching ? 'mengambil dari Cloudflare…' : `data langsung, diambil ${new Date(dataUpdatedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`}{!data.canEdit && ' · hanya baca (token kurang izin DNS)'}</> : undefined}
+      actions={<>
+        {siblings.length > 1 && <select className={select} value={zone} aria-label="Domain" onChange={(e) => navigate(`/admin/dns/${account}/${e.target.value}`)}>{siblings.map((z) => <option key={z.zone_id} value={z.zone_id}>{z.name}</option>)}</select>}
+        <Button disabled={!data?.canEdit} onClick={() => setEditing('new')}><Plus />Tambah record</Button>
+      </>} />
+    {error && <Alert variant="destructive"><AlertDescription>{error.message}</AlertDescription></Alert>}
+
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-[3px]" role="tablist">
+        {['', ...RECORD_TYPES].map((t) => <button key={t} role="tab" aria-selected={type === t} onClick={() => setType(t)}
+          className="rounded-md px-2.5 py-1 text-sm font-medium text-foreground/70 aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm">
+          {t || 'Semua'} <span className="text-xs tabular-nums text-muted-foreground">{count(t)}</span></button>)}
+      </div>
+      <div className="relative min-w-56 flex-1"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Cari nama atau isi di domain ini" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+    </div>
+
+    <Card className="gap-0 py-0">
+      <Table>
+        <TableHeader><TableRow><TableHead>Tipe</TableHead><TableHead>Nama</TableHead><TableHead>Isi</TableHead><TableHead>Proxy</TableHead><TableHead>TTL</TableHead><TableHead /></TableRow></TableHeader>
+        <TableBody>
+          {!data && !error && [0, 1, 2].map((i) => <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-5 w-full" /></TableCell></TableRow>)}
+          {shown.map((r) => <TableRow key={r.id} className={r.tunnel ? 'bg-muted/30' : ''}>
+            <TableCell><Badge variant="secondary">{r.type}</Badge></TableCell>
+            <TableCell className="font-medium">
+              <span className="mr-1.5">{relative(r.name)}</span>
+              {r.worker && <Badge variant="outline" title={`Custom domain Worker ${r.worker}`}><Cpu />Worker {r.worker}</Badge>}
+              {r.tunnel && <Badge variant="outline" title="Dikelola oleh tunnel"><Cable />Tunnel</Badge>}
+            </TableCell>
+            <TableCell className="max-w-96 truncate font-mono text-xs" title={r.content}>{r.priority != null && r.type === 'MX' && <span className="text-muted-foreground">{r.priority} </span>}{r.content}</TableCell>
+            <TableCell>{r.proxiable ? (r.proxied
+              ? <span className="inline-flex items-center gap-1 text-xs text-warning"><Cloud className="size-4 fill-current" />Proxied</span>
+              : <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CloudOff className="size-4" />DNS saja</span>) : <span className="text-muted-foreground">–</span>}</TableCell>
+            <TableCell className="text-xs text-muted-foreground">{ttlText(r.ttl)}</TableCell>
+            <TableCell className="text-right whitespace-nowrap">
+              {r.tunnel ? <Lock className="inline size-4 text-muted-foreground" aria-label="Hanya baca: dikelola tunnel" />
+                : data?.canEdit && <>
+                  <Button variant="ghost" size="icon" className="size-8" aria-label={`Ubah ${r.name}`} onClick={() => setEditing(r)}><Pencil /></Button>
+                  <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={`Hapus ${r.name}`} onClick={() => setRemoving(r)}><Trash2 /></Button>
+                </>}
+            </TableCell>
+          </TableRow>)}
+          {data && !shown.length && <TableRow><TableCell colSpan={6} className="py-10 text-center text-muted-foreground">{q ? 'Tidak ada record yang cocok.' : `Belum ada record${type ? ` ${type}` : ''}.`}</TableCell></TableRow>}
+        </TableBody>
+      </Table>
+      {data && <div className="border-t px-4 py-2 text-xs text-muted-foreground">{shown.length} dari {all.length} record. Record CNAME milik tunnel diubah dari halaman Tunnel.</div>}
+    </Card>
+
+    {data && <RecordDialog editing={editing} zone={data.zone.name} base={base} relative={relative} onClose={() => setEditing(null)} />}
+    <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} destructive confirmLabel="Hapus record"
+      title="Hapus record ini?" description={removing ? `${removing.type} ${removing.name} → ${removing.content}. Penghapusan di Cloudflare permanen; isinya tersimpan di Aktivitas 90 hari, jadi bisa dibuat ulang secara manual.` : ''}
+      onConfirm={async () => {
+        if (!removing) return
+        await request(`${base}/${removing.id}`, 'DELETE')
+        toast.success(`Record ${removing.type} ${removing.name} dihapus.`)
+      }} />
+    <p className="text-xs text-muted-foreground">Perubahan tercatat di <Link className="underline underline-offset-2" to="/admin/aktivitas">Aktivitas</Link>.</p>
+  </div>
+}
+
+type Form = { type: RecordType; name: string; content: string; ttl: number; proxied: boolean; priority: string; srv: { priority: string; weight: string; port: string; target: string }; caa: { flags: string; tag: string; value: string } }
+
+function initial(record: DnsRecord | null, relative: (n: string) => string): Form {
+  const d = record?.data ?? {}
+  return {
+    type: (record?.type as RecordType) ?? 'A', name: record ? relative(record.name) : '', content: record?.content ?? '', ttl: record?.ttl ?? 1,
+    proxied: record ? record.proxied : true, priority: String(record?.priority ?? 10),
+    srv: { priority: String(d.priority ?? 10), weight: String(d.weight ?? 5), port: String(d.port ?? ''), target: String(d.target ?? '') },
+    caa: { flags: String(d.flags ?? 0), tag: String(d.tag ?? 'issue'), value: String(d.value ?? '') },
+  }
+}
+
+function RecordDialog({ editing, zone, base, relative, onClose }: { editing: DnsRecord | 'new' | null; zone: string; base: string; relative: (n: string) => string; onClose: () => void }) {
+  const record = editing && editing !== 'new' ? editing : null
+  const [form, setForm] = useState<Form>(() => initial(null, relative))
+  const [error, setError] = useState('')
+  useEffect(() => { if (editing) { setForm(initial(record, relative)); setError('') } }, [editing]) // eslint-disable-line react-hooks/exhaustive-deps
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const proxiable = PROXIABLE.includes(form.type)
+  const save = useMutation({
+    mutationFn: () => {
+      const body: RecordInput = { type: form.type, name: form.name, content: form.content, ttl: form.ttl, proxied: proxiable && form.proxied }
+      if (form.type === 'MX') body.priority = Number(form.priority)
+      if (form.type === 'SRV') body.srv = { priority: Number(form.srv.priority), weight: Number(form.srv.weight), port: Number(form.srv.port), target: form.srv.target }
+      if (form.type === 'CAA') body.caa = { flags: Number(form.caa.flags), tag: form.caa.tag as 'issue', value: form.caa.value }
+      return record ? request(`${base}/${record.id}`, 'PATCH', body) : request(base, 'POST', body)
+    },
+    onSuccess: () => { toast.success(record ? 'Record diubah.' : 'Record dibuat.'); onClose() },
+    onError: (e) => setError(e.message),
+  })
+  const submit = (event: FormEvent) => { event.preventDefault(); setError(''); save.mutate() }
+  const label = { A: 'Alamat IPv4', AAAA: 'Alamat IPv6', CNAME: 'Target', TXT: 'Isi teks', MX: 'Mail server', NS: 'Nameserver', SRV: '', CAA: '' }[form.type]
+
+  return <Dialog open={editing !== null} onOpenChange={(open) => { if (!open && !save.isPending) onClose() }}>
+    <DialogContent className="sm:max-w-lg">
+      <form onSubmit={submit} className="space-y-4">
+        <DialogHeader><DialogTitle>{record ? 'Ubah record' : 'Tambah record'}</DialogTitle><DialogDescription>Disimpan langsung ke Cloudflare.</DialogDescription></DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+          <div className="space-y-2"><Label htmlFor="r-type">Tipe</Label>
+            <select id="r-type" className={`${select} w-full`} value={form.type} disabled={!!record} onChange={(e) => set('type', e.target.value as RecordType)}>{RECORD_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
+          <div className="space-y-2"><Label htmlFor="r-name">Nama</Label>
+            <div className="flex items-center gap-1"><Input id="r-name" value={form.name} placeholder="@ atau subdomain" onChange={(e) => set('name', e.target.value)} /><span className="shrink-0 text-sm text-muted-foreground">.{zone}</span></div></div>
+        </div>
+        {form.type === 'SRV' ? <div className="grid grid-cols-3 gap-3">
+          {(['priority', 'weight', 'port'] as const).map((k) => <div key={k} className="space-y-2"><Label htmlFor={`srv-${k}`}>{{ priority: 'Prioritas', weight: 'Bobot', port: 'Port' }[k]}</Label><Input id={`srv-${k}`} inputMode="numeric" value={form.srv[k]} onChange={(e) => set('srv', { ...form.srv, [k]: e.target.value })} /></div>)}
+          <div className="col-span-3 space-y-2"><Label htmlFor="srv-target">Target</Label><Input id="srv-target" className="font-mono" value={form.srv.target} onChange={(e) => set('srv', { ...form.srv, target: e.target.value })} /></div>
+        </div> : form.type === 'CAA' ? <div className="grid grid-cols-[5rem_8rem_1fr] gap-3">
+          <div className="space-y-2"><Label htmlFor="caa-flags">Flags</Label><Input id="caa-flags" inputMode="numeric" value={form.caa.flags} onChange={(e) => set('caa', { ...form.caa, flags: e.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="caa-tag">Tag</Label><select id="caa-tag" className={`${select} w-full`} value={form.caa.tag} onChange={(e) => set('caa', { ...form.caa, tag: e.target.value })}><option>issue</option><option>issuewild</option><option>iodef</option></select></div>
+          <div className="space-y-2"><Label htmlFor="caa-value">Nilai</Label><Input id="caa-value" className="font-mono" value={form.caa.value} placeholder="letsencrypt.org" onChange={(e) => set('caa', { ...form.caa, value: e.target.value })} /></div>
+        </div> : <div className={form.type === 'MX' ? 'grid grid-cols-[6rem_1fr] gap-3' : ''}>
+          {form.type === 'MX' && <div className="space-y-2"><Label htmlFor="r-prio">Prioritas</Label><Input id="r-prio" inputMode="numeric" value={form.priority} onChange={(e) => set('priority', e.target.value)} /></div>}
+          <div className="space-y-2"><Label htmlFor="r-content">{label}</Label><Input id="r-content" className="font-mono" value={form.content} onChange={(e) => set('content', e.target.value)} /></div>
+        </div>}
+        <div className="flex flex-wrap items-center gap-6">
+          {proxiable && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={form.proxied} onChange={(e) => set('proxied', e.target.checked)} />Proxied (awan oranye)</label>}
+          <div className="flex items-center gap-2"><Label htmlFor="r-ttl">TTL</Label>
+            <select id="r-ttl" className={`${select} h-8`} value={proxiable && form.proxied ? 1 : form.ttl} disabled={proxiable && form.proxied} onChange={(e) => set('ttl', Number(e.target.value))}>
+              {[1, 300, 3600, 86400].concat([1, 300, 3600, 86400].includes(form.ttl) ? [] : [form.ttl]).map((t) => <option key={t} value={t}>{ttlText(t)}</option>)}
+            </select></div>
+        </div>
+        {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Batal</Button>
+          <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Menyimpan…' : 'Simpan record'}</Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
+}

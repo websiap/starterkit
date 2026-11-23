@@ -70,7 +70,7 @@ export default function Overview() {
           <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Akun</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
           <TableBody>
             {zones.map((z) => <TableRow key={z.zone_id}>
-              <TableCell className="font-medium">{z.name}</TableCell>
+              <TableCell className="font-medium"><Link className="hover:underline" to={`/admin/dns/${z.account_id}/${z.zone_id}`}>{z.name}</Link></TableCell>
               <TableCell className="text-muted-foreground">{z.account_name}</TableCell>
               <TableCell>{z.plan || '–'}</TableCell>
               <TableCell>{z.status === 'active' ? <Badge variant="success">aktif</Badge> : <Badge variant="warning">{z.status === 'pending' ? 'menunggu NS' : z.status}</Badge>}</TableCell>

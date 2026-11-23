@@ -44,8 +44,8 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 ## Snapshot and sync
 
 - Overview and search read a snapshot in the Durable Object: zones, DNS records (name, type, content, proxied), tunnels and ingress hostnames, Workers scripts and domains. Each account shows "terakhir disinkronkan …".
-- Sync runs: on the "Sinkronkan" button (one account or all), right after a write made from the app (that account and product), and on the `alarm` (default every 6 hours, a setting; can be off). Accounts wait in a queue; each alarm run takes a few of them (parallelism setting, default 3) and books the next run right away while the queue is not empty, so no single invocation nears the subrequest limit, and Cloudflare's rate limit (1200 requests / 5 minutes per token) is far away. A 401/403 marks the token; a 429 puts the account back in the queue.
-- Each product plugin registers a sync step with `cf`; `cf` runs only the steps the token has permissions for (status "sebagian" otherwise). A step replaces that account's snapshot in one transaction, so a failure keeps the old snapshot.
+- Sync runs: on the "Sinkronkan" button (one account or all), right after a write made from the app (that account and product), and on the `alarm` (default every 6 hours, a setting; can be off). Accounts wait in a queue and are synced in steps: first a scan of the account (zones and permissions), then the steps of each product plugin (cfdns: one per zone, one for Worker custom domains). An alarm run makes at most `SYNC_BUDGET` (40) Cloudflare calls, because an invocation may make only 50 subrequests on the Workers Free plan (the import hit that limit); it runs up to `cf.syncParallel` steps at once, keeps each account's progress (`cf_accounts.sync_progress`), and books the next run one second later while accounts wait. A step's cost is estimated from the snapshot (zones, records), so an account that grew a lot since the last sync can overshoot once. A 401 marks the token; a 429 leaves the account queued with its progress and retries in 30 seconds. Cloudflare's rate limit (1200 requests / 5 minutes per token) stays far away.
+- Each product plugin registers its steps with `cf` (`registerProductSync`); `cf` runs only the products the token has the permission for (status "sebagian" otherwise). Each step replaces its part of the snapshot (one zone's records) in one transaction, with the progress, so a failure keeps the old snapshot of that part. Zones are updated in place, never deleted and re-inserted: product snapshots reference `cf_zones` with ON DELETE CASCADE, so only a zone gone from Cloudflare takes its records with it.
 - Editing pages (ingress, records) always read live from Cloudflare first; the snapshot is never the base of a write.
 - Full paging everywhere (no 50-zone or 100-record limit).
 
@@ -63,7 +63,9 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 ## DNS (`cfdns`)
 
 - Same as dns-manager: CRUD for A, AAAA, CNAME, TXT, MX, NS, SRV, CAA; tabs per type with counts; proxied and TTL; "Worker" badge on Worker custom domains; tunnel CNAMEs read-only with a link to the tunnel.
-- Added: paging, search inside a zone, confirmation before delete, activity log.
+- Added: paging, search inside a zone, confirmation before delete, activity log, a search through every account's records (`/admin/dns`, and the command palette), from the snapshot.
+- Pages: `/admin/dns` (zones per account, record search), `/admin/dns/<account_id>/<zone_id>` (live records; `?q=` prefills the search). API: `/api/admin/cfdns/zones`, `/search?q=`, `/<account>/<zone>/records` (GET live, POST) and `/records/<id>` (PATCH, DELETE).
+- Writes check that the zone belongs to the account and that the token can read DNS, read the record first (for the log, and to refuse a tunnel CNAME with 409 or a change of type with 422), call Cloudflare, then update the snapshot row and log before and after in one step. Cloudflare's own refusals (a CNAME clashing with an A record) come back as 422 with its message. SRV and CAA are written through `data`.
 - Deferred: BIND export/import, bulk actions, copy records between zones, adding zones.
 
 ## Tunnel (`cftunnel`)

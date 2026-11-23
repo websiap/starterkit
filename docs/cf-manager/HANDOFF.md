@@ -4,14 +4,15 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0 and 1 done (PLAN.md); `check`, `test` (all green), and `init-project --check` pass.
+- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0, 1, and 2 done (PLAN.md); `check`, `test` (all green), and `init-project --check` pass.
 - Plugin `cf` (`src/features/cf/`): tokens sealed with `CF_TOKEN_KEY`, account discovery and permission probes, sync queue on the alarm, activity log, import route and `bun run cf-import`, pages Ringkasan (`/admin`), Akun & token (`/admin/akun`), Aktivitas (`/admin/aktivitas`). `home` and `notes` disabled.
-- Not done yet: running `bun run cf-import` against the old D1 (needs the user), deploying.
+- Plugin `cfdns` (`src/features/cfdns/`): record snapshot synced zone by zone, live zone page with CRUD, cross-account record search. The sync runs in steps within 40 calls per alarm run (Workers Free plan: 50 subrequests per invocation).
+- The user deployed and imported all tokens (after the fix sending one token per request). Phase 2 is not deployed yet.
 
 ## Next
 
-1. Phase 2 (`cfdns`): PLAN.md, from its first step. It registers its sync with `registerProductSync` and adds its tab to Ringkasan.
-2. When the user agrees: deploy, then `bun run cf-import` (reads the production D1 through wrangler).
+1. Deploy phase 2 (with the user) and check a real zone: list, change a test record, the activity log; the first sync after deploy fills the record snapshot over several alarm runs.
+2. Phase 3 (`cftunnel`): PLAN.md, from its first step. Its sync steps: tunnels per account, then one configuration per tunnel; its DNS reconciliation writes records through Cloudflare and updates `cfdns_records` only if cfdns is enabled (or through a cfdns RPC).
 
 ## Good to know
 
