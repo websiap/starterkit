@@ -4,15 +4,14 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0, 1, and 2 done (PLAN.md); `check`, `test` (all green), and `init-project --check` pass.
-- Plugin `cf` (`src/features/cf/`): tokens sealed with `CF_TOKEN_KEY`, account discovery and permission probes, sync queue on the alarm, activity log, import route and `bun run cf-import`, pages Ringkasan (`/admin`), Akun & token (`/admin/akun`), Aktivitas (`/admin/aktivitas`). `home` and `notes` disabled.
-- Plugin `cfdns` (`src/features/cfdns/`): record snapshot synced zone by zone, live zone page with CRUD, cross-account record search. The sync runs in steps within 40 calls per alarm run (Workers Free plan: 50 subrequests per invocation).
-- The user deployed and imported all tokens (after the fix sending one token per request). Phase 2 is not deployed yet.
+- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0–3 done (PLAN.md); `check`, `test`, and `init-project --check` pass.
+- Plugins: `cf` (tokens, accounts, step sync within 40 calls per alarm run, activity log, overview with a tab registry), `cfdns` (record snapshot, live zone CRUD, cross-account search), `cftunnel` (tunnel and ingress snapshot, Hostname tab with status check, live ingress editor with preview, version check, DNS reconciliation).
+- Deployed by the user up to phase 2; all tokens imported. After phase 2's deploy the DNS list showed 0 records: the snapshot fills only on a sync, and nothing queued one (fixed in phase 3: `cftunnel_0001` queues every account and the alarm runs at start). Phase 3 is not deployed yet.
 
 ## Next
 
-1. Deploy phase 2 (with the user) and check a real zone: list, change a test record, the activity log; the first sync after deploy fills the record snapshot over several alarm runs.
-2. Phase 3 (`cftunnel`): PLAN.md, from its first step. Its sync steps: tunnels per account, then one configuration per tunnel; its DNS reconciliation writes records through Cloudflare and updates `cfdns_records` only if cfdns is enabled (or through a cfdns RPC).
+1. Deploy phase 3 (with the user): the migration queues every account, so DNS records and tunnels fill over a few minutes. Check the DNS counts, the Hostname tab, and edit a real tunnel (add a test hostname, save, check its CNAME, remove it).
+2. Phase 4 (`cfworkers`, read-only): its migration ends with `QUEUE_ALL`; register a sync and an overview tab like cftunnel.
 
 ## Good to know
 

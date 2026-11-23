@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Building2, Globe, KeyRound, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +15,7 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { StatCard } from '@/ui/StatCard'
 import { request } from '@/ui/shared'
 import { relative } from './shared'
+import { overviewTabs, type OverviewTab } from './tabs'
 
 const PROBLEM: Record<string, string> = {
   invalid: 'Cloudflare menolak tokennya; data dari sinkron terakhir',
@@ -33,6 +34,12 @@ export default function Overview() {
     onError: (e) => toast.error(e.message),
   })
   const accounts = useMemo(() => [...new Map((data?.zones ?? []).map((z) => [z.account_id, z.account_name]))].sort((a, b) => a[1].localeCompare(b[1])), [data])
+  // The Domain tab is the core's own; product plugins add theirs (tabs.ts).
+  const tabs: (Omit<OverviewTab, 'Component'> & Partial<Pick<OverviewTab, 'Component'>>)[] = [...overviewTabs(), { id: 'domain', label: 'Domain', icon: Globe, order: 20 }].sort((a, b) => a.order - b.order)
+  const [params, setParams] = useSearchParams()
+  const tab = tabs.some((t) => t.id === params.get('tab')) ? params.get('tab')! : tabs[0]!.id
+  const current = tabs.find((t) => t.id === tab)
+  const choose = (id: string) => setParams((p) => { p.set('tab', id); return p }, { replace: true })
   const zones = (data?.zones ?? []).filter((z) => (!account || z.account_id === account) && (!q || `${z.name} ${z.account_name}`.toLowerCase().includes(q.toLowerCase())))
 
   const status = data ? `${data.queued ? `Menyinkronkan, ${data.queued} akun menunggu. ` : ''}Terakhir ${relative(data.last_sync)}${data.next_sync && !data.queued ? `; berikutnya ${relative(data.next_sync)}` : ''}.` : ''
@@ -58,14 +65,18 @@ export default function Overview() {
       action={<Button asChild><Link to="/admin/akun">Tambah token</Link></Button>} />
     : <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="flex items-center gap-2 font-medium"><Globe className="size-4" />Domain <span className="text-sm text-muted-foreground tabular-nums">{zones.length}</span></h2>
-        <div className="relative min-w-60 flex-1"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Cari domain atau akun…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-[3px]" role="tablist">
+          {tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => choose(t.id)}
+            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-foreground/70 aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm [&_svg]:size-4">
+            <t.icon />{t.label}{t.id === 'domain' && <span className="text-xs tabular-nums text-muted-foreground">{zones.length}</span>}</button>)}
+        </div>
+        <div className="relative min-w-60 flex-1"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Cari domain, hostname, service, atau akun…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Akun">
           <option value="">Semua akun</option>
           {accounts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </div>
-      <Card className="py-0">
+      {current?.Component ? <current.Component q={q} account={account} /> : <Card className="py-0">
         <Table>
           <TableHeader><TableRow><TableHead>Domain</TableHead><TableHead>Akun</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -78,7 +89,7 @@ export default function Overview() {
             {data && !zones.length && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Tidak ada domain yang cocok.</TableCell></TableRow>}
           </TableBody>
         </Table>
-      </Card>
+      </Card>}
     </div>}
   </div>
 }

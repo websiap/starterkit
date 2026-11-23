@@ -46,10 +46,11 @@ Rules for every step:
 - [ ] On the deployed app: open a real zone and change a test record (needs the user).
 
 ### 3. `cftunnel`
-- [ ] Snapshot of tunnels and ingress; Hostname Tunnel tab with status check (row and "Cek semua").
-- [ ] `/app/tunnel/<account>/<tunnel>`: live ingress editor, zone-limited hostname input, catch-all, locally managed tunnels read-only.
-- [ ] Save: `version` check, preview (routes and DNS), DNS reconciliation, activity log, sync after write.
-- [ ] Tests (version conflict, reconciliation only deletes CNAMEs pointing to this tunnel).
+- [x] Snapshot of tunnels and ingress (`cftunnel_0001_tunnels`, which also queues every account): a list step per account, a configuration step per tunnel. Hostname tab in Ringkasan (overview tab registry) with status check (row and "Cek semua", batches of 8, only snapshot hostnames).
+- [x] `/admin/tunnel/<account>/<tunnel>`: live ingress editor, subdomain + zone of the account's active zones, path, service, order, catch-all; local tunnels and unsupported configurations read-only with the reason.
+- [x] Save: preview (routes and DNS), `version` check (409 with "Muat ulang"), untouched config fields kept, DNS reconciliation (A/AAAA replaced, wildcards kept, 10 changes max), cfdns snapshot and routes snapshot updated, activity log (ingress before/after, each DNS action).
+- [x] Tests (`cftunnel.test.ts`, 7): snapshot and hostnames, live read with extra fields and local tunnel, preview without writes, save body and DNS and both snapshots and log, version conflict writes nothing, refusals (outside zones, DNS permission, too many changes, local, bad input), status check. Checked in Chrome with mocked data.
+- [ ] On the deployed app: edit a real tunnel (add a test hostname, then remove it) with the user.
 
 ### 4. `cfworkers` (read-only)
 - [ ] Snapshot of scripts, custom domains, routes; Workers tab; `/app/workers/<account>`.
@@ -62,6 +63,7 @@ Rules for every step:
 ## Log
 
 - 2026-11-23: decisions made in an interview (SPEC.md).
+- 2026-11-23: phase 3: a deploy adding a product plugin now queues every account (the DNS snapshot stayed at 0 records after phase 2's deploy until a manual sync). Overview tabs are registered by product clients.
 - 2026-11-23: phase 2: the import hit the Free plan's 50 subrequests per invocation, so the sync became steps within a budget of 40 calls per alarm run, with progress per account; the parallelism setting now caps steps run at once.
 - 2026-11-23: phase 1: everything moved to the admin area (`/admin/…`, `/api/admin/cf…`) so a member account can never reach a token; tokens are checked in the Worker and stored by plain write RPCs (no `steps`: a steps method must take the lock even when it fails early, and the shared lock test calls it without arguments); permissions are probed by reading.
 - 2026-11-23: phase 0: `home` stays enabled until `cf` can serve `/` and `/app` (phase 1), so the app never has a 404 home in between.
