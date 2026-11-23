@@ -98,12 +98,17 @@ export function FormView({ type, config, currency, onTotal }: {
     case 'preset-card': {
       const c = config.kind === 'preset-card' ? config : null
       body = c && <>
-        <div className="grid grid-cols-3 gap-2">
-          {c.amounts.filter(a => a.n).map(a =>
-            <button key={a.n} type="button" onClick={() => { setNum('pick', a.n); setNum('custom', 0) }}
-              className={`${choiceClass(!(num('custom') > 0) && num('pick') === a.n)} flex flex-col items-center font-medium tabular-nums`}>
-              {rp(a.n, currency)}{a.pop && <span className="mt-1 rounded-full bg-secondary px-1.5 text-[10px] font-medium text-secondary-foreground">Sering dipilih</span>}
-            </button>)}
+        {/* Same shape as the public box (public.css `.donate-grid3`): two columns, an odd last amount spans both, and
+            "Sering dipilih" is a badge on the button's top edge. */}
+        <div className="grid grid-cols-2 gap-x-2.5 gap-y-4 pt-1.5">
+          {c.amounts.filter(a => a.n).map((a, i, all) => {
+            const on = !(num('custom') > 0) && num('pick') === a.n
+            return <button key={a.n} type="button" onClick={() => { setNum('pick', a.n); setNum('custom', 0) }}
+              className={`${choiceClass(on)} relative flex min-h-[54px] items-center justify-center text-center text-[15px] font-semibold whitespace-nowrap tabular-nums ${on ? 'text-primary' : ''} ${i === all.length - 1 && i % 2 === 0 ? 'col-span-2' : ''}`}>
+              {rp(a.n, currency)}
+              {a.pop && <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-2 py-px text-[10.5px] font-semibold text-primary-foreground">Sering dipilih</span>}
+            </button>
+          })}
         </div>
         {c.other && <div className="space-y-2"><Label>Nominal lain</Label>{moneyInput('custom', num('custom'), 'Nominal lain')}</div>}
       </>

@@ -28,9 +28,11 @@ const declaration = defineSettings({
       description: 'Tampilkan tombol “Baca selengkapnya” pada cerita yang panjang di halaman kampanye. Kampanye bisa mengatur ulang lewat Tampilan halaman di workspacenya.',
     },
     'donations.themeColor': {
-      section: 'donations-brand', type: 'select', label: 'Warna aksen', default: 'green', public: true,
-      options: [{ value: 'green', label: 'Hijau' }, { value: 'blue', label: 'Biru' }, { value: 'teal', label: 'Teal' }, { value: 'amber', label: 'Kuning tua' }],
-      description: 'Warna tombol dan sorotan di halaman publik. Teks tetap hitam-putih agar tetap terbaca.',
+      section: 'donations-brand', type: 'text', label: 'Warna aksen', default: '#296c4e', public: true, maxLength: 7,
+      // The four names are the values of the old closed list, still valid so a saved choice keeps its colour.
+      validate: v => /^(#[0-9a-fA-F]{6}|green|blue|teal|amber)?$/.test(v) ? null : 'Tulis kode warna hex 6 digit, misalnya #296c4e.',
+      description: 'Warna tombol dan sorotan di halaman publik, dalam kode hex seperti #296c4e. Contoh: #296c4e hijau, #2563a8 biru, ' +
+        '#0f766e teal, #a16207 kuning tua. Warna terang tetap aman: teks tombol otomatis menjadi gelap agar terbaca.',
     },
     'donations.poweredBy': {
       section: 'donations-brand', type: 'boolean', label: 'Tampilkan “Didukung oleh”', default: true, public: true,

@@ -21,7 +21,7 @@ import {
   type FormAlloc, type FormConfig, type FormDonor, type FormField, type FormSpec, type FormTexts, type FormType,
   type QurbanShare,
 } from '@/features/donations/form-meta'
-import { FormView } from '@/features/donations/form-view'
+import { FormView } from '@/features/donations/admin/form-view'
 import type { CampaignDetail, CampaignForm } from '@/features/donations/contract'
 
 // The workspace's "Formulir donasi" section (the prototype's four steps and its preview). The editor edits a local
@@ -460,7 +460,8 @@ export function FormEditor({ campaign }: { campaign: CampaignDetail }) {
 
       <div className="hidden @3xl:block @3xl:sticky @3xl:top-4 @3xl:self-start @3xl:max-h-[calc(100vh-2rem)] @3xl:overflow-y-auto">
         <p className="mb-2 text-sm font-medium">Pratinjau</p>
-        {preview}
+        {/* Drawn at 85% so the donor's box (laid out for a ~23rem column) fits the 20rem side column whole. */}
+        <div className="[zoom:0.85]">{preview}</div>
       </div>
     </div>
     <Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
