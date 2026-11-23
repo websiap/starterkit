@@ -86,6 +86,8 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 ## Workers (`cfworkers`)
 
 - Read-only first: scripts, custom domains, routes, last deploy date. Writing comes later.
+- Sync steps (permission Workers Scripts): scripts and custom domains per account; routes one step per zone, only with Workers Routes. Snapshot tables `cfworkers_scripts`, `cfworkers_domains`, `cfworkers_routes` (`cfworkers_0001_workers`, which queues every account).
+- Pages: `/admin/workers` (cards per account, `?account=` for one; an account whose token cannot read Workers shows "Ganti token") and the overview's "Workers" tab. API: `GET /api/admin/cfworkers`.
 
 ## Activity log
 

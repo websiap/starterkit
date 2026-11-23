@@ -123,7 +123,10 @@ describe('DNS sync', () => {
     const { cookie } = await setup(['zone', 'account', 'tunnel'])
     await drain()
     const tokens = await (await call('/api/admin/cf/tokens', { cookie })).json<Token[]>()
-    expect(tokens[0]!.accounts.map((a) => [a.sync_status, a.sync_error])).toEqual([['partial', 'DNS: token kurang izin'], ['partial', 'DNS: token kurang izin']])
+    for (const a of tokens[0]!.accounts) {
+      expect(a.sync_status).toBe('partial')
+      expect(a.sync_error).toContain('DNS: token kurang izin')
+    }
     expect(await snapshot()).toEqual([])
   })
 })

@@ -4,14 +4,15 @@ Rewrite this file at the end of every session.
 
 ## Where the work stands
 
-- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0–3 done (PLAN.md); `check`, `test`, and `init-project --check` pass.
-- Plugins: `cf` (tokens, accounts, step sync within 40 calls per alarm run, activity log, overview with a tab registry), `cfdns` (record snapshot, live zone CRUD, cross-account search), `cftunnel` (tunnel and ingress snapshot, Hostname tab with status check, live ingress editor with preview, version check, DNS reconciliation).
-- Deployed by the user up to phase 2; all tokens imported. After phase 2's deploy the DNS list showed 0 records: the snapshot fills only on a sync, and nothing queued one (fixed in phase 3: `cftunnel_0001` queues every account and the alarm runs at start). Phase 3 is not deployed yet.
+- Branch `usecase/cf-manager` (worktree `~/Projects/fullstack-hono-react-cf-cf-manager`), from `main` at `fa3cf00`. Not pushed. Phases 0–4 done (PLAN.md); `check`, `test`, and `init-project --check` pass.
+- Plugins: `cf` (tokens, accounts, step sync within 40 calls per alarm run, activity log, overview with a tab registry), `cfdns` (record snapshot, live zone CRUD, cross-account search), `cftunnel` (tunnels, Hostname tab with status check, ingress editor with preview, version check, DNS reconciliation), `cfworkers` (read-only: scripts, custom domains, routes; Workers tab).
+- Deployed and checked by the user up to phase 3 (a real tunnel edit worked). Phase 4 is not deployed yet.
 
 ## Next
 
-1. Deploy phase 3 (with the user): the migration queues every account, so DNS records and tunnels fill over a few minutes. Check the DNS counts, the Hostname tab, and edit a real tunnel (add a test hostname, save, check its CNAME, remove it).
-2. Phase 4 (`cfworkers`, read-only): its migration ends with `QUEUE_ALL`; register a sync and an overview tab like cftunnel.
+1. Deploy phase 4 (with the user): its migration queues every account, so Workers fill within minutes. Check the Workers page and tab against the Cloudflare dashboard.
+2. Phase 5 (switch over): with the user, delete the old Workers (`tunnel-manager`, `dns-manager`) and their D1 `cf-tunnel-manager-db`, then remove the import route and script (`/api/admin/cf/import`, `src/features/cf/scripts/import.mjs`, `cf-import` in package.json) and its tests. Ask before any deletion.
+3. Ideas noted, not planned: rotate the legacy tokens (the UI marks them), Workers writes, BIND export, bulk DNS actions.
 
 ## Good to know
 

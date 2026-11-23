@@ -53,8 +53,8 @@ Rules for every step:
 - [ ] On the deployed app: edit a real tunnel (add a test hostname, then remove it) with the user.
 
 ### 4. `cfworkers` (read-only)
-- [ ] Snapshot of scripts, custom domains, routes; Workers tab; `/app/workers/<account>`.
-- [ ] Tests.
+- [x] Snapshot of scripts, custom domains, routes (routes per zone, only with Workers Routes); Workers tab in Ringkasan; `/admin/workers` (`?account=` instead of a path per account).
+- [x] Tests (`cfworkers.test.ts`, 3): domains and routes per Worker, accounts without the permission, routes skipped without Workers Routes, scripts gone from Cloudflare dropped, admin only. Checked in Chrome with mocked data.
 
 ### 5. Switch over
 - [ ] Deploy (with the user), import tokens, compare with the old apps.
