@@ -1,10 +1,10 @@
-import { BarChart3, ShieldCheck, BadgeCheck, Building2, CodeXml, HandCoins, Home, LayoutDashboard, ListTodo, Megaphone, MessageCircle, TimerReset, Upload, UserRound, Users, UsersRound } from 'lucide-react'
+import { BarChart3, ShieldCheck, BadgeCheck, Building2, CodeXml, HandCoins, Home, ListTodo, Megaphone, MessageCircle, TimerReset, Upload, UserRound, Users, UsersRound } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 export default defineClient({
   // Combined areas: the /app entries come first, then the admin's. Groups appear in the order of their first entry,
-  // so "Menu" (Beranda, Profil, Dashboard) and "Operasional" lead; ungrouped /admin entries sit under the starter's
-  // "Pengelolaan" with Pengguna (10), Pengaturan (80) and Backup (90).
+  // so "Menu" (Beranda, Profil) and "Operasional" lead. /admin (a greeting only) has no entry: Beranda is the home.
+  // Ungrouped /admin entries sit under the starter's "Pengelolaan" with Pengguna (10), Pengaturan (80) and Backup (90).
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'app', path: '/app/akun', label: 'Profil & verifikasi', icon: UserRound, order: 1 },
@@ -14,7 +14,6 @@ export default defineClient({
     { area: 'app', path: '/app/operasional/nomor', label: 'Verifikasi nomor', icon: MessageCircle, order: 93, group: 'Operasional' },
     { area: 'app', path: '/app/operasional/laporan', label: 'Laporan', icon: BarChart3, order: 94, group: 'Operasional' },
     { area: 'app', path: '/app/operasional/pekerjaan', label: 'Antrean kerja', icon: TimerReset, order: 95, group: 'Operasional' },
-    { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0, group: 'Menu' },
     { area: 'admin', path: '/admin/kampanye', label: 'Kampanye', icon: Megaphone, order: 1, group: 'Kampanye' },
     { area: 'admin', path: '/admin/verifikasi', label: 'Verifikasi identitas', icon: BadgeCheck, order: 2, group: 'Kampanye' },
     { area: 'admin', path: '/admin/anggota', label: 'Anggota', icon: UsersRound, order: 3, group: 'Kampanye' },
