@@ -91,7 +91,8 @@ export default function Report({ campaignId }: { campaignId?: number }) {
   }, [period, fromDay, toDay])
 
   const params = new URLSearchParams({ from: window.from, to: window.to, status })
-  if (!campaignId && campaign !== 'all') params.set('kampanye', campaign)
+  // Inside a campaign's workspace the report is that campaign's; elsewhere the picker chooses one or all.
+  if (campaign !== 'all') params.set('kampanye', campaign)
   if (cs !== 'all') params.set('cs', cs)
   const key = `/api/operasional/laporan?${params.toString()}`
   const { data, error, isLoading } = useQuery<ReportView>({ queryKey: [key] })
