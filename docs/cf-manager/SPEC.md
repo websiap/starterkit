@@ -54,18 +54,18 @@ A new Cloudflare product is a new plugin that uses `cf`'s client and accounts; i
 
 - **Ringkasan**: one cross-account search, tabs Hostname Tunnel / Domain / Workers. Search covers hostnames, domains, and record content (so "what points to IP X" works). Hostname rows have a status dot (up/down, latency), "Cek" per row and "Cek semua" (bounded parallelism).
 - **Akun**: tokens and their accounts, permissions, last sync, legacy marker, replace token.
-- **DNS**: `/admin/dns/<account>/<zone>`.
+- **DNS**: `/admin/dns`; a domain's records open in a sheet (`?zone=<zone_id>`).
 - **Tunnel**: `/admin/tunnel/<account>/<tunnel>`.
 - **Workers**: `/admin/workers/<account>`.
 - **Aktivitas**: the activity log.
 - **Pengaturan**, **Backup**: the starter's. The `cf` settings group: sync interval (off, 1, 3, 6, 12, 24 hours; default 6), accounts synced together (default 3), "Kelola DNS otomatis" checked by default in the tunnel editor.
-- The account is in the URL as its Cloudflare account ID (`/admin/dns/<account_id>/<zone_id>`; no global dropdown, no `x-account-id` header), so pages can be bookmarked, Back works, and replacing a token keeps the URLs.
+- The account is in the URL as its Cloudflare account ID where a page has one (the tunnel pages; the DNS sheet has only `?zone=<zone_id>` and takes the account from the zone); no global dropdown, no `x-account-id` header, so pages can be bookmarked, Back works, and replacing a token keeps the URLs.
 
 ## DNS (`cfdns`)
 
 - Same as dns-manager: CRUD for A, AAAA, CNAME, TXT, MX, NS, SRV, CAA; tabs per type with counts; proxied and TTL; "Worker" badge on Worker custom domains; tunnel CNAMEs read-only with a link to the tunnel.
 - Added: paging, search inside a zone, confirmation before delete, activity log, a search through every account's records (`/admin/dns`, and the command palette), from the snapshot.
-- Pages: `/admin/dns` (zones per account, record search), `/admin/dns/<account_id>/<zone_id>` (live records; `?q=` prefills the search). API: `/api/admin/cfdns/zones`, `/search?q=`, `/<account>/<zone>/records` (GET live, POST) and `/records/<id>` (PATCH, DELETE).
+- Pages: `/admin/dns` (zones per account, record search), a sheet over it, opened by `?zone=<zone_id>` (live records; `&q=` prefills the search; the old `/admin/dns/<account_id>/<zone_id>` redirects to it). API: `/api/admin/cfdns/zones`, `/search?q=`, `/<account>/<zone>/records` (GET live, POST) and `/records/<id>` (PATCH, DELETE).
 - Writes check that the zone belongs to the account and that the token can read DNS, read the record first (for the log, and to refuse a tunnel CNAME with 409 or a change of type with 422), call Cloudflare, then update the snapshot row and log before and after in one step. Cloudflare's own refusals (a CNAME clashing with an A record) come back as 422 with its message. SRV and CAA are written through `data`.
 - Deferred: BIND export/import, bulk actions, copy records between zones, adding zones.
 

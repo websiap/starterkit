@@ -14,8 +14,8 @@ export default defineClient({
     ])
     const q = query.toLowerCase()
     return [
-      ...zones.filter((z) => z.name.includes(q)).slice(0, 5).map((z) => ({ id: z.zone_id, label: z.name, description: z.account_name, group: 'Domain', href: `/admin/dns/${z.account_id}/${z.zone_id}`, icon: Globe })),
-      ...records.slice(0, 6).map((r) => ({ id: r.record_id, label: r.name, description: `${r.type} → ${r.content}`, group: 'Record DNS', href: `/admin/dns/${r.account_id}/${r.zone_id}?q=${encodeURIComponent(r.name)}` })),
+      ...zones.filter((z) => z.name.includes(q)).slice(0, 5).map((z) => ({ id: z.zone_id, label: z.name, description: z.account_name, group: 'Domain', href: `/admin/dns?zone=${z.zone_id}`, icon: Globe })),
+      ...records.slice(0, 6).map((r) => ({ id: r.record_id, label: r.name, description: `${r.type} → ${r.content}`, group: 'Record DNS', href: `/admin/dns?zone=${r.zone_id}&q=${encodeURIComponent(r.name)}` })),
     ]
   },
 })
