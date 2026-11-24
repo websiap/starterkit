@@ -9,7 +9,7 @@
 
 ## Next
 
-The seed script (`bun run seed`, phase 0's last item), then PLAN phase 9 (release acceptance: SPEC §10 green, backup and restore, manual pass). The seed is written through the HTTP APIs (branches, staff, teachers, students, assign, sessions); it must refuse to run twice.
+PLAN phase 9 (release acceptance): SPEC §10 green, backup and restore of a seeded database (the alarm after restore must not generate twice), a manual pass of every page on desktop and 360 px with the three roles. `bun run seed` exists (tested in workerd).
 
 ## What exists
 
