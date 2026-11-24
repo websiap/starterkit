@@ -1,29 +1,27 @@
 # Handoff: bimbel
 
-## Where the work stands (2026-11-24)
+## Where the work stands (2026-11-25)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Nothing pushed.
-- The user set the goal (2026-11-24) of finishing every PLAN phase with work committed in steps. Release (`bimbel/v0.1.0`) and deployment still need a separate request.
-- Phases 0 to 8 are done and committed (see the PLAN log). Step status lives in [PLAN.md](PLAN.md); this file only says where to pick up.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Everything is committed; **nothing is pushed**. `origin/main` had nothing new to merge when last checked.
+- The user's goal (2026-11-24): finish every PLAN phase, committed in steps. **PLAN phases 0 to 9 are done** (see the log in [PLAN.md](PLAN.md)). `bun run check`, `bun run test` (all green) and `bun run build` pass; `init-project --check` passes.
+- Not done, by design: the release tag `bimbel/v0.1.0` and any deployment. Both need the user's explicit request (AGENTS.md, "Releasing a project branch").
 - Naming: the project is called **bimbel** everywhere. Never use the reference app's name as a project term.
 
 ## Next
 
-PLAN phase 9 (release acceptance): SPEC §10 green, backup and restore of a seeded database (the alarm after restore must not generate twice), a manual pass of every page on desktop and 360 px with the three roles. `bun run seed` exists (tested in workerd).
+Nothing is queued. Likely next steps, each on the user's word: push the branch; release `bimbel/v0.1.0` (inspect remote tags first, lightweight tag only); deploy (separate authorization; set `AUTH_PEPPER` and `SETTINGS_KEY`, create the first admin, run `bun run seed -- --url <worker>` only for a demo). Anything new starts from SPEC.md and a new PLAN phase.
 
 ## What exists
 
-- `src/features/bimbel/`: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, every table of SPEC §3), `settings.ts`, `contract.ts` (types, parsers, error helpers shared with the browser), `access.ts` (`actorOf`, `meOf`, `scopeBranch`, `activeBranch`), `audit.ts`, `http.ts` (route helpers: `reply`, `ids`, `branchQuery`), `client.ts`, `app/` (React pages, `me.ts` holds the role the `session` hook loads), `routes/`, `test-support.ts` (test helpers, never imported by the Worker).
-- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, role labels. The plugin serves `/` (redirect to `/app`), `/app` (Beranda) and `/admin` (leaves for `/app`).
-- UI helpers in `app/`: `branch.tsx` (`useBranch`, `BranchPicker`, `branchParam`, `NeedBranch`), `fields.tsx` (`Field`), `me.ts`. Forms use `FormDialog` from `@/features/auth/admin/UserDialogs`; paged lists use `useDataTable` with `extra: ['cabang', …]` so the branch stays in the URL.
-- Tests: `test-support.ts` has `api()` (central admin plus `get/post/put/patch/del`), `newBranch`, `newStaff`, `withSql`.
-- Server rules shared by phases: `assignment.ts` (quota, level, branch checks, `unassign`, `recheckTeacher`), `billing.ts` (`tariffFor`, `insertBill`), `time.ts` (business-timezone dates, school year). `GET /api/bimbel/defaults` feeds `useDefaults()` (fee, lesson days, today).
-- Server functions return `{ error, status }` for failures (`isError`); routes pass the result to `reply()`.
+- `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`), `settings.ts`, `contract.ts` (types and input parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain (`branches`, `staff`, `students`, `teachers`, `assign`, `schedule`, `billing`, `payments`, `tariffs`, `autobilling`, `cash`, `attendance`, `kiosk`, `token`, `dashboard`, `audit`), `app/` (React pages), `routes/` (thin API routes, SPA pages, public `/`, `/k/:token`, `/kiosk`), `seed.ts`, tests next to the code.
+- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`. The plugin serves `/`, `/app` and `/admin` (leaves for `/app`).
+- Roles are resolved in the Durable Object on every call (`actorOf`); `GET /api/bimbel/me` and the `session` hook only hide menu entries.
+- The rules to remember are in [AGENTS.project.md](../../AGENTS.project.md): hidden settings, public kiosk routes, seed, dev tips.
 
 ## Good to know
 
-- Tailwind in dev does not pick up the classes of a brand-new component file until the dev server restarts (a missing `md:grid-cols-2` looked like a layout bug). Stop it by its PID (`ss -ltnp | grep :5180`), not `pkill`.
-- Dev: `bun run dev -- --port 5180`; the local account is `admin` / `Password123!@#` (create it on `/setup` or by `POST /api/auth/register` when local data is new). Do not reset `.wrangler/state`.
-- Browser checks: Playwright (`playwright-core` from another project's `node_modules`, Chromium from `~/.cache/ms-playwright`), see the scripts in the session scratchpad if it still exists.
+- Dev: `bun run dev -- --port 5180`; local account `admin` / `Password123!@#`. A new component file with new Tailwind classes needs a dev-server restart; stop the server by its PID (`ss -ltnp | grep :5180`), not `pkill`. Local data has demo branches, a teacher `g-001` and a branch admin `admin-sby` made by hand during the work (passwords changed: `Guru-password-456!`, `Staff-password-456!`). Do not reset `.wrangler/state` unless asked.
+- Browser checks used Playwright (`playwright-core` from another project's `node_modules`, Chromium in `~/.cache/ms-playwright`). The last sweep (every page, three roles, 1280 and 360 px) was clean.
+- Known, not ours: on `/admin/settings` at 360 px a starter select overflows by a few pixels (the starter's page, unchanged).
 - Prototypes (`docs/bimbel/prototypes/`, `spec-interactive.html`) are the visual reference; serve `docs/bimbel` with `python3 -m http.server`.
 - Reference source: `opensrc path imismaindra/SIMANLES` (behaviour only).
