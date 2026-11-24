@@ -2,14 +2,14 @@
 
 ## Where the work stands (2026-11-25)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Everything is committed; **nothing is pushed**. `origin/main` was merged on 2026-11-25 (phone `mobileNav`).
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Everything is committed and pushed; **released as `bimbel/v0.1.0`** (lightweight tag on `103b4ea`, 2026-11-25). `origin/main` was merged on 2026-11-25 (phone `mobileNav`).
 - The user's goal (2026-11-24): finish every PLAN phase, committed in steps. **PLAN phases 0 to 9 are done** (see the log in [PLAN.md](PLAN.md)). `bun run check`, `bun run test` (all green) and `bun run build` pass; `init-project --check` passes.
-- Not done, by design: the release tag `bimbel/v0.1.0` and any deployment. Both need the user's explicit request (AGENTS.md, "Releasing a project branch").
+- Not done, by design: a GitHub Release and any deployment. Both need the user's explicit request (AGENTS.md, "Releasing a project branch").
 - Naming: the project is called **bimbel** everywhere. Never use the reference app's name as a project term.
 
 ## Next
 
-Nothing is queued. Likely next steps, each on the user's word: push the branch; release `bimbel/v0.1.0` (inspect remote tags first, lightweight tag only); deploy (separate authorization; set `AUTH_PEPPER` and `SETTINGS_KEY`, create the first admin, run `bun run seed -- --url <worker>` only for a demo). Anything new starts from SPEC.md and a new PLAN phase.
+Nothing is queued. Likely next steps, each on the user's word: a GitHub Release for `bimbel/v0.1.0`; deploy (separate authorization; set `AUTH_PEPPER` and `SETTINGS_KEY`, create the first admin, run `bun run seed -- --url <worker>` only for a demo). Anything new starts from SPEC.md and a new PLAN phase.
 
 ## What exists
 
