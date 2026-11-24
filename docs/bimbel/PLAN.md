@@ -47,11 +47,11 @@ Tests: TC-04, TC-05, branch isolation, promotion once, grade change drops an unq
 
 ### 3. Teachers and assignment
 
-- [ ] Teachers table with levels, branches, students/quota bar; detail sheet with assigned students.
-- [ ] Create, edit, deactivate; `Buat akun` and reset password for the linked account.
-- [ ] Assign, unassign, batch assign; automatic assignment with preview then apply.
-- [ ] Paste import.
-- [ ] Teacher's "Siswa saya" page.
+- [x] Teachers table with levels, branches, students/quota bar; detail sheet with assigned students.
+- [x] Create, edit, deactivate; `Buat akun` and reset password for the linked account.
+- [x] Assign, unassign, batch assign; automatic assignment with preview then apply.
+- [x] Paste import.
+- [x] Teacher's "Siswa saya" page.
 
 Tests: TC-06, TC-07, other-branch teacher refused, batch never exceeds the quota, auto-assign order and re-check.
 
@@ -115,3 +115,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: phase 0 done: `init-project bimbel`, config (home and notes off, combined areas), plugin with migration `bimbel_0001_core`, `actorOf`/`meOf`, `GET /api/bimbel/me`, the `session` hook, and a role-aware Beranda. `bimbel_audit.user_id` has no foreign key: an `ON DELETE SET NULL` would update an append-only table. Seed script postponed (it needs the create APIs).
 - 2026-11-24: phase 1 done: branches (create, edit, deactivate, code locked once a receipt carries it), branch admin accounts (create, move), branch picker in the top bar (`?cabang=`, remembered for the session), audit writer and the audit page with filters. Usernames cannot contain dots (starter rule: `a-z 0-9 _ -`).
 - 2026-11-24: phase 2 done: students (list with filters and the archive tab, registration with the fee entry and this month's bill, edit, status rules, archive and restore, yearly promotion once per branch and school year, paste import, `GET /api/bimbel/defaults`). Archiving keeps the teacher; restoring re-checks the quota and drops the teacher with a notice when it no longer holds. List facet values must be lowercase (starter list reader). The teacher filter offers none/any until phase 3 adds teachers.
+- 2026-11-25: phase 3 done: teachers (list, detail sheet with quota bar, create/edit/deactivate, account and password reset, paste import), assignment (single, batch up to the quota, automatic with preview then apply that re-checks each pair), and Siswa saya for teachers. Dropping a level or branch a teacher still has students or sessions for is refused. A branch admin cannot change a shared teacher's branches.

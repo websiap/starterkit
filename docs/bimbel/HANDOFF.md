@@ -4,12 +4,12 @@
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Nothing pushed.
 - The user set the goal (2026-11-24) of finishing every PLAN phase with work committed in steps. Release (`bimbel/v0.1.0`) and deployment still need a separate request.
-- Phases 0 to 2 are done and committed (see the PLAN log). Step status lives in [PLAN.md](PLAN.md); this file only says where to pick up.
+- Phases 0 to 3 are done and committed (see the PLAN log). Step status lives in [PLAN.md](PLAN.md); this file only says where to pick up.
 - Naming: the project is called **bimbel** everywhere. Never use the reference app's name as a project term.
 
 ## Next
 
-PLAN phase 3 (teachers and assignment). The seed script (`bun run seed`, phase 0's last item) is written after phase 3 or 4, when the create APIs it calls exist.
+PLAN phase 4 (schedule). The seed script (`bun run seed`, phase 0's last item) is written after phase 4, through the HTTP APIs (branches, staff, teachers, students, assign, sessions); it must refuse to run twice.
 
 ## What exists
 

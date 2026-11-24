@@ -206,3 +206,74 @@ export function parseStudentRows(records: unknown): { rows: StudentInput[] } | {
 
 /** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
 export type Defaults = { businessName: string; registrationFee: number; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number }
+
+// ---------- Teachers and assignment (phase 3) ----------
+
+export type Teacher = {
+  id: number; userId: number | null; username: string | null
+  name: string; phone: string; employeeNo: string | null; birthDate: string | null; address: string
+  active: boolean; levels: Level[]; branches: { id: number; name: string }[]
+  /** Active, non-archived students now (all branches) and the quota they count against. */
+  students: number; quota: number
+}
+export type TeacherInput = { name: string; phone: string; employeeNo: string | null; birthDate: string | null; address: string; levels: Level[]; branchIds: number[] }
+export type TeacherStudent = { id: number; name: string; grade: number; level: Level; status: StudentStatus; branchId: number; branchName: string }
+export type TeacherDetail = Teacher & { studentList: TeacherStudent[] }
+
+export function parseTeacher(value: unknown, withBranches: boolean): TeacherInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 100)
+  if (!name) errors.name = 'Nama guru wajib diisi (paling banyak 100 karakter).'
+  const phoneRaw = typeof input.phone === 'string' ? input.phone.trim() : ''
+  const phone = phoneRaw ? phoneValue(phoneRaw) : ''
+  if (phone === null) errors.phone = 'Nomor HP 9–15 angka.'
+  const employeeRaw = typeof input.employeeNo === 'string' ? input.employeeNo.trim() : ''
+  if (employeeRaw.length > 40) errors.employeeNo = 'Nomor induk paling banyak 40 karakter.'
+  const birthRaw = typeof input.birthDate === 'string' ? input.birthDate.trim() : ''
+  const birthDate = birthRaw ? dateValue(birthRaw) : null
+  if (birthRaw && !birthDate) errors.birthDate = 'Tanggal lahir tidak valid (YYYY-MM-DD).'
+  const address = text(input.address, 300, true)
+  if (address === null) errors.address = 'Alamat paling banyak 300 karakter.'
+  const levels = Array.isArray(input.levels) ? [...new Set(input.levels)] : []
+  if (!levels.length || !levels.every((level): level is Level => LEVELS.includes(level as Level))) errors.levels = 'Pilih minimal satu jenjang yang diajar.'
+  const branchIds = Array.isArray(input.branchIds) ? [...new Set(input.branchIds.map(parseId))] : []
+  if (withBranches && (!branchIds.length || branchIds.includes(null))) errors.branchIds = 'Pilih minimal satu cabang tempat mengajar.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { name: name!, phone: phone as string, employeeNo: employeeRaw || null, birthDate, address: address!, levels: levels as Level[], branchIds: branchIds as number[] }
+}
+
+/** Pasted teacher rows: `levels` is a list such as "SD, SMP" (also `SMA/SMK`). */
+export function parseTeacherRows(records: unknown): { rows: TeacherInput[] } | { issues: ImportIssueRow[] } | BimbelError {
+  if (!Array.isArray(records) || records.length === 0) return invalid('Tidak ada baris untuk diimpor.')
+  if (records.length > 1000) return invalid('Paling banyak 1000 baris sekali impor.')
+  const rows: TeacherInput[] = []
+  const issues: ImportIssueRow[] = []
+  const seen = new Set<string>()
+  records.forEach((record, row) => {
+    const cells = asRecord(record) ?? {}
+    const cell = (key: string) => typeof cells[key] === 'string' ? (cells[key] as string) : ''
+    const levels = cell('levels').toUpperCase().split(/[\s,;/]+/).map(item => item === 'SMK' ? 'SMA' : item).filter(Boolean)
+    const result = parseTeacher({ ...cells, levels, birthDate: cell('birthDate') ? dateCell(cell('birthDate')) ?? 'x' : '', branchIds: [1] }, true)
+    if (isError(result)) {
+      for (const [field, message] of Object.entries(result.errors ?? { name: result.error })) if (field !== 'branchIds') issues.push({ row, field, message })
+      return
+    }
+    const key = result.employeeNo?.toLowerCase()
+    if (key && seen.has(key)) issues.push({ row, field: 'employeeNo', message: 'Nomor induk dobel di data yang ditempel.' })
+    if (key) seen.add(key)
+    rows.push(result)
+  })
+  return issues.length ? { issues } : { rows }
+}
+
+export type AssignResult = { assigned: number; failed: { studentId: number; name: string; message: string }[] }
+export type AutoProposal = {
+  items: { studentId: number; studentName: string; level: Level; teacherId: number; teacherName: string }[]
+  skipped: { studentId: number; studentName: string; level: Level; message: string }[]
+}
+export type MyStudent = { id: number; name: string; grade: number; level: Level; status: StudentStatus; branchName: string }
+
+/** A row of the student list, as the pages use it. */
+export type ListedStudent = Student

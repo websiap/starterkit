@@ -91,3 +91,23 @@ export async function newStudent(a: Api, branchId: number, over: Record<string, 
   if (response.status !== 201) throw new Error(`student failed: ${response.status} ${await response.text()}`)
   return (await response.json<{ student: import('./contract').Student }>()).student
 }
+
+export const teacherBody = (over: Record<string, unknown> = {}) => ({
+  name: 'Bu Sari', phone: '0811-222-333', employeeNo: 'G-001', birthDate: '1990-05-01', address: 'Jl. Melati 5', levels: ['SD', 'SMP'], branchIds: [] as number[], ...over,
+})
+
+/** Creates a teacher through the API (central admin) teaching at `branchIds`. */
+export async function newTeacher(a: Api, branchIds: number[], over: Record<string, unknown> = {}, cookie = a.admin) {
+  const response = await a.post('/api/bimbel/teachers', teacherBody({ branchIds, ...over }), cookie)
+  if (response.status !== 201) throw new Error(`teacher failed: ${response.status} ${await response.text()}`)
+  return response.json<import('./contract').Teacher>()
+}
+
+/** Gives the teacher an account, signs in (after the forced password change) and returns the cookie. */
+export async function teacherSession(a: Api, teacherId: number, username: string) {
+  const created = await a.post(`/api/bimbel/teachers/${teacherId}/account`, { username, password: PASSWORD })
+  if (created.status !== 201) throw new Error(`account failed: ${created.status} ${await created.text()}`)
+  const first = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: PASSWORD } }))
+  await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-guru-123!' } })
+  return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-guru-123!' } }))
+}

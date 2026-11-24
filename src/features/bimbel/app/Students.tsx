@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Archive, ClipboardPaste, GraduationCap, Pause, Pencil, Play, Plus, RotateCcw, UserMinus, Users } from 'lucide-react'
+import { Archive, ClipboardPaste, GraduationCap, Pause, Pencil, Play, Plus, RotateCcw, UserCheck, UserMinus, Users, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -15,6 +15,7 @@ import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { gradeLabel, type PromotionPreview, type Student, type StudentChange, type StudentStatus } from '../contract'
+import { AssignDialog } from './AssignDialog'
 import { branchParam, useBranch } from './branch'
 import { useDefaults } from './me'
 import { GRADE_OPTIONS, STATUS_LABEL, STATUS_VARIANT, notify } from './labels'
@@ -45,6 +46,7 @@ export default function Students() {
   const table = useDataTable<Student>({ endpoint: '/api/bimbel/students', facets: FACET_IDS, defaultSort: 'name', extra: EXTRA })
   const defaults = useDefaults()
   const [form, setForm] = useState<{ student?: Student } | null>(null)
+  const [assigning, setAssigning] = useState<Student | null>(null)
   const [importing, setImporting] = useState(false)
   const [promotion, setPromotion] = useState<PromotionPreview | null>(null)
   const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
@@ -102,6 +104,8 @@ export default function Students() {
         actions={s => <RowActions label={`Aksi untuk ${s.name}`}
           actions={[
             { label: 'Ubah data', icon: Pencil, onSelect: () => setForm({ student: s }) },
+            { label: s.teacherId ? 'Ganti guru' : 'Tugaskan guru', icon: UserCheck, onSelect: () => setAssigning(s), hidden: s.status === 'keluar' || s.archived },
+            { label: 'Lepas guru', icon: UserX, onSelect: () => void request(`/api/bimbel/students/${s.id}/teacher`, 'DELETE').then(() => toast.success('Guru dilepas.')), hidden: s.teacherId === null || s.archived },
             { label: 'Jadikan cuti', icon: Pause, onSelect: () => void change(s, 'status', { status: 'cuti' }, `${s.name} cuti.`), hidden: s.status !== 'aktif' || s.archived },
             { label: 'Aktifkan kembali', icon: Play, onSelect: () => void change(s, 'status', { status: 'aktif' }, `${s.name} aktif kembali.`), hidden: s.status === 'aktif' || s.archived },
             { label: 'Pulihkan dari arsip', icon: RotateCcw, onSelect: () => void change(s, 'archive', { archived: false }, `${s.name} dipulihkan.`), hidden: !s.archived },
@@ -111,6 +115,7 @@ export default function Students() {
             { label: 'Arsipkan', icon: Archive, onSelect: () => setPending({ student: s, kind: 'archive' }), hidden: s.archived },
           ]} />} />
 
+      {assigning && <AssignDialog student={assigning} onClose={() => setAssigning(null)} />}
       {form && <StudentForm student={form.student} branchId={branchId} defaultFee={defaults?.registrationFee ?? 100000} onClose={() => setForm(null)} />}
 
       <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null) }} destructive
