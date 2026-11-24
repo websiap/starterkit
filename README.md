@@ -36,6 +36,8 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
+Local data uses one shared account so people and agents can test together without resetting it: username `admin`, password `Password123!@#`. Create it on `/setup` when local data is new. It is for local dev and preview only; never use it on a deployed Worker.
+
 Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
 ## Scripts
