@@ -1,21 +1,83 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Copy } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Badge } from '@/ui/components/badge'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/ui/components/card'
+import { Input } from '@/ui/components/input'
 import { Button } from '@/ui/components/button'
 import { Switch } from '@/ui/components/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { PageHeader } from '@/ui/page'
 import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, request } from '@/ui/shared'
-import type { AccessInfo, AccessRow } from '../contract'
+import type { AccessInfo, AccessRow, Share } from '../contract'
+import { Field, selectClass } from './edit/common'
 import { createTranslator } from '../shared/i18n'
 import { ACCESS_URL, useTree } from './api'
 import { FocusPersonPicker } from './tree/FocusPersonPicker'
 
 const t = createTranslator('id')
+
+const when = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' })
+
+/** Links that let anyone read names without an account, until they expire or are cancelled. */
+function SharesCard() {
+  const shares = useQuery({ queryKey: ['/api/silsilah/shares'], queryFn: () => request<{ shares: Share[] }>('/api/silsilah/shares') })
+  const [label, setLabel] = useState('')
+  const [days, setDays] = useState('7')
+  const [fresh, setFresh] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  async function create() {
+    setBusy(true)
+    try {
+      const result = await request<{ path: string }>('/api/silsilah/shares', 'POST', { label, days: Number(days) })
+      setFresh(`${location.origin}${result.path}`)
+      setLabel('')
+    } catch (error) {
+      toast.error(error instanceof RequestError ? error.message : 'Gagal membuat tautan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function revoke(share: Share) {
+    try { await request(`/api/silsilah/shares/${share.id}`, 'DELETE') } catch (error) { toast.error(error instanceof RequestError ? error.message : 'Gagal mencabut tautan.') }
+  }
+
+  return <Card>
+    <CardHeader>
+      <CardTitle>Tautan baca-saja</CardTitle>
+      <CardDescription>Siapa pun yang memegang tautan bisa melihat nama semua orang, tanpa akun. Tanggal hanya muncul untuk yang sudah wafat; catatan, alamat, dan foto tidak pernah. Bagikan hanya kepada keluarga, dan cabut bila sudah tidak perlu.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); if (!busy) void create() }}>
+        <Field htmlFor="sh-label" label="Label (opsional)"><Input id="sh-label" maxLength={80} onChange={(event) => setLabel(event.target.value)} value={label} /></Field>
+        <Field htmlFor="sh-days" label="Berlaku">
+          <select className={selectClass} id="sh-days" onChange={(event) => setDays(event.target.value)} value={days}>
+            <option value="7">7 hari</option><option value="30">30 hari</option><option value="90">90 hari</option>
+          </select>
+        </Field>
+        <Button disabled={busy} type="submit">Buat tautan</Button>
+      </form>
+      {fresh ? <div className="space-y-2 rounded-lg border bg-muted p-3">
+        <p className="text-sm font-medium">Salin tautan ini sekarang; tidak akan ditampilkan lagi.</p>
+        <div className="flex gap-2"><Input aria-label="Tautan baru" readOnly value={fresh} /><Button onClick={() => { void navigator.clipboard.writeText(fresh); toast.success('Tautan disalin.') }} size="icon" variant="outline"><Copy /></Button></div>
+      </div> : null}
+      {shares.data?.shares.length ? <ul className="divide-y rounded-lg border">
+        {shares.data.shares.map((share) => {
+          const live = !share.revoked && Date.parse(share.expiresAt) > Date.now()
+          return <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm" key={share.id}>
+            <span>{share.label || 'Tanpa label'} <span className="text-muted-foreground">· dibuat {when.format(new Date(share.createdAt))} oleh {share.createdBy} · sampai {when.format(new Date(share.expiresAt))}</span></span>
+            {live ? <Button onClick={() => void revoke(share)} size="sm" variant="ghost">Cabut</Button> : <Badge variant="secondary">{share.revoked ? 'Dicabut' : 'Kedaluwarsa'}</Badge>}
+          </li>
+        })}
+      </ul> : null}
+    </CardContent>
+  </Card>
+}
 
 /** Who may edit the tree, and which person each account is. Admin only. */
 export default function MembersPage() {
@@ -65,5 +127,6 @@ export default function MembersPage() {
         </TableBody>
       </Table>
     </div>
+    <SharesCard />
   </div>
 }

@@ -126,6 +126,19 @@ const plugin = definePlugin({
   ALTER TABLE silsilah_changes ADD COLUMN undone INTEGER NOT NULL DEFAULT 0 CHECK(undone IN (0, 1));
   CREATE INDEX silsilah_changes_batch ON silsilah_changes(batch) WHERE batch IS NOT NULL;`,
     },
+    {
+      // Read-only share links: only the hash of the random token is kept.
+      name: 'silsilah_0004_shares',
+      sql: `CREATE TABLE silsilah_shares (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash) = 64),
+    label TEXT NOT NULL DEFAULT '' CHECK(length(label) <= 80),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0, 1))
+  );`,
+    },
   ],
   rowlessTables: ['silsilah_import_state', 'silsilah_import_people', 'silsilah_import_relationships'],
   rpc: {
@@ -140,6 +153,11 @@ const plugin = definePlugin({
     silsilahExport: read(({ sql }: RpcContext, actor: Actor) => silsilah.exportAll(sql, actor)),
     silsilahDuplicates: read(({ sql }: RpcContext, actor: Actor) => silsilah.listDuplicates(sql, actor)),
     silsilahMerge: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.mergePeople(sql, actor, body)),
+    silsilahShares: read(({ sql }: RpcContext, actor: Actor) => silsilah.listShares(sql, actor)),
+    silsilahShareCreate: write(({ sql }: RpcContext, actor: Actor, label: unknown, days: unknown, tokenHash: string) => silsilah.createShare(sql, actor, label, days, tokenHash)),
+    silsilahShareRevoke: write(({ sql }: RpcContext, actor: Actor, id: string) => silsilah.revokeShare(sql, actor, id)),
+    silsilahSharedIndex: read(({ sql }: RpcContext, tokenHash: string, query: string) => silsilah.sharedIndex(sql, tokenHash, query)),
+    silsilahSharedPerson: read(({ sql }: RpcContext, tokenHash: string, id: string) => silsilah.sharedPerson(sql, tokenHash, id)),
     silsilahMyAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.myAccess(sql, actor)),
     silsilahListAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.listAccess(sql, actor)),
     silsilahCreatePerson: write(({ sql }: RpcContext, actor: Actor, body: unknown, relations?: unknown[]) => silsilah.createPerson(sql, actor, body, relations)),

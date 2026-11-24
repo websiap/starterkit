@@ -50,3 +50,10 @@ export type UndoResult = { undone: string[]; revision: number }
 export type DuplicateSide = { id: string; displayName: string; gender: 'female' | 'male' | 'unspecified'; birthDate: string | null; deathDate: string | null; city: string; relationships: number; version: number; photoKey: string | null }
 export type DuplicatePair = { score: number; a: DuplicateSide; b: DuplicateSide }
 export type MergeResult = { person: Person; moved: number; skipped: number; revision: number; orphanKey?: string }
+
+export type Share = { id: string; label: string; createdAt: string; expiresAt: string; createdBy: string; revoked: boolean }
+export const SHARE_MAX_DAYS = 90
+/** One line of a shared page: a name, and the years only for someone who has died. */
+export type SharedName = { id: string; name: string; years: string | null }
+export type SharedIndex = { title: string; total: number; people: SharedName[]; expiresAt: string }
+export type SharedPerson = { title: string; expiresAt: string; person: SharedName; parents: SharedName[]; partners: SharedName[]; children: SharedName[]; siblings: SharedName[] }

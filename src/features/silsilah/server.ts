@@ -7,7 +7,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
   type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
-  type DuplicatePair, type DuplicateSide, type ExportData, type MergeResult, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
+  type DuplicatePair, type DuplicateSide, SHARE_MAX_DAYS, type Share, type SharedIndex, type SharedName, type SharedPerson, type ExportData, type MergeResult, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
 import { findPairs } from './duplicates'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
@@ -754,4 +754,71 @@ export function mergePeople(sql: SqlStorage, actor: Actor, body: unknown): Merge
   sql.exec('DELETE FROM silsilah_people WHERE id = ?', gone.id)
   log(sql, actor, 'update', 'person', keep.id, `Menggabungkan ${gone.display_name} ke dalam ${keep.display_name}.`)
   return { person: toPerson(personRow(sql, keep.id)!, false, true), moved, skipped, revision: bump(sql), orphanKey: orphanedKey(sql, gone.photo_key) }
+}
+
+// ---- Read-only share links -------------------------------------------------------------------------------------
+// An admin makes a link that expires. Anyone with it reads a plain, server-rendered view: names of everyone, but
+// dates only for people who have died, and no notes, addresses, or photos. The token is random and only its hash is kept.
+
+type ShareDbRow = { id: string; label: string; created_at: string; expires_at: string; created_by: string; revoked: number }
+const toShare = (row: ShareDbRow): Share => ({ id: row.id, label: row.label, createdAt: row.created_at, expiresAt: row.expires_at, createdBy: row.created_by, revoked: row.revoked === 1 })
+
+export function createShare(sql: SqlStorage, actor: Actor, label: unknown, days: unknown, tokenHash: string): Share | SilsilahError {
+  if (!actor.admin) return fail(403, MESSAGES.adminOnly)
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > SHARE_MAX_DAYS) return fail(400, `Lama berlaku 1 sampai ${SHARE_MAX_DAYS} hari.`)
+  if (label !== undefined && (typeof label !== 'string' || label.trim().length > 80)) return fail(400, 'Label paling banyak 80 karakter.')
+  if (!/^[0-9a-f]{64}$/.test(tokenHash)) return fail(400, 'Token tidak valid.')
+  const id = crypto.randomUUID()
+  const stamp = now()
+  const row = sql.exec<ShareDbRow>(`INSERT INTO silsilah_shares (id, token_hash, label, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?)
+    RETURNING id, label, created_at, expires_at, created_by, revoked`, id, tokenHash, (label as string | undefined)?.trim() ?? '', stamp, new Date(Date.parse(stamp) + days * 86_400_000).toISOString(), actor.name).one()
+  log(sql, actor, 'create', 'tree', null, `Membuat tautan baca-saja${row.label ? ` "${row.label}"` : ''}, berlaku ${days} hari.`)
+  return toShare(row)
+}
+
+export function listShares(sql: SqlStorage, actor: Actor): Share[] | SilsilahError {
+  if (!actor.admin) return fail(403, MESSAGES.adminOnly)
+  return sql.exec<ShareDbRow>('SELECT id, label, created_at, expires_at, created_by, revoked FROM silsilah_shares ORDER BY created_at DESC LIMIT 100').toArray().map(toShare)
+}
+
+export function revokeShare(sql: SqlStorage, actor: Actor, id: string): Share | SilsilahError {
+  if (!actor.admin) return fail(403, MESSAGES.adminOnly)
+  const row = sql.exec<ShareDbRow>('UPDATE silsilah_shares SET revoked = 1 WHERE id = ? RETURNING id, label, created_at, expires_at, created_by, revoked', id).toArray()[0]
+  if (!row) return fail(404, 'Tautan tidak ditemukan.')
+  log(sql, actor, 'delete', 'tree', null, `Mencabut tautan baca-saja${row.label ? ` "${row.label}"` : ''}.`)
+  return toShare(row)
+}
+
+/** The live share for a token hash, or null (unknown, revoked, or expired: the three look the same to a visitor). */
+const liveShare = (sql: SqlStorage, tokenHash: string) =>
+  sql.exec<{ expires_at: string }>('SELECT expires_at FROM silsilah_shares WHERE token_hash = ? AND revoked = 0 AND expires_at > ?', tokenHash, now()).toArray()[0] ?? null
+
+const sharedName = (row: PersonRow): SharedName => {
+  const dead = row.is_deceased === 1 || row.death_date !== null
+  const [born, died] = [row.birth_date?.slice(0, 4), row.death_date?.slice(0, 4)]
+  return { id: row.id, name: row.display_name, years: dead && (born || died) ? `${born ?? '?'}–${died ?? '?'}` : null }
+}
+
+export function sharedIndex(sql: SqlStorage, tokenHash: string, query: string): SharedIndex | null {
+  const share = liveShare(sql, tokenHash)
+  if (!share) return null
+  const like = `%${query.replace(/[\\%_]/g, '\\$&')}%`
+  const total = sql.exec<{ n: number }>("SELECT count(*) AS n FROM silsilah_people WHERE display_name LIKE ? ESCAPE '\\'", like).one().n
+  const rows = sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people WHERE display_name LIKE ? ESCAPE '\\' ORDER BY display_name COLLATE NOCASE LIMIT 200`, like).toArray()
+  return { title: getSetting(sql, 'silsilah.title'), total, people: rows.map(sharedName), expiresAt: share.expires_at }
+}
+
+export function sharedPerson(sql: SqlStorage, tokenHash: string, id: string): SharedPerson | null {
+  const share = liveShare(sql, tokenHash)
+  const row = share ? personRow(sql, id) : null
+  if (!share || !row) return null
+  const side = (where: string) => sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people WHERE id IN (${where}) ORDER BY birth_date IS NULL, birth_date, display_name COLLATE NOCASE`, id).toArray().map(sharedName)
+  return {
+    title: getSetting(sql, 'silsilah.title'), expiresAt: share.expires_at, person: sharedName(row),
+    parents: side("SELECT from_person_id FROM silsilah_relationships WHERE to_person_id = ?1 AND kind = 'parent'"),
+    children: side("SELECT to_person_id FROM silsilah_relationships WHERE from_person_id = ?1 AND kind = 'parent'"),
+    partners: side("SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'partner' AND (from_person_id = ?1 OR to_person_id = ?1)"),
+    siblings: side(`SELECT CASE WHEN from_person_id = ?1 THEN to_person_id ELSE from_person_id END FROM silsilah_relationships WHERE kind = 'sibling' AND (from_person_id = ?1 OR to_person_id = ?1)
+      UNION SELECT c.to_person_id FROM silsilah_relationships p JOIN silsilah_relationships c ON c.from_person_id = p.from_person_id AND c.kind = 'parent' WHERE p.kind = 'parent' AND p.to_person_id = ?1 AND c.to_person_id <> ?1`),
+  }
 }
