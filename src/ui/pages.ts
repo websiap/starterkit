@@ -153,6 +153,19 @@ export function areaLayout(area: AreaName, modules: ClientModules, project: Proj
 }
 
 /**
+ * Splits an area's navigation for the bottom bar of a phone (`mobileNav` in ProjectConfig): the entries named in
+ * `primary` that the user sees become buttons, in the order of `primary`; every other entry goes in the drawer under its
+ * group. A group left empty is dropped. Pure, for tests.
+ */
+export function mobileNavSplit(groups: NavGroup[], primary: readonly string[]): { tabs: NavItem[]; more: NavGroup[] } {
+  const items = groups.flatMap((group) => group.items)
+  const tabs = primary.flatMap((path) => items.find((item) => item.path === path) ?? [])
+  const taken = new Set(tabs.map((item) => item.path))
+  const more = groups.map((group) => ({ label: group.label, items: group.items.filter((item) => !taken.has(item.path)) })).filter((group) => group.items.length > 0)
+  return { tabs, more }
+}
+
+/**
  * The sidebar of an area for `user` (their role, and each entry's `visible`). Separate areas: the area's entries. Combined areas
  * (`project.areas`), on every page: the /app entries, then for admins the /admin entries. Each entry sits under its
  * `group`; one without a group under "Menu" (an /admin entry in combined areas under "Pengelolaan"). Groups come in
