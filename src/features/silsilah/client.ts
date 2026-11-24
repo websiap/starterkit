@@ -3,6 +3,7 @@ import type { ListPage } from '@/features/list/contract'
 import { defineClient } from '@/ui/pages'
 import { request } from '@/ui/shared'
 import type { PersonListRow } from './contract'
+import { clearOfflineData, offlineUser, rememberUser, startOffline } from './app/offline'
 
 export default defineClient({
   nav: [
@@ -13,6 +14,15 @@ export default defineClient({
     { area: 'app', path: '/app/impor-ekspor', label: 'Impor & ekspor', icon: ArrowLeftRight, order: 25 },
     { area: 'app', path: '/app/anggota', label: 'Anggota', icon: ShieldCheck, order: 30, visible: (user) => user.role === 'admin' },
   ],
+  // Offline reading: the worker keeps the shell and the last data; a signed-in user is remembered for an offline start.
+  start: () => startOffline(),
+  session: (user) => rememberUser(user),
+  offlineUser: () => offlineUser(),
+  logout: async (_user, next) => {
+    const done = await next()
+    if (done) await clearOfflineData()
+    return done
+  },
   // The command palette (Ctrl/⌘+K) finds people by name and opens them on the tree.
   search: async (query, area) => {
     if (area !== 'app') return []

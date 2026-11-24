@@ -172,12 +172,14 @@ Large imports are sent in chunks of 500 records. The first chunk opens an import
 - SQLite takes at most 100 bound parameters per statement: bulk inserts are chunked.
 - R2 has a free allowance (10 GB). R2 is a requirement (question 1); whether turning it on needs a payment method on the account is checked while writing the deploy notes, and the README says so.
 
-## Later phases
+## Later phases (built after the first version)
 
-- **Offline reading** (question 3): the shell and the last tree cached in the browser, read-only offline; edits need a connection.
-- **Public read-only link** (question 4, not in the first version): a link with an expiry, living people's details hidden.
-- **Undo** of one's own last edit, from the history.
-- **Duplicates**: find people with similar names and dates, and merge them (HERITG's P1 list).
+- **Offline reading**: a service worker keeps the shell and the last tree, person pages, and photos; read-only offline; sign-out clears them.
+- **Public read-only link**: `/s/<token>`, expires (1 to 90 days), revocable by an admin, names for everyone but dates only for people who have died, no notes, addresses, or photos.
+- **Undo** of one's own latest action, from the history page.
+- **Duplicates**: find people with similar names and dates (`/app/duplikat`), and merge them.
+
+Not built: a person's photo change and an import cannot be undone; a merge cannot be undone.
 
 ## Questions (all decided 2026-11-24, as recommended)
 

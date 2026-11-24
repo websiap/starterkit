@@ -64,10 +64,10 @@ Rules for every step:
 - [ ] Deployed once to a test account (needs the user).
 
 ### Later
-- [ ] Offline reading (SPEC "Later phases").
-- [ ] Public read-only link.
-- [ ] Undo of one's own last edit.
-- [ ] Duplicate finder and merge.
+- [x] Offline reading (SPEC "Later phases"): a service worker (`/silsilah-sw.js`, built in production only) keeps the shell, assets, the last tree, person pages, and photos; the session hooks remember the user for an offline start; pages become read-only offline; sign-out clears the kept data.
+- [x] Public read-only link: `/s/<token>`, server-rendered, names for everyone but dates only for the dead, no notes, addresses, or photos; 1 to 90 days; only the token's hash is kept; admins create and revoke on Anggota.
+- [x] Undo of one's own last edit: the latest action of the caller (a person with its relationships is one action) is taken back all or nothing, refused when someone changed the same records since; photos and imports are not undoable.
+- [x] Duplicate finder and merge: `/app/duplikat` lists look-alikes (similar names, birth years within one, genders that agree, not related); a merge fills gaps, moves links, follows an account, and is not undoable.
 
 ## Log
 
@@ -78,3 +78,4 @@ Rules for every step:
 - 2026-11-24: Phase 3 done. The photo is removed through `DELETE /people/:id/no-photo` (a route file that exports `upload` takes only multipart, so the DELETE lives in its own file). A person's relations are sent as `relations: [{ ofPersonId, role }]`. After a 409 the editors keep the typed values and take the stored version as their new base, so a second Save overwrites knowingly. Checked in two headless browsers: add, edit, conflict, photo, add relative, delete relationship and person, live count.
 - 2026-11-25: Phase 4 done (Anggota and Riwayat pages, member rule tests).
 - 2026-11-25: Phase 5 done. Import and export live at `/app/impor-ekspor`; `GET /api/silsilah/export` feeds the files, `POST /api/silsilah/import` takes chunks into staging tables (`silsilah_0002_import`, not in backups) and the last chunk commits in one write. A `.heritg` without a password is a plain ZIP; with one it is sealed. PNG and SVG use the same layout code as the canvas. Checked in a browser: all four downloads, a sealed archive back in with a wrong and a right password, replace with the title typed (212 people, relationships, and the photo restored).
+- 2026-11-25: The "Later" list is done. Offline was checked in a production preview with Chromium offline (tree, a visited profile, the offline notice, hidden edit buttons, and cleanup on sign-out). Not done: deploy to a test account, which needs the user.

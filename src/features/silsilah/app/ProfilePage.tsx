@@ -14,6 +14,8 @@ import { createTranslator, type MessageKey } from '../shared/i18n'
 import { roleForRelationship } from '../shared/relationshipRoles'
 import type { FamilyRelationship, Person } from '../shared/types'
 import { useAccess, useTree } from './api'
+import { OfflineNotice } from './OfflineNotice'
+import { useOnline } from './offline'
 import { PersonEditor } from './edit/PersonEditor'
 import { RelationshipDialog } from './edit/RelationshipDialog'
 import { personLifeSummary } from './tree/lifeSummary'
@@ -29,7 +31,8 @@ export default function ProfilePage() {
   const { id = '' } = useParams()
   const detail = useQuery({ queryKey: [`/api/silsilah/people/${id}`], queryFn: () => request<PersonDetail>(`/api/silsilah/people/${id}`) })
   const { people } = useTree()
-  const canEdit = useAccess().data?.me.canEdit ?? false
+  const online = useOnline()
+  const canEdit = (useAccess().data?.me.canEdit ?? false) && online
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [relationship, setRelationship] = useState<FamilyRelationship>()
@@ -45,6 +48,7 @@ export default function ProfilePage() {
   const address = [person.addressLine, person.city, person.province, person.country, person.postalCode].filter(Boolean).join(', ')
 
   return <div className="space-y-6">
+    <OfflineNotice />
     <PageHeader back={{ to: '/app/orang', label: 'Orang' }} title={person.displayName} description={life}
       actions={<>
         {canEdit ? <Button onClick={() => setEditing(true)}><Pencil />Ubah</Button> : null}

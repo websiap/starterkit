@@ -6,13 +6,14 @@ Rewrite this file at the end of every session.
 
 - Branch `usecase/silsilah` from `main` `0b87207`, in the worktree `~/Projects/websiap-starterkit-silsilah`. Everything is committed; **nothing is pushed**. `check`, `test`, and `build` pass.
 - Done: phases 0 to 5 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
-- Not done: deploy to a test account (needs the user) and the "Later" list (offline reading, public read-only link, undo, duplicate finder), which the spec keeps out of the first version.
+- The "Later" list is built too: undo, duplicate finder and merge, read-only share links, offline reading.
+- Not done: deploy to a test account (needs the user).
 - The R2 bucket `silsilah-files` does not exist anywhere: `bun run deploy` creates it. Local dev uses a simulated bucket.
 - `docs/silsilah/spec-interactive.html` is the visual version of SPEC.md; SPEC.md stays canonical, so change both together.
 
 ## Next
 
-Ask the user to run `bun run deploy` for a test account (it creates the R2 bucket `silsilah-files`, sets the secrets, and builds), then walk through: sign in, add people, upload a photo, export `.heritg`, import it into a second install. Nothing has been pushed or deployed yet. After that, pick from the "Later" list.
+Ask the user to run `bun run deploy` for a test account (it creates the R2 bucket `silsilah-files`, sets the secrets, and builds), then walk through: sign in, add people, upload a photo, export `.heritg`, import it into a second install. Nothing has been pushed or deployed yet. Also try the share link and offline reading on the real domain (the worker only runs in a build, over HTTPS or localhost).
 
 ## Good to know
 

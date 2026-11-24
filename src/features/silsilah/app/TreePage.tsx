@@ -12,6 +12,8 @@ import type { RelationshipLanguage } from '../shared/types'
 import type { GenerationLimits } from '../shared/types'
 import { useAccess, useTree } from './api'
 import { DisplaySheet } from './DisplaySheet'
+import { OfflineNotice } from './OfflineNotice'
+import { useOnline } from './offline'
 import { PersonEditor } from './edit/PersonEditor'
 import { RelativeDialog } from './edit/RelativeDialog'
 import { SelectionPanel } from './SelectionPanel'
@@ -53,7 +55,8 @@ export default function TreePage() {
   const [relativeOf, setRelativeOf] = useState<string>()
 
   const me = mePersonId === undefined ? access.data?.me.personId ?? null : mePersonId
-  const canEdit = access.data?.me.canEdit ?? false
+  const online = useOnline()
+  const canEdit = (access.data?.me.canEdit ?? false) && online
   const language = terminology as RelationshipLanguage
 
   // The selected person lives in the URL (`?orang=`), so a link, the palette, and a profile can open the tree on someone.
@@ -107,6 +110,7 @@ export default function TreePage() {
   const setLimit = (kind: keyof GenerationLimits, value: string) => setLimits((current) => ({ ...current, [kind]: value === 'all' ? null : Number(value) }))
 
   return <div className="space-y-4">
+    <OfflineNotice />
     <PageHeader title={title} description={`${people.length} orang · ${relationships.length} hubungan`}
       actions={<>
         {canEdit ? <Button onClick={() => setEditing('new')}><UserRoundPlus />Tambah orang</Button> : null}
