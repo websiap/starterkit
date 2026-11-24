@@ -211,4 +211,16 @@ export const migrations: Migration[] = [
   );
   CREATE INDEX bimbel_billing_runs_month ON bimbel_billing_runs(year, month);`,
   },
+  {
+    // The admin picks which students are promoted, so a branch can run the promotion more than once in a school year.
+    // What stays once per school year is each student: this table says who already moved up.
+    name: 'bimbel_0003_student_promotions',
+    sql: `CREATE TABLE bimbel_student_promotions (
+    student_id INTEGER NOT NULL REFERENCES bimbel_students(id),
+    school_year TEXT NOT NULL CHECK(school_year GLOB '[0-9][0-9][0-9][0-9]/[0-9][0-9][0-9][0-9]'),
+    graduated INTEGER NOT NULL DEFAULT 0 CHECK(graduated IN (0, 1)),
+    at TEXT NOT NULL DEFAULT (${NOW}),
+    PRIMARY KEY (student_id, school_year)
+  );`,
+  },
 ]

@@ -40,10 +40,10 @@ Tests: TC-03; a branch admin cannot read another branch's admin list; deactivate
 - [x] Data table: search by name, filter by level, grade, status, teacher (none / any); archived tab.
 - [x] Registration sheet with fee, discount, the derived level, and the cash entry and current bill (bills table comes from phase 0; the bill is only created when a tariff matches).
 - [x] Edit, status changes with the teacher rules of SPEC §4.2, archive and restore.
-- [x] Yearly promotion dialog: preview counts, confirm, once per school year.
+- [x] Yearly promotion dialog: the admin picks the students (nothing selected at the start), then confirms; a student moves once per school year.
 - [x] Paste import.
 
-Tests: TC-04, TC-05, branch isolation, promotion once, grade change drops an unqualified teacher.
+Tests: TC-04, TC-05, branch isolation, promotion only for the picked students and once per student per school year, grade change drops an unqualified teacher.
 
 ### 3. Teachers and assignment
 
@@ -123,3 +123,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25: phase 8 done: central dashboard (a card per branch with students, teachers, slot use, income, overdue and attendance today, a six-month income/expense chart in plain SVG, missing-tariff warning), branch dashboard, teacher's own day. The teacher's bottom navigation (Beranda, Jadwal, Siswa, Absen) is drawn from the `header` slot into the page body on phones instead of the `layout` slot: a `layout` replaces the sidebar for every role, which would mean rebuilding the starter's layout for the admins.
 - 2026-11-25: `bun run seed` done (`scripts/seed.ts`, data in `src/features/bimbel/seed.ts`): 2 branches and their admins, 4 tariffs, 8 teachers (two with accounts), 40 students, auto-assignment, a weekly schedule, bills for three months with full and partial payments, cash entries, two weeks of attendance. Refuses to run when a branch exists; the test runs it in workerd.
 - 2026-11-25: phase 9 done except the tag: `src/features/bimbel/acceptance.test.ts` covers TC-03, the teacher's session, 401 without a session, and the backup round trip of a seeded database into a second object (every bimbel table equal, pending kiosk requests absent, billing runs restored so the alarm after the restore generates nothing). A Playwright sweep of every page for the central admin, a branch admin and a teacher at 1280 and 360 px found no page errors, no 5xx, and (after narrowing the branch picker on phones) no horizontal overflow. `bun run build`: Worker bundle 469 kB; `jsqr` and `qrcode-generator` are separate browser chunks loaded on demand. 481+ tests. `origin/main` had nothing new to merge.
+- 2026-11-25 (user): the yearly promotion must let the admin pick the students first, not move everyone. Changed: SPEC 4.3; migration `bimbel_0003_student_promotions` (who moved up in a school year); `GET /api/bimbel/students/promotion` lists the candidates with what would happen to each, `POST` takes `{ studentIds }` and skips (and names) those who no longer qualify; `promotions` keeps running totals. This replaces "once per branch and school year" by "once per student and school year", so students left out can be promoted in a later run. The dialog starts with nothing selected; prototype and tests follow.

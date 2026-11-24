@@ -177,7 +177,10 @@ describe('status, grade and archive (SPEC 4.2)', () => {
 })
 
 describe('yearly promotion (SPEC 4.3)', () => {
-  it('moves everyone up one grade, graduates grade 12, skips students on leave, and runs once per school year', async () => {
+  const run = (a: Awaited<ReturnType<typeof api>>, branch: number | null, ids: unknown, cookie = a.admin) =>
+    a.post(`/api/bimbel/students/promotion${branch ? `?cabang=${branch}` : ''}`, { studentIds: ids }, cookie)
+
+  async function school() {
     const a = await api()
     const branch = await newBranch(a, 'SBY')
     const other = await newBranch(a, 'MLG')
@@ -189,29 +192,68 @@ describe('yearly promotion (SPEC 4.3)', () => {
     const elsewhere = await newStudent(a, other, { name: 'Cabang lain', grade: 4 })
     await withSql(sql => sql.exec('UPDATE bimbel_students SET teacher_id = ? WHERE id IN (?, ?, ?)', teacher, sixth.id, third.id, twelfth.id))
     await a.post(`/api/bimbel/students/${leave.id}/status`, { status: 'cuti' })
+    return { a, branch, other, teacher, sixth, third, twelfth, leave, elsewhere }
+  }
+  const gradeOf = async (a: Awaited<ReturnType<typeof api>>, id: number) => (await json<Student>(await a.get(`/api/bimbel/students/${id}`)))
 
+  it('lists the active students to choose from, with what would happen to each, and changes nothing', async () => {
+    const { a, branch, sixth, third, twelfth, leave } = await school()
     const preview = await json<PromotionPreview>(await a.get(`/api/bimbel/students/promotion?cabang=${branch}`))
-    expect(preview).toMatchObject({ done: false, promote: 2, graduate: 1, unassign: 2, onLeave: 1 })
+    expect(preview.students.map(student => student.name)).toEqual(['Kelas 12', 'Kelas 6', 'Kelas 3'])
+    expect(preview.students.find(student => student.id === twelfth.id)).toMatchObject({ nextGrade: null, losesTeacher: true, teacherName: 'Bu SD' })
+    expect(preview.students.find(student => student.id === sixth.id)).toMatchObject({ grade: 6, nextGrade: 7, losesTeacher: true })
+    expect(preview.students.find(student => student.id === third.id)).toMatchObject({ nextGrade: 4, losesTeacher: false })
+    expect(preview).toMatchObject({ onLeave: 1, alreadyPromoted: 0 })
+    expect(preview.students.map(student => student.id)).not.toContain(leave.id)
+    expect((await gradeOf(a, third.id)).grade).toBe(3)
     expect((await a.get('/api/bimbel/students/promotion')).status).toBe(400)
+  })
 
-    const run = await a.post(`/api/bimbel/students/promotion?cabang=${branch}`, {})
-    expect(run.status).toBe(200)
-    expect(await json<PromotionPreview>(run)).toMatchObject({ done: true, promote: 2, graduate: 1, unassign: 2 })
-    const after = await list(a, `?cabang=${branch}&status=aktif,cuti,keluar`)
-    const byName = Object.fromEntries(after.items.map(student => [student.name, student]))
-    expect(byName['Kelas 6']).toMatchObject({ grade: 7, teacherId: null })
-    expect(byName['Kelas 3']).toMatchObject({ grade: 4, teacherId: teacher })
-    expect(byName['Kelas 12']).toMatchObject({ status: 'keluar', teacherId: null })
-    expect(byName['Cuti']).toMatchObject({ grade: 4, status: 'cuti' })
-    expect((await json<Student>(await a.get(`/api/bimbel/students/${elsewhere.id}`))).grade).toBe(4)
+  it('promotes only the students the admin picked: grade up, grade 12 graduates, a teacher who does not teach the new level is dropped', async () => {
+    const { a, branch, teacher, sixth, third, twelfth, leave, elsewhere } = await school()
+    const response = await run(a, branch, [sixth.id, twelfth.id])
+    expect(response.status).toBe(200)
+    expect(await json(response)).toMatchObject({ promoted: 1, graduated: 1, unassigned: 2, skipped: [] })
+    expect(await gradeOf(a, sixth.id)).toMatchObject({ grade: 7, teacherId: null })
+    expect(await gradeOf(a, twelfth.id)).toMatchObject({ status: 'keluar', teacherId: null })
+    // Not picked: nothing changes. On leave and in another branch: untouched too.
+    expect(await gradeOf(a, third.id)).toMatchObject({ grade: 3, teacherId: teacher })
+    expect(await gradeOf(a, leave.id)).toMatchObject({ grade: 4, status: 'cuti' })
+    expect((await gradeOf(a, elsewhere.id)).grade).toBe(4)
+    const after = await json<PromotionPreview>(await a.get(`/api/bimbel/students/promotion?cabang=${branch}`))
+    expect(after.students.map(student => student.name)).toEqual(['Kelas 3'])
+    expect(after.alreadyPromoted).toBe(2)
+    expect(await withSql(sql => sql.exec<{ promoted: number; graduated: number; unassigned: number }>('SELECT promoted, graduated, unassigned FROM bimbel_promotions').one())).toEqual({ promoted: 1, graduated: 1, unassigned: 2 })
+    expect(await withSql(sql => sql.exec("SELECT detail FROM bimbel_audit WHERE action = 'Kenaikan kelas'").one().detail)).toContain('"picked":2')
+  })
 
-    const again = await a.post(`/api/bimbel/students/promotion?cabang=${branch}`, {})
-    expect(again.status).toBe(409)
-    expect((await json<{ error: string }>(again)).error).toContain('sudah dijalankan')
-    expect((await json<Student>(await a.get(`/api/bimbel/students/${third.id}`))).grade).toBe(4)
-    expect(await json<PromotionPreview>(await a.get(`/api/bimbel/students/promotion?cabang=${branch}`))).toMatchObject({ done: true })
-    // Another branch still can.
-    expect((await a.post(`/api/bimbel/students/promotion?cabang=${other}`, {})).status).toBe(200)
+  it('can be run again for the ones left out, but a student moves only once per school year', async () => {
+    const { a, branch, third, sixth } = await school()
+    expect((await run(a, branch, [sixth.id])).status).toBe(200)
+    const again = await run(a, branch, [sixth.id, third.id])
+    expect(again.status).toBe(200)
+    const body = await json<{ promoted: number; skipped: { studentId: number; message: string }[] }>(again)
+    expect(body.promoted).toBe(1)
+    expect(body.skipped).toHaveLength(1)
+    expect(body.skipped[0]).toMatchObject({ studentId: sixth.id })
+    expect(body.skipped[0]!.message).toContain('Sudah naik kelas')
+    expect((await gradeOf(a, sixth.id)).grade).toBe(7)
+    expect((await gradeOf(a, third.id)).grade).toBe(4)
+    expect(await withSql(sql => sql.exec<{ promoted: number }>('SELECT promoted FROM bimbel_promotions').one().promoted)).toBe(2)
+  })
+
+  it('refuses an empty choice, skips students that do not qualify, and writes nothing for a bad request', async () => {
+    const { a, branch, other, leave, elsewhere, third } = await school()
+    for (const ids of [[], undefined, 'semua', [0], [1.5], ['abc']]) expect((await run(a, branch, ids)).status, JSON.stringify(ids)).toBe(400)
+    const skipped = await json<{ promoted: number; skipped: { studentId: number; name: string; message: string }[] }>(await run(a, branch, [leave.id, elsewhere.id, 99999]))
+    expect(skipped.promoted).toBe(0)
+    expect(skipped.skipped.map(item => item.message)).toEqual(['Siswa tidak aktif (cuti, keluar, atau diarsipkan).', 'Siswa tidak ditemukan di cabang ini.', 'Siswa tidak ditemukan di cabang ini.'])
+    expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_promotions').toArray().length)).toBe(0)
+    expect((await gradeOf(a, elsewhere.id)).grade).toBe(4)
+    expect((await gradeOf(a, third.id)).grade).toBe(3)
+    // Another branch promotes its own students independently.
+    expect((await run(a, other, [elsewhere.id])).status).toBe(200)
+    expect((await gradeOf(a, elsewhere.id)).grade).toBe(5)
   })
 
   it('is refused for a branch admin in another branch and for a teacher', async () => {
@@ -219,10 +261,16 @@ describe('yearly promotion (SPEC 4.3)', () => {
     const one = await newBranch(a, 'AAA')
     const two = await newBranch(a, 'BBB')
     const cookie = await newStaff(a, 'admin-a', one)
-    expect((await a.post(`/api/bimbel/students/promotion?cabang=${two}`, {}, cookie)).status).toBe(404)
-    expect((await a.post('/api/bimbel/students/promotion', {}, cookie)).status).toBe(200)
+    const mine = await newStudent(a, one, { grade: 2 })
+    const theirs = await newStudent(a, two, { name: 'Milik B', grade: 2 })
+    expect((await run(a, two, [theirs.id], cookie)).status).toBe(404)
+    expect((await a.get(`/api/bimbel/students/promotion?cabang=${two}`, cookie)).status).toBe(404)
+    expect((await run(a, null, [mine.id], cookie)).status).toBe(200)
+    expect((await run(a, null, [theirs.id], cookie)).status).toBe(200) // own branch by default: the other branch's student is skipped
+    expect((await gradeOf(a, theirs.id)).grade).toBe(2)
     const guru = await a.member('guru')
-    expect((await a.post('/api/bimbel/students/promotion', {}, guru.cookie)).status).toBe(403)
+    expect((await run(a, null, [mine.id], guru.cookie)).status).toBe(403)
+    expect((await a.get('/api/bimbel/students/promotion', guru.cookie)).status).toBe(403)
   })
 })
 

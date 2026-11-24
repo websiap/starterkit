@@ -6,8 +6,8 @@ import { recheckTeacher, unassign, teachesLevel, type StudentFacts } from './ass
 import { writeAudit } from './audit'
 import { insertBill, tariffFor } from './billing'
 import {
-  conflict, invalid, isError, levelOf, notFound, parseId, parseRegistration, parseStudent, parseStudentRows, STUDENT_STATUSES,
-  type BimbelError, type ImportIssueRow, type PromotionPreview, type Student, type StudentChange, type StudentStatus,
+  asRecord, conflict, invalid, isError, levelOf, notFound, parseId, parseRegistration, parseStudent, parseStudentRows, STUDENT_STATUSES,
+  type BimbelError, type ImportIssueRow, type PromotionPreview, type PromotionResult, type Student, type StudentChange, type StudentStatus,
 } from './contract'
 import { firstOfMonth, localDate, monthOf, schoolYearOf, yearOf } from './time'
 
@@ -177,52 +177,74 @@ export function setArchived(sql: SqlStorage, userId: number, id: number, archive
 
 // ---------- Yearly promotion ----------
 
-type PromotionRow = { id: number; grade: number; teacher_id: number | null }
+type PromotionRow = { id: number; name: string; grade: number; teacher_id: number | null; teacher_name: string | null }
 
-function promotionPlan(sql: SqlStorage, branchId: number) {
-  const date = today(sql)
-  const schoolYear = schoolYearOf(date)
-  const done = sql.exec('SELECT 1 FROM bimbel_promotions WHERE branch_id = ? AND school_year = ?', branchId, schoolYear).toArray().length > 0
-  const rows = sql.exec<PromotionRow>("SELECT id, grade, teacher_id FROM bimbel_students WHERE branch_id = ? AND archived_at IS NULL AND status = 'aktif'", branchId).toArray()
-  const onLeave = sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_students WHERE branch_id = ? AND archived_at IS NULL AND status = 'cuti'", branchId).one().n
-  const graduating = rows.filter(row => row.grade === 12)
-  const moving = rows.filter(row => row.grade < 12)
-  const losing = moving.filter(row => row.teacher_id !== null && !teachesLevel(sql, row.teacher_id, levelOf(row.grade + 1)))
-  return { schoolYear, done, graduating, moving, losing, onLeave }
+/** Students the admin may promote now: active, not archived, and not yet promoted in this school year. */
+function promotable(sql: SqlStorage, branchId: number, schoolYear: string): PromotionRow[] {
+  return sql.exec<PromotionRow>(`SELECT s.id, s.name, s.grade, s.teacher_id, t.name AS teacher_name FROM bimbel_students s LEFT JOIN bimbel_teachers t ON t.id = s.teacher_id
+    WHERE s.branch_id = ? AND s.archived_at IS NULL AND s.status = 'aktif'
+      AND NOT EXISTS (SELECT 1 FROM bimbel_student_promotions p WHERE p.student_id = s.id AND p.school_year = ?)
+    ORDER BY s.grade DESC, s.name COLLATE NOCASE`, branchId, schoolYear).toArray()
 }
 
+const losesTeacher = (sql: SqlStorage, row: Pick<PromotionRow, 'grade' | 'teacher_id'>) =>
+  row.teacher_id !== null && (row.grade === 12 || !teachesLevel(sql, row.teacher_id, levelOf(row.grade + 1)))
+
+/** The list to choose from, with what would happen to each student. Reads only. */
 export function promotionPreview(sql: SqlStorage, userId: number, branchId: number | null): PromotionPreview | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
   const scope = scopeBranch(sql, actor, branchId)
   if (isError(scope)) return scope
-  const plan = promotionPlan(sql, scope.branch!.id)
-  return { schoolYear: plan.schoolYear, done: plan.done, promote: plan.moving.length, graduate: plan.graduating.length, unassign: plan.losing.length + plan.graduating.filter(row => row.teacher_id !== null).length, onLeave: plan.onLeave }
+  const schoolYear = schoolYearOf(today(sql))
+  const branch = scope.branch!.id
+  const rows = promotable(sql, branch, schoolYear)
+  const onLeave = sql.exec<{ n: number }>("SELECT count(*) AS n FROM bimbel_students WHERE branch_id = ? AND archived_at IS NULL AND status = 'cuti'", branch).one().n
+  const alreadyPromoted = sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_student_promotions p JOIN bimbel_students s ON s.id = p.student_id WHERE s.branch_id = ? AND p.school_year = ?', branch, schoolYear).one().n
+  return {
+    schoolYear, onLeave, alreadyPromoted,
+    students: rows.map(row => ({ id: row.id, name: row.name, grade: row.grade, level: levelOf(row.grade), nextGrade: row.grade === 12 ? null : row.grade + 1, teacherName: row.teacher_name, losesTeacher: losesTeacher(sql, row) })),
+  }
 }
 
-export function promote(sql: SqlStorage, userId: number, branchId: number | null): PromotionPreview | BimbelError {
+/**
+ * `{ studentIds }`: promotes only the students the admin picked. Each one moves up one grade (grade 12 graduates: status
+ * `keluar`) and loses the teacher when the new level is not taught; a student moves at most once per school year. A
+ * picked student who no longer qualifies (left, archived, on leave, another branch, already moved) is skipped and named.
+ */
+export function promote(sql: SqlStorage, userId: number, branchId: number | null, value: unknown): PromotionResult | BimbelError {
   const actor = manager(sql, userId)
   if (isError(actor)) return actor
   const scope = scopeBranch(sql, actor, branchId)
   if (isError(scope)) return scope
   const branch = scope.branch!
-  const plan = promotionPlan(sql, branch.id)
-  if (plan.done) return conflict(`Kenaikan kelas tahun ajaran ${plan.schoolYear} sudah dijalankan untuk cabang ${branch.name}.`)
-  let unassigned = 0
-  for (const row of plan.graduating) {
-    sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id)
-    if (row.teacher_id !== null) unassigned++
-    unassign(sql, row.id)
+  const raw = asRecord(value)?.studentIds
+  const ids = Array.isArray(raw) ? raw.map(parseId) : null
+  if (!ids || ids.length === 0 || ids.length > 1000 || ids.includes(null)) return invalid('Pilih minimal satu siswa untuk dinaikkan kelas.')
+  const schoolYear = schoolYearOf(today(sql))
+  const eligible = new Map(promotable(sql, branch.id, schoolYear).map(row => [row.id, row]))
+  const result: PromotionResult = { schoolYear, promoted: 0, graduated: 0, unassigned: 0, skipped: [] }
+  for (const id of new Set(ids as number[])) {
+    const row = eligible.get(id)
+    if (!row) {
+      const known = sql.exec<{ name: string; branch_id: number }>('SELECT name, branch_id FROM bimbel_students WHERE id = ?', id).toArray()[0]
+      const done = known && known.branch_id === branch.id && sql.exec('SELECT 1 FROM bimbel_student_promotions WHERE student_id = ? AND school_year = ?', id, schoolYear).toArray().length > 0
+      result.skipped.push({ studentId: id, name: known && known.branch_id === branch.id ? known.name : `Siswa #${id}`, message: !known || known.branch_id !== branch.id ? 'Siswa tidak ditemukan di cabang ini.' : done ? `Sudah naik kelas di tahun ajaran ${schoolYear}.` : 'Siswa tidak aktif (cuti, keluar, atau diarsipkan).' })
+      continue
+    }
+    const graduates = row.grade === 12
+    if (losesTeacher(sql, row)) { unassign(sql, row.id); result.unassigned++ }
+    if (graduates) { sql.exec("UPDATE bimbel_students SET status = 'keluar' WHERE id = ?", row.id); unassign(sql, row.id); result.graduated++ }
+    else { sql.exec('UPDATE bimbel_students SET grade = grade + 1 WHERE id = ?', row.id); result.promoted++ }
+    sql.exec('INSERT INTO bimbel_student_promotions (student_id, school_year, graduated) VALUES (?, ?, ?)', row.id, schoolYear, graduates ? 1 : 0)
   }
-  const losing = new Set(plan.losing.map(row => row.id))
-  for (const row of plan.moving) {
-    sql.exec('UPDATE bimbel_students SET grade = grade + 1 WHERE id = ?', row.id)
-    if (losing.has(row.id)) { unassign(sql, row.id); unassigned++ }
+  if (result.promoted + result.graduated > 0) {
+    sql.exec(`INSERT INTO bimbel_promotions (branch_id, school_year, promoted, graduated, unassigned) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(branch_id, school_year) DO UPDATE SET promoted = promoted + excluded.promoted, graduated = graduated + excluded.graduated, unassigned = unassigned + excluded.unassigned, done_at = excluded.done_at`,
+      branch.id, schoolYear, result.promoted, result.graduated, result.unassigned)
+    writeAudit(sql, actor, { action: 'Kenaikan kelas', branchId: branch.id, detail: { schoolYear, promoted: result.promoted, graduated: result.graduated, unassigned: result.unassigned, picked: ids.length } })
   }
-  sql.exec('INSERT INTO bimbel_promotions (branch_id, school_year, promoted, graduated, unassigned) VALUES (?, ?, ?, ?, ?)',
-    branch.id, plan.schoolYear, plan.moving.length, plan.graduating.length, unassigned)
-  writeAudit(sql, actor, { action: 'Kenaikan kelas', branchId: branch.id, detail: { schoolYear: plan.schoolYear, promoted: plan.moving.length, graduated: plan.graduating.length, unassigned } })
-  return { schoolYear: plan.schoolYear, done: true, promote: plan.moving.length, graduate: plan.graduating.length, unassign: unassigned, onLeave: plan.onLeave }
+  return result
 }
 
 // ---------- Import ----------

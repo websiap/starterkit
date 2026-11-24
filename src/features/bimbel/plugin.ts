@@ -46,7 +46,7 @@ const plugin = definePlugin({
     bimbelStudentStatus: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => students.setStatus(sql, userId, id, input)),
     bimbelStudentArchive: write(({ sql }: RpcContext, userId: number, id: number, archived: boolean) => students.setArchived(sql, userId, id, archived)),
     bimbelPromotionPreview: read(({ sql }: RpcContext, userId: number, branchId: number | null) => students.promotionPreview(sql, userId, branchId)),
-    bimbelPromotionRun: write(({ sql }: RpcContext, userId: number, branchId: number | null) => students.promote(sql, userId, branchId)),
+    bimbelPromotionRun: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => students.promote(sql, userId, branchId, input)),
     bimbelStudentImportPreview: read(({ sql }: RpcContext, userId: number, branchId: number | null, records: unknown) => students.previewImport(sql, userId, branchId, records)),
     bimbelStudentImport: write(({ sql }: RpcContext, userId: number, branchId: number | null, records: unknown) => students.importStudents(sql, userId, branchId, records)),
 

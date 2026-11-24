@@ -112,28 +112,39 @@ function setStatus(v) {
 }
 function toggleArchive() { editing.archived = !editing.archived; if (editing.archived) editing.teacherId = null; S.save(); P.close('studentSheet'); render(); P.toast(editing.archived ? 'Siswa diarsipkan.' : 'Siswa dipulihkan.') }
 
-// ---- yearly promotion (once per branch and school year)
-document.body.insertAdjacentHTML('beforeend', UI.dialog('promo', 'Kenaikan kelas 2026/2027', '<div id="promoBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button id="promoGo" class="btn btn-primary" onclick="runPromo()">Naikkan kelas</button>`))
+// ---- yearly promotion: the admin picks the students; a student moves once per school year
+const YEAR = '2026/2027'
+document.body.insertAdjacentHTML('beforeend', UI.dialog('promo', 'Kenaikan kelas ' + YEAR, '<div id="promoBody"></div>', `<span id="promoCount" class="mr-auto text-sm text-muted-foreground"></span><button class="btn btn-outline" data-close>Batal</button><button id="promoGo" class="btn btn-primary" onclick="runPromo()">Naikkan kelas</button>`))
+const promoList = () => db.students.filter((s) => s.branchId === S.branch && s.status === 'aktif' && !s.archived && s.promotedYear !== YEAR).sort((a, b) => b.grade - a.grade || a.name.localeCompare(b.name))
+const promoPicked = () => [...document.querySelectorAll('.promo-pick:checked')].map((el) => Number(el.dataset.id))
+function promoCount() {
+  const ids = promoPicked(), list = promoList().filter((s) => ids.includes(s.id))
+  const grad = list.filter((s) => s.grade >= 12).length, lose = list.filter((s) => s.teacherId && (s.grade >= 12 || !S.teacher(s.teacherId).levels.includes(S.level(s.grade + 1)))).length
+  document.getElementById('promoCount').textContent = ids.length ? `${ids.length} dipilih${grad ? `, ${grad} lulus` : ''}${lose ? `, ${lose} guru dilepas` : ''}.` : 'Belum ada yang dipilih.'
+  document.getElementById('promoGo').disabled = !ids.length
+}
+function promoAll(on) { document.querySelectorAll('.promo-pick').forEach((el) => { el.checked = on }); promoCount() }
 function openPromo() {
-  const done = db.promotions.find((p) => p.branchId === S.branch && p.year === '2026/2027')
-  const act = db.students.filter((s) => s.branchId === S.branch && s.status === 'aktif' && !s.archived)
-  const grad = act.filter((s) => s.grade >= 12).length
-  const lose = act.filter((s) => s.grade < 12 && s.teacherId && !S.teacher(s.teacherId).levels.includes(S.level(s.grade + 1))).length
-  document.getElementById('promoBody').innerHTML = done
-    ? `<p class="text-sm">Kenaikan kelas tahun ajaran 2026/2027 untuk ${S.branchName(S.branch)} sudah dijalankan pada ${UI.date(done.at)}. Proses ini hanya bisa sekali per tahun ajaran.</p>`
-    : `<p class="text-sm text-muted-foreground">${S.branchName(S.branch)}. Siswa cuti tidak dinaikkan.</p><div class="rounded-lg border p-4"><div class="kv"><span>Naik satu kelas</span><span>${act.length - grad} siswa</span></div><div class="kv"><span>Lulus (kelas 12 → keluar)</span><span>${grad} siswa</span></div><div class="kv"><span>Guru dilepas (jenjang baru tidak diajar)</span><span>${lose} siswa</span></div></div>`
-  document.getElementById('promoGo').hidden = !!done
-  P.open('promo')
+  const list = promoList(), leave = db.students.filter((s) => s.branchId === S.branch && s.status === 'cuti' && !s.archived).length
+  document.getElementById('promoBody').innerHTML = list.length
+    ? `<p class="text-sm text-muted-foreground">${S.branchName(S.branch)}. Pilih siswa yang naik kelas; kelas 12 yang dipilih lulus. Yang tidak dipilih atau cuti (${leave}) tetap di kelasnya. Satu siswa hanya naik sekali per tahun ajaran.</p>
+       <div class="my-2 flex gap-2"><button class="btn btn-outline btn-sm" onclick="promoAll(true)">Pilih semua</button><button class="btn btn-outline btn-sm" onclick="promoAll(false)">Kosongkan</button></div>
+       <ul class="max-h-72 divide-y overflow-auto rounded-lg border">${list.map((s) => `<li><label class="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"><input type="checkbox" class="promo-pick" data-id="${s.id}" onchange="promoCount()"><span class="flex-1">${s.name}</span><span class="text-xs text-muted-foreground">${s.grade >= 12 ? 'Kelas 12 → lulus' : `Kelas ${s.grade} → Kelas ${s.grade + 1}`}</span></label></li>`).join('')}</ul>`
+    : `<p class="text-sm">Tidak ada siswa yang bisa dinaikkan sekarang. Semua siswa aktif sudah naik di tahun ajaran ${YEAR}.</p>`
+  document.getElementById('promoGo').hidden = !list.length
+  promoCount(); P.open('promo')
 }
 function runPromo() {
   let promoted = 0, graduated = 0
-  db.students.filter((s) => s.branchId === S.branch && s.status === 'aktif' && !s.archived).forEach((s) => {
+  const ids = promoPicked()
+  db.students.filter((s) => ids.includes(s.id) && s.branchId === S.branch && s.promotedYear !== YEAR).forEach((s) => {
+    s.promotedYear = YEAR
     if (s.grade >= 12) { s.status = 'keluar'; s.teacherId = null; graduated++; return }
     s.grade++; promoted++
     if (s.teacherId && !S.teacher(s.teacherId).levels.includes(S.level(s.grade))) s.teacherId = null
   })
-  db.promotions.push({ branchId: S.branch, year: '2026/2027', at: S.TODAY }); S.save()
-  S.log('Kenaikan kelas', `${S.branchName(S.branch)}: ${promoted} naik, ${graduated} lulus`, S.branch)
+  db.promotions.push({ branchId: S.branch, year: YEAR, at: S.TODAY, promoted, graduated }); S.save()
+  S.log('Kenaikan kelas', `${S.branchName(S.branch)}: ${promoted} naik, ${graduated} lulus (dipilih ${ids.length})`, S.branch)
   P.close('promo'); render(); P.toast(`${promoted} siswa naik kelas, ${graduated} lulus.`)
 }
 

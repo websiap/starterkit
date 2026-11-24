@@ -166,7 +166,10 @@ export function parseRegistration(value: unknown, defaultFee: number): RegisterI
 }
 
 export type StudentChange = { student: Student; /** What the server changed on the side (a teacher removed, a bill made). */ notices: string[] }
-export type PromotionPreview = { schoolYear: string; done: boolean; promote: number; graduate: number; unassign: number; onLeave: number }
+/** One student the admin may pick for the yearly promotion. `nextGrade` is null for grade 12, who graduates. */
+export type PromotionStudent = { id: number; name: string; grade: number; level: Level; nextGrade: number | null; teacherName: string | null; losesTeacher: boolean }
+export type PromotionPreview = { schoolYear: string; students: PromotionStudent[]; onLeave: number; alreadyPromoted: number }
+export type PromotionResult = { schoolYear: string; promoted: number; graduated: number; unassigned: number; skipped: { studentId: number; name: string; message: string }[] }
 export type ImportResult = { created: number }
 
 /** A grade typed in a spreadsheet cell: `TK`, `0`, `3`, `Kelas 3`, `kelas 10`, `SMP 8` is not accepted (a grade is a number). */

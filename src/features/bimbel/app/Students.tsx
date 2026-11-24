@@ -14,11 +14,12 @@ import { EmptyState, PageHeader } from '@/ui/page'
 import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
-import { gradeLabel, type PromotionPreview, type Student, type StudentChange, type StudentStatus } from '../contract'
+import { gradeLabel, type Student, type StudentChange, type StudentStatus } from '../contract'
 import { AssignDialog } from './AssignDialog'
 import { branchParam, useBranch } from './branch'
 import { useDefaults } from './me'
 import { GRADE_OPTIONS, STATUS_LABEL, STATUS_VARIANT, notify } from './labels'
+import { PromotionDialog } from './PromotionDialog'
 import { StudentForm } from './StudentForm'
 
 const FACETS: Facet[] = [
@@ -48,7 +49,7 @@ export default function Students() {
   const [form, setForm] = useState<{ student?: Student } | null>(null)
   const [assigning, setAssigning] = useState<Student | null>(null)
   const [importing, setImporting] = useState(false)
-  const [promotion, setPromotion] = useState<PromotionPreview | null>(null)
+  const [promotion, setPromotion] = useState(false)
   const [pending, setPending] = useState<{ student: Student; kind: 'keluar' | 'archive' } | null>(null)
 
   if (!me) return <Skeleton className="h-40 w-full" />
@@ -62,11 +63,6 @@ export default function Students() {
     toast.success(done)
     notify(result.notices, toast)
   }
-  async function openPromotion() {
-    try { setPromotion(await request<PreviewResponse>(`/api/bimbel/students/promotion${branchQuery}`)) }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal memuat.') }
-  }
-
   const columns: Column<Student>[] = [
     { id: 'name', header: 'Nama', sortable: true, className: 'min-w-40', cell: s => <button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setForm({ student: s })}>{s.name}</button> },
     { id: 'grade', header: 'Kelas', sortable: true, cell: s => <span className="whitespace-nowrap">{gradeLabel(s.grade)} <Badge variant="outline" className="ml-1">{s.level}</Badge></span> },
@@ -80,7 +76,7 @@ export default function Students() {
     <div className="space-y-6">
       <PageHeader title="Siswa" description={branchId ? 'Siswa cabang ini.' : 'Siswa semua cabang. Pilih satu cabang untuk menambah atau mengimpor.'}
         actions={<>
-          <Button variant="outline" onClick={openPromotion} disabled={!writable}><GraduationCap />Kenaikan kelas</Button>
+          <Button variant="outline" onClick={() => setPromotion(true)} disabled={!writable}><GraduationCap />Kenaikan kelas</Button>
           <Button variant="outline" onClick={() => setImporting(true)} disabled={!writable}><ClipboardPaste />Impor</Button>
           <Button onClick={() => setForm({})} disabled={!writable}><Plus />Siswa baru</Button>
         </>} />
@@ -124,21 +120,7 @@ export default function Students() {
         description={pending?.kind === 'keluar' ? 'Guru dilepas dari siswa ini dan sesinya dihapus. Tagihan dan kwitansinya tetap tersimpan.' : 'Siswa hilang dari daftar, hitungan, dan tagihan baru. Tagihan, kwitansi, dan kas tetap tersimpan, dan siswa bisa dipulihkan.'}
         onConfirm={() => pending && (pending.kind === 'keluar' ? change(pending.student, 'status', { status: 'keluar' }, `${pending.student.name} ditandai keluar.`) : change(pending.student, 'archive', { archived: true }, `${pending.student.name} diarsipkan.`))} />
 
-      <ConfirmDialog open={promotion !== null} onOpenChange={(open) => { if (!open) setPromotion(null) }} confirmLabel="Naikkan kelas" destructive={false}
-        title={`Kenaikan kelas ${promotion?.schoolYear ?? ''}`}
-        description={promotion?.done ? 'Kenaikan kelas tahun ajaran ini sudah dijalankan untuk cabang ini.' : 'Semua siswa aktif naik satu kelas. Siswa kelas 12 lulus (status keluar). Siswa cuti tidak naik. Hanya bisa sekali per tahun ajaran.'}
-        onConfirm={async () => {
-          if (!promotion || promotion.done) throw new Error('Kenaikan kelas sudah dijalankan.')
-          const result = await request<PromotionPreview>(`/api/bimbel/students/promotion${branchQuery}`, 'POST', {})
-          toast.success(`${result.promote} siswa naik kelas, ${result.graduate} lulus.`)
-        }}>
-        {promotion && <ul className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
-          <li>Naik kelas: <strong>{promotion.promote}</strong></li>
-          <li>Lulus: <strong>{promotion.graduate}</strong></li>
-          <li>Guru dilepas (jenjang baru tidak diajar): <strong>{promotion.unassign}</strong></li>
-          <li>Cuti, tidak naik: <strong>{promotion.onLeave}</strong></li>
-        </ul>}
-      </ConfirmDialog>
+      {promotion && <PromotionDialog branchQuery={branchQuery} onClose={() => setPromotion(false)} />}
 
       <PasteImport open={importing} onOpenChange={setImporting} title="Impor siswa" description="Salin sel dari Excel atau Google Sheets. Siswa impor dianggap siswa lama: tanpa biaya pendaftaran dan tanpa tagihan."
         fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE}
@@ -148,4 +130,3 @@ export default function Students() {
   )
 }
 
-type PreviewResponse = PromotionPreview
