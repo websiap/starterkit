@@ -22,7 +22,7 @@ export type TreeData = { revision: number; people: Person[]; relationships: Fami
 
 export type ChangeAction = 'create' | 'update' | 'delete' | 'import'
 export type ChangeEntity = 'person' | 'relationship' | 'tree'
-export type Change = { id: number; at: string; userId: number | null; userName: string; action: ChangeAction; entity: ChangeEntity; entityId: string | null; summary: string }
+export type Change = { id: number; at: string; userId: number | null; userName: string; action: ChangeAction; entity: ChangeEntity; entityId: string | null; summary: string; undone: boolean }
 export type ChangesPage = { changes: Change[]; nextCursor: number | null }
 
 export type PersonDetail = { person: Person; relationships: FamilyRelationship[]; changes: Change[] }
@@ -44,3 +44,5 @@ export type ImportStaged = { staged: { people: number; relationships: number } }
 export type ImportDone = { imported: { people: number; relationships: number }; revision: number; orphanKeys: string[] }
 
 export type ExportData = { title: string; people: Person[]; relationships: FamilyRelationship[] }
+
+export type UndoResult = { undone: string[]; revision: number }

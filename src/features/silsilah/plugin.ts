@@ -118,6 +118,14 @@ const plugin = definePlugin({
     CASE WHEN kind = 'parent' THEN from_person_id ELSE min(from_person_id, to_person_id) END,
     CASE WHEN kind = 'parent' THEN to_person_id ELSE max(from_person_id, to_person_id) END);`,
     },
+    {
+      // Take-back data beside each history line; `batch` groups the lines of one action.
+      name: 'silsilah_0003_undo',
+      sql: `ALTER TABLE silsilah_changes ADD COLUMN batch TEXT;
+  ALTER TABLE silsilah_changes ADD COLUMN undo TEXT;
+  ALTER TABLE silsilah_changes ADD COLUMN undone INTEGER NOT NULL DEFAULT 0 CHECK(undone IN (0, 1));
+  CREATE INDEX silsilah_changes_batch ON silsilah_changes(batch) WHERE batch IS NOT NULL;`,
+    },
   ],
   rowlessTables: ['silsilah_import_state', 'silsilah_import_people', 'silsilah_import_relationships'],
   rpc: {
@@ -127,6 +135,7 @@ const plugin = definePlugin({
     silsilahChanges: read(({ sql }: RpcContext, options: Parameters<typeof silsilah.listChanges>[1]) => silsilah.listChanges(sql, options)),
     silsilahListPeople: read(({ sql }: RpcContext, actor: Actor, search: string) => silsilah.listPeople(sql, actor, search)),
     silsilahUnusedPhoto: read(({ sql }: RpcContext, key: string) => silsilah.orphanedKey(sql, key) ?? null),
+    silsilahUndo: write(({ sql, storage }: RpcContext, actor: Actor) => silsilah.undoLast(sql, storage, actor)),
     silsilahImport: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.importChunk(sql, actor, body)),
     silsilahExport: read(({ sql }: RpcContext, actor: Actor) => silsilah.exportAll(sql, actor)),
     silsilahMyAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.myAccess(sql, actor)),

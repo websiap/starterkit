@@ -7,7 +7,7 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
   type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
-  type ExportData, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
+  type ExportData, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
 import type { DirectRole, FamilyRelationship, Gender, Person, RelationshipKind, RelationshipSubtype } from './shared/types'
@@ -104,13 +104,24 @@ function bump(sql: SqlStorage): number {
   return Number(sql.exec<{ value: string }>("UPDATE silsilah_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'revision' RETURNING value").one().value)
 }
 
-function log(sql: SqlStorage, actor: Actor, action: ChangeAction, entity: ChangeEntity, entityId: string | null, summary: string): void {
-  sql.exec('INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary) VALUES (?, ?, ?, ?, ?, ?, ?)', now(), actor.id, actor.name, action, entity, entityId, summary)
+/** How to take a change back. Stored as JSON beside the history line; a change without one cannot be undone. */
+type Undo =
+  | { kind: 'deletePerson'; id: string; version: number }
+  | { kind: 'revertPerson'; id: string; columns: Record<string, string | number | null>; version: number }
+  | { kind: 'restorePerson'; person: PersonRow; relationships: RelationshipRow[]; photoLost: boolean }
+  | { kind: 'deleteRelationship'; id: string; version: number }
+  | { kind: 'revertRelationship'; id: string; old: Pick<RelationshipRow, 'subtype' | 'marriage_date' | 'divorce_date'>; version: number }
+  | { kind: 'restoreRelationship'; row: RelationshipRow }
+
+/** `batch` ties the lines of one action together (a person made with its relationships): undo takes the whole batch back. */
+function log(sql: SqlStorage, actor: Actor, action: ChangeAction, entity: ChangeEntity, entityId: string | null, summary: string, undo?: Undo, batch?: string): void {
+  sql.exec('INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary, undo, batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    now(), actor.id, actor.name, action, entity, entityId, summary, undo ? JSON.stringify(undo) : null, batch ?? null)
   sql.exec('DELETE FROM silsilah_changes WHERE id <= (SELECT MAX(id) FROM silsilah_changes) - ?', HISTORY_LIMIT)
 }
 
-type ChangeRow = { id: number; at: string; user_id: number | null; user_name: string; action: ChangeAction; entity: ChangeEntity; entity_id: string | null; summary: string }
-const toChange = (row: ChangeRow): Change => ({ id: row.id, at: row.at, userId: row.user_id, userName: row.user_name, action: row.action, entity: row.entity, entityId: row.entity_id, summary: row.summary })
+type ChangeRow = { id: number; at: string; user_id: number | null; user_name: string; action: ChangeAction; entity: ChangeEntity; entity_id: string | null; summary: string; undone: number }
+const toChange = (row: ChangeRow): Change => ({ id: row.id, at: row.at, userId: row.user_id, userName: row.user_name, action: row.action, entity: row.entity, entityId: row.entity_id, summary: row.summary, undone: row.undone === 1 })
 
 export function listChanges(sql: SqlStorage, options: { cursor?: number; userId?: number; action?: string; entityId?: string; limit?: number }): ChangesPage {
   const where: string[] = []
@@ -121,7 +132,7 @@ export function listChanges(sql: SqlStorage, options: { cursor?: number; userId?
   if (options.entityId) { where.push('entity_id = ?'); params.push(options.entityId) }
   const limit = Math.min(Math.max(options.limit ?? PAGE, 1), 200)
   const rows = sql.exec<ChangeRow>(
-    `SELECT id, at, user_id, user_name, action, entity, entity_id, summary FROM silsilah_changes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`,
+    `SELECT id, at, user_id, user_name, action, entity, entity_id, summary, undone FROM silsilah_changes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ?`,
     ...params, limit + 1).toArray()
   const page = rows.slice(0, limit)
   return { changes: page.map(toChange), nextCursor: rows.length > limit ? page[page.length - 1].id : null }
@@ -204,7 +215,7 @@ function checkRelationship(
   return { ends, create, text: `${person} dan ${relative}` }
 }
 
-function writeRelationship(sql: SqlStorage, actor: Actor, checked: Checked): FamilyRelationship {
+function writeRelationship(sql: SqlStorage, actor: Actor, checked: Checked, batch?: string): FamilyRelationship {
   const { ends, create } = checked
   const id = crypto.randomUUID()
   const stamp = now()
@@ -212,7 +223,7 @@ function writeRelationship(sql: SqlStorage, actor: Actor, checked: Checked): Fam
     `INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, updated_at, updated_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, ends.fromPersonId, ends.toPersonId, ends.kind, ends.subtype, create.marriageDate, create.divorceDate, stamp, stamp, actor.name)
-  log(sql, actor, 'create', 'relationship', id, `Menambah hubungan ${checked.text}.`)
+  log(sql, actor, 'create', 'relationship', id, `Menambah hubungan ${checked.text}.`, { kind: 'deleteRelationship', id, version: 1 }, batch)
   return toRelationship(relationshipRow(sql, id)!)
 }
 
@@ -249,8 +260,9 @@ export function createPerson(sql: SqlStorage, actor: Actor, body: unknown, relat
     id, fields.displayName!, gender, fields.birthDate ?? null, fields.birthDatePrecision ?? 'exact', fields.deathDate ?? null,
     fields.isDeceased ? 1 : 0, fields.birthOrderOverride ?? null, fields.notes ?? '', fields.addressLine ?? '', fields.city ?? '', fields.province ?? '',
     fields.country ?? '', fields.postalCode ?? '', stamp, stamp, actor.name)
-  log(sql, actor, 'create', 'person', id, `Menambah ${fields.displayName}.`)
-  const created = plan.map((item) => writeRelationship(sql, actor, item))
+  const group = crypto.randomUUID()
+  log(sql, actor, 'create', 'person', id, `Menambah ${fields.displayName}.`, { kind: 'deletePerson', id, version: 1 }, group)
+  const created = plan.map((item) => writeRelationship(sql, actor, item, group))
   return { person: toPerson(personRow(sql, id)!, false, true), relationships: created, revision: bump(sql) }
 }
 
@@ -269,7 +281,8 @@ export function updatePerson(sql: SqlStorage, actor: Actor, id: string, version:
     sql.exec(
       `UPDATE silsilah_people SET ${columns.map((key) => `${SET[key]} = ?`).join(', ')}, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?`,
       ...values, now(), actor.name, id)
-    log(sql, actor, 'update', 'person', id, `Mengubah ${fields.displayName ?? current.display_name}.`)
+    const columnsBefore = Object.fromEntries(columns.map((key) => [SET[key], (current as unknown as Record<string, string | number | null>)[SET[key]]!]))
+    log(sql, actor, 'update', 'person', id, `Mengubah ${fields.displayName ?? current.display_name}.`, { kind: 'revertPerson', id, columns: columnsBefore, version: current.version + 1 })
   }
   const rev = columns.length > 0 ? bump(sql) : revision(sql)
   return { person: toPerson(personRow(sql, id)!, false, true), relationships: relationshipsOf(sql, id), revision: rev }
@@ -281,9 +294,12 @@ export function deletePerson(sql: SqlStorage, actor: Actor, id: string, version:
   const current = personRow(sql, id)
   if (!current) return fail(404, MESSAGES.personMissing)
   if (version !== current.version) return fail(409, conflictMessage(current.updated_by))
+  const relationshipsBefore = sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships WHERE from_person_id = ?1 OR to_person_id = ?1`, id).toArray()
   sql.exec('DELETE FROM silsilah_people WHERE id = ?', id)
-  log(sql, actor, 'delete', 'person', id, `Menghapus ${current.display_name}.`)
-  return { deleted: true, revision: bump(sql), orphanKey: orphanedKey(sql, current.photo_key) }
+  const orphanKey = orphanedKey(sql, current.photo_key)
+  // An unused photo object is deleted after this write, so a restored person comes back without it.
+  log(sql, actor, 'delete', 'person', id, `Menghapus ${current.display_name}.`, { kind: 'restorePerson', person: current, relationships: relationshipsBefore, photoLost: orphanKey !== undefined })
+  return { deleted: true, revision: bump(sql), orphanKey }
 }
 
 /** Sets (or, with null, removes) the profile photo. The caller stored the object in R2 first. */
@@ -323,7 +339,8 @@ export function updateRelationship(sql: SqlStorage, actor: Actor, id: string, ve
   }
   sql.exec('UPDATE silsilah_relationships SET subtype = ?, marriage_date = ?, divorce_date = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?',
     subtype, marriageDate, divorceDate, now(), actor.name, id)
-  log(sql, actor, 'update', 'relationship', id, `Mengubah hubungan ${nameOf(sql, current.from_person_id)} dan ${nameOf(sql, current.to_person_id)}.`)
+  log(sql, actor, 'update', 'relationship', id, `Mengubah hubungan ${nameOf(sql, current.from_person_id)} dan ${nameOf(sql, current.to_person_id)}.`,
+    { kind: 'revertRelationship', id, old: { subtype: current.subtype, marriage_date: current.marriage_date, divorce_date: current.divorce_date }, version: current.version + 1 })
   return { relationship: toRelationship(relationshipRow(sql, id)!), revision: bump(sql) }
 }
 
@@ -334,7 +351,7 @@ export function deleteRelationship(sql: SqlStorage, actor: Actor, id: string, ve
   if (!current) return fail(404, MESSAGES.relationshipMissing)
   if (version !== current.version) return fail(409, conflictMessage(sql.exec<{ updated_by: string | null }>('SELECT updated_by FROM silsilah_relationships WHERE id = ?', id).one().updated_by))
   sql.exec('DELETE FROM silsilah_relationships WHERE id = ?', id)
-  log(sql, actor, 'delete', 'relationship', id, `Menghapus hubungan ${nameOf(sql, current.from_person_id)} dan ${nameOf(sql, current.to_person_id)}.`)
+  log(sql, actor, 'delete', 'relationship', id, `Menghapus hubungan ${nameOf(sql, current.from_person_id)} dan ${nameOf(sql, current.to_person_id)}.`, { kind: 'restoreRelationship', row: current })
   return { deleted: true, revision: bump(sql) }
 }
 
@@ -573,5 +590,103 @@ export function exportAll(sql: SqlStorage, actor: Actor): ExportData {
     title: getSetting(sql, 'silsilah.title'),
     people: sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people ORDER BY created_at, id`).toArray().map((row) => toPerson(row, hide, true)),
     relationships: sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships ORDER BY created_at, id`).toArray().map(toRelationship),
+  }
+}
+
+// ---- Undo ------------------------------------------------------------------------------------------------------
+// A member may take back their own latest action (everything it wrote, newest first). It is refused, and nothing
+// changes, when someone has changed the same records since.
+
+class Refused extends Error {
+  constructor(readonly result: SilsilahError) { super(result.error) }
+}
+const refuse = (message: string): never => { throw new Refused(fail(409, message)) }
+const TAKEN = 'Tidak bisa diurungkan: datanya sudah diubah sejak itu.'
+
+function applyUndo(sql: SqlStorage, actor: Actor, undo: Undo): void {
+  switch (undo.kind) {
+    case 'deletePerson': {
+      const row = personRow(sql, undo.id)
+      if (!row) return refuse(TAKEN)
+      if (row.version !== undo.version || relationshipsOf(sql, undo.id).length > 0) return refuse(TAKEN)
+      sql.exec('DELETE FROM silsilah_people WHERE id = ?', undo.id)
+      return
+    }
+    case 'revertPerson': {
+      const row = personRow(sql, undo.id)
+      if (!row || row.version !== undo.version) return refuse(TAKEN)
+      const columns = Object.keys(undo.columns)
+      sql.exec(`UPDATE silsilah_people SET ${columns.map((column) => `${column} = ?`).join(', ')}, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?`,
+        ...columns.map((column) => undo.columns[column]!), now(), actor.name, undo.id)
+      return
+    }
+    case 'restorePerson': {
+      const p = undo.person
+      if (personRow(sql, p.id)) return refuse(TAKEN)
+      sql.exec(`INSERT INTO silsilah_people (id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, photo_key, created_at, updated_at, updated_by, version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        p.id, p.display_name, p.gender, p.birth_date, p.birth_date_precision, p.death_date, p.is_deceased, p.birth_order, p.notes, p.address_line, p.city, p.province, p.country, p.postal_code,
+        undo.photoLost ? null : p.photo_key, p.created_at, now(), actor.name, p.version + 1)
+      for (const row of undo.relationships) restoreRelationship(sql, actor, row, true)
+      return
+    }
+    case 'deleteRelationship': {
+      const row = relationshipRow(sql, undo.id)
+      if (!row || row.version !== undo.version) return refuse(TAKEN)
+      sql.exec('DELETE FROM silsilah_relationships WHERE id = ?', undo.id)
+      return
+    }
+    case 'revertRelationship': {
+      const row = relationshipRow(sql, undo.id)
+      if (!row || row.version !== undo.version) return refuse(TAKEN)
+      sql.exec('UPDATE silsilah_relationships SET subtype = ?, marriage_date = ?, divorce_date = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?',
+        undo.old.subtype, undo.old.marriage_date, undo.old.divorce_date, now(), actor.name, undo.id)
+      return
+    }
+    case 'restoreRelationship':
+      return restoreRelationship(sql, actor, undo.row, false)
+  }
+}
+
+/** Puts a deleted relationship back. With `lenient`, one whose other end or slot is gone is left out (a restored person's links). */
+function restoreRelationship(sql: SqlStorage, actor: Actor, row: RelationshipRow, lenient: boolean): void {
+  const ends = personRow(sql, row.from_person_id) && personRow(sql, row.to_person_id)
+  const taken = sql.exec(
+    `SELECT 1 FROM silsilah_relationships WHERE id = ?1 OR (kind = ?2 AND CASE WHEN ?2 = 'parent' THEN from_person_id = ?3 AND to_person_id = ?4
+       ELSE min(from_person_id, to_person_id) = min(?3, ?4) AND max(from_person_id, to_person_id) = max(?3, ?4) END) LIMIT 1`,
+    row.id, row.kind, row.from_person_id, row.to_person_id).toArray().length > 0
+  const cycle = row.subtype === 'biologicalParent' && createsAncestorCycle(row.from_person_id, row.to_person_id, biologicalParents(sql))
+  if (!ends || taken || cycle) { if (lenient) return; return refuse(TAKEN) }
+  sql.exec(`INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, updated_at, updated_by, version)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, row.from_person_id, row.to_person_id, row.kind, row.subtype, row.marriage_date, row.divorce_date, row.created_at, now(), actor.name, row.version + 1)
+}
+
+/**
+ * Takes back the caller's latest action. `storage.transactionSync` makes it all or nothing: a refused step undoes the
+ * steps before it.
+ */
+export function undoLast(sql: SqlStorage, storage: DurableObjectStorage, actor: Actor): UndoResult | SilsilahError {
+  const denied = requireEditor(sql, actor)
+  if (denied) return denied
+  const last = sql.exec<{ id: number; batch: string | null; undo: string | null }>('SELECT id, batch, undo FROM silsilah_changes WHERE user_id = ? AND undone = 0 ORDER BY id DESC LIMIT 1', actor.id).toArray()[0]
+  if (!last) return fail(404, 'Tidak ada perubahan yang bisa diurungkan.')
+  const lines = last.batch
+    ? sql.exec<{ id: number; summary: string; undo: string | null }>('SELECT id, summary, undo FROM silsilah_changes WHERE batch = ? AND user_id = ? AND undone = 0 ORDER BY id DESC', last.batch, actor.id).toArray()
+    : sql.exec<{ id: number; summary: string; undo: string | null }>('SELECT id, summary, undo FROM silsilah_changes WHERE id = ?', last.id).toArray()
+  if (lines.some((line) => line.undo === null)) return fail(409, 'Perubahan terakhir ini tidak bisa diurungkan.')
+  try {
+    return storage.transactionSync(() => {
+      for (const line of lines) {
+        applyUndo(sql, actor, JSON.parse(line.undo!) as Undo)
+        sql.exec('UPDATE silsilah_changes SET undone = 1 WHERE id = ?', line.id)
+      }
+      const summary = `Mengurungkan: ${lines.map((line) => line.summary).reverse().join(' ')}`.slice(0, 500)
+      // The undo's own line is marked undone from the start, so the next undo reaches the action before it.
+      sql.exec("INSERT INTO silsilah_changes (at, user_id, user_name, action, entity, entity_id, summary, undone) VALUES (?, ?, ?, 'update', 'tree', NULL, ?, 1)", now(), actor.id, actor.name, summary)
+      return { undone: lines.map((line) => line.summary).reverse(), revision: bump(sql) }
+    })
+  } catch (error) {
+    if (error instanceof Refused) return error.result
+    throw error
   }
 }
