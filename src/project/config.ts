@@ -7,5 +7,7 @@ export default {
   appName: 'Bimbel',
   disabled: ['home', 'notes'],
   areas: 'combined',
+  // Phones get a bottom bar: a teacher sees the first four that are theirs, an admin the last four, then "Lainnya".
+  mobileNav: { primary: ['/app', '/app/jadwal-saya', '/app/siswa-saya', '/app/presensi/scan', '/app/siswa', '/app/spp', '/app/presensi'] },
   roleLabels: { admin: 'Admin Pusat', member: 'Staf' },
 } satisfies ProjectConfig

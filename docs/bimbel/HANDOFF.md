@@ -2,7 +2,7 @@
 
 ## Where the work stands (2026-11-25)
 
-- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Everything is committed; **nothing is pushed**. `origin/main` had nothing new to merge when last checked.
+- Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Everything is committed; **nothing is pushed**. `origin/main` was merged on 2026-11-25 (phone `mobileNav`).
 - The user's goal (2026-11-24): finish every PLAN phase, committed in steps. **PLAN phases 0 to 9 are done** (see the log in [PLAN.md](PLAN.md)). `bun run check`, `bun run test` (all green) and `bun run build` pass; `init-project --check` passes.
 - Not done, by design: the release tag `bimbel/v0.1.0` and any deployment. Both need the user's explicit request (AGENTS.md, "Releasing a project branch").
 - Naming: the project is called **bimbel** everywhere. Never use the reference app's name as a project term.
@@ -14,7 +14,7 @@ Nothing is queued. Likely next steps, each on the user's word: push the branch; 
 ## What exists
 
 - `src/features/bimbel/` is the only project plugin: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, `bimbel_0002_billing_runs`), `settings.ts`, `contract.ts` (types and input parsers shared with the browser), `access.ts` (`actorOf`, `scopeBranch`), one server file per domain (`branches`, `staff`, `students`, `teachers`, `assign`, `schedule`, `billing`, `payments`, `tariffs`, `autobilling`, `cash`, `attendance`, `kiosk`, `token`, `dashboard`, `audit`), `app/` (React pages), `routes/` (thin API routes, SPA pages, public `/`, `/k/:token`, `/kiosk`), `seed.ts`, tests next to the code.
-- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`. The plugin serves `/`, `/app` and `/admin` (leaves for `/app`).
+- `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, `mobileNav` (phone bottom bar, from the starter). The plugin serves `/`, `/app` and `/admin` (leaves for `/app`).
 - Roles are resolved in the Durable Object on every call (`actorOf`); `GET /api/bimbel/me` and the `session` hook only hide menu entries.
 - The rules to remember are in [AGENTS.project.md](../../AGENTS.project.md): hidden settings, public kiosk routes, seed, dev tips.
 
