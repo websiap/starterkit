@@ -11,6 +11,7 @@ import { Skeleton } from '@/ui/components/skeleton'
 import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
+import GoogleGuide from '@/features/auth/admin/GoogleGuide'
 
 const ENDPOINT = '/api/admin/settings'
 type Listing = { settings: SettingsMap }
@@ -30,6 +31,10 @@ function SectionCard({ section, settings, onStatus }: {
   const [busy, setBusy] = useState(false)
   const keys = section.keys.filter((key) => key in settings)
   const dirty = Object.keys(edits).length > 0
+  const signup = settings['auth.publicSignup']
+  const signupClosed = signup && !isSecret(signup) && signup.value === false
+  const loginMode = settings['auth.loginMode']
+  const googleOnly = (loginMode && !isSecret(loginMode) && loginMode.value === 'google-only') || edits['auth.loginMode'] === 'google-only'
 
   useEffect(() => { onStatus(section.id, { dirty, busy }) }, [section.id, dirty, busy, onStatus])
   useEffect(() => () => onStatus(section.id, { dirty: false, busy: false }), [section.id, onStatus])
@@ -83,6 +88,8 @@ function SectionCard({ section, settings, onStatus }: {
 
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
+    {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.</AlertDescription></Alert></CardContent>}
+    {section.id === 'auth-google' && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
     <CardContent className="space-y-6">
       {keys.map((key) => {
         const definition = registry.settings[key as keyof typeof registry.settings]!

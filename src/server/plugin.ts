@@ -87,6 +87,14 @@ export type Plugin = {
    */
   userDeleted?: (env: Cloudflare.Env, userId: number) => Promise<void>
   /**
+   * The Worker's `email` handler: each message Cloudflare Email Routing hands to this Worker (a catch-all or a rule
+   * whose action is "Send to a Worker"). It runs in the Worker, not in the Durable Object: store through RPC methods
+   * (`database(env).<method>()`), which take the write lock themselves. `message.setReject(reason)` refuses a message;
+   * an error it throws fails the delivery. The Worker has one such handler, so only one enabled plugin may have this
+   * hook. Without one, the Worker exports no `email` handler.
+   */
+  email?: (message: ForwardableEmailMessage, env: Cloudflare.Env, ctx: ExecutionContext) => Promise<void>
+  /**
    * API paths that other servers call, not browsers (signed requests from a merchant's server, say). Under `prefix`
    * (inside /api, not /api/auth or /api/admin) the starter's browser checks (same Origin, JSON body) and its session
    * check are skipped: the plugin's routes check their own credentials. `error` answers an uncaught error there.
@@ -119,6 +127,15 @@ export type ProjectConfig = {
    * `ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE; CREATE UNIQUE INDEX ... ON users(email);`.
    */
   login?: 'username' | 'email'
+  /**
+   * With `login: 'username'`, what the field is called and what a typed value becomes (a phone number as the login,
+   * say). `label` replaces "Nama pengguna" on the login, setup, signup, users, and profile screens and in their
+   * errors; `hint` replaces the rule shown under the users page's field; `inputMode` picks the keyboard phones show.
+   * `normalize` turns what was typed into the username wherever one is typed (login, setup, signup, adding an
+   * account, `auth:recover`), before the usual check: 3–40 of `a-z 0-9 _ -`. It runs on the server and in the
+   * browser, so it stays pure. Default: "Nama pengguna", typed as it is stored.
+   */
+  username?: { label?: string; hint?: string; inputMode?: 'text' | 'tel' | 'numeric'; normalize?: (typed: string) => string }
   /** The shortest new password, at most 128. Default 12. Also the shortest one login accepts (see `auth.loginPasswordValid`). */
   passwordMinLength?: number
   /** How the account menu names each role. Default: the role itself (`admin`, `member`). */
