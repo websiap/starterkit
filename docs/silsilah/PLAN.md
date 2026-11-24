@@ -61,7 +61,7 @@ Rules for every step:
 
 ### 6. Deploy notes
 - [x] Check whether turning R2 on needs a payment method on the account. README block: what Silsilah is, R2 requirement, photos not in the database backup, `.heritg` export as the complete backup. (Cloudflare's R2 pages say an R2 subscription is added through checkout and are silent about a card; the README says so and tells the owner to check their dashboard.)
-- [ ] Deployed once to a test account (needs the user).
+- [ ] Deployed once to a test account (needs the user). Deferred by the user on 2026-11-25; nothing has been deployed or pushed. To resume: `bun run deploy`, then the walkthrough in HANDOFF.md.
 
 ### Later
 - [x] Offline reading (SPEC "Later phases"): a service worker (`/silsilah-sw.js`, built in production only) keeps the shell, assets, the last tree, person pages, and photos; the session hooks remember the user for an offline start; pages become read-only offline; sign-out clears the kept data.
