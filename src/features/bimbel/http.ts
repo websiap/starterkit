@@ -8,7 +8,7 @@ import { isError, parseId } from './contract'
 
 /** `{ error, status }` results become JSON errors; anything else is returned as it is with `ok` as the status. */
 export function reply(c: Context<Env>, result: unknown, ok: 200 | 201 = 200) {
-  if (isError(result)) return c.json({ error: result.error }, result.status as ContentfulStatusCode)
+  if (isError(result)) return c.json(result.errors ? { error: result.error, errors: result.errors } : { error: result.error }, result.status as ContentfulStatusCode)
   return c.json(result as object, ok)
 }
 

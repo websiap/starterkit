@@ -67,3 +67,27 @@ export async function newStaff(a: Api, username: string, branchId: number) {
   await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-staff-123!' } })
   return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-staff-123!' } }))
 }
+
+/** Inserts a teacher row directly (no account), with the levels and branches given. Returns its id. */
+export const insertTeacher = (name: string, levels: string[], branchIds: number[], active = true) => withSql((sql) => {
+  const id = sql.exec<{ id: number }>('INSERT INTO bimbel_teachers (name, active) VALUES (?, ?) RETURNING id', name, active ? 1 : 0).one().id
+  for (const level of levels) sql.exec('INSERT INTO bimbel_teacher_levels (teacher_id, level) VALUES (?, ?)', id, level)
+  for (const branchId of branchIds) sql.exec('INSERT INTO bimbel_teacher_branches (teacher_id, branch_id) VALUES (?, ?)', id, branchId)
+  return id
+})
+
+/** Inserts a tariff row directly. */
+export const insertTariff = (level: string, gradeMin: number, gradeMax: number, amount: number, validFrom = '2020-01-01') => withSql(sql => sql.exec(
+  'INSERT INTO bimbel_tariffs (level, grade_min, grade_max, amount, valid_from) VALUES (?, ?, ?, ?, ?)', level, gradeMin, gradeMax, amount, validFrom))
+
+export const studentBody = (over: Record<string, unknown> = {}) => ({
+  name: 'Budi Santoso', birthPlace: 'Surabaya', birthDate: '2015-04-12', address: 'Jl. Mawar 3',
+  parentName: 'Ibu Santoso', parentPhone: '081234567890', grade: 3, ...over,
+})
+
+/** Registers a student through the API (central admin, branch `branchId`). Returns the student. */
+export async function newStudent(a: Api, branchId: number, over: Record<string, unknown> = {}, cookie = a.admin) {
+  const response = await a.post(`/api/bimbel/students?cabang=${branchId}`, studentBody(over), cookie)
+  if (response.status !== 201) throw new Error(`student failed: ${response.status} ${await response.text()}`)
+  return (await response.json<{ student: import('./contract').Student }>()).student
+}

@@ -14,14 +14,14 @@ export type Me = {
 }
 
 /** The error shape every server function returns; `reply()` in http.ts turns it into a JSON error. */
-export type BimbelError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 429 }
+export type BimbelError = { error: string; status: 400 | 401 | 403 | 404 | 409 | 429; /** Field messages of a 400 for a form. */ errors?: Record<string, string> }
 
 export const isError = (value: unknown): value is BimbelError =>
   !!value && typeof value === 'object' && 'error' in value && 'status' in value
 
 export const forbidden: BimbelError = { error: 'Anda tidak punya akses ke halaman ini.', status: 403 }
 export const notFound = (what = 'Data'): BimbelError => ({ error: `${what} tidak ditemukan.`, status: 404 })
-export const invalid = (error: string): BimbelError => ({ error, status: 400 })
+export const invalid = (error: string, errors?: Record<string, string>): BimbelError => ({ error, status: 400, ...(errors ? { errors } : {}) })
 export const conflict = (error: string): BimbelError => ({ error, status: 409 })
 
 /** Level of a grade: 0 TK, 1–6 SD, 7–9 SMP, 10–12 SMA. */
@@ -113,3 +113,96 @@ export type StaffMember = { userId: number; username: string; active: boolean; b
 export type StaffInput = { username: string; password: string; branchId: number }
 
 export type AuditRow = { id: number; at: string; username: string; branchId: number | null; branchName: string | null; action: string; detail: Record<string, unknown> }
+
+// ---------- Students (phase 2) ----------
+
+export type StudentStatus = 'aktif' | 'cuti' | 'keluar'
+export const STUDENT_STATUSES: StudentStatus[] = ['aktif', 'cuti', 'keluar']
+
+export type Student = {
+  id: number; branchId: number; branchName: string
+  name: string; birthPlace: string; birthDate: string; address: string
+  parentName: string; parentPhone: string
+  grade: number; level: Level
+  teacherId: number | null; teacherName: string | null
+  status: StudentStatus; archived: boolean; registeredOn: string; createdAt: string
+}
+
+export type StudentInput = { name: string; birthPlace: string; birthDate: string; address: string; parentName: string; parentPhone: string; grade: number }
+export type RegisterInput = StudentInput & { fee: number; discount: number }
+
+/** All required fields of a student, with a message per field that is missing or wrong. */
+export function parseStudent(value: unknown): StudentInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const name = text(input.name, 100)
+  if (!name) errors.name = 'Nama wajib diisi (paling banyak 100 karakter).'
+  const birthDate = dateValue(input.birthDate)
+  if (!birthDate) errors.birthDate = 'Tanggal lahir wajib diisi (YYYY-MM-DD).'
+  const parentName = text(input.parentName, 100)
+  if (!parentName) errors.parentName = 'Nama orang tua wajib diisi.'
+  const parentPhone = phoneValue(input.parentPhone)
+  if (!parentPhone) errors.parentPhone = 'Nomor HP orang tua wajib diisi (9–15 angka).'
+  const grade = intValue(input.grade, 0, 12)
+  if (grade === null) errors.grade = 'Pilih kelas (TK atau 1–12).'
+  const birthPlace = text(input.birthPlace, 100, true)
+  if (birthPlace === null) errors.birthPlace = 'Tempat lahir paling banyak 100 karakter.'
+  const address = text(input.address, 300, true)
+  if (address === null) errors.address = 'Alamat paling banyak 300 karakter.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { name: name!, birthPlace: birthPlace!, birthDate: birthDate!, address: address!, parentName: parentName!, parentPhone: parentPhone!, grade: grade! }
+}
+
+export function parseRegistration(value: unknown, defaultFee: number): RegisterInput | BimbelError {
+  const student = parseStudent(value)
+  if (isError(student)) return student
+  const input = asRecord(value)!
+  const fee = input.fee === undefined ? defaultFee : intValue(input.fee, 0, 1_000_000_000)
+  if (fee === null) return invalid('Biaya pendaftaran tidak valid.', { fee: 'Biaya pendaftaran tidak valid.' })
+  const discount = input.discount === undefined || input.discount === '' ? 0 : intValue(input.discount, 0, fee)
+  if (discount === null) return invalid('Diskon harus antara Rp 0 dan biaya pendaftaran.', { discount: 'Diskon harus antara Rp 0 dan biaya pendaftaran.' })
+  return { ...student, fee, discount }
+}
+
+export type StudentChange = { student: Student; /** What the server changed on the side (a teacher removed, a bill made). */ notices: string[] }
+export type PromotionPreview = { schoolYear: string; done: boolean; promote: number; graduate: number; unassign: number; onLeave: number }
+export type ImportResult = { created: number }
+
+/** A grade typed in a spreadsheet cell: `TK`, `0`, `3`, `Kelas 3`, `kelas 10`, `SMP 8` is not accepted (a grade is a number). */
+export function gradeCell(value: string): number | null {
+  const cell = value.trim().toLowerCase().replace(/^kelas\s*/, '')
+  if (cell === 'tk') return 0
+  return /^\d{1,2}$/.test(cell) ? intValue(cell, 0, 12) : null
+}
+
+/** A date typed in a cell: `2015-03-27` or `27/03/2015` (also `-` or `.`), else null. */
+export function dateCell(value: string): string | null {
+  const cell = value.trim()
+  const day = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(cell)
+  return dateValue(day ? `${day[3]}-${day[2]!.padStart(2, '0')}-${day[1]!.padStart(2, '0')}` : cell)
+}
+
+export type ImportIssueRow = { row: number; field?: string; message: string }
+
+/** Checks pasted student rows (field id → cell text). Returns the parsed inputs, or an issue per bad cell. */
+export function parseStudentRows(records: unknown): { rows: StudentInput[] } | { issues: ImportIssueRow[] } | BimbelError {
+  if (!Array.isArray(records) || records.length === 0) return invalid('Tidak ada baris untuk diimpor.')
+  if (records.length > 1000) return invalid('Paling banyak 1000 baris sekali impor.')
+  const rows: StudentInput[] = []
+  const issues: ImportIssueRow[] = []
+  records.forEach((record, row) => {
+    const cells = asRecord(record) ?? {}
+    const cell = (key: string) => typeof cells[key] === 'string' ? (cells[key] as string) : ''
+    const grade = gradeCell(cell('grade'))
+    const birthDate = dateCell(cell('birthDate'))
+    const result = parseStudent({ ...cells, grade, birthDate })
+    if (isError(result)) {
+      for (const [field, message] of Object.entries(result.errors ?? { name: result.error })) issues.push({ row, field, message })
+    } else rows.push(result)
+  })
+  return issues.length ? { issues } : { rows }
+}
+
+/** Settings the browser needs to fill forms and draw the schedule. Not secrets. */
+export type Defaults = { businessName: string; registrationFee: number; teacherQuota: number; weekdays: number[]; timezone: string; today: string; autoBilling: boolean; billingDay: number }

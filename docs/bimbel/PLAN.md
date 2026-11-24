@@ -37,11 +37,11 @@ Tests: TC-03; a branch admin cannot read another branch's admin list; deactivate
 
 ### 2. Students
 
-- [ ] Data table: search by name, filter by level, grade, status, teacher (none / any); archived tab.
-- [ ] Registration sheet with fee, discount, the derived level, and the cash entry and current bill (bills table comes from phase 0; the bill is only created when a tariff matches).
-- [ ] Edit, status changes with the teacher rules of SPEC §4.2, archive and restore.
-- [ ] Yearly promotion dialog: preview counts, confirm, once per school year.
-- [ ] Paste import.
+- [x] Data table: search by name, filter by level, grade, status, teacher (none / any); archived tab.
+- [x] Registration sheet with fee, discount, the derived level, and the cash entry and current bill (bills table comes from phase 0; the bill is only created when a tariff matches).
+- [x] Edit, status changes with the teacher rules of SPEC §4.2, archive and restore.
+- [x] Yearly promotion dialog: preview counts, confirm, once per school year.
+- [x] Paste import.
 
 Tests: TC-04, TC-05, branch isolation, promotion once, grade change drops an unqualified teacher.
 
@@ -114,3 +114,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: kiosk device changed from a logged-in branch admin to pairing by code (SPEC §8.4, decision 5): new tables `kiosks` and `kiosk_pairings`, phase 7 steps, TC-16. Kiosk prototype and the Presensi guru tab Perangkat kiosk follow it.
 - 2026-11-24: phase 0 done: `init-project bimbel`, config (home and notes off, combined areas), plugin with migration `bimbel_0001_core`, `actorOf`/`meOf`, `GET /api/bimbel/me`, the `session` hook, and a role-aware Beranda. `bimbel_audit.user_id` has no foreign key: an `ON DELETE SET NULL` would update an append-only table. Seed script postponed (it needs the create APIs).
 - 2026-11-24: phase 1 done: branches (create, edit, deactivate, code locked once a receipt carries it), branch admin accounts (create, move), branch picker in the top bar (`?cabang=`, remembered for the session), audit writer and the audit page with filters. Usernames cannot contain dots (starter rule: `a-z 0-9 _ -`).
+- 2026-11-24: phase 2 done: students (list with filters and the archive tab, registration with the fee entry and this month's bill, edit, status rules, archive and restore, yearly promotion once per branch and school year, paste import, `GET /api/bimbel/defaults`). Archiving keeps the teacher; restoring re-checks the quota and drops the teacher with a notice when it no longer holds. List facet values must be lowercase (starter list reader). The teacher filter offers none/any until phase 3 adds teachers.

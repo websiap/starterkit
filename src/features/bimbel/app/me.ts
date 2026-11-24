@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Me } from '../contract'
+import type { Defaults, Me } from '../contract'
 import { queryClient, request } from '@/ui/shared'
 
 // The signed-in account's bimbel role, as the server reports it. It only hides sidebar entries and picks what a page
@@ -21,4 +21,10 @@ export async function loadMe(signedIn: boolean): Promise<void> {
 export function useMe() {
   const query = useQuery<Me>({ queryKey: [ME_URL] })
   return { me: query.data ?? null, loading: query.isLoading }
+}
+
+export const DEFAULTS_URL = '/api/bimbel/defaults'
+/** Settings the pages need (registration fee, lesson days, today in the business timezone). */
+export function useDefaults() {
+  return useQuery<Defaults>({ queryKey: [DEFAULTS_URL], staleTime: 60_000 }).data ?? null
 }
