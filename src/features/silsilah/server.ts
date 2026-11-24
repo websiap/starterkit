@@ -7,13 +7,13 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
   type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
-  type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
+  type ExportData, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
 import type { DirectRole, FamilyRelationship, Gender, Person, RelationshipKind, RelationshipSubtype } from './shared/types'
 import {
-  createsAncestorCycle, parsePersonFields, parseRelationshipChange, parseRelationshipCreate, relationshipEndpoints, relationshipSignature,
-  type PersonFields, type RelationshipCreate,
+  checkRelationshipDates, createsAncestorCycle, isSubtypeOf, KINDS, parsePersonFields, parseRelationshipChange, parseRelationshipCreate, relationshipEndpoints, relationshipSignature,
+  type Checked as Parsed, type PersonFields, type RelationshipCreate,
 } from './shared/validation'
 
 const HISTORY_LIMIT = 10_000
@@ -401,4 +401,177 @@ export function listPeople(sql: SqlStorage, actor: Actor, search: string): ListP
     ${hide ? `CASE WHEN ${living} THEN NULL ELSE birth_date END` : 'birth_date'} AS birth_date,
     ${hide ? `CASE WHEN ${living} THEN '' ELSE city END` : 'city'} AS city`
   return listPage<PersonListRow>(sql, 'silsilah_people', columns, spec, parseListQuery(new URLSearchParams(search), spec))
+}
+
+// ---- Import ----------------------------------------------------------------------------------------------------
+// The browser parses and validates a file, then sends records in chunks. Chunks are checked again and staged in
+// `silsilah_import_*` (not in backups); the last chunk moves everything into the tree in this one write. A cut-off
+// import leaves the tree as it was.
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/
+
+const stagedPerson = (record: unknown): Parsed<{ id: string; createdAt: string; fields: Partial<PersonFields> }> => {
+  const input = record && typeof record === 'object' && !Array.isArray(record) ? (record as Record<string, unknown>) : null
+  if (!input || typeof input.id !== 'string' || !ID.test(input.id)) return { ok: false, error: 'ID orang tidak valid.' }
+  const fields = parsePersonFields(input)
+  if (!fields.ok) return { ok: false, error: `${fields.error} (${String(input.displayName ?? input.id)})` }
+  const createdAt = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt)) ? input.createdAt : now()
+  return { ok: true, value: { id: input.id, createdAt, fields: fields.value } }
+}
+
+const PEOPLE_PER_STATEMENT = 5
+
+function stagePeople(sql: SqlStorage, rows: { id: string; createdAt: string; fields: Partial<PersonFields> }[]): void {
+  for (let from = 0; from < rows.length; from += PEOPLE_PER_STATEMENT) {
+    const part = rows.slice(from, from + PEOPLE_PER_STATEMENT)
+    sql.exec(
+      `INSERT INTO silsilah_import_people (id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, created_at)
+       VALUES ${part.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+      ...part.flatMap(({ id, createdAt, fields: f }) => [
+        id, f.displayName!, f.gender ?? 'unspecified', f.birthDate ?? null, f.birthDatePrecision ?? 'exact', f.deathDate ?? null, f.isDeceased ? 1 : 0, f.birthOrderOverride ?? null,
+        f.notes ?? '', f.addressLine ?? '', f.city ?? '', f.province ?? '', f.country ?? '', f.postalCode ?? '', createdAt,
+      ]))
+  }
+}
+
+function stageRelationship(sql: SqlStorage, record: unknown): string | null {
+  const input = record && typeof record === 'object' && !Array.isArray(record) ? (record as Record<string, unknown>) : null
+  if (!input || typeof input.id !== 'string' || !ID.test(input.id) || typeof input.fromPersonId !== 'string' || typeof input.toPersonId !== 'string') return 'Data hubungan tidak valid.'
+  if (input.fromPersonId === input.toPersonId) return 'Seseorang tidak bisa berhubungan dengan dirinya sendiri.'
+  const kind = input.kind as RelationshipKind
+  if (!KINDS.includes(kind) || !isSubtypeOf(kind, input.subtype)) return 'Jenis hubungan tidak valid.'
+  const dates = checkRelationshipDates(kind, input.subtype, input.marriageDate, input.divorceDate)
+  if (!dates.ok) return dates.error
+  const created = typeof input.createdAt === 'string' && !Number.isNaN(Date.parse(input.createdAt)) ? input.createdAt : now()
+  try {
+    sql.exec('INSERT INTO silsilah_import_relationships (id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      input.id, input.fromPersonId, input.toPersonId, kind, input.subtype, dates.value.marriageDate, dates.value.divorceDate, created)
+  } catch {
+    return MESSAGES.duplicate
+  }
+  return null
+}
+
+const clearStaging = (sql: SqlStorage) => {
+  sql.exec('DELETE FROM silsilah_import_relationships')
+  sql.exec('DELETE FROM silsilah_import_people')
+  sql.exec('DELETE FROM silsilah_import_state')
+}
+
+/**
+ * `{ importId, mode: 'fill' | 'replace', people?, relationships?, last?, confirmTitle? }`. The first chunk of a new `importId`
+ * starts over (an older unfinished import is dropped). `last: true` commits. `fill` needs an empty tree; `replace`
+ * needs `confirmTitle` equal to the tree's title. Admin only.
+ */
+export function importChunk(sql: SqlStorage, actor: Actor, body: unknown): ImportStaged | ImportDone | SilsilahError {
+  if (!actor.admin) return fail(403, MESSAGES.adminOnly)
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null
+  if (!input || typeof input.importId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(input.importId) || (input.mode !== 'fill' && input.mode !== 'replace')) return fail(400, 'Data impor tidak valid.')
+  const people = input.people === undefined ? [] : input.people
+  const relationships = input.relationships === undefined ? [] : input.relationships
+  if (!Array.isArray(people) || !Array.isArray(relationships) || people.length > IMPORT_LIMITS.chunk || relationships.length > IMPORT_LIMITS.chunk) return fail(400, `Satu kiriman paling banyak ${IMPORT_LIMITS.chunk} orang dan ${IMPORT_LIMITS.chunk} hubungan.`)
+
+  const state = sql.exec<{ import_id: string; people: number; relationships: number }>('SELECT import_id, people, relationships FROM silsilah_import_state WHERE id = 1').toArray()[0]
+  if (state?.import_id !== input.importId) {
+    // A different import id is a new import. Staging is not in backups, so clearing it is safe.
+    clearStaging(sql)
+    sql.exec("INSERT INTO silsilah_import_state (id, import_id, mode) VALUES (1, ?, ?)", input.importId, input.mode)
+  }
+  const staged = sql.exec<{ people: number; relationships: number }>('SELECT people, relationships FROM silsilah_import_state WHERE id = 1').one()
+  if (staged.people + people.length > IMPORT_LIMITS.people || staged.relationships + relationships.length > IMPORT_LIMITS.relationships) {
+    clearStaging(sql)
+    return fail(400, `Impor melebihi batas: ${IMPORT_LIMITS.people.toLocaleString('id-ID')} orang dan ${IMPORT_LIMITS.relationships.toLocaleString('id-ID')} hubungan.`)
+  }
+
+  const rows: { id: string; createdAt: string; fields: Partial<PersonFields> }[] = []
+  for (const record of people) {
+    const checked = stagedPerson(record)
+    if (!checked.ok) { clearStaging(sql); return fail(400, checked.error) }
+    rows.push(checked.value)
+  }
+  try {
+    stagePeople(sql, rows)
+  } catch {
+    clearStaging(sql)
+    return fail(400, 'Ada ID orang yang dipakai dua kali di berkas ini.')
+  }
+  for (const record of relationships) {
+    const problem = stageRelationship(sql, record)
+    if (problem) { clearStaging(sql); return fail(400, problem) }
+  }
+  sql.exec('UPDATE silsilah_import_state SET people = people + ?, relationships = relationships + ? WHERE id = 1', rows.length, relationships.length)
+
+  if (input.last !== true) {
+    const now2 = sql.exec<{ people: number; relationships: number }>('SELECT people, relationships FROM silsilah_import_state WHERE id = 1').one()
+    return { staged: now2 }
+  }
+  return commitImport(sql, actor, input.mode, typeof input.confirmTitle === 'string' ? input.confirmTitle : '')
+}
+
+function commitImport(sql: SqlStorage, actor: Actor, mode: 'fill' | 'replace', confirmTitle: string): ImportDone | SilsilahError {
+  const refuse = (error: SilsilahError) => { clearStaging(sql); return error }
+  const existing = sql.exec<{ n: number }>('SELECT count(*) AS n FROM silsilah_people').one().n
+  if (mode === 'fill' && existing > 0) return refuse(fail(400, 'Silsilah ini sudah berisi orang. Pilih mengganti silsilah, atau kosongkan dulu.'))
+  const title = getSetting(sql, 'silsilah.title')
+  if (mode === 'replace' && existing > 0 && confirmTitle.trim() !== title.trim()) return refuse(fail(400, 'Ketik judul silsilah dengan tepat untuk mengganti seluruh isinya.'))
+
+  const counts = sql.exec<{ people: number; relationships: number }>('SELECT (SELECT count(*) FROM silsilah_import_people) AS people, (SELECT count(*) FROM silsilah_import_relationships) AS relationships').one()
+  if (counts.people === 0) return refuse(fail(400, 'Berkas tidak berisi orang.'))
+  const dangling = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM silsilah_import_relationships r
+    WHERE NOT EXISTS (SELECT 1 FROM silsilah_import_people p WHERE p.id = r.from_person_id) OR NOT EXISTS (SELECT 1 FROM silsilah_import_people p WHERE p.id = r.to_person_id)`).one().n
+  if (dangling > 0) return refuse(fail(400, 'Ada hubungan yang merujuk orang yang tidak ada di berkas.'))
+
+  // A person must not be their own ancestor through biological parents.
+  const parents = new Map<string, string[]>()
+  for (const row of sql.exec<{ from_person_id: string; to_person_id: string }>("SELECT from_person_id, to_person_id FROM silsilah_import_relationships WHERE kind = 'parent' AND subtype = 'biologicalParent'")) {
+    parents.set(row.to_person_id, [...(parents.get(row.to_person_id) ?? []), row.from_person_id])
+  }
+  const state = new Map<string, 1 | 2>()
+  const visit = (start: string): string | null => {
+    const stack: { id: string; next: number }[] = [{ id: start, next: 0 }]
+    state.set(start, 1)
+    while (stack.length) {
+      const top = stack[stack.length - 1]!
+      const up = parents.get(top.id) ?? []
+      if (top.next >= up.length) { state.set(top.id, 2); stack.pop(); continue }
+      const parent = up[top.next++]!
+      if (state.get(parent) === 1) return parent
+      if (!state.has(parent)) { state.set(parent, 1); stack.push({ id: parent, next: 0 }) }
+    }
+    return null
+  }
+  for (const id of parents.keys()) {
+    if (state.has(id)) continue
+    const loop = visit(id)
+    if (loop) return refuse(fail(400, `Tidak bisa: ${nameOfStaged(sql, loop)} menjadi keturunannya sendiri.`))
+  }
+
+  const replaced = mode === 'replace' && existing > 0
+  const oldKeys = replaced ? sql.exec<{ photo_key: string }>('SELECT DISTINCT photo_key FROM silsilah_people WHERE photo_key IS NOT NULL').toArray().map((row) => row.photo_key) : []
+  if (replaced) {
+    sql.exec('DELETE FROM silsilah_relationships')
+    sql.exec('DELETE FROM silsilah_people') // an account linked to one of them is unlinked (ON DELETE SET NULL)
+  }
+  const stamp = now()
+  sql.exec(`INSERT INTO silsilah_people (id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, created_at, updated_at, updated_by)
+    SELECT id, display_name, gender, birth_date, birth_date_precision, death_date, is_deceased, birth_order, notes, address_line, city, province, country, postal_code, created_at, ?, ? FROM silsilah_import_people`, stamp, actor.name)
+  sql.exec(`INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, updated_at, updated_by)
+    SELECT id, from_person_id, to_person_id, kind, subtype, marriage_date, divorce_date, created_at, ?, ? FROM silsilah_import_relationships`, stamp, actor.name)
+  clearStaging(sql)
+  log(sql, actor, 'import', 'tree', null, `Mengimpor ${counts.people} orang dan ${counts.relationships} hubungan${replaced ? ' (mengganti silsilah)' : ''}.`)
+  return { imported: counts, revision: bump(sql), orphanKeys: oldKeys }
+}
+
+const nameOfStaged = (sql: SqlStorage, id: string) => sql.exec<{ display_name: string }>('SELECT display_name FROM silsilah_import_people WHERE id = ?', id).toArray()[0]?.display_name ?? id
+
+// ---- Export ----------------------------------------------------------------------------------------------------
+
+/** Everything an export needs, notes and addresses included (the tree route leaves them out). Viewers get the same hiding as elsewhere. */
+export function exportAll(sql: SqlStorage, actor: Actor): ExportData {
+  const hide = hidesLiving(sql, actor)
+  return {
+    title: getSetting(sql, 'silsilah.title'),
+    people: sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people ORDER BY created_at, id`).toArray().map((row) => toPerson(row, hide, true)),
+    relationships: sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships ORDER BY created_at, id`).toArray().map(toRelationship),
+  }
 }

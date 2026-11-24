@@ -340,3 +340,17 @@ describe('members', () => {
     expect((await send(s.admin, 'PATCH', '/access/9999', { canEdit: true })).status).toBe(404)
   })
 })
+
+describe('export data', () => {
+  it('gives every signed-in account the records with notes, and hides living details from viewers when asked', async () => {
+    await person(s.admin, { displayName: 'Hidup', birthDate: '1990-01-01', notes: 'rahasia', city: 'Solo' })
+    const exported = async (cookie: string) => (await send(cookie, 'GET', '/export')).json<{ title: string; people: { notes: string; birthDate?: string; city: string }[] }>()
+    expect((await call('/api/silsilah/export')).status).toBe(401)
+    expect(await exported(s.viewer)).toMatchObject({ title: 'Silsilah Keluarga', people: [{ notes: 'rahasia', birthDate: '1990-01-01', city: 'Solo' }] })
+    await call('/api/admin/settings/silsilah', { method: 'PUT', cookie: s.admin, body: { changes: { 'silsilah.hideLivingDetails': true } } })
+    const hidden = (await exported(s.viewer)).people[0]!
+    expect(hidden).toMatchObject({ notes: '', city: '' })
+    expect(hidden.birthDate).toBeUndefined()
+    expect((await exported(s.editor)).people[0]).toMatchObject({ notes: 'rahasia', birthDate: '1990-01-01' })
+  })
+})

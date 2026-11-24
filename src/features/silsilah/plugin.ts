@@ -75,7 +75,51 @@ const plugin = definePlugin({
   CREATE TABLE silsilah_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   INSERT INTO silsilah_meta (key, value) VALUES ('revision', '0');`,
     },
+    {
+      // Staging for an import in progress: chunks land here, and one write moves them into the tree. Not in backups.
+      name: 'silsilah_0002_import',
+      sql: `CREATE TABLE silsilah_import_state (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    import_id TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('fill', 'replace')),
+    people INTEGER NOT NULL DEFAULT 0,
+    relationships INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE silsilah_import_people (
+    id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    gender TEXT NOT NULL,
+    birth_date TEXT,
+    birth_date_precision TEXT NOT NULL,
+    death_date TEXT,
+    is_deceased INTEGER NOT NULL,
+    birth_order INTEGER,
+    notes TEXT NOT NULL,
+    address_line TEXT NOT NULL,
+    city TEXT NOT NULL,
+    province TEXT NOT NULL,
+    country TEXT NOT NULL,
+    postal_code TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE silsilah_import_relationships (
+    id TEXT PRIMARY KEY,
+    from_person_id TEXT NOT NULL,
+    to_person_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subtype TEXT NOT NULL,
+    marriage_date TEXT,
+    divorce_date TEXT,
+    created_at TEXT NOT NULL,
+    CHECK(from_person_id <> to_person_id)
+  );
+  CREATE UNIQUE INDEX silsilah_import_relationships_pair ON silsilah_import_relationships(
+    kind,
+    CASE WHEN kind = 'parent' THEN from_person_id ELSE min(from_person_id, to_person_id) END,
+    CASE WHEN kind = 'parent' THEN to_person_id ELSE max(from_person_id, to_person_id) END);`,
+    },
   ],
+  rowlessTables: ['silsilah_import_state', 'silsilah_import_people', 'silsilah_import_relationships'],
   rpc: {
     silsilahTreeTag: read(({ sql }: RpcContext, actor: Actor) => silsilah.treeTag(sql, actor)),
     silsilahTree: read(({ sql }: RpcContext, actor: Actor) => silsilah.readTree(sql, actor)),
@@ -83,6 +127,8 @@ const plugin = definePlugin({
     silsilahChanges: read(({ sql }: RpcContext, options: Parameters<typeof silsilah.listChanges>[1]) => silsilah.listChanges(sql, options)),
     silsilahListPeople: read(({ sql }: RpcContext, actor: Actor, search: string) => silsilah.listPeople(sql, actor, search)),
     silsilahUnusedPhoto: read(({ sql }: RpcContext, key: string) => silsilah.orphanedKey(sql, key) ?? null),
+    silsilahImport: write(({ sql }: RpcContext, actor: Actor, body: unknown) => silsilah.importChunk(sql, actor, body)),
+    silsilahExport: read(({ sql }: RpcContext, actor: Actor) => silsilah.exportAll(sql, actor)),
     silsilahMyAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.myAccess(sql, actor)),
     silsilahListAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.listAccess(sql, actor)),
     silsilahCreatePerson: write(({ sql }: RpcContext, actor: Actor, body: unknown, relations?: unknown[]) => silsilah.createPerson(sql, actor, body, relations)),

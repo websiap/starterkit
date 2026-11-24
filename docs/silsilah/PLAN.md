@@ -54,10 +54,10 @@ Rules for every step:
 - [x] Tests: a member cannot change another's access or link; one person linked to at most one account; deleting an account keeps the tree and the history.
 
 ### 5. Import and export
-- [ ] Port `heritgArchive.ts` (encrypted envelope, ZIP, checksums) and `portability.ts` (GEDCOM in and out, legacy JSON) with their tests and `tests/compatibility/heritg-v1` fixtures.
-- [ ] Export: `.heritg` with photos fetched from the server, GEDCOM 7, PNG, SVG; privacy choices.
-- [ ] Import (admin): parse and validate in the browser, chunked `/import` into staging tables, commit in one write, then photos one by one; "replace the tree" confirmation.
-- [ ] Tests: a cut-off import changes nothing; limits; replace keeps accounts and access but unlinks people that are gone; round trip `.heritg` export → import gives the same records.
+- [x] Port `heritgArchive.ts` (encrypted envelope, ZIP, checksums) and `portability.ts` (GEDCOM in and out, legacy JSON) with their tests and `tests/compatibility/heritg-v1` fixtures. (The archives from the first iOS version are property lists; reading them needs `rork-plist`, a new dependency, so they are refused with a clear message. Base64 is a small local module.)
+- [x] Export: `.heritg` with photos fetched from the server, GEDCOM 7, PNG, SVG; privacy choices.
+- [x] Import (admin): parse and validate in the browser, chunked `/import` into staging tables, commit in one write, then photos one by one; "replace the tree" confirmation.
+- [x] Tests: a cut-off import changes nothing; limits; replace keeps accounts and access but unlinks people that are gone; round trip `.heritg` export → import gives the same records.
 
 ### 6. Deploy notes
 - [ ] Check whether turning R2 on needs a payment method on the account. README block: what Silsilah is, R2 requirement, photos not in the database backup, `.heritg` export as the complete backup.
@@ -77,3 +77,4 @@ Rules for every step:
 - 2026-11-24: Phase 2 done. Photos are fetched once and drawn as data URLs (SVG images cannot load other URLs). The chart sits on a fixed light sheet in both themes (its colors are part of the PNG/SVG exports). A new dev dependency (a DOM for tests) was refused, so tests use `testSupport.ts`.
 - 2026-11-24: Phase 3 done. The photo is removed through `DELETE /people/:id/no-photo` (a route file that exports `upload` takes only multipart, so the DELETE lives in its own file). A person's relations are sent as `relations: [{ ofPersonId, role }]`. After a 409 the editors keep the typed values and take the stored version as their new base, so a second Save overwrites knowingly. Checked in two headless browsers: add, edit, conflict, photo, add relative, delete relationship and person, live count.
 - 2026-11-25: Phase 4 done (Anggota and Riwayat pages, member rule tests).
+- 2026-11-25: Phase 5 done. Import and export live at `/app/impor-ekspor`; `GET /api/silsilah/export` feeds the files, `POST /api/silsilah/import` takes chunks into staging tables (`silsilah_0002_import`, not in backups) and the last chunk commits in one write. A `.heritg` without a password is a plain ZIP; with one it is sealed. PNG and SVG use the same layout code as the canvas. Checked in a browser: all four downloads, a sealed archive back in with a wrong and a right password, replace with the title typed (212 people, relationships, and the photo restored).

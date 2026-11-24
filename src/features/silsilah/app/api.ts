@@ -49,6 +49,13 @@ async function loadPhotos(keys: string[], onLoaded: () => void, alive: () => boo
   await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker))
 }
 
+/** The photos with these keys as data URLs, fetching those not yet held (six at a time). A photo that fails is missing from the map. */
+export async function photoDataUrls(keys: string[]): Promise<Map<string, string>> {
+  const missing = [...new Set(keys)].filter((key) => !photos.has(key))
+  await loadPhotos(missing, () => undefined, () => false)
+  return new Map(keys.flatMap((key) => (photos.has(key) ? [[key, photos.get(key)!] as const] : [])))
+}
+
 /** The people with `photoUrl` set to a data URL as their photos arrive. */
 export function usePhotos(people: Person[]): Person[] {
   const [loaded, setLoaded] = useState(0)

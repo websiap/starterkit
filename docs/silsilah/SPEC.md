@@ -100,7 +100,7 @@ Several relatives may edit at once. Every update and delete sends the `version` 
 ## Photos
 
 - One profile photo per person, as HERITG. The browser crops and shrinks it first (`images.ts`: JPEG, PNG, or WebP in; at most 1024 px, at most 512 KB out).
-- Stored in **R2**, binding `PHOTOS`, bucket `<worker-name>-files` (created by `bun run deploy`), key `photos/<sha256>.<ext>`: content-addressed as HERITG's archive media, so identical photos share an object. The row stores the key.
+- Stored in **R2**, binding `PHOTOS`, bucket `<worker-name>-files` (`silsilah-files`) (created by `bun run deploy`), key `photos/<sha256>.<ext>`: content-addressed as HERITG's archive media, so identical photos share an object. The row stores the key.
 - Upload: `POST /api/silsilah/people/:id/photo`, a route with `upload = { maxSize: 600_000 }`. The route checks the type by its first bytes (not the file name) and the size, hashes it, puts it in R2, then calls the RPC that sets `photo_key`. An object no row uses any more is deleted after the write (a photo can be shared by two people: delete only when no row has the key).
 - Served by `GET /api/silsilah/photos/:key` with a session, `Cache-Control: private, max-age=31536000, immutable` (the key is the hash), `X-Content-Type-Options: nosniff`.
 - The starter's backup covers the database only. Photos are not in it; the README and the backup page say so. A **`.heritg` export is the complete backup** (people, relationships, photos).
@@ -152,7 +152,8 @@ Admin-only, in `/admin/settings`.
 | POST | `/people` | create a person, optionally with a relationship to an existing one (one write) | editor |
 | PATCH | `/people/:id` | update fields, with `version` | editor |
 | DELETE | `/people/:id` | delete, with `version` | editor |
-| POST, DELETE | `/people/:id/photo` | upload (multipart), remove | editor |
+| POST | `/people/:id/photo` | upload (multipart, `file` field) | editor |
+| DELETE | `/people/:id/no-photo` | remove the photo (a route file that exports `upload` takes only multipart, so the DELETE has its own path) | editor |
 | GET | `/photos/:key` | a photo | all |
 | POST | `/relationships` | create | editor |
 | PATCH, DELETE | `/relationships/:id` | change subtype or dates, delete, with `version` | editor |
@@ -160,6 +161,7 @@ Admin-only, in `/admin/settings`.
 | POST | `/import` | records already parsed and validated in the browser; replaces or fills an empty tree, in chunks | admin |
 | GET, PATCH | `/access`, `/access/:userId` | accounts with edit access and linked person; change them | admin (a member: their own `person_id`) |
 | GET | `/live` | WebSocket | all |
+| GET | `/export` | every person with notes, and every relationship, for `.heritg` and GEDCOM files written in the browser | all |
 
 Large imports are sent in chunks of 500 records. The first chunk opens an import (`importId`), the last one commits; chunks are written into staging tables (`rowlessTables`) and moved into the tree in one `write(...)`, so a cut-off import changes nothing. Limits: 20,000 people, 60,000 relationships, 5,000 photos (photos uploaded one by one after the records).
 

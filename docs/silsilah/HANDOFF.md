@@ -5,14 +5,14 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - Branch `usecase/silsilah` from `main` `0b87207`, in the worktree `~/Projects/websiap-starterkit-silsilah`. Everything is committed; **nothing is pushed**. `check`, `test`, and `build` pass.
-- Done: phases 0 to 4 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
-- Not done: phase 5 (import and export) and phase 6 (deploy notes).
+- Done: phases 0 to 5 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
+- Not done: phase 6 (README block, R2 payment-method check, deploy to a test account) and the "Later" list.
 - The R2 bucket `silsilah-files` does not exist anywhere: `bun run deploy` creates it. Local dev uses a simulated bucket.
 - `docs/silsilah/spec-interactive.html` is the visual version of SPEC.md; SPEC.md stays canonical, so change both together.
 
 ## Next
 
-PLAN.md phase 5: port `heritgArchive.ts` and `portability.ts`, then the export and import pages (`/app/impor-ekspor`) and the `/api/silsilah/import` chunk API.
+PLAN.md phase 6: the README block and the deploy notes. Deploying to a test account needs the user.
 
 ## Good to know
 

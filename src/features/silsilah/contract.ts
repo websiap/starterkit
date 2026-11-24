@@ -37,3 +37,10 @@ export type AccessRow = AccessInfo & { userId: number; username: string; role: '
 
 /** A row of the people list. */
 export type PersonListRow = { id: string; name: string; gender: 'female' | 'male' | 'unspecified'; deceased: number; photo_key: string | null; birth_date: string | null; city: string }
+
+/** The limits of one import, and of one chunk of it. */
+export const IMPORT_LIMITS = { people: 20_000, relationships: 60_000, chunk: 500 } as const
+export type ImportStaged = { staged: { people: number; relationships: number } }
+export type ImportDone = { imported: { people: number; relationships: number }; revision: number; orphanKeys: string[] }
+
+export type ExportData = { title: string; people: Person[]; relationships: FamilyRelationship[] }
