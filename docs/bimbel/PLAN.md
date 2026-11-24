@@ -65,14 +65,14 @@ Tests: TC-08, student overlap, touching sessions allowed, student of another bra
 
 ### 5. Tariffs and SPP
 
-- [ ] Tariff matrix (central admin) with `valid_from`; dashboard warning for levels without a tariff.
-- [ ] Bills page: month picker, status filter, generate dialog (`created / existing / noTariff`), cancel with reason.
-- [ ] Pay sheet (one or several months, each in full or as an installment), one receipt and one cash entry per payment, `paid` and status kept in the same write.
-- [ ] Printable receipt (A5 and 80 mm, installment number and what is left); public `/k/:token`; `Kirim WA` and reminder texts; `sent_at`.
-- [ ] Payment detail sheet: every receipt of a bill.
-- [ ] Void receipt (central admin).
-- [ ] Overdue tab.
-- [ ] Automatic billing settings (on/off, day 1–28); `alarm` hook on that day; rescheduling when the setting is saved; catch-up after a missed run.
+- [x] Tariff matrix (central admin) with `valid_from`; dashboard warning for levels without a tariff.
+- [x] Bills page: month picker, status filter, generate dialog (`created / existing / noTariff`), cancel with reason.
+- [x] Pay sheet (one or several months, each in full or as an installment), one receipt and one cash entry per payment, `paid` and status kept in the same write.
+- [x] Printable receipt (A5 and 80 mm, installment number and what is left); public `/k/:token`; `Kirim WA` and reminder texts; `sent_at`.
+- [x] Payment detail sheet: every receipt of a bill.
+- [x] Void receipt (central admin).
+- [x] Overdue tab.
+- [x] Automatic billing settings (on/off, day 1–28); `alarm` hook on that day; rescheduling when the setting is saved; catch-up after a missed run.
 
 Tests: TC-09, TC-10, TC-11, installments up to `lunas`, overpayment and 0 refused with nothing written, cancelling a bill with installments refused, counter uniqueness across months and branches, voiding an installment recomputes `paid` and status and the cash totals, public page hides ids and shows voided state, alarm generates once.
 
@@ -117,3 +117,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: phase 2 done: students (list with filters and the archive tab, registration with the fee entry and this month's bill, edit, status rules, archive and restore, yearly promotion once per branch and school year, paste import, `GET /api/bimbel/defaults`). Archiving keeps the teacher; restoring re-checks the quota and drops the teacher with a notice when it no longer holds. List facet values must be lowercase (starter list reader). The teacher filter offers none/any until phase 3 adds teachers.
 - 2026-11-25: phase 3 done: teachers (list, detail sheet with quota bar, create/edit/deactivate, account and password reset, paste import), assignment (single, batch up to the quota, automatic with preview then apply that re-checks each pair), and Siswa saya for teachers. Dropping a level or branch a teacher still has students or sessions for is refused. A branch admin cannot change a shared teacher's branches.
 - 2026-11-25: phase 4 done: weekly schedule (grid per branch with teacher filter, create/move/delete, conflict message naming the other branch, student overlap, lesson days) and Jadwal saya for teachers. Settings that need a check against other data (`bimbel.weekdays`, `autoBilling`, `billingDay`) are `hidden`, so the starter's settings API refuses them (422) and the plugin's own endpoints write them: no change on `main` was needed.
+- 2026-11-25: phase 5 done: tariff matrix (rows a bill uses are locked; dashboard warning waits for phase 8), idempotent bills, cancel, pay sheet (several months, installments), receipts (printable A5/80 mm, public `/k/:token`, `Kirim WA`, void), overdue, automatic billing (alarm on the chosen day at 00:10, rescheduled on save, armed by the first bimbel write; migration `bimbel_0002_billing_runs` remembers which months were generated for all branches). Automatic billing and its day are `hidden` settings written only by `PUT /api/bimbel/billing`.
