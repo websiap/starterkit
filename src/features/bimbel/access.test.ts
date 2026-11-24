@@ -13,7 +13,7 @@ describe('migration and plugin', () => {
     await world()
     const tables = await withSql(sql => sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'bimbel_%' ORDER BY name").toArray().map(row => row.name))
     expect(tables).toEqual([
-      'bimbel_attendance', 'bimbel_audit', 'bimbel_bills', 'bimbel_branches', 'bimbel_cash', 'bimbel_kiosk_pairings', 'bimbel_kiosks',
+      'bimbel_attendance', 'bimbel_audit', 'bimbel_billing_runs', 'bimbel_bills', 'bimbel_branches', 'bimbel_cash', 'bimbel_kiosk_pairings', 'bimbel_kiosks',
       'bimbel_promotions', 'bimbel_receipt_counters', 'bimbel_receipts', 'bimbel_sessions', 'bimbel_staff', 'bimbel_students',
       'bimbel_tariffs', 'bimbel_teacher_branches', 'bimbel_teacher_levels', 'bimbel_teachers',
     ])

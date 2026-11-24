@@ -310,3 +310,80 @@ export function parseSession(value: unknown): SessionInput | BimbelError {
 
 /** Whether two slots overlap on one weekday. Touching ends do not. */
 export const overlaps = (a: { startMin: number; endMin: number }, b: { startMin: number; endMin: number }) => a.startMin < b.endMin && b.startMin < a.endMin
+
+// ---------- Tariffs, bills, receipts (phase 5) ----------
+
+export type Tariff = { id: number; level: Level; gradeMin: number; gradeMax: number; amount: number; validFrom: string; used: boolean }
+export type TariffInput = { level: Level; gradeMin: number; gradeMax: number; amount: number; validFrom: string }
+
+export function parseTariff(value: unknown): TariffInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const level = LEVELS.includes(input.level as Level) ? input.level as Level : null
+  if (!level) return invalid('Pilih jenjang.', { level: 'Pilih jenjang.' })
+  const [low, high] = GRADES[level]
+  const gradeMin = intValue(input.gradeMin, low, high)
+  const gradeMax = intValue(input.gradeMax, low, high)
+  if (gradeMin === null || gradeMax === null || gradeMin > gradeMax) return invalid(`Kelas untuk ${level} harus antara ${low} dan ${high}, dari yang kecil ke besar.`, { gradeMin: 'Rentang kelas tidak valid.' })
+  const amount = intValue(input.amount, 1, 1_000_000_000)
+  if (amount === null) return invalid('Tarif harus lebih dari Rp 0.', { amount: 'Tarif harus lebih dari Rp 0.' })
+  const validFrom = dateValue(input.validFrom)
+  if (!validFrom || !validFrom.endsWith('-01')) return invalid('Berlaku mulai harus tanggal 1 sebuah bulan.', { validFrom: 'Berlaku mulai harus tanggal 1 sebuah bulan.' })
+  return { level, gradeMin, gradeMax, amount, validFrom }
+}
+
+export type BillStatus = 'belum_bayar' | 'sebagian' | 'lunas' | 'batal'
+export const BILL_STATUS_LABEL: Record<BillStatus, string> = { belum_bayar: 'Belum bayar', sebagian: 'Sebagian', lunas: 'Lunas', batal: 'Batal' }
+
+export type Bill = {
+  id: number; branchId: number; branchName: string; studentId: number; studentName: string; parentName: string; parentPhone: string
+  grade: number; year: number; month: number; amount: number; paid: number; left: number; status: BillStatus; cancelReason: string | null
+}
+export type GenerateResult = { created: number; existing: number; noTariff: string[] }
+
+export type OverdueRow = {
+  studentId: number; studentName: string; branchName: string; parentName: string; parentPhone: string
+  months: { billId: number; year: number; month: number; left: number }[]; totalLeft: number; oldest: { year: number; month: number }
+}
+
+export type PayInput = { payerName: string; paidOn: string; method: 'tunai' | 'transfer'; lines: { billId: number; amount: number }[] }
+
+export function parsePayment(value: unknown, today: string): PayInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const payerName = text(input.payerName, 100, true)
+  if (payerName === null) return invalid('Nama pembayar paling banyak 100 karakter.')
+  const paidOn = input.paidOn === undefined ? today : dateValue(input.paidOn)
+  if (!paidOn || paidOn > today) return invalid('Tanggal bayar tidak valid (tidak boleh di masa depan).')
+  const method = input.method === 'transfer' ? 'transfer' : input.method === 'tunai' ? 'tunai' : null
+  if (!method) return invalid('Pilih tunai atau transfer.')
+  const raw = Array.isArray(input.lines) ? input.lines : []
+  if (!raw.length || raw.length > 24) return invalid('Pilih minimal satu tagihan (paling banyak 24).')
+  const lines: PayInput['lines'] = []
+  for (const line of raw) {
+    const row = asRecord(line)
+    const billId = parseId(row?.billId)
+    const amount = intValue(row?.amount, 1, 1_000_000_000)
+    if (billId === null || amount === null) return invalid('Nominal harus antara Rp 1 dan sisa tagihan.')
+    if (lines.some(other => other.billId === billId)) return invalid('Satu tagihan hanya boleh muncul sekali dalam satu pembayaran.')
+    lines.push({ billId, amount })
+  }
+  return { payerName, paidOn, method, lines }
+}
+
+export type ReceiptSummary = { id: number; number: string; token: string; billId: number; amount: number; paidOn: string; method: 'tunai' | 'transfer'; voided: boolean; sentAt: string | null }
+
+/** A receipt as the printable page and the public link show it. Internal ids are left out of the public one. */
+export type ReceiptView = {
+  number: string; businessName: string; footer: string; branchName: string
+  studentName: string; parentName: string; year: number; month: number
+  amount: number; paidOn: string; method: 'tunai' | 'transfer'; payerName: string; recordedBy: string | null
+  /** The bill's amount, what was paid up to and including this receipt, and what was left after it. */
+  billAmount: number; paidUntil: number; leftAfter: number
+  /** "Cicilan ke-n" when the bill has several payments; null for a single full payment. */
+  installment: number | null
+  voided: boolean; voidReason: string | null
+}
+export type ReceiptDetail = ReceiptView & { id: number; billId: number; token: string; sentAt: string | null; parentPhone: string; grade: number }
+export type BillReceipt = { id: number; number: string; token: string; amount: number; paidOn: string; method: 'tunai' | 'transfer'; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
+export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }

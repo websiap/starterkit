@@ -111,3 +111,22 @@ export async function teacherSession(a: Api, teacherId: number, username: string
   await call('/api/auth/password', { method: 'POST', cookie: first, body: { currentPassword: PASSWORD, newPassword: 'Permanent-guru-123!' } })
   return cookieOf(await call('/api/auth/login', { method: 'POST', body: { username, password: 'Permanent-guru-123!' } }))
 }
+
+export type World2 = { a: Api; branch: number; student: import('./contract').Student }
+
+/** A branch with SD tariff Rp 250.000 and one active student in grade 3 (the current month's bill exists). */
+export async function billed(over: Record<string, unknown> = {}) {
+  const a = await api()
+  const branch = await newBranch(a, 'SBY')
+  await insertTariff('SD', 1, 6, 250000)
+  const student = await newStudent(a, branch, { fee: 0, ...over })
+  return { a, branch, student }
+}
+
+export async function currentMonth(a: Api) {
+  const defaults = await (await a.get('/api/bimbel/defaults')).json<import('./contract').Defaults>()
+  return { year: Number(defaults.today.slice(0, 4)), month: Number(defaults.today.slice(5, 7)), today: defaults.today }
+}
+
+export const pay = (a: Api, studentId: number, lines: { billId: number; amount: number }[], over: Record<string, unknown> = {}, cookie = a.admin) =>
+  a.post(`/api/bimbel/students/${studentId}/pay`, { payerName: 'Ibu Santoso', method: 'tunai', lines, ...over }, cookie)

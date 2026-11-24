@@ -4,12 +4,16 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import { meOf } from './access'
 import * as assign from './assign'
 import * as audit from './audit'
+import * as autobilling from './autobilling'
+import * as billing from './billing'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
+import * as payments from './payments'
 import * as schedule from './schedule'
 import * as staff from './staff'
 import * as students from './students'
+import * as tariffs from './tariffs'
 import * as teachers from './teachers'
 
 const plugin = definePlugin({
@@ -64,9 +68,31 @@ const plugin = definePlugin({
     bimbelSessionDelete: write(({ sql }: RpcContext, userId: number, id: number) => schedule.deleteSession(sql, userId, id)),
     bimbelLessonDaysSave: write(({ sql }: RpcContext, userId: number, input: unknown) => schedule.saveLessonDays(sql, userId, input)),
 
+    bimbelTariffList: read(({ sql }: RpcContext, userId: number) => tariffs.listTariffs(sql, userId)),
+    bimbelTariffCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => tariffs.createTariff(sql, userId, input)),
+    bimbelTariffUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => tariffs.updateTariff(sql, userId, id, input)),
+    bimbelTariffDelete: write(({ sql }: RpcContext, userId: number, id: number) => tariffs.deleteTariff(sql, userId, id)),
+
+    bimbelBillList: read(({ sql }: RpcContext, userId: number, search: string) => billing.listBills(sql, userId, search)),
+    bimbelBillGenerate: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => billing.generateBills(sql, userId, branchId, input)),
+    bimbelBillCancel: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => billing.cancelBill(sql, userId, id, input)),
+    bimbelBillsOpen: read(({ sql }: RpcContext, userId: number, studentId: number) => billing.openBills(sql, userId, studentId)),
+    bimbelOverdue: read(({ sql }: RpcContext, userId: number, branchId: number | null) => billing.overdue(sql, userId, branchId)),
+    bimbelPay: write(({ sql }: RpcContext, userId: number, studentId: number, input: unknown) => payments.pay(sql, userId, studentId, input)),
+    bimbelReceiptGet: read(({ sql }: RpcContext, userId: number, id: number) => payments.getReceipt(sql, userId, id)),
+    bimbelReceiptPublic: read(({ sql }: RpcContext, token: string) => payments.publicReceipt(sql, token)),
+    bimbelBillReceipts: read(({ sql }: RpcContext, userId: number, billId: number) => payments.billReceipts(sql, userId, billId)),
+    bimbelReceiptSent: write(({ sql }: RpcContext, userId: number, id: number) => payments.markSent(sql, userId, id)),
+    bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
+    bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),
+    bimbelBillingSave: write((ctx: RpcContext, userId: number, input: unknown) => autobilling.saveBillingSettings(ctx, userId, input)),
+
     bimbelAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bimbelAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),
   },
+  // The only alarm of the Worker: automatic monthly bills. The first bimbel write after a deploy or a restore arms it.
+  alarm: autobilling.alarm,
+  afterWrite: (ctx: RpcContext, method: string) => { if (method.startsWith('bimbel')) void autobilling.ensureAlarm(ctx) },
   // Pending kiosk pairing requests live for minutes; after a restore a screen simply asks for a new code.
   rowlessTables: ['bimbel_kiosk_pairings'],
 })

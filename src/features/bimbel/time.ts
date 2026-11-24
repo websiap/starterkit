@@ -39,3 +39,23 @@ export function addDays(date: string, days: number): string {
   moved.setUTCDate(moved.getUTCDate() + days)
   return moved.toISOString().slice(0, 10)
 }
+
+/** Milliseconds `timeZone` is ahead of UTC at the instant `at`. */
+function offsetMs(timeZone: string, at: number): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at))
+  const pick = (type: string) => Number(parts.find(part => part.type === type)!.value)
+  return Date.UTC(pick('year'), pick('month') - 1, pick('day'), pick('hour'), pick('minute'), pick('second')) - Math.floor(at / 1000) * 1000
+}
+
+/** The instant (ms since epoch) at which the wall clock in `timeZone` reads `date` and `minutes` after midnight. */
+export function zonedInstant(timeZone: string, date: string, minutes: number): number {
+  const wall = Date.UTC(yearOf(date), monthOf(date) - 1, Number(date.slice(8, 10)), 0, minutes)
+  const first = wall - offsetMs(timeZone, wall)
+  return wall - offsetMs(timeZone, first)
+}
+
+/** `YYYY-MM-DD` of day `day` in the month after `date`'s. */
+export function sameDayNextMonth(date: string, day: number): string {
+  const year = yearOf(date); const month = monthOf(date)
+  return firstOfMonth(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1).slice(0, 8) + String(day).padStart(2, '0')
+}

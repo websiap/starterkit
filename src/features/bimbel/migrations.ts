@@ -196,4 +196,19 @@ export const migrations: Migration[] = [
   CREATE TRIGGER bimbel_audit_no_update BEFORE UPDATE ON bimbel_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
   CREATE TRIGGER bimbel_audit_no_delete BEFORE DELETE ON bimbel_audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
   },
+  {
+    // Remembers which months were generated for all branches (by hand or by the alarm), so the alarm knows
+    // whether this month's run is still due. A run for one branch is recorded with its branch id.
+    name: 'bimbel_0002_billing_runs',
+    sql: `CREATE TABLE bimbel_billing_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    year INTEGER NOT NULL,
+    month INTEGER NOT NULL,
+    branch_id INTEGER REFERENCES bimbel_branches(id),
+    source TEXT NOT NULL CHECK(source IN ('manual', 'auto')),
+    created INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL DEFAULT (${NOW})
+  );
+  CREATE INDEX bimbel_billing_runs_month ON bimbel_billing_runs(year, month);`,
+  },
 ]
