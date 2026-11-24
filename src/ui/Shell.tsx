@@ -21,6 +21,9 @@ import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { COMBINED_AREAS, PROJECT, roleLabel } from '@/app.config'
 import { CommandPalette, PaletteButton } from '@/ui/command/CommandPalette'
 import { commandList, searchers } from '@/ui/command/commands'
+import { BUILD } from '@/server/build'
+import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
+import { UpdateBanner } from '@/ui/UpdateBanner'
 import { areaLayout, clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
@@ -45,6 +48,10 @@ const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user,
 const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
 const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
+
+/** Notices a newer deploy. Off in development, where Vite reloads changed code itself, and when the commit is unknown. */
+const updates = import.meta.env.DEV || BUILD.commit === 'unknown' ? null : updateWatcher(BUILD.commit, liveCommit)
+const updateBanner = updates && <UpdateBanner watcher={updates} />
 
 const inArea = (area: Area, path: string) => path === area.base || path.startsWith(area.base + '/')
 
@@ -113,7 +120,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
-  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}<Toaster /></>
+  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   const links = linksOf(area, data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
@@ -173,6 +180,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8">{outlet}</div>
     </SidebarInset>
     {palette}
+    {updateBanner}
     <Toaster />
   </SidebarProvider>
 }
@@ -231,6 +239,17 @@ export function mountArea(area: Area) {
     },
     children: area.routes,
   }])
+  if (updates) {
+    watchForUpdates(updates)
+    // Once a newer build is live, the next change of page loads it: the URL is already the new page's.
+    // Query-only changes (a table's filters) do not count, so typing in a filter never reloads.
+    let path = router.state.location.pathname
+    router.subscribe((state) => {
+      const next = state.location.pathname
+      if (reloadOnNavigation(updates.ready(), path, next)) window.location.reload()
+      path = next
+    })
+  }
   const root = document.getElementById('spa-root')!
   root.replaceChildren() // the server's loading indicator must not stay beside React's own (hydrateFallbackElement)
   createRoot(root).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
