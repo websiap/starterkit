@@ -7,6 +7,7 @@ Rewrite this file at the end of every session.
 - Branch `usecase/silsilah` from `main` `0b87207`, in the worktree `~/Projects/websiap-starterkit-silsilah`. Everything is committed; **nothing is pushed**. `check`, `test`, and `build` pass.
 - Done: phases 0 to 5 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
 - The "Later" list is built too: undo, duplicate finder and merge, read-only share links, offline reading.
+- Phone navigation: `mobileNav` (a starter option, added on `main` in `fdae262`) is on in `src/project/config.ts`: Pohon, Orang, Riwayat as bottom buttons, everything else and the account in the "Lainnya" drawer. The tree sheet is shorter on phones so it ends above the bar. The top bar is sticky (`66594d4`).
 - Not done: deploy to a test account (needs the user).
 - The R2 bucket `silsilah-files` does not exist anywhere: `bun run deploy` creates it. Local dev uses a simulated bucket.
 - `docs/silsilah/spec-interactive.html` is the visual version of SPEC.md; SPEC.md stays canonical, so change both together.

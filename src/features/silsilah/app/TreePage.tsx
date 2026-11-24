@@ -117,7 +117,8 @@ export default function TreePage() {
         <Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>
       </>} />
 
-    <div className="silsilah-tree canvas-frame overflow-hidden rounded-xl border" style={{ height: 'calc(100svh - 10rem)', minHeight: 420, position: 'relative' }}>
+    {/* On a phone the bottom bar (3.5rem) and the page header sit around the sheet: it ends above the bar. */}
+    <div className="silsilah-tree canvas-frame relative h-[calc(100svh-17rem)] min-h-[420px] overflow-hidden rounded-xl border md:h-[calc(100svh-10rem)]">
       <div className={`canvas-chart-layer${mode === 'fan' && !empty ? ' is-hidden' : ''}`} aria-hidden={mode === 'fan' && !empty} inert={mode === 'fan' && !empty}>
         <SvgTreeCanvas
           actionsVisible
