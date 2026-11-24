@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 import { useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, ExternalLink, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
 import { useSiteTitle } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
-import { Avatar, AvatarFallback } from '@/ui/components/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/ui/components/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Separator } from '@/ui/components/separator'
@@ -21,6 +21,9 @@ import { ThemeRadioItems } from '@/ui/ThemeMenu'
 import { COMBINED_AREAS, PROJECT, roleLabel } from '@/app.config'
 import { CommandPalette, PaletteButton } from '@/ui/command/CommandPalette'
 import { commandList, searchers } from '@/ui/command/commands'
+import { BUILD } from '@/server/build'
+import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
+import { UpdateBanner } from '@/ui/UpdateBanner'
 import { areaLayout, clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin } from '@/ui/pages'
 
 type Area = {
@@ -40,11 +43,15 @@ const clients = clientHooks(clientModules, PROJECT)
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
-const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
+const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user, clientModules, PROJECT)
 /** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
 const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
 const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
+
+/** Notices a newer deploy. Off in development, where Vite reloads changed code itself, and when the commit is unknown. */
+const updates = import.meta.env.DEV || BUILD.commit === 'unknown' ? null : updateWatcher(BUILD.commit, liveCommit)
+const updateBanner = updates && <UpdateBanner watcher={updates} />
 
 const inArea = (area: Area, path: string) => path === area.base || path.startsWith(area.base + '/')
 
@@ -68,6 +75,9 @@ async function signOut(user: AuthUser) {
 function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
   const { isMobile } = useSidebar()
   const [busy, setBusy] = useState(false)
+  const name = user.display_name || user.username
+  const { pathname } = useLocation()
+  const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
   async function logout() {
     if (busy) return
     setBusy(true)
@@ -80,16 +90,16 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
+          <Avatar className="size-8 rounded-lg">{user.avatar_url && <AvatarImage src={user.avatar_url} alt="" referrerPolicy="no-referrer" />}<AvatarFallback className="rounded-lg">{initials(name)}</AvatarFallback></Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
-        <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
@@ -108,9 +118,9 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const title = useSiteTitle()
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
-  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user.role, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
+  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
-  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}<Toaster /></>
+  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   const links = linksOf(area, data.user)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
@@ -170,6 +180,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
       <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8">{outlet}</div>
     </SidebarInset>
     {palette}
+    {updateBanner}
     <Toaster />
   </SidebarProvider>
 }
@@ -228,6 +239,17 @@ export function mountArea(area: Area) {
     },
     children: area.routes,
   }])
+  if (updates) {
+    watchForUpdates(updates)
+    // Once a newer build is live, the next change of page loads it: the URL is already the new page's.
+    // Query-only changes (a table's filters) do not count, so typing in a filter never reloads.
+    let path = router.state.location.pathname
+    router.subscribe((state) => {
+      const next = state.location.pathname
+      if (reloadOnNavigation(updates.ready(), path, next)) window.location.reload()
+      path = next
+    })
+  }
   const root = document.getElementById('spa-root')!
   root.replaceChildren() // the server's loading indicator must not stay beside React's own (hydrateFallbackElement)
   createRoot(root).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)

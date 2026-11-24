@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type ComponentProps } from 'react'
-import { formatNumber, parseNumber } from '@/ui/number'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { formatNumber, groupAsTyped, parseNumber } from '@/ui/number'
 import { cn } from '@/ui/utils'
 
 /**
  * A number field that holds an integer scaled by 10^decimals (money in minor units, a quantity in thousandths) and
- * shows it in Indonesian notation. While focused it shows the text as typed; on blur it reformats, or keeps the
+ * shows it in Indonesian notation. While focused it regroups thousands as the person types (the caret stays on its digit; a paste is left as pasted); on blur it reformats fully, or keeps the
  * text and reports the error (`onError`, and `aria-invalid`) when it cannot be read. `null` means empty.
  */
 export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min, max, trimZeros = false, onError, className, inputClassName, ...props }: {
@@ -30,6 +30,19 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
   const [text, setText] = useState(() => show(value))
   const [focused, setFocused] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  /** Digits and commas that were left of the caret before the text was regrouped. */
+  const caret = useRef<number | null>(null)
+
+  // Put the caret back after the same digit once regrouping has changed the text.
+  useLayoutEffect(() => {
+    const keep = caret.current
+    caret.current = null
+    if (keep === null || !input.current) return
+    let seen = 0, at = 0
+    while (at < text.length && seen < keep) { if (/[\d,]/.test(text[at]!)) seen++; at++ }
+    input.current.setSelectionRange(at, at)
+  }, [text])
 
   // Follow outside changes (a reset, a computed value) unless the person is typing.
   useEffect(() => { if (!focused) setText(show(value)) }, [value, focused, decimals, trimZeros])
@@ -52,6 +65,7 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
     {prefix && <span className="pointer-events-none absolute left-3 text-sm text-muted-foreground">{prefix}</span>}
     <input
       {...props}
+      ref={input}
       type="text"
       inputMode={decimals ? 'decimal' : 'numeric'}
       autoComplete="off"
@@ -59,7 +73,13 @@ export function NumberInput({ value, onChange, decimals = 0, prefix, suffix, min
       aria-invalid={error ? true : props['aria-invalid']}
       title={error ?? props.title}
       onFocus={(event) => { setFocused(true); event.currentTarget.select(); props.onFocus?.(event) }}
-      onChange={(event) => { setText(event.target.value); read(event.target.value) }}
+      onChange={(event) => {
+        const raw = event.target.value
+        const pasted = (event.nativeEvent as InputEvent).inputType === 'insertFromPaste'
+        const next = pasted ? raw : groupAsTyped(raw, { decimals })
+        if (next !== raw) caret.current = raw.slice(0, event.target.selectionStart ?? raw.length).replace(/[^\d,]/g, '').length
+        setText(next); read(next)
+      }}
       onBlur={(event) => {
         setFocused(false)
         const result = parseNumber(event.target.value, { decimals })

@@ -6,6 +6,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 
 - `bun run check`: typecheck. `bun run test`: Vitest inside workerd. Run both before you say a change is done. Never `bun test` (Bun's own runner cannot load the Worker).
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
+- Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
 - `bun run init-project` and `bun run sync-main`: see "Project names" and "Merging the starter".
 - `bun run check-branches` (on `main`, before pushing): merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. Run it when you change a plugin contract, a filter, or a slot.
 
@@ -31,7 +32,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - **Every RPC method that writes** is wrapped in `write(...)` (it runs inside the backup write lock), including writes to short-lived tables (sessions, attempts); one that only reads in `read(...)`. Without the lock a backup can capture half a change. `tests/backup-lock.test.ts` cannot catch a method wrapped in `read` that writes: classify carefully.
 - A plugin's file ends with `declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }`, so `database(env).<method>()` is typed.
 - `Db` method names are global: a project plugin prefixes its methods with its name (`restoCreateBill`). The build refuses a name that is taken.
-- Durable Object handlers go through plugin hooks: `init` (runs at each start, after migrations; no writes), `fetch` (answers `Db.fetch`, for WebSocket upgrades; return `null` for a request that is not the plugin's; no writes), and `webSocketMessage`/`webSocketClose`/`webSocketError` (only for sockets accepted with the plugin's name as a tag; no writes). `afterWrite` runs after every plugin write method, inside the lock (to notify open sockets). `userDeleted` runs in the Worker after an admin deleted an account, to remove what a plugin keeps outside the database. `alarm` (one plugin at most) and `steps(...)` methods call the network between writes and take the lock per step with `ctx.write(...)`; never call `ctx.write` inside a `write(...)` method.
+- Durable Object handlers go through plugin hooks: `init` (runs at each start, after migrations; no writes), `fetch` (answers `Db.fetch`, for WebSocket upgrades; return `null` for a request that is not the plugin's; no writes), and `webSocketMessage`/`webSocketClose`/`webSocketError` (only for sockets accepted with the plugin's name as a tag; no writes). `afterWrite` runs after every plugin write method, inside the lock (to notify open sockets). `userDeleted` runs in the Worker after an admin deleted an account, to remove what a plugin keeps outside the database. `email` (one plugin at most) is the Worker's handler for mail from Cloudflare Email Routing; it stores through RPC methods. `alarm` (one plugin at most) and `steps(...)` methods call the network between writes and take the lock per step with `ctx.write(...)`; never call `ctx.write` inside a `write(...)` method.
 - Methods written on the `Db` class itself (the backup's, and `fetch`) use `this.#lock.write(() => ...)` when they write and are listed by hand in `METHOD_KINDS` at the bottom of `src/server/db.ts`. Only `main` adds them.
 
 ## Migrations
@@ -83,6 +84,14 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
 - A branch made before plugins (it edits `src/server/db.ts`, `src/app.tsx`, ...) is migrated once, on a new branch, following "Migrating an existing project branch" in `docs/plugins/SPEC.md`: merge with `-Xno-renames`, never let git move project files into starter plugins, and test the upgrade of old data before replacing the branch.
+
+## Releasing a project branch
+
+- Before releasing, inspect remote tags and GitHub Releases, confirm the current `usecase/<project>` branch, and resolve the exact commit to release. Check that the commit is pushed before tagging it.
+- A project release is a lightweight tag named `<project>/v<version>`: `usecase/event` version `0.1.0` becomes `event/v0.1.0`. Follow this namespace even for a project's first release; a bare `v0.1.0` is not a project tag.
+- Create and push only that tag. Publishing a GitHub Release or deploying the Worker requires an explicit request; neither is implied by “release” or “rilis”.
+- Verify the remote tag points to the intended commit before reporting success. After an interrupted or aborted remote operation, inspect remote state before retrying: cancellation does not prove the operation had no effect. Ask before deleting or moving an existing remote tag or release.
+- Maintain these shared rules on `main`; project branches receive them through `bun run sync-main`.
 
 ## Project notes
 

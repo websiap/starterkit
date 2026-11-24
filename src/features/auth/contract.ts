@@ -5,13 +5,17 @@ export type AuthRole = 'admin' | 'member'
 export type AuthUser = {
   id: number
   username: string
+  display_name?: string
+  avatar_url?: string
+  email?: string
+  has_password?: boolean
   role: AuthRole
   must_change_password: boolean
   active: boolean
   created_at: string
 }
 
-export type AuthError = { error: string; status: number }
+export type AuthError = { error: string; status: number; code?: 'registration_closed' }
 /** `setupCode` is only present, and true, during setup when the first admin needs the Worker's `SETUP_CODE`. */
 export type AuthStatus = { setup: boolean; user: AuthUser | null; setupCode?: true }
 export type AuthSessionResult = { user: AuthUser; token: string } | AuthError
