@@ -1,0 +1,67 @@
+// Admin-editable options of the bimbel plugin (SPEC section 3). None of them is a secret.
+import { defineSettings, type ValuesOf } from '@/features/settings/define'
+
+export const WEEKDAY_NAMES = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
+
+const declaration = defineSettings({
+  sections: [
+    { id: 'bimbel', title: 'Bimbel', description: 'Lembaga, kuota guru, hari belajar, dan tagihan otomatis.', order: 300 },
+  ],
+  settings: {
+    'bimbel.businessName': {
+      section: 'bimbel', type: 'text', label: 'Nama lembaga',
+      description: 'Tampil di kwitansi dan pesan WhatsApp.',
+      default: 'Lembaga Bimbingan Belajar', required: true, maxLength: 100,
+    },
+    'bimbel.receiptFooter': {
+      section: 'bimbel', type: 'textarea', label: 'Catatan kaki kwitansi',
+      description: 'Teks di bagian bawah kwitansi.',
+      default: 'Terima kasih atas kepercayaan Anda.', maxLength: 300,
+    },
+    'bimbel.registrationFee': {
+      section: 'bimbel', type: 'number', label: 'Biaya pendaftaran (Rp)',
+      description: 'Nilai awal di formulir pendaftaran siswa.',
+      default: 100000, min: 0, max: 100_000_000, integer: true,
+    },
+    'bimbel.teacherQuota': {
+      section: 'bimbel', type: 'number', label: 'Kuota siswa per guru',
+      description: 'Jumlah siswa aktif paling banyak untuk satu guru.',
+      default: 6, min: 1, max: 20, integer: true,
+    },
+    'bimbel.qrWindowSeconds': {
+      section: 'bimbel', type: 'number', label: 'Masa berlaku kode QR (detik)',
+      description: 'Kode di layar kiosk berganti setiap sekian detik.',
+      default: 30, min: 15, max: 120, integer: true,
+    },
+    'bimbel.timezone': {
+      section: 'bimbel', type: 'text', label: 'Zona waktu',
+      description: 'Nama zona IANA, misalnya Asia/Jakarta. Menentukan tanggal absensi dan jadwal tagihan otomatis.',
+      default: 'Asia/Jakarta', required: true, maxLength: 64,
+      validate: (value) => {
+        try { new Intl.DateTimeFormat('en', { timeZone: value }); return null } catch { return 'Zona waktu tidak dikenal.' }
+      },
+    },
+    'bimbel.weekdays': {
+      section: 'bimbel', type: 'multiselect', label: 'Hari belajar',
+      description: 'Sesi hanya boleh dibuat pada hari-hari ini. Hari yang masih punya sesi tidak dapat dimatikan.',
+      default: ['1', '2', '3', '4', '5', '6'],
+      options: WEEKDAY_NAMES.slice(1).map((label, index) => ({ value: String(index + 1), label })),
+      min: 1,
+    },
+    'bimbel.autoBilling': {
+      section: 'bimbel', type: 'boolean', label: 'Buat tagihan SPP otomatis',
+      description: 'Bila aktif, tagihan bulan berjalan dibuat setiap bulan pada tanggal di bawah.',
+      default: true,
+    },
+    'bimbel.billingDay': {
+      section: 'bimbel', type: 'number', label: 'Tanggal tagihan otomatis',
+      description: 'Tanggal 1 sampai 28, agar setiap bulan punya tanggal itu.',
+      default: 1, min: 1, max: 28, integer: true,
+    },
+  },
+})
+export default declaration
+
+declare module '@/features/settings/define' {
+  interface SettingValues extends ValuesOf<typeof declaration> {}
+}

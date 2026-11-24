@@ -1,6 +1,6 @@
 # Bimbel implementation plan
 
-Status: draft; open decisions settled by the user on 2026-11-24 (SPEC §9). Approval covers documents only; each phase starts when the user says so.
+Status: approved; open decisions settled by the user on 2026-11-24 (SPEC §9). On 2026-11-24 the user set the goal of finishing every phase with the work committed in steps, which starts them all. Release and deployment still need their own request.
 
 Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
 
@@ -18,11 +18,11 @@ Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes
 
 ### 0. Project setup
 
-- [ ] `bun run init-project bimbel` (class alias `BimbelDb`); `src/project/config.ts`: `appName`, `areas: 'combined'`, `disabled: ['notes']`, `roleLabels` (`admin` → "Admin Pusat", `member` → "Staf").
-- [ ] Plugin skeleton `src/features/bimbel/` with `plugin.ts`, `settings.ts`, `contract.ts`, `client.ts`, migration `bimbel_0001_core` (all tables of SPEC §3 at once: the schema is known).
-- [ ] `actorOf(storage, userId)` → `{ role: 'pusat' | 'cabang' | 'guru' | null, branchId, teacherId }`, the `session` hook, and `visible(user)` on every sidebar entry.
-- [ ] `AGENTS.project.md` (domain terms, rules, reading order) and `HANDOFF.md`.
-- [ ] `bun run seed`: two branches, a branch admin each, eight teachers, about forty students, tariffs, a month of sessions; refuses to run twice.
+- [x] `bun run init-project bimbel` (class alias `BimbelDb`); `src/project/config.ts`: `appName`, `areas: 'combined'`, `disabled: ['notes']`, `roleLabels` (`admin` → "Admin Pusat", `member` → "Staf").
+- [x] Plugin skeleton `src/features/bimbel/` with `plugin.ts`, `settings.ts`, `contract.ts`, `client.ts`, migration `bimbel_0001_core` (all tables of SPEC §3 at once: the schema is known).
+- [x] `actorOf(sql, userId)` → `{ role: 'pusat' | 'cabang' | 'guru' | null, branchId, teacherId }`, the `session` hook, and `visible(user)` on every sidebar entry.
+- [x] `AGENTS.project.md` (domain terms, rules, reading order) and `HANDOFF.md`.
+- [ ] `bun run seed` (moved: it drives the HTTP API, so it is written once phases 1 to 4 have their routes; see the log): two branches, a branch admin each, eight teachers, about forty students, tariffs, a month of sessions; refuses to run twice.
 
 Exit: an admin sees an empty Dashboard; a member without a link sees the "belum ditautkan" notice; `init-project --check` passes.
 
@@ -112,3 +112,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: reference studied; SPEC, PLAN, interactive spec and prototypes drafted.
 - 2026-11-24: user decisions: username sign-in for everyone, SPP installments allowed, lesson days configurable, other defaults kept (SPEC §9); automatic billing on/off with a chosen day. Documents and prototypes updated.
 - 2026-11-24: kiosk device changed from a logged-in branch admin to pairing by code (SPEC §8.4, decision 5): new tables `kiosks` and `kiosk_pairings`, phase 7 steps, TC-16. Kiosk prototype and the Presensi guru tab Perangkat kiosk follow it.
+- 2026-11-24: phase 0 done: `init-project bimbel`, config (home and notes off, combined areas), plugin with migration `bimbel_0001_core`, `actorOf`/`meOf`, `GET /api/bimbel/me`, the `session` hook, and a role-aware Beranda. `bimbel_audit.user_id` has no foreign key: an `ON DELETE SET NULL` would update an append-only table. Seed script postponed (it needs the create APIs).
