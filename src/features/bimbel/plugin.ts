@@ -6,6 +6,7 @@ import * as assign from './assign'
 import * as audit from './audit'
 import * as autobilling from './autobilling'
 import * as billing from './billing'
+import * as cash from './cash'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
@@ -86,6 +87,14 @@ const plugin = definePlugin({
     bimbelReceiptVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => payments.voidReceipt(sql, userId, id, input)),
     bimbelBillingGet: read((ctx: RpcContext, userId: number) => autobilling.billingSettings(ctx, userId)),
     bimbelBillingSave: write((ctx: RpcContext, userId: number, input: unknown) => autobilling.saveBillingSettings(ctx, userId, input)),
+
+    bimbelCashList: read(({ sql }: RpcContext, userId: number, search: string) => cash.listCash(sql, userId, search)),
+    bimbelCashCategories: read(({ sql }: RpcContext, userId: number, branchId: number | null) => cash.categories(sql, userId, branchId)),
+    bimbelCashCreate: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => cash.createCash(sql, userId, branchId, input)),
+    bimbelCashUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => cash.updateCash(sql, userId, id, input)),
+    bimbelCashVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => cash.voidCash(sql, userId, id, input)),
+    bimbelCashReport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.report(sql, userId, branchId, bulan)),
+    bimbelCashExport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.exportCsv(sql, userId, branchId, bulan)),
 
     bimbelAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bimbelAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

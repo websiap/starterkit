@@ -387,3 +387,42 @@ export type ReceiptView = {
 export type ReceiptDetail = ReceiptView & { id: number; billId: number; token: string; sentAt: string | null; parentPhone: string; grade: number }
 export type BillReceipt = { id: number; number: string; token: string; amount: number; paidOn: string; method: 'tunai' | 'transfer'; voided: boolean; voidReason: string | null; sentAt: string | null; recordedBy: string | null }
 export type AutoBillingSettings = { autoBilling: boolean; billingDay: number; nextRun: string | null }
+
+// ---------- Cash book (phase 6) ----------
+
+export type CashType = 'masuk' | 'keluar'
+export type CashSource = 'manual' | 'spp' | 'pendaftaran'
+export type CashEntry = {
+  id: number; branchId: number; branchName: string; date: string; type: CashType; category: string; amount: number; note: string
+  source: CashSource; voided: boolean; recordedBy: string | null
+  /** Whether the actor may edit or void it now (manual, not voided, and the month rule for a branch admin). */
+  editable: boolean
+}
+export type CashInput = { date: string; type: CashType; category: string; amount: number; note: string }
+
+export function parseCash(value: unknown): CashInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const errors: Record<string, string> = {}
+  const date = dateValue(input.date)
+  if (!date) errors.date = 'Tanggal wajib diisi.'
+  const type = input.type === 'masuk' || input.type === 'keluar' ? input.type : null
+  if (!type) errors.type = 'Pilih pemasukan atau pengeluaran.'
+  const category = text(input.category, 60)
+  if (!category) errors.category = 'Kategori wajib diisi (paling banyak 60 karakter).'
+  const amount = intValue(input.amount, 1, 1_000_000_000_000)
+  if (amount === null) errors.amount = 'Nominal harus lebih dari Rp 0.'
+  const note = text(input.note, 300, true)
+  if (note === null) errors.note = 'Catatan paling banyak 300 karakter.'
+  if (Object.keys(errors).length) return invalid(Object.values(errors)[0]!, errors)
+  return { date: date!, type: type!, category: category!, amount: amount!, note: note! }
+}
+
+export type CategoryTotal = { type: CashType; category: string; total: number; count: number }
+export type CashReport = {
+  year: number; month: number; branchId: number | null
+  income: number; expense: number; net: number
+  categories: CategoryTotal[]
+  /** The central admin's overview: each branch's month, side by side. Empty for a branch admin. */
+  branches: { branchId: number; name: string; income: number; expense: number; net: number }[]
+}

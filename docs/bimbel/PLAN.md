@@ -78,8 +78,8 @@ Tests: TC-09, TC-10, TC-11, installments up to `lunas`, overpayment and 0 refuse
 
 ### 6. Cash book and reports
 
-- [ ] Entries list with month and type filters; create, edit and void manual entries within the rules of SPEC §7.
-- [ ] Monthly profit and loss per branch; all branches side by side for the central admin; CSV export of the month.
+- [x] Entries list with month and type filters; create, edit and void manual entries within the rules of SPEC §7.
+- [x] Monthly profit and loss per branch; all branches side by side for the central admin; CSV export of the month.
 
 Tests: TC-12, TC-13, a teacher gets 403 (TC-15), automatic entries cannot be edited directly.
 
@@ -118,3 +118,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25: phase 3 done: teachers (list, detail sheet with quota bar, create/edit/deactivate, account and password reset, paste import), assignment (single, batch up to the quota, automatic with preview then apply that re-checks each pair), and Siswa saya for teachers. Dropping a level or branch a teacher still has students or sessions for is refused. A branch admin cannot change a shared teacher's branches.
 - 2026-11-25: phase 4 done: weekly schedule (grid per branch with teacher filter, create/move/delete, conflict message naming the other branch, student overlap, lesson days) and Jadwal saya for teachers. Settings that need a check against other data (`bimbel.weekdays`, `autoBilling`, `billingDay`) are `hidden`, so the starter's settings API refuses them (422) and the plugin's own endpoints write them: no change on `main` was needed.
 - 2026-11-25: phase 5 done: tariff matrix (rows a bill uses are locked; dashboard warning waits for phase 8), idempotent bills, cancel, pay sheet (several months, installments), receipts (printable A5/80 mm, public `/k/:token`, `Kirim WA`, void), overdue, automatic billing (alarm on the chosen day at 00:10, rescheduled on save, armed by the first bimbel write; migration `bimbel_0002_billing_runs` remembers which months were generated for all branches). Automatic billing and its day are `hidden` settings written only by `PUT /api/bimbel/billing`.
+- 2026-11-25: phase 6 done: cash book (month and type filters, manual entries edited or voided by a branch admin in the current month and by the central admin any time, automatic entries only through their source), monthly profit and loss per branch and side by side for the central admin, CSV export (formula cells defused). A voided entry stays listed, struck through, out of totals.
