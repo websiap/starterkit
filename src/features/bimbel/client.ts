@@ -1,6 +1,6 @@
 import { Banknote, Building2, CalendarDays, QrCode, UserCheck, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import { BranchPicker } from './app/branch'
+import { Header } from './app/TeacherNav'
 import { loadMe, roleNow } from './app/me'
 
 const pusat = () => roleNow() === 'pusat'
@@ -23,6 +23,6 @@ export default defineClient({
     { area: 'app', path: '/app/cabang', label: 'Cabang', icon: Building2, order: 60, group: 'Pengelolaan', visible: pusat },
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: pusat },
   ],
-  header: { app: BranchPicker },
+  header: { app: Header },
   session: (user) => loadMe(user !== null),
 })

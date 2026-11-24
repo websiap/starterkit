@@ -97,9 +97,9 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 
 ### 8. Dashboards and the teacher's phone layout
 
-- [ ] Central dashboard: per-branch cards (active students, teachers, slot use, income this month, overdue, attendance today) and a six-month income/expense chart (plain SVG, no chart library).
-- [ ] Branch dashboard: students without a teacher, teachers with free slots, today's sessions and attendance, this month's bills.
-- [ ] Teacher layout: bottom navigation on phones (Beranda, Jadwal, Siswa, Absen) through the `layout` slot.
+- [x] Central dashboard: per-branch cards (active students, teachers, slot use, income this month, overdue, attendance today) and a six-month income/expense chart (plain SVG, no chart library).
+- [x] Branch dashboard: students without a teacher, teachers with free slots, today's sessions and attendance, this month's bills.
+- [x] Teacher layout: bottom navigation on phones (Beranda, Jadwal, Siswa, Absen) through the `layout` slot.
 
 ### 9. Release acceptance
 
@@ -120,3 +120,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25: phase 5 done: tariff matrix (rows a bill uses are locked; dashboard warning waits for phase 8), idempotent bills, cancel, pay sheet (several months, installments), receipts (printable A5/80 mm, public `/k/:token`, `Kirim WA`, void), overdue, automatic billing (alarm on the chosen day at 00:10, rescheduled on save, armed by the first bimbel write; migration `bimbel_0002_billing_runs` remembers which months were generated for all branches). Automatic billing and its day are `hidden` settings written only by `PUT /api/bimbel/billing`.
 - 2026-11-25: phase 6 done: cash book (month and type filters, manual entries edited or voided by a branch admin in the current month and by the central admin any time, automatic entries only through their source), monthly profit and loss per branch and side by side for the central admin, CSV export (formula cells defused). A voided entry stays listed, struck through, out of totals.
 - 2026-11-25: phase 7 done: token functions (HMAC window, six-digit code, constant-time compare) with window-edge tests; kiosk pairing by code (`/kiosk`, public `GET /api/kiosk/state` and `POST /api/kiosk/pair`, cookie `bimbel_kiosk`, tables from migration 0001; paired state also returns `branchId` for the QR address); admin tab Perangkat kiosk (pair, list, revoke, `Ganti rahasia QR`); scan page with `jsqr` (lazy) and code fallback; manual entries; today, 7-day and month summaries; teacher history. `qrcode-generator@2.0.4` and `jsqr@1.4.0` are pinned and loaded only in the browser, on demand.
+- 2026-11-25: phase 8 done: central dashboard (a card per branch with students, teachers, slot use, income, overdue and attendance today, a six-month income/expense chart in plain SVG, missing-tariff warning), branch dashboard, teacher's own day. The teacher's bottom navigation (Beranda, Jadwal, Siswa, Absen) is drawn from the `header` slot into the page body on phones instead of the `layout` slot: a `layout` replaces the sidebar for every role, which would mean rebuilding the starter's layout for the admins.

@@ -7,6 +7,7 @@ import * as attendance from './attendance'
 import * as audit from './audit'
 import * as autobilling from './autobilling'
 import * as billing from './billing'
+import * as dashboard from './dashboard'
 import * as cash from './cash'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
@@ -27,6 +28,8 @@ const plugin = definePlugin({
     bimbelMe: read(({ sql }: RpcContext, userId: number) => meOf(sql, userId)),
 
     bimbelDefaults: read(({ sql }: RpcContext, userId: number) => defaultsOf(sql, userId)),
+
+    bimbelDashboard: read(({ sql }: RpcContext, userId: number, branchId: number | null) => dashboard.dashboard(sql, userId, branchId)),
 
     bimbelBranchList: read(({ sql }: RpcContext, userId: number) => branches.listBranches(sql, userId)),
     bimbelBranchCreate: write(({ sql }: RpcContext, userId: number, input: unknown) => branches.createBranch(sql, userId, input)),

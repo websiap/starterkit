@@ -481,3 +481,34 @@ export type KioskState =
 
 export type KioskDevice = { id: number; name: string; branchId: number; branchName: string; approvedBy: string | null; createdAt: string; lastSeenAt: string | null; revoked: boolean }
 export type KioskLookup = { agent: string; createdAt: string; expiresAt: string }
+
+// ---------- Dashboards (phase 8) ----------
+
+export type BranchCard = {
+  branchId: number; name: string; code: string; active: boolean
+  students: number; unassigned: number; teachers: number
+  /** Students with a teacher over all the places the branch's teachers have (teachers × quota). */
+  slotsUsed: number; slotsTotal: number
+  income: number; expense: number
+  overdueStudents: number; overdueAmount: number
+  scheduledToday: number; arrivedToday: number
+}
+export type MonthPoint = { year: number; month: number; income: number; expense: number }
+
+export type CentralDashboard = { kind: 'central'; month: { year: number; month: number }; cards: BranchCard[]; chart: MonthPoint[]; missingTariffLevels: Level[] }
+export type BranchDashboard = {
+  kind: 'branch'; branchId: number; branchName: string; month: { year: number; month: number }
+  card: BranchCard
+  unassignedStudents: { id: number; name: string; grade: number; level: Level }[]
+  freeTeachers: { id: number; name: string; used: number; quota: number }[]
+  todaySessions: { id: number; startMin: number; endMin: number; teacherName: string; studentName: string | null }[]
+  attendance: { scheduled: number; arrived: number; left: number; teachingNow: number; notYet: number }
+  bills: { count: number; amount: number; paid: number; lunas: number; sebagian: number; belum: number; batal: number }
+  missingTariffLevels: Level[]
+}
+export type TeacherDashboard = {
+  kind: 'teacher'; today: DayRecord | null; todayDate: string
+  sessions: { id: number; startMin: number; endMin: number; branchName: string; studentName: string | null }[]
+  students: number
+}
+export type Dashboard = CentralDashboard | BranchDashboard | TeacherDashboard
