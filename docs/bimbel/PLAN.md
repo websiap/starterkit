@@ -85,13 +85,13 @@ Tests: TC-12, TC-13, a teacher gets 403 (TC-15), automatic entries cannot be edi
 
 ### 7. Attendance by QR
 
-- [ ] Token functions (HMAC window, six-digit code, constant-time compare) with unit tests for window edges.
-- [ ] Kiosk device pairing (SPEC §8.4): tables `kiosks` and `kiosk_pairings` (rowless) in the migration; public page `/kiosk` and public routes `GET /api/kiosk/state`, `POST /api/kiosk/pair` (`access = 'public'`; the Worker owns the `bimbel_kiosk` cookie and passes only its hash); RPC `bimbelKioskPair`, `bimbelKioskState` (in `write`), `bimbelKioskLookup`, `bimbelKioskApprove`, `bimbelKioskRevoke`, `bimbelKioskList`.
-- [ ] Kiosk screen states (new, pending code with countdown, paired QR, branch inactive; full screen, QR via a lazily loaded generator, countdown, today's counts); `Ganti rahasia QR`.
-- [ ] Admin tab Perangkat kiosk under Presensi guru: list with last seen, `Pasangkan perangkat` dialog (code, name, branch for the central admin, preview of the browser from the request), `Cabut`; audit rows.
-- [ ] Scan page for teachers: camera with `jsQR` (lazy, pinned), code fallback, result screen; `?b=&t=` deep link from the phone camera.
-- [ ] Manual entry and correction by the branch admin.
-- [ ] Summaries: today, 7 days, month; teacher's own history and totals.
+- [x] Token functions (HMAC window, six-digit code, constant-time compare) with unit tests for window edges.
+- [x] Kiosk device pairing (SPEC §8.4): tables `kiosks` and `kiosk_pairings` (rowless) in the migration; public page `/kiosk` and public routes `GET /api/kiosk/state`, `POST /api/kiosk/pair` (`access = 'public'`; the Worker owns the `bimbel_kiosk` cookie and passes only its hash); RPC `bimbelKioskPair`, `bimbelKioskState` (in `write`), `bimbelKioskLookup`, `bimbelKioskApprove`, `bimbelKioskRevoke`, `bimbelKioskList`.
+- [x] Kiosk screen states (new, pending code with countdown, paired QR, branch inactive; full screen, QR via a lazily loaded generator, countdown, today's counts); `Ganti rahasia QR`.
+- [x] Admin tab Perangkat kiosk under Presensi guru: list with last seen, `Pasangkan perangkat` dialog (code, name, branch for the central admin, preview of the browser from the request), `Cabut`; audit rows.
+- [x] Scan page for teachers: camera with `jsQR` (lazy, pinned), code fallback, result screen; `?b=&t=` deep link from the phone camera.
+- [x] Manual entry and correction by the branch admin.
+- [x] Summaries: today, 7 days, month; teacher's own history and totals.
 
 Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, complete, manual leave), teacher of another branch refused, previous window accepted. Starter-wide: the public kiosk routes sit under `access = 'public'`, `bimbelKioskState` and `bimbelKioskPair` are wrapped in `write(...)`.
 
@@ -119,3 +119,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25: phase 4 done: weekly schedule (grid per branch with teacher filter, create/move/delete, conflict message naming the other branch, student overlap, lesson days) and Jadwal saya for teachers. Settings that need a check against other data (`bimbel.weekdays`, `autoBilling`, `billingDay`) are `hidden`, so the starter's settings API refuses them (422) and the plugin's own endpoints write them: no change on `main` was needed.
 - 2026-11-25: phase 5 done: tariff matrix (rows a bill uses are locked; dashboard warning waits for phase 8), idempotent bills, cancel, pay sheet (several months, installments), receipts (printable A5/80 mm, public `/k/:token`, `Kirim WA`, void), overdue, automatic billing (alarm on the chosen day at 00:10, rescheduled on save, armed by the first bimbel write; migration `bimbel_0002_billing_runs` remembers which months were generated for all branches). Automatic billing and its day are `hidden` settings written only by `PUT /api/bimbel/billing`.
 - 2026-11-25: phase 6 done: cash book (month and type filters, manual entries edited or voided by a branch admin in the current month and by the central admin any time, automatic entries only through their source), monthly profit and loss per branch and side by side for the central admin, CSV export (formula cells defused). A voided entry stays listed, struck through, out of totals.
+- 2026-11-25: phase 7 done: token functions (HMAC window, six-digit code, constant-time compare) with window-edge tests; kiosk pairing by code (`/kiosk`, public `GET /api/kiosk/state` and `POST /api/kiosk/pair`, cookie `bimbel_kiosk`, tables from migration 0001; paired state also returns `branchId` for the QR address); admin tab Perangkat kiosk (pair, list, revoke, `Ganti rahasia QR`); scan page with `jsqr` (lazy) and code fallback; manual entries; today, 7-day and month summaries; teacher history. `qrcode-generator@2.0.4` and `jsqr@1.4.0` are pinned and loaded only in the browser, on demand.

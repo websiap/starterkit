@@ -1,4 +1,4 @@
-import { Banknote, Building2, CalendarDays, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
+import { Banknote, Building2, CalendarDays, QrCode, UserCheck, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { BranchPicker } from './app/branch'
 import { loadMe, roleNow } from './app/me'
@@ -17,6 +17,9 @@ export default defineClient({
     { area: 'app', path: '/app/jadwal-saya', label: 'Jadwal saya', icon: CalendarDays, order: 5, visible: teacher },
     { area: 'app', path: '/app/spp', label: 'SPP', icon: Banknote, order: 40, visible: manager },
     { area: 'app', path: '/app/kas', label: 'Kas', icon: Wallet, order: 50, visible: manager },
+    { area: 'app', path: '/app/presensi', label: 'Presensi guru', icon: UserCheck, order: 35, visible: manager },
+    { area: 'app', path: '/app/presensi/scan', label: 'Absen', icon: QrCode, order: 3, visible: teacher },
+    { area: 'app', path: '/app/presensi/riwayat', label: 'Kehadiran saya', icon: UserCheck, order: 4, visible: teacher },
     { area: 'app', path: '/app/cabang', label: 'Cabang', icon: Building2, order: 60, group: 'Pengelolaan', visible: pusat },
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: pusat },
   ],

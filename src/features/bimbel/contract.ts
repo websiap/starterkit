@@ -426,3 +426,58 @@ export type CashReport = {
   /** The central admin's overview: each branch's month, side by side. Empty for a branch admin. */
   branches: { branchId: number; name: string; income: number; expense: number; net: number }[]
 }
+
+// ---------- Attendance and kiosks (phase 7) ----------
+
+export type AttendanceStatus = 'hadir' | 'izin' | 'sakit' | 'alpa'
+export const ATTENDANCE_LABEL: Record<AttendanceStatus, string> = { hadir: 'Hadir', izin: 'Izin', sakit: 'Sakit', alpa: 'Alpa' }
+
+export type ScanResult = { action: 'check_in' | 'check_out'; branchName: string; time: string; checkIn: string; checkOut: string | null }
+
+export type DayRecord = { date: string; status: AttendanceStatus; checkIn: string | null; checkOut: string | null; method: 'qr' | 'manual'; note: string; branchName: string }
+export type MyAttendance = { today: DayRecord | null; todayDate: string; month: string; totals: { hadir: number; izin: number; sakit: number; alpa: number; hours: number | null }; days: DayRecord[] }
+
+/** One teacher's row in today's summary. */
+export type TodayRow = {
+  teacherId: number; name: string; status: AttendanceStatus | 'belum'; checkIn: string | null; checkOut: string | null
+  /** Arrived, not left, and a session of theirs covers the current time. */
+  teachingNow: boolean; scheduled: boolean; note: string
+}
+export type TodaySummary = { date: string; rows: TodayRow[]; counts: { scheduled: number; arrived: number; left: number; teachingNow: number; izin: number; sakit: number; alpa: number; notYet: number } }
+export type WeekSummary = { days: { date: string; hadir: number; izin: number; sakit: number; alpa: number }[] }
+export type MonthRow = { teacherId: number; name: string; hadir: number; izin: number; sakit: number; alpa: number; averageHours: number | null }
+export type ManualAttendanceInput = { date: string; status: AttendanceStatus; checkIn: string | null; checkOut: string | null; note: string }
+
+const timeCell = (value: unknown): string | null | false => {
+  if (value === undefined || value === null || value === '') return null
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : false
+}
+
+export function parseManualAttendance(value: unknown): ManualAttendanceInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const date = dateValue(input.date)
+  if (!date) return invalid('Tanggal wajib diisi.', { date: 'Tanggal wajib diisi.' })
+  const status = ['hadir', 'izin', 'sakit', 'alpa'].includes(input.status as string) ? input.status as AttendanceStatus : null
+  if (!status) return invalid('Pilih status kehadiran.', { status: 'Pilih status kehadiran.' })
+  const note = text(input.note, 300, true)
+  if (note === null) return invalid('Catatan paling banyak 300 karakter.', { note: 'Catatan paling banyak 300 karakter.' })
+  const checkIn = timeCell(input.checkIn)
+  const checkOut = timeCell(input.checkOut)
+  if (checkIn === false || checkOut === false) return invalid('Jam harus berbentuk HH:MM.', { checkIn: 'Jam harus berbentuk HH:MM.' })
+  if (status === 'hadir') {
+    if (!checkIn) return invalid('Isi jam datang.', { checkIn: 'Isi jam datang.' })
+    if (checkOut && checkOut <= checkIn) return invalid('Jam pulang harus setelah jam datang.', { checkOut: 'Jam pulang harus setelah jam datang.' })
+    return { date, status, checkIn, checkOut, note }
+  }
+  return { date, status, checkIn: null, checkOut: null, note }
+}
+
+export type KioskState =
+  | { status: 'new' }
+  | { status: 'pending'; code: string; expiresAt: string }
+  | { status: 'branch_inactive' }
+  | { status: 'paired'; device: string; branch: string; branchId: number; token: string; code: string; windowEndsAt: string; today: string; counts: { scheduled: number; arrived: number; left: number } }
+
+export type KioskDevice = { id: number; name: string; branchId: number; branchName: string; approvedBy: string | null; createdAt: string; lastSeenAt: string | null; revoked: boolean }
+export type KioskLookup = { agent: string; createdAt: string; expiresAt: string }

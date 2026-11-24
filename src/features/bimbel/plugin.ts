@@ -3,6 +3,7 @@
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import { meOf } from './access'
 import * as assign from './assign'
+import * as attendance from './attendance'
 import * as audit from './audit'
 import * as autobilling from './autobilling'
 import * as billing from './billing'
@@ -10,6 +11,7 @@ import * as cash from './cash'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
+import * as kiosk from './kiosk'
 import * as payments from './payments'
 import * as schedule from './schedule'
 import * as staff from './staff'
@@ -95,6 +97,21 @@ const plugin = definePlugin({
     bimbelCashVoid: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => cash.voidCash(sql, userId, id, input)),
     bimbelCashReport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.report(sql, userId, branchId, bulan)),
     bimbelCashExport: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => cash.exportCsv(sql, userId, branchId, bulan)),
+
+    bimbelScan: write((ctx: RpcContext, userId: number, input: unknown) => attendance.scan(ctx.sql, userId, input)),
+    bimbelAttendanceSave: write(({ sql }: RpcContext, userId: number, branchId: number | null, teacherId: number, input: unknown) => attendance.saveAttendance(sql, userId, branchId, teacherId, input)),
+    bimbelAttendanceToday: read(({ sql }: RpcContext, userId: number, branchId: number | null) => attendance.todaySummary(sql, userId, branchId)),
+    bimbelAttendanceWeek: read(({ sql }: RpcContext, userId: number, branchId: number | null) => attendance.weekSummary(sql, userId, branchId)),
+    bimbelAttendanceMonth: read(({ sql }: RpcContext, userId: number, branchId: number | null, bulan: string | null) => attendance.monthSummary(sql, userId, branchId, bulan)),
+    bimbelMyAttendance: read(({ sql }: RpcContext, userId: number, bulan: string | null) => attendance.myAttendance(sql, userId, bulan)),
+
+    bimbelKioskPair: write(({ sql }: RpcContext, tokenHash: string, agent: string) => kiosk.pair(sql, tokenHash, agent)),
+    bimbelKioskState: write(({ sql }: RpcContext, tokenHash: string) => kiosk.state(sql, tokenHash)),
+    bimbelKioskLookup: read(({ sql }: RpcContext, userId: number, code: unknown) => kiosk.lookup(sql, userId, code)),
+    bimbelKioskApprove: write(({ sql }: RpcContext, userId: number, input: unknown) => kiosk.approve(sql, userId, input)),
+    bimbelKioskRevoke: write(({ sql }: RpcContext, userId: number, id: number) => kiosk.revoke(sql, userId, id)),
+    bimbelKioskList: read(({ sql }: RpcContext, userId: number, branchId: number | null) => kiosk.listDevices(sql, userId, branchId)),
+    bimbelQrSecretRotate: write(({ sql }: RpcContext, userId: number, branchId: number) => kiosk.rotateSecret(sql, userId, branchId)),
 
     bimbelAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bimbelAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

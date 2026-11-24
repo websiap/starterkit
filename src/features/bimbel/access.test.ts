@@ -25,6 +25,19 @@ describe('migration and plugin', () => {
     expect(rpcMethods()).toContain('bimbelMe')
   })
 
+  it('wraps every writing kiosk method in write(...) and keeps the kiosk routes public', async () => {
+    expect(plugin.rpc.bimbelKioskState.kind).toBe('write')
+    expect(plugin.rpc.bimbelKioskPair.kind).toBe('write')
+    expect(plugin.rpc.bimbelKioskApprove.kind).toBe('write')
+    expect(plugin.rpc.bimbelKioskRevoke.kind).toBe('write')
+    expect(plugin.rpc.bimbelScan.kind).toBe('write')
+    const routes = import.meta.glob<{ access?: string }>('./routes/api/kiosk/*.ts', { eager: true })
+    expect(Object.keys(routes).sort()).toEqual(['./routes/api/kiosk/pair.ts', './routes/api/kiosk/state.ts'])
+    for (const route of Object.values(routes)) expect(route.access).toBe('public')
+    const others = import.meta.glob<{ access?: string }>('./routes/api/bimbel/**/*.ts', { eager: true })
+    for (const [path, route] of Object.entries(others)) expect(route.access, path).toBeUndefined()
+  })
+
   it('keeps the audit log append only', async () => {
     await world()
     await withSql(sql => sql.exec("INSERT INTO bimbel_audit (action) VALUES ('test')"))
