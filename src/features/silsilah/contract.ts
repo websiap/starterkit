@@ -46,3 +46,7 @@ export type ImportDone = { imported: { people: number; relationships: number }; 
 export type ExportData = { title: string; people: Person[]; relationships: FamilyRelationship[] }
 
 export type UndoResult = { undone: string[]; revision: number }
+
+export type DuplicateSide = { id: string; displayName: string; gender: 'female' | 'male' | 'unspecified'; birthDate: string | null; deathDate: string | null; city: string; relationships: number; version: number; photoKey: string | null }
+export type DuplicatePair = { score: number; a: DuplicateSide; b: DuplicateSide }
+export type MergeResult = { person: Person; moved: number; skipped: number; revision: number; orphanKey?: string }

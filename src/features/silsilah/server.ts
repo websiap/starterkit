@@ -7,12 +7,13 @@ import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
   type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
-  type ExportData, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
+  type DuplicatePair, type DuplicateSide, type ExportData, type MergeResult, type UndoResult, type ImportDone, type ImportStaged, IMPORT_LIMITS, type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
+import { findPairs } from './duplicates'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
 import type { DirectRole, FamilyRelationship, Gender, Person, RelationshipKind, RelationshipSubtype } from './shared/types'
 import {
-  checkRelationshipDates, createsAncestorCycle, isSubtypeOf, KINDS, parsePersonFields, parseRelationshipChange, parseRelationshipCreate, relationshipEndpoints, relationshipSignature,
+  checkRelationshipDates, createsAncestorCycle, isSubtypeOf, KINDS, LIMITS, parsePersonFields, parseRelationshipChange, parseRelationshipCreate, relationshipEndpoints, relationshipSignature,
   type Checked as Parsed, type PersonFields, type RelationshipCreate,
 } from './shared/validation'
 
@@ -689,4 +690,68 @@ export function undoLast(sql: SqlStorage, storage: DurableObjectStorage, actor: 
     if (error instanceof Refused) return error.result
     throw error
   }
+}
+
+// ---- Duplicates and merging ------------------------------------------------------------------------------------
+
+const sideOf = (sql: SqlStorage, row: PersonRow): DuplicateSide => ({
+  id: row.id, displayName: row.display_name, gender: row.gender, birthDate: row.birth_date, deathDate: row.death_date, city: row.city, version: row.version, photoKey: row.photo_key,
+  relationships: sql.exec<{ n: number }>('SELECT count(*) AS n FROM silsilah_relationships WHERE from_person_id = ?1 OR to_person_id = ?1', row.id).one().n,
+})
+
+/** People who may be the same person entered twice (editors only: only they can merge). */
+export function listDuplicates(sql: SqlStorage, actor: Actor): DuplicatePair[] | SilsilahError {
+  const denied = requireEditor(sql, actor)
+  if (denied) return denied
+  const people = sql.exec<PersonRow>(`SELECT ${PERSON_COLUMNS} FROM silsilah_people`).toArray()
+  const links = new Set(sql.exec<{ a: string; b: string }>('SELECT from_person_id AS a, to_person_id AS b FROM silsilah_relationships').toArray().flatMap((row) => [`${row.a}|${row.b}`, `${row.b}|${row.a}`]))
+  const rows = new Map(people.map((row) => [row.id, row]))
+  return findPairs(people.map((row) => ({ id: row.id, name: row.display_name, gender: row.gender, birthDate: row.birth_date, city: row.city })), (a, b) => links.has(`${a}|${b}`))
+    .map((pair) => ({ score: Math.round(pair.score * 100) / 100, a: sideOf(sql, rows.get(pair.a.id)!), b: sideOf(sql, rows.get(pair.b.id)!) }))
+}
+
+/**
+ * Merges `removeId` into `keepId`: the kept person's empty fields are filled from the other, the other's relationships
+ * move over (those that would repeat, loop, or join the two are dropped), an account linked to the other follows, and
+ * the other is deleted. Both versions must be current. Not undoable.
+ */
+export function mergePeople(sql: SqlStorage, actor: Actor, body: unknown): MergeResult | SilsilahError {
+  const denied = requireEditor(sql, actor)
+  if (denied) return denied
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null
+  if (!input || typeof input.keepId !== 'string' || typeof input.removeId !== 'string' || input.keepId === input.removeId) return fail(400, 'Pilih dua orang yang berbeda.')
+  const keep = personRow(sql, input.keepId)
+  const gone = personRow(sql, input.removeId)
+  if (!keep || !gone) return fail(404, MESSAGES.personMissing)
+  if (input.keepVersion !== keep.version || input.removeVersion !== gone.version) return fail(409, conflictMessage(keep.version !== input.keepVersion ? keep.updated_by : gone.updated_by))
+
+  let moved = 0
+  let skipped = 0
+  for (const row of sql.exec<RelationshipRow>(`SELECT ${RELATIONSHIP_COLUMNS} FROM silsilah_relationships WHERE from_person_id = ?1 OR to_person_id = ?1`, gone.id).toArray()) {
+    const from = row.from_person_id === gone.id ? keep.id : row.from_person_id
+    const to = row.to_person_id === gone.id ? keep.id : row.to_person_id
+    const repeats = sql.exec(
+      `SELECT 1 FROM silsilah_relationships WHERE id <> ?1 AND kind = ?2 AND CASE WHEN ?2 = 'parent' THEN from_person_id = ?3 AND to_person_id = ?4
+         ELSE min(from_person_id, to_person_id) = min(?3, ?4) AND max(from_person_id, to_person_id) = max(?3, ?4) END LIMIT 1`, row.id, row.kind, from, to).toArray().length > 0
+    // Links move one by one, so a loop through the other person shows up when the last of its links is checked.
+    const loops = row.subtype === 'biologicalParent' && createsAncestorCycle(from, to, biologicalParents(sql))
+    if (from === to || repeats || loops) { skipped += 1; continue }
+    sql.exec('UPDATE silsilah_relationships SET from_person_id = ?, to_person_id = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?', from, to, now(), actor.name, row.id)
+    moved += 1
+  }
+
+  const text = (a: string, b: string) => (a ? a : b)
+  const birth = keep.birth_date ?? gone.birth_date
+  const death = keep.death_date ?? (gone.death_date && (!birth || gone.death_date >= birth) ? gone.death_date : null)
+  const notes = keep.notes && gone.notes && keep.notes !== gone.notes ? `${keep.notes}\n\n${gone.notes}`.slice(0, LIMITS.notes) : text(keep.notes, gone.notes)
+  sql.exec(`UPDATE silsilah_people SET birth_date = ?, birth_date_precision = ?, death_date = ?, is_deceased = ?, birth_order = ?, notes = ?, address_line = ?, city = ?, province = ?, country = ?, postal_code = ?,
+      photo_key = ?, updated_at = ?, updated_by = ?, version = version + 1 WHERE id = ?`,
+    birth, keep.birth_date ? keep.birth_date_precision : gone.birth_date ? gone.birth_date_precision : keep.birth_date_precision, death, keep.is_deceased || gone.is_deceased || death ? 1 : 0,
+    keep.birth_order ?? gone.birth_order, notes, text(keep.address_line, gone.address_line), text(keep.city, gone.city), text(keep.province, gone.province), text(keep.country, gone.country),
+    text(keep.postal_code, gone.postal_code), keep.photo_key ?? gone.photo_key, now(), actor.name, keep.id)
+  // An account that was this person follows to the kept one, unless the kept one already is somebody's.
+  if (!sql.exec('SELECT 1 FROM silsilah_access WHERE person_id = ?', keep.id).toArray().length) sql.exec('UPDATE silsilah_access SET person_id = ? WHERE person_id = ?', keep.id, gone.id)
+  sql.exec('DELETE FROM silsilah_people WHERE id = ?', gone.id)
+  log(sql, actor, 'update', 'person', keep.id, `Menggabungkan ${gone.display_name} ke dalam ${keep.display_name}.`)
+  return { person: toPerson(personRow(sql, keep.id)!, false, true), moved, skipped, revision: bump(sql), orphanKey: orphanedKey(sql, gone.photo_key) }
 }
