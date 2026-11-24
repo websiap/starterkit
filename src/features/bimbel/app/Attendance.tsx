@@ -105,7 +105,7 @@ export default function Attendance() {
     <div className="space-y-6">
       <PageHeader title="Presensi guru" description="Kehadiran guru lewat QR di layar cabang, dan koreksi oleh admin." />
       <Tabs value={tab} onValueChange={(value) => { const next = new URLSearchParams(params); next.set('tab', value); setParams(next) }}>
-        <TabsList><TabsTrigger value="hari-ini">Hari ini</TabsTrigger><TabsTrigger value="rekap">Rekap</TabsTrigger><TabsTrigger value="kiosk">Perangkat kiosk</TabsTrigger></TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto"><TabsTrigger value="hari-ini">Hari ini</TabsTrigger><TabsTrigger value="rekap">Rekap</TabsTrigger><TabsTrigger value="kiosk">Perangkat kiosk</TabsTrigger></TabsList>
       </Tabs>
       {tab === 'kiosk' ? <Kiosks /> : branchId === null ? <NeedBranch /> : tab === 'rekap' ? <Recap branchId={branchId} /> : <Today branchId={branchId} />}
     </div>

@@ -1,0 +1,105 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { describe, expect, it } from 'vitest'
+import { PASSWORD, call } from '../../../tests/helpers'
+import { dumpChunks } from '@/features/backup/dump'
+import type { Me } from './contract'
+import { SeedError, seedDemo, type Send } from './seed'
+import { api, json, newBranch, newStaff, newTeacher, teacherSession, withSql } from './test-support'
+
+// Release acceptance (PLAN phase 9): what no single feature test covers.
+
+const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
+  runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
+
+describe('SPEC §10: access', () => {
+  it('TC-03: a branch admin opening tariffs, settings, the audit log or the branches gets 403', async () => {
+    const a = await api()
+    const branch = await newBranch(a, 'AAA')
+    const cookie = await newStaff(a, 'admin-a', branch)
+    for (const path of ['/api/bimbel/tariffs', '/api/admin/settings', '/api/admin/settings/bimbel', '/api/bimbel/audit', '/api/bimbel/branches', '/api/bimbel/billing', '/api/admin/users', '/api/admin/backup']) {
+      expect((await a.get(path, cookie)).status, path).toBe(403)
+    }
+    expect((await a.put('/api/admin/settings/bimbel', { changes: { 'bimbel.teacherQuota': 20 } }, cookie)).status).toBe(403)
+  })
+
+  it('TC-15: a teacher’s session never lists another branch', async () => {
+    const a = await api()
+    const one = await newBranch(a, 'AAA'); const two = await newBranch(a, 'BBB'); await newBranch(a, 'CCC')
+    const teacher = await newTeacher(a, [one, two])
+    const cookie = await teacherSession(a, teacher.id, 'bu-sari')
+    const me = await json<Me>(await a.get('/api/bimbel/me', cookie))
+    expect(me.branches.map(branch => branch.code)).toEqual(['AAA', 'BBB'])
+    expect(JSON.stringify(await (await a.get('/api/bimbel/me/students', cookie)).json())).not.toContain('CCC')
+    for (const path of ['/api/bimbel/branches', '/api/bimbel/students', '/api/bimbel/teachers', '/api/bimbel/bills', '/api/bimbel/cash', '/api/bimbel/sessions', '/api/bimbel/kiosks', '/api/bimbel/audit']) {
+      expect((await a.get(path, cookie)).status, path).toBe(403)
+    }
+  })
+
+  it('answers 401 without a session on every plugin API route', async () => {
+    const a = await api()
+    for (const path of ['/api/bimbel/me', '/api/bimbel/students', '/api/bimbel/bills', '/api/bimbel/cash', '/api/bimbel/dashboard', '/api/bimbel/attendance/today', '/api/bimbel/kiosks']) {
+      expect((await call(path)).status, path).toBe(401)
+    }
+    expect((await call('/api/bimbel/students', { method: 'POST', body: {} })).status).toBe(401)
+    expect(a.admin).toBeTruthy()
+  })
+})
+
+describe('backup and restore of a seeded database', () => {
+  it('restores every bimbel table except pending kiosk requests, and the alarm after the restore does not generate twice', async () => {
+    const a = await api()
+    const send: Send = async (method, path, body, allow = []) => {
+      const response = await call(path, { method, body, cookie: a.admin })
+      const text = await response.text()
+      const data = text ? JSON.parse(text) : null
+      if (!response.ok && !allow.includes(response.status)) throw new SeedError(`${method} ${path} → ${response.status}: ${data?.error ?? text}`)
+      return { ...data, __status: response.status }
+    }
+    await seedDemo(send, PASSWORD)
+    // A pending kiosk request lives only for minutes and is left out of backups.
+    expect((await call('/api/kiosk/pair', { method: 'POST', body: {} })).status).toBe(200)
+    expect(await withSql(sql => sql.exec('SELECT 1 FROM bimbel_kiosk_pairings').toArray().length)).toBe(1)
+    expect((await a.put('/api/bimbel/billing', { autoBilling: true, billingDay: 5 })).status).toBe(200)
+
+    const names = await withSql(sql => sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'bimbel_%' ORDER BY name").toArray().map(row => row.name))
+    const literal = (column: string) => `CASE typeof("${column}") WHEN 'real' THEN printf('%!.17g', "${column}") ELSE quote("${column}") END`
+    const rows = (sql: SqlStorage, table: string) => {
+      const columns = sql.exec<{ name: string }>(`PRAGMA table_info("${table}")`).toArray().map(row => row.name)
+      return [...sql.exec(`SELECT ${columns.map(literal).join(', ')} FROM "${table}"`).raw()].map(row => JSON.stringify(row)).sort()
+    }
+    const before = await inObject('main', storage => Object.fromEntries(names.map(name => [name, rows(storage.sql, name)])))
+    const settingsBefore = await inObject('main', storage => rows(storage.sql, 'settings'))
+    const chunks = await inObject('main', storage => [...dumpChunks(storage.sql, { appName: 'Bimbel', username: 'owner', now: new Date('2026-11-25T00:00:00Z'), chunkRows: 10 })])
+    const dump = chunks.join('')
+    expect(dump).toContain('CREATE TABLE bimbel_kiosk_pairings')
+    expect(dump).not.toMatch(/INSERT INTO "?bimbel_kiosk_pairings"?/)
+
+    await inObject('bimbel-restore', async (storage) => {
+      await storage.deleteAll()
+    })
+    await inObject('bimbel-restore', (storage) => {
+      // Chunk by chunk: one statement text for the whole dump would be too long for the database.
+      storage.transactionSync(() => {
+        storage.sql.exec('PRAGMA defer_foreign_keys = ON')
+        for (const chunk of chunks) {
+          const body = chunk.split('\n').filter(line => !['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;', 'COMMIT;'].includes(line)).join('\n')
+          if (body.replace(/^--.*$/gm, '').trim()) storage.sql.exec(body)
+        }
+      })
+    })
+    const after = await inObject('bimbel-restore', storage => Object.fromEntries(names.map(name => [name, rows(storage.sql, name)])))
+    for (const name of names) {
+      if (name === 'bimbel_kiosk_pairings') expect(after[name], name).toEqual([])
+      else expect(after[name], name).toEqual(before[name])
+    }
+    expect(await inObject('bimbel-restore', storage => rows(storage.sql, 'settings'))).toEqual(settingsBefore)
+
+    // The restored database remembers that this month was generated, so the alarm that runs next generates nothing.
+    const counts = (storage: DurableObjectStorage) => ({ bills: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_bills').one().n, runs: storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM bimbel_billing_runs').one().n })
+    const restored = await inObject('bimbel-restore', counts)
+    await runInDurableObject(env.DB.get(env.DB.idFromName('bimbel-restore')), async (instance) => { await (instance as unknown as { alarm(): Promise<void> }).alarm() })
+    expect(await inObject('bimbel-restore', counts)).toEqual(restored)
+    await inObject('bimbel-restore', storage => storage.deleteAll())
+  }, 120_000)
+})

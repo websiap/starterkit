@@ -103,9 +103,9 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 
 ### 9. Release acceptance
 
-- [ ] All of SPEC §10 green; manual pass of every page on desktop and 360 px with the three roles.
-- [ ] Backup and restore of a seeded database; the alarm after restore does not generate twice.
-- [ ] First release tag `bimbel/v0.1.0` only when the user asks; deploying needs separate authorization.
+- [x] All of SPEC §10 green; manual pass of every page on desktop and 360 px with the three roles.
+- [x] Backup and restore of a seeded database; the alarm after restore does not generate twice.
+- [ ] First release tag `bimbel/v0.1.0` only when the user asks; deploying needs separate authorization. (Not done: waiting for the request.)
 
 ## Progress log
 
@@ -122,3 +122,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-25: phase 7 done: token functions (HMAC window, six-digit code, constant-time compare) with window-edge tests; kiosk pairing by code (`/kiosk`, public `GET /api/kiosk/state` and `POST /api/kiosk/pair`, cookie `bimbel_kiosk`, tables from migration 0001; paired state also returns `branchId` for the QR address); admin tab Perangkat kiosk (pair, list, revoke, `Ganti rahasia QR`); scan page with `jsqr` (lazy) and code fallback; manual entries; today, 7-day and month summaries; teacher history. `qrcode-generator@2.0.4` and `jsqr@1.4.0` are pinned and loaded only in the browser, on demand.
 - 2026-11-25: phase 8 done: central dashboard (a card per branch with students, teachers, slot use, income, overdue and attendance today, a six-month income/expense chart in plain SVG, missing-tariff warning), branch dashboard, teacher's own day. The teacher's bottom navigation (Beranda, Jadwal, Siswa, Absen) is drawn from the `header` slot into the page body on phones instead of the `layout` slot: a `layout` replaces the sidebar for every role, which would mean rebuilding the starter's layout for the admins.
 - 2026-11-25: `bun run seed` done (`scripts/seed.ts`, data in `src/features/bimbel/seed.ts`): 2 branches and their admins, 4 tariffs, 8 teachers (two with accounts), 40 students, auto-assignment, a weekly schedule, bills for three months with full and partial payments, cash entries, two weeks of attendance. Refuses to run when a branch exists; the test runs it in workerd.
+- 2026-11-25: phase 9 done except the tag: `src/features/bimbel/acceptance.test.ts` covers TC-03, the teacher's session, 401 without a session, and the backup round trip of a seeded database into a second object (every bimbel table equal, pending kiosk requests absent, billing runs restored so the alarm after the restore generates nothing). A Playwright sweep of every page for the central admin, a branch admin and a teacher at 1280 and 360 px found no page errors, no 5xx, and (after narrowing the branch picker on phones) no horizontal overflow. `bun run build`: Worker bundle 469 kB; `jsqr` and `qrcode-generator` are separate browser chunks loaded on demand. 481+ tests. `origin/main` had nothing new to merge.

@@ -36,3 +36,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 - **Browser packages for the QR scanner and generator load lazily** with a pinned version; they are not in the Worker bundle.
 - **Language exception:** `docs/bimbel/spec-interactive.html` and `docs/bimbel/prototypes/` are in Indonesian, for Indonesian-speaking stakeholders (code comments stay English). They are not the source of truth: SPEC.md and PLAN.md win.
 - **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/bimbel/HANDOFF.md` (replace, do not append) in the same commit as the work.
+- **Hidden settings.** `bimbel.weekdays`, `bimbel.autoBilling` and `bimbel.billingDay` are `hidden`: the starter's settings API answers 422 for them. Only `PUT /api/bimbel/lesson-days` and `PUT /api/bimbel/billing` write them (the first refuses to turn off a day with sessions, the second reschedules the alarm).
+- **Kiosk routes are public.** `GET /api/kiosk/state` and `POST /api/kiosk/pair` (`access = 'public'`) are the only API routes without a session; the `bimbel_kiosk` cookie opens nothing else. A test keeps that list exact.
+- **Dev tip.** A new component file with new Tailwind classes needs a dev-server restart before the classes exist; stop the server by its PID, not `pkill`.
+- **Seed.** `bun run seed -- --url <worker>` fills an empty database through the HTTP API (data in `src/features/bimbel/seed.ts`); it refuses when a branch exists.

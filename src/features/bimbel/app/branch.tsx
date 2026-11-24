@@ -55,7 +55,7 @@ export function BranchPicker() {
   if (!pusat || !me || me.branches.length === 0) return null
   return (
     <Select value={branchId ? String(branchId) : ALL} onValueChange={(value) => setBranch(value === ALL ? null : Number(value))}>
-      <SelectTrigger className="h-9 w-44 gap-2" aria-label="Pilih cabang"><Building2 className="size-4 text-muted-foreground" /><SelectValue /></SelectTrigger>
+      <SelectTrigger className="h-9 w-32 gap-2 sm:w-44" aria-label="Pilih cabang"><Building2 className="size-4 text-muted-foreground" /><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>Semua cabang</SelectItem>
         {me.branches.map(branch => <SelectItem key={branch.id} value={String(branch.id)}>{branch.name}{branch.active ? '' : ' (nonaktif)'}</SelectItem>)}
