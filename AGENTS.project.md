@@ -10,3 +10,7 @@ Read in this order: [docs/silsilah/HANDOFF.md](docs/silsilah/HANDOFF.md), [docs/
 - Photos are in R2 under `photos/<sha256>.<ext>`, shared between people with the same photo: delete an object only when no row uses its key.
 - No payments, no end-to-end encryption, no English UI, no native apps: decided 2026-11-24.
 - Domain words in the UI: "orang" (a person record), "hubungan" (relationship), "pohon" (the tree), "anggota" (an account of the family), "istilah kekerabatan" (kinship terminology).
+- Photos: `photo-file.ts` decides the type from the bytes (JPEG, PNG, WebP; never the file name). A route file that exports `upload` takes only multipart, so removing a photo is `DELETE /people/:id/no-photo`.
+- Import: the browser parses and validates, the server stages chunks in `silsilah_import_*` (rowless) and commits on the last chunk in one write (`importChunk` in `server.ts`). Nothing in the tree changes before that. Photos are uploaded one by one afterwards.
+- Ported HERITG code in `app/tree/` and `app/transfer/` keeps its tests. Tests run in workerd, which has no DOM: `app/tree/testSupport.ts` reads exported SVG text. Do not add a dependency (a DOM library, `rork-plist`) without asking.
+- Every write method returns a `SilsilahError` (`{ error, status }`) instead of throwing; `afterWrite` sends `changed` to open sockets only for results that are not errors.

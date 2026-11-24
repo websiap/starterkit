@@ -27,6 +27,19 @@ Use-case branches are built on this starter:
 
 A project adds its features as plugins and never edits the starter's files, so merging `main` stays conflict-free ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)). The branches made before plugins are being migrated; `usecase/resto` is the first (`migrate/resto`).
 
+## Silsilah (this branch)
+
+`usecase/silsilah` is a family tree with Indonesian kinship terms: a web rebuild of [HERITG](https://github.com/Hamanto-Studio/heritg) (MIT, see [NOTICE.md](NOTICE.md)) on this starter. One installation is one family, running in your own Cloudflare account, with one shared tree that every signed-in account sees.
+
+- **Pohon** (`/app`): Focus, Full, and Fan views, kinship terms from "Ini saya", PNG and SVG export. **Orang** and profile pages, **Riwayat** (every change), **Anggota** (admin: who may edit, which person each account is), **Impor & ekspor**.
+- **Roles**: an admin always edits. A member is a viewer until the admin gives edit access (`/app/anggota`). A viewer's writes answer 403. Several people may edit at once: every update carries the row's version, and a stale one answers 409 with the name of whoever changed it. Open pages update by themselves (a WebSocket).
+- **Photos need R2.** They live in the bucket `silsilah-files` (binding `PHOTOS`), which `bun run deploy` creates. R2 has a free allowance (10 GB of storage), but your Cloudflare account needs an R2 subscription, added through the dashboard's checkout; Cloudflare's R2 pages do not say whether that checkout asks for a payment method, so check it in your own dashboard before you deploy.
+- **Backups.** The database backup (`/admin/backup`) holds people, relationships, access, and history, but **not the photos**. A **`.heritg` export** (Impor & ekspor) is the complete backup: records and photos, with an optional password. Keep one regularly, and before replacing a tree.
+- **Import** (admin): `.heritg`, HERITG's JSON backup, or GEDCOM, up to 20,000 people and 60,000 relationships. The file is read in the browser and sent in chunks; nothing changes until the last chunk, so a cut-off import leaves the tree as it was. Importing into a tree that has people replaces everything, after you type its title. Archives from the first iOS version of HERITG (property lists) are not read.
+- **Settings** (`/admin/settings`): the tree's title, the default kinship terms, and hiding living people's birth dates and addresses from viewers.
+
+Plan, spec, and handoff notes: [docs/silsilah/](docs/silsilah/).
+
 ## Quick start
 
 ```sh

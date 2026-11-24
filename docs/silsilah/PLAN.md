@@ -60,7 +60,7 @@ Rules for every step:
 - [x] Tests: a cut-off import changes nothing; limits; replace keeps accounts and access but unlinks people that are gone; round trip `.heritg` export → import gives the same records.
 
 ### 6. Deploy notes
-- [ ] Check whether turning R2 on needs a payment method on the account. README block: what Silsilah is, R2 requirement, photos not in the database backup, `.heritg` export as the complete backup.
+- [x] Check whether turning R2 on needs a payment method on the account. README block: what Silsilah is, R2 requirement, photos not in the database backup, `.heritg` export as the complete backup. (Cloudflare's R2 pages say an R2 subscription is added through checkout and are silent about a card; the README says so and tells the owner to check their dashboard.)
 - [ ] Deployed once to a test account (needs the user).
 
 ### Later
