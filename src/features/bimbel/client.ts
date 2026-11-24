@@ -1,6 +1,6 @@
 import { Banknote, Building2, CalendarDays, QrCode, UserCheck, Wallet, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
-import { Header } from './app/TeacherNav'
+import { Header } from './app/BottomNav'
 import { installDialogBack } from './app/dialog-back'
 import { loadMe, roleNow } from './app/me'
 

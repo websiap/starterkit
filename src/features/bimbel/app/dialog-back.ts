@@ -23,15 +23,29 @@ let ours = 0
  */
 const dialogOpen = () => document.querySelector(OPEN) !== null && !new URLSearchParams(location.search).has('view')
 
+/** A pending removal of the extra entry (see `sync`). */
+let pendingClose: ReturnType<typeof setTimeout> | undefined
+/** How long to wait before taking the entry off: a link inside the dialog may still be moving the router to another page. */
+const SETTLE_MS = 250
+
 function sync() {
   const open = dialogOpen()
   if (open && !pushed) {
+    if (pendingClose !== undefined) {
+      // Another dialog opened while the entry of the last one was still waiting to be removed: keep using it.
+      clearTimeout(pendingClose); pendingClose = undefined; pushed = true
+      return
+    }
     history.pushState({ ...(history.state ?? {}), [MARK]: true }, '')
     pushed = true; pushedAt = location.href
   } else if (!open && pushed) {
     pushed = false
-    // Only take the entry off while it is still the current one (a page change in between has moved on).
-    if (location.href === pushedAt && history.state?.[MARK]) { ours++; history.back() }
+    // Taking the entry off with `history.back()` at once would cancel a navigation that a link in the dialog has just
+    // started, so wait for it to settle; then do it only if the entry is still the current one.
+    pendingClose = setTimeout(() => {
+      pendingClose = undefined
+      if (!pushed && location.href === pushedAt && history.state?.[MARK]) { ours++; history.back() }
+    }, SETTLE_MS)
   }
 }
 

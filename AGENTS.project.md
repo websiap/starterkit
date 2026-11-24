@@ -41,3 +41,4 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 - **Dev tip.** A new component file with new Tailwind classes needs a dev-server restart before the classes exist; stop the server by its PID, not `pkill`.
 - **Seed.** `bun run seed -- --url <worker>` fills an empty database through the HTTP API (data in `src/features/bimbel/seed.ts`); it refuses when a branch exists.
 - **Back closes dialogs.** `app/dialog-back.ts` (installed in `client.ts` `start`) makes the browser's Back button close an open dialog or sheet instead of leaving the page. It watches for Radix dialogs; a drawer driven by `?view=` is left alone. New dialogs need nothing.
+- **Phone navigation.** `app/BottomNav.tsx` draws the bottom bar for every role (teacher: 4 pages; admins: 4 pages and `Lainnya`). A new page for a role goes in its list there as well as in `client.ts`.
