@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guru · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="guru" class="space-y-6"></main>
+<script>
+// Teachers and assignment (SPEC §4.4, §4.5): quota bar, assign with the three rules, batch, auto-assign, accounts.
+const db = S.db
+let current = null
+const bar = (n) => `<div class="flex items-center gap-2"><div class="h-2 w-20 overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full ${n >= S.quota ? 'bg-warning' : 'bg-primary'}" style="width:${n / S.quota * 100}%"></div></div><span class="text-xs tabular-nums ${n >= S.quota ? 'font-medium text-warning' : 'text-muted-foreground'}">${n}/${S.quota}</span></div>`
+
+function render() {
+  const list = db.teachers.filter((t) => !S.branch || t.branches.includes(S.branch)).sort((a, b) => b.active - a.active || a.name.localeCompare(b.name))
+  document.getElementById('page').innerHTML = `${UI.head('Guru', `${S.branch ? S.branchName(S.branch) : 'Semua cabang'} · kuota ${S.quota} siswa aktif per guru`,
+      S.branch ? `<button class="btn btn-outline" onclick="openAuto()"><i data-lucide="wand-sparkles"></i>Bagi otomatis</button><button class="btn btn-primary" onclick="P.toast('Form guru: nama, no. pegawai, telepon, jenjang, cabang mengajar.')"><i data-lucide="plus"></i>Tambah guru</button>` : '')}
+    ${UI.needBranch()}
+    <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th><th>Jenjang</th><th>Cabang mengajar</th><th>Bimbingan</th><th>Akun</th><th></th></tr></thead><tbody>
+    ${list.map((t) => `<tr class="cursor-pointer ${t.active ? '' : 'opacity-60'}" onclick="openTeacher(${t.id})">
+      <td><span class="block font-medium">${t.name}</span><span class="text-xs text-muted-foreground">${t.employeeNo}${t.active ? '' : ' · nonaktif'}</span></td>
+      <td><div class="flex flex-wrap gap-1">${t.levels.map((l) => `<span class="badge badge-secondary">${l}</span>`).join('')}</div></td>
+      <td class="text-sm">${t.branches.map((b) => S.branchName(b).replace('Cabang ', '')).join(', ')}</td>
+      <td>${bar(S.load(t.id))}</td>
+      <td>${t.username ? `<span class="badge badge-outline"><i data-lucide="user-check"></i>${t.username}</span>` : '<span class="text-xs text-muted-foreground">Belum ada</span>'}</td>
+      <td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('')}
+    </tbody></table></div>`
+  P.icons()
+}
+
+document.body.insertAdjacentHTML('beforeend', UI.sheet('teacherSheet', '<span id="tTitle"></span>', ''))
+function openTeacher(id) {
+  const t = current = S.teacher(id)
+  const mine = db.students.filter((s) => s.teacherId === t.id && !s.archived)
+  // Candidates: students of the selected branch (or the teacher's branches) without a teacher.
+  const cands = db.students.filter((s) => s.status === 'aktif' && !s.archived && !s.teacherId && (S.branch ? s.branchId === S.branch : t.branches.includes(s.branchId)))
+  document.getElementById('tTitle').textContent = t.name
+  document.querySelector('#teacherSheet [data-body]').innerHTML = `
+    <div class="flex flex-wrap gap-1">${t.levels.map((l) => `<span class="badge badge-secondary">${l}</span>`).join('')}${t.branches.map((b) => `<span class="badge badge-outline">${S.branchName(b)}</span>`).join('')}</div>
+    <div class="space-y-2 rounded-lg border p-4"><div class="flex items-center justify-between"><span class="text-sm font-medium">Siswa bimbingan</span>${bar(S.load(t.id))}</div>
+      <ul class="divide-y text-sm">${mine.map((s) => `<li class="flex items-center gap-2 py-2"><span class="flex-1">${s.name} <span class="text-xs text-muted-foreground">${S.level(s.grade)} · ${S.gradeLabel(s.grade)} · ${S.branchName(s.branchId).replace('Cabang ', '')}</span></span>${s.status !== 'aktif' ? UI.statusBadge(s.status) : ''}<button class="btn btn-ghost btn-sm" onclick="unassign(${s.id})">Lepas</button></li>`).join('') || '<li class="py-2 text-muted-foreground">Belum ada.</li>'}</ul>
+      <p class="text-xs text-muted-foreground">Siswa cuti tidak dihitung dalam kuota.</p></div>
+    <div class="space-y-3 rounded-lg border p-4"><div class="text-sm font-medium">Tugaskan siswa</div>
+      <select id="cand" class="input" onchange="checkAssign()"><option value="">Pilih siswa tanpa guru…</option>${cands.map((s) => `<option value="${s.id}">${s.name} · ${S.level(s.grade)} ${S.gradeLabel(s.grade)} · ${S.branchName(s.branchId).replace('Cabang ', '')}</option>`).join('')}</select>
+      <p id="assignMsg" class="text-sm" hidden></p>
+      <button id="assignGo" class="btn btn-primary btn-sm" disabled onclick="assign()">Tugaskan</button>
+      <p class="text-xs text-muted-foreground">Server memeriksa: guru aktif dan mengajar di cabang siswa, mengajar jenjang siswa, dan kuota belum penuh, dalam satu penulisan.</p></div>
+    <div class="space-y-2 rounded-lg border p-4"><div class="text-sm font-medium">Akun login</div>
+      ${t.username ? `<div class="kv"><span>Nama pengguna</span><span class="font-mono">${t.username}</span></div><button class="btn btn-outline btn-sm" onclick="P.toast('Kata sandi awal baru dibuat; guru wajib menggantinya saat masuk.')"><i data-lucide="key-round"></i>Reset kata sandi</button>`
+        : `<p class="text-sm text-muted-foreground">Guru belum bisa masuk. Buat akun agar guru bisa melihat jadwal dan absen dengan QR.</p>${UI.field('Nama pengguna', `<input class="input font-mono" id="uName" value="${t.employeeNo.toLowerCase()}">`)}${UI.field('Kata sandi awal', `<input class="input" type="text" value="Bimbel-${t.employeeNo}-2026">`, 'Wajib diganti saat pertama masuk.')}<button class="btn btn-primary btn-sm" onclick="makeAccount()"><i data-lucide="user-plus"></i>Buat akun</button>`}</div>
+    <div class="flex gap-2"><button class="btn btn-outline btn-sm" onclick="toggleActive()">${t.active ? 'Nonaktifkan guru' : 'Aktifkan lagi'}</button></div>`
+  P.open('teacherSheet')
+}
+function checkAssign() {
+  const v = +document.getElementById('cand').value, msg = document.getElementById('assignMsg'), go = document.getElementById('assignGo')
+  if (!v) { msg.hidden = true; go.disabled = true; return }
+  const e = S.canAssign(current.id, v)
+  msg.hidden = false; msg.className = 'text-sm ' + (e ? 'text-destructive' : 'text-success')
+  msg.textContent = e || 'Memenuhi semua syarat.'; go.disabled = !!e
+}
+function assign() { const s = S.student(+document.getElementById('cand').value); s.teacherId = current.id; S.save(); openTeacher(current.id); render(); P.toast(`${s.name} ditugaskan ke ${current.name}.`) }
+function unassign(id) { const s = S.student(id); s.teacherId = null; S.save(); openTeacher(current.id); render(); P.toast(`${s.name} dilepas.`) }
+function makeAccount() { current.username = document.getElementById('uName').value; S.save(); S.log('Akun guru dibuat', `${current.name} (${current.username})`); openTeacher(current.id); render(); P.toast('Akun dibuat.') }
+function toggleActive() {
+  current.active = !current.active
+  if (!current.active) db.students.forEach((s) => { if (s.teacherId === current.id) s.teacherId = null })
+  S.save(); openTeacher(current.id); render(); P.toast(current.active ? 'Guru aktif lagi.' : 'Guru dinonaktifkan; siswanya dilepas, riwayat tetap.')
+}
+
+// ---- auto-assign: preview (read), then apply (write that re-checks)
+document.body.insertAdjacentHTML('beforeend', UI.dialog('auto', 'Bagi otomatis siswa tanpa guru', '<div id="autoBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button id="autoGo" class="btn btn-primary" onclick="applyAuto()">Terapkan</button>`))
+let plan = null
+function openAuto() {
+  plan = S.autoPlan(S.branch)
+  document.getElementById('autoBody').innerHTML = `<p class="text-sm text-muted-foreground">Urutan jenjang SMA, SMP, TK, SD; tiap siswa ke guru yang memenuhi syarat dengan bimbingan paling sedikit.</p>
+    ${plan.plan.length ? `<div class="max-h-64 overflow-auto rounded-lg border"><table class="tbl"><thead><tr><th>Siswa</th><th>Guru</th><th class="text-right">Slot</th></tr></thead><tbody>${plan.plan.map((p) => `<tr><td>${p.student.name} <span class="text-xs text-muted-foreground">${S.level(p.student.grade)}</span></td><td>${p.teacher.name}</td><td class="text-right tabular-nums">${p.filled}/${S.quota}</td></tr>`).join('')}</tbody></table></div>` : '<p class="text-sm">Tidak ada siswa yang bisa dibagikan.</p>'}
+    ${plan.left.length ? `<p class="text-sm text-warning">${plan.left.length} siswa tidak mendapat guru (tidak ada guru jenjangnya dengan slot kosong): ${plan.left.map((s) => s.name).join(', ')}.</p>` : ''}`
+  document.getElementById('autoGo').disabled = !plan.plan.length
+  P.open('auto')
+}
+function applyAuto() {
+  let n = 0
+  plan.plan.forEach((p) => { if (!p.student.teacherId && !S.canAssign(p.teacher.id, p.student.id)) { p.student.teacherId = p.teacher.id; n++ } })
+  S.save(); S.log('Bagi otomatis', `${S.branchName(S.branch)}: ${n} siswa`, S.branch); P.close('auto'); render(); P.toast(`${n} siswa dibagikan.`)
+}
+if (location.hash === '#auto') addEventListener('load', () => { if (!S.branch) S.branch = 1; openAuto() })
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presensi guru · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="presensi" class="space-y-6"></main>
+<script>
+// Attendance summaries and manual entry (SPEC §8.3).
+const db = S.db
+let tab = 'hari'
+const DATES = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', S.TODAY]
+const teachersInScope = () => db.teachers.filter((t) => t.active && (!S.branch || t.branches.includes(S.branch)))
+const cell = (a) => !a ? '<span class="text-muted-foreground">—</span>' : a.status !== 'hadir' ? `<span class="badge badge-warning">${a.status}</span>` : `<span class="tabular-nums">${S.hm(a.in)}${a.out != null ? '–' + S.hm(a.out) : ''}</span>`
+function render() {
+  const ts = teachersInScope()
+  const at = (t, d) => db.attendance.find((a) => a.teacherId === t.id && a.date === d)
+  const head = UI.head('Presensi guru', S.branch ? S.branchName(S.branch) : 'Semua cabang',
+    `${S.branch ? `<button class="btn btn-outline" onclick="openManual()"><i data-lucide="pencil-line"></i>Catat manual</button>` : ''}<a class="btn btn-primary" href="kiosk.html"><i data-lucide="qr-code"></i>Buka layar QR</a>`)
+  const tabs = `<div class="tabs-list">${[['hari', 'Hari ini'], ['minggu', '7 hari'], ['bulan', 'Bulan ini']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
+  let body = ''
+  if (tab === 'hari') {
+    // Scheduled today = teachers with a session on Tuesday; all active teachers when none.
+    const sched = new Set(db.sessions.filter((x) => S.inScope(x.branchId) && x.weekday === 2).map((x) => x.teacherId))
+    const duty = sched.size ? ts.filter((t) => sched.has(t.id)) : ts
+    const rows = duty.map((t) => ({ t, a: at(t, S.TODAY) }))
+    const n = (f) => rows.filter(f).length
+    body = `<div class="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">${[['Bertugas', rows.length], ['Datang', n((r) => r.a?.in != null)], ['Sudah pulang', n((r) => r.a?.out != null)], ['Sedang mengajar', n((r) => r.a?.in != null && r.a.out == null)], ['Izin/sakit/alpa', n((r) => r.a && r.a.status !== 'hadir')], ['Belum hadir', n((r) => !r.a)]]
+      .map(([l, v]) => `<div class="stat"><div class="text-sm text-muted-foreground">${l}</div><div class="text-2xl font-semibold tabular-nums">${v}</div></div>`).join('')}</div>
+      <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th><th>Datang</th><th>Pulang</th><th>Status</th><th>Metode</th></tr></thead><tbody>
+      ${rows.map(({ t, a }) => `<tr><td class="font-medium">${t.name}</td><td class="tabular-nums">${a?.in != null ? S.hm(a.in) : '—'}</td><td class="tabular-nums">${a?.out != null ? S.hm(a.out) : '—'}</td>
+        <td>${!a ? '<span class="badge badge-outline">Belum hadir</span>' : a.status !== 'hadir' ? `<span class="badge badge-warning">${a.status}</span> <span class="text-xs text-muted-foreground">${UI.esc(a.note)}</span>` : a.out == null ? '<span class="badge badge-default">Mengajar</span>' : '<span class="badge badge-success">Selesai</span>'}</td>
+        <td class="text-xs text-muted-foreground">${a ? (a.method === 'qr' ? 'QR' : 'Manual') : ''}</td></tr>`).join('')}</tbody></table></div>`
+  } else if (tab === 'minggu') {
+    body = `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th>${DATES.map((d) => `<th>${UI.date(d).replace(' 2026', '')}</th>`).join('')}</tr></thead><tbody>
+      ${ts.map((t) => `<tr><td class="font-medium">${t.name}</td>${DATES.map((d) => `<td>${cell(at(t, d))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  } else {
+    body = `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th><th class="text-right">Hadir</th><th class="text-right">Izin</th><th class="text-right">Sakit</th><th class="text-right">Alpa</th><th class="text-right">Rata-rata jam</th></tr></thead><tbody>
+      ${ts.map((t) => { const rs = db.attendance.filter((a) => a.teacherId === t.id && a.date.startsWith('2026-11')); const done = rs.filter((a) => a.in != null && a.out != null); const avg = done.length ? done.reduce((x, a) => x + a.out - a.in, 0) / done.length : 0
+        return `<tr><td class="font-medium">${t.name}</td>${['hadir', 'izin', 'sakit', 'alpa'].map((s) => `<td class="text-right tabular-nums">${rs.filter((a) => a.status === s).length}</td>`).join('')}<td class="text-right tabular-nums">${done.length ? `${Math.floor(avg / 60)} j ${Math.round(avg % 60)} m` : '—'}</td></tr>` }).join('')}</tbody></table></div>`
+  }
+  document.getElementById('page').innerHTML = `${head}<div class="flex flex-wrap items-center gap-2">${tabs}</div>${body}`
+  P.icons()
+}
+document.body.insertAdjacentHTML('beforeend', UI.dialog('manual', 'Catat presensi manual', '<div id="mBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveManual()">Simpan</button>`))
+function openManual() {
+  document.getElementById('mBody').innerHTML = `${UI.field('Guru', `<select id="mT" class="input">${teachersInScope().map((t) => `<option value="${t.id}">${t.name}</option>`).join('')}</select>`)}
+    <div class="grid grid-cols-2 gap-3">${UI.field('Tanggal', `<input id="mD" type="date" class="input" value="${S.TODAY}">`)}${UI.field('Status', `<select id="mS" class="input" onchange="document.getElementById('mTimes').hidden=this.value!=='hadir'"><option value="hadir">Hadir</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="alpa">Alpa</option></select>`)}</div>
+    <div id="mTimes" class="grid grid-cols-2 gap-3">${UI.field('Datang', '<input id="mIn" type="time" class="input" value="13:30">')}${UI.field('Pulang', '<input id="mOut" type="time" class="input">')}</div>
+    ${UI.field('Keterangan', '<input id="mN" class="input" placeholder="Mis. HP rusak, lupa scan">')}<p class="text-xs text-muted-foreground">Menimpa catatan hari itu; perubahan masuk audit log.</p>`
+  P.open('manual')
+}
+function saveManual() {
+  const t = +document.getElementById('mT').value, d = document.getElementById('mD').value, st = document.getElementById('mS').value
+  const inV = document.getElementById('mIn').value, outV = document.getElementById('mOut').value
+  let a = db.attendance.find((x) => x.teacherId === t && x.date === d)
+  if (!a) { a = { id: db.next.attendance++, teacherId: t, branchId: S.branch, date: d }; db.attendance.push(a) }
+  Object.assign(a, { status: st, note: document.getElementById('mN').value, method: 'manual', in: st === 'hadir' && inV ? S.parseHm(inV) : null, out: st === 'hadir' && outV ? S.parseHm(outV) : null })
+  S.save(); S.log('Absensi manual', `${S.teacher(t).name}, ${d}: ${st}`, S.branch); P.close('manual'); render(); P.toast('Presensi tersimpan.')
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit log · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="audit" data-pusat-only="1" class="space-y-6"></main>
+<script>
+// Audit log (SPEC §3 `audit`, KF-30): append only, written in the same write as the change it records.
+let fAction = '', fUser = ''
+function render() {
+  const all = S.db.audit.filter((a) => !S.branch || a.branchId === S.branch || a.branchId == null)
+  const rows = all.filter((a) => (!fAction || a.action === fAction) && (!fUser || a.username === fUser)).sort((a, b) => b.at.localeCompare(a.at))
+  const opt = (vals, cur) => [...new Set(vals)].sort().map((v) => `<option ${v === cur ? 'selected' : ''}>${v}</option>`).join('')
+  document.getElementById('page').innerHTML = `${UI.head('Audit log', 'Perubahan data sensitif: tarif, cabang, pengaturan, pembayaran dan pembatalannya, kas manual, kenaikan kelas, impor, akun, presensi manual.')}
+    <div class="flex flex-wrap gap-2"><select class="input h-8 w-auto py-0" onchange="fAction=this.value;render()"><option value="">Semua aksi</option>${opt(all.map((a) => a.action), fAction)}</select>
+      <select class="input h-8 w-auto py-0" onchange="fUser=this.value;render()"><option value="">Semua pengguna</option>${opt(all.map((a) => a.username), fUser)}</select>
+      <span class="ml-auto self-center text-sm text-muted-foreground">${rows.length} entri</span></div>
+    <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Cabang</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>
+    ${rows.map((a) => `<tr><td class="tabular-nums text-muted-foreground">${new Date(a.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td class="font-mono text-xs">${a.username}</td>
+      <td>${a.branchId ? S.branchName(a.branchId).replace('Cabang ', '') : '<span class="text-muted-foreground">Pusat</span>'}</td><td><span class="badge badge-secondary">${a.action}</span></td><td class="max-w-md truncate">${UI.esc(a.detail)}</td></tr>`).join('')}
+    </tbody></table></div><p class="text-xs text-muted-foreground">Coba bayar SPP, ubah tarif, atau catat kas di halaman lain; entrinya muncul di sini.</p>`
+  P.icons()
+}
+</script>
+</body>
+</html>

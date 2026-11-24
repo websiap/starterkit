@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototype Bimbel</h1>
+    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Data contoh fiktif dan tersimpan di browser ini, jadi aksi di satu halaman terlihat di halaman lain (bayar SPP lalu buka Buku kas). Yang berlaku tetap <a class="text-primary underline" href="../SPEC.md">SPEC.md</a> dan <a class="text-primary underline" href="../PLAN.md">PLAN.md</a>.</p>
+    <div class="flex flex-wrap items-center gap-2 pt-2 text-sm"><span class="text-muted-foreground">Lihat sebagai:</span>
+      <span class="tabs-list" id="roles"></span><button class="btn btn-ghost btn-sm" onclick="S.reset()"><i data-lucide="rotate-ccw"></i>Reset data</button></div>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+</main>
+<script>
+const PAGES = [
+  ['Pusat & Cabang', 'app-beranda.html', 'Beranda', 'Pusat: ringkasan semua cabang, arus kas enam bulan, per cabang. Cabang: siswa tanpa guru, kuota guru, jadwal dan presensi hari ini.', 'layout-dashboard'],
+  ['Pusat & Cabang', 'app-siswa.html', 'Siswa', 'Filter, pendaftaran dengan biaya dan diskon, status aktif/cuti/keluar, arsip, kenaikan kelas sekali per tahun ajaran, impor tempel dari spreadsheet.', 'graduation-cap'],
+  ['Pusat & Cabang', 'app-guru.html', 'Guru & penugasan', 'Kuota 6 siswa, tiga syarat penugasan dicek langsung, bagi otomatis dengan pratinjau, akun login guru.', 'users'],
+  ['Pusat & Cabang', 'app-jadwal.html', 'Jadwal', 'Grid mingguan; bentrok guru lintas cabang dan bentrok siswa ditolak sebelum disimpan.', 'calendar-days'],
+  ['Pusat & Cabang', 'app-presensi.html', 'Presensi guru', 'Hari ini, 7 hari, bulanan; catat izin/sakit/alpa manual.', 'scan-qr-code'],
+  ['Pusat & Cabang', 'kiosk.html', 'Layar QR (kiosk)', 'QR dan kode 6 digit berganti tiap 30 detik, hitung mundur, daftar kehadiran hari ini. Buka bersama tampilan HP guru.', 'qr-code'],
+  ['Pusat & Cabang', 'app-spp.html', 'Tagihan SPP', 'Buat tagihan idempoten, bayar beberapa bulan sekaligus, nomor kwitansi, kirim WA, batalkan tagihan, batalkan pembayaran (Pusat), tunggakan.', 'receipt-text'],
+  ['Pusat & Cabang', 'kwitansi.html', 'Kwitansi', 'Cetak A5 atau thermal 80 mm, simpan PDF lewat browser, dan tampilan tautan publik untuk orang tua.', 'printer'],
+  ['Pusat & Cabang', 'app-kas.html', 'Buku kas', 'Kas masuk/keluar, entri otomatis dari SPP dan pendaftaran, laba rugi per kategori, perbandingan cabang untuk Pusat.', 'wallet'],
+  ['Khusus Pusat', 'app-pengaturan.html', 'Cabang & tarif', 'Cabang dan admin-nya, ganti rahasia QR, matriks tarif dengan bulan berlaku, pengaturan umum.', 'building-2'],
+  ['Khusus Pusat', 'app-audit.html', 'Audit log', 'Siapa mengubah apa, difilter per aksi dan pengguna.', 'history'],
+  ['Guru', 'guru.html', 'Tampilan HP guru', 'Beranda dengan status absen, jadwal mingguan, siswa bimbingan, pindai QR atau ketik kode, riwayat bulan ini.', 'smartphone'],
+]
+const roles = [['pusat', 'Admin Pusat'], ['cabang', 'Admin Cabang'], ['guru', 'Guru']]
+function draw() {
+  document.getElementById('roles').innerHTML = roles.map(([r, l]) => `<button class="tabs-trigger" aria-selected="${S.role === r}" onclick="S.role='${r}';draw()">${l}</button>`).join('')
+  document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+    <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+  P.icons()
+}
+draw()
+</script>
+</body>
+</html>

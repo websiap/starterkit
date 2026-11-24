@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kwitansi · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<style>@page { size: A5 landscape; margin: 10mm } .thermal #sheet { max-width: 80mm; font-size: 11px } .thermal #sheet .wide { display: block }</style>
+</head>
+<body class="bg-muted/40">
+<div class="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 text-sm backdrop-blur">
+  <a href="app-spp.html" class="btn btn-ghost btn-sm" id="back"><i data-lucide="arrow-left"></i>Tagihan SPP</a>
+  <div class="tabs-list h-8"><button class="tabs-trigger text-xs" data-v="internal" aria-selected="true">Cetak (internal)</button><button class="tabs-trigger text-xs" data-v="public" aria-selected="false">Tautan publik /k/…</button></div>
+  <div class="tabs-list h-8" id="paperTabs"><button class="tabs-trigger text-xs" data-p="a5" aria-selected="true">A5</button><button class="tabs-trigger text-xs" data-p="thermal" aria-selected="false">Thermal 80 mm</button></div>
+  <button class="btn btn-primary btn-sm ml-auto" onclick="print()"><i data-lucide="printer"></i>Cetak / Simpan PDF</button>
+</div>
+<main class="mx-auto max-w-3xl p-4 md:p-8"><div id="sheet" class="mx-auto rounded-xl border bg-card p-6 shadow-sm print:border-0 print:shadow-none md:p-8"></div>
+<p id="pubNote" class="no-print mt-4 text-center text-xs text-muted-foreground" hidden>Halaman publik: noindex, no-store, tanpa id internal dan tanpa data lain siswa. Hanya bisa dibuka dengan token acak di tautan.</p></main>
+<script>
+// Receipt (SPEC §6.4): printable internal page and the public, read-only /k/:token page.
+const units = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas']
+function words(n) {
+  if (n < 12) return units[n]
+  if (n < 20) return words(n - 10) + ' belas'
+  if (n < 100) return words(Math.floor(n / 10)) + ' puluh ' + words(n % 10)
+  if (n < 200) return 'seratus ' + words(n - 100)
+  if (n < 1000) return words(Math.floor(n / 100)) + ' ratus ' + words(n % 100)
+  if (n < 2000) return 'seribu ' + words(n - 1000)
+  if (n < 1e6) return words(Math.floor(n / 1000)) + ' ribu ' + words(n % 1000)
+  return words(Math.floor(n / 1e6)) + ' juta ' + words(n % 1e6)
+}
+const terbilang = (n) => { const w = words(n).replace(/\s+/g, ' ').trim(); return w[0].toUpperCase() + w.slice(1) + ' rupiah' }
+const params = new URLSearchParams(location.search)
+const r = S.db.receipts.find((x) => x.id === +params.get('id')) || S.db.receipts[0]
+const bill = S.db.bills.find((b) => b.id === r.billId), s = S.student(bill.studentId), br = S.db.branches.find((b) => b.id === r.branchId)
+// Installment position and what was still owed right after this payment.
+const siblings = S.receiptsOf(bill.id), nth = siblings.indexOf(r) + 1
+const paidUpTo = siblings.slice(0, nth).reduce((a, x) => a + x.amount, 0), isPart = siblings.length > 1 || r.amount < bill.amount
+let view = params.get('public') ? 'public' : 'internal'
+function draw() {
+  const pub = view === 'public'
+  document.getElementById('back').hidden = pub
+  document.getElementById('pubNote').hidden = !pub
+  document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === view)))
+  document.getElementById('sheet').innerHTML = `
+    ${r.voided ? `<div class="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">Kwitansi ini telah dibatalkan${pub ? '.' : `: ${UI_esc(r.voidReason)}`}</div>` : ''}
+    <div class="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+      <div><div class="text-lg font-semibold">Bimbel Cahaya Ilmu</div><div class="text-sm text-muted-foreground">${br.name}<br>${br.address}</div></div>
+      <div class="text-right"><div class="text-xs tracking-widest text-muted-foreground uppercase">Kwitansi</div><div class="font-mono text-sm font-medium">${r.number}</div></div>
+    </div>
+    <div class="space-y-1 py-4 text-sm">
+      <div class="kv"><span>Telah terima dari</span><span>${UI_esc(r.payerName)}</span></div>
+      <div class="kv"><span>Untuk pembayaran</span><span>SPP ${S.MONTHS[bill.month]} ${bill.year}${isPart && !r.voided ? ` · cicilan ke-${nth}` : ''}</span></div>
+      ${isPart && !r.voided ? `<div class="kv"><span>Tagihan / terbayar</span><span>${P.rp(bill.amount)} / ${P.rp(paidUpTo)}</span></div><div class="kv"><span>Sisa setelah pembayaran ini</span><span>${bill.amount - paidUpTo ? P.rp(bill.amount - paidUpTo) : 'Lunas'}</span></div>` : ''}
+      <div class="kv"><span>Siswa</span><span>${s.name} · ${S.gradeLabel(s.grade)}</span></div>
+      <div class="kv"><span>Tanggal bayar</span><span>${new Date(r.paidOn + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
+      <div class="kv"><span>Metode</span><span>${r.method === 'tunai' ? 'Tunai' : 'Transfer'}</span></div>
+    </div>
+    <div class="rounded-lg bg-muted p-4"><div class="text-2xl font-semibold tabular-nums ${r.voided ? 'line-through' : ''}">${P.rp(r.amount)}</div><div class="text-sm text-muted-foreground italic">${terbilang(r.amount)}</div></div>
+    <div class="flex flex-wrap items-end justify-between gap-4 pt-6 text-sm">
+      <p class="max-w-xs text-xs text-muted-foreground">Simpan kwitansi ini sebagai bukti pembayaran yang sah. Terima kasih atas kepercayaan Bapak/Ibu.</p>
+      ${pub ? '' : `<div class="text-center"><div class="h-14"></div><div class="border-t pt-1">Petugas: ${r.by}</div></div>`}
+    </div>`
+}
+const UI_esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+document.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.v; draw() }))
+document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { document.body.classList.toggle('thermal', b.dataset.p === 'thermal'); document.querySelectorAll('[data-p]').forEach((x) => x.setAttribute('aria-selected', String(x === b))) }))
+draw()
+</script>
+</body>
+</html>

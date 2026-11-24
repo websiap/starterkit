@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beranda · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="beranda" class="space-y-6"></main>
+<script>
+// Central dashboard (all branches) or branch dashboard (SPEC §2, PLAN phase 8).
+const db = S.db
+const Y = 2026, M = 11
+function branchStats(b) {
+  const st = db.students.filter((s) => s.branchId === b.id && !s.archived)
+  const active = st.filter((s) => s.status === 'aktif')
+  const teachers = db.teachers.filter((t) => t.active && t.branches.includes(b.id))
+  const bills = db.bills.filter((x) => x.branchId === b.id && x.year === Y && x.month === M && x.status !== 'batal')
+  const income = db.cash.filter((c) => c.branchId === b.id && !c.voided && c.date.startsWith('2026-11') && c.type === 'masuk').reduce((a, c) => a + c.amount, 0)
+  const overdue = db.bills.filter((x) => x.branchId === b.id && (x.status === 'belum_bayar' || x.status === 'sebagian') && (x.year < Y || x.month < M))
+  const att = db.attendance.filter((a) => a.branchId === b.id && a.date === S.TODAY && a.status === 'hadir').length
+  return { active: active.length, noTeacher: active.filter((s) => !s.teacherId).length, teachers, slots: teachers.length * S.quota,
+    used: teachers.reduce((a, t) => a + S.load(t.id), 0), bills, paid: bills.filter((x) => x.status === 'lunas').length, income,
+    overdue: overdue.reduce((a, x) => a + x.amount - x.paid, 0), overdueN: new Set(overdue.map((x) => x.studentId)).size, att }
+}
+const stat = (label, value, sub = '', icon = '') => `<div class="stat"><div class="flex items-center justify-between text-sm text-muted-foreground">${label}${icon ? `<i data-lucide="${icon}" class="size-4"></i>` : ''}</div><div class="text-2xl font-semibold tabular-nums">${value}</div>${sub ? `<div class="text-xs text-muted-foreground">${sub}</div>` : ''}</div>`
+const bar = (used, total) => `<div class="h-2 w-full overflow-hidden rounded-full bg-muted"><div class="h-full rounded-full ${used >= total ? 'bg-warning' : 'bg-primary'}" style="width:${total ? Math.min(100, used / total * 100) : 0}%"></div></div>`
+
+function chart(branchIds) {
+  // Six months of income and expense, plain SVG (no chart library, PLAN phase 8).
+  const months = [6, 7, 8, 9, 10, 11]
+  const sums = months.map((m) => {
+    const rows = db.cash.filter((c) => branchIds.includes(c.branchId) && !c.voided && c.date.startsWith(`2026-${String(m).padStart(2, '0')}`))
+    const base = m < 10 ? [5900000, 6400000, 7100000, 7600000][m - 6] : 0 // invented history before the seed
+    return { m, in: rows.filter((c) => c.type === 'masuk').reduce((a, c) => a + c.amount, 0) + base * branchIds.length / 2, out: rows.filter((c) => c.type === 'keluar').reduce((a, c) => a + c.amount, 0) + base * 0.55 * branchIds.length / 2 }
+  })
+  const max = Math.max(...sums.flatMap((s) => [s.in, s.out]), 1)
+  const W = 560, H = 180, bw = 26
+  return `<svg viewBox="0 0 ${W} ${H + 28}" class="w-full" role="img" aria-label="Pemasukan dan pengeluaran enam bulan">
+    ${[0, 0.5, 1].map((f) => `<line x1="0" x2="${W}" y1="${H - f * H}" y2="${H - f * H}" class="stroke-border" stroke-dasharray="3 3"/>`).join('')}
+    ${sums.map((s, i) => { const x = 30 + i * 90; const hi = s.in / max * (H - 10), ho = s.out / max * (H - 10)
+      return `<g><title>${S.MONTHS[s.m]}: masuk ${P.rp(s.in)}, keluar ${P.rp(s.out)}</title>
+      <rect x="${x}" y="${H - hi}" width="${bw}" height="${hi}" rx="3" class="fill-primary"/>
+      <rect x="${x + bw + 4}" y="${H - ho}" width="${bw}" height="${ho}" rx="3" class="fill-warning/70"/>
+      <text x="${x + bw + 2}" y="${H + 18}" text-anchor="middle" class="fill-muted-foreground text-[11px]">${S.MONTHS[s.m].slice(0, 3)}</text></g>` }).join('')}
+  </svg><div class="flex gap-4 text-xs text-muted-foreground"><span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-primary"></span>Pemasukan</span><span class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-warning/70"></span>Pengeluaran</span></div>`
+}
+
+function render() {
+  const page = document.getElementById('page')
+  const noTariff = S.LEVELS.filter((lv) => !db.tariffs.some((t) => t.level === lv))
+  const warn = noTariff.length ? `<div class="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"><i data-lucide="triangle-alert" class="size-4 text-warning"></i>Tarif SPP belum diatur untuk ${noTariff.join(', ')}. Siswa jenjang ini tidak akan mendapat tagihan.</div>` : ''
+  if (!S.branch) {
+    const rows = db.branches.filter((b) => b.active).map((b) => ({ b, s: branchStats(b) }))
+    const tot = rows.reduce((a, { s }) => ({ active: a.active + s.active, income: a.income + s.income, overdue: a.overdue + s.overdue, used: a.used + s.used, slots: a.slots + s.slots }), { active: 0, income: 0, overdue: 0, used: 0, slots: 0 })
+    page.innerHTML = `${UI.head('Beranda', 'Ringkasan semua cabang aktif, November 2026.')}${warn}
+      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        ${stat('Siswa aktif', tot.active, `${rows.length} cabang aktif`, 'graduation-cap')}
+        ${stat('Pemasukan bulan ini', P.rp(tot.income), 'SPP, pendaftaran, lainnya', 'trending-up')}
+        ${stat('Tunggakan', P.rp(tot.overdue), 'tagihan sebelum November', 'circle-alert')}
+        ${stat('Utilisasi guru', `${Math.round(tot.used / tot.slots * 100)}%`, `${tot.used} dari ${tot.slots} slot terisi`, 'gauge')}
+      </div>
+      <div class="grid gap-6 xl:grid-cols-5">
+        <div class="card px-6 xl:col-span-3"><div class="space-y-1"><h2 class="font-semibold">Arus kas enam bulan</h2><p class="text-sm text-muted-foreground">Semua cabang aktif.</p></div>${chart(rows.map((r) => r.b.id))}</div>
+        <div class="card gap-0 px-6 xl:col-span-2"><h2 class="pb-3 font-semibold">Per cabang</h2>
+          ${rows.map(({ b, s }) => `<button class="space-y-2 border-t py-3 text-left first-of-type:border-0" onclick="S.branch=${b.id};location.reload()">
+            <div class="flex items-center justify-between"><span class="font-medium">${b.name}</span><span class="text-xs text-muted-foreground">Buka <i data-lucide="arrow-right" class="inline size-3"></i></span></div>
+            <div class="grid grid-cols-3 gap-2 text-xs text-muted-foreground"><span><b class="block text-sm text-foreground tabular-nums">${s.active}</b>siswa aktif</span><span><b class="block text-sm text-foreground tabular-nums">${P.rp(s.income)}</b>masuk Nov</span><span><b class="block text-sm text-foreground tabular-nums">${s.att}/${s.teachers.length}</b>guru hadir</span></div>
+            ${bar(s.used, s.slots)}<div class="text-xs text-muted-foreground">${s.used}/${s.slots} slot guru · ${s.overdueN} siswa menunggak ${P.rp(s.overdue)}</div></button>`).join('')}
+        </div>
+      </div>`
+    return
+  }
+  const b = db.branches.find((x) => x.id === S.branch), s = branchStats(b)
+  const today = db.sessions.filter((x) => x.branchId === b.id && x.weekday === 2).sort((a, c) => a.start - c.start)
+  const noT = db.students.filter((x) => x.branchId === b.id && x.status === 'aktif' && !x.archived && !x.teacherId)
+  page.innerHTML = `${UI.head('Beranda', `${b.name} · Selasa, 24 November 2026`, `<a href="kiosk.html" class="btn btn-outline"><i data-lucide="qr-code"></i>Layar QR presensi</a><a href="app-siswa.html#baru" class="btn btn-primary"><i data-lucide="user-plus"></i>Daftarkan siswa</a>`)}${warn}
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      ${stat('Siswa aktif', s.active, `${s.noTeacher} belum punya guru`, 'graduation-cap')}
+      ${stat('Slot guru', `${s.used}/${s.slots}`, `${s.teachers.length} guru aktif, kuota ${S.quota}`, 'gauge')}
+      ${stat('SPP November', `${s.paid}/${s.bills.length}`, `lunas · ${P.rp(s.bills.reduce((a, x) => a + x.amount - x.paid, 0))} belum masuk`, 'receipt-text')}
+      ${stat('Guru hadir hari ini', `${s.att}`, 'dari presensi QR dan manual', 'scan-qr-code')}
+    </div>
+    <div class="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+      <div class="card gap-3 px-6"><div class="flex items-center justify-between"><h2 class="font-semibold">Siswa tanpa guru</h2><a href="app-guru.html#auto" class="btn btn-outline btn-sm"><i data-lucide="wand-sparkles"></i>Bagi otomatis</a></div>
+        ${noT.length ? `<ul class="divide-y text-sm">${noT.map((x) => `<li class="flex items-center justify-between py-2"><span>${x.name}</span><span class="badge badge-secondary">${S.level(x.grade)} · ${S.gradeLabel(x.grade)}</span></li>`).join('')}</ul>` : '<p class="text-sm text-muted-foreground">Semua siswa aktif sudah punya guru.</p>'}</div>
+      <div class="card gap-3 px-6"><h2 class="font-semibold">Kuota guru</h2>
+        <ul class="space-y-3 text-sm">${s.teachers.map((t) => { const n = S.load(t.id); return `<li class="space-y-1"><div class="flex justify-between"><span>${t.name} <span class="text-xs text-muted-foreground">${t.levels.join('/')}</span></span><span class="tabular-nums ${n >= S.quota ? 'text-warning font-medium' : 'text-muted-foreground'}">${n}/${S.quota}</span></div>${bar(n, S.quota)}</li>` }).join('')}</ul></div>
+      <div class="card gap-3 px-6"><div class="flex items-center justify-between"><h2 class="font-semibold">Jadwal hari ini</h2><a href="app-jadwal.html" class="text-sm text-primary">Semua</a></div>
+        <ul class="divide-y text-sm">${today.map((x) => { const att = db.attendance.find((a) => a.teacherId === x.teacherId && a.date === S.TODAY); const now = x.start <= S.NOW_MIN && S.NOW_MIN < x.end
+          return `<li class="flex items-center gap-3 py-2"><span class="w-24 shrink-0 tabular-nums text-muted-foreground">${S.hm(x.start)}–${S.hm(x.end)}</span><span class="min-w-0 flex-1"><span class="block truncate">${S.teacher(x.teacherId).name}</span><span class="block truncate text-xs text-muted-foreground">${x.studentId ? S.student(x.studentId).name : 'Sesi kelompok'}</span></span>
+          ${now ? '<span class="badge badge-default">Berlangsung</span>' : att?.in != null ? '<span class="badge badge-success">Hadir</span>' : att ? `<span class="badge badge-warning">${att.status}</span>` : '<span class="badge badge-outline">Belum absen</span>'}</li>` }).join('') || '<li class="py-2 text-muted-foreground">Tidak ada sesi.</li>'}</ul></div>
+    </div>`
+}
+</script>
+</body>
+</html>

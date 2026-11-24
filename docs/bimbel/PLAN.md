@@ -1,0 +1,111 @@
+# Bimbel implementation plan
+
+Status: draft; open decisions settled by the user on 2026-11-24 (SPEC §9). Approval covers documents only; each phase starts when the user says so.
+
+Requirements and design: [SPEC.md](SPEC.md). Interactive overview and prototypes: [spec-interactive.html](spec-interactive.html), [prototypes/](prototypes/index.html).
+
+## Execution rules
+
+- Work on `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`. Project code lives in `src/features/bimbel/` and `src/project/`; never edit a file that comes from `main` except the shared files listed in AGENTS.md. A missing hook or filter is made on `main` first, then `bun run sync-main`.
+- One plugin, `bimbel`: RPC methods start with `bimbel`, migrations with `bimbel_`, tables with `bimbel_`. Routes stay thin; SQL and rules in `server.ts` (split by domain: `students.ts`, `teachers.ts`, `schedule.ts`, `billing.ts`, `cash.ts`, `attendance.ts`, `audit.ts` under the plugin, called from `plugin.ts`).
+- Access is resolved in the Durable Object from the user id on every call (`actorOf`), never from the browser's session hint.
+- Every write method in `write(...)`; no `await` between a check and the write that depends on it.
+- Per slice: `bun run check` and `bun run test`, plus the slice's browser check on desktop and 360 px with the local dev account (`admin` / `Password123!@#`; branch admin and teacher accounts from `bun run seed`). Never reset `.wrangler/state` unless the user asks.
+- The reference app's code is read for behaviour only; nothing is copied.
+- At the end of each session, rewrite `docs/bimbel/HANDOFF.md` in the same commit as the work.
+
+## Phases
+
+### 0. Project setup
+
+- [ ] `bun run init-project bimbel` (class alias `BimbelDb`); `src/project/config.ts`: `appName`, `areas: 'combined'`, `disabled: ['notes']`, `roleLabels` (`admin` → "Admin Pusat", `member` → "Staf").
+- [ ] Plugin skeleton `src/features/bimbel/` with `plugin.ts`, `settings.ts`, `contract.ts`, `client.ts`, migration `bimbel_0001_core` (all tables of SPEC §3 at once: the schema is known).
+- [ ] `actorOf(storage, userId)` → `{ role: 'pusat' | 'cabang' | 'guru' | null, branchId, teacherId }`, the `session` hook, and `visible(user)` on every sidebar entry.
+- [ ] `AGENTS.project.md` (domain terms, rules, reading order) and `HANDOFF.md`.
+- [ ] `bun run seed`: two branches, a branch admin each, eight teachers, about forty students, tariffs, a month of sessions; refuses to run twice.
+
+Exit: an admin sees an empty Dashboard; a member without a link sees the "belum ditautkan" notice; `init-project --check` passes.
+
+### 1. Branches and staff accounts
+
+- [ ] Settings page (central admin): branches list, create, edit, deactivate; code unique and immutable once a receipt uses it.
+- [ ] Branch admin accounts: create (username, initial password, branch) and move between branches; listed under the branch.
+- [ ] Branch picker in the top bar for the central admin (`?cabang=`), hidden for others.
+- [ ] Audit writer (`audit.ts`) used from here on; audit page with filters (action, branch, user, period).
+
+Tests: TC-03; a branch admin cannot read another branch's admin list; deactivated branch refuses new students.
+
+### 2. Students
+
+- [ ] Data table: search by name, filter by level, grade, status, teacher (none / any); archived tab.
+- [ ] Registration sheet with fee, discount, the derived level, and the cash entry and current bill (bills table comes from phase 0; the bill is only created when a tariff matches).
+- [ ] Edit, status changes with the teacher rules of SPEC §4.2, archive and restore.
+- [ ] Yearly promotion dialog: preview counts, confirm, once per school year.
+- [ ] Paste import.
+
+Tests: TC-04, TC-05, branch isolation, promotion once, grade change drops an unqualified teacher.
+
+### 3. Teachers and assignment
+
+- [ ] Teachers table with levels, branches, students/quota bar; detail sheet with assigned students.
+- [ ] Create, edit, deactivate; `Buat akun` and reset password for the linked account.
+- [ ] Assign, unassign, batch assign; automatic assignment with preview then apply.
+- [ ] Paste import.
+- [ ] Teacher's "Siswa saya" page.
+
+Tests: TC-06, TC-07, other-branch teacher refused, batch never exceeds the quota, auto-assign order and re-check.
+
+### 4. Schedule
+
+- [ ] Lesson days setting (`bimbel.weekdays`, central admin); refuse turning off a day that still has sessions.
+- [ ] Grid of the lesson days per branch, teacher filter; create, move, delete sessions; conflict message names the other branch.
+- [ ] Teacher's "Jadwal saya", today first, across branches.
+
+Tests: TC-08, student overlap, touching sessions allowed, student of another branch refused, a day that is not a lesson day refused, turning off a busy day refused.
+
+### 5. Tariffs and SPP
+
+- [ ] Tariff matrix (central admin) with `valid_from`; dashboard warning for levels without a tariff.
+- [ ] Bills page: month picker, status filter, generate dialog (`created / existing / noTariff`), cancel with reason.
+- [ ] Pay sheet (one or several months, each in full or as an installment), one receipt and one cash entry per payment, `paid` and status kept in the same write.
+- [ ] Printable receipt (A5 and 80 mm, installment number and what is left); public `/k/:token`; `Kirim WA` and reminder texts; `sent_at`.
+- [ ] Payment detail sheet: every receipt of a bill.
+- [ ] Void receipt (central admin).
+- [ ] Overdue tab.
+- [ ] Automatic billing settings (on/off, day 1–28); `alarm` hook on that day; rescheduling when the setting is saved; catch-up after a missed run.
+
+Tests: TC-09, TC-10, TC-11, installments up to `lunas`, overpayment and 0 refused with nothing written, cancelling a bill with installments refused, counter uniqueness across months and branches, voiding an installment recomputes `paid` and status and the cash totals, public page hides ids and shows voided state, alarm generates once.
+
+### 6. Cash book and reports
+
+- [ ] Entries list with month and type filters; create, edit and void manual entries within the rules of SPEC §7.
+- [ ] Monthly profit and loss per branch; all branches side by side for the central admin; CSV export of the month.
+
+Tests: TC-12, TC-13, a teacher gets 403 (TC-15), automatic entries cannot be edited directly.
+
+### 7. Attendance by QR
+
+- [ ] Token functions (HMAC window, six-digit code, constant-time compare) with unit tests for window edges.
+- [ ] Kiosk page (full screen, QR via a lazily loaded generator, countdown, today's counts); `Ganti rahasia QR`.
+- [ ] Scan page for teachers: camera with `jsQR` (lazy, pinned), code fallback, result screen; `?b=&t=` deep link from the phone camera.
+- [ ] Manual entry and correction by the branch admin.
+- [ ] Summaries: today, 7 days, month; teacher's own history and totals.
+
+Tests: TC-14, the scan state machine (check-in, too soon, check-out, complete, manual leave), teacher of another branch refused, previous window accepted.
+
+### 8. Dashboards and the teacher's phone layout
+
+- [ ] Central dashboard: per-branch cards (active students, teachers, slot use, income this month, overdue, attendance today) and a six-month income/expense chart (plain SVG, no chart library).
+- [ ] Branch dashboard: students without a teacher, teachers with free slots, today's sessions and attendance, this month's bills.
+- [ ] Teacher layout: bottom navigation on phones (Beranda, Jadwal, Siswa, Absen) through the `layout` slot.
+
+### 9. Release acceptance
+
+- [ ] All of SPEC §10 green; manual pass of every page on desktop and 360 px with the three roles.
+- [ ] Backup and restore of a seeded database; the alarm after restore does not generate twice.
+- [ ] First release tag `bimbel/v0.1.0` only when the user asks; deploying needs separate authorization.
+
+## Progress log
+
+- 2026-11-24: reference studied; SPEC, PLAN, interactive spec and prototypes drafted.
+- 2026-11-24: user decisions: username sign-in for everyone, SPP installments allowed, lesson days configurable, other defaults kept (SPEC §9); automatic billing on/off with a chosen day. Documents and prototypes updated.

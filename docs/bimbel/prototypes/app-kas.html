@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buku kas · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="kas" class="space-y-6"></main>
+<script>
+// Cash book (SPEC §7): entries, manual vs automatic (SPP, registration), monthly profit and loss, branches side by side.
+const db = S.db
+let tab = 'transaksi', month = 11, fType = '', editId = null
+const mm = () => `2026-${String(month).padStart(2, '0')}`
+const rowsOf = (branchIds) => db.cash.filter((c) => branchIds.includes(c.branchId) && c.date.startsWith(mm()))
+const sum = (rows, type) => rows.filter((c) => !c.voided && c.type === type).reduce((a, c) => a + c.amount, 0)
+function render() {
+  const ids = S.branch ? [S.branch] : db.branches.map((b) => b.id)
+  const rows = rowsOf(ids)
+  const head = UI.head('Buku kas', `${S.branch ? S.branchName(S.branch) : 'Semua cabang'} · ${S.MONTHS[month]} 2026`, S.branch ? `<button class="btn btn-primary" onclick="openForm()"><i data-lucide="plus"></i>Catat transaksi</button>` : '')
+  const bar = `<div class="flex flex-wrap items-center gap-2"><div class="tabs-list"><button class="tabs-trigger" aria-selected="${tab === 'transaksi'}" onclick="tab='transaksi';render()">Transaksi</button><button class="tabs-trigger" aria-selected="${tab === 'labarugi'}" onclick="tab='labarugi';render()">Laba rugi</button></div>
+    <select class="input h-8 w-auto py-0" onchange="month=+this.value;render()">${[10, 11].map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${S.MONTHS[m]} 2026</option>`).join('')}</select>
+    ${tab === 'transaksi' ? `<select class="input h-8 w-auto py-0" onchange="fType=this.value;render()"><option value="">Masuk & keluar</option><option value="masuk" ${fType === 'masuk' ? 'selected' : ''}>Masuk</option><option value="keluar" ${fType === 'keluar' ? 'selected' : ''}>Keluar</option></select>` : ''}
+    <button class="btn btn-ghost btn-sm ml-auto" onclick="P.toast('CSV transaksi bulan ini diunduh.')"><i data-lucide="download"></i>CSV</button></div>`
+  const stats = `<div class="grid gap-4 sm:grid-cols-3"><div class="stat"><div class="text-sm text-muted-foreground">Pemasukan</div><div class="text-2xl font-semibold tabular-nums text-success">${P.rp(sum(rows, 'masuk'))}</div></div>
+    <div class="stat"><div class="text-sm text-muted-foreground">Pengeluaran</div><div class="text-2xl font-semibold tabular-nums">${P.rp(sum(rows, 'keluar'))}</div></div>
+    <div class="stat"><div class="text-sm text-muted-foreground">Saldo bersih</div><div class="text-2xl font-semibold tabular-nums">${P.rp(sum(rows, 'masuk') - sum(rows, 'keluar'))}</div></div></div>`
+  if (tab === 'labarugi') {
+    const cats = (type) => { const m = {}; rows.filter((c) => !c.voided && c.type === type).forEach((c) => m[c.category] = (m[c.category] || 0) + c.amount); return Object.entries(m).sort((a, b) => b[1] - a[1]) }
+    const block = (title, type) => `<div class="card gap-2 px-6"><h2 class="font-semibold">${title}</h2>${cats(type).map(([k, v]) => `<div class="kv"><span>${k}</span><span class="tabular-nums">${P.rp(v)}</span></div>`).join('') || '<p class="text-sm text-muted-foreground">Tidak ada.</p>'}<div class="kv border-t pt-2 font-medium"><span>Total</span><span class="tabular-nums">${P.rp(sum(rows, type))}</span></div></div>`
+    const compare = !S.branch ? `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Cabang</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th><th class="text-right">Bersih</th></tr></thead><tbody>
+      ${db.branches.map((b) => { const r = rowsOf([b.id]); return `<tr><td>${b.name}</td><td class="text-right tabular-nums">${P.rp(sum(r, 'masuk'))}</td><td class="text-right tabular-nums">${P.rp(sum(r, 'keluar'))}</td><td class="text-right font-medium tabular-nums">${P.rp(sum(r, 'masuk') - sum(r, 'keluar'))}</td></tr>` }).join('')}
+      <tr class="font-medium"><td>Konsolidasi</td><td class="text-right tabular-nums">${P.rp(sum(rows, 'masuk'))}</td><td class="text-right tabular-nums">${P.rp(sum(rows, 'keluar'))}</td><td class="text-right tabular-nums">${P.rp(sum(rows, 'masuk') - sum(rows, 'keluar'))}</td></tr></tbody></table></div>` : ''
+    document.getElementById('page').innerHTML = `${head}${bar}${stats}${compare}<div class="grid gap-6 md:grid-cols-2">${block('Pemasukan per kategori', 'masuk')}${block('Pengeluaran per kategori', 'keluar')}</div>
+      <p class="text-xs text-muted-foreground">Total sama dengan jumlah entri bulan ini yang tidak dibatalkan (TC-13).</p>`
+    return P.icons()
+  }
+  const list = rows.filter((c) => !fType || c.type === fType).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+  document.getElementById('page').innerHTML = `${head}${UI.needBranch()}${bar}${stats}
+    <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Tanggal</th>${S.branch ? '' : '<th>Cabang</th>'}<th>Kategori</th><th>Keterangan</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th><th></th></tr></thead><tbody>
+    ${list.map((c) => `<tr class="${c.voided ? 'text-muted-foreground line-through' : ''}"><td class="tabular-nums">${UI.date(c.date)}</td>${S.branch ? '' : `<td>${S.branchName(c.branchId).replace('Cabang ', '')}</td>`}
+      <td><span class="badge ${c.source === 'manual' ? 'badge-outline' : 'badge-secondary'}">${c.category}</span></td><td class="max-w-80 truncate">${UI.esc(c.note)}</td>
+      <td class="text-right tabular-nums">${c.type === 'masuk' ? P.rp(c.amount) : ''}</td><td class="text-right tabular-nums">${c.type === 'keluar' ? P.rp(c.amount) : ''}</td>
+      <td class="text-right">${c.source === 'manual' && !c.voided ? `<button class="btn btn-ghost btn-sm" onclick="openForm(${c.id})"><i data-lucide="pencil"></i></button>` : c.source !== 'manual' ? '<span class="text-xs text-muted-foreground" title="Diubah lewat sumbernya">otomatis</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Belum ada transaksi.</td></tr>'}
+    </tbody></table></div>`
+  P.icons()
+}
+document.body.insertAdjacentHTML('beforeend', UI.dialog('form', '<span id="fTitle"></span>', '<div id="fBody"></div>', `<button id="fVoid" class="btn btn-ghost mr-auto text-destructive" onclick="voidEntry()">Batalkan entri</button><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveForm()">Simpan</button>`))
+function openForm(id) {
+  editId = id || null
+  const c = id ? db.cash.find((x) => x.id === id) : { date: S.TODAY, type: 'keluar', category: '', amount: '', note: '' }
+  const cats = [...new Set(db.cash.filter((x) => x.branchId === S.branch).map((x) => x.category))]
+  document.getElementById('fTitle').textContent = id ? 'Ubah transaksi' : 'Catat transaksi'
+  document.getElementById('fBody').innerHTML = `<div class="tabs-list w-full"><button class="tabs-trigger" data-type="masuk" aria-selected="${c.type === 'masuk'}">Kas masuk</button><button class="tabs-trigger" data-type="keluar" aria-selected="${c.type === 'keluar'}">Kas keluar</button></div>
+    <div class="grid grid-cols-2 gap-3">${UI.field('Tanggal', `<input id="fDate" type="date" class="input" value="${c.date}">`)}${UI.field('Nominal (Rp)', `<input id="fAmt" class="input" inputmode="numeric" value="${c.amount}">`)}</div>
+    ${UI.field('Kategori', `<input id="fCat" class="input" list="cats" value="${UI.esc(c.category)}"><datalist id="cats">${cats.map((k) => `<option>${k}</option>`).join('')}</datalist>`, 'Pilih dari yang pernah dipakai atau ketik baru.')}
+    ${UI.field('Keterangan', `<input id="fNote" class="input" value="${UI.esc(c.note)}">`)}<p id="fErr" class="text-sm text-destructive" hidden></p>`
+  document.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => document.querySelectorAll('[data-type]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))))
+  document.getElementById('fVoid').hidden = !id
+  P.open('form')
+}
+function saveForm() {
+  const amount = Number(document.getElementById('fAmt').value.replace(/[^\d-]/g, '')), cat = document.getElementById('fCat').value.trim(), err = document.getElementById('fErr')
+  const msg = !(amount > 0) ? 'Nominal harus lebih dari 0.' : !cat ? 'Kategori wajib diisi.' : ''
+  if (msg) { err.textContent = msg; err.hidden = false; return }
+  const v = { date: document.getElementById('fDate').value, type: document.querySelector('[data-type][aria-selected=true]').dataset.type, category: cat, amount, note: document.getElementById('fNote').value.trim() }
+  if (editId) Object.assign(db.cash.find((x) => x.id === editId), v); else db.cash.push({ id: db.next.cash++, branchId: S.branch, source: 'manual', voided: false, ...v })
+  S.log(editId ? 'Kas diubah' : 'Kas dicatat', `${v.type} ${v.category} ${P.rp(amount)}`, S.branch); P.close('form'); render(); P.toast('Transaksi tersimpan.')
+}
+function voidEntry() { db.cash.find((x) => x.id === editId).voided = true; S.log('Kas dibatalkan', `entri #${editId}`, S.branch); P.close('form'); render(); P.toast('Entri dibatalkan; tetap tampil dicoret.') }
+</script>
+</body>
+</html>

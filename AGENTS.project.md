@@ -1,0 +1,38 @@
+# Project notes: bimbel
+
+Tutoring business management (bimbel) with several branches, remade on the starter from the reference [imismaindra/SIMANLES](https://github.com/imismaindra/SIMANLES) (Laravel). One business per deployment; all branches in the singleton Durable Object.
+
+Read in this order: [docs/bimbel/HANDOFF.md](docs/bimbel/HANDOFF.md) (where the work stands), this file, [docs/bimbel/SPEC.md](docs/bimbel/SPEC.md), [docs/bimbel/PLAN.md](docs/bimbel/PLAN.md).
+
+## Reference product
+
+Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (rules), `database/migrations/` (fields), `routes/web.php`, `README.md` (requirements KF-01 to KF-33 and test cases TC-01 to TC-15). Its license is unclear ("Academic"): **read it for behaviour only; never copy its code, views, strings, or data.** SPEC §1 lists where we deliberately differ (its unauthenticated `routes/api.php`, query-string branch selection, 4-digit QR token, racy receipt numbers).
+
+## Domain terms
+
+| Term (code) | UI (Indonesian) | Meaning |
+|---|---|---|
+| branch | Cabang | A location. Has a unique `code` used in receipt numbers. Never deleted, only deactivated. |
+| central admin | Admin Pusat | Core role `admin`. Sees and writes every branch; owns tariffs, branches, settings, audit. |
+| branch admin | Admin Cabang | Core `member` with a `bimbel_staff` row: one branch. |
+| teacher | Guru | `bimbel_teachers` row, optionally linked to a `member` account. Teaches levels at branches. |
+| student | Siswa | Belongs to one branch; `grade` 0 (TK) to 12; level derived from grade. Status `aktif`/`cuti`/`keluar`; archived instead of deleted. |
+| level | Jenjang | TK, SD, SMP, SMA (covers SMA/SMK). |
+| quota | Kuota | Max active students per teacher (setting, 6). |
+| session | Sesi / jadwal | Weekly slot: teacher, optional student, weekday, start, end. |
+| bill | Tagihan SPP | One per student per month, idempotent. |
+| receipt | Kwitansi | Proof of payment; number `KW/<code>/<yyyy>/<mm>/<nnnn>`; public link `/k/:token`. |
+| cash entry | Kas | Income or expense of a branch; SPP and registration entries are automatic. |
+| kiosk | Layar QR | Branch screen showing the rotating attendance QR. |
+
+## Rules specific to this project
+
+- **One plugin**, `src/features/bimbel/`, owning the only `alarm` hook. RPC methods start with `bimbel`, migrations with `bimbel_`, tables with `bimbel_`.
+- **Access is resolved in the Durable Object** from the user id on every call (`actorOf`); the browser's session hint only hides menu entries. Another branch's record answers 404; a teacher calling finance routes gets 403.
+- **Money is an integer number of rupiah.** No floats, no decimals.
+- **Rules that read then write run in one `write(...)`**: quota, schedule conflicts, bill generation, receipt counter, scan state.
+- **No server-sent messages.** WhatsApp goes through `wa.me` links opened by staff.
+- **QR tokens are derived, not stored** (HMAC of the branch secret and the time window); the secret never reaches the browser.
+- **Browser packages for the QR scanner and generator load lazily** with a pinned version; they are not in the Worker bundle.
+- **Language exception:** `docs/bimbel/spec-interactive.html` and `docs/bimbel/prototypes/` are in Indonesian, for Indonesian-speaking stakeholders (code comments stay English). They are not the source of truth: SPEC.md and PLAN.md win.
+- **Handoff:** at the end of every session, or when work stops mid-step, rewrite `docs/bimbel/HANDOFF.md` (replace, do not append) in the same commit as the work.

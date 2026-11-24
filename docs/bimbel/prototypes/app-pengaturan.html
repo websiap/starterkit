@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cabang & tarif · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengaturan" data-pusat-only="1" class="space-y-6"></main>
+<script>
+// Central admin only (SPEC §2, §3, §6.1): branches with their admin accounts, tariff matrix with valid_from, general settings.
+const db = S.db
+let tab = 'cabang'
+const ADMINS = { 1: ['kasir.pnk'], 2: ['admin.wru'], 3: [] }
+function render() {
+  const tabs = `<div class="tabs-list">${[['cabang', 'Cabang'], ['tarif', 'Tarif SPP'], ['umum', 'Umum']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
+  let body = ''
+  if (tab === 'cabang') body = `<div class="flex justify-end"><button class="btn btn-primary" onclick="openBranch()"><i data-lucide="plus"></i>Tambah cabang</button></div>
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">${db.branches.map((b) => `<div class="card gap-3 px-6 ${b.active ? '' : 'opacity-70'}">
+      <div class="flex items-start justify-between gap-2"><div><div class="font-semibold">${b.name}</div><div class="text-sm text-muted-foreground">${b.address}</div></div><span class="badge badge-outline font-mono">${b.code}</span></div>
+      <div class="kv"><span>Status</span><span>${b.active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-outline">Nonaktif</span>'}</span></div>
+      <div class="kv"><span>Siswa aktif</span><span>${db.students.filter((s) => s.branchId === b.id && s.status === 'aktif' && !s.archived).length}</span></div>
+      <div class="kv"><span>Admin cabang</span><span>${(ADMINS[b.id] || []).map((u) => `<span class="font-mono text-xs">${u}</span>`).join(', ') || '—'}</span></div>
+      <div class="flex flex-wrap gap-2 border-t pt-3"><button class="btn btn-outline btn-sm" onclick="P.toast('Akun admin cabang dibuat; wajib ganti kata sandi saat masuk.')"><i data-lucide="user-plus"></i>Admin</button>
+        <button class="btn btn-outline btn-sm" onclick="rotate(${b.id})"><i data-lucide="refresh-cw"></i>Ganti rahasia QR</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggle(${b.id})">${b.active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></div>`).join('')}</div>
+    <p class="text-xs text-muted-foreground">Cabang tidak pernah dihapus. Cabang nonaktif tidak menerima siswa baru dan tidak ditagih otomatis; datanya tetap. Kode cabang tidak bisa diubah setelah dipakai di nomor kwitansi.</p>`
+  if (tab === 'tarif') {
+    const latest = (lv) => { const rows = db.tariffs.filter((t) => t.level === lv); const d = rows.map((t) => t.validFrom).sort().pop(); return rows.filter((t) => t.validFrom === d) }
+    body = `<div class="flex justify-end"><button class="btn btn-primary" onclick="openTariff()"><i data-lucide="plus"></i>Tarif baru</button></div>
+      <div class="grid gap-4 md:grid-cols-2">${S.LEVELS.map((lv) => `<div class="card gap-2 px-6"><div class="flex items-center justify-between"><h2 class="font-semibold">${lv}</h2><span class="text-xs text-muted-foreground">${latest(lv)[0] ? 'berlaku sejak ' + UI.date(latest(lv)[0].validFrom) : ''}</span></div>
+        ${latest(lv).map((t) => `<div class="kv"><span>${t.min === t.max ? S.gradeLabel(t.min) : `Kelas ${t.min}–${t.max}`}</span><span class="font-medium tabular-nums">${P.rp(t.amount)}</span></div>`).join('') || '<p class="text-sm text-warning">Belum diatur. Siswa jenjang ini tidak ditagih.</p>'}
+        ${db.tariffs.filter((t) => t.level === lv && !latest(lv).includes(t)).length ? `<details class="text-xs text-muted-foreground"><summary class="cursor-pointer">Riwayat</summary>${db.tariffs.filter((t) => t.level === lv && !latest(lv).includes(t)).map((t) => `<div class="kv"><span>${UI.date(t.validFrom)} · ${t.min}–${t.max}</span><span>${P.rp(t.amount)}</span></div>`).join('')}</details>` : ''}</div>`).join('')}</div>
+      <p class="text-xs text-muted-foreground">Tarif yang sudah dipakai tagihan tidak diubah; perubahan menambah baris dengan bulan berlaku baru. Tagihan lama tetap dengan nominalnya.</p>`
+  }
+  if (tab === 'umum') body = `<div class="card max-w-2xl gap-4 px-6">
+      ${UI.field('Nama lembaga', '<input class="input" value="Bimbel Cahaya Ilmu">', 'Tampil di kwitansi dan pesan WhatsApp.')}
+      <div class="grid gap-4 sm:grid-cols-2">${UI.field('Biaya pendaftaran', '<input class="input" value="100.000">')}${UI.field('Kuota siswa per guru', '<input class="input" type="number" min="1" max="20" value="6">')}
+      <div class="sm:col-span-2">${UI.field('Hari les', `<div class="flex flex-wrap gap-2" id="days">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"><input type="checkbox" value="${d}" class="size-4 accent-[var(--primary)]" ${S.weekdays.includes(d) ? 'checked' : ''}>${S.DAYS[d]}</label>`).join('')}</div>`, 'Hari yang bisa dipilih di jadwal. Hari yang masih punya sesi tidak bisa dimatikan.')}</div>
+      ${UI.field('Pergantian QR (detik)', '<input class="input" type="number" min="15" max="120" value="30">')}${UI.field('Zona waktu', '<select class="input"><option>Asia/Jakarta (WIB)</option><option>Asia/Makassar (WITA)</option><option>Asia/Jayapura (WIT)</option></select>')}</div>
+      ${UI.field('Catatan kaki kwitansi', '<textarea class="textarea">Simpan kwitansi ini sebagai bukti pembayaran yang sah.</textarea>')}
+      <div class="space-y-3 rounded-lg border p-4"><label class="flex items-center gap-3 text-sm font-medium"><input id="autoB" type="checkbox" ${db.settings.autoBilling ? 'checked' : ''} class="size-4 accent-[var(--primary)]" onchange="document.getElementById('dayRow').hidden=!this.checked">Buat tagihan SPP otomatis</label>
+        <div id="dayRow" class="flex flex-wrap items-center gap-2 text-sm" ${db.settings.autoBilling ? '' : 'hidden'}>Setiap tanggal <select id="billDay" class="input h-8 w-20 py-0">${Array.from({ length: 28 }, (_, i) => `<option ${i + 1 === db.settings.billingDay ? 'selected' : ''}>${i + 1}</option>`).join('')}</select> pukul 00.10, untuk semua cabang aktif.</div>
+        <p class="text-xs text-muted-foreground">Tanggal 1–28 supaya ada di setiap bulan. Bila dimatikan, tagihan dibuat lewat tombol "Buat tagihan" di halaman SPP. Siswa baru tetap langsung mendapat tagihan bulan berjalan.</p></div>
+      <p id="uErr" class="text-sm text-destructive" hidden></p><div><button class="btn btn-primary" onclick="saveGeneral()">Simpan</button></div></div>`
+  document.getElementById('page').innerHTML = `${UI.head('Cabang & tarif', 'Khusus Admin Pusat. Setiap perubahan dicatat di audit log.')}${tabs}${body}`
+  P.icons()
+}
+function saveGeneral() {
+  const days = [...document.querySelectorAll('#days input:checked')].map((c) => +c.value), err = document.getElementById('uErr')
+  const busy = [1, 2, 3, 4, 5, 6, 7].filter((d) => !days.includes(d) && db.sessions.some((x) => x.weekday === d))
+  const msg = !days.length ? 'Pilih minimal satu hari les.' : busy.length ? `Masih ada sesi di hari ${busy.map((d) => S.DAYS[d]).join(', ')}. Pindahkan atau hapus sesinya dulu.` : ''
+  if (msg) { err.textContent = msg; err.hidden = false; return }
+  err.hidden = true; db.settings.weekdays = days
+  db.settings.autoBilling = document.getElementById('autoB').checked; db.settings.billingDay = +document.getElementById('billDay').value
+  S.save(); S.log('Pengaturan diubah', `Hari les: ${days.map((d) => S.DAYS[d]).join(', ')}; tagihan otomatis: ${db.settings.autoBilling ? 'tanggal ' + db.settings.billingDay : 'nonaktif'}`)
+  P.toast(db.settings.autoBilling ? `Tersimpan. Tagihan November sudah dibuat, jadi berikutnya ${db.settings.billingDay} Desember 2026 pukul 00.10.` : 'Tersimpan. Tagihan otomatis dimatikan.')
+}
+function toggle(id) { const b = db.branches.find((x) => x.id === id); b.active = !b.active; S.save(); S.log(b.active ? 'Cabang diaktifkan' : 'Cabang dinonaktifkan', b.name, id); render(); P.toast(`${b.name} ${b.active ? 'aktif' : 'nonaktif'}.`) }
+function rotate(id) { S.log('Rahasia QR diganti', S.branchName(id), id); P.toast('Rahasia QR diganti; layar kiosk memakai kode baru mulai jendela berikutnya.') }
+document.body.insertAdjacentHTML('beforeend', UI.dialog('branch', 'Tambah cabang', `${UI.field('Nama', '<input id="bN" class="input" placeholder="Cabang Sidoarjo Kota">')}${UI.field('Kode', '<input id="bC" class="input font-mono uppercase" maxlength="12" placeholder="SDA">', '2–12 huruf/angka, dipakai di nomor kwitansi (KW/SDA/2026/11/0001).')}${UI.field('Alamat', '<textarea id="bA" class="textarea"></textarea>')}<p id="bErr" class="text-sm text-destructive" hidden></p>`,
+  `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveBranch()">Simpan</button>`))
+function openBranch() { P.open('branch') }
+function saveBranch() {
+  const name = document.getElementById('bN').value.trim(), code = document.getElementById('bC').value.trim().toUpperCase(), err = document.getElementById('bErr')
+  const msg = !name ? 'Nama wajib diisi.' : !/^[A-Z0-9]{2,12}$/.test(code) ? 'Kode 2–12 huruf/angka.' : db.branches.some((b) => b.code === code) ? 'Kode sudah dipakai cabang lain.' : ''
+  if (msg) { err.textContent = msg; err.hidden = false; return }
+  db.branches.push({ id: db.next.branch++, code, name, address: document.getElementById('bA').value.trim(), active: true }); S.save(); S.log('Cabang dibuat', `${name} (${code})`); P.close('branch'); render(); P.toast('Cabang dibuat.')
+}
+document.body.insertAdjacentHTML('beforeend', UI.dialog('tariff', 'Tarif baru', `<div class="grid grid-cols-3 gap-3">${UI.field('Jenjang', `<select id="tL" class="input">${S.LEVELS.map((l) => `<option>${l}</option>`).join('')}</select>`)}${UI.field('Kelas dari', '<input id="tA" type="number" class="input" min="0" max="12" value="1">')}${UI.field('sampai', '<input id="tB" type="number" class="input" min="0" max="12" value="3">')}</div>
+  <div class="grid grid-cols-2 gap-3">${UI.field('Nominal', '<input id="tM" class="input" inputmode="numeric" value="160000">')}${UI.field('Berlaku mulai', '<input id="tF" type="month" class="input" value="2027-01">')}</div><p id="tErr" class="text-sm text-destructive" hidden></p>`,
+  `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveTariff()">Simpan</button>`))
+function openTariff() { P.open('tariff') }
+function saveTariff() {
+  const t = { id: db.next.tariff++, level: document.getElementById('tL').value, min: +document.getElementById('tA').value, max: +document.getElementById('tB').value, amount: P.digits(document.getElementById('tM').value), validFrom: document.getElementById('tF').value + '-01' }
+  const lvOk = [t.min, t.max].every((g) => S.level(g) === t.level)
+  const clash = db.tariffs.some((x) => x.level === t.level && x.validFrom === t.validFrom && x.min <= t.max && t.min <= x.max)
+  const msg = t.min > t.max ? 'Rentang kelas terbalik.' : !lvOk ? `Kelas ${t.min}–${t.max} bukan jenjang ${t.level}.` : !(t.amount > 0) ? 'Nominal harus lebih dari 0.' : clash ? 'Rentang tumpang tindih dengan tarif lain di bulan berlaku yang sama.' : ''
+  const err = document.getElementById('tErr'); if (msg) { err.textContent = msg; err.hidden = false; return }
+  db.tariffs.push(t); S.save(); S.log('Tarif diubah', `${t.level} kelas ${t.min}–${t.max}: ${P.rp(t.amount)} berlaku ${t.validFrom}`); P.close('tariff'); render(); P.toast('Tarif disimpan.')
+}
+</script>
+</body>
+</html>

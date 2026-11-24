@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siswa · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="siswa" class="space-y-6"></main>
+<script>
+// Students (SPEC §4.1–§4.3, §4.6): data table, registration, status, archive, yearly promotion, paste import.
+const db = S.db
+let q = '', fLevel = '', fStatus = '', fTeacher = '', archived = false, editing = null
+
+function rows() {
+  return db.students.filter((s) => S.inScope(s.branchId) && s.archived === archived
+    && (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (!fLevel || S.level(s.grade) === fLevel)
+    && (!fStatus || s.status === fStatus) && (!fTeacher || (fTeacher === 'none' ? !s.teacherId : !!s.teacherId)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+function render() {
+  const page = document.getElementById('page')
+  const list = rows()
+  const fee = 100000
+  page.innerHTML = `${UI.head('Siswa', S.branch ? S.branchName(S.branch) : 'Semua cabang',
+      S.branch ? `<button class="btn btn-outline" onclick="P.open('import')"><i data-lucide="clipboard-paste"></i>Impor</button><button class="btn btn-outline" onclick="openPromo()"><i data-lucide="arrow-up-circle"></i>Kenaikan kelas</button><button class="btn btn-primary" onclick="openNew()"><i data-lucide="user-plus"></i>Daftarkan siswa</button>` : '')}
+    ${UI.needBranch()}
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="tabs-list"><button class="tabs-trigger" aria-selected="${!archived}" onclick="archived=false;render()">Data siswa</button><button class="tabs-trigger" aria-selected="${archived}" onclick="archived=true;render()">Arsip</button></div>
+      <input class="input h-8 w-full sm:w-56" placeholder="Cari nama…" id="qInput" value="${UI.esc(q)}" oninput="q=this.value;render();const e=document.getElementById('qInput');e.focus();e.setSelectionRange(99,99)">
+      <select class="input h-8 w-auto py-0" onchange="fLevel=this.value;render()"><option value="">Semua jenjang</option>${S.LEVELS.map((l) => `<option ${fLevel === l ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select class="input h-8 w-auto py-0" onchange="fStatus=this.value;render()"><option value="">Semua status</option>${['aktif', 'cuti', 'keluar'].map((v) => `<option value="${v}" ${fStatus === v ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select>
+      <select class="input h-8 w-auto py-0" onchange="fTeacher=this.value;render()"><option value="">Guru: semua</option><option value="none" ${fTeacher === 'none' ? 'selected' : ''}>Tanpa guru</option><option value="any" ${fTeacher === 'any' ? 'selected' : ''}>Punya guru</option></select>
+      <span class="ml-auto text-sm text-muted-foreground">${list.length} siswa</span>
+    </div>
+    <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Nama</th>${S.branch ? '' : '<th>Cabang</th>'}<th>Jenjang</th><th>Guru</th><th>Orang tua</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((s) => `<tr class="cursor-pointer" onclick="openEdit(${s.id})"><td class="font-medium">${UI.esc(s.name)}</td>${S.branch ? '' : `<td>${S.branchName(s.branchId)}</td>`}
+        <td><span class="badge badge-secondary">${S.level(s.grade)}</span> <span class="text-muted-foreground">${S.gradeLabel(s.grade)}</span></td>
+        <td>${s.teacherId ? UI.esc(S.teacher(s.teacherId).name) : '<span class="text-muted-foreground">—</span>'}</td>
+        <td><span class="block">${UI.esc(s.parentName)}</span><span class="text-xs text-muted-foreground">+${s.parentPhone}</span></td>
+        <td>${UI.statusBadge(s.status)}</td><td class="text-right"><i data-lucide="chevron-right" class="inline size-4 text-muted-foreground"></i></td></tr>`).join('') || `<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada siswa yang cocok.</td></tr>`}
+    </tbody></table></div>`
+  P.icons()
+}
+
+// ---- registration and edit sheet
+document.body.insertAdjacentHTML('beforeend', UI.sheet('studentSheet', '<span id="sheetTitle">Daftarkan siswa</span>', '', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveStudent()">Simpan</button>`))
+function form(s = {}) {
+  const g = s.grade ?? 1
+  return `<div class="grid gap-4 sm:grid-cols-2">
+    <div class="sm:col-span-2">${UI.field('Nama lengkap *', `<input class="input" id="fName" value="${UI.esc(s.name || '')}">`)}</div>
+    ${UI.field('Kelas *', `<select class="input" id="fGrade" onchange="document.getElementById('fLevel').textContent=S.level(+this.value)">${[0, ...Array.from({ length: 12 }, (_, i) => i + 1)].map((x) => `<option value="${x}" ${x === g ? 'selected' : ''}>${S.gradeLabel(x)}</option>`).join('')}</select>`, 'Jenjang dihitung dari kelas: <b id="fLevel">' + S.level(g) + '</b>')}
+    ${UI.field('Tanggal lahir *', `<input type="date" class="input" id="fBirth" value="${s.birthDate || ''}">`)}
+    ${UI.field('Tempat lahir', `<input class="input" value="${UI.esc(s.birthPlace || '')}">`)}
+    ${UI.field('Nama orang tua/wali *', `<input class="input" id="fParent" value="${UI.esc(s.parentName || '')}">`)}
+    <div class="sm:col-span-2">${UI.field('No. WhatsApp orang tua *', `<input class="input" id="fPhone" inputmode="tel" placeholder="0812…" value="${s.parentPhone ? '0' + s.parentPhone.slice(2) : ''}">`, 'Disimpan sebagai 62…, dipakai untuk tautan wa.me.')}</div>
+    <div class="sm:col-span-2">${UI.field('Alamat', `<textarea class="textarea">${UI.esc(s.address || '')}</textarea>`)}</div>
+  </div><p id="formErr" class="text-sm text-destructive" hidden></p>`
+}
+function openNew() {
+  editing = null
+  document.getElementById('sheetTitle').textContent = 'Daftarkan siswa'
+  document.querySelector('#studentSheet [data-body]').innerHTML = form() + `<div class="space-y-3 rounded-lg border p-4">
+    <div class="kv"><span>Biaya pendaftaran</span><span>${P.rp(100000)}</span></div>
+    ${UI.field('Diskon', `<input class="input" id="fDisc" inputmode="numeric" value="0" oninput="document.getElementById('fTotal').textContent=P.rp(Math.max(0,100000-Math.min(100000,P.digits(this.value))))">`)}
+    <div class="kv font-medium"><span>Dicatat ke kas (Pendaftaran)</span><span id="fTotal">${P.rp(100000)}</span></div>
+    <p class="text-xs text-muted-foreground">Tagihan SPP November 2026 dibuat bila tarif jenjangnya ada.</p></div>`
+  P.open('studentSheet')
+}
+function openEdit(id) {
+  const s = editing = S.student(id)
+  document.getElementById('sheetTitle').textContent = s.name
+  document.querySelector('#studentSheet [data-body]').innerHTML = `<div class="flex flex-wrap items-center gap-2">${UI.statusBadge(s.status)}<span class="text-sm text-muted-foreground">${S.branchName(s.branchId)} · terdaftar ${UI.date(s.registeredOn)}</span></div>
+    <div class="space-y-2 rounded-lg border p-4"><div class="text-sm font-medium">Status</div><div class="flex flex-wrap gap-2">
+      ${['aktif', 'cuti', 'keluar'].map((v) => `<button class="btn btn-sm ${s.status === v ? 'btn-secondary' : 'btn-outline'}" onclick="setStatus('${v}')">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}
+      <button class="btn btn-sm btn-ghost ml-auto text-destructive" onclick="toggleArchive()"><i data-lucide="${s.archived ? 'archive-restore' : 'archive'}"></i>${s.archived ? 'Pulihkan' : 'Arsipkan'}</button></div>
+      <p class="text-xs text-muted-foreground">Keluar melepas guru dan jadwal. Arsip menyembunyikan siswa dari daftar dan tagihan; riwayat SPP dan kas tetap.</p></div>
+    <div class="space-y-1 rounded-lg border p-4 text-sm"><div class="kv"><span>Guru</span><span>${s.teacherId ? S.teacher(s.teacherId).name : '—'} <a class="text-primary" href="app-guru.html">Atur</a></span></div>
+      <div class="kv"><span>SPP belum lunas</span><span>${db.bills.filter((b) => b.studentId === s.id && (b.status === 'belum_bayar' || b.status === 'sebagian')).length} bulan <a class="text-primary" href="app-spp.html">Lihat</a></span></div></div>` + form(s)
+  P.open('studentSheet')
+}
+function saveStudent() {
+  const name = document.getElementById('fName').value.trim(), parent = document.getElementById('fParent').value.trim()
+  const phone = document.getElementById('fPhone').value.replace(/\D/g, '').replace(/^0/, '62'), birth = document.getElementById('fBirth').value
+  const grade = +document.getElementById('fGrade').value
+  const err = !name ? 'Nama wajib diisi.' : !birth ? 'Tanggal lahir wajib diisi.' : !parent ? 'Nama orang tua wajib diisi.' : !/^62\d{8,13}$/.test(phone) ? 'Nomor WhatsApp tidak valid.' : ''
+  const box = document.getElementById('formErr')
+  if (err) { box.textContent = err; box.hidden = false; return }
+  if (editing) {
+    const lost = editing.teacherId && !S.teacher(editing.teacherId).levels.includes(S.level(grade))
+    Object.assign(editing, { name, parentName: parent, parentPhone: phone, birthDate: birth, grade, teacherId: lost ? null : editing.teacherId })
+    S.save(); P.close('studentSheet'); render(); P.toast(lost ? 'Tersimpan. Guru dilepas karena tidak mengajar jenjang baru.' : 'Data siswa tersimpan.')
+    return
+  }
+  const disc = Math.min(100000, P.digits(document.getElementById('fDisc').value)), s = { id: db.next.student++, branchId: S.branch, name, grade, teacherId: null, status: 'aktif', archived: false, birthDate: birth, birthPlace: '', address: '', parentName: parent, parentPhone: phone, registeredOn: S.TODAY }
+  db.students.push(s)
+  if (100000 - disc > 0) db.cash.push({ id: db.next.cash++, branchId: S.branch, date: S.TODAY, type: 'masuk', category: 'Pendaftaran', amount: 100000 - disc, note: `Pendaftaran siswa baru: ${name}`, source: 'pendaftaran', voided: false })
+  const r = S.generate(S.branch, 2026, 11)
+  S.log('Siswa didaftarkan', `${name}, ${S.gradeLabel(grade)}, diskon ${P.rp(disc)}`, S.branch)
+  P.close('studentSheet'); render(); P.toast(`${name} terdaftar${r.created ? ', tagihan November dibuat' : r.noTariff.length ? ', tarif belum diatur' : ''}.`)
+}
+function setStatus(v) {
+  const s = editing
+  if (v === 'keluar') { s.teacherId = null; db.sessions = db.sessions.filter((x) => x.studentId !== s.id) }
+  let note = ''
+  if (v === 'aktif' && s.status === 'cuti' && s.teacherId) { s.status = 'cuti'; const e = S.canAssign(s.teacherId, s.id); if (e) { s.teacherId = null; note = ' Guru dilepas: kuota penuh.' } }
+  s.status = v; S.save(); S.log('Status siswa diubah', `${s.name}: ${v}`, s.branchId); openEdit(s.id); render(); P.toast(`Status ${s.name}: ${v}.${note}`)
+}
+function toggleArchive() { editing.archived = !editing.archived; if (editing.archived) editing.teacherId = null; S.save(); P.close('studentSheet'); render(); P.toast(editing.archived ? 'Siswa diarsipkan.' : 'Siswa dipulihkan.') }
+
+// ---- yearly promotion (once per branch and school year)
+document.body.insertAdjacentHTML('beforeend', UI.dialog('promo', 'Kenaikan kelas 2026/2027', '<div id="promoBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button id="promoGo" class="btn btn-primary" onclick="runPromo()">Naikkan kelas</button>`))
+function openPromo() {
+  const done = db.promotions.find((p) => p.branchId === S.branch && p.year === '2026/2027')
+  const act = db.students.filter((s) => s.branchId === S.branch && s.status === 'aktif' && !s.archived)
+  const grad = act.filter((s) => s.grade >= 12).length
+  const lose = act.filter((s) => s.grade < 12 && s.teacherId && !S.teacher(s.teacherId).levels.includes(S.level(s.grade + 1))).length
+  document.getElementById('promoBody').innerHTML = done
+    ? `<p class="text-sm">Kenaikan kelas tahun ajaran 2026/2027 untuk ${S.branchName(S.branch)} sudah dijalankan pada ${UI.date(done.at)}. Proses ini hanya bisa sekali per tahun ajaran.</p>`
+    : `<p class="text-sm text-muted-foreground">${S.branchName(S.branch)}. Siswa cuti tidak dinaikkan.</p><div class="rounded-lg border p-4"><div class="kv"><span>Naik satu kelas</span><span>${act.length - grad} siswa</span></div><div class="kv"><span>Lulus (kelas 12 → keluar)</span><span>${grad} siswa</span></div><div class="kv"><span>Guru dilepas (jenjang baru tidak diajar)</span><span>${lose} siswa</span></div></div>`
+  document.getElementById('promoGo').hidden = !!done
+  P.open('promo')
+}
+function runPromo() {
+  let promoted = 0, graduated = 0
+  db.students.filter((s) => s.branchId === S.branch && s.status === 'aktif' && !s.archived).forEach((s) => {
+    if (s.grade >= 12) { s.status = 'keluar'; s.teacherId = null; graduated++; return }
+    s.grade++; promoted++
+    if (s.teacherId && !S.teacher(s.teacherId).levels.includes(S.level(s.grade))) s.teacherId = null
+  })
+  db.promotions.push({ branchId: S.branch, year: '2026/2027', at: S.TODAY }); S.save()
+  S.log('Kenaikan kelas', `${S.branchName(S.branch)}: ${promoted} naik, ${graduated} lulus`, S.branch)
+  P.close('promo'); render(); P.toast(`${promoted} siswa naik kelas, ${graduated} lulus.`)
+}
+
+// ---- paste import (PasteImport pattern)
+document.body.insertAdjacentHTML('beforeend', UI.dialog('import', 'Impor siswa dari spreadsheet', `<p class="text-sm text-muted-foreground">Salin baris dari Excel atau Google Sheets lalu tempel. Kolom: Nama, Kelas (0 untuk TK), Tanggal lahir, Nama orang tua, No. WA.</p>
+  <textarea id="paste" class="textarea min-h-32 font-mono text-xs" oninput="checkPaste()" placeholder="Nama&#9;Kelas&#9;Tgl lahir&#9;Orang tua&#9;No WA"></textarea><div id="pasteOut"></div>`,
+  `<button class="btn btn-outline" onclick="document.getElementById('paste').value='Hana Pertiwi\\t3\\t2018-04-02\\tIbu Pertiwi\\t081234500011\\nIqbal Ramadhan\\t13\\t2009-01-09\\tBpk Ramadhan\\t08123\\nJasmine Ayu\\t8\\t2013-06-21\\tIbu Ayu\\t081298700022';checkPaste()">Isi contoh</button><button class="btn btn-outline" data-close>Batal</button><button id="importGo" class="btn btn-primary" disabled onclick="doImport()">Simpan semua</button>`))
+let parsed = []
+function checkPaste() {
+  parsed = document.getElementById('paste').value.split('\n').filter((l) => l.trim()).map((l) => {
+    const [name = '', grade = '', birth = '', parent = '', phone = ''] = l.split('\t').map((c) => c.trim())
+    const errs = []
+    if (!name) errs.push('nama kosong')
+    if (!/^\d+$/.test(grade) || +grade > 12) errs.push('kelas 0–12')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) errs.push('tanggal YYYY-MM-DD')
+    const p = phone.replace(/\D/g, '').replace(/^0/, '62'); if (!/^62\d{8,13}$/.test(p)) errs.push('no. WA')
+    return { name, grade: +grade, birth, parent, phone: p, errs }
+  })
+  const bad = parsed.filter((r) => r.errs.length).length
+  document.getElementById('pasteOut').innerHTML = parsed.length ? `<div class="max-h-48 overflow-auto rounded-lg border"><table class="tbl text-xs"><tbody>${parsed.map((r) => `<tr><td>${UI.esc(r.name)}</td><td>${r.grade}</td><td>${r.errs.length ? `<span class="text-destructive">${r.errs.join(', ')}</span>` : '<span class="text-success">OK</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="mt-2 text-sm ${bad ? 'text-destructive' : 'text-muted-foreground'}">${bad ? `${bad} baris bermasalah. Perbaiki di spreadsheet lalu tempel lagi; tidak ada yang disimpan sebagian.` : `${parsed.length} siswa siap disimpan, tanpa biaya pendaftaran dan tagihan.`}</p>` : ''
+  document.getElementById('importGo').disabled = !parsed.length || !!bad
+}
+function doImport() {
+  parsed.forEach((r) => db.students.push({ id: db.next.student++, branchId: S.branch, name: r.name, grade: r.grade, teacherId: null, status: 'aktif', archived: false, birthDate: r.birth, birthPlace: '', address: '', parentName: r.parent, parentPhone: r.phone, registeredOn: S.TODAY }))
+  S.log('Impor siswa', `${parsed.length} siswa`, S.branch); P.close('import'); render(); P.toast(`${parsed.length} siswa diimpor.`)
+}
+if (location.hash === '#baru') addEventListener('load', () => S.branch && openNew())
+</script>
+</body>
+</html>

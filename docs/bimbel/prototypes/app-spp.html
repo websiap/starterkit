@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tagihan SPP · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="spp" class="space-y-6"></main>
+<script>
+// Tuition (SPEC §6): bills per month, idempotent generation, full or installment payment with one receipt per payment,
+// WhatsApp, cancel, void (central admin), overdue.
+const db = S.db
+let tab = 'tagihan', month = 11, fStatus = '', q = '', payFor = null, detailBill = null
+const period = (b) => `${S.MONTHS[b.month]} ${b.year}`
+const open = (b) => b.status === 'belum_bayar' || b.status === 'sebagian'
+const paidBar = (b) => b.status === 'sebagian' ? `<div class="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-muted"><div class="h-full bg-warning" style="width:${b.paid / b.amount * 100}%"></div></div>` : ''
+
+function render() {
+  const page = document.getElementById('page')
+  const head = UI.head('Tagihan SPP', S.branch ? S.branchName(S.branch) : 'Semua cabang',
+    `<button class="btn btn-outline" onclick="openGen()"><i data-lucide="file-plus-2"></i>Buat tagihan bulan ini</button>`)
+  const tabs = `<div class="tabs-list"><button class="tabs-trigger" aria-selected="${tab === 'tagihan'}" onclick="tab='tagihan';render()">Tagihan</button><button class="tabs-trigger" aria-selected="${tab === 'tunggakan'}" onclick="tab='tunggakan';render()">Tunggakan</button></div>`
+  if (tab === 'tunggakan') {
+    const over = db.bills.filter((b) => S.inScope(b.branchId) && open(b) && (b.year < 2026 || b.month < 11))
+    const by = {}; over.forEach((b) => (by[b.studentId] ||= []).push(b))
+    page.innerHTML = `${head}<div class="flex flex-wrap items-center gap-2">${tabs}<span class="ml-auto text-sm text-muted-foreground">Sisa tagihan sebelum November 2026</span></div>
+      <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Siswa</th><th>Bulan</th><th class="text-right">Sisa</th><th></th></tr></thead><tbody>
+      ${Object.entries(by).map(([sid, bs]) => { const s = S.student(+sid); return `<tr><td><span class="block font-medium">${s.name}</span><span class="text-xs text-muted-foreground">${S.branchName(s.branchId)}</span></td>
+        <td>${bs.map((b) => `${period(b)}${b.status === 'sebagian' ? ` <span class="text-xs text-muted-foreground">(dicicil ${P.rp(b.paid)})</span>` : ''}`).join(', ')}</td><td class="text-right font-medium tabular-nums">${P.rp(bs.reduce((a, b) => a + S.remaining(b), 0))}</td>
+        <td class="text-right whitespace-nowrap"><a class="btn btn-outline btn-sm" target="_blank" href="${S.waLink(bs[0])}"><i data-lucide="message-circle"></i>Ingatkan</a> <button class="btn btn-primary btn-sm" onclick="openPay(${bs[0].id})">Bayar</button></td></tr>` }).join('') || '<tr><td colspan="4" class="py-10 text-center text-muted-foreground">Tidak ada tunggakan.</td></tr>'}
+      </tbody></table></div>`
+    return P.icons()
+  }
+  const bills = db.bills.filter((b) => S.inScope(b.branchId) && b.year === 2026 && b.month === month && (!fStatus || b.status === fStatus) && (!q || S.student(b.studentId).name.toLowerCase().includes(q.toLowerCase())))
+  const all = db.bills.filter((b) => S.inScope(b.branchId) && b.year === 2026 && b.month === month && b.status !== 'batal')
+  const received = all.reduce((a, b) => a + b.paid, 0), due = all.reduce((a, b) => a + b.amount, 0)
+  page.innerHTML = `${head}
+    <div class="flex flex-wrap items-center gap-2">${tabs}
+      <select class="input h-8 w-auto py-0" onchange="month=+this.value;render()">${[9, 10, 11].map((m) => `<option value="${m}" ${m === month ? 'selected' : ''}>${S.MONTHS[m]} 2026</option>`).join('')}</select>
+      <select class="input h-8 w-auto py-0" onchange="fStatus=this.value;render()"><option value="">Semua status</option>${[['belum_bayar', 'Belum bayar'], ['sebagian', 'Sebagian (cicilan)'], ['lunas', 'Lunas'], ['batal', 'Batal']].map(([v, l]) => `<option value="${v}" ${fStatus === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <input id="qInput" class="input h-8 w-full sm:w-48" placeholder="Cari siswa…" value="${UI.esc(q)}" oninput="q=this.value;render();const e=document.getElementById('qInput');e.focus();e.setSelectionRange(99,99)">
+    </div>
+    <div class="grid grid-cols-3 gap-2 sm:gap-4"><div class="stat"><div class="text-sm text-muted-foreground">Tagihan</div><div class="text-2xl font-semibold tabular-nums">${all.length}</div><div class="text-xs text-muted-foreground">${P.rp(due)}</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Diterima</div><div class="text-2xl font-semibold tabular-nums">${all.filter((b) => b.status === 'lunas').length} <span class="text-sm font-normal text-muted-foreground">lunas</span></div><div class="text-xs text-muted-foreground">${P.rp(received)} · ${all.filter((b) => b.status === 'sebagian').length} dicicil</div></div>
+      <div class="stat"><div class="text-sm text-muted-foreground">Sisa</div><div class="text-2xl font-semibold tabular-nums">${all.filter(open).length}</div><div class="text-xs text-muted-foreground">${P.rp(due - received)}</div></div></div>
+    <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Siswa</th><th>Jenjang</th><th class="text-right">Nominal</th><th class="text-right">Dibayar</th><th>Status</th><th>Kwitansi</th><th class="text-right">Aksi</th></tr></thead><tbody>
+    ${bills.sort((a, b) => S.student(a.studentId).name.localeCompare(S.student(b.studentId).name)).map((b) => { const s = S.student(b.studentId), rs = S.receiptsOf(b.id)
+      return `<tr><td><span class="block font-medium">${s.name}</span>${S.branch ? '' : `<span class="text-xs text-muted-foreground">${S.branchName(b.branchId)}</span>`}</td><td>${S.level(s.grade)} · ${S.gradeLabel(s.grade)}</td>
+      <td class="text-right tabular-nums">${P.rp(b.amount)}</td><td class="text-right tabular-nums">${b.paid ? P.rp(b.paid) : '—'}${paidBar(b)}</td>
+      <td>${UI.billBadge(b.status)}${b.status === 'batal' ? `<span class="block text-xs text-muted-foreground">${UI.esc(b.reason)}</span>` : ''}</td>
+      <td>${rs.length ? `<button class="font-mono text-xs text-primary" onclick="openDetail(${b.id})">${rs[rs.length - 1].number}${rs.length > 1 ? ` <span class="font-sans text-muted-foreground">+${rs.length - 1}</span>` : ''}</button>${rs.every((r) => r.sentAt) ? '<span class="block text-xs text-muted-foreground">WA terkirim</span>' : ''}` : '<span class="text-muted-foreground">—</span>'}</td>
+      <td class="text-right whitespace-nowrap">${open(b) ? `<button class="btn btn-primary btn-sm" onclick="openPay(${b.id})">${b.status === 'sebagian' ? 'Bayar sisa' : 'Bayar'}</button> <a class="btn btn-ghost btn-sm" target="_blank" href="${S.waLink(b)}" title="Kirim WA"><i data-lucide="message-circle"></i></a>` : ''}
+        ${b.status === 'belum_bayar' ? `<button class="btn btn-ghost btn-sm" onclick="openCancel(${b.id})" title="Batalkan tagihan"><i data-lucide="ban"></i></button>` : ''}
+        ${b.status === 'lunas' ? `<a class="btn btn-outline btn-sm" target="_blank" href="${S.waLink(b)}" onclick="markSent(${b.id})"><i data-lucide="send"></i>Kirim WA</a>` : ''}
+        ${rs.length ? `<button class="btn btn-ghost btn-sm" onclick="openDetail(${b.id})" title="Rincian pembayaran"><i data-lucide="list"></i></button>` : ''}</td></tr>` }).join('') || '<tr><td colspan="7" class="py-10 text-center text-muted-foreground">Tidak ada tagihan.</td></tr>'}
+    </tbody></table></div>`
+  P.icons()
+}
+
+// ---- generate bills (idempotent)
+document.body.insertAdjacentHTML('beforeend', UI.dialog('gen', 'Buat tagihan November 2026', '<div id="genBody"></div>', `<button class="btn btn-outline" data-close>Tutup</button><button id="genGo" class="btn btn-primary" onclick="runGen()">Buat tagihan</button>`))
+function openGen() {
+  document.getElementById('genBody').innerHTML = `<p class="text-sm text-muted-foreground">${S.branch ? S.branchName(S.branch) : 'Semua cabang aktif'}. Satu tagihan per siswa aktif per bulan; menjalankan ulang tidak membuat tagihan ganda. ${db.settings.autoBilling ? `Tagihan juga dibuat otomatis setiap tanggal ${db.settings.billingDay} pukul 00.10.` : 'Tagihan otomatis sedang dimatikan (Cabang & tarif → Umum).'}</p><p class="proto-note">Coba tekan dua kali: yang kedua menghasilkan 0 tagihan baru.</p>`
+  P.open('gen')
+}
+function runGen() {
+  const r = S.generate(S.branch, 2026, 11)
+  S.log('Tagihan bulanan dibuat', `November 2026, ${S.branch ? S.branchName(S.branch) : 'semua cabang'}: ${r.created} baru, ${r.existing} sudah ada`, S.branch || null)
+  document.getElementById('genBody').innerHTML = `<div class="rounded-lg border p-4"><div class="kv"><span>Tagihan baru</span><span class="font-medium">${r.created}</span></div><div class="kv"><span>Sudah ada (dilewati)</span><span>${r.existing}</span></div>
+    <div class="kv"><span>Tarif belum diatur</span><span>${r.noTariff.length ? r.noTariff.join(', ') : 0}</span></div></div>`
+  render()
+}
+
+// ---- pay: one or several months, each in full or in part
+document.body.insertAdjacentHTML('beforeend', UI.sheet('pay', 'Catat pembayaran SPP', '<div id="payBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="doPay()">Simpan pembayaran</button>`))
+function openPay(id) {
+  const b0 = db.bills.find((x) => x.id === id), s = S.student(b0.studentId)
+  const bills = db.bills.filter((x) => x.studentId === s.id && open(x)).sort((a, c) => a.year - c.year || a.month - c.month)
+  payFor = s
+  document.getElementById('payBody').innerHTML = `<div><div class="font-medium">${s.name}</div><div class="text-sm text-muted-foreground">${S.branchName(s.branchId)} · ${S.level(s.grade)} ${S.gradeLabel(s.grade)}</div></div>
+    <div class="space-y-3 rounded-lg border p-4"><div class="text-sm font-medium">Bulan yang dibayar</div>
+      ${bills.map((x) => `<div class="space-y-1.5" data-row="${x.id}"><label class="flex items-center gap-3 text-sm"><input type="checkbox" class="size-4 accent-[var(--primary)]" ${x.id === id ? 'checked' : ''} onchange="payTotal()">
+        <span class="flex-1">${period(x)} ${x.status === 'sebagian' ? `<span class="text-xs text-muted-foreground">sudah dicicil ${P.rp(x.paid)}</span>` : ''}</span><span class="text-xs text-muted-foreground">sisa ${P.rp(S.remaining(x))}</span></label>
+        <div class="flex items-center gap-2 pl-7"><span class="text-xs text-muted-foreground">Dibayar</span><input class="input h-8 w-36 text-right tabular-nums" inputmode="numeric" value="${S.remaining(x).toLocaleString('id-ID')}" oninput="payTotal()"><span class="text-xs" data-note></span></div></div>`).join('')}
+      <div class="kv border-t pt-2 font-medium"><span>Total diterima</span><span id="payTotal"></span></div>
+      <p class="text-xs text-muted-foreground">Isi kurang dari sisa untuk mencicil. Satu kwitansi per bulan yang dibayar; tagihan berstatus "Sebagian" sampai lunas.</p></div>
+    ${UI.field('Nama pembayar', `<input id="payer" class="input" value="${UI.esc(s.parentName)}">`)}
+    <div class="grid grid-cols-2 gap-3">${UI.field('Tanggal bayar', `<input id="paidOn" type="date" class="input" value="${S.TODAY}">`)}${UI.field('Metode', `<select id="method" class="input"><option value="tunai">Tunai</option><option value="transfer">Transfer</option></select>`)}</div>
+    <p id="payErr" class="text-sm text-destructive" hidden></p>`
+  document.querySelector('#pay [data-foot]').hidden = false
+  payTotal(); P.open('pay')
+}
+function rows() { return [...document.querySelectorAll('#payBody [data-row]')].map((el) => ({ el, bill: db.bills.find((b) => b.id === +el.dataset.row), on: el.querySelector('input[type=checkbox]').checked, amount: P.digits(el.querySelector('input.input').value) })) }
+function payTotal() {
+  let total = 0
+  rows().forEach(({ el, bill, on, amount }) => {
+    const note = el.querySelector('[data-note]'), rem = S.remaining(bill)
+    el.querySelector('input.input').disabled = !on
+    note.textContent = !on ? '' : amount > rem ? 'melebihi sisa' : amount <= 0 ? 'isi nominal' : amount < rem ? `cicilan, sisa ${P.rp(rem - amount)}` : 'lunas'
+    note.className = 'text-xs ' + (!on ? '' : amount > rem || amount <= 0 ? 'text-destructive' : amount < rem ? 'text-warning' : 'text-success')
+    if (on) total += amount
+  })
+  document.getElementById('payTotal').textContent = P.rp(total)
+}
+function doPay() {
+  const sel = rows().filter((r) => r.on), err = document.getElementById('payErr')
+  const bad = !sel.length ? 'Pilih minimal satu bulan.' : sel.find((r) => !(r.amount > 0) || r.amount > S.remaining(r.bill)) ? 'Nominal tiap bulan harus antara Rp 1 dan sisa tagihannya.' : ''
+  if (bad) { err.textContent = bad; err.hidden = false; return }
+  const payer = document.getElementById('payer').value.trim() || payFor.parentName, on = document.getElementById('paidOn').value, m = document.getElementById('method').value
+  const rs = sel.map((r) => S.pay(r.bill.id, payer, on, m, r.amount))
+  S.log('SPP dibayar', `${payFor.name}: ${rs.map((r) => `${r.number} ${P.rp(r.amount)}`).join(', ')}`, payFor.branchId)
+  const b = db.bills.find((x) => x.id === rs[0].billId)
+  document.getElementById('payBody').innerHTML = `<div class="space-y-3 rounded-lg border border-success/40 bg-success/10 p-4 text-sm"><div class="flex items-center gap-2 font-medium text-success"><i data-lucide="circle-check" class="size-4"></i>Pembayaran tercatat</div>
+    ${rs.map((r) => { const x = db.bills.find((y) => y.id === r.billId); return `<div class="kv"><span>${period(x)} · ${P.rp(r.amount)} ${x.status === 'lunas' ? '<span class="badge badge-success">Lunas</span>' : `<span class="badge badge-warning">sisa ${P.rp(S.remaining(x))}</span>`}</span><a class="font-mono text-primary" href="kwitansi.html?id=${r.id}">${r.number}</a></div>` }).join('')}
+    <p class="text-muted-foreground">Masuk ke buku kas kategori SPP sebesar yang diterima.</p>
+    <div class="flex flex-wrap gap-2"><a class="btn btn-primary btn-sm" target="_blank" href="${S.waLink(b)}" onclick="markSent(${b.id})"><i data-lucide="send"></i>Kirim kwitansi via WA</a><a class="btn btn-outline btn-sm" href="kwitansi.html?id=${rs[0].id}"><i data-lucide="printer"></i>Cetak</a></div></div>`
+  document.querySelector('#pay [data-foot]').hidden = true
+  render(); P.icons()
+}
+function markSent(billId) { S.receiptsOf(billId).forEach((r) => r.sentAt ||= S.TODAY); S.save(); setTimeout(render, 100) }
+
+// ---- payment detail: every receipt of a bill, void (central admin)
+document.body.insertAdjacentHTML('beforeend', UI.sheet('detail', 'Rincian pembayaran', '<div id="detailBody"></div>'))
+function openDetail(id) {
+  const b = detailBill = db.bills.find((x) => x.id === id), s = S.student(b.studentId)
+  const all = db.receipts.filter((r) => r.billId === id)
+  document.getElementById('detailBody').innerHTML = `<div><div class="font-medium">${s.name} · SPP ${period(b)}</div><div class="text-sm text-muted-foreground">${UI.billBadge(b.status)} Dibayar ${P.rp(b.paid)} dari ${P.rp(b.amount)}</div></div>
+    <ul class="divide-y rounded-lg border">${all.map((r, i) => `<li class="flex flex-wrap items-center gap-2 p-3 text-sm ${r.voided ? 'text-muted-foreground' : ''}">
+      <span class="flex-1"><a class="font-mono text-primary ${r.voided ? 'line-through' : ''}" href="kwitansi.html?id=${r.id}">${r.number}</a><span class="block text-xs text-muted-foreground">${UI.date(r.paidOn)} · ${r.method} · ${r.payerName}${r.voided ? ` · dibatalkan: ${UI.esc(r.voidReason)}` : ''}</span></span>
+      <span class="tabular-nums ${r.voided ? 'line-through' : 'font-medium'}">${P.rp(r.amount)}</span>
+      ${!r.voided && S.role === 'pusat' ? `<button class="btn btn-ghost btn-sm text-destructive" onclick="openVoid(${r.id})" title="Batalkan pembayaran"><i data-lucide="undo-2"></i></button>` : ''}</li>`).join('')}</ul>
+    ${S.role === 'pusat' ? '' : '<p class="text-xs text-muted-foreground">Pembatalan pembayaran hanya oleh Admin Pusat.</p>'}`
+  P.open('detail')
+}
+
+// ---- cancel an unpaid bill, void a payment
+document.body.insertAdjacentHTML('beforeend', UI.dialog('cancel', '<span id="cTitle"></span>', `<p id="cDesc" class="text-sm text-muted-foreground"></p>${UI.field('Alasan *', '<input id="cReason" class="input">')}`, `<button class="btn btn-outline" data-close>Tutup</button><button class="btn btn-destructive" onclick="doCancel()">Konfirmasi</button>`))
+let cMode = null
+function openCancel(id) { cMode = ['bill', id]; const b = db.bills.find((x) => x.id === id); document.getElementById('cTitle').textContent = 'Batalkan tagihan'; document.getElementById('cDesc').textContent = `${S.student(b.studentId).name}, ${period(b)}. Untuk siswa yang tidak ikut les bulan itu. Tagihan yang sudah dicicil tidak bisa dibatalkan.`; document.getElementById('cReason').value = ''; P.open('cancel') }
+function openVoid(rid) { cMode = ['receipt', rid]; const r = db.receipts.find((x) => x.id === rid); document.getElementById('cTitle').textContent = 'Batalkan pembayaran'; document.getElementById('cDesc').textContent = `Kwitansi ${r.number} (${P.rp(r.amount)}) dibatalkan. Jumlah dibayar dan status tagihan dihitung ulang, entri kas dicoret. Nomor kwitansi tidak dipakai ulang.`; document.getElementById('cReason').value = ''; P.open('cancel') }
+function doCancel() {
+  const reason = document.getElementById('cReason').value.trim()
+  if (!reason) return P.toast('Alasan wajib diisi.', 'error')
+  if (cMode[0] === 'bill') { const b = db.bills.find((x) => x.id === cMode[1]); b.status = 'batal'; b.reason = reason; S.save(); S.log('Tagihan dibatalkan', `${S.student(b.studentId).name}, ${period(b)}: ${reason}`, b.branchId) }
+  else { const r = db.receipts.find((x) => x.id === cMode[1]); S.voidReceipt(r.id, reason); S.log('Pembayaran dibatalkan', `${r.number}: ${reason}`, r.branchId); openDetail(r.billId) }
+  P.close('cancel'); render(); P.toast('Dibatalkan dan dicatat di audit log.')
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jadwal · Prototype Bimbel</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="jadwal" class="space-y-6"></main>
+<script>
+// Weekly schedule (SPEC §5): grid per branch, teacher filter, conflict check across branches and per student.
+const db = S.db
+let fTeacher = 0, editId = null
+function render() {
+  const sessions = db.sessions.filter((x) => S.inScope(x.branchId) && (!fTeacher || x.teacherId === fTeacher))
+  const teachers = db.teachers.filter((t) => t.active && (!S.branch || t.branches.includes(S.branch)))
+  document.getElementById('page').innerHTML = `${UI.head('Jadwal', `${S.branch ? S.branchName(S.branch) : 'Semua cabang'} · sesi mingguan`, S.branch ? `<button class="btn btn-primary" onclick="openForm()"><i data-lucide="plus"></i>Tambah sesi</button>` : '')}
+    ${UI.needBranch()}
+    <div class="flex flex-wrap gap-2"><select class="input h-8 w-auto py-0" onchange="fTeacher=+this.value;render()"><option value="0">Semua guru</option>${teachers.map((t) => `<option value="${t.id}" ${fTeacher === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
+      ${fTeacher ? '<span class="text-sm text-muted-foreground self-center">Termasuk sesi guru ini di cabang lain bila "Semua cabang".</span>' : ''}</div>
+    <p class="text-xs text-muted-foreground">Hari les: ${S.weekdays.map((d) => S.DAYS[d]).join(', ')}. Diatur Admin Pusat di Cabang & tarif → Umum.</p>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-${Math.min(7, S.weekdays.length)}">
+      ${S.weekdays.map((d) => { const list = sessions.filter((x) => x.weekday === d).sort((a, b) => a.start - b.start)
+        return `<div class="space-y-2 rounded-xl border bg-card p-3 ${d === 2 ? 'border-primary/50' : ''}"><div class="flex items-center justify-between text-sm font-medium">${S.DAYS[d]}${d === 2 ? '<span class="badge badge-default">Hari ini</span>' : `<span class="text-xs text-muted-foreground">${list.length || ''}</span>`}</div>
+          ${list.map((x) => `<button class="block w-full space-y-0.5 rounded-lg border bg-background p-2 text-left text-sm hover:border-primary/50" onclick="openForm(${x.id})">
+            <span class="block text-xs tabular-nums text-muted-foreground">${S.hm(x.start)}–${S.hm(x.end)}${S.branch ? '' : ` · ${S.branchName(x.branchId).replace('Cabang ', '')}`}</span>
+            <span class="block truncate font-medium">${S.teacher(x.teacherId).name}</span><span class="block truncate text-xs text-muted-foreground">${x.studentId ? S.student(x.studentId).name : 'Sesi kelompok'}</span></button>`).join('') || '<p class="py-2 text-xs text-muted-foreground">Kosong</p>'}</div>` }).join('')}
+    </div>`
+  P.icons()
+}
+document.body.insertAdjacentHTML('beforeend', UI.dialog('form', '<span id="fTitle">Tambah sesi</span>', '<div id="fBody"></div>', `<button id="fDel" class="btn btn-ghost mr-auto text-destructive" onclick="del()">Hapus</button><button class="btn btn-outline" data-close>Batal</button><button id="fSave" class="btn btn-primary" onclick="saveForm()">Simpan</button>`))
+function openForm(id) {
+  editId = id || null
+  const x = id ? db.sessions.find((s) => s.id === id) : { teacherId: fTeacher || 0, studentId: null, weekday: 2, start: 15 * 60, end: 16 * 60, branchId: S.branch }
+  const teachers = db.teachers.filter((t) => t.active && t.branches.includes(x.branchId))
+  const studs = db.students.filter((s) => s.branchId === x.branchId && s.status === 'aktif' && !s.archived)
+  document.getElementById('fTitle').textContent = id ? 'Ubah sesi' : 'Tambah sesi'
+  document.getElementById('fBody').innerHTML = `<p class="text-sm text-muted-foreground">${S.branchName(x.branchId)}</p>
+    ${UI.field('Guru', `<select id="fT" class="input" onchange="check()"><option value="0">Pilih guru…</option>${teachers.map((t) => `<option value="${t.id}" ${t.id === x.teacherId ? 'selected' : ''}>${t.name} (${t.levels.join('/')})</option>`).join('')}</select>`)}
+    ${UI.field('Siswa', `<select id="fS" class="input" onchange="check()"><option value="">Sesi kelompok (tanpa siswa)</option>${studs.map((s) => `<option value="${s.id}" ${s.id === x.studentId ? 'selected' : ''}>${s.name} · ${S.gradeLabel(s.grade)}</option>`).join('')}</select>`)}
+    <div class="grid grid-cols-3 gap-3">${UI.field('Hari', `<select id="fD" class="input" onchange="check()">${S.weekdays.map((d) => `<option value="${d}" ${d === x.weekday ? 'selected' : ''}>${S.DAYS[d]}</option>`).join('')}</select>`)}
+      ${UI.field('Mulai', `<input id="fA" type="time" class="input" value="${S.hm(x.start).replace('.', ':')}" oninput="check()">`)}${UI.field('Selesai', `<input id="fB" type="time" class="input" value="${S.hm(x.end).replace('.', ':')}" oninput="check()">`)}</div>
+    <div id="fMsg" class="rounded-lg px-3 py-2 text-sm" hidden></div>
+    <p class="proto-note">Coba: Bagus Prasetyo, Kamis 15.30–16.30 di Cabang Ponokawan; ia sudah mengajar Kamis 15.00–17.00 di Cabang Waru.</p>`
+  document.getElementById('fDel').hidden = !id
+  P.open('form'); check()
+}
+function current() {
+  return { branchId: editId ? db.sessions.find((s) => s.id === editId).branchId : S.branch, teacherId: +document.getElementById('fT').value, studentId: +document.getElementById('fS').value || null,
+    weekday: +document.getElementById('fD').value, start: S.parseHm(document.getElementById('fA').value), end: S.parseHm(document.getElementById('fB').value) }
+}
+function check() {
+  const x = current(), msg = document.getElementById('fMsg'), save = document.getElementById('fSave')
+  let err = !x.teacherId ? '' : x.start >= x.end ? 'Jam mulai harus sebelum jam selesai.' : x.start < 360 || x.end > 1320 ? 'Sesi harus di antara 06.00 dan 22.00.' : ''
+  if (!err && x.teacherId) {
+    const c = S.conflict(x, editId)
+    if (c) err = c.teacherId === x.teacherId
+      ? `Jadwal bentrok: ${S.teacher(x.teacherId).name} sudah mengajar ${S.DAYS[c.weekday]} ${S.hm(c.start)}–${S.hm(c.end)} di ${S.branchName(c.branchId)}.`
+      : `Jadwal bentrok: ${S.student(x.studentId).name} sudah ada sesi ${S.DAYS[c.weekday]} ${S.hm(c.start)}–${S.hm(c.end)} dengan ${S.teacher(c.teacherId).name}.`
+  }
+  msg.hidden = !x.teacherId
+  msg.className = 'rounded-lg px-3 py-2 text-sm ' + (err ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success')
+  msg.textContent = err || 'Tidak bentrok dengan sesi lain guru maupun siswa.'
+  save.disabled = !x.teacherId || !!err
+}
+function saveForm() {
+  const x = current()
+  if (editId) Object.assign(db.sessions.find((s) => s.id === editId), x); else db.sessions.push({ id: db.next.session++, ...x })
+  S.save(); P.close('form'); render(); P.toast('Sesi tersimpan.')
+}
+function del() { db.sessions = db.sessions.filter((s) => s.id !== editId); S.save(); P.close('form'); render(); P.toast('Sesi dihapus.') }
+</script>
+</body>
+</html>
