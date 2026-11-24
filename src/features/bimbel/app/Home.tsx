@@ -47,7 +47,7 @@ function Central({ data }: { data: CentralDashboard }) {
   return (
     <div className="space-y-6">
       <MissingTariffs levels={data.missingTariffLevels} />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.cards.reduce((sum, card) => sum + card.students, 0)} icon={Users} />
         <StatCard label="Guru aktif" value={data.cards.reduce((sum, card) => sum + card.teachers, 0)} icon={UserCheck} />
         <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={rupiah(income)} icon={Banknote} />
@@ -64,7 +64,7 @@ function BranchHome({ data }: { data: BranchDashboard }) {
   return (
     <div className="space-y-6">
       <MissingTariffs levels={data.missingTariffLevels} />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Siswa aktif" value={data.card.students} hint={data.card.unassigned > 0 ? `${data.card.unassigned} belum punya guru` : 'Semua sudah punya guru'} icon={Users} />
         <StatCard label="Guru" value={data.card.teachers} hint={`${data.card.slotsUsed} dari ${data.card.slotsTotal} tempat terisi`} icon={UserCheck} />
         <StatCard label={`Pemasukan ${MONTH_NAMES[data.month.month]}`} value={rupiah(data.card.income)} hint={`Pengeluaran ${rupiah(data.card.expense)}`} icon={Banknote} />
