@@ -1,4 +1,4 @@
-import { Building2, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
+import { Building2, CalendarDays, GraduationCap, Home, ScrollText, UserRound, Users } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 import { BranchPicker } from './app/branch'
 import { loadMe, roleNow } from './app/me'
@@ -13,6 +13,8 @@ export default defineClient({
     { area: 'app', path: '/app/siswa', label: 'Siswa', icon: Users, order: 10, visible: manager },
     { area: 'app', path: '/app/guru', label: 'Guru', icon: GraduationCap, order: 20, visible: manager },
     { area: 'app', path: '/app/siswa-saya', label: 'Siswa saya', icon: UserRound, order: 10, visible: teacher },
+    { area: 'app', path: '/app/jadwal', label: 'Jadwal', icon: CalendarDays, order: 30, visible: manager },
+    { area: 'app', path: '/app/jadwal-saya', label: 'Jadwal saya', icon: CalendarDays, order: 5, visible: teacher },
     { area: 'app', path: '/app/cabang', label: 'Cabang', icon: Building2, order: 60, group: 'Pengelolaan', visible: pusat },
     { area: 'app', path: '/app/audit', label: 'Log audit', icon: ScrollText, order: 70, group: 'Pengelolaan', visible: pusat },
   ],

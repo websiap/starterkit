@@ -277,3 +277,36 @@ export type MyStudent = { id: number; name: string; grade: number; level: Level;
 
 /** A row of the student list, as the pages use it. */
 export type ListedStudent = Student
+
+// ---------- Schedule (phase 4) ----------
+
+export const DAY_START = 6 * 60
+export const DAY_END = 22 * 60
+
+export type Session = {
+  id: number; branchId: number; branchName: string
+  teacherId: number; teacherName: string
+  studentId: number | null; studentName: string | null
+  weekday: number; startMin: number; endMin: number
+}
+export type SessionInput = { teacherId: number; studentId: number | null; weekday: number; startMin: number; endMin: number }
+
+export function parseSession(value: unknown): SessionInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const teacherId = parseId(input.teacherId)
+  if (teacherId === null) return invalid('Pilih guru.', { teacherId: 'Pilih guru.' })
+  const studentId = input.studentId === null || input.studentId === undefined || input.studentId === '' ? null : parseId(input.studentId)
+  if (input.studentId !== null && input.studentId !== undefined && input.studentId !== '' && studentId === null) return invalid('Siswa tidak valid.', { studentId: 'Siswa tidak valid.' })
+  const weekday = intValue(input.weekday, 1, 7)
+  if (weekday === null) return invalid('Pilih hari.', { weekday: 'Pilih hari.' })
+  const startMin = intValue(input.startMin, 0, 1439)
+  const endMin = intValue(input.endMin, 1, 1440)
+  if (startMin === null || endMin === null) return invalid('Isi jam mulai dan selesai.', { startMin: 'Isi jam mulai dan selesai.' })
+  if (startMin >= endMin) return invalid('Jam selesai harus setelah jam mulai.', { endMin: 'Jam selesai harus setelah jam mulai.' })
+  if (startMin < DAY_START || endMin > DAY_END) return invalid(`Sesi hanya boleh antara ${clock(DAY_START)} dan ${clock(DAY_END)}.`, { startMin: `Sesi hanya boleh antara ${clock(DAY_START)} dan ${clock(DAY_END)}.` })
+  return { teacherId, studentId, weekday, startMin, endMin }
+}
+
+/** Whether two slots overlap on one weekday. Touching ends do not. */
+export const overlaps = (a: { startMin: number; endMin: number }, b: { startMin: number; endMin: number }) => a.startMin < b.endMin && b.startMin < a.endMin

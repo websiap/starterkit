@@ -57,9 +57,9 @@ Tests: TC-06, TC-07, other-branch teacher refused, batch never exceeds the quota
 
 ### 4. Schedule
 
-- [ ] Lesson days setting (`bimbel.weekdays`, central admin); refuse turning off a day that still has sessions.
-- [ ] Grid of the lesson days per branch, teacher filter; create, move, delete sessions; conflict message names the other branch.
-- [ ] Teacher's "Jadwal saya", today first, across branches.
+- [x] Lesson days setting (`bimbel.weekdays`, central admin); refuse turning off a day that still has sessions.
+- [x] Grid of the lesson days per branch, teacher filter; create, move, delete sessions; conflict message names the other branch.
+- [x] Teacher's "Jadwal saya", today first, across branches.
 
 Tests: TC-08, student overlap, touching sessions allowed, student of another branch refused, a day that is not a lesson day refused, turning off a busy day refused.
 
@@ -116,3 +116,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: phase 1 done: branches (create, edit, deactivate, code locked once a receipt carries it), branch admin accounts (create, move), branch picker in the top bar (`?cabang=`, remembered for the session), audit writer and the audit page with filters. Usernames cannot contain dots (starter rule: `a-z 0-9 _ -`).
 - 2026-11-24: phase 2 done: students (list with filters and the archive tab, registration with the fee entry and this month's bill, edit, status rules, archive and restore, yearly promotion once per branch and school year, paste import, `GET /api/bimbel/defaults`). Archiving keeps the teacher; restoring re-checks the quota and drops the teacher with a notice when it no longer holds. List facet values must be lowercase (starter list reader). The teacher filter offers none/any until phase 3 adds teachers.
 - 2026-11-25: phase 3 done: teachers (list, detail sheet with quota bar, create/edit/deactivate, account and password reset, paste import), assignment (single, batch up to the quota, automatic with preview then apply that re-checks each pair), and Siswa saya for teachers. Dropping a level or branch a teacher still has students or sessions for is refused. A branch admin cannot change a shared teacher's branches.
+- 2026-11-25: phase 4 done: weekly schedule (grid per branch with teacher filter, create/move/delete, conflict message naming the other branch, student overlap, lesson days) and Jadwal saya for teachers. Settings that need a check against other data (`bimbel.weekdays`, `autoBilling`, `billingDay`) are `hidden`, so the starter's settings API refuses them (422) and the plugin's own endpoints write them: no change on `main` was needed.

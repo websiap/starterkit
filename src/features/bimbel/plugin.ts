@@ -7,6 +7,7 @@ import * as audit from './audit'
 import * as branches from './branches'
 import { defaultsOf } from './defaults'
 import { migrations } from './migrations'
+import * as schedule from './schedule'
 import * as staff from './staff'
 import * as students from './students'
 import * as teachers from './teachers'
@@ -55,6 +56,13 @@ const plugin = definePlugin({
     bimbelAssignBatch: write(({ sql }: RpcContext, userId: number, input: unknown) => assign.batchAssign(sql, userId, input)),
     bimbelAutoPreview: read(({ sql }: RpcContext, userId: number, branchId: number | null) => assign.autoPreview(sql, userId, branchId)),
     bimbelAutoApply: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => assign.autoApply(sql, userId, branchId, input)),
+
+    bimbelSessionList: read(({ sql }: RpcContext, userId: number, branchId: number | null, teacherId: number | null) => schedule.listSessions(sql, userId, branchId, teacherId)),
+    bimbelMySchedule: read(({ sql }: RpcContext, userId: number) => schedule.mySchedule(sql, userId)),
+    bimbelSessionCreate: write(({ sql }: RpcContext, userId: number, branchId: number | null, input: unknown) => schedule.createSession(sql, userId, branchId, input)),
+    bimbelSessionUpdate: write(({ sql }: RpcContext, userId: number, id: number, input: unknown) => schedule.updateSession(sql, userId, id, input)),
+    bimbelSessionDelete: write(({ sql }: RpcContext, userId: number, id: number) => schedule.deleteSession(sql, userId, id)),
+    bimbelLessonDaysSave: write(({ sql }: RpcContext, userId: number, input: unknown) => schedule.saveLessonDays(sql, userId, input)),
 
     bimbelAuditList: read(({ sql }: RpcContext, userId: number, search: string) => audit.listAudit(sql, userId, search)),
     bimbelAuditActions: read(({ sql }: RpcContext, userId: number) => audit.auditActions(sql, userId)),

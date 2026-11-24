@@ -1,4 +1,6 @@
-// Admin-editable options of the bimbel plugin (SPEC section 3). None of them is a secret.
+// Options of the bimbel plugin (SPEC section 3). None of them is a secret. The three that need a check against other
+// data (lesson days, automatic billing and its day) are `hidden`: the starter's settings form and API cannot write them,
+// the plugin's own endpoints do (schedule.ts, billing), so a day with sessions cannot be turned off and the billing alarm is rescheduled.
 import { defineSettings, type ValuesOf } from '@/features/settings/define'
 
 export const WEEKDAY_NAMES = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
@@ -43,20 +45,20 @@ const declaration = defineSettings({
     },
     'bimbel.weekdays': {
       section: 'bimbel', type: 'multiselect', label: 'Hari belajar',
-      description: 'Sesi hanya boleh dibuat pada hari-hari ini. Hari yang masih punya sesi tidak dapat dimatikan.',
-      default: ['1', '2', '3', '4', '5', '6'],
+      description: 'Sesi hanya boleh dibuat pada hari-hari ini. Hari yang masih punya sesi tidak dapat dimatikan. Diatur dari halaman Jadwal.',
+      default: ['1', '2', '3', '4', '5', '6'], hidden: true,
       options: WEEKDAY_NAMES.slice(1).map((label, index) => ({ value: String(index + 1), label })),
       min: 1,
     },
     'bimbel.autoBilling': {
       section: 'bimbel', type: 'boolean', label: 'Buat tagihan SPP otomatis',
-      description: 'Bila aktif, tagihan bulan berjalan dibuat setiap bulan pada tanggal di bawah.',
-      default: true,
+      description: 'Bila aktif, tagihan bulan berjalan dibuat setiap bulan pada tanggal di bawah. Diatur dari halaman SPP.',
+      default: true, hidden: true,
     },
     'bimbel.billingDay': {
       section: 'bimbel', type: 'number', label: 'Tanggal tagihan otomatis',
       description: 'Tanggal 1 sampai 28, agar setiap bulan punya tanggal itu.',
-      default: 1, min: 1, max: 28, integer: true,
+      default: 1, min: 1, max: 28, integer: true, hidden: true,
     },
   },
 })
