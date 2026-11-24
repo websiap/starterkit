@@ -160,3 +160,4 @@ export interface RelativeDraft {
 }
 
 export const newId = () => crypto.randomUUID().toLowerCase();
+export type AppLanguage = "en" | "id";
