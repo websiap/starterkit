@@ -148,7 +148,7 @@
   <svg viewBox="0 0 940 400" width="100%" style="min-width:780px">
     <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a948d"/></marker></defs>
     <g class="node" data-k="admin"><rect x="20" y="20" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="52" text-anchor="middle" font-weight="700" font-size="13">Browser admin</text><text x="120" y="72" text-anchor="middle" font-size="11" fill="#4d5a52">SPA /app (Pusat, Cabang)</text></g>
-    <g class="node" data-k="kiosk"><rect x="20" y="160" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="192" text-anchor="middle" font-weight="700" font-size="13">Layar kiosk cabang</text><text x="120" y="212" text-anchor="middle" font-size="11" fill="#4d5a52">QR berganti 30 detik</text></g>
+    <g class="node" data-k="kiosk"><rect x="20" y="160" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="192" text-anchor="middle" font-weight="700" font-size="13">Layar kiosk cabang</text><text x="120" y="212" text-anchor="middle" font-size="11" fill="#4d5a52">dipasangkan dengan kode</text></g>
     <g class="node" data-k="hp"><rect x="20" y="300" width="200" height="80" rx="12" fill="#e6f0ea" stroke="#296c4e" stroke-width="1.5"/><text x="120" y="332" text-anchor="middle" font-weight="700" font-size="13">HP guru / orang tua</text><text x="120" y="352" text-anchor="middle" font-size="11" fill="#4d5a52">scan · /k/:token</text></g>
     <g class="node" data-k="worker"><rect x="330" y="120" width="230" height="160" rx="12" fill="#fff" stroke="#296c4e" stroke-width="1.5"/><text x="445" y="155" text-anchor="middle" font-weight="700" font-size="13">Worker (Hono)</text><text x="445" y="180" text-anchor="middle" font-size="11" fill="#4d5a52">routes/api, app, public</text><text x="445" y="198" text-anchor="middle" font-size="11" fill="#4d5a52">validasi contract.ts</text><text x="445" y="216" text-anchor="middle" font-size="11" fill="#4d5a52">sesi starter, tanpa SQL</text></g>
     <g class="node" data-k="do"><rect x="680" y="90" width="240" height="220" rx="12" fill="#fff8ec" stroke="#a35a00" stroke-width="1.5"/><text x="800" y="125" text-anchor="middle" font-weight="700" font-size="13">Durable Object "Db"</text><text x="800" y="150" text-anchor="middle" font-size="11" fill="#4d5a52">plugin bimbel</text><text x="800" y="172" text-anchor="middle" font-size="11" fill="#4d5a52">SQLite: 15 tabel bimbel_*</text><text x="800" y="194" text-anchor="middle" font-size="11" fill="#4d5a52">actorOf() · write()/read()</text><text x="800" y="216" text-anchor="middle" font-size="11" fill="#4d5a52">alarm tanggal 1</text><text x="800" y="238" text-anchor="middle" font-size="11" fill="#4d5a52">backup starter</text></g>
@@ -228,7 +228,7 @@
     <tr><td>2</td><td>Guru boleh lihat no. HP orang tua?</td><td><span class="badge b-ok">Tidak</span></td></tr>
     <tr><td>3</td><td>SPP bisa dicicil?</td><td><span class="badge b-ok">Ya</span> berapa kali pun sampai lunas; satu kwitansi per pembayaran.</td></tr>
     <tr><td>4</td><td>Hari les</td><td><span class="badge b-ok">Bisa diatur</span> oleh Admin Pusat; default Senin–Sabtu.</td></tr>
-    <tr><td>5</td><td>Perangkat kiosk</td><td><span class="badge b-ok">Akun admin cabang</span></td></tr>
+    <tr><td>5</td><td>Perangkat kiosk</td><td><span class="badge b-ok">Tanpa login: kode pemasangan, disetujui admin cabang</span></td></tr>
     <tr><td>6</td><td>Bukti kehadiran tambahan</td><td><span class="badge b-ok">Tidak ada</span>, cukup QR 30 detik.</td></tr>
     <tr><td>7</td><td>Data lama aplikasi acuan</td><td><span class="badge b-ok">Mulai baru</span> + data contoh dari <code>bun run seed</code>.</td></tr>
     <tr><td>8</td><td>Tagihan otomatis</td><td><span class="badge b-ok">Bisa diatur</span>: aktif atau tidak, dan tanggal berapa (1–28) oleh Admin Pusat.</td></tr>
@@ -287,7 +287,7 @@ drawF()
 
 // ---- roles
 const R={pusat:'Admin Pusat',cabang:'Admin Cabang',guru:'Guru'}
-const A=[['Dashboard','Semua cabang + per cabang','Cabang sendiri','Hari ini: status absen, jadwal'],['Siswa','Semua, tulis di cabang mana pun','Cabang sendiri','Nama & kelas siswa bimbingan'],['Guru & penugasan','Semua','Guru yang mengajar di cabangnya','Profil sendiri'],['Jadwal','Semua','Cabang sendiri','Minggu sendiri, lintas cabang'],['Layar QR kiosk','Cabang mana pun','Cabang sendiri',null],['Pindai QR',null,null,'Ya'],['Rekap presensi','Semua','Cabang sendiri','Riwayat sendiri'],['SPP & buku kas','Semua + batal bayar','Cabang sendiri',null],['Tarif, cabang, pengaturan, audit, pengguna, backup','Ya',null,null]]
+const A=[['Dashboard','Semua cabang + per cabang','Cabang sendiri','Hari ini: status absen, jadwal'],['Siswa','Semua, tulis di cabang mana pun','Cabang sendiri','Nama & kelas siswa bimbingan'],['Guru & penugasan','Semua','Guru yang mengajar di cabangnya','Profil sendiri'],['Jadwal','Semua','Cabang sendiri','Minggu sendiri, lintas cabang'],['Pasangkan layar kiosk','Cabang mana pun','Cabang sendiri',null],['Pindai QR',null,null,'Ya'],['Rekap presensi','Semua','Cabang sendiri','Riwayat sendiri'],['SPP & buku kas','Semua + batal bayar','Cabang sendiri',null],['Tarif, cabang, pengaturan, audit, pengguna, backup','Ya',null,null]]
 let rCur='cabang'
 function drawR(){chips(document.getElementById('rChips'),Object.entries(R),rCur,k=>{rCur=k;drawR()});const i={pusat:1,cabang:2,guru:3}[rCur]
  document.getElementById('rBody').innerHTML=A.map(r=>`<tr><td>${r[0]}</td><td>${r[i]?`<span class="ok">✓</span> ${r[i]}`:'<span class="bad">✕ tidak tampil · server 403/404</span>'}</td></tr>`).join('')}
@@ -295,7 +295,7 @@ drawR()
 
 // ---- architecture
 const AI={admin:['Browser admin','SPA /app dengan areas combined. Admin Pusat punya pemilih cabang di bilah atas (?cabang=), Admin Cabang tidak. Hook session memberi petunjuk peran untuk menyembunyikan menu; tidak dipakai untuk keputusan akses.'],
- kiosk:['Layar kiosk','Halaman /app/presensi/kiosk, masuk sebagai admin cabang. Meminta token ke server setiap jendela (bimbelKioskState, read) sehingga rahasia QR tidak pernah sampai ke browser. QR berisi URL /app/presensi/scan?b=&t= agar kamera bawaan HP juga bisa.'],
+ kiosk:['Layar kiosk','Halaman publik /kiosk tanpa login. Pertama kali, layar menampilkan kode pemasangan 8 karakter; admin cabang memasukkannya di Presensi guru > Perangkat kiosk dan layar menjadi kiosk cabang itu (cookie httpOnly, bisa dicabut). Lalu meminta token ke server setiap jendela (bimbelKioskState) sehingga rahasia QR tidak pernah sampai ke browser. QR berisi URL /app/presensi/scan?b=&t= agar kamera bawaan HP juga bisa.'],
  hp:['HP guru dan orang tua','Guru: layout bottom-nav, halaman scan dengan getUserMedia + jsQR yang dimuat lazy dengan versi terkunci. Orang tua: halaman publik /k/:token (noindex, no-store), hanya isi kwitansi.'],
  worker:['Worker (Hono)','Route tipis per plugin: baca request, validasi dengan contract.ts, panggil database(env).bimbel*(), kembalikan JSON/view. API wajib sesi; /k/:token adalah route publik GET.'],
  do:['Durable Object "Db"','Plugin bimbel: 15 tabel, migrasi bimbel_0001_core, satu-satunya hook alarm. Setiap RPC memanggil actorOf(userId) lalu cek akses; semua penulisan di write(...) agar backup tidak menangkap setengah perubahan.'],
@@ -361,7 +361,7 @@ const PH=[['0. Penyiapan proyek',['init-project bimbel, config combined, nonakti
  ['4. Jadwal',['Pengaturan hari les','Grid hari les + bentrok','Jadwal saya (guru)']],
  ['5. Tarif & SPP',['Matriks tarif','Generate + batal','Bayar lunas atau cicil + kwitansi per pembayaran','Cetak, /k/:token, WA','Rincian pembayaran + batal bayar','Tunggakan','Pengaturan + alarm tagihan otomatis']],
  ['6. Buku kas',['Entri manual + koreksi','Laba rugi + konsolidasi + CSV']],
- ['7. Presensi QR',['Fungsi token + uji tepi jendela','Kiosk','Scan HP','Manual','Rekap']],
+ ['7. Presensi QR',['Fungsi token + uji tepi jendela','Kiosk + pemasangan kode','Scan HP','Manual','Rekap']],
  ['8. Dashboard & layout guru',['Dashboard pusat','Dashboard cabang','Bottom-nav guru']],
  ['9. Penerimaan rilis',['Semua uji SPEC §10','Uji manual 3 peran, desktop & 360 px','Backup & restore','Tag bimbel/v0.1.0 bila diminta']]]
 document.getElementById('phases').innerHTML=PH.map(([t,items])=>`<details><summary>${t} <span class="note" data-c></span></summary>${items.map(i=>`<label class="ck"><input type="checkbox"><span>${i}</span></label>`).join('')}</details>`).join('')

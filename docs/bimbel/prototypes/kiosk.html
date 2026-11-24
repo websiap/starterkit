@@ -10,14 +10,54 @@
 <script src="assets/data.js"></script>
 </head>
 <body class="min-h-svh">
-<div class="flex items-center gap-2 border-b border-dashed border-primary/40 bg-primary/5 px-4 py-1.5 text-xs text-muted-foreground">
-  <span class="font-medium text-foreground">Prototype</span> · layar kiosk di meja cabang, masuk sebagai admin cabang.
-  <a href="guru.html#absen" target="_blank" class="ml-auto underline underline-offset-2">Buka HP guru (tab baru) untuk mencoba scan</a>
-  <a href="app-presensi.html" class="underline underline-offset-2">Kembali</a>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-dashed border-primary/40 bg-primary/5 px-4 py-1.5 text-xs text-muted-foreground">
+  <span><span class="font-medium text-foreground">Prototype</span> · layar kiosk di meja cabang, tanpa login: dipasangkan sekali dengan kode (SPEC §8.4).</span>
+  <span class="ml-auto flex flex-wrap gap-x-4 gap-y-1">
+    <a href="app-presensi.html#kiosk" target="_blank" class="underline underline-offset-2">Masukkan kode (admin, tab baru)</a>
+    <a href="guru.html#absen" target="_blank" class="underline underline-offset-2">HP guru (tab baru) untuk mencoba scan</a>
+    <button id="newDevice" class="underline underline-offset-2">Simulasi perangkat baru</button>
+    <a href="app-presensi.html" class="underline underline-offset-2">Kembali</a>
+  </span>
 </div>
-<main class="mx-auto grid max-w-6xl gap-8 p-6 md:grid-cols-[1fr_22rem] md:p-10">
+<main id="view"></main>
+<script>
+// Kiosk (SPEC §8.1, §8.4). The page has no session. It asks the server what this device is (`state`, from an httpOnly
+// cookie): unknown → request a pairing code; pending → show the code until an admin enters it; paired → ask for the
+// token every window, so the branch secret never reaches the browser.
+const view = document.getElementById('view')
+let mode = null, shown = -1, branchId = 0
+const pad = (n) => String(n).padStart(2, '0')
+
+function drawPending() {
+  view.innerHTML = `<section class="mx-auto flex min-h-[calc(100svh-2rem)] max-w-3xl flex-col items-center justify-center gap-8 p-6 text-center">
+    <div><div class="text-sm tracking-widest text-muted-foreground uppercase">Presensi guru</div><h1 class="text-3xl font-semibold">Perangkat ini belum dipasangkan</h1></div>
+    <div class="space-y-2"><div class="text-sm text-muted-foreground">Kode pemasangan</div>
+      <div id="pcode" class="font-mono text-6xl font-semibold tracking-[0.15em] tabular-nums md:text-7xl"></div>
+      <div class="text-xs text-muted-foreground">Berlaku <span id="pleft" class="tabular-nums"></span> lagi; kode baru muncul sendiri setelah habis.</div></div>
+    <ol class="max-w-md space-y-2 text-left text-sm text-muted-foreground">
+      <li><span class="font-medium text-foreground">1.</span> Admin cabang membuka aplikasi: Presensi guru, tab Perangkat kiosk.</li>
+      <li><span class="font-medium text-foreground">2.</span> Pilih Pasangkan perangkat, ketik kode di atas, beri nama perangkat.</li>
+      <li><span class="font-medium text-foreground">3.</span> Layar ini menampilkan QR presensi sendiri, tanpa login.</li>
+    </ol>
+    <div class="flex items-center gap-2 text-sm text-muted-foreground"><span class="size-2 animate-pulse rounded-full bg-primary"></span>Menunggu admin memasukkan kode…</div>
+  </section>`
+}
+function updatePending(st) {
+  const left = Math.max(0, Math.round((st.expiresAt - Date.now()) / 1000))
+  document.getElementById('pcode').textContent = S.kiosk.fmtCode(st.code)
+  document.getElementById('pleft').textContent = `${Math.floor(left / 60)}:${pad(left % 60)}`
+}
+
+function drawPaired(device) {
+  const branch = S.db.branches.find((b) => b.id === device.branchId)
+  if (!branch.active) {
+    view.innerHTML = `<section class="mx-auto flex min-h-[calc(100svh-2rem)] max-w-xl flex-col items-center justify-center gap-3 p-6 text-center">
+      <h1 class="text-2xl font-semibold">${branch.name} tidak aktif</h1><p class="text-sm text-muted-foreground">Presensi tidak dibuka untuk cabang yang dinonaktifkan. Hubungi admin pusat.</p></section>`
+    return false
+  }
+  view.innerHTML = `<div class="mx-auto grid max-w-6xl gap-8 p-6 md:grid-cols-[1fr_22rem] md:p-10">
   <section class="flex flex-col items-center justify-center gap-6 text-center">
-    <div><div class="text-sm tracking-widest text-muted-foreground uppercase">Presensi guru</div><h1 id="bName" class="text-3xl font-semibold"></h1></div>
+    <div><div class="text-sm tracking-widest text-muted-foreground uppercase">Presensi guru</div><h1 class="text-3xl font-semibold">${branch.name}</h1><div class="text-xs text-muted-foreground">${device.name}</div></div>
     <div class="rounded-2xl bg-white p-4 shadow-lg"><div id="qr" class="size-72 md:size-96 [&_svg]:size-full"></div></div>
     <div class="space-y-2"><div class="text-sm text-muted-foreground">atau ketik kode di HP</div><div id="code" class="font-mono text-5xl font-semibold tracking-[0.3em] tabular-nums"></div></div>
     <div class="w-72 space-y-1"><div class="h-1.5 overflow-hidden rounded-full bg-muted"><div id="bar" class="h-full bg-primary transition-[width] duration-1000 ease-linear"></div></div>
@@ -27,15 +67,11 @@
   <aside class="space-y-4">
     <div class="grid grid-cols-3 gap-2 text-center" id="counts"></div>
     <div class="rounded-xl border bg-card p-4"><h2 class="mb-2 text-sm font-medium">Hari ini</h2><ul id="list" class="divide-y text-sm"></ul></div>
-    <p class="text-xs text-muted-foreground">Token tidak disimpan: server menghitungnya dari rahasia cabang dan jendela 30 detik, dan menerima jendela saat ini serta sebelumnya.</p>
-  </aside>
-</main>
-<script>
-// Kiosk (SPEC §8.1): the page asks the server for the token each window, so the branch secret never reaches the browser.
-const branchId = S.branch || 1
-document.getElementById('bName').textContent = S.branchName(branchId)
-let shown = -1
-function tick() {
+    <p class="text-xs text-muted-foreground">Token tidak disimpan: server menghitungnya dari rahasia cabang dan jendela 30 detik, dan menerima jendela saat ini serta sebelumnya. Perangkat ini dikenali dari cookie, bukan dari akun; admin bisa mencabutnya kapan saja.</p>
+  </aside></div>`
+  return true
+}
+function tickQr() {
   const w = S.windowNow(), left = S.WINDOW - Math.floor(Date.now() / 1000) % S.WINDOW
   if (w !== shown) {
     shown = w
@@ -43,7 +79,7 @@ function tick() {
     document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
     document.getElementById('code').textContent = S.code(branchId, w)
     // Re-read attendance (the teacher tab writes to the same localStorage).
-    const fresh = JSON.parse(localStorage.getItem('bimbel-proto-v1')); if (fresh) S.db.attendance = fresh.attendance
+    const fresh = JSON.parse(localStorage.getItem('bimbel-proto-v2')); if (fresh) S.db.attendance = fresh.attendance
     drawList()
   }
   document.getElementById('left').textContent = left
@@ -58,7 +94,19 @@ function drawList() {
   document.getElementById('list').innerHTML = rows.map(({ t, a }) => `<li class="flex items-center justify-between py-2"><span>${t.name}</span><span class="text-xs tabular-nums text-muted-foreground">${
     !a ? 'belum' : a.status !== 'hadir' ? a.status : `${S.hm(a.in)}${a.out != null ? ' – ' + S.hm(a.out) : ' · mengajar'}`}</span></li>`).join('')
 }
-tick(); setInterval(tick, 1000); addEventListener('storage', () => { shown = -1; tick() })
+
+function route() {
+  let st = S.kiosk.state()
+  if (st.status === 'new') { S.kiosk.pair(); st = S.kiosk.state() } // an unknown, revoked or expired device asks for a new code
+  if (st.status === 'pending') {
+    if (mode !== 'pending') { mode = 'pending'; drawPending() }
+    return updatePending(st)
+  }
+  if (mode !== 'paired' && mode !== 'inactive') { mode = 'paired'; branchId = st.device.branchId; shown = -1; if (!drawPaired(st.device)) mode = 'inactive' }
+  if (mode === 'paired') tickQr()
+}
+document.getElementById('newDevice').addEventListener('click', () => { S.kiosk.forgetCookie(); mode = null; route() })
+route(); setInterval(route, 1000); addEventListener('storage', () => { shown = -1; route() })
 </script>
 </body>
 </html>

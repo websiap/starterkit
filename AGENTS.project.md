@@ -23,7 +23,7 @@ Cached by `opensrc path imismaindra/SIMANLES`. Useful places: `app/Services/` (r
 | bill | Tagihan SPP | One per student per month, idempotent. |
 | receipt | Kwitansi | Proof of payment; number `KW/<code>/<yyyy>/<mm>/<nnnn>`; public link `/k/:token`. |
 | cash entry | Kas | Income or expense of a branch; SPP and registration entries are automatic. |
-| kiosk | Layar QR | Branch screen showing the rotating attendance QR. |
+| kiosk | Layar QR | Branch screen showing the rotating attendance QR. It has no account: it is paired once with a code a branch admin enters (SPEC §8.4). |
 
 ## Rules specific to this project
 

@@ -158,9 +158,25 @@ save()
 const ui = JSON.parse(localStorage.getItem(KEY + '-ui') || '{"role":"cabang","branch":1}')
 const saveUi = () => localStorage.setItem(KEY + '-ui', JSON.stringify(ui))
 
+// Kiosk devices (SPEC §8.4): a screen opens /kiosk with no login, shows a pairing code, and a branch admin enters it.
+// A real kiosk keeps a secret in an httpOnly cookie and the server stores only its hash; here the cookie is the key
+// KC and the hash is the secret itself. Kept in a key of their own so data saved by older prototypes still loads.
+const KK = KEY + '-kiosk', KC = KEY + '-kiosk-cookie'
+const PAIR_TTL = 10 * 60 * 1000, PAIR_CAP = 100
+const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
+const kioskSeed = () => ({ next: 2, pairings: [], devices: [
+  { id: 1, branchId: 1, name: 'Meja depan', secret: 'seed', approvedBy: 'kasir.pnk', createdAt: '2026-11-17T01:10:00Z', lastSeenAt: '2026-11-23T10:02:00Z', revokedAt: null }] })
+const kk = (() => { try { const v = JSON.parse(localStorage.getItem(KK)); if (v && v.devices) return v } catch {} return kioskSeed() })()
+const saveKk = () => localStorage.setItem(KK, JSON.stringify(kk))
+const syncKk = () => { try { const v = JSON.parse(localStorage.getItem(KK)); if (v && v.devices) Object.assign(kk, v) } catch {} } // another tab may have written
+const agentLabel = (ua) => `${/Firefox/.test(ua) ? 'Firefox' : /Edg\//.test(ua) ? 'Edge' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Peramban'} di ${/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux'}`
+const randomHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('')
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+if (!localStorage.getItem(KK)) saveKk()
+
 window.S = {
   db, save, TODAY, NOW_MIN, LEVELS, DAYS, MONTHS, WINDOW, level, gradeLabel, hm, parseHm,
-  reset() { localStorage.removeItem(KEY); location.reload() },
+  reset() { [KEY, KK, KC].forEach((k) => localStorage.removeItem(k)); location.reload() },
   /** The prototype's viewer: 'pusat' sees every branch (branch 0 = all), 'cabang' is the admin of branch 1. */
   get role() { return ui.role }, set role(r) { ui.role = r; if (r === 'cabang') ui.branch = 1; saveUi() },
   get branch() { return ui.role === 'cabang' ? 1 : ui.branch }, set branch(b) { ui.branch = b; saveUi() },
@@ -216,6 +232,62 @@ window.S = {
   get weekdays() { return db.settings.weekdays },
   log(action, detail, branchId = null) { db.audit.push({ id: db.next.audit++, at: new Date().toISOString(), username: this.me[this.role], branchId, action, detail }); save() },
   windowNow, token, code,
+  /** Kiosk devices (SPEC §8.4). `state` is what the public kiosk route answers from the cookie. */
+  kiosk: {
+    PAIR_TTL, fmtCode: (c) => `${c.slice(0, 4)}-${c.slice(4)}`,
+    /** Paired devices the viewer may see: the admin's branch, or all (or the picked one) for the central admin. */
+    devices() { syncKk(); return kk.devices.filter((d) => window.S.inScope(d.branchId)) },
+    /** { status: 'paired', device } | { status: 'pending', code, expiresAt } | { status: 'new' } (also for a revoked or expired one). */
+    state() {
+      syncKk()
+      const secret = localStorage.getItem(KC), now = Date.now()
+      const device = secret && kk.devices.find((d) => d.secret === secret && !d.revokedAt)
+      if (device) { // last_seen_at moves at most once a minute
+        if (!device.lastSeenAt || now - Date.parse(device.lastSeenAt) > 60000) { device.lastSeenAt = new Date(now).toISOString(); saveKk() }
+        return { status: 'paired', device }
+      }
+      const p = secret && kk.pairings.find((x) => x.secret === secret && x.expiresAt > now)
+      return p ? { status: 'pending', code: p.code, expiresAt: p.expiresAt } : { status: 'new' }
+    },
+    /** POST /api/kiosk/pair: always a fresh secret and code; expired requests are purged, pending ones are capped. */
+    pair() {
+      syncKk()
+      const now = Date.now()
+      kk.pairings = kk.pairings.filter((p) => p.expiresAt > now)
+      if (kk.pairings.length >= PAIR_CAP) throw new Error('Terlalu banyak permintaan pemasangan. Coba lagi beberapa menit lagi.')
+      let c; do { c = Array.from({ length: 8 }, () => PAIR_ALPHABET[Math.floor(Math.random() * PAIR_ALPHABET.length)]).join('') } while (kk.pairings.some((p) => p.code === c))
+      const secret = randomHex(16)
+      kk.pairings.push({ secret, code: c, createdAt: now, expiresAt: now + PAIR_TTL, agent: agentLabel(navigator.userAgent) })
+      localStorage.setItem(KC, secret); saveKk()
+    },
+    /** What the pair dialog shows after the code is typed, so the admin can compare it with the screen. */
+    lookup(raw) {
+      syncKk()
+      const p = kk.pairings.find((x) => x.code === normCode(raw) && x.expiresAt > Date.now())
+      return p ? { agent: p.agent, at: p.createdAt } : null
+    },
+    /** bimbelKioskApprove: the admin picks the branch (a branch admin only their own) and names the device. */
+    approve(raw, branchId, name) {
+      syncKk()
+      const p = kk.pairings.find((x) => x.code === normCode(raw) && x.expiresAt > Date.now())
+      if (!p) throw new Error('Kode tidak ditemukan atau sudah kedaluwarsa. Periksa kode di layar kiosk.')
+      if (!branchId) throw new Error('Pilih satu cabang dulu.')
+      if (!String(name).trim()) throw new Error('Beri nama perangkat, mis. "Meja depan".')
+      const S = window.S
+      kk.devices.push({ id: kk.next++, branchId, name: name.trim(), secret: p.secret, approvedBy: S.me[S.role], createdAt: new Date().toISOString(), lastSeenAt: null, revokedAt: null })
+      kk.pairings = kk.pairings.filter((x) => x !== p); saveKk()
+      S.log('Kiosk dipasangkan', `${name.trim()}, ${S.branchName(branchId)}`, branchId)
+    },
+    revoke(id) {
+      syncKk()
+      const d = kk.devices.find((x) => x.id === id && window.S.inScope(x.branchId)) // another branch answers like a missing one
+      if (!d) throw new Error('Perangkat tidak ditemukan.')
+      d.revokedAt = new Date().toISOString(); saveKk()
+      window.S.log('Kiosk dicabut', `${d.name}, ${window.S.branchName(d.branchId)}`, d.branchId)
+    },
+    /** Prototype only: pretend this browser is a different, unpaired screen. */
+    forgetCookie() { localStorage.removeItem(KC) },
+  },
   /** Teacher scan state machine (SPEC §8.2). Returns { ok, text }. */
   scan(teacherId, branchId, input, nowMin) {
     const w = windowNow(), v = String(input || '').trim().toUpperCase()

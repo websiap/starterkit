@@ -86,12 +86,14 @@ Tests: TC-12, TC-13, a teacher gets 403 (TC-15), automatic entries cannot be edi
 ### 7. Attendance by QR
 
 - [ ] Token functions (HMAC window, six-digit code, constant-time compare) with unit tests for window edges.
-- [ ] Kiosk page (full screen, QR via a lazily loaded generator, countdown, today's counts); `Ganti rahasia QR`.
+- [ ] Kiosk device pairing (SPEC §8.4): tables `kiosks` and `kiosk_pairings` (rowless) in the migration; public page `/kiosk` and public routes `GET /api/kiosk/state`, `POST /api/kiosk/pair` (`access = 'public'`; the Worker owns the `bimbel_kiosk` cookie and passes only its hash); RPC `bimbelKioskPair`, `bimbelKioskState` (in `write`), `bimbelKioskLookup`, `bimbelKioskApprove`, `bimbelKioskRevoke`, `bimbelKioskList`.
+- [ ] Kiosk screen states (new, pending code with countdown, paired QR, branch inactive; full screen, QR via a lazily loaded generator, countdown, today's counts); `Ganti rahasia QR`.
+- [ ] Admin tab Perangkat kiosk under Presensi guru: list with last seen, `Pasangkan perangkat` dialog (code, name, branch for the central admin, preview of the browser from the request), `Cabut`; audit rows.
 - [ ] Scan page for teachers: camera with `jsQR` (lazy, pinned), code fallback, result screen; `?b=&t=` deep link from the phone camera.
 - [ ] Manual entry and correction by the branch admin.
 - [ ] Summaries: today, 7 days, month; teacher's own history and totals.
 
-Tests: TC-14, the scan state machine (check-in, too soon, check-out, complete, manual leave), teacher of another branch refused, previous window accepted.
+Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, complete, manual leave), teacher of another branch refused, previous window accepted. Starter-wide: the public kiosk routes sit under `access = 'public'`, `bimbelKioskState` and `bimbelKioskPair` are wrapped in `write(...)`.
 
 ### 8. Dashboards and the teacher's phone layout
 
@@ -109,3 +111,4 @@ Tests: TC-14, the scan state machine (check-in, too soon, check-out, complete, m
 
 - 2026-11-24: reference studied; SPEC, PLAN, interactive spec and prototypes drafted.
 - 2026-11-24: user decisions: username sign-in for everyone, SPP installments allowed, lesson days configurable, other defaults kept (SPEC §9); automatic billing on/off with a chosen day. Documents and prototypes updated.
+- 2026-11-24: kiosk device changed from a logged-in branch admin to pairing by code (SPEC §8.4, decision 5): new tables `kiosks` and `kiosk_pairings`, phase 7 steps, TC-16. Kiosk prototype and the Presensi guru tab Perangkat kiosk follow it.

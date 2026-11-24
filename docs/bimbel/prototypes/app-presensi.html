@@ -14,7 +14,7 @@
 <script>
 // Attendance summaries and manual entry (SPEC §8.3).
 const db = S.db
-let tab = 'hari'
+let tab = location.hash === '#kiosk' ? 'kiosk' : 'hari'
 const DATES = ['2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-23', S.TODAY]
 const teachersInScope = () => db.teachers.filter((t) => t.active && (!S.branch || t.branches.includes(S.branch)))
 const cell = (a) => !a ? '<span class="text-muted-foreground">—</span>' : a.status !== 'hadir' ? `<span class="badge badge-warning">${a.status}</span>` : `<span class="tabular-nums">${S.hm(a.in)}${a.out != null ? '–' + S.hm(a.out) : ''}</span>`
@@ -22,8 +22,8 @@ function render() {
   const ts = teachersInScope()
   const at = (t, d) => db.attendance.find((a) => a.teacherId === t.id && a.date === d)
   const head = UI.head('Presensi guru', S.branch ? S.branchName(S.branch) : 'Semua cabang',
-    `${S.branch ? `<button class="btn btn-outline" onclick="openManual()"><i data-lucide="pencil-line"></i>Catat manual</button>` : ''}<a class="btn btn-primary" href="kiosk.html"><i data-lucide="qr-code"></i>Buka layar QR</a>`)
-  const tabs = `<div class="tabs-list">${[['hari', 'Hari ini'], ['minggu', '7 hari'], ['bulan', 'Bulan ini']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
+    `${S.branch ? `<button class="btn btn-outline" onclick="openManual()"><i data-lucide="pencil-line"></i>Catat manual</button>` : ''}<a class="btn btn-primary" href="kiosk.html" target="_blank"><i data-lucide="qr-code"></i>Buka layar kiosk</a>`)
+  const tabs = `<div class="tabs-list">${[['hari', 'Hari ini'], ['minggu', '7 hari'], ['bulan', 'Bulan ini'], ['kiosk', 'Perangkat kiosk']].map(([k, l]) => `<button class="tabs-trigger" aria-selected="${tab === k}" onclick="tab='${k}';render()">${l}</button>`).join('')}</div>`
   let body = ''
   if (tab === 'hari') {
     // Scheduled today = teachers with a session on Tuesday; all active teachers when none.
@@ -40,6 +40,18 @@ function render() {
   } else if (tab === 'minggu') {
     body = `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th>${DATES.map((d) => `<th>${UI.date(d).replace(' 2026', '')}</th>`).join('')}</tr></thead><tbody>
       ${ts.map((t) => `<tr><td class="font-medium">${t.name}</td>${DATES.map((d) => `<td>${cell(at(t, d))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  } else if (tab === 'kiosk') {
+    // Paired kiosk screens (SPEC §8.4): the viewer's branch, or every branch for the central admin.
+    const dt = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'belum pernah'
+    const status = (d) => d.revokedAt ? '<span class="badge badge-outline">Dicabut</span>' : d.lastSeenAt && Date.now() - Date.parse(d.lastSeenAt) < 120000 ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-secondary">Tidak terlihat</span>'
+    const ds = S.kiosk.devices().sort((a, b) => (a.revokedAt ? 1 : 0) - (b.revokedAt ? 1 : 0) || b.id - a.id)
+    body = `<div class="flex flex-wrap items-center justify-between gap-3"><p class="max-w-2xl text-sm text-muted-foreground">Layar QR di meja cabang tidak memakai login. Buka alamat <span class="font-mono">/kiosk</span> di perangkatnya, lalu masukkan kode yang muncul di layar itu.</p>
+      <button class="btn btn-primary" onclick="openPair()"><i data-lucide="link"></i>Pasangkan perangkat</button></div>
+      <div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Perangkat</th><th>Cabang</th><th>Dipasangkan oleh</th><th>Dipasangkan</th><th>Terakhir aktif</th><th>Status</th><th></th></tr></thead><tbody>
+      ${ds.length ? ds.map((d) => `<tr class="${d.revokedAt ? 'opacity-60' : ''}"><td class="font-medium">${UI.esc(d.name)}</td><td>${S.branchName(d.branchId)}</td><td class="text-muted-foreground">${d.approvedBy}</td>
+        <td class="tabular-nums text-muted-foreground">${dt(d.createdAt)}</td><td class="tabular-nums text-muted-foreground">${dt(d.lastSeenAt)}</td><td>${status(d)}</td>
+        <td class="text-right">${d.revokedAt ? '' : `<button class="btn btn-outline btn-sm" onclick="openRevoke(${d.id})">Cabut</button>`}</td></tr>`).join('') : '<tr><td colspan="7" class="py-8 text-center text-muted-foreground">Belum ada perangkat kiosk. Pasangkan yang pertama.</td></tr>'}</tbody></table></div>
+      <p class="text-xs text-muted-foreground">Perangkat yang dicabut berhenti menampilkan QR pada permintaan berikutnya (paling lama satu jendela, 30 detik) dan meminta kode baru. Memasang atau mencabut masuk audit log.</p>`
   } else {
     body = `<div class="overflow-x-auto rounded-lg border"><table class="tbl"><thead><tr><th>Guru</th><th class="text-right">Hadir</th><th class="text-right">Izin</th><th class="text-right">Sakit</th><th class="text-right">Alpa</th><th class="text-right">Rata-rata jam</th></tr></thead><tbody>
       ${ts.map((t) => { const rs = db.attendance.filter((a) => a.teacherId === t.id && a.date.startsWith('2026-11')); const done = rs.filter((a) => a.in != null && a.out != null); const avg = done.length ? done.reduce((x, a) => x + a.out - a.in, 0) / done.length : 0
@@ -64,6 +76,42 @@ function saveManual() {
   Object.assign(a, { status: st, note: document.getElementById('mN').value, method: 'manual', in: st === 'hadir' && inV ? S.parseHm(inV) : null, out: st === 'hadir' && outV ? S.parseHm(outV) : null })
   S.save(); S.log('Absensi manual', `${S.teacher(t).name}, ${d}: ${st}`, S.branch); P.close('manual'); render(); P.toast('Presensi tersimpan.')
 }
+
+// Kiosk devices (SPEC §8.4): `bimbelKioskApprove` and `bimbelKioskRevoke`. A branch admin works on their own branch only.
+document.body.insertAdjacentHTML('beforeend',
+  UI.dialog('pair', 'Pasangkan perangkat kiosk', '<div id="pairBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="savePair()">Pasangkan</button>`)
+  + UI.dialog('revoke', 'Cabut perangkat kiosk?', '<div id="revokeBody"></div>', `<button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" onclick="saveRevoke()">Cabut</button>`))
+let revokeId = 0
+function openPair() {
+  document.getElementById('pairBody').innerHTML = `${UI.field('Kode di layar kiosk', '<input id="pCode" class="input font-mono text-lg uppercase tracking-widest" maxlength="9" autocomplete="off" placeholder="XXXX-XXXX" oninput="lookupPair()">', 'Delapan huruf dan angka, berlaku 10 menit sejak muncul di layar.')}
+    <div id="pFound" class="min-h-5 text-sm"></div>
+    ${UI.field('Nama perangkat', '<input id="pName" class="input" placeholder="Mis. Meja depan">')}
+    ${S.branch ? `<p class="text-sm text-muted-foreground">Cabang: <span class="font-medium text-foreground">${S.branchName(S.branch)}</span></p>`
+      : UI.field('Cabang', `<select id="pBranch" class="input"><option value="">Pilih cabang</option>${S.db.branches.filter((b) => b.active).map((b) => `<option value="${b.id}">${b.name}</option>`).join('')}</select>`)}
+    <p id="pErr" class="text-sm text-destructive" hidden></p>`
+  P.open('pair'); document.getElementById('pCode').focus()
+}
+function lookupPair() {
+  const v = document.getElementById('pCode').value.trim(), f = v && S.kiosk.lookup(v)
+  document.getElementById('pFound').innerHTML = !v ? '' : f
+    ? `<span class="badge badge-success">Kode ditemukan</span> <span class="text-muted-foreground">${f.agent}, muncul pukul ${new Date(f.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Cocokkan dengan layar.</span>`
+    : '<span class="text-muted-foreground">Belum ada kode yang cocok.</span>'
+}
+function savePair() {
+  const err = document.getElementById('pErr')
+  try {
+    S.kiosk.approve(document.getElementById('pCode').value, S.branch || Number(document.getElementById('pBranch').value), document.getElementById('pName').value)
+  } catch (e) { err.textContent = e.message; err.hidden = false; return }
+  P.close('pair'); render(); P.toast('Perangkat dipasangkan. Layar kiosk akan menampilkan QR.')
+}
+function openRevoke(id) {
+  const d = S.kiosk.devices().find((x) => x.id === id); if (!d) return
+  revokeId = id
+  document.getElementById('revokeBody').innerHTML = `<p class="text-sm">Perangkat <span class="font-medium">${UI.esc(d.name)}</span> (${S.branchName(d.branchId)}) berhenti menampilkan QR dan meminta kode pemasangan baru. Pakai ini untuk layar yang hilang atau dipindah.</p>`
+  P.open('revoke')
+}
+function saveRevoke() { S.kiosk.revoke(revokeId); P.close('revoke'); render(); P.toast('Perangkat dicabut.') }
+addEventListener('storage', () => { if (tab === 'kiosk') render() })
 </script>
 </body>
 </html>
