@@ -43,7 +43,7 @@ export function meOf(sql: SqlStorage, userId: number): Me {
 }
 
 /** Only these roles pass; anything else gets 403. */
-export function require(actor: Actor, ...roles: BimbelRole[]): BimbelError | null {
+export function allow(actor: Actor, ...roles: BimbelRole[]): BimbelError | null {
   return actor.role && roles.includes(actor.role) ? null : forbidden
 }
 

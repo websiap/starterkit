@@ -4,17 +4,19 @@
 
 - Branch `usecase/bimbel` in the worktree `../websiap-starterkit-bimbel`, made from `main` at `0b87207`. Nothing pushed.
 - The user set the goal (2026-11-24) of finishing every PLAN phase with work committed in steps. Release (`bimbel/v0.1.0`) and deployment still need a separate request.
-- Phase 0 is done and committed (see the PLAN log). Step status lives in [PLAN.md](PLAN.md); this file only says where to pick up.
+- Phases 0 and 1 are done and committed (see the PLAN log). Step status lives in [PLAN.md](PLAN.md); this file only says where to pick up.
 - Naming: the project is called **bimbel** everywhere. Never use the reference app's name as a project term.
 
 ## Next
 
-PLAN phase 1 (branches and staff accounts). The seed script (`bun run seed`, phase 0's last item) is written after phase 3 or 4, when the create APIs it calls exist.
+PLAN phase 2 (students). The seed script (`bun run seed`, phase 0's last item) is written after phase 3 or 4, when the create APIs it calls exist.
 
 ## What exists
 
 - `src/features/bimbel/`: `plugin.ts` (RPC entries, only delegates), `migrations.ts` (`bimbel_0001_core`, every table of SPEC §3), `settings.ts`, `contract.ts` (types, parsers, error helpers shared with the browser), `access.ts` (`actorOf`, `meOf`, `scopeBranch`, `activeBranch`), `audit.ts`, `http.ts` (route helpers: `reply`, `ids`, `branchQuery`), `client.ts`, `app/` (React pages, `me.ts` holds the role the `session` hook loads), `routes/`, `test-support.ts` (test helpers, never imported by the Worker).
 - `src/project/config.ts`: `home` and `notes` off, `areas: 'combined'`, role labels. The plugin serves `/` (redirect to `/app`), `/app` (Beranda) and `/admin` (leaves for `/app`).
+- UI helpers in `app/`: `branch.tsx` (`useBranch`, `BranchPicker`, `branchParam`, `NeedBranch`), `fields.tsx` (`Field`), `me.ts`. Forms use `FormDialog` from `@/features/auth/admin/UserDialogs`; paged lists use `useDataTable` with `extra: ['cabang', …]` so the branch stays in the URL.
+- Tests: `test-support.ts` has `api()` (central admin plus `get/post/put/patch/del`), `newBranch`, `newStaff`, `withSql`.
 - Server functions return `{ error, status }` for failures (`isError`); routes pass the result to `reply()`.
 
 ## Good to know

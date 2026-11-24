@@ -84,3 +84,32 @@ export function clock(minutes: number): string {
 }
 
 export const rupiah = (amount: number) => `Rp ${amount.toLocaleString('id-ID')}`
+
+// ---------- Branches and branch admin accounts (phase 1) ----------
+
+export type BranchInput = { code: string; name: string; address: string; active?: boolean }
+export type BranchSummary = {
+  id: number; code: string; name: string; address: string; active: boolean
+  staff: number; teachers: number; students: number
+  /** True once a receipt carries the code: it can no longer change. */
+  codeLocked: boolean
+}
+
+export function parseBranch(value: unknown, partial = false): BranchInput | BimbelError {
+  const input = asRecord(value)
+  if (!input) return invalid('Isi permintaan tidak valid.')
+  const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : ''
+  const name = text(input.name, 100)
+  const address = text(input.address, 300, true)
+  if (!partial && !/^[A-Z0-9]{2,12}$/.test(code)) return invalid('Kode cabang 2–12 huruf besar atau angka.')
+  if (partial && code && !/^[A-Z0-9]{2,12}$/.test(code)) return invalid('Kode cabang 2–12 huruf besar atau angka.')
+  if (!name) return invalid('Nama cabang wajib diisi (paling banyak 100 karakter).')
+  if (address === null) return invalid('Alamat paling banyak 300 karakter.')
+  if ('active' in input && typeof input.active !== 'boolean') return invalid('Status cabang tidak valid.')
+  return { code, name, address, ...(typeof input.active === 'boolean' ? { active: input.active } : {}) }
+}
+
+export type StaffMember = { userId: number; username: string; active: boolean; branchId: number; branchName: string; createdAt: string }
+export type StaffInput = { username: string; password: string; branchId: number }
+
+export type AuditRow = { id: number; at: string; username: string; branchId: number | null; branchName: string | null; action: string; detail: Record<string, unknown> }

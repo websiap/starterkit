@@ -28,10 +28,10 @@ Exit: an admin sees an empty Dashboard; a member without a link sees the "belum 
 
 ### 1. Branches and staff accounts
 
-- [ ] Settings page (central admin): branches list, create, edit, deactivate; code unique and immutable once a receipt uses it.
-- [ ] Branch admin accounts: create (username, initial password, branch) and move between branches; listed under the branch.
-- [ ] Branch picker in the top bar for the central admin (`?cabang=`), hidden for others.
-- [ ] Audit writer (`audit.ts`) used from here on; audit page with filters (action, branch, user, period).
+- [x] Settings page (central admin): branches list, create, edit, deactivate; code unique and immutable once a receipt uses it.
+- [x] Branch admin accounts: create (username, initial password, branch) and move between branches; listed under the branch.
+- [x] Branch picker in the top bar for the central admin (`?cabang=`), hidden for others.
+- [x] Audit writer (`audit.ts`) used from here on; audit page with filters (action, branch, user, period).
 
 Tests: TC-03; a branch admin cannot read another branch's admin list; deactivated branch refuses new students.
 
@@ -113,3 +113,4 @@ Tests: TC-14, TC-16, the scan state machine (check-in, too soon, check-out, comp
 - 2026-11-24: user decisions: username sign-in for everyone, SPP installments allowed, lesson days configurable, other defaults kept (SPEC §9); automatic billing on/off with a chosen day. Documents and prototypes updated.
 - 2026-11-24: kiosk device changed from a logged-in branch admin to pairing by code (SPEC §8.4, decision 5): new tables `kiosks` and `kiosk_pairings`, phase 7 steps, TC-16. Kiosk prototype and the Presensi guru tab Perangkat kiosk follow it.
 - 2026-11-24: phase 0 done: `init-project bimbel`, config (home and notes off, combined areas), plugin with migration `bimbel_0001_core`, `actorOf`/`meOf`, `GET /api/bimbel/me`, the `session` hook, and a role-aware Beranda. `bimbel_audit.user_id` has no foreign key: an `ON DELETE SET NULL` would update an append-only table. Seed script postponed (it needs the create APIs).
+- 2026-11-24: phase 1 done: branches (create, edit, deactivate, code locked once a receipt carries it), branch admin accounts (create, move), branch picker in the top bar (`?cabang=`, remembered for the session), audit writer and the audit page with filters. Usernames cannot contain dots (starter rule: `a-z 0-9 _ -`).
