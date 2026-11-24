@@ -2,6 +2,9 @@ import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server
 import type { Actor } from './contract'
 import * as silsilah from './server'
 
+/** Open sockets of this plugin are accepted with this tag. */
+const TAG = 'silsilah'
+
 const plugin = definePlugin({
   name: 'silsilah',
   after: ['auth'],
@@ -79,6 +82,7 @@ const plugin = definePlugin({
     silsilahPerson: read(({ sql }: RpcContext, actor: Actor, id: string) => silsilah.readPerson(sql, actor, id)),
     silsilahChanges: read(({ sql }: RpcContext, options: Parameters<typeof silsilah.listChanges>[1]) => silsilah.listChanges(sql, options)),
     silsilahListPeople: read(({ sql }: RpcContext, actor: Actor, search: string) => silsilah.listPeople(sql, actor, search)),
+    silsilahUnusedPhoto: read(({ sql }: RpcContext, key: string) => silsilah.orphanedKey(sql, key) ?? null),
     silsilahMyAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.myAccess(sql, actor)),
     silsilahListAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.listAccess(sql, actor)),
     silsilahCreatePerson: write(({ sql }: RpcContext, actor: Actor, body: unknown, relations?: unknown[]) => silsilah.createPerson(sql, actor, body, relations)),
@@ -89,6 +93,21 @@ const plugin = definePlugin({
     silsilahUpdateRelationship: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown, body: unknown) => silsilah.updateRelationship(sql, actor, id, version, body)),
     silsilahDeleteRelationship: write(({ sql }: RpcContext, actor: Actor, id: string, version: unknown) => silsilah.deleteRelationship(sql, actor, id, version)),
     silsilahSetAccess: write(({ sql }: RpcContext, actor: Actor, userId: number, body: unknown) => silsilah.setAccess(sql, actor, userId, body)),
+  },
+  // Live updates: a socket per open page. A write sends `{ type: 'changed', revision }` (no content); the page refetches.
+  init: ({ state }: RpcContext) => state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')),
+  fetch: (ctx: RpcContext, request: Request) => {
+    if (new URL(request.url).pathname !== '/api/silsilah/live' || request.headers.get('Upgrade') !== 'websocket') return null
+    const pair = new WebSocketPair()
+    ctx.state.acceptWebSocket(pair[1], [TAG])
+    return new Response(null, { status: 101, webSocket: pair[0] })
+  },
+  afterWrite: ({ sql, state }: RpcContext, method: string, result: unknown) => {
+    if (!method.startsWith('silsilah') || (typeof result === 'object' && result !== null && 'error' in result)) return
+    const message = JSON.stringify({ type: 'changed', revision: silsilah.revision(sql) })
+    for (const socket of state.getWebSockets(TAG)) {
+      try { socket.send(message) } catch { /* a closing socket */ }
+    }
   },
 })
 export default plugin

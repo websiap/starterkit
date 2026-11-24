@@ -152,7 +152,7 @@ export function readPerson(sql: SqlStorage, actor: Actor, id: string): PersonDet
 // ---- People ----------------------------------------------------------------------------------------------------
 
 /** Returns the photo key when no person uses it any more (the caller then deletes the stored object), else undefined. */
-function orphanedKey(sql: SqlStorage, key: string | null): string | undefined {
+export function orphanedKey(sql: SqlStorage, key: string | null): string | undefined {
   if (!key) return undefined
   return sql.exec('SELECT 1 FROM silsilah_people WHERE photo_key = ? LIMIT 1', key).toArray().length === 0 ? key : undefined
 }
