@@ -24,7 +24,7 @@ Rules for every step:
 - [x] SPEC.md, PLAN.md, HANDOFF.md, `AGENTS.project.md`.
 - [x] Visual spec `spec-interactive.html` and clickable prototypes in `prototypes/` (starter theme, made-up family).
 - [x] User reviews the spec; all five questions decided as recommended (2026-11-24).
-- [ ] `src/project/config.ts` (`appName`, `areas: 'combined'`, `disabled: ['notes']`), `src/project/env.d.ts` (`PHOTOS: R2Bucket`), `r2_buckets` in `wrangler.jsonc`, `NOTICE.md` with HERITG's MIT notice.
+- [x] `src/project/config.ts` (`appName`, `areas: 'combined'`, `disabled: ['notes']`), `src/project/env.d.ts` (`PHOTOS: R2Bucket`), `r2_buckets` in `wrangler.jsonc` (bucket `silsilah-photos`, created by `bun run deploy`), `NOTICE.md` with HERITG's MIT notice.
 
 ### 1. Data and API
 - [ ] Port `types.ts`, the validation parts of `domain.ts`, `relationshipRoles.ts`, `birthOrder.ts` into `silsilah/shared/`, with their tests.
