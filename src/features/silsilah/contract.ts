@@ -1,0 +1,36 @@
+// Shared by the server and the pages: no React, Hono, or database imports.
+import type { FamilyRelationship, Person } from './shared/types'
+
+/** Who is calling, from the session (the route fills it; nothing from the request body). */
+export type Actor = { id: number; name: string; admin: boolean }
+
+export type SilsilahError = { error: string; status: 400 | 403 | 404 | 409 }
+export const isError = (value: unknown): value is SilsilahError =>
+  typeof value === 'object' && value !== null && 'error' in value && 'status' in value
+
+export const MESSAGES = {
+  forbidden: 'Kamu hanya bisa melihat silsilah ini.',
+  adminOnly: 'Hanya admin yang bisa melakukan ini.',
+  personMissing: 'Orang tidak ditemukan.',
+  relationshipMissing: 'Hubungan tidak ditemukan.',
+  duplicate: 'Hubungan ini sudah ada.',
+} as const
+
+export const conflictMessage = (name: string | null) => `Data ini baru saja diubah oleh ${name ?? 'anggota lain'}. Muat ulang untuk melihat perubahannya.`
+
+export type TreeData = { revision: number; people: Person[]; relationships: FamilyRelationship[] }
+
+export type ChangeAction = 'create' | 'update' | 'delete' | 'import'
+export type ChangeEntity = 'person' | 'relationship' | 'tree'
+export type Change = { id: number; at: string; userId: number | null; userName: string; action: ChangeAction; entity: ChangeEntity; entityId: string | null; summary: string }
+export type ChangesPage = { changes: Change[]; nextCursor: number | null }
+
+export type PersonDetail = { person: Person; relationships: FamilyRelationship[]; changes: Change[] }
+
+/** What a person write returns: the saved records and the tree revision after the write. */
+export type PersonWrite = { person: Person; relationships: FamilyRelationship[]; revision: number; orphanKey?: string }
+export type RelationshipWrite = { relationship: FamilyRelationship; revision: number }
+export type DeleteResult = { deleted: true; revision: number; orphanKey?: string }
+
+export type AccessInfo = { canEdit: boolean; personId: string | null }
+export type AccessRow = AccessInfo & { userId: number; username: string; role: 'admin' | 'member'; active: boolean }

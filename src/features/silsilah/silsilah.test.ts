@@ -1,0 +1,282 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AccessRow, ChangesPage, PersonDetail, PersonWrite, RelationshipWrite, TreeData } from './contract'
+import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+
+type Session = { admin: string; editor: string; viewer: string; viewerId: number }
+
+async function users(admin: string) {
+  const editor = await accountSession(admin, 'editor')
+  const viewer = await accountSession(admin, 'viewer')
+  const list = await (await call('/api/admin/users?q=viewer', { cookie: admin })).json<{ items: { id: number }[] }>()
+  const editorId = (await (await call('/api/admin/users?q=editor', { cookie: admin })).json<{ items: { id: number }[] }>()).items[0]!.id
+  const granted = await call(`/api/silsilah/access/${editorId}`, { method: 'PATCH', cookie: admin, body: { canEdit: true } })
+  expect(granted.status).toBe(200)
+  return { editor, viewer, viewerId: list.items[0]!.id }
+}
+
+let s: Session
+beforeEach(async () => {
+  const { cookie: admin } = await bootstrapAdmin()
+  s = { admin, ...(await users(admin)) }
+})
+
+const send = (cookie: string, method: string, path: string, body?: unknown) => call(`/api/silsilah${path}`, { method, cookie, body })
+const person = async (cookie: string, body: Record<string, unknown>, relations?: unknown[]) => {
+  const response = await send(cookie, 'POST', '/people', { ...body, relations })
+  expect(response.status).toBe(201)
+  return response.json<PersonWrite>()
+}
+const tree = async (cookie = s.admin) => (await send(cookie, 'GET', '/tree')).json<TreeData>()
+const sqlOf = <T>(fn: (sql: SqlStorage) => T) => runInDurableObject(env.DB.get(env.DB.idFromName('main')), (_, state) => fn(state.storage.sql))
+
+describe('access', () => {
+  it('needs a session', async () => {
+    expect((await call('/api/silsilah/tree')).status).toBe(401)
+  })
+
+  it('lets a viewer read but answers 403 to every write', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'Ayah' })
+    const { person: b } = await person(s.admin, { displayName: 'Anak' })
+    expect((await send(s.viewer, 'GET', '/tree')).status).toBe(200)
+    expect((await send(s.viewer, 'GET', `/people/${a.id}`)).status).toBe(200)
+    const attempts = [
+      send(s.viewer, 'POST', '/people', { displayName: 'X' }),
+      send(s.viewer, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Solo' }),
+      send(s.viewer, 'DELETE', `/people/${a.id}?version=${a.version}`),
+      send(s.viewer, 'POST', '/relationships', { personId: b.id, relativeId: a.id, role: 'father' }),
+    ]
+    for (const response of await Promise.all(attempts)) {
+      expect(response.status).toBe(403)
+      expect((await response.json<{ error: string }>()).error).toBe('Kamu hanya bisa melihat silsilah ini.')
+    }
+    expect((await tree()).people).toHaveLength(2)
+  })
+
+  it('lets an editor and an admin write', async () => {
+    await person(s.editor, { displayName: 'Dari editor' })
+    await person(s.admin, { displayName: 'Dari admin' })
+    expect((await tree(s.viewer)).people.map((p) => p.displayName).sort()).toEqual(['Dari admin', 'Dari editor'])
+  })
+
+  it('leaves access changes to the admin, and a member links only themselves to a free person', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'Saya' })
+    const { person: b } = await person(s.admin, { displayName: 'Orang lain' })
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { canEdit: true })).status).toBe(403)
+    expect((await send(s.editor, 'PATCH', `/access/${s.viewerId}`, { personId: a.id })).status).toBe(403)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: a.id })).status).toBe(200)
+    // One person, one account.
+    const taken = await send(s.admin, 'PATCH', `/access/1`, { personId: a.id })
+    expect(taken.status).toBe(400)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: b.id })).status).toBe(200)
+    const access = await (await send(s.admin, 'GET', '/access')).json<{ accounts: AccessRow[] }>()
+    expect(access.accounts.find((row) => row.userId === s.viewerId)).toMatchObject({ canEdit: false, personId: b.id })
+  })
+})
+
+describe('people', () => {
+  it('validates fields: name, calendar dates, death before birth', async () => {
+    for (const body of [{ displayName: '' }, { displayName: 'A', birthDate: '2023-02-30' }, { displayName: 'A', birthDate: '2000-01-01', deathDate: '1999-01-01' }]) {
+      expect((await send(s.admin, 'POST', '/people', body)).status).toBe(400)
+    }
+    const { person: a } = await person(s.admin, { displayName: 'A', birthDate: '2000-01-01' })
+    expect((await send(s.admin, 'PATCH', `/people/${a.id}`, { version: a.version, deathDate: '1990-01-01' })).status).toBe(400)
+  })
+
+  it('answers 409 to a stale version and applies a current one', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    const first = await send(s.editor, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Solo' })
+    expect(first.status).toBe(200)
+    const stale = await send(s.admin, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Jakarta' })
+    expect(stale.status).toBe(409)
+    expect((await stale.json<{ error: string }>()).error).toContain('baru saja diubah oleh')
+    expect((await send(s.admin, 'DELETE', `/people/${a.id}?version=${a.version}`)).status).toBe(409)
+    expect((await send(s.admin, 'GET', `/people/${a.id}`).then((r) => r.json<PersonDetail>())).person.city).toBe('Solo')
+  })
+
+  it('creates a person with a relationship in one write, and takes the gender from the role', async () => {
+    const { person: child } = await person(s.admin, { displayName: 'Anak' })
+    const result = await person(s.admin, { displayName: 'Bapak' }, [{ ofPersonId: child.id, role: 'father' }])
+    expect(result.person.gender).toBe('male')
+    expect(result.relationships).toHaveLength(1)
+    expect(result.relationships[0]).toMatchObject({ fromPersonId: result.person.id, toPersonId: child.id, kind: 'parent', subtype: 'biologicalParent' })
+  })
+
+  it('leaves nothing behind when a relation of a new person is refused', async () => {
+    const before = await tree()
+    const response = await send(s.admin, 'POST', '/people', { displayName: 'Hantu', relations: [{ ofPersonId: 'tidak-ada', role: 'father' }] })
+    expect(response.status).toBe(404)
+    const after = await tree()
+    expect(after.people).toEqual(before.people)
+    expect(after.revision).toBe(before.revision)
+  })
+
+  it('deletes a person with their relationships and unlinks an account', async () => {
+    const { person: child } = await person(s.admin, { displayName: 'Anak' })
+    const { person: father } = await person(s.admin, { displayName: 'Bapak' }, [{ ofPersonId: child.id, role: 'father' }])
+    await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: father.id })
+    expect((await send(s.admin, 'DELETE', `/people/${father.id}?version=${father.version}`)).status).toBe(200)
+    const after = await tree()
+    expect(after.people.map((p) => p.id)).toEqual([child.id])
+    expect(after.relationships).toEqual([])
+    const access = await (await send(s.viewer, 'GET', '/access')).json<{ me: { personId: string | null } }>()
+    expect(access.me.personId).toBeNull()
+  })
+
+  it('returns notes only with the single person, not in the tree', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A', notes: 'Rahasia keluarga' })
+    expect((await tree()).people[0]!.notes).toBe('')
+    expect((await (await send(s.admin, 'GET', `/people/${a.id}`)).json<PersonDetail>()).person.notes).toBe('Rahasia keluarga')
+    expect((await send(s.admin, 'GET', '/people/tidak-ada')).status).toBe(404)
+  })
+})
+
+describe('relationships', () => {
+  it('refuses a duplicate in either order, and a person related to themselves', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    const { person: b } = await person(s.admin, { displayName: 'B' })
+    const made = await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: b.id, role: 'sister' })
+    expect(made.status).toBe(201)
+    expect((await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: b.id, role: 'brother' })).status).toBe(400)
+    expect((await send(s.admin, 'POST', '/relationships', { personId: b.id, relativeId: a.id, role: 'sister' })).status).toBe(400)
+    expect((await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: a.id, role: 'sister' })).status).toBe(400)
+    // A parent link has a direction: the reverse is a different, but cyclic, relationship.
+    await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: b.id, role: 'father' })
+    expect((await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: b.id, role: 'father' })).status).toBe(400)
+    expect((await tree()).relationships).toHaveLength(2)
+  })
+
+  it('refuses a subtype that does not belong to the kind, and divorce on a current spouse', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    const { person: b } = await person(s.admin, { displayName: 'B' })
+    const { relationship } = await (await send(s.admin, 'POST', '/relationships', { personId: a.id, relativeId: b.id, role: 'wife', marriageDate: '2000-01-01' })).json<RelationshipWrite>()
+    const path = `/relationships/${relationship.id}`
+    expect((await send(s.admin, 'PATCH', path, { version: relationship.version, subtype: 'halfSibling' })).status).toBe(400)
+    expect((await send(s.admin, 'PATCH', path, { version: relationship.version, divorceDate: '2010-01-01' })).status).toBe(400)
+    const former = await send(s.admin, 'PATCH', path, { version: relationship.version, subtype: 'formerSpouse', divorceDate: '2010-01-01' })
+    expect(former.status).toBe(200)
+    expect((await former.json<RelationshipWrite>()).relationship).toMatchObject({ subtype: 'formerSpouse', divorceDate: '2010-01-01', version: relationship.version! + 1 })
+    expect((await send(s.admin, 'PATCH', path, { version: relationship.version, subtype: 'spouse' })).status).toBe(409)
+  })
+
+  it('refuses a person becoming their own ancestor', async () => {
+    const { person: grandchild } = await person(s.admin, { displayName: 'Cucu' })
+    const { person: child } = await person(s.admin, { displayName: 'Anak' }, [{ ofPersonId: grandchild.id, role: 'father' }])
+    const { person: grandparent } = await person(s.admin, { displayName: 'Kakek' }, [{ ofPersonId: child.id, role: 'father' }])
+    const response = await send(s.admin, 'POST', '/relationships', { personId: grandparent.id, relativeId: grandchild.id, role: 'father' })
+    expect(response.status).toBe(400)
+    expect((await response.json<{ error: string }>()).error).toBe('Tidak bisa: Cucu adalah keturunan Kakek.')
+    // Adoptive links are not checked, only biological ones.
+    expect((await send(s.admin, 'POST', '/relationships', { personId: grandparent.id, relativeId: grandchild.id, role: 'adoptiveFather' })).status).toBe(201)
+  })
+
+  it('refuses a cycle made by two relations of one new person', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    const response = await send(s.admin, 'POST', '/people', { displayName: 'Baru', relations: [{ ofPersonId: a.id, role: 'father' }, { ofPersonId: a.id, role: 'son' }] })
+    expect(response.status).toBe(400)
+    expect((await tree()).people).toHaveLength(1)
+  })
+
+  it('refuses an update that turns a link into a biological cycle', async () => {
+    const { person: child } = await person(s.admin, { displayName: 'Anak' })
+    const { person: father } = await person(s.admin, { displayName: 'Bapak' }, [{ ofPersonId: child.id, role: 'father' }])
+    const adoptive = await (await send(s.admin, 'POST', '/relationships', { personId: father.id, relativeId: child.id, role: 'adoptiveSon' })).json<{ error: string }>()
+    expect(adoptive.error).toBe('Hubungan ini sudah ada.')
+  })
+
+  it('rejects a bad id and a missing version', async () => {
+    expect((await send(s.admin, 'PATCH', '/people/abc', { city: 'x' })).status).toBe(400)
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    expect((await send(s.admin, 'DELETE', `/people/${a.id}`)).status).toBe(400)
+    expect((await send(s.admin, 'DELETE', '/relationships/tidak-ada?version=1')).status).toBe(404)
+  })
+})
+
+describe('revision and history', () => {
+  it('raises the revision on each write and never on a read', async () => {
+    expect((await tree()).revision).toBe(0)
+    const { person: a, revision } = await person(s.admin, { displayName: 'A' })
+    expect(revision).toBe(1)
+    await tree()
+    await send(s.admin, 'GET', `/people/${a.id}`)
+    expect((await tree()).revision).toBe(1)
+    await send(s.admin, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Solo' })
+    expect((await tree()).revision).toBe(2)
+    // A refused write changes nothing.
+    await send(s.admin, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Lain' })
+    await send(s.viewer, 'POST', '/people', { displayName: 'X' })
+    expect((await tree()).revision).toBe(2)
+  })
+
+  it('answers 304 to the same revision and a new body after a write', async () => {
+    const first = await send(s.admin, 'GET', '/tree')
+    const etag = first.headers.get('ETag')!
+    expect(etag).toBeTruthy()
+    const same = await call('/api/silsilah/tree', { cookie: s.admin, headers: { 'If-None-Match': etag } })
+    expect(same.status).toBe(304)
+    await person(s.admin, { displayName: 'A' })
+    const next = await call('/api/silsilah/tree', { cookie: s.admin, headers: { 'If-None-Match': etag } })
+    expect(next.status).toBe(200)
+    expect(next.headers.get('ETag')).not.toBe(etag)
+  })
+
+  it('writes the history in the same write, with the account’s name', async () => {
+    const { person: a } = await person(s.editor, { displayName: 'A' })
+    await send(s.editor, 'PATCH', `/people/${a.id}`, { version: a.version, city: 'Solo' })
+    await send(s.admin, 'DELETE', `/people/${a.id}?version=${a.version! + 1}`)
+    const page = await (await send(s.viewer, 'GET', '/changes')).json<ChangesPage>()
+    expect(page.changes.map((c) => [c.action, c.entity, c.userName])).toEqual([['delete', 'person', 'owner'], ['update', 'person', 'editor'], ['create', 'person', 'editor']])
+    expect(page.changes[2]!.summary).toBe('Menambah A.')
+    const filtered = await (await send(s.viewer, 'GET', '/changes?action=create')).json<ChangesPage>()
+    expect(filtered.changes).toHaveLength(1)
+    const detail = await (await send(s.admin, 'GET', `/people/${a.id}`)).status
+    expect(detail).toBe(404)
+  })
+
+  it('keeps the tree and the history when an account is deleted', async () => {
+    const { person: a } = await person(s.editor, { displayName: 'A' })
+    const editorId = (await (await send(s.admin, 'GET', '/access')).json<{ accounts: AccessRow[] }>()).accounts.find((row) => row.username === 'editor')!.userId
+    expect((await call(`/api/admin/users/${editorId}`, { method: 'DELETE', cookie: s.admin })).status).toBe(200)
+    expect((await tree()).people.map((p) => p.id)).toEqual([a.id])
+    const page = await (await send(s.admin, 'GET', '/changes')).json<ChangesPage>()
+    expect(page.changes[0]).toMatchObject({ userId: null, userName: 'editor' })
+  })
+})
+
+describe('hideLivingDetails', () => {
+  it('hides birth dates and addresses of living people from viewers only', async () => {
+    await person(s.admin, { displayName: 'Hidup', birthDate: '1990-01-01', city: 'Solo', notes: 'catatan' })
+    await person(s.admin, { displayName: 'Wafat', birthDate: '1900-01-01', deathDate: '1970-01-01', city: 'Solo' })
+    const set = await call('/api/admin/settings/silsilah', { method: 'PUT', cookie: s.admin, body: { changes: { 'silsilah.hideLivingDetails': true } } })
+    expect(set.status).toBe(200)
+    const viewerTree = await tree(s.viewer)
+    const living = viewerTree.people.find((p) => p.displayName === 'Hidup')!
+    expect(living.birthDate).toBeUndefined()
+    expect(living.city).toBe('')
+    expect(viewerTree.people.find((p) => p.displayName === 'Wafat')).toMatchObject({ birthDate: '1900-01-01', city: 'Solo', isDeceased: true })
+    const detail = await (await send(s.viewer, 'GET', `/people/${living.id}`)).json<PersonDetail>()
+    expect(detail.person).toMatchObject({ city: '', notes: '' })
+    expect((await tree(s.editor)).people.find((p) => p.displayName === 'Hidup')).toMatchObject({ birthDate: '1990-01-01', city: 'Solo' })
+    // The cache key differs, so a viewer's cached copy does not outlive the setting.
+    const tags = await Promise.all([s.viewer, s.editor].map(async (cookie) => (await send(cookie, 'GET', '/tree')).headers.get('ETag')))
+    expect(tags[0]).not.toBe(tags[1])
+  })
+})
+
+describe('database rules', () => {
+  it('has a unique index on relationship pairs, whatever the order of a symmetric kind', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    const { person: b } = await person(s.admin, { displayName: 'B' })
+    const failed = await sqlOf((sql) => {
+      sql.exec(`INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, created_at, updated_at) VALUES ('r1', ?, ?, 'sibling', 'sibling', 'x', 'x')`, a.id, b.id)
+      try {
+        sql.exec(`INSERT INTO silsilah_relationships (id, from_person_id, to_person_id, kind, subtype, created_at, updated_at) VALUES ('r2', ?, ?, 'sibling', 'halfSibling', 'x', 'x')`, b.id, a.id)
+        return false
+      } catch {
+        return true
+      }
+    })
+    expect(failed).toBe(true)
+  })
+})

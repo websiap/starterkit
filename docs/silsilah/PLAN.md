@@ -24,15 +24,15 @@ Rules for every step:
 - [x] SPEC.md, PLAN.md, HANDOFF.md, `AGENTS.project.md`.
 - [x] Visual spec `spec-interactive.html` and clickable prototypes in `prototypes/` (starter theme, made-up family).
 - [x] User reviews the spec; all five questions decided as recommended (2026-11-24).
-- [x] `src/project/config.ts` (`appName`, `areas: 'combined'`, `disabled: ['notes']`), `src/project/env.d.ts` (`PHOTOS: R2Bucket`), `r2_buckets` in `wrangler.jsonc` (bucket `silsilah-photos`, created by `bun run deploy`), `NOTICE.md` with HERITG's MIT notice.
+- [x] `src/project/config.ts` (`appName`, `areas: 'combined'`, `disabled: ['notes']`), `src/project/env.d.ts` (`PHOTOS: R2Bucket`), `r2_buckets` in `wrangler.jsonc` (bucket `silsilah-files`, created by `bun run deploy`), `NOTICE.md` with HERITG's MIT notice.
 
 ### 1. Data and API
-- [ ] Port `types.ts`, the validation parts of `domain.ts`, `relationshipRoles.ts`, `birthOrder.ts` into `silsilah/shared/`, with their tests.
-- [ ] Migration `silsilah_0001_tree`: people, relationships (unique pair indexes), access, changes, meta.
-- [ ] `settings.ts`: title, terminology, hideLivingDetails.
-- [ ] `server.ts` + RPC: tree read with revision, person CRUD, relationship CRUD, version checks, ancestor-cycle check, history rows, access rules.
-- [ ] Routes under `/api/silsilah` (SPEC "API"), `ETag`/`304` on `/tree`.
-- [ ] Tests: viewer writes answer 403; editor and admin write; stale `version` answers 409; duplicate and self relationships refused, either endpoint order; wrong subtype for kind; death before birth; ancestor cycle; deleting a person removes their relationships and unlinks an account; history written in the same write; revision rises on each write and never on a read; `hideLivingDetails` for viewers.
+- [x] Port `types.ts`, the validation parts of `domain.ts`, `relationshipRoles.ts`, `birthOrder.ts` into `silsilah/shared/`, with their tests. (`domain.ts` works on HERITG's local `AppData`, so its rules were rewritten as `shared/validation.ts` instead of copied; `types.ts` drops `treeId` and gains `photoKey`, `photoUrl`, `isDeceased`, `version`.)
+- [x] Migration `silsilah_0001_tree`: people, relationships (unique pair indexes), access, changes, meta.
+- [x] `settings.ts`: title, terminology, hideLivingDetails.
+- [x] `server.ts` + RPC: tree read with revision, person CRUD, relationship CRUD, version checks, ancestor-cycle check, history rows, access rules.
+- [x] Routes under `/api/silsilah` (SPEC "API"), `ETag`/`304` on `/tree`.
+- [x] Tests: viewer writes answer 403; editor and admin write; stale `version` answers 409; duplicate and self relationships refused, either endpoint order; wrong subtype for kind; death before birth; ancestor cycle; deleting a person removes their relationships and unlinks an account; history written in the same write; revision rises on each write and never on a read; `hideLivingDetails` for viewers.
 
 ### 2. The tree, read-only
 - [ ] Port `layout.ts`, `scene.ts`, `connectionPlan.ts`, the corridor and routing modules, `treePreparation.worker.ts`, with their tests.
@@ -73,3 +73,4 @@ Rules for every step:
 
 - 2026-11-24: Decided with the user: web only; accounts required; one installation per family in the user's own Cloudflare account (server-readable data, no end-to-end encryption); one shared tree; no payments. Project name `silsilah`.
 - 2026-11-24: Spec questions decided as recommended: R2 required for photos; new members are viewers; offline is read-only and later; no public link in the first version; ancestor cycles refused at write time.
+- 2026-11-24: Phase 1 done. A person's relations are sent with the create (`relations: [{ ofPersonId, role }]`, the new person is the `role` of `ofPersonId`); all checks run before any write, so a refused relation leaves nothing behind. Bucket renamed `silsilah-files` (the spec's `<worker-name>-files`).
