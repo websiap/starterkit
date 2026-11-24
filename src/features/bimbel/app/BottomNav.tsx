@@ -3,15 +3,15 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Banknote, Building2, CalendarDays, Database, Ellipsis, GraduationCap, Home, LogOut, QrCode, ScrollText, Settings, UserCheck, UserRound, Users, Wallet } from 'lucide-react'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/components/sheet'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
 import type { BimbelRole } from '../contract'
 import { BranchPicker } from './branch'
+import { Drawer } from './Drawer'
 import { useMe } from './me'
 
 // The bottom navigation of phones. A teacher gets their four pages; the central admin and a branch admin get four main
-// pages and a `Lainnya` button that opens the rest as a list. It is drawn into the page body, so the starter's sidebar
+// pages and a `Lainnya` button that opens the rest as a list in a drawer. It is drawn into the page body, so the starter's sidebar
 // layout stays as it is (the sidebar is still there behind the menu button), and it hides from the `md` width up.
 
 type Icon = ComponentType<{ className?: string }>
@@ -57,7 +57,7 @@ function Tab({ item }: { item: Item }) {
   return <NavLink to={item.to} end={item.end} className={style}><item.icon className="size-5" />{item.label}</NavLink>
 }
 
-function MoreSheet({ role, onNavigate }: { role: 'pusat' | 'cabang'; onNavigate: () => void }) {
+function MoreList({ role, onNavigate }: { role: 'pusat' | 'cabang'; onNavigate: () => void }) {
   const items = MORE[role]
   return (
     <ul className="grid gap-1 px-2 pb-4">
@@ -106,12 +106,9 @@ export function BottomNav() {
         </ul>
       </nav>
       {admin && (
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="bottom" className="max-h-[80dvh] overflow-auto rounded-t-xl pb-[env(safe-area-inset-bottom)] md:hidden">
-            <SheetHeader><SheetTitle>Menu lainnya</SheetTitle><SheetDescription className="sr-only">Halaman lain dan akun Anda.</SheetDescription></SheetHeader>
-            <MoreSheet role={role as 'pusat' | 'cabang'} onNavigate={() => setOpen(false)} />
-          </SheetContent>
-        </Sheet>
+        <Drawer open={open} onOpenChange={setOpen} title="Menu lainnya" description="Halaman lain dan akun Anda." className="md:hidden">
+          <MoreList role={role as 'pusat' | 'cabang'} onNavigate={() => setOpen(false)} />
+        </Drawer>
       )}
     </>, document.body)
 }
