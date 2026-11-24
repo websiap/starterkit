@@ -1,7 +1,8 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AccessRow, ChangesPage, PersonDetail, PersonWrite, RelationshipWrite, TreeData } from './contract'
+import type { ListPage } from '@/features/list/contract'
+import type { AccessRow, ChangesPage, PersonDetail, PersonListRow, PersonWrite, RelationshipWrite, TreeData } from './contract'
 import { accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 type Session = { admin: string; editor: string; viewer: string; viewerId: number }
@@ -278,5 +279,36 @@ describe('database rules', () => {
       }
     })
     expect(failed).toBe(true)
+  })
+})
+
+describe('people list', () => {
+  const list = async (cookie: string, query = '') => (await send(cookie, 'GET', `/people${query}`)).json<ListPage<PersonListRow>>()
+
+  beforeEach(async () => {
+    await person(s.admin, { displayName: 'Siti', gender: 'female', birthDate: '1950-01-01', deathDate: '2010-01-01', city: 'Solo' })
+    await person(s.admin, { displayName: 'Budi', gender: 'male', birthDate: '1990-05-05', city: 'Jakarta' })
+    await person(s.admin, { displayName: 'Andi', gender: 'male' })
+  })
+
+  it('pages, sorts by name or birth date, searches, and filters', async () => {
+    expect((await list(s.viewer)).items.map((row) => row.name)).toEqual(['Andi', 'Budi', 'Siti'])
+    expect((await list(s.viewer, '?sort=birth_date')).items.map((row) => row.name)).toEqual(['Siti', 'Budi', 'Andi'])
+    expect((await list(s.viewer, '?q=ud')).items.map((row) => row.name)).toEqual(['Budi'])
+    expect((await list(s.viewer, '?status=deceased')).items.map((row) => row.name)).toEqual(['Siti'])
+    expect((await list(s.viewer, '?status=living&gender=male')).items.map((row) => row.name)).toEqual(['Andi', 'Budi'])
+    const page = await list(s.viewer, '?size=2&page=2')
+    expect(page).toMatchObject({ total: 3 })
+    expect(page.items).toHaveLength(1)
+  })
+
+  it('needs a session, and hides living details from viewers when the setting asks', async () => {
+    expect((await call('/api/silsilah/people')).status).toBe(401)
+    await call('/api/admin/settings/silsilah', { method: 'PUT', cookie: s.admin, body: { changes: { 'silsilah.hideLivingDetails': true } } })
+    const viewer = (await list(s.viewer, '?sort=birth_date')).items
+    expect(viewer.find((row) => row.name === 'Budi')).toMatchObject({ birth_date: null, city: '' })
+    expect(viewer.map((row) => row.name)).toEqual(['Andi', 'Budi', 'Siti'])
+    expect(viewer.find((row) => row.name === 'Siti')).toMatchObject({ birth_date: '1950-01-01', city: 'Solo', deceased: 1 })
+    expect((await list(s.editor)).items.find((row) => row.name === 'Budi')).toMatchObject({ birth_date: '1990-05-05', city: 'Jakarta' })
   })
 })

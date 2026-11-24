@@ -78,6 +78,7 @@ const plugin = definePlugin({
     silsilahTree: read(({ sql }: RpcContext, actor: Actor) => silsilah.readTree(sql, actor)),
     silsilahPerson: read(({ sql }: RpcContext, actor: Actor, id: string) => silsilah.readPerson(sql, actor, id)),
     silsilahChanges: read(({ sql }: RpcContext, options: Parameters<typeof silsilah.listChanges>[1]) => silsilah.listChanges(sql, options)),
+    silsilahListPeople: read(({ sql }: RpcContext, actor: Actor, search: string) => silsilah.listPeople(sql, actor, search)),
     silsilahMyAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.myAccess(sql, actor)),
     silsilahListAccess: read(({ sql }: RpcContext, actor: Actor) => silsilah.listAccess(sql, actor)),
     silsilahCreatePerson: write(({ sql }: RpcContext, actor: Actor, body: unknown, relations?: unknown[]) => silsilah.createPerson(sql, actor, body, relations)),

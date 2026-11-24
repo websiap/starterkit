@@ -34,3 +34,6 @@ export type DeleteResult = { deleted: true; revision: number; orphanKey?: string
 
 export type AccessInfo = { canEdit: boolean; personId: string | null }
 export type AccessRow = AccessInfo & { userId: number; username: string; role: 'admin' | 'member'; active: boolean }
+
+/** A row of the people list. */
+export type PersonListRow = { id: string; name: string; gender: 'female' | 'male' | 'unspecified'; deceased: number; photo_key: string | null; birth_date: string | null; city: string }

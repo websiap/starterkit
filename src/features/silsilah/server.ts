@@ -1,10 +1,12 @@
 // Runs inside the Db Durable Object. The tree belongs to the family, not to an account: every signed-in account reads
 // all of it; writes need edit access (an admin, or a member with `silsilah_access.can_edit`).
 // Every update and delete carries the row's `version`. Do not `await` between a check and the write that depends on it.
+import type { ListPage } from '@/features/list/contract'
 import { getSetting } from '@/features/settings/read'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import {
   conflictMessage, isError, MESSAGES,
-  type AccessInfo, type AccessRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
+  type AccessInfo, type AccessRow, type PersonListRow, type Actor, type Change, type ChangeAction, type ChangeEntity, type ChangesPage, type DeleteResult,
   type PersonDetail, type PersonWrite, type RelationshipWrite, type SilsilahError, type TreeData,
 } from './contract'
 import { DIRECT_ROLE_DEFAULTS } from './shared/relationshipRoles'
@@ -375,4 +377,28 @@ export function setAccess(sql: SqlStorage, actor: Actor, userId: number, body: u
   if (input.personId !== undefined) sql.exec('UPDATE silsilah_access SET person_id = ? WHERE user_id = ?', input.personId, userId)
   const row = sql.exec<{ can_edit: number; person_id: string | null }>('SELECT can_edit, person_id FROM silsilah_access WHERE user_id = ?', userId).one()
   return { userId, username: user.username, role: user.role, active: user.active === 1, canEdit: user.role === 'admin' || row.can_edit === 1, personId: row.person_id }
+}
+
+// ---- The people list -------------------------------------------------------------------------------------------
+
+const DECEASED = '(CASE WHEN is_deceased = 1 OR death_date IS NOT NULL THEN 1 ELSE 0 END)'
+
+/** `search` is the raw query string (q, sort, page, size, gender, status). Viewers get no birth dates of living people when the setting hides them. */
+export function listPeople(sql: SqlStorage, actor: Actor, search: string): ListPage<PersonListRow> {
+  const hide = hidesLiving(sql, actor)
+  const spec: ListSpec = {
+    search: 'display_name',
+    // With living details hidden, sorting by birth date would reveal their order.
+    sort: { name: 'display_name COLLATE NOCASE', birth_date: hide ? 'display_name COLLATE NOCASE' : "COALESCE(birth_date, '9999')" },
+    defaultSort: 'name',
+    facets: {
+      gender: { column: 'gender', values: { female: 'female', male: 'male', unspecified: 'unspecified' } },
+      status: { column: DECEASED, values: { living: 0, deceased: 1 } },
+    },
+  }
+  const living = `${DECEASED} = 0`
+  const columns = `id, display_name AS name, gender, ${DECEASED} AS deceased, photo_key,
+    ${hide ? `CASE WHEN ${living} THEN NULL ELSE birth_date END` : 'birth_date'} AS birth_date,
+    ${hide ? `CASE WHEN ${living} THEN '' ELSE city END` : 'city'} AS city`
+  return listPage<PersonListRow>(sql, 'silsilah_people', columns, spec, parseListQuery(new URLSearchParams(search), spec))
 }

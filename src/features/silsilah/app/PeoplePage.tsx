@@ -1,0 +1,32 @@
+/** @jsxImportSource react */
+import { Link } from 'react-router-dom'
+import { Badge } from '@/ui/components/badge'
+import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
+import { useDataTable } from '@/ui/data-table/use-data-table'
+import { PageHeader } from '@/ui/page'
+import { date } from '@/ui/shared'
+import type { PersonListRow } from '../contract'
+
+const GENDERS = { female: 'Perempuan', male: 'Laki-laki', unspecified: 'Tidak disebut' } as const
+
+const FACETS: Facet[] = [
+  { id: 'status', title: 'Status', options: [{ value: 'living', label: 'Hidup' }, { value: 'deceased', label: 'Wafat' }] },
+  { id: 'gender', title: 'Jenis kelamin', options: Object.entries(GENDERS).map(([value, label]) => ({ value, label })) },
+]
+const FACET_IDS = FACETS.map((facet) => facet.id)
+
+const columns: Column<PersonListRow>[] = [
+  { id: 'name', header: 'Nama', sortable: true, className: 'max-w-80', cell: (row) => <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/app/orang/${row.id}`}>{row.name}</Link> },
+  { id: 'gender', header: 'Jenis kelamin', cell: (row) => <span className="text-muted-foreground">{GENDERS[row.gender]}</span> },
+  { id: 'birth_date', header: 'Lahir', sortable: true, cell: (row) => <span className="text-muted-foreground">{row.birth_date ? date.format(new Date(row.birth_date)) : '—'}</span> },
+  { id: 'status', header: 'Status', cell: (row) => <Badge variant={row.deceased ? 'secondary' : 'default'}>{row.deceased ? 'Wafat' : 'Hidup'}</Badge> },
+  { id: 'city', header: 'Kota', cell: (row) => <span className="text-muted-foreground">{row.city || '—'}</span> },
+]
+
+export default function PeoplePage() {
+  const table = useDataTable<PersonListRow>({ endpoint: '/api/silsilah/people', facets: FACET_IDS, defaultSort: 'name' })
+  return <div className="space-y-6">
+    <PageHeader title="Orang" description="Semua orang di silsilah. Pilih satu untuk melihat profilnya." />
+    <DataTable table={table} columns={columns} facets={FACETS} rowKey={(row) => row.id} searchPlaceholder="Cari nama…" empty="Belum ada orang di silsilah ini." />
+  </div>
+}

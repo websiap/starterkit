@@ -106,7 +106,7 @@ export default function TreePage() {
     <PageHeader title={title} description={`${people.length} orang · ${relationships.length} hubungan`}
       actions={<Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>} />
 
-    <div className="silsilah-tree canvas-frame overflow-hidden rounded-xl border" style={{ height: 'calc(100svh - 12rem)', minHeight: 420, position: 'relative' }}>
+    <div className="silsilah-tree canvas-frame overflow-hidden rounded-xl border" style={{ height: 'calc(100svh - 10rem)', minHeight: 420, position: 'relative' }}>
       <div className={`canvas-chart-layer${mode === 'fan' && !empty ? ' is-hidden' : ''}`} aria-hidden={mode === 'fan' && !empty} inert={mode === 'fan' && !empty}>
         <SvgTreeCanvas
           actionsVisible

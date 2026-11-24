@@ -4,6 +4,8 @@ import { jsonInput } from '@/features/auth/http'
 import { database } from '@/server/db'
 import { actorOf, respond } from '@/features/silsilah/http'
 
+export const GET: Handler<Env> = async (c) => c.json(await database(c.env).silsilahListPeople(actorOf(c), new URL(c.req.url).search))
+
 /** `{ ...person fields, relations?: [{ ofPersonId, role, marriageDate?, divorceDate? }] }`: the new person is the `role` of `ofPersonId`. */
 export const POST: Handler<Env> = async (c) => {
   const input = await jsonInput(c)

@@ -1,0 +1,87 @@
+/** @jsxImportSource react */
+import { Link, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Network } from 'lucide-react'
+import { Badge } from '@/ui/components/badge'
+import { Button } from '@/ui/components/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
+import { Skeleton } from '@/ui/components/skeleton'
+import { PageHeader } from '@/ui/page'
+import { RequestError, date, request } from '@/ui/shared'
+import type { PersonDetail } from '../contract'
+import { createTranslator, type MessageKey } from '../shared/i18n'
+import { roleForRelationship } from '../shared/relationshipRoles'
+import type { Person } from '../shared/types'
+import { useTree } from './api'
+import { personLifeSummary } from './tree/lifeSummary'
+
+const t = createTranslator('id')
+const GENDERS = { female: 'Perempuan', male: 'Laki-laki', unspecified: 'Tidak disebut' } as const
+const ACTIONS = { create: 'Menambah', update: 'Mengubah', delete: 'Menghapus', import: 'Mengimpor' } as const
+const when = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+
+const Field = ({ label, children }: { label: string; children: React.ReactNode }) => children ? <div><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm">{children}</dd></div> : null
+
+export default function ProfilePage() {
+  const { id = '' } = useParams()
+  const detail = useQuery({ queryKey: [`/api/silsilah/people/${id}`], queryFn: () => request<PersonDetail>(`/api/silsilah/people/${id}`) })
+  const { people } = useTree()
+
+  if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-48 w-full" /></div>
+  if (detail.error) {
+    const missing = detail.error instanceof RequestError && detail.error.status === 404
+    return <div className="space-y-4"><PageHeader back={{ to: '/app/orang', label: 'Orang' }} title={missing ? 'Orang tidak ditemukan' : 'Gagal memuat'} description={missing ? 'Orang ini sudah dihapus atau tautannya salah.' : detail.error.message} /></div>
+  }
+  const { person, relationships, changes } = detail.data!
+  const byId = new Map<string, Person>(people.map((item) => [item.id, item]))
+  const life = personLifeSummary(person, 'id')
+  const address = [person.addressLine, person.city, person.province, person.country, person.postalCode].filter(Boolean).join(', ')
+
+  return <div className="space-y-6">
+    <PageHeader back={{ to: '/app/orang', label: 'Orang' }} title={person.displayName} description={life}
+      actions={<Button asChild variant="outline"><Link to={`/app?orang=${person.id}`}><Network />Lihat di pohon</Link></Button>} />
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle>Data diri</CardTitle></CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-2 gap-4">
+            <Field label="Jenis kelamin">{GENDERS[person.gender]}</Field>
+            <Field label="Status"><Badge variant={person.isDeceased ? 'secondary' : 'default'}>{person.isDeceased ? 'Wafat' : 'Hidup'}</Badge></Field>
+            <Field label="Lahir">{person.birthDate ? date.format(new Date(person.birthDate)) : null}</Field>
+            <Field label="Wafat">{person.deathDate ? date.format(new Date(person.deathDate)) : null}</Field>
+            <Field label="Urutan lahir">{person.birthOrderOverride}</Field>
+            <Field label="Alamat">{address}</Field>
+          </dl>
+          {person.notes ? <p className="mt-4 whitespace-pre-wrap border-t pt-4 text-sm">{person.notes}</p> : null}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Hubungan</CardTitle></CardHeader>
+        <CardContent>
+          {relationships.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada hubungan.</p> : <ul className="space-y-2">
+            {relationships.map((relationship) => {
+              const other = byId.get(relationship.fromPersonId === person.id ? relationship.toPersonId : relationship.fromPersonId)
+              if (!other) return null
+              const dates = [relationship.marriageDate && `menikah ${date.format(new Date(relationship.marriageDate))}`, relationship.divorceDate && `bercerai ${date.format(new Date(relationship.divorceDate))}`].filter(Boolean).join(', ')
+              return <li className="flex items-baseline justify-between gap-3 text-sm" key={relationship.id}>
+                <Link className="font-medium hover:text-primary hover:underline" to={`/app/orang/${other.id}`}>{other.displayName}</Link>
+                <span className="text-right text-muted-foreground">{t(roleForRelationship(relationship, person.id, other) as MessageKey)}{dates ? ` · ${dates}` : ''}</span>
+              </li>
+            })}
+          </ul>}
+        </CardContent>
+      </Card>
+    </div>
+    <Card>
+      <CardHeader><CardTitle>Riwayat</CardTitle></CardHeader>
+      <CardContent>
+        {changes.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada riwayat.</p> : <ul className="space-y-2">
+          {changes.map((change) => <li className="flex flex-wrap justify-between gap-x-4 text-sm" key={change.id}>
+            <span>{change.summary || `${ACTIONS[change.action]} data.`}</span>
+            <span className="text-muted-foreground">{change.userName} · {when.format(new Date(change.at))}</span>
+          </li>)}
+        </ul>}
+      </CardContent>
+    </Card>
+  </div>
+}

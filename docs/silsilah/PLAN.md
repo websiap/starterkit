@@ -35,11 +35,11 @@ Rules for every step:
 - [x] Tests: viewer writes answer 403; editor and admin write; stale `version` answers 409; duplicate and self relationships refused, either endpoint order; wrong subtype for kind; death before birth; ancestor cycle; deleting a person removes their relationships and unlinks an account; history written in the same write; revision rises on each write and never on a read; `hideLivingDetails` for viewers.
 
 ### 2. The tree, read-only
-- [ ] Port `layout.ts`, `scene.ts`, `connectionPlan.ts`, the corridor and routing modules, `treePreparation.worker.ts`, with their tests.
-- [ ] Port `kinship.ts` with its tests; the terminology choice.
-- [ ] `/app` Pohon: SVG canvas (Focus, Full, Fan), selection panel, zoom/fit/center, depth controls, Tampilan sheet ("Ini saya", terminology).
-- [ ] `/app/orang` list and `/app/orang/:id` profile; command palette search.
-- [ ] Browser check with a 300-person fixture (HERITG's `testFixtures/indonesianFamilies.ts` and `largeFamilyClarity` cases).
+- [x] Port `layout.ts`, `connectionPlan.ts`, the corridor and routing modules, `treePreparation.worker.ts`, with their tests (`scene.ts` is Excalidraw-only and was not ported; 586 tests in workerd, exported-SVG tests read the SVG text with `testSupport.ts` because workerd has no DOMParser).
+- [x] Port `kinship.ts` with its tests; the terminology choice.
+- [x] `/app` Pohon: SVG canvas (Focus, Full, Fan), selection panel, zoom/fit/center, depth controls, Tampilan sheet ("Ini saya", terminology).
+- [x] `/app/orang` list and `/app/orang/:id` profile; command palette search.
+- [x] Browser check with a large fixture: 208 people seeded through the API (Full view ready in 3 s, Focus, Fan, list, profile; no console errors). HERITG's own 500-person layout cases run as unit tests.
 
 ### 3. Editing
 - [ ] Person editor (dialog), add relative from the selected person, relationship dialog (subtype, dates), delete with confirmation.
@@ -74,3 +74,4 @@ Rules for every step:
 - 2026-11-24: Decided with the user: web only; accounts required; one installation per family in the user's own Cloudflare account (server-readable data, no end-to-end encryption); one shared tree; no payments. Project name `silsilah`.
 - 2026-11-24: Spec questions decided as recommended: R2 required for photos; new members are viewers; offline is read-only and later; no public link in the first version; ancestor cycles refused at write time.
 - 2026-11-24: Phase 1 done. A person's relations are sent with the create (`relations: [{ ofPersonId, role }]`, the new person is the `role` of `ofPersonId`); all checks run before any write, so a refused relation leaves nothing behind. Bucket renamed `silsilah-files` (the spec's `<worker-name>-files`).
+- 2026-11-24: Phase 2 done. Photos are fetched once and drawn as data URLs (SVG images cannot load other URLs). The chart sits on a fixed light sheet in both themes (its colors are part of the PNG/SVG exports). A new dev dependency (a DOM for tests) was refused, so tests use `testSupport.ts`.
