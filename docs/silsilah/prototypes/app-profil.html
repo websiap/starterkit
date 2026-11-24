@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="orang" data-title="Profil" class="max-w-4xl space-y-6"></main>
+<script>
+const F = window.FAM, S = F.S
+const id = new URLSearchParams(location.search).get('id') || window.ME || S.people[0].id
+function relRow(other, label, r) {
+  const p = F.byId(other); const term = window.ME ? F.kinship(window.ME, other, window.TERM) : ''
+  return `<tr><td><a class="font-medium hover:underline" href="?id=${other}">${P.esc(p.name)}</a>${p.deceased ? ' †' : ''}</td><td>${label}</td><td>${F.subtypeLabel(r.subtype)}</td><td class="text-muted-foreground">${P.esc(term || '—')}</td><td>${r.marriage ? F.DATE(r.marriage) : '—'}</td></tr>`
+}
+function paint() {
+  const p = F.byId(id); const page = document.getElementById('page')
+  if (!p) { page.innerHTML = '<div class="card items-center px-6 py-16 text-center"><p class="font-medium">Orang tidak ditemukan</p><p class="text-sm text-muted-foreground">Mungkin sudah dihapus anggota lain.</p><a class="btn btn-outline" href="app-orang.html">Kembali ke daftar</a></div>'; return }
+  const term = window.ME && id !== window.ME ? F.kinship(window.ME, id, window.TERM) : null
+  const rels = S.rels.filter((r) => r.from === id || r.to === id)
+  const rows = rels.map((r) => {
+    if (r.kind === 'parent') return r.to === id ? relRow(r.from, 'Orang tua', r) : relRow(r.to, 'Anak', r)
+    return relRow(r.from === id ? r.to : r.from, r.kind === 'partner' ? 'Pasangan' : 'Saudara', r)
+  }).join('')
+  const linked = S.accounts.find((a) => a.person === id)
+  const changes = S.changes.filter((c) => c.id === id || c.summary.includes(p.name)).slice(0, 8)
+  page.innerHTML = `
+    <a href="app-orang.html" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="arrow-left" class="size-4"></i>Orang</a>
+    <div class="flex flex-wrap items-start gap-4">
+      <span class="flex size-20 items-center justify-center rounded-full text-2xl font-semibold ${p.photo ? 'text-white' : 'bg-muted text-muted-foreground'}" style="${p.photo ? 'background:' + p.photo : ''}">${F.initials(p.name)}</span>
+      <div class="min-w-0 flex-1 space-y-1">
+        <h1 class="text-2xl font-semibold tracking-tight">${P.esc(p.name)}${p.deceased ? ' <span class="text-muted-foreground">†</span>' : ''}</h1>
+        <div class="flex flex-wrap gap-1.5">${id === window.ME ? '<span class="badge badge-default">Saya</span>' : ''}${term ? `<span class="badge badge-secondary">${P.esc(term)}</span>` : ''}${linked ? `<span class="badge badge-outline"><i data-lucide="user-round-check"></i>Akun ${P.esc(linked.username)}</span>` : ''}</div>
+      </div>
+      <div class="flex gap-2"><a class="btn btn-outline" href="app-pohon.html?p=${id}"><i data-lucide="network"></i>Lihat di pohon</a>${window.CAN_EDIT ? `<a class="btn btn-primary" href="app-pohon.html?p=${id}"><i data-lucide="pencil"></i>Ubah</a>` : ''}</div>
+    </div>
+    <div class="grid gap-4 md:grid-cols-3">
+      <div class="card gap-1 px-5 py-4 md:col-span-2">
+        <div class="kv"><span>Jenis kelamin</span><span>${p.gender === 'male' ? 'Laki-laki' : p.gender === 'female' ? 'Perempuan' : 'Tidak dicatat'}</span></div>
+        <div class="kv"><span>Lahir</span><span>${F.DATE(p.born, p.precision)}${p.precision === 'year' ? ' <span class="text-muted-foreground">(tahun saja)</span>' : ''}</span></div>
+        <div class="kv"><span>Wafat</span><span>${p.deceased ? (F.DATE(p.died) === '—' ? 'Tanggal tidak diketahui' : F.DATE(p.died)) : 'Masih hidup'}</span></div>
+        <div class="kv"><span>Urutan lahir</span><span>${p.birthOrder || 'Dari tanggal lahir'}</span></div>
+        <div class="kv"><span>Kota</span><span>${P.esc(p.city || '—')}</span></div>
+      </div>
+      <div class="card gap-2 px-5 py-4"><div class="text-sm font-medium">Catatan</div><p class="text-sm whitespace-pre-line text-muted-foreground">${P.esc(p.notes || 'Belum ada catatan.')}</p></div>
+    </div>
+    <div class="space-y-2"><h2 class="font-semibold">Hubungan</h2>
+      <div class="card gap-0 overflow-x-auto py-0"><table class="tbl"><thead><tr><th>Orang</th><th>Sebagai</th><th>Jenis</th><th>Istilah</th><th>Tanggal nikah</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="py-6 text-center text-muted-foreground">Belum terhubung ke siapa pun.</td></tr>'}</tbody></table></div>
+    </div>
+    <div class="space-y-2"><h2 class="font-semibold">Riwayat</h2>
+      <div class="card gap-0 py-0"><ul class="divide-y text-sm">${changes.map((c) => `<li class="flex flex-wrap gap-x-3 px-5 py-2.5"><span class="text-muted-foreground tabular-nums">${c.at}</span><span>${P.esc(c.summary)}</span><span class="ml-auto text-muted-foreground">${P.esc(c.user)}</span></li>`).join('') || '<li class="px-5 py-4 text-muted-foreground">Belum ada perubahan tercatat.</li>'}</ul></div>
+    </div>`
+  P.icons()
+}
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

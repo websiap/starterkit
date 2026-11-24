@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impor & ekspor · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="transfer" class="max-w-4xl space-y-8">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Impor & ekspor</h1>
+    <p class="text-sm text-muted-foreground">File dibuat dan dibaca di peramban; server hanya menerima data yang sudah diperiksa.</p>
+  </div>
+
+  <section class="card px-6">
+    <div class="space-y-1"><h2 class="font-semibold">Ekspor</h2><p class="text-sm text-muted-foreground">Semua anggota boleh mengekspor.</p></div>
+    <div class="grid gap-2 sm:grid-cols-4" id="formats"></div>
+    <p id="fmt-note" class="text-sm text-muted-foreground"></p>
+    <fieldset class="space-y-2"><legend class="label mb-2">Sertakan</legend>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="chk" id="x-birth" checked onchange="paintAges()">Tanggal lahir</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="chk" checked>Tanggal pernikahan dan perceraian</label>
+        <label class="flex items-center gap-2 text-sm" id="x-photo-wrap"><input type="checkbox" class="chk" checked>Foto</label>
+        <label class="flex items-center gap-2 text-sm" id="x-age-wrap"><input type="checkbox" class="chk" checked>Umur (bila tanggal lahir tidak disertakan)</label>
+      </div>
+    </fieldset>
+    <div id="pw" class="space-y-2">
+      <label class="label" for="x-pw">Kata sandi file <span class="font-normal text-muted-foreground">(opsional)</span></label>
+      <input id="x-pw" type="password" class="input max-w-sm" oninput="paintPw()" autocomplete="new-password">
+      <ul id="pw-rules" class="grid max-w-sm grid-cols-2 gap-1 text-xs"></ul>
+      <p class="text-xs text-muted-foreground">File .heritg selalu terenkripsi (AES-256-GCM). Tanpa kata sandi, siapa pun yang memegang file bisa membukanya. Kata sandi tidak disimpan dan tidak bisa dipulihkan.</p>
+    </div>
+    <div><button class="btn btn-primary" onclick="doExport()"><i data-lucide="download"></i>Unduh</button></div>
+  </section>
+
+  <section class="card px-6" id="imp">
+    <div class="space-y-1"><h2 class="font-semibold">Impor</h2><p class="text-sm text-muted-foreground">.heritg (dari aplikasi HERITG iOS, Android, atau web), cadangan JSON lama HERITG, atau GEDCOM 5.5.1/7.</p></div>
+    <div id="imp-body"></div>
+  </section>
+</main>
+<script>
+const F = window.FAM, S = F.S
+const FORMATS = [
+  ['heritg', '.heritg', 'archive', 'Cadangan lengkap: orang, hubungan, foto. Bisa dibuka di aplikasi HERITG.'],
+  ['gedcom', 'GEDCOM 7', 'file-text', 'Untuk aplikasi silsilah lain. Bisa kehilangan foto, alamat rinci, dan ketelitian tanggal.'],
+  ['png', 'PNG', 'image', 'Gambar seluruh pohon.'],
+  ['svg', 'SVG', 'pen-tool', 'Gambar vektor seluruh pohon, tajam saat dicetak besar.'],
+]
+let fmt = 'heritg'
+function paintFormats() {
+  document.getElementById('formats').innerHTML = FORMATS.map(([k, l, i]) => `<button onclick="fmt='${k}';paintFormats()" class="flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${k === fmt ? 'border-primary bg-primary/5 text-primary' : 'hover:bg-accent'}"><i data-lucide="${i}" class="size-4"></i>${l}</button>`).join('')
+  document.getElementById('fmt-note').textContent = FORMATS.find((f) => f[0] === fmt)[3]
+  document.getElementById('pw').hidden = fmt !== 'heritg'
+  document.getElementById('x-photo-wrap').hidden = fmt === 'gedcom'
+  P.icons()
+}
+function paintAges() { document.getElementById('x-age-wrap').hidden = document.getElementById('x-birth').checked }
+const RULES = [['8 karakter atau lebih', (s) => [...s.normalize('NFC')].length >= 8], ['Huruf besar', (s) => /\p{Lu}/u.test(s)], ['Huruf kecil', (s) => /\p{Ll}/u.test(s)], ['Angka', (s) => /\p{Nd}/u.test(s)], ['Tanda baca atau simbol', (s) => /[\p{P}\p{S}]/u.test(s)]]
+function paintPw() {
+  const v = document.getElementById('x-pw').value
+  document.getElementById('pw-rules').innerHTML = v ? RULES.map(([l, f]) => `<li class="flex items-center gap-1.5 ${f(v) ? 'text-success' : 'text-muted-foreground'}"><i data-lucide="${f(v) ? 'circle-check' : 'circle'}" class="size-3.5"></i>${l}</li>`).join('') : ''
+  P.icons()
+}
+function doExport() {
+  const v = document.getElementById('x-pw').value
+  if (fmt === 'heritg' && v && !RULES.every(([, f]) => f(v))) return P.toast('Kata sandi belum memenuhi syarat', 'error')
+  const name = 'silsilah-keluarga-soedarmo-2026-11-24.' + { heritg: 'heritg', gedcom: 'ged', png: 'png', svg: 'svg' }[fmt]
+  P.toast(`Prototipe: ${name} dibuat di peramban (${S.people.length} orang)`)
+}
+
+// ---- import ----
+let step = 'pick', file = null
+const SAMPLE = { name: 'keluarga-soedarmo-lama.heritg', people: 134, rels: 210, photos: 12, warnings: ['2 orang tanpa nama diberi nama “Tanpa nama”', 'Tanggal “ABT 1920” disimpan sebagai tahun 1920'], encrypted: true }
+function paintImport() {
+  const body = document.getElementById('imp-body')
+  if (window.ROLE !== 'admin') { body.innerHTML = '<p class="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Hanya admin yang bisa mengimpor ke pohon.</p>'; return }
+  if (step === 'pick') body.innerHTML = `<button onclick="step='password';paintImport()" class="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-sm text-muted-foreground hover:border-primary/50 hover:bg-primary/5"><i data-lucide="upload" class="size-6"></i><span><b class="text-foreground">Pilih file</b> atau tarik ke sini</span><span class="text-xs">.heritg, .json, .ged · maks. 32 MB</span></button><p class="proto-note">Prototipe: klik untuk memakai contoh file terenkripsi.</p>`
+  if (step === 'password') body.innerHTML = `<form class="max-w-sm space-y-3" onsubmit="event.preventDefault();step='preview';paintImport()"><p class="text-sm"><b>${SAMPLE.name}</b> dilindungi kata sandi.</p><input type="password" class="input" placeholder="Kata sandi file" required><div class="flex gap-2"><button class="btn btn-primary">Buka</button><button type="button" class="btn btn-outline" onclick="step='pick';paintImport()">Batal</button></div></form>`
+  if (step === 'preview') {
+    const empty = !S.people.length
+    body.innerHTML = `<div class="space-y-4">
+      <div class="grid gap-3 sm:grid-cols-3"><div class="stat"><div class="text-xs text-muted-foreground">Orang</div><div class="text-2xl font-semibold">${SAMPLE.people}</div></div><div class="stat"><div class="text-xs text-muted-foreground">Hubungan</div><div class="text-2xl font-semibold">${SAMPLE.rels}</div></div><div class="stat"><div class="text-xs text-muted-foreground">Foto</div><div class="text-2xl font-semibold">${SAMPLE.photos}</div></div></div>
+      <div class="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"><p class="font-medium">Diperiksa di peramban, ${SAMPLE.warnings.length} catatan:</p><ul class="mt-1 list-disc pl-5 text-muted-foreground">${SAMPLE.warnings.map((w) => `<li>${w}</li>`).join('')}</ul></div>
+      ${empty ? '<p class="text-sm">Pohon masih kosong; semua data akan dimasukkan.</p>' : `<div class="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"><p><b>Pohon sudah berisi ${S.people.length} orang.</b> Impor akan <b>mengganti seluruh pohon</b>. Akun dan akses tetap; tautan “Ini saya” ke orang yang hilang dilepas. Unduh .heritg dulu sebagai cadangan.</p><label class="label" for="confirm">Ketik judul silsilah untuk melanjutkan: <span class="font-mono">${P.esc(S.title)}</span></label><input id="confirm" class="input" oninput="document.getElementById('go').disabled=this.value!==S.title"></div>`}
+      <div class="flex gap-2"><button id="go" class="btn ${empty ? 'btn-primary' : 'btn-destructive'}" ${empty ? '' : 'disabled'} onclick="runImport()">${empty ? 'Impor' : 'Ganti pohon'}</button><button class="btn btn-outline" onclick="step='pick';paintImport()">Batal</button></div></div>`
+  }
+  if (step === 'running') body.innerHTML = `<div class="space-y-2"><div class="flex justify-between text-sm"><span id="run-label">Mengirim data…</span><span id="run-pct" class="tabular-nums">0%</span></div><div class="h-2 overflow-hidden rounded-full bg-muted"><div id="run-bar" class="h-full bg-primary transition-all" style="width:0%"></div></div><p class="text-xs text-muted-foreground">Data dikirim per 500 baris ke tabel sementara, lalu dipindah ke pohon dalam satu penulisan. Bila terputus, pohon tidak berubah.</p></div>`
+  if (step === 'done') body.innerHTML = `<div class="flex items-start gap-3 rounded-md border border-success/40 bg-success/10 p-3 text-sm"><i data-lucide="circle-check" class="size-5 text-success"></i><div><p class="font-medium">Impor selesai: ${SAMPLE.people} orang, ${SAMPLE.rels} hubungan, ${SAMPLE.photos} foto.</p><p class="text-muted-foreground">Prototipe: pohon contoh tidak benar-benar diganti.</p><a class="btn btn-outline btn-sm mt-2" href="app-pohon.html">Lihat pohon</a></div></div>`
+  P.icons()
+}
+function runImport() {
+  step = 'running'; paintImport()
+  const stages = [[25, 'Mengirim orang (1/2)…'], [50, 'Mengirim orang (2/2)…'], [70, 'Mengirim hubungan…'], [80, 'Memindahkan ke pohon…'], [100, 'Mengunggah foto 12/12…']]
+  stages.forEach(([pct, label], i) => setTimeout(() => { document.getElementById('run-bar').style.width = pct + '%'; document.getElementById('run-pct').textContent = pct + '%'; document.getElementById('run-label').textContent = label; if (pct === 100) setTimeout(() => { F.log(window.ACC.name, 'import', 'tree', null, `Mengimpor ${SAMPLE.name}: ${SAMPLE.people} orang, ${SAMPLE.rels} hubungan, ${SAMPLE.photos} foto`); step = 'done'; paintImport() }, 500) }, 500 * (i + 1)))
+}
+document.addEventListener('DOMContentLoaded', () => { paintFormats(); paintAges(); paintImport() })
+</script>
+</body>
+</html>

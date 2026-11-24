@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riwayat · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="riwayat" class="max-w-4xl space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Riwayat</h1>
+    <p class="text-sm text-muted-foreground">Siapa mengubah apa, terbaru di atas. Dicatat dalam penulisan yang sama dengan perubahannya; 10.000 baris terakhir disimpan.</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <select id="f-user" class="input w-auto" onchange="paint()"></select>
+    <select id="f-action" class="input w-auto" onchange="paint()"><option value="">Semua tindakan</option><option value="create">Menambah</option><option value="update">Mengubah</option><option value="delete">Menghapus</option><option value="import">Impor</option></select>
+  </div>
+  <div class="card gap-0 py-0"><ol id="list" class="divide-y"></ol></div>
+</main>
+<script>
+const F = window.FAM, S = F.S
+const ICON = { create: ['plus', 'badge-success'], update: ['pencil', 'badge-secondary'], delete: ['trash-2', 'badge-destructive'], import: ['file-down', 'badge-warning'] }
+function paint() {
+  const u = document.getElementById('f-user'); if (!u.options.length) u.innerHTML = '<option value="">Semua anggota</option>' + [...new Set(S.changes.map((c) => c.user))].map((n) => `<option>${P.esc(n)}</option>`).join('')
+  const a = document.getElementById('f-action').value
+  const list = S.changes.filter((c) => (!u.value || c.user === u.value) && (!a || c.action === a))
+  document.getElementById('list').innerHTML = list.map((c) => `<li class="flex items-start gap-3 px-5 py-3">
+    <span class="badge ${ICON[c.action][1]} mt-0.5 size-7 p-0"><i data-lucide="${ICON[c.action][0]}"></i></span>
+    <div class="min-w-0 flex-1"><p class="text-sm">${c.entity === 'person' && F.byId(c.id) ? `<a class="hover:underline" href="app-profil.html?id=${c.id}">${P.esc(c.summary)}</a>` : P.esc(c.summary)}</p><p class="text-xs text-muted-foreground">${P.esc(c.user)} · ${c.at}</p></div></li>`).join('') || '<li class="px-5 py-10 text-center text-sm text-muted-foreground">Tidak ada perubahan yang cocok.</li>'
+  P.icons()
+}
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anggota · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="anggota" class="max-w-5xl space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Anggota</h1>
+      <p class="text-sm text-muted-foreground">Siapa yang boleh mengedit pohon, dan siapa “dirinya” di pohon. Anggota baru hanya bisa melihat sampai diberi akses.</p>
+    </div>
+    <a class="btn btn-outline" href="#" title="Halaman starter"><i data-lucide="user-plus"></i>Buat akun di Pengguna</a>
+  </div>
+  <div class="card gap-0 overflow-x-auto py-0">
+    <table class="tbl"><thead><tr><th>Akun</th><th>Peran</th><th>Boleh mengedit</th><th>Ini saya</th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+  <p class="proto-note">Admin selalu boleh mengedit. Satu orang di pohon hanya bisa ditautkan ke satu akun. Menghapus akun (di Pengguna) tidak menghapus siapa pun dari pohon.</p>
+</main>
+<script>
+const F = window.FAM, S = F.S
+function paint() {
+  if (window.ROLE !== 'admin') { document.getElementById('page').innerHTML = '<div class="card items-center px-6 py-16 text-center"><p class="font-medium">Khusus admin</p><a class="btn btn-outline" href="app-pohon.html">Ke pohon</a></div>'; return }
+  const used = new Map(S.accounts.filter((a) => a.person).map((a) => [a.person, a.id]))
+  document.getElementById('rows').innerHTML = S.accounts.map((a) => `<tr>
+    <td><div class="flex items-center gap-2"><span class="flex size-8 items-center justify-center rounded-lg bg-muted text-xs font-medium">${F.initials(a.name)}</span><span class="grid leading-tight"><span class="font-medium">${P.esc(a.name)}</span><span class="text-xs text-muted-foreground">${a.username}${a.google ? ' · Google' : ''}</span></span></div></td>
+    <td>${a.role === 'admin' ? '<span class="badge badge-default">Admin</span>' : '<span class="badge badge-outline">Anggota</span>'}</td>
+    <td>${a.role === 'admin' ? '<span class="text-sm text-muted-foreground">Selalu</span>' : `<button role="switch" aria-checked="${a.canEdit}" onclick="toggle('${a.id}')" class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${a.canEdit ? 'bg-primary' : 'bg-input'}"><span class="inline-block size-4 rounded-full bg-background shadow transition-transform ${a.canEdit ? 'translate-x-4.5' : 'translate-x-0.5'}"></span></button>`}</td>
+    <td><select class="input h-8 w-56" onchange="link('${a.id}', this.value)"><option value="">Belum ditautkan</option>${S.people.map((p) => `<option value="${p.id}" ${a.person === p.id ? 'selected' : ''} ${used.has(p.id) && used.get(p.id) !== a.id ? 'disabled' : ''}>${P.esc(p.name)}${used.has(p.id) && used.get(p.id) !== a.id ? ' (akun lain)' : ''}</option>`).join('')}</select></td></tr>`).join('')
+  P.icons()
+}
+function toggle(id) { const a = S.accounts.find((x) => x.id === id); a.canEdit = !a.canEdit; F.save(); paint(); P.toast(`${a.name} ${a.canEdit ? 'sekarang boleh mengedit' : 'sekarang hanya bisa melihat'}`) }
+function link(id, person) { const a = S.accounts.find((x) => x.id === id); a.person = person || null; F.save(); paint(); P.toast(person ? `${a.name} ditautkan ke ${F.byId(person).name}` : `Tautan ${a.name} dilepas`) }
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

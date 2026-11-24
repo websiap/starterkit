@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silsilah — Spec interaktif</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#f6f7f4; --card:#ffffff; --ink:#1f2622; --muted:#647066; --line:#e1e6df;
+    --acc:#296c4e; --acc-soft:#e6f0ea; --ok:#18794e; --ok-soft:#e4f4ec;
+    --warn:#a35a00; --warn-soft:#fbf0e0; --bad:#b3382b; --bad-soft:#fbe9e7;
+    --info:#0b6fa4; --info-soft:#e6f3fa; --r2:#c2570c; --r2-soft:#fdf0e6; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--acc)}
+  .layout{display:flex;min-height:100vh}
+  aside{width:232px;flex:0 0 232px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  aside .brand{font-weight:800;font-size:16px;margin-bottom:2px}
+  aside .sub{font-size:11.5px;color:var(--muted);margin-bottom:18px}
+  aside nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px;margin-bottom:2px}
+  aside nav a:hover{background:var(--acc-soft)}
+  aside nav a.active{background:var(--acc);color:#fff;font-weight:600}
+  aside nav .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 6px 4px}
+  main{flex:1;min-width:0;padding:28px clamp(16px,4vw,48px) 90px;max-width:1200px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:21px;margin:0 0 4px;scroll-margin-top:20px}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  .lede{color:var(--muted);max-width:75ch;margin:0 0 18px}
+  section{margin-bottom:60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:99px;vertical-align:middle;white-space:nowrap}
+  .b-ok{background:var(--ok-soft);color:var(--ok)} .b-warn{background:var(--warn-soft);color:var(--warn)}
+  .b-bad{background:var(--bad-soft);color:var(--bad)} .b-info{background:var(--info-soft);color:var(--info)}
+  .b-acc{background:var(--acc-soft);color:var(--acc)} .b-mut{background:#eef1ec;color:var(--muted)}
+  .banner{border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 16px;font-size:13.5px;margin:14px 0}
+  .banner.info{border-color:var(--info);background:var(--info-soft)}
+  ul.tight{margin:6px 0;padding-left:18px} ul.tight li{margin:4px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  code{font-family:var(--mono);font-size:12px;background:#eef1ec;padding:1px 5px;border-radius:5px}
+  pre{font-family:var(--mono);font-size:12px;background:#1f2622;color:#e4ebe5;padding:12px 14px;border-radius:10px;overflow:auto;line-height:1.5}
+  .note{font-size:12.5px;color:var(--muted)}
+  .scroll{overflow-x:auto}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .detail{min-height:62px;margin-top:10px;border-left:3px solid var(--acc);background:var(--acc-soft);border-radius:0 10px 10px 0;padding:10px 14px;font-size:13.5px}
+  /* svg */
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .node{cursor:pointer}
+  .node rect,.node polygon{transition:all .15s}
+  .node:hover rect,.node:hover polygon{stroke-width:2.5}
+  .node.sel rect,.node.sel polygon{stroke:var(--acc);stroke-width:3;filter:drop-shadow(0 0 4px rgba(41,108,78,.35))}
+  /* sequence */
+  .seq{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .seq-head,.seq-row{display:grid;grid-template-columns:44px repeat(var(--cols),1fr)}
+  .seq-head{background:#f1f4ef;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;text-align:center}
+  .seq-head div{padding:9px 4px}
+  .seq-row{position:relative;min-height:40px;cursor:pointer;border-bottom:1px dashed #edf0eb}
+  .seq-row:last-child{border-bottom:0}
+  .seq-row .n{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .seq-row .life{border-left:1px dashed #cfd6cc;margin-left:50%}
+  .seq-row .arrow{position:absolute;top:9px;height:22px;display:flex;align-items:center;font-size:11.5px;white-space:nowrap}
+  .seq-row .arrow .bar{position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--muted)}
+  .seq-row .arrow .bar.dash{border-top-style:dashed}
+  .seq-row .arrow .lbl{position:relative;background:#fff;padding:0 6px;margin:0 auto;border-radius:5px;color:var(--ink);transform:translateY(-11px);font-weight:600}
+  .seq-row .arrow .tip{position:absolute;top:50%;width:0;height:0;border:5px solid transparent;transform:translateY(-4px)}
+  .seq-row .self{position:absolute;top:8px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:7px;background:#f1f4ef;border:1px solid var(--line);white-space:nowrap;transform:translateX(-50%)}
+  .seq-row.on{background:var(--acc-soft)}
+  .seq-row.on .arrow .bar{border-top-color:var(--acc)} .seq-row.on .arrow .lbl{color:var(--acc);background:var(--acc-soft)}
+  .seq-row.on .self{background:var(--acc);border-color:var(--acc);color:#fff}
+  .seq-ctl{display:flex;align-items:center;gap:8px;margin:10px 0}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  .btn:hover{border-color:var(--acc);color:var(--acc)}
+  .kind-r2{color:var(--r2)!important} .kind-bad{color:var(--bad)!important}
+  /* layers */
+  .layer{border:2px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin-top:10px;background:#fff}
+  .layer>.t{font-size:12.5px;font-weight:700;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .layer.l1{border-color:#c9d9cf;background:#f7faf8}.layer.l2{border-color:#9ec2ad}.layer.l3{border-color:var(--acc)}.layer.l4{border-style:dashed;border-color:#cbd3c8;background:#fbfcfa}
+  /* proto */
+  .frame{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;margin:0 auto;transition:width .2s}
+  .frame iframe{display:block;width:100%;height:700px;border:0}
+  /* matrix */
+  .yes{color:var(--ok);font-weight:700}.no{color:var(--bad);font-weight:700}.own{color:var(--info);font-weight:700}
+  .phase{position:relative;padding-left:22px}
+  .phase:before{content:"";position:absolute;left:6px;top:6px;bottom:-14px;border-left:2px solid var(--line)}
+  .phase:last-child:before{display:none}
+  .phase .dot{position:absolute;left:0;top:4px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--line)}
+  .phase.done .dot{border-color:var(--ok);background:var(--ok)} .phase.now .dot{border-color:var(--acc)}
+  @media (max-width:900px){aside{display:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <div class="brand">🌳 Silsilah</div>
+  <div class="sub">usecase/silsilah · spec interaktif<br>disetujui 24 Nov 2026</div>
+  <nav id="nav">
+    <div class="grp">Produk</div>
+    <a href="#overview">Ikhtisar</a>
+    <a href="#decisions">Keputusan &amp; pertanyaan</a>
+    <a href="#origin">Dari HERITG</a>
+    <div class="grp">Sistem</div>
+    <a href="#arch">Arsitektur</a>
+    <a href="#data">Model data</a>
+    <a href="#rules">Aturan hubungan</a>
+    <a href="#edit">Edit bersama &amp; konflik</a>
+    <a href="#kin">Istilah kekerabatan</a>
+    <a href="#photos">Foto</a>
+    <a href="#transfer">Impor &amp; ekspor</a>
+    <div class="grp">Aturan</div>
+    <a href="#perm">Akses</a>
+    <a href="#settings">Pengaturan</a>
+    <a href="#api">API</a>
+    <a href="#limits">Batas platform</a>
+    <div class="grp">Rencana</div>
+    <a href="#prototypes">Prototype</a>
+    <a href="#plan">Fase</a>
+  </nav>
+</aside>
+<main>
+
+<!-- ============================================================ -->
+<section id="overview">
+  <h1>Silsilah</h1>
+  <p class="lede">Pohon keluarga dengan istilah kekerabatan daerah Indonesia, dibangun ulang dari aplikasi web <b>HERITG</b> (<a href="https://github.com/Hamanto-Studio/heritg">Hamanto-Studio/heritg</a>, MIT) di atas starter. Dokumen kanonis tetap <code>docs/silsilah/SPEC.md</code>; halaman ini versi visualnya.</p>
+  <div class="banner info"><b>Status:</b> disetujui 24 Nov 2026. Kelima pertanyaan diputuskan sesuai rekomendasi (lihat <a href="#decisions">Keputusan</a>).</div>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">🏠 Satu instalasi = satu keluarga</h3><p class="note" style="font-size:13px">Berjalan di akun Cloudflare keluarga itu sendiri. Datanya terbaca oleh admin keluarga, seperti proyek starter lain. Tanpa enkripsi end-to-end.</p></div>
+    <div class="card"><h3 style="margin-top:0">🌳 Satu pohon bersama</h3><p class="note" style="font-size:13px">Semua akun melihat pohon yang sama. Orang, hubungan, dan foto milik keluarga, bukan milik akun. Tidak ada daftar pohon.</p></div>
+    <div class="card"><h3 style="margin-top:0">✏️ Izin edit per anggota</h3><p class="note" style="font-size:13px">Admin selalu bisa mengedit. Anggota bisa mengedit kalau diberi akses; tanpa itu, anggota hanya bisa melihat. Setiap perubahan tercatat di Riwayat.</p></div>
+    <div class="card"><h3 style="margin-top:0">🗣 Istilah daerah</h3><p class="note" style="font-size:13px">Pelabelan kerabat dari HERITG, dihitung dari orang yang ditandai “Ini saya”: Indonesia, Jawa, Cirebon, Sunda, enam profil Batak.</p></div>
+    <div class="card"><h3 style="margin-top:0">🧭 Fokus · Lengkap · Kipas</h3><p class="note" style="font-size:13px">Tiga tampilan dan algoritma tata letak serta rute garis HERITG, dipindah apa adanya beserta tesnya. Tata letak dihitung di peramban (Web Worker).</p></div>
+    <div class="card"><h3 style="margin-top:0">📦 Tetap portabel</h3><p class="note" style="font-size:13px">Impor dan ekspor <code>.heritg</code> (bisa dibuka aplikasi HERITG iOS/Android), GEDCOM, PNG, dan SVG. <code>.heritg</code> adalah cadangan lengkap, termasuk foto.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="decisions">
+  <h2>Keputusan &amp; pertanyaan terbuka</h2>
+  <p class="lede">Lima keputusan awal dan lima jawaban pertanyaan, semuanya 24 Nov 2026. Klik pertanyaan untuk melihat pilihan dan yang diputuskan.</p>
+  <div class="grid g2">
+    <div class="card"><h3 style="margin-top:0">Sudah diputuskan</h3>
+      <ul class="tight" style="font-size:13.5px">
+        <li><span class="badge b-ok">1</span> <b>Web saja.</b> Aplikasi iOS dan Android HERITG tidak dibuat ulang.</li>
+        <li><span class="badge b-ok">2</span> <b>Wajib akun.</b> Mode lokal tanpa akun dihapus.</li>
+        <li><span class="badge b-ok">3</span> <b>Satu keluarga per instalasi</b>, di akun Cloudflare sendiri; tanpa E2E.</li>
+        <li><span class="badge b-ok">4</span> <b>Satu pohon bersama</b> untuk semua akun.</li>
+        <li><span class="badge b-ok">5</span> <b>Tanpa pembayaran.</b> Family+ dan DOKU dihapus.</li>
+      </ul></div>
+    <div class="card"><h3 style="margin-top:0">Pertanyaan (diputuskan sesuai rekomendasi)</h3>
+      <div class="chips" id="qChips"></div>
+      <div class="detail" id="qDetail"></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="origin">
+  <h2>Dari HERITG</h2>
+  <p class="lede">Apa yang dibawa dari <code>web/src</code> HERITG, apa yang diubah, dan apa yang ditinggal. Backend HERITG (Cloud Run) tidak ada di repositorinya, jadi sisi server ditulis dari nol.</p>
+  <div class="chips" id="originChips"><button class="chip on" data-f="all">Semua</button><button class="chip" data-f="bawa">Dibawa</button><button class="chip" data-f="ubah">Diubah</button><button class="chip" data-f="baru">Baru</button><button class="chip" data-f="tidak">Tidak dibawa</button></div>
+  <div class="card scroll"><table id="originTable"><thead><tr><th>Fitur</th><th>Di HERITG</th><th>Di Silsilah</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="arch">
+  <h2>Arsitektur</h2>
+  <p class="lede">Klik kotak untuk penjelasan. Pekerjaan berat (tata letak pohon, membaca dan membuat file) di peramban; server menyimpan dan memeriksa aturan.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 860 330" width="100%" style="min-width:680px">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#647066"/></marker></defs>
+    <g stroke="#647066" stroke-width="1.6" fill="none" marker-end="url(#ar)">
+      <path d="M200,95 H300"/><path d="M300,120 H200" stroke-dasharray="5 4"/>
+      <path d="M470,105 H560"/><path d="M560,130 H470" stroke-dasharray="5 4"/>
+      <path d="M680,165 V215"/>
+      <path d="M385,165 V215"/><path d="M110,150 V215"/>
+      <path d="M470,240 H560" stroke="#c2570c"/>
+    </g>
+    <text x="250" y="88" font-size="10.5" text-anchor="middle" fill="#647066">HTTP + cookie</text>
+    <text x="250" y="137" font-size="10.5" text-anchor="middle" fill="#647066">WebSocket</text>
+    <text x="515" y="98" font-size="10.5" text-anchor="middle" fill="#647066">RPC</text>
+    <text x="515" y="147" font-size="10.5" text-anchor="middle" fill="#647066">afterWrite</text>
+    <g class="node" data-k="spa"><rect x="20" y="55" width="180" height="95" rx="12" fill="#e6f0ea" stroke="#9ec2ad"/><text x="110" y="85" font-size="13" font-weight="700" text-anchor="middle">SPA /app</text><text x="110" y="104" font-size="11" text-anchor="middle" fill="#647066">Pohon · Orang · Riwayat</text><text x="110" y="120" font-size="11" text-anchor="middle" fill="#647066">Impor &amp; ekspor · Anggota</text></g>
+    <g class="node" data-k="worker"><rect x="300" y="55" width="170" height="110" rx="12" fill="#fff" stroke="#9ec2ad"/><text x="385" y="85" font-size="13" font-weight="700" text-anchor="middle">Worker</text><text x="385" y="104" font-size="11" text-anchor="middle" fill="#647066">/api/silsilah/*</text><text x="385" y="120" font-size="11" text-anchor="middle" fill="#647066">sesi · Origin · upload</text><text x="385" y="136" font-size="11" text-anchor="middle" fill="#647066">login starter (Google)</text></g>
+    <g class="node" data-k="do"><rect x="560" y="55" width="240" height="110" rx="12" fill="#fff" stroke="#296c4e" stroke-width="2"/><text x="680" y="85" font-size="13" font-weight="700" text-anchor="middle">SilsilahDb (Durable Object)</text><text x="680" y="104" font-size="11" text-anchor="middle" fill="#647066">SQLite: people · relationships</text><text x="680" y="120" font-size="11" text-anchor="middle" fill="#647066">access · changes · meta</text><text x="680" y="136" font-size="11" text-anchor="middle" fill="#647066">+ auth, settings, backup starter</text></g>
+    <g class="node" data-k="ww"><rect x="20" y="215" width="180" height="70" rx="12" fill="#fff" stroke="#cbd3c8" stroke-dasharray="5 4"/><text x="110" y="245" font-size="13" font-weight="700" text-anchor="middle">Web Worker</text><text x="110" y="263" font-size="11" text-anchor="middle" fill="#647066">tata letak + rute garis</text></g>
+    <g class="node" data-k="shared"><rect x="300" y="215" width="170" height="70" rx="12" fill="#fff" stroke="#cbd3c8" stroke-dasharray="5 4"/><text x="385" y="245" font-size="13" font-weight="700" text-anchor="middle">silsilah/shared</text><text x="385" y="263" font-size="11" text-anchor="middle" fill="#647066">tipe · validasi · kinship</text></g>
+    <g class="node" data-k="r2"><rect x="560" y="215" width="240" height="70" rx="12" fill="#fdf0e6" stroke="#c2570c"/><text x="680" y="245" font-size="13" font-weight="700" text-anchor="middle">R2 · PHOTOS</text><text x="680" y="263" font-size="11" text-anchor="middle" fill="#647066">photos/&lt;sha256&gt;.jpg</text></g>
+  </svg></div>
+  <div class="detail" id="archdetail"><b>Klik salah satu kotak.</b></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="data">
+  <h2>Model data</h2>
+  <p class="lede">Migrasi <code>silsilah_0001_tree</code>, sesudah <code>auth</code>. Id acak berupa teks (format id arsip HERITG, jadi impor <code>.heritg</code> mempertahankan id). Klik tabel.</p>
+  <div class="card scroll">
+  <svg viewBox="0 0 860 300" width="100%" style="min-width:680px">
+    <g stroke="#9aa79a" stroke-width="1.5" fill="none">
+      <path d="M210,80 H330"/><path d="M210,110 C270,110 270,150 330,150"/>
+      <path d="M560,110 H640"/><path d="M445,190 V225"/>
+      <path d="M115,150 V225"/>
+    </g>
+    <text x="270" y="74" font-size="10.5" text-anchor="middle" fill="#647066">from_person_id</text>
+    <text x="275" y="160" font-size="10.5" text-anchor="middle" fill="#647066">to_person_id</text>
+    <text x="600" y="104" font-size="10.5" text-anchor="middle" fill="#647066">person_id</text>
+    <g class="node" data-k="people"><rect x="20" y="40" width="190" height="110" rx="10" fill="#e6f0ea" stroke="#9ec2ad"/><text x="115" y="64" font-size="13" font-weight="700" text-anchor="middle">silsilah_people</text><text x="115" y="84" font-size="11" text-anchor="middle" fill="#647066">nama · gender · lahir/wafat</text><text x="115" y="100" font-size="11" text-anchor="middle" fill="#647066">urutan lahir · alamat · catatan</text><text x="115" y="116" font-size="11" text-anchor="middle" fill="#647066">photo_key · version</text></g>
+    <g class="node" data-k="rels"><rect x="330" y="40" width="230" height="150" rx="10" fill="#fff" stroke="#9ec2ad"/><text x="445" y="64" font-size="13" font-weight="700" text-anchor="middle">silsilah_relationships</text><text x="445" y="84" font-size="11" text-anchor="middle" fill="#647066">from → to</text><text x="445" y="100" font-size="11" text-anchor="middle" fill="#647066">kind: parent · partner · sibling</text><text x="445" y="116" font-size="11" text-anchor="middle" fill="#647066">subtype (14 jenis)</text><text x="445" y="132" font-size="11" text-anchor="middle" fill="#647066">marriage · divorce</text><text x="445" y="148" font-size="11" text-anchor="middle" fill="#647066">version</text></g>
+    <g class="node" data-k="access"><rect x="640" y="40" width="200" height="110" rx="10" fill="#fff" stroke="#9ec2ad"/><text x="740" y="64" font-size="13" font-weight="700" text-anchor="middle">silsilah_access</text><text x="740" y="84" font-size="11" text-anchor="middle" fill="#647066">user_id (PK → users)</text><text x="740" y="100" font-size="11" text-anchor="middle" fill="#647066">can_edit</text><text x="740" y="116" font-size="11" text-anchor="middle" fill="#647066">person_id (unik)</text></g>
+    <g class="node" data-k="changes"><rect x="330" y="225" width="230" height="60" rx="10" fill="#fff" stroke="#cbd3c8"/><text x="445" y="250" font-size="13" font-weight="700" text-anchor="middle">silsilah_changes</text><text x="445" y="268" font-size="11" text-anchor="middle" fill="#647066">riwayat, 10.000 terakhir</text></g>
+    <g class="node" data-k="meta"><rect x="20" y="225" width="190" height="60" rx="10" fill="#fff" stroke="#cbd3c8"/><text x="115" y="250" font-size="13" font-weight="700" text-anchor="middle">silsilah_meta</text><text x="115" y="268" font-size="11" text-anchor="middle" fill="#647066">revision</text></g>
+    <g class="node" data-k="users"><rect x="640" y="225" width="200" height="60" rx="10" fill="#f1f4ef" stroke="#cbd3c8" stroke-dasharray="4 3"/><text x="740" y="250" font-size="13" font-weight="700" text-anchor="middle">users (starter)</text><text x="740" y="268" font-size="11" text-anchor="middle" fill="#647066">tidak diubah</text></g>
+    <path d="M740,150 V225" stroke="#9aa79a" stroke-width="1.5"/>
+  </svg></div>
+  <div class="detail" id="dmdetail"><b>Klik salah satu tabel.</b></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="rules">
+  <h2>Aturan hubungan</h2>
+  <p class="lede">Diambil dari <code>domain.ts</code> dan <code>DATA_FORMAT.md</code> HERITG, ada di <code>silsilah/shared</code> agar peramban dan server memeriksa dengan aturan yang sama. Pilih jenis hubungan.</p>
+  <div class="chips" id="kindChips"><button class="chip on" data-k="parent">Orang tua → anak</button><button class="chip" data-k="partner">Pasangan</button><button class="chip" data-k="sibling">Saudara</button></div>
+  <div class="grid g2">
+    <div class="card"><table id="subTable"><thead><tr><th>subtype</th><th>Label</th><th>Garis di pohon</th></tr></thead><tbody></tbody></table><p class="note" id="kindNote"></p></div>
+    <div class="card"><h3 style="margin-top:0">Selalu ditolak</h3>
+      <ul class="tight" style="font-size:13.5px">
+        <li>Hubungan dengan diri sendiri.</li>
+        <li>Duplikat: jenis sama, pasangan orang sama (urutan dibalik pun dihitung untuk pasangan dan saudara).</li>
+        <li>Subtype yang bukan milik jenisnya.</li>
+        <li>Tanggal wafat sebelum tanggal lahir; tanggal cerai pada pasangan yang masih bersama.</li>
+        <li>Seseorang menjadi leluhurnya sendiri lewat garis orang tua <span class="badge b-ok">Q5</span>.</li>
+      </ul>
+      <h3>Dibolehkan</h3>
+      <ul class="tight" style="font-size:13.5px"><li>Lebih dari dua orang tua (kandung + angkat + tiri). Urutan orang tua tidak pernah dipakai untuk menebak jenis kelamin.</li><li>Urutan lahir manual yang sama untuk dua anak.</li><li>Orang tanpa hubungan apa pun (muncul sebagai “Belum terhubung”).</li></ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="edit">
+  <h2>Edit bersama &amp; konflik</h2>
+  <p class="lede">Dua kerabat mengubah orang yang sama. Tidak ada yang tertimpa diam-diam: setiap update membawa <code>version</code> yang terakhir dibaca. Klik langkah atau pakai tombol.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="edit" data-d="-1">◀ Sebelumnya</button><button class="btn" data-seq="edit" data-d="1">Berikutnya ▶</button><span class="note" id="editPos"></span></div>
+  <div class="seq" id="seqEdit"></div>
+  <div class="detail" id="editDetail"></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="kin">
+  <h2>Istilah kekerabatan</h2>
+  <p class="lede">HERITG menghitung istilah dari jalur di graf, bukan dari daftar terjemahan: jenis kelamin, siapa lebih tua, dan sisi ayah atau ibu ikut menentukan. Istilah tidak dikarang kalau jalurnya tidak jelas. Contoh di bawah memakai keluarga fiktif dari prototype dan resolver sederhana; aplikasinya memakai <code>kinship.ts</code> HERITG dengan 11 profil.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="note" style="margin-bottom:6px">Dari sudut pandang</div><div class="chips" id="egoChips"></div>
+      <div class="note" style="margin:10px 0 6px">Profil istilah</div><div class="chips" id="termChips"></div>
+      <div class="scroll"><table id="kinTable"><thead><tr><th>Orang</th><th>Istilah</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card"><h3 style="margin-top:0">Aturan resolver HERITG</h3>
+      <ul class="tight" style="font-size:13.5px">
+        <li>Subtype eksplisit (angkat, tiri, asuh) diselesaikan dulu sebelum istilah kandung.</li>
+        <li>Siapa lebih tua: urutan lahir manual dulu, lalu tanggal lahir. Tidak pernah dari urutan input, id, nama, atau jenis kelamin.</li>
+        <li>Paman/bibi, keponakan, dan sepupu butuh jalur kandung; jalur angkat memakai label deskriptif.</li>
+        <li>Sunda <i>Ua</i> vs <i>Paman/Bibi</i> dan Cirebon <i>Uwa</i> vs <i>Mamang/Bibi</i> bergantung pada urutan lahir orang tua penghubung.</li>
+        <li>Batak bukan satu profil: Toba, Karo, Mandailing, Angkola, Simalungun, Pakpak berdiri sendiri. <i>Pariban</i>, <i>Impal</i>, dan sejenisnya hanya untuk jalur sepupu silang yang tepat. Marga dan kedudukan adat tidak ditebak.</li>
+      </ul>
+      <p class="note">Bawaan diatur admin (<code>silsilah.terminology</code>); tiap anggota bisa memilih profil lain di Tampilan.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="photos">
+  <h2>Foto</h2>
+  <p class="lede">Satu foto profil per orang, seperti HERITG. Diproses di peramban, disimpan di R2 dengan nama dari isinya.</p>
+  <div class="grid g3">
+    <div class="card"><h3 style="margin-top:0">1 · Peramban</h3><p class="note" style="font-size:13px"><code>images.ts</code> HERITG: JPEG/PNG/WebP masuk, dipotong, maks. 1024 px, maks. 512 KB keluar.</p></div>
+    <div class="card"><h3 style="margin-top:0">2 · Route upload</h3><p class="note" style="font-size:13px"><code>upload = { maxSize: 600_000 }</code>. Jenis dicek dari byte awal, bukan nama file. SHA-256 → key <code>photos/&lt;hash&gt;.jpg</code> → <code>put</code> ke R2 → RPC mengisi <code>photo_key</code>.</p></div>
+    <div class="card"><h3 style="margin-top:0">3 · Menyajikan</h3><p class="note" style="font-size:13px">Dengan sesi. <code>private, max-age=31536000, immutable</code> karena key = hash. Objek dihapus hanya kalau tidak ada baris lain yang memakai key-nya.</p></div>
+  </div>
+  <div class="banner"><b>Backup database tidak memuat foto.</b> Cadangan lengkap = ekspor <code>.heritg</code>. R2 wajib (<a href="#decisions">Q1</a>); apakah aktivasinya butuh metode pembayaran dicek di fase 6.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="transfer">
+  <h2>Impor &amp; ekspor</h2>
+  <p class="lede">File dibaca dan dibuat di peramban dengan kode HERITG (<code>heritgArchive.ts</code>, <code>portability.ts</code>, <code>chartExport.ts</code>). Impor besar dikirim bertahap tapi masuk ke pohon sekaligus.</p>
+  <div class="seq-ctl"><button class="btn" data-seq="imp" data-d="-1">◀ Sebelumnya</button><button class="btn" data-seq="imp" data-d="1">Berikutnya ▶</button><span class="note" id="impPos"></span></div>
+  <div class="seq" id="seqImp"></div>
+  <div class="detail" id="impDetail"></div>
+  <div class="card scroll" style="margin-top:14px"><table><thead><tr><th>Format</th><th>Ekspor</th><th>Impor (admin)</th><th>Catatan</th></tr></thead><tbody>
+    <tr><td><b>.heritg</b></td><td class="yes">ya</td><td class="yes">ya</td><td>ZIP + JSON/JSONL + foto, selalu terenkripsi AES-256-GCM; kata sandi opsional (PBKDF2 600.000 iterasi, di peramban). Sama dengan aplikasi HERITG iOS/Android.</td></tr>
+    <tr><td><b>JSON lama HERITG</b></td><td class="no">tidak</td><td class="yes">ya</td><td>Cadangan web HERITG versi lama.</td></tr>
+    <tr><td><b>GEDCOM</b></td><td class="yes">7</td><td class="yes">5.5.1 dan 7</td><td>Untuk aplikasi silsilah lain; bisa kehilangan foto, alamat rinci, dan ketelitian tanggal.</td></tr>
+    <tr><td><b>PNG · SVG</b></td><td class="yes">ya</td><td class="no">—</td><td>Gambar seluruh pohon, bukan tangkapan tampilan Kipas.</td></tr>
+  </tbody></table><p class="note">Pilihan privasi saat ekspor (dari <code>exportPrivacy.ts</code>): tanggal lahir, tanggal pernikahan, foto, umur.</p></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="perm">
+  <h2>Akses</h2>
+  <p class="lede">Peran starter (admin, member) ditambah <code>can_edit</code> per anggota. Akses dicek di <code>server.ts</code>; tulisan dari penonton dijawab 403. Pilih peran.</p>
+  <div class="chips" id="roleChips"><button class="chip on" data-r="0">Admin</button><button class="chip" data-r="1">Anggota, boleh edit</button><button class="chip" data-r="2">Anggota, hanya lihat</button></div>
+  <div class="card scroll"><table id="permTable"><thead><tr><th>Tindakan</th><th>Boleh?</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">Anggota baru: hanya lihat (diputuskan, <a href="#decisions">Q2</a>). Menghapus akun tidak menghapus siapa pun dari pohon; riwayat menyimpan nama akun saat itu.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="settings">
+  <h2>Pengaturan</h2>
+  <p class="lede"><code>features/silsilah/settings.ts</code>, di formulir <code>/admin/settings</code> starter.</p>
+  <div class="card scroll"><table><thead><tr><th>Key</th><th>Bawaan</th><th>Arti</th></tr></thead><tbody>
+    <tr><td><code>silsilah.title</code></td><td>Silsilah Keluarga</td><td>Judul di halaman depan (publik), sidebar, nama file ekspor.</td></tr>
+    <tr><td><code>silsilah.terminology</code></td><td><code>id</code></td><td>Profil istilah bawaan; anggota bisa memilih sendiri di Tampilan.</td></tr>
+    <tr><td><code>silsilah.hideLivingDetails</code></td><td>mati</td><td>Penonton tidak menerima tanggal lahir dan alamat orang yang masih hidup.</td></tr>
+  </tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="api">
+  <h2>API</h2>
+  <p class="lede">Semua di <code>/api/silsilah</code>, wajib sesi. Route tipis; aturan di <code>server.ts</code>.</p>
+  <div class="chips" id="apiChips"><button class="chip on" data-g="all">Semua</button><button class="chip" data-g="tree">Pohon</button><button class="chip" data-g="people">Orang &amp; hubungan</button><button class="chip" data-g="photo">Foto</button><button class="chip" data-g="admin">Admin</button></div>
+  <div class="card scroll"><table id="apiTable"><thead><tr><th>Method</th><th>Path</th><th>Fungsi</th><th>Siapa</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="limits">
+  <h2>Batas platform</h2>
+  <div class="grid g2">
+    <div class="card"><ul class="tight" style="font-size:13.5px">
+      <li><b>CPU 10 ms per request</b> di Workers Free: tata letak dan validasi file impor di peramban; server hanya cek sederhana dan lookup berindeks.</li>
+      <li><b>100 parameter per statement</b> SQLite: insert massal dipecah.</li>
+      <li><b>Satu Durable Object</b> per keluarga: 20.000 orang + riwayat hanya puluhan MB.</li>
+      <li><b>R2</b>: wajib, 10 GB gratis; syarat aktivasi dicek di fase 6.</li>
+    </ul></div>
+    <div class="card"><ul class="tight" style="font-size:13.5px">
+      <li><b>Batas impor:</b> 20.000 orang, 60.000 hubungan, 5.000 foto (HERITG: 100.000 / 300.000 / 50.000; diturunkan untuk satu keluarga).</li>
+      <li><b>Ukuran pohon di peramban:</b> 5.000 orang ≈ 1 MB JSON sebelum kompresi; <code>ETag</code> = revision, jadi muat ulang yang tidak berubah dijawab 304.</li>
+      <li><b>Nama</b> maks. 200 karakter, catatan 20.000.</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="prototypes">
+  <h2>Prototype</h2>
+  <p class="lede">Halaman HTML statis dengan tema dan resep komponen starter. Keluarga fiktif; perubahan tersimpan di tab ini. Ganti peran lewat menu akun (kiri bawah). Buka penuh di <a href="prototypes/index.html">prototypes/index.html</a>.</p>
+  <div class="chips" id="protoChips"></div>
+  <div class="chips" id="protoSize"><button class="chip on" data-w="100%">Desktop</button><button class="chip" data-w="390px">Ponsel 390 px</button><a class="chip" id="protoOpen" target="_blank" style="text-decoration:none">Buka di tab baru ↗</a></div>
+  <p class="note" id="protoNote"></p>
+  <div class="frame" id="protoFrame"><iframe id="protoIframe" title="Prototype"></iframe></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="plan">
+  <h2>Fase</h2>
+  <p class="lede">Ringkasan dari <code>docs/silsilah/PLAN.md</code>. Setiap langkah ditutup dengan <code>check</code>, <code>test</code>, dan <code>build</code> hijau.</p>
+  <div class="card">
+    <div class="phase now"><span class="dot"></span><b>0 · Persiapan</b> <span class="badge b-acc">berjalan</span>
+      <ul class="tight note" style="font-size:13px"><li>✓ Pelajari HERITG, lima keputusan · ✓ Worktree + <code>init-project silsilah</code></li><li>✓ SPEC, PLAN, HANDOFF, spec interaktif, prototype</li><li>✓ Review spec, Q1–Q5 diputuskan · ○ <code>src/project/*</code>, binding R2, <code>NOTICE.md</code></li></ul></div>
+    <div class="phase"><span class="dot"></span><b>1 · Data &amp; API</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Port tipe dan validasi ke <code>shared/</code>, migrasi, settings, RPC dengan version + cek siklus + riwayat, route, tes akses/konflik/validasi.</p></div>
+    <div class="phase"><span class="dot"></span><b>2 · Pohon (baca)</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Port tata letak, rute garis, kinship beserta tesnya; kanvas Fokus/Lengkap/Kipas; Orang, Profil, palet perintah; cek di browser dengan 300 orang.</p></div>
+    <div class="phase"><span class="dot"></span><b>3 · Mengedit</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Dialog orang dan hubungan, foto ke R2, pembaruan langsung lewat WebSocket, penanganan 409.</p></div>
+    <div class="phase"><span class="dot"></span><b>4 · Anggota &amp; riwayat</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">Akses edit, “Ini saya”, halaman Riwayat.</p></div>
+    <div class="phase"><span class="dot"></span><b>5 · Impor &amp; ekspor</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px"><code>.heritg</code>, GEDCOM, PNG, SVG; impor bertahap lewat tabel sementara; fixture kompatibilitas HERITG.</p></div>
+    <div class="phase"><span class="dot"></span><b>6 · Catatan deploy</b>
+      <p class="note" style="font-size:13px;margin:4px 0 14px">README (R2, foto tidak di backup), deploy uji dengan izin pengguna.</p></div>
+    <div class="phase"><span class="dot"></span><b>Nanti</b> <span class="badge b-mut">belum dijadwalkan</span>
+      <p class="note" style="font-size:13px;margin:4px 0 0">Baca offline, tautan publik baca-saja, undo, pencari duplikat.</p></div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<script src="prototypes/assets/data.js"></script>
+<script>
+// ---- scroll spy
+const links = [...document.querySelectorAll('#nav a')]
+const secs = links.map((a) => document.querySelector(a.getAttribute('href')))
+function spy() { let i = secs.findIndex((s) => s && s.getBoundingClientRect().bottom > 120); if (i < 0) i = secs.length - 1; links.forEach((a, j) => a.classList.toggle('active', j === i)) }
+addEventListener('scroll', spy, { passive: true }); spy()
+
+const detail = (el, title, text) => { el.innerHTML = '<b>' + title + '</b><p class="note" style="margin:4px 0 0;font-size:13px">' + text + '</p>' }
+function chips(id, fn) { const el = document.getElementById(id); el.addEventListener('click', (e) => { const b = e.target.closest('button.chip'); if (!b) return; el.querySelectorAll('button.chip').forEach((x) => x.classList.toggle('on', x === b)); fn(b) }) }
+function clickable(scope, info, out) {
+  document.querySelectorAll(scope + ' .node').forEach((n) => n.addEventListener('click', () => {
+    document.querySelectorAll(scope + ' .node').forEach((x) => x.classList.remove('sel')); n.classList.add('sel')
+    const i = info[n.dataset.k]; if (i) detail(document.getElementById(out), i[0], i[1])
+  }))
+}
+
+// ---- open questions
+const QS = [
+  ['Q1 · Foto tanpa R2', 'R2 mungkin butuh metode pembayaran di akun sebelum bisa diaktifkan. Pilihan: <b>R2 wajib</b> (rekomendasi; dicek saat menulis catatan deploy) atau <b>foto di SQLite</b> (maks. 512 KB per foto; file backup database jadi jauh lebih besar dan lebih lama mengunci tulisan).'],
+  ['Q2 · Akses awal anggota baru', '<b>Hanya lihat</b> (rekomendasi: orang tua dan ipar sering hanya ingin melihat; admin memberi akses edit satu per satu) atau <b>boleh edit</b>.'],
+  ['Q3 · Offline', 'HERITG bisa dipakai sepenuhnya offline. Pilihan: <b>baca offline saja, fase nanti</b> (rekomendasi) atau <b>edit offline</b> (antrean + penanganan konflik seperti catatbareng; jauh lebih besar).'],
+  ['Q4 · Tautan publik', 'Tautan baca-saja dengan masa berlaku dan data orang hidup disembunyikan. Rekomendasi: <b>tidak di versi pertama</b>; kerabat diundang sebagai akun.'],
+  ['Q5 · Siklus leluhur', 'HERITG menggambar siklus dengan label “ulang”. Rekomendasi: <b>tolak saat menulis</b> (“Tidak bisa: A adalah keturunan B.”), karena hampir selalu salah input.'],
+]
+document.getElementById('qChips').innerHTML = QS.map((q, i) => `<button class="chip ${i ? '' : 'on'}" data-i="${i}">${q[0].split(' · ')[0]}</button>`).join('')
+const showQ = (i) => detail(document.getElementById('qDetail'), QS[i][0] + ' · diputuskan', QS[i][1].replace('(rekomendasi', '(dipilih').replace('Rekomendasi:', 'Diputuskan:'))
+chips('qChips', (b) => showQ(b.dataset.i)); showQ(0)
+
+// ---- origin
+const ORIGIN = [
+  ['Tata letak + rute garis', '<code>layout.ts</code>, <code>scene.ts</code>, <code>connectionPlan.ts</code>, *Corridors', 'dipindah beserta tes, di Web Worker', 'bawa'],
+  ['Tampilan Fokus, Lengkap, Kipas', 'kanvas SVG', 'kanvas SVG, gaya starter', 'bawa'],
+  ['Istilah kekerabatan daerah', '<code>kinship.ts</code>, 11 profil', 'sama, di <code>shared/</code>', 'bawa'],
+  ['Orang + hubungan (14 subtype)', '<code>domain.ts</code>, IndexedDB', 'tabel SQLite, validasi di server dan peramban', 'ubah'],
+  ['Banyak pohon', 'daftar pohon, salin pohon', 'satu pohon per instalasi', 'tidak'],
+  ['Penyimpanan', 'IndexedDB terenkripsi AES-GCM', 'Durable Object SQLite (server sumber data)', 'ubah'],
+  ['Foto profil', 'data URL di IndexedDB', 'R2, key = SHA-256', 'ubah'],
+  ['.heritg, GEDCOM, PNG, SVG', 'ya', 'ya, di peramban', 'bawa'],
+  ['Akun', 'opsional, Google (Cloud Run)', 'wajib, login starter (password / Google)', 'ubah'],
+  ['Sync antar perangkat (Family+)', 'snapshot terenkripsi, berbayar', 'tidak perlu: server sumber data', 'tidak'],
+  ['Pembayaran (DOKU)', 'paywall, checkout', '—', 'tidak'],
+  ['Berbagi', 'snapshot terenkripsi + kata sandi, kedaluwarsa', 'undang kerabat sebagai akun; tanpa tautan publik di versi pertama (Q4)', 'ubah'],
+  ['Izin edit per anggota', '—', '<code>silsilah_access.can_edit</code>', 'baru'],
+  ['“Ini saya” per akun', 'orang terpilih per perangkat', 'tautan akun ↔ orang', 'baru'],
+  ['Riwayat perubahan', '—', '<code>silsilah_changes</code>', 'baru'],
+  ['Edit bersama + pembaruan langsung', '—', 'version + 409, WebSocket', 'baru'],
+  ['Offline penuh', 'PWA + IndexedDB', 'baca offline nanti (Q3, diputuskan)', 'ubah'],
+  ['Kanvas Excalidraw', 'cadangan', '—', 'tidak'],
+  ['Bahasa Inggris', 'en + id', 'id saja (starter)', 'tidak'],
+  ['Aplikasi iOS / Android', 'SwiftUI, Compose', '—', 'tidak'],
+]
+const ST = { bawa: ['b-ok', 'dibawa'], ubah: ['b-info', 'diubah'], baru: ['b-acc', 'baru'], tidak: ['b-bad', 'tidak'] }
+function origin(f) { document.querySelector('#originTable tbody').innerHTML = ORIGIN.filter((r) => f === 'all' || r[3] === f).map((r) => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td><span class="badge ${ST[r[3]][0]}">${ST[r[3]][1]}</span></td></tr>`).join('') }
+chips('originChips', (b) => origin(b.dataset.f)); origin('all')
+
+// ---- architecture
+clickable('#arch', {
+  spa: ['SPA /app (satu menu, areas combined)', 'Halaman plugin di <code>features/silsilah/routes/app/</code> dan entri sidebar di <code>client.ts</code>. Admin juga melihat Anggota dan halaman starter (Pengguna, Pengaturan, Backup). Palet perintah mencari orang lewat <code>search</code>. Memuat seluruh pohon sekali (<code>GET /tree</code>), lalu mengambil ulang saat revision berubah.'],
+  worker: ['Worker: /api/silsilah/*', 'Route tipis: sesi wajib, Origin sama dan JSON untuk tulis, <code>multipart</code> hanya di route foto. Membaca contract, memanggil <code>database(env).silsilah…()</code>, mengembalikan JSON. Foto: route menulis ke R2 lalu memanggil RPC. Login dan akun memakai starter apa adanya.'],
+  do: ['SilsilahDb “main”', 'Satu SQLite untuk auth, settings, backup, dan silsilah. SQL dan aturan di <code>features/silsilah/server.ts</code>; RPC <code>write(...)</code> berjalan di dalam lock backup dan menulis riwayat + menaikkan revision dalam panggilan yang sama. Hook <code>fetch</code>/<code>init</code>/<code>afterWrite</code> untuk WebSocket.'],
+  ww: ['Web Worker di peramban', 'Port dari <code>treePreparation.worker.ts</code> HERITG: tata letak deterministik dan rute garis untuk ribuan orang tanpa membekukan halaman. Tidak pernah dijalankan di Worker Cloudflare (CPU 10 ms).'],
+  shared: ['features/silsilah/shared', 'TypeScript murni tanpa Hono, React, database, atau cloudflare:*. Tipe, aturan validasi, dan resolver kekerabatan dipakai server dan halaman, jadi pesan kesalahan sama di kedua sisi.'],
+  r2: ['R2 bucket, binding PHOTOS', 'Dibuat oleh <code>bun run deploy</code> (fitur starter). Key <code>photos/&lt;sha256&gt;.&lt;ext&gt;</code>: foto yang sama dipakai bersama. Tidak termasuk backup database.'],
+}, 'archdetail')
+
+// ---- data model
+clickable('#data', {
+  people: ['silsilah_people', '<code>Person</code> HERITG tanpa <code>treeId</code>. Tambahan: <code>is_deceased</code> (wafat tanpa tanggal yang diketahui), <code>version</code>, <code>updated_by</code>. Tanggal kalender <code>yyyy-MM-dd</code> dengan ketelitian lahir <code>exact/month/year</code>.'],
+  rels: ['silsilah_relationships', 'Kedua id orang → people (cascade). Indeks unik untuk duplikat: <code>(kind, from, to)</code> untuk parent; <code>(kind, min, max)</code> untuk pasangan dan saudara. Subtype harus cocok dengan kind. Garis kandung tidak boleh membentuk siklus (Q5).'],
+  access: ['silsilah_access', 'Per akun: <code>can_edit</code> dan <code>person_id</code> (“Ini saya”, unik, set null kalau orangnya dihapus). Akun tanpa baris = hanya lihat. Cascade dari users.'],
+  changes: ['silsilah_changes', 'Ditulis di <code>write(...)</code> yang sama dengan perubahannya: siapa (id + nama saat itu), tindakan, entitas, ringkasan. Bukan tabel rowless: termasuk catatan keluarga dan ikut backup. Dipangkas ke 10.000 baris terbaru.'],
+  meta: ['silsilah_meta', '<code>revision</code>, naik di setiap tulisan. Dipakai sebagai <code>ETag</code> pohon dan dikirim lewat WebSocket supaya tab lain tahu harus mengambil ulang.'],
+  users: ['users (starter)', 'Tidak diubah. Menghapus akun menghapus baris access-nya saja; orang, hubungan, dan foto tetap.'],
+}, 'dmdetail')
+
+// ---- relationship kinds
+const SUBS = {
+  parent: [['biologicalParent', 'Kandung', 'garis penuh'], ['adoptiveParent', 'Angkat', 'putus-putus'], ['fosterParent', 'Asuh', 'putus-putus'], ['guardian', 'Wali', 'putus-putus'], ['stepParent', 'Tiri', 'putus-putus']],
+  partner: [['spouse', 'Suami/istri', 'garis hijau'], ['partner', 'Pasangan', 'garis hijau'], ['formerSpouse', 'Mantan suami/istri', 'hijau putus-putus'], ['formerPartner', 'Mantan pasangan', 'hijau putus-putus']],
+  sibling: [['sibling', 'Kandung', 'lewat orang tua bersama'], ['halfSibling', 'Seayah/seibu', 'dicatat langsung'], ['adoptiveSibling', 'Angkat', 'dicatat langsung'], ['fosterSibling', 'Asuh', 'dicatat langsung'], ['stepSibling', 'Tiri', 'dicatat langsung']],
+}
+const KNOTE = { parent: 'Berarah: from = orang tua, to = anak. Tanggal: tidak ada.', partner: 'Simetris. Tanggal nikah; tanggal cerai hanya untuk mantan.', sibling: 'Simetris. Saudara kandung biasanya tidak perlu dicatat: cukup orang tua yang sama.' }
+const kind = (k) => { document.querySelector('#subTable tbody').innerHTML = SUBS[k].map((s) => `<tr><td><code>${s[0]}</code></td><td>${s[1]}</td><td>${s[2]}</td></tr>`).join(''); document.getElementById('kindNote').textContent = KNOTE[k] }
+chips('kindChips', (b) => kind(b.dataset.k)); kind('parent')
+
+// ---- sequences
+function sequence(id, key, actors, steps, posId, detId) {
+  const root = document.getElementById(id)
+  root.style.setProperty('--cols', actors.length)
+  root.innerHTML = `<div class="seq-head"><div>#</div>${actors.map((a) => `<div>${a}</div>`).join('')}</div>` + steps.map((s, i) => {
+    const lives = actors.map(() => '<div class="life"></div>').join('')
+    const col = (k) => `calc(44px + (100% - 44px) * ${(k + 0.5) / actors.length})`
+    let mark
+    if (s[0] === s[1]) mark = `<div class="self ${s[4] ? 'kind-' + s[4] : ''}" style="left:${col(s[0])}">${s[2]}</div>`
+    else {
+      const l = Math.min(s[0], s[1]), r = Math.max(s[0], s[1]), right = s[1] > s[0]
+      const c = s[4] === 'r2' ? '#c2570c' : s[4] === 'bad' ? '#b3382b' : '#647066'
+      mark = `<div class="arrow" style="left:${col(l)};width:calc((100% - 44px) * ${(r - l) / actors.length})"><span class="bar ${s[5] ? 'dash' : ''}" style="border-top-color:${c}"></span>
+        <span class="tip" style="${right ? 'right:-2px;border-left-color:' : 'left:-2px;border-right-color:'}${c}"></span><span class="lbl ${s[4] ? 'kind-' + s[4] : ''}">${s[2]}</span></div>`
+    }
+    return `<div class="seq-row" data-i="${i}"><div class="n">${i + 1}</div>${lives}${mark}</div>`
+  }).join('')
+  const rows = [...root.querySelectorAll('.seq-row')]
+  let cur = 0
+  const show = (i) => { cur = Math.max(0, Math.min(steps.length - 1, i)); rows.forEach((r, j) => r.classList.toggle('on', j === cur)); document.getElementById(posId).textContent = 'langkah ' + (cur + 1) + ' / ' + steps.length; detail(document.getElementById(detId), (cur + 1) + '. ' + steps[cur][2], steps[cur][3]) }
+  rows.forEach((r, i) => r.addEventListener('click', () => show(i)))
+  document.querySelectorAll(`[data-seq="${key}"]`).forEach((b) => b.addEventListener('click', () => show(cur + Number(b.dataset.d))))
+  show(0)
+}
+// [from, to, label, detail, kind, dashed]
+sequence('seqEdit', 'edit', ['Rina (tab)', 'Dimas (tab)', 'Worker', 'SilsilahDb'], [
+  [1, 2, 'GET /tree', 'Dimas memuat pohon: semua orang dan hubungan, dengan revision 57 sebagai ETag. Setiap orang membawa version-nya.'],
+  [1, 1, 'buka “Ubah Soedarmo” (version 3)', 'Dialog menyimpan version yang dibacanya.'],
+  [0, 2, 'PATCH /people/p1 {version:3}', 'Rina menyimpan catatan baru untuk orang yang sama lebih dulu.'],
+  [2, 3, 'silsilahUpdatePerson(Rina, p1, 3, …)', 'Dalam satu write(): cek akses (can_edit), cek version 3 = baris sekarang, tulis, version → 4, tulis riwayat, revision → 58. Tanpa await di antara cek dan tulis.'],
+  [3, 3, 'afterWrite → {changed, 58}', 'Hook afterWrite mengirim sinyal tanpa isi ke semua socket yang terbuka.'],
+  [3, 1, 'WebSocket {type:"changed", revision:58}', 'Tab Dimas melihat revision lebih baru, mengambil ulang pohon, dan mempertahankan orang terpilih serta posisi kamera. Toast: “Pohon diperbarui”.', '', true],
+  [1, 2, 'PATCH /people/p1 {version:3}', 'Dimas menekan Simpan di dialog yang masih terbuka, membawa version lama.'],
+  [2, 3, 'silsilahUpdatePerson(Dimas, p1, 3, …)', 'Baris p1 sekarang version 4. Tidak cocok: tidak ada yang ditulis, revision tetap.', 'bad'],
+  [2, 1, '409 · “baru saja diubah oleh Rina Sari”', 'Dialog tetap terbuka dengan isian Dimas; tombol “Muat data terbaru” mengisi ulang dari server. Tidak ada penggabungan otomatis per kolom. Akun tanpa akses edit mendapat 403 di titik yang sama.', 'bad', true],
+], 'editPos', 'editDetail')
+
+sequence('seqImp', 'imp', ['Peramban', 'Worker', 'SilsilahDb', 'R2'], [
+  [0, 0, 'baca file · minta kata sandi', '.heritg: cek amplop HTGENC01, PBKDF2 600.000 iterasi, buka AES-GCM, cek checksum ZIP sebelum JSON dipercaya. GEDCOM/JSON: parse. Semua di peramban, kode HERITG.'],
+  [0, 0, 'validasi + pratinjau', 'Aturan dari shared/ dan batas impor. Pratinjau jumlah orang, hubungan, foto, dan catatan peringatan. Kalau pohon tidak kosong: ketik judul silsilah untuk mengganti.'],
+  [0, 1, 'POST /import {start, mode}', 'Admin saja. Membuka impor (importId). Tabel sementara (rowlessTables) dikosongkan.'],
+  [1, 2, 'chunk 1..n × 500 baris', 'Setiap chunk ditulis ke tabel sementara dalam write() sendiri, diperiksa ulang secara sederhana di server. Bisa dicoba ulang per chunk.'],
+  [0, 1, 'POST /import {commit}', 'Chunk terakhir.'],
+  [1, 2, 'silsilahCommitImport()', 'Satu write(): (mode ganti) hapus pohon lama, pindahkan dari tabel sementara, lepas “Ini saya” yang orangnya hilang, tulis riwayat import, revision naik. Kalau putus sebelum ini, pohon tidak berubah.'],
+  [0, 1, 'foto satu per satu', 'Setelah commit: POST /people/:id/photo untuk setiap foto di arsip. Kemajuan ditampilkan; yang gagal bisa diulang.'],
+  [1, 3, 'put photos/<sha256>', 'Foto yang sama di beberapa orang hanya disimpan sekali.', 'r2'],
+], 'impPos', 'impDetail')
+
+// ---- kinship demo
+const F = window.FAM
+const EGOS = [['p11', 'Dimas'], ['p18', 'Raka'], ['p16', 'Lestari'], ['p6', 'Endang']]
+let ego = 'p11', term = 'id'
+document.getElementById('egoChips').innerHTML = EGOS.map(([id, n], i) => `<button class="chip ${i ? '' : 'on'}" data-id="${id}">${n}</button>`).join('')
+document.getElementById('termChips').innerHTML = Object.entries(F.TERMS).map(([k, t], i) => `<button class="chip ${i ? '' : 'on'}" data-t="${k}">${t.name}</button>`).join('')
+function kin() {
+  const S = F.SEED, byId = (id) => S.people.find((p) => p.id === id)
+  document.querySelector('#kinTable tbody').innerHTML = S.people.filter((p) => p.id !== ego).map((p) => `<tr><td>${p.name}${p.died ? ' †' : ''}</td><td><b>${F.kinship(ego, p.id, term) || '—'}</b></td></tr>`).join('')
+}
+chips('egoChips', (b) => { ego = b.dataset.id; kin() }); chips('termChips', (b) => { term = b.dataset.t; kin() }); kin()
+
+// ---- permissions
+const PERM = [
+  ['Melihat pohon, orang, foto, istilah', [1, 1, 1]],
+  ['Menambah, mengubah, menghapus orang dan hubungan', [1, 1, 0]],
+  ['Mengunggah dan menghapus foto', [1, 1, 0]],
+  ['Mengekspor .heritg, GEDCOM, PNG, SVG', [1, 1, 1]],
+  ['Melihat riwayat', [1, 1, 1]],
+  ['Menautkan dirinya ke orang (“Ini saya”)', [1, 1, 1]],
+  ['Menautkan akun lain, memberi akses edit', [1, 0, 0]],
+  ['Mengimpor / mengganti seluruh pohon', [1, 0, 0]],
+  ['Akun, pengaturan, backup (starter)', [1, 0, 0]],
+  ['Melihat tanggal lahir dan alamat orang hidup', [1, 1, 2]],
+]
+function perm(r) { document.querySelector('#permTable tbody').innerHTML = PERM.map(([a, v]) => `<tr><td>${a}</td><td>${v[r] === 1 ? '<span class="yes">ya</span>' : v[r] === 2 ? '<span class="own">ya, kecuali hideLivingDetails menyala</span>' : '<span class="no">tidak (403)</span>'}</td></tr>`).join('') }
+chips('roleChips', (b) => perm(+b.dataset.r)); perm(0)
+
+// ---- API
+const API = [
+  ['tree', 'GET', '/tree', 'Orang dan hubungan, revision, ETag/304', 'semua'],
+  ['tree', 'GET', '/changes?cursor=&user=&action=', 'Riwayat', 'semua'],
+  ['tree', 'GET', '/live', 'WebSocket', 'semua'],
+  ['people', 'GET', '/people/:id', 'Satu orang lengkap + hubungan + riwayat', 'semua'],
+  ['people', 'POST', '/people', 'Buat orang, opsional sekaligus hubungannya', 'editor'],
+  ['people', 'PATCH', '/people/:id', 'Ubah, dengan version', 'editor'],
+  ['people', 'DELETE', '/people/:id', 'Hapus (hubungan ikut), dengan version', 'editor'],
+  ['people', 'POST', '/relationships', 'Buat hubungan', 'editor'],
+  ['people', 'PATCH', '/relationships/:id', 'Ubah subtype/tanggal, dengan version', 'editor'],
+  ['people', 'DELETE', '/relationships/:id', 'Hapus, dengan version', 'editor'],
+  ['photo', 'POST', '/people/:id/photo', 'Unggah (multipart, ≤ 600 KB)', 'editor'],
+  ['photo', 'DELETE', '/people/:id/photo', 'Lepas foto', 'editor'],
+  ['photo', 'GET', '/photos/:key', 'Sajikan foto', 'semua'],
+  ['admin', 'POST', '/import', 'start · chunk · commit', 'admin'],
+  ['admin', 'GET', '/access', 'Akun + akses + orang tertaut', 'admin'],
+  ['admin', 'PATCH', '/access/:userId', 'can_edit, person_id (anggota: person_id miliknya)', 'admin'],
+]
+function api(g) { document.querySelector('#apiTable tbody').innerHTML = API.filter((r) => g === 'all' || r[0] === g).map((r) => `<tr><td><span class="badge ${r[1] === 'GET' ? 'b-info' : r[1] === 'DELETE' ? 'b-bad' : 'b-acc'}">${r[1]}</span></td><td><code>/api/silsilah${r[2]}</code></td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('') }
+chips('apiChips', (b) => api(b.dataset.g)); api('all')
+
+// ---- prototypes
+const PROTOS = [
+  ['app-pohon.html', 'Pohon', 'Ganti Fokus/Lengkap/Kipas, klik orang, buka Ubah lalu tekan “Simulasikan edit Rina” untuk melihat 409. Tombol penggeser di kanan bawah membuka Tampilan.'],
+  ['app-pohon.html?view=fan', 'Kipas', 'Klik leluhur untuk memusatkan; slot kosong “+ Ayah/Ibu” untuk editor.'],
+  ['app-orang.html', 'Orang', 'Cari, saring, urutkan.'],
+  ['app-profil.html?id=p8', 'Profil', 'Hubungan dengan jenis, istilah, dan tanggal nikah.'],
+  ['app-riwayat.html', 'Riwayat', 'Saring per anggota dan tindakan.'],
+  ['app-impor-ekspor.html', 'Impor & ekspor', 'Coba kata sandi file; impor contoh (admin) sampai selesai.'],
+  ['app-anggota.html', 'Anggota', 'Akses edit dan “Ini saya” per akun.'],
+  ['admin-pengaturan.html', 'Pengaturan', 'Bagian Silsilah di formulir starter.'],
+  ['masuk.html', 'Masuk', 'Login starter.'],
+]
+const pc = document.getElementById('protoChips')
+pc.innerHTML = PROTOS.map((p, i) => `<button class="chip ${i ? '' : 'on'}" data-i="${i}">${p[1]}</button>`).join('')
+const setProto = (i) => { const p = PROTOS[i]; document.getElementById('protoIframe').src = 'prototypes/' + p[0]; document.getElementById('protoOpen').href = 'prototypes/' + p[0]; document.getElementById('protoNote').textContent = p[2] }
+chips('protoChips', (b) => setProto(b.dataset.i)); setProto(0)
+chips('protoSize', (b) => { if (b.dataset.w) document.getElementById('protoFrame').style.width = b.dataset.w })
+</script>
+</body>
+</html>

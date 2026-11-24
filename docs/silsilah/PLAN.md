@@ -1,0 +1,75 @@
+# Silsilah Plan and Tracking
+
+Spec: [SPEC.md](./SPEC.md). Update this file in the same commit as the work it tracks.
+
+## How to resume
+
+1. Read [HANDOFF.md](./HANDOFF.md), then SPEC.md, then the first unchecked step below.
+2. `git log --oneline` shows the last finished step.
+3. Run `bun install && bun run check && bun run test && bun run build` before continuing.
+4. Add short notes under **Log** when a decision changes.
+
+Rules for every step:
+- Keep `check`, `test`, and `build` green at the end of the step.
+- No remote deploy, secret change, bucket creation, or push without asking the user.
+- Starter layering: `contract.ts` → `server.ts` → `plugin.ts` RPC → thin routes. RPC names start with `silsilah`, migrations with `silsilah_`.
+- Ported HERITG code keeps its tests, moved next to it and run by Vitest in workerd (pure modules) or jsdom where the starter allows it. Source checkout: `git clone --depth 1 https://github.com/Hamanto-Studio/heritg` (commit `0bf58be`, 2026-11-05).
+- Tests of the plugin sit next to it (`src/features/silsilah/*.test.ts`) and call the real Worker.
+
+## Steps
+
+### 0. Preparation
+- [x] Study HERITG; decide web only, accounts required, one family per installation, one shared tree, no payments (2026-11-24).
+- [x] Worktree `~/Projects/websiap-starterkit-silsilah`, branch `usecase/silsilah` from `main` `0b87207`; `bun run init-project silsilah` (Worker `silsilah`, class `SilsilahDb`).
+- [x] SPEC.md, PLAN.md, HANDOFF.md, `AGENTS.project.md`.
+- [x] Visual spec `spec-interactive.html` and clickable prototypes in `prototypes/` (starter theme, made-up family).
+- [x] User reviews the spec; all five questions decided as recommended (2026-11-24).
+- [ ] `src/project/config.ts` (`appName`, `areas: 'combined'`, `disabled: ['notes']`), `src/project/env.d.ts` (`PHOTOS: R2Bucket`), `r2_buckets` in `wrangler.jsonc`, `NOTICE.md` with HERITG's MIT notice.
+
+### 1. Data and API
+- [ ] Port `types.ts`, the validation parts of `domain.ts`, `relationshipRoles.ts`, `birthOrder.ts` into `silsilah/shared/`, with their tests.
+- [ ] Migration `silsilah_0001_tree`: people, relationships (unique pair indexes), access, changes, meta.
+- [ ] `settings.ts`: title, terminology, hideLivingDetails.
+- [ ] `server.ts` + RPC: tree read with revision, person CRUD, relationship CRUD, version checks, ancestor-cycle check, history rows, access rules.
+- [ ] Routes under `/api/silsilah` (SPEC "API"), `ETag`/`304` on `/tree`.
+- [ ] Tests: viewer writes answer 403; editor and admin write; stale `version` answers 409; duplicate and self relationships refused, either endpoint order; wrong subtype for kind; death before birth; ancestor cycle; deleting a person removes their relationships and unlinks an account; history written in the same write; revision rises on each write and never on a read; `hideLivingDetails` for viewers.
+
+### 2. The tree, read-only
+- [ ] Port `layout.ts`, `scene.ts`, `connectionPlan.ts`, the corridor and routing modules, `treePreparation.worker.ts`, with their tests.
+- [ ] Port `kinship.ts` with its tests; the terminology choice.
+- [ ] `/app` Pohon: SVG canvas (Focus, Full, Fan), selection panel, zoom/fit/center, depth controls, Tampilan sheet ("Ini saya", terminology).
+- [ ] `/app/orang` list and `/app/orang/:id` profile; command palette search.
+- [ ] Browser check with a 300-person fixture (HERITG's `testFixtures/indonesianFamilies.ts` and `largeFamilyClarity` cases).
+
+### 3. Editing
+- [ ] Person editor (dialog), add relative from the selected person, relationship dialog (subtype, dates), delete with confirmation.
+- [ ] Photo crop and upload (`images.ts`, `PhotoCropDialog`), R2, serving route, orphan cleanup.
+- [ ] Live updates: `/api/silsilah/live`, `fetch`/`init`/`afterWrite` hooks, refetch on a newer revision keeping the selection and camera, reconnect with backoff.
+- [ ] 409 handling in the UI: toast, refetch, the dialog keeps the user's input.
+- [ ] Tests: photo type by bytes, size limit, shared key kept while another row uses it; a socket gets `changed` after a write and not after a read.
+
+### 4. Members and history
+- [ ] `/app/anggota`: edit access toggle, link account to person (admin); a member links themselves.
+- [ ] `/app/riwayat` and the history on the profile.
+- [ ] Tests: a member cannot change another's access or link; one person linked to at most one account; deleting an account keeps the tree and the history.
+
+### 5. Import and export
+- [ ] Port `heritgArchive.ts` (encrypted envelope, ZIP, checksums) and `portability.ts` (GEDCOM in and out, legacy JSON) with their tests and `tests/compatibility/heritg-v1` fixtures.
+- [ ] Export: `.heritg` with photos fetched from the server, GEDCOM 7, PNG, SVG; privacy choices.
+- [ ] Import (admin): parse and validate in the browser, chunked `/import` into staging tables, commit in one write, then photos one by one; "replace the tree" confirmation.
+- [ ] Tests: a cut-off import changes nothing; limits; replace keeps accounts and access but unlinks people that are gone; round trip `.heritg` export → import gives the same records.
+
+### 6. Deploy notes
+- [ ] Check whether turning R2 on needs a payment method on the account. README block: what Silsilah is, R2 requirement, photos not in the database backup, `.heritg` export as the complete backup.
+- [ ] Deployed once to a test account (needs the user).
+
+### Later
+- [ ] Offline reading (SPEC "Later phases").
+- [ ] Public read-only link.
+- [ ] Undo of one's own last edit.
+- [ ] Duplicate finder and merge.
+
+## Log
+
+- 2026-11-24: Decided with the user: web only; accounts required; one installation per family in the user's own Cloudflare account (server-readable data, no end-to-end encryption); one shared tree; no payments. Project name `silsilah`.
+- 2026-11-24: Spec questions decided as recommended: R2 required for photos; new members are viewers; offline is read-only and later; no public link in the first version; ancestor cycles refused at write time.

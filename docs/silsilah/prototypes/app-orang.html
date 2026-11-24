@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orang · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="orang" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Orang</h1>
+      <p class="text-sm text-muted-foreground">Semua orang di pohon. Istilah dihitung dari orang yang kamu tandai “Ini saya”.</p>
+    </div>
+    <button id="add" class="btn btn-primary" onclick="P.open('dlg-new')"><i data-lucide="user-plus"></i>Tambah orang</button>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative min-w-56 flex-1"><i data-lucide="search" class="absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari nama…" oninput="paint()"></div>
+    <select id="f-life" class="input w-auto" onchange="paint()"><option value="">Semua status</option><option value="alive">Masih hidup</option><option value="dead">Sudah wafat</option></select>
+    <select id="f-gender" class="input w-auto" onchange="paint()"><option value="">Semua jenis kelamin</option><option value="male">Laki-laki</option><option value="female">Perempuan</option><option value="unspecified">Tidak dicatat</option></select>
+  </div>
+
+  <div class="card gap-0 overflow-x-auto py-0">
+    <table class="tbl">
+      <thead><tr>
+        <th><button class="inline-flex items-center gap-1" onclick="sortBy('name')">Nama <i data-lucide="arrow-up-down" class="size-3"></i></button></th>
+        <th>Istilah</th>
+        <th><button class="inline-flex items-center gap-1" onclick="sortBy('born')">Lahir <i data-lucide="arrow-up-down" class="size-3"></i></button></th>
+        <th>Wafat</th><th>Kota</th><th class="text-right">Hubungan</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p id="count" class="text-sm text-muted-foreground"></p>
+</main>
+
+<div id="dlg-new" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <form class="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-lg" onsubmit="addPerson(event)">
+    <div><h2 class="text-lg font-semibold">Tambah orang</h2><p class="text-sm text-muted-foreground">Orang yang belum terhubung ke siapa pun. Hubungkan nanti dari pohon.</p></div>
+    <div class="space-y-2"><label class="label" for="n-name">Nama</label><input id="n-name" class="input" maxlength="200"></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div class="space-y-2"><label class="label" for="n-gender">Jenis kelamin</label><select id="n-gender" class="input"><option value="male">Laki-laki</option><option value="female">Perempuan</option><option value="unspecified">Tidak dicatat</option></select></div>
+      <div class="space-y-2"><label class="label" for="n-born">Lahir</label><input id="n-born" class="input" placeholder="mis. 1975"></div>
+    </div>
+    <p id="n-err" class="text-sm text-destructive" hidden></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary">Tambah</button></div>
+  </form>
+</div>
+
+<script>
+const F = window.FAM, S = F.S
+let sort = { key: 'name', dir: 1 }
+function sortBy(k) { sort = { key: k, dir: sort.key === k ? -sort.dir : 1 }; paint() }
+function paint() {
+  document.getElementById('add').hidden = !window.CAN_EDIT
+  const q = document.getElementById('q').value.trim().toLowerCase(), life = document.getElementById('f-life').value, g = document.getElementById('f-gender').value
+  const list = S.people.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!life || (life === 'dead') === p.deceased) && (!g || p.gender === g))
+    .sort((a, b) => (sort.key === 'born' ? (a.born || '9999').localeCompare(b.born || '9999') : a.name.localeCompare(b.name)) * sort.dir)
+  document.getElementById('rows').innerHTML = list.map((p) => {
+    const term = window.ME ? F.kinship(window.ME, p.id, window.TERM) : ''
+    const n = S.rels.filter((r) => r.from === p.id || r.to === p.id).length
+    return `<tr class="cursor-pointer" onclick="location.href='app-profil.html?id=${p.id}'">
+      <td><div class="flex items-center gap-2"><span class="flex size-7 items-center justify-center rounded-full text-[10px] font-semibold ${p.photo ? 'text-white' : 'bg-muted text-muted-foreground'}" style="${p.photo ? 'background:' + p.photo : ''}">${F.initials(p.name)}</span><span class="font-medium">${P.esc(p.name)}</span>${p.id === window.ME ? '<span class="badge badge-default">Saya</span>' : ''}</div></td>
+      <td class="text-muted-foreground">${P.esc(term || '—')}</td>
+      <td>${F.DATE(p.born, p.precision)}</td>
+      <td>${p.deceased ? F.DATE(p.died) === '—' ? '<span class="badge badge-secondary">Wafat</span>' : F.DATE(p.died) : '<span class="text-muted-foreground">—</span>'}</td>
+      <td>${P.esc(p.city || '—')}</td>
+      <td class="text-right tabular-nums">${n === 0 ? '<span class="badge badge-warning">Belum terhubung</span>' : n}</td></tr>`
+  }).join('') || '<tr><td colspan="6" class="py-10 text-center text-muted-foreground">Tidak ada orang yang cocok.</td></tr>'
+  document.getElementById('count').textContent = `${list.length} dari ${S.people.length} orang`
+  P.icons()
+}
+function addPerson(ev) {
+  ev.preventDefault(); const name = document.getElementById('n-name').value.trim(), born = document.getElementById('n-born').value.trim(), err = document.getElementById('n-err')
+  if (!name) { err.textContent = 'Isi namanya.'; err.hidden = false; return }
+  if (born && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(born)) { err.textContent = 'Tanggal lahir harus berbentuk 1980-10-10, 1980-10, atau 1980.'; err.hidden = false; return }
+  const id = F.newId('p'); S.people.push({ id, name, gender: document.getElementById('n-gender').value, born: born || null, precision: born.length === 4 ? 'year' : 'exact', died: null, deceased: false, version: 1, notes: '', city: '' })
+  F.log(window.ACC.name, 'create', 'person', id, `Menambahkan ${name}`); P.close('dlg-new'); paint(); P.toast(`${name} ditambahkan`)
+}
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

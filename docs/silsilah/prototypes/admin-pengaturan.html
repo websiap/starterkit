@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengaturan · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="pengaturan" class="max-w-3xl space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Pengaturan</h1>
+    <p class="text-sm text-muted-foreground">Formulir pengaturan starter. Bagian “Silsilah” datang dari <code>features/silsilah/settings.ts</code>; bagian lain milik starter.</p>
+  </div>
+  <form class="card px-6" onsubmit="event.preventDefault();save()">
+    <div><h2 class="font-semibold">Silsilah</h2><p class="text-sm text-muted-foreground">Berlaku untuk semua anggota.</p></div>
+    <div class="space-y-2"><label class="label" for="s-title">Judul silsilah</label><input id="s-title" class="input" maxlength="80"><p class="text-xs text-muted-foreground">Tampil di halaman depan (publik), menu samping, dan nama file ekspor.</p></div>
+    <div class="space-y-2"><label class="label" for="s-term">Istilah kekerabatan bawaan</label><select id="s-term" class="input">
+      <option value="id">Indonesia</option><option>Jawa (Yogyakarta)</option><option>Jawa (Jawa Timur)</option><option>Cirebon</option><option>Sunda (Priangan)</option><option>Batak Toba</option><option>Batak Karo</option><option>Mandailing</option><option>Angkola</option><option>Simalungun</option><option>Pakpak/Dairi</option></select>
+      <p class="text-xs text-muted-foreground">Tiap anggota bisa memilih yang lain lewat Tampilan di pohon.</p></div>
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" class="chk mt-0.5"><span><span class="font-medium">Sembunyikan data orang yang masih hidup dari anggota “hanya lihat”</span><br><span class="text-muted-foreground">Tanggal lahir dan alamat tidak dikirim ke mereka. Nama dan hubungan tetap tampil.</span></span></label>
+    <div><button class="btn btn-primary">Simpan</button></div>
+  </form>
+  <div class="card px-6 opacity-70">
+    <div><h2 class="font-semibold">Akun &amp; Login · Login Google <span class="badge badge-outline">starter</span></h2><p class="text-sm text-muted-foreground">Pendaftaran publik, mode login, Client ID Google. Tidak diubah oleh Silsilah.</p></div>
+  </div>
+  <div class="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm"><i data-lucide="hard-drive" class="mt-0.5 size-4 text-warning"></i><p><b>Backup database tidak memuat foto</b> (foto ada di R2). Untuk cadangan lengkap, unduh <a class="underline" href="app-impor-ekspor.html">.heritg</a>.</p></div>
+</main>
+<script>
+const S = window.FAM.S
+document.addEventListener('DOMContentLoaded', () => { if (window.ROLE !== 'admin') { document.getElementById('page').innerHTML = '<div class="card items-center px-6 py-16 text-center"><p class="font-medium">Khusus admin</p></div>'; return } document.getElementById('s-title').value = S.title })
+function save() { const v = document.getElementById('s-title').value.trim(); if (!v) return P.toast('Isi judul silsilah', 'error'); S.title = v; window.FAM.save(); P.toast('Pengaturan disimpan'); setTimeout(() => location.reload(), 600) }
+</script>
+</body>
+</html>

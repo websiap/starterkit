@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipe Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-4xl space-y-8 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototipe Silsilah</h1>
+    <p class="text-muted-foreground">Acuan tampilan sebelum implementasi, memakai tema dan komponen starter (Tailwind v4 dari CDN, resep kelas shadcn dari <code>src/ui</code>). Keluarga di sini fiktif. Yang berlaku tetap <a class="text-primary underline underline-offset-2" href="../spec-interactive.html">spec</a> dan PLAN.md.</p>
+    <p class="text-sm text-muted-foreground">Perubahan disimpan di tab ini (sessionStorage) supaya terbawa antarhalaman. Ganti peran lewat menu akun di kiri bawah (<b>Lihat sebagai</b>): admin, anggota boleh edit, anggota hanya lihat. <button class="text-primary underline underline-offset-2" onclick="FAM.reset();location.reload()">Ulang dari awal</button></p>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+</main>
+<script>
+const PAGES = [
+  ['Aplikasi · fase 2–3', 'app-pohon.html', 'Pohon', 'Tampilan Fokus, Lengkap, Kipas; geser dan zoom; panel orang terpilih dengan istilah kekerabatan; ubah, tambah kerabat, hapus; konflik 409 dan pembaruan langsung (tombol simulasi di panel); Tampilan: “Ini saya” dan istilah daerah.', 'network'],
+  ['Aplikasi · fase 2', 'app-orang.html', 'Orang', 'Tabel starter: cari, saring hidup/wafat dan jenis kelamin, urut nama/lahir, istilah, orang yang belum terhubung.', 'users-round'],
+  ['Aplikasi · fase 2', 'app-profil.html?id=p8', 'Profil', 'Semua isian, hubungan dengan jenis dan tanggal, riwayat orang ini.', 'id-card'],
+  ['Aplikasi · fase 4', 'app-riwayat.html', 'Riwayat', 'Siapa mengubah apa; saring per anggota dan tindakan.', 'history'],
+  ['Aplikasi · fase 5', 'app-impor-ekspor.html', 'Impor & ekspor', '.heritg (kata sandi opsional), GEDCOM, PNG, SVG dengan pilihan privasi; impor (admin) dengan pratinjau, konfirmasi ganti pohon, kemajuan per bagian.', 'arrow-down-up'],
+  ['Admin · fase 4', 'app-anggota.html', 'Anggota', 'Akses edit per anggota, tautan akun ke orang di pohon.', 'user-round-check'],
+  ['Admin · fase 1', 'admin-pengaturan.html', 'Pengaturan', 'Judul silsilah, istilah bawaan, sembunyikan data orang hidup dari penonton.', 'settings'],
+  ['Umum', 'masuk.html', 'Masuk', 'Login starter (Google atau nama pengguna). Akun dibuat admin.', 'log-in'],
+]
+document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+  <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+lucide.createIcons()
+</script>
+</body>
+</html>

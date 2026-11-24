@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pohon · Silsilah</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/shell.js"></script>
+<style>
+  #cam.anim { transition: transform 360ms cubic-bezier(.2,.8,.2,1); }
+  @media (prefers-reduced-motion: reduce) { #cam.anim { transition: none; } }
+  #page { height: calc(100svh - 3.5rem); flex: none; overflow: hidden; }
+  .card-node { cursor: pointer; }
+  .card-node:focus-visible rect.body { stroke: var(--ring); stroke-width: 3; }
+  .fan-seg { cursor: pointer; transition: opacity .15s; }
+  .fan-seg:hover { opacity: .85; }
+</style>
+</head>
+<body>
+<main id="page" data-page="pohon" data-full class="relative">
+  <!-- canvas -->
+  <div id="stage" class="relative min-w-0 flex-1 touch-none overflow-hidden bg-muted/30 select-none">
+    <svg id="svg" class="absolute inset-0 size-full" role="application" aria-label="Kanvas pohon keluarga">
+      <defs>
+        <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="fill-border"></circle></pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#dots)"></rect>
+      <g id="cam"><g id="links"></g><g id="nodes"></g></g>
+    </svg>
+
+    <!-- view switch and depth -->
+    <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2">
+      <div class="tabs-list shadow-sm" role="tablist" id="views">
+        <button class="tabs-trigger" data-view="focus" role="tab"><i data-lucide="locate-fixed"></i>Fokus</button>
+        <button class="tabs-trigger" data-view="full" role="tab"><i data-lucide="network"></i>Lengkap</button>
+        <button class="tabs-trigger" data-view="fan" role="tab"><i data-lucide="chart-pie"></i>Kipas</button>
+      </div>
+      <div id="depth" class="flex items-center gap-1 rounded-lg border bg-background/95 px-2 py-1 text-xs shadow-sm"></div>
+    </div>
+
+    <!-- camera controls -->
+    <div class="absolute right-3 bottom-3 flex flex-col gap-1 rounded-lg border bg-background/95 p-1 shadow-sm">
+      <button class="btn btn-ghost btn-icon size-8" title="Perbesar" onclick="zoomBy(1.2)"><i data-lucide="plus"></i></button>
+      <button class="btn btn-ghost btn-icon size-8" title="Perkecil" onclick="zoomBy(1/1.2)"><i data-lucide="minus"></i></button>
+      <button class="btn btn-ghost btn-icon size-8" title="Tampilkan semua" onclick="fit(true)"><i data-lucide="maximize"></i></button>
+      <button class="btn btn-ghost btn-icon size-8" title="Ke orang terpilih" onclick="centerOn(sel, true)"><i data-lucide="crosshair"></i></button>
+      <span class="mx-1 my-0.5 h-px bg-border"></span>
+      <button class="btn btn-ghost btn-icon size-8" title="Tampilan" onclick="openTampilan()"><i data-lucide="sliders-horizontal"></i></button>
+    </div>
+
+    <!-- legend -->
+    <div class="absolute bottom-3 left-3 hidden items-center gap-3 rounded-lg border bg-background/95 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm sm:flex">
+      <span class="flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="stroke-foreground/50" stroke-width="2"/></svg>Kandung</span>
+      <span class="flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="stroke-foreground/50" stroke-width="2" stroke-dasharray="4 3"/></svg>Angkat, asuh, tiri, wali</span>
+      <span class="flex items-center gap-1.5"><svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" class="stroke-primary" stroke-width="2.5"/></svg>Pasangan</span>
+      <span>† wafat</span>
+    </div>
+    <div id="empty" hidden class="absolute inset-0 grid place-items-center p-6 text-center">
+      <div class="max-w-sm space-y-3"><i data-lucide="tree-deciduous" class="mx-auto size-10 text-muted-foreground"></i><p class="font-medium">Pohon masih kosong</p><p class="text-sm text-muted-foreground">Mulai dari satu orang, lalu tambahkan orang tua, pasangan, dan anaknya. Atau impor file .heritg / GEDCOM.</p></div>
+    </div>
+  </div>
+
+  <!-- selection panel -->
+  <aside id="panel" class="absolute inset-x-0 bottom-0 z-10 max-h-[42%] overflow-auto rounded-t-xl border-t bg-background shadow-2xl md:static md:z-auto md:max-h-none md:w-[340px] md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"></aside>
+</main>
+
+<!-- Edit person -->
+<div id="dlg-edit" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <form class="w-full max-w-lg space-y-4 rounded-xl border bg-background p-6 shadow-lg" onsubmit="saveEdit(event)">
+    <div class="flex items-start justify-between"><div><h2 class="text-lg font-semibold" id="edit-title">Ubah orang</h2><p class="text-sm text-muted-foreground">Nama boleh satu kata; tidak ada kolom nama depan/belakang.</p></div><button type="button" class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div id="edit-conflict" hidden class="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"><i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i><div class="flex-1"><p id="edit-conflict-msg"></p><button type="button" class="btn btn-outline btn-sm mt-2" onclick="reloadEdit()"><i data-lucide="refresh-cw"></i>Muat data terbaru</button></div></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="f-name">Nama</label><input id="f-name" class="input" maxlength="200" required></div>
+      <div class="space-y-2"><label class="label" for="f-gender">Jenis kelamin</label><select id="f-gender" class="input"><option value="male">Laki-laki</option><option value="female">Perempuan</option><option value="unspecified">Tidak dicatat</option></select></div>
+      <div class="space-y-2"><label class="label" for="f-order">Urutan lahir <span class="font-normal text-muted-foreground">(opsional)</span></label><input id="f-order" type="number" min="1" class="input" placeholder="mis. 2"></div>
+      <div class="space-y-2"><label class="label" for="f-born">Lahir</label><input id="f-born" class="input" placeholder="1980-10-10, 1980-10, atau 1980"></div>
+      <div class="space-y-2"><span class="label">Status</span><label class="flex h-9 items-center gap-2 text-sm"><input id="f-deceased" type="checkbox" class="chk" onchange="document.getElementById('f-died-wrap').hidden=!this.checked">Sudah wafat</label></div>
+      <div class="space-y-2 sm:col-span-2" id="f-died-wrap"><label class="label" for="f-died">Wafat <span class="font-normal text-muted-foreground">(kosongkan bila tidak tahu tanggalnya)</span></label><input id="f-died" class="input" placeholder="2019-12-01, 2019-12, atau 2019"></div>
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="f-city">Kota</label><input id="f-city" class="input" maxlength="200"></div>
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="f-notes">Catatan</label><textarea id="f-notes" class="textarea" rows="3" maxlength="20000"></textarea></div>
+      <div class="flex items-center gap-3 sm:col-span-2"><span id="f-photo" class="flex size-12 items-center justify-center rounded-full bg-muted text-sm font-medium"></span><button type="button" class="btn btn-outline btn-sm" onclick="P.toast('Prototipe: potong foto (1024 px, maks. 512 KB) lalu unggah ke R2')"><i data-lucide="image-up"></i>Ganti foto</button></div>
+    </div>
+    <p id="edit-err" class="text-sm text-destructive" hidden></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary">Simpan</button></div>
+  </form>
+</div>
+
+<!-- Add relative -->
+<div id="dlg-add" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <form class="w-full max-w-lg space-y-4 rounded-xl border bg-background p-6 shadow-lg" onsubmit="saveAdd(event)" data-tabs-root>
+    <div class="flex items-start justify-between"><div><h2 class="text-lg font-semibold">Tambah kerabat</h2><p class="text-sm text-muted-foreground" id="add-sub"></p></div><button type="button" class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div class="grid grid-cols-4 gap-2" id="add-kinds"></div>
+    <div class="space-y-2"><label class="label" for="a-subtype">Jenis hubungan</label><select id="a-subtype" class="input"></select></div>
+    <div class="tabs-list w-full" data-tabs><button type="button" class="tabs-trigger" data-tab="new" aria-selected="true">Orang baru</button><button type="button" class="tabs-trigger" data-tab="existing">Sudah ada di pohon</button></div>
+    <div data-panel="new" class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-2 sm:col-span-2"><label class="label" for="a-name">Nama</label><input id="a-name" class="input" maxlength="200"></div>
+      <div class="space-y-2"><label class="label" for="a-gender">Jenis kelamin</label><select id="a-gender" class="input"><option value="male">Laki-laki</option><option value="female">Perempuan</option><option value="unspecified">Tidak dicatat</option></select></div>
+      <div class="space-y-2"><label class="label" for="a-born">Lahir</label><input id="a-born" class="input" placeholder="mis. 2016"></div>
+    </div>
+    <div data-panel="existing" class="space-y-2">
+      <input id="a-search" class="input" placeholder="Cari nama…" oninput="renderPick()">
+      <div id="a-pick" class="max-h-48 overflow-auto rounded-md border"></div>
+    </div>
+    <label id="a-both-wrap" class="flex items-center gap-2 text-sm" hidden><input id="a-both" type="checkbox" class="chk" checked><span id="a-both-label"></span></label>
+    <p id="add-err" class="text-sm text-destructive" hidden></p>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary">Tambah</button></div>
+  </form>
+</div>
+
+<!-- Delete -->
+<div id="dlg-del" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-lg">
+    <h2 class="text-lg font-semibold" id="del-title"></h2>
+    <p class="text-sm text-muted-foreground" id="del-body"></p>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-destructive" onclick="doDelete()">Hapus</button></div>
+  </div>
+</div>
+
+<!-- Tampilan sheet -->
+<div id="sheet" data-overlay hidden class="fixed inset-0 z-50 bg-black/40">
+  <div class="absolute inset-y-0 right-0 flex w-full max-w-sm flex-col gap-5 overflow-auto border-l bg-background p-6 shadow-xl">
+    <div class="flex items-start justify-between"><div><h2 class="text-lg font-semibold">Tampilan</h2><p class="text-sm text-muted-foreground">Hanya untuk akunmu, disimpan di peramban ini.</p></div><button class="btn btn-ghost btn-icon size-8" data-close><i data-lucide="x"></i></button></div>
+    <div class="space-y-2"><label class="label" for="t-me">Ini saya</label><select id="t-me" class="input"></select><p class="text-xs text-muted-foreground">Istilah kekerabatan dihitung dari orang ini, dan pohon dibuka dari sini. Satu orang hanya bisa ditautkan ke satu akun.</p></div>
+    <div class="space-y-2"><label class="label" for="t-term">Istilah kekerabatan</label><select id="t-term" class="input"></select><p class="text-xs text-muted-foreground">Bawaan dari admin: Indonesia. Aplikasi memakai 11 profil HERITG (Indonesia, Jawa Yogyakarta & Jawa Timur, Cirebon, Sunda, enam profil Batak); prototipe ini hanya 4 dan disederhanakan.</p></div>
+    <div class="rounded-lg border p-3"><div class="mb-2 text-xs font-medium text-muted-foreground">Contoh dari sudut pandang <span id="t-who"></span></div><ul id="t-preview" class="space-y-1 text-sm"></ul></div>
+    <div class="mt-auto flex justify-end gap-2"><button class="btn btn-outline" data-close>Batal</button><button class="btn btn-primary" onclick="saveTampilan()">Simpan</button></div>
+  </div>
+</div>
+
+<script>
+const F = window.FAM, S = F.S
+const W = 164, H = 62, COL = 190, ROW = 124
+const q = new URLSearchParams(location.search)
+let view = q.get('view') || sessionStorage.getItem('silsilah-proto-view') || 'focus'
+let sel = q.get('p') || window.ME || S.people[0]?.id
+let depth = { anc: 2, desc: 1, sib: true, fan: 3 }
+let cam = { x: 0, y: 0, k: 1 }
+let pos = new Map()
+let trail = []
+
+// ---------- generations (Full view) ----------
+function generations() {
+  const g = new Map(); if (!S.people.length) return g
+  let changed = true; g.set(S.people[0].id, 0)
+  while (changed) {
+    changed = false
+    for (const r of S.rels) {
+      const a = g.get(r.from), b = g.get(r.to)
+      const want = r.kind === 'parent' ? 1 : 0
+      if (a !== undefined && b === undefined) { g.set(r.to, a + want); changed = true }
+      else if (b !== undefined && a === undefined) { g.set(r.from, b - want); changed = true }
+    }
+    if (!changed) { const loose = S.people.find((p) => !g.has(p.id)); if (loose) { g.set(loose.id, 0); changed = true } }
+  }
+  const min = Math.min(...g.values()); for (const [k, v] of g) g.set(k, v - min)
+  return g
+}
+function freeCol(gen, want, gens) {
+  const taken = S.people.filter((p) => gens.get(p.id) === gen && S.cols[p.id] !== undefined).map((p) => S.cols[p.id])
+  let c = want; while (taken.some((t) => Math.abs(t - c) < 1)) c += 1
+  return c
+}
+function layoutFull() {
+  const gens = generations(), out = new Map()
+  for (const p of S.people) {
+    if (S.cols[p.id] === undefined) { // placed after an edit: near a parent, child, or partner
+      const g = gens.get(p.id)
+      const anchor = [...F.partnersOf(p.id), ...F.parentsOf(p.id), ...F.childrenOf(p.id)].find((x) => S.cols[x] !== undefined)
+      S.cols[p.id] = freeCol(g, anchor ? S.cols[anchor] + (F.partnersOf(p.id).includes(anchor) ? 1 : 0) : 8, gens); F.save()
+    }
+    out.set(p.id, { x: S.cols[p.id] * COL, y: gens.get(p.id) * ROW })
+  }
+  return out
+}
+
+// ---------- Focus view ----------
+function layoutFocus() {
+  const out = new Map(); const me = sel; if (!F.byId(me)) return out
+  const byBirth = (a, b) => (F.byId(a).born || '9999').localeCompare(F.byId(b).born || '9999')
+  const sibs = depth.sib ? F.siblingsOf(me) : []
+  const row = [...sibs, me].sort(byBirth)
+  const at = row.indexOf(me); const partners = F.partnersOf(me)
+  row.splice(at + 1, 0, ...partners)
+  const off = row.indexOf(me)
+  row.forEach((id, i) => out.set(id, { x: (i - off) * COL, y: 0 }))
+  const groupCenter = ((row.indexOf(me) - off) + (depth.sib && sibs.length ? (row.length - 1 - partners.length - off) : 0)) * COL / 2
+  // ancestors
+  const placeAnc = (id, x, level) => {
+    if (level > depth.anc) return
+    const ps = F.parentsOf(id).sort((a, b) => (F.byId(a).gender === 'male' ? -1 : 1) - (F.byId(b).gender === 'male' ? -1 : 1))
+    const spread = Math.pow(2, depth.anc - level) * 0.5 * COL
+    ps.forEach((p, i) => { if (out.has(p)) return; const px = ps.length === 1 ? x : x + (i === 0 ? -spread : spread); out.set(p, { x: px, y: -level * ROW }); placeAnc(p, px, level + 1) })
+  }
+  placeAnc(me, sibs.length ? groupCenter : 0, 1)
+  // descendants: width-first, partners of children next to them
+  const width = (id, level) => { const kids = level < depth.desc ? F.childrenOf(id) : []; const self = 1 + (level > 0 ? F.partnersOf(id).length : 0); return Math.max(self, kids.reduce((s, k) => s + width(k, level + 1), 0)) }
+  const placeDesc = (id, left, level) => {
+    if (level >= depth.desc) return
+    const kids = [...new Set(F.childrenOf(id))].sort(byBirth); let x = left
+    for (const k of kids) {
+      const w = width(k, level + 1); const ps = F.partnersOf(k)
+      const cx = x + (w - 1 - ps.length) / 2
+      if (!out.has(k)) out.set(k, { x: cx * COL, y: (level + 1) * ROW })
+      ps.forEach((pp, i) => { if (!out.has(pp)) out.set(pp, { x: (cx + 1 + i) * COL, y: (level + 1) * ROW }) })
+      placeDesc(k, x, level + 1); x += w
+    }
+  }
+  const wMe = F.childrenOf(me).reduce((s, k) => s + width(k, 1), 0)
+  const center = partners.length ? 0.5 : 0
+  placeDesc(me, center - (wMe - 1) / 2, 0)
+  return out
+}
+
+// ---------- drawing ----------
+const el = (tag, attrs = {}, html = '') => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (html) n.innerHTML = html; return n }
+function drawLinks(posMap) {
+  const g = document.getElementById('links'); g.innerHTML = ''
+  for (const r of S.rels.filter((r) => r.kind === 'partner')) {
+    const a = posMap.get(r.from), b = posMap.get(r.to); if (!a || !b || a.y !== b.y) continue
+    const [l, rr] = a.x < b.x ? [a, b] : [b, a]
+    g.append(el('line', { x1: l.x + W / 2, y1: l.y, x2: rr.x - W / 2, y2: rr.y, class: 'stroke-primary', 'stroke-width': 2.5, 'stroke-dasharray': r.subtype.startsWith('former') ? '6 4' : '' }))
+  }
+  const groups = new Map()
+  for (const p of S.people) {
+    if (!posMap.has(p.id)) continue
+    const ps = F.parentsOf(p.id).filter((x) => posMap.has(x)).sort(); if (!ps.length) continue
+    const key = ps.join('+'); if (!groups.has(key)) groups.set(key, { ps, kids: [] }); groups.get(key).kids.push(p.id)
+  }
+  for (const { ps, kids } of groups.values()) {
+    const pp = ps.map((x) => posMap.get(x)); const sx = pp.reduce((s, p) => s + p.x, 0) / pp.length
+    const py = Math.max(...pp.map((p) => p.y)); const sy = pp.length > 1 && pp[0].y === pp[1].y ? py : py + H / 2
+    const ky = Math.min(...kids.map((k) => posMap.get(k).y)); const rail = ky - H / 2 - 22
+    g.append(el('path', { d: `M${sx},${sy} V${rail}`, class: 'stroke-foreground/45', fill: 'none', 'stroke-width': 1.8 }))
+    const xs = kids.map((k) => posMap.get(k).x).concat(sx)
+    g.append(el('path', { d: `M${Math.min(...xs)},${rail} H${Math.max(...xs)}`, class: 'stroke-foreground/45', fill: 'none', 'stroke-width': 1.8 }))
+    for (const k of kids) {
+      const c = posMap.get(k); const soft = ps.some((x) => F.relBetween(x, k, 'parent')?.subtype !== 'biologicalParent')
+      g.append(el('path', { d: `M${c.x},${rail} V${c.y - H / 2}`, class: 'stroke-foreground/45', fill: 'none', 'stroke-width': 1.8, 'stroke-dasharray': soft ? '5 4' : '' }))
+    }
+  }
+}
+function nameLines(name) {
+  const words = name.split(' '); if (name.length <= 18) return [name]
+  let a = ''; let i = 0; while (i < words.length && (a + ' ' + words[i]).trim().length <= 18) { a = (a + ' ' + words[i]).trim(); i++ }
+  return [a || words[0], words.slice(a ? i : 1).join(' ')]
+}
+function drawNodes(posMap) {
+  const g = document.getElementById('nodes'); g.innerHTML = ''
+  for (const [id, c] of posMap) {
+    const p = F.byId(id); const isSel = id === sel; const isMe = id === window.ME
+    const term = window.ME && !isMe ? F.kinship(window.ME, id, window.TERM) : null
+    const n = el('g', { class: 'card-node', transform: `translate(${c.x - W / 2},${c.y - H / 2})`, tabindex: 0, role: 'button', 'aria-label': `${p.name}${term ? ', ' + term : ''}`, 'data-id': id })
+    n.append(el('rect', { class: `body ${isSel ? 'fill-accent stroke-primary' : 'fill-card stroke-border'}`, width: W, height: H, rx: 12, 'stroke-width': isSel ? 2.5 : 1.2 }))
+    n.append(el('circle', { cx: 28, cy: H / 2, r: 18, fill: p.photo || 'var(--muted)', class: p.photo ? '' : 'stroke-border' }))
+    n.append(el('text', { x: 28, y: H / 2 + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600, fill: p.photo ? '#fff' : 'var(--muted-foreground)' }, F.initials(p.name)))
+    const lines = nameLines(p.name + (p.deceased ? ' †' : ''))
+    lines.forEach((l, i) => n.append(el('text', { x: 54, y: (lines.length > 1 ? 22 : 27) + i * 14, 'font-size': 12.5, 'font-weight': 600, fill: p.deceased ? 'var(--muted-foreground)' : 'var(--foreground)' }, P.esc(l))))
+    n.append(el('text', { x: 54, y: lines.length > 1 ? 51 : 44, 'font-size': 11, fill: 'var(--muted-foreground)' }, P.esc([F.life(p), term].filter(Boolean).join(' · '))))
+    if (isMe) { n.append(el('rect', { x: W - 40, y: -9, width: 36, height: 18, rx: 9, class: 'fill-primary' })); n.append(el('text', { x: W - 22, y: 4, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 700, fill: 'var(--primary-foreground)' }, 'Saya')) }
+    g.append(n)
+  }
+}
+
+// ---------- Fan ----------
+function drawFan() {
+  const links = document.getElementById('links'), nodes = document.getElementById('nodes'); links.innerHTML = ''; nodes.innerHTML = ''
+  const R0 = 70, RW = 92, gens = depth.fan; const center = F.byId(sel); pos = new Map([[sel, { x: 0, y: 0 }]])
+  const arc = (r1, r2, a1, a2) => { const p = (r, a) => [Math.cos(a) * r, -Math.sin(a) * r]; const [x1, y1] = p(r2, a1), [x2, y2] = p(r2, a2), [x3, y3] = p(r1, a2), [x4, y4] = p(r1, a1); return `M${x1},${y1} A${r2},${r2} 0 0 1 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 0 0 ${x4},${y4} Z` }
+  const slots = [[sel]]
+  for (let k = 1; k <= gens; k++) slots.push(slots[k - 1].flatMap((id) => { if (!id) return [null, null]; const ps = F.parentsOf(id); const f = ps.find((x) => F.byId(x).gender !== 'female'), m = ps.find((x) => x !== f); return [f || null, m || null] }))
+  for (let k = 1; k <= gens; k++) {
+    const n = slots[k].length, r1 = R0 + (k - 1) * RW, r2 = r1 + RW - 4
+    slots[k].forEach((id, i) => {
+      const a1 = Math.PI - (i * Math.PI) / n, a2 = Math.PI - ((i + 1) * Math.PI) / n
+      const g = el('g', { class: 'fan-seg', 'data-id': id || '', 'data-child': slots[k - 1][Math.floor(i / 2)] || '', 'data-slot': i % 2 ? 'mother' : 'father' })
+      g.append(el('path', { d: arc(r1, r2, a1 - 0.006, a2 + 0.006), class: id ? (k % 2 ? 'fill-secondary stroke-background' : 'fill-accent stroke-background') : 'fill-transparent stroke-border', 'stroke-width': 2, 'stroke-dasharray': id ? '' : '4 4' }))
+      const am = (a1 + a2) / 2, rm = (r1 + r2) / 2
+      const p = id && F.byId(id)
+      const label = p ? p.name.split(' ') : (slots[k - 1][Math.floor(i / 2)] && window.CAN_EDIT ? ['+ ' + (i % 2 ? 'Ibu' : 'Ayah')] : [])
+      const maxW = k >= 3 ? 1 : 2; const lines = label.length > maxW ? [label.slice(0, Math.ceil(label.length / 2)).join(' '), label.slice(Math.ceil(label.length / 2)).join(' ')] : label
+      const fs = k >= 4 ? 9 : k === 3 ? 10 : 12
+      lines.slice(0, 3).forEach((l, j) => g.append(el('text', { x: Math.cos(am) * rm, y: -Math.sin(am) * rm + (j - (lines.length - 1) / 2) * (fs + 2) + 3, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': p ? 600 : 400, fill: p ? 'var(--foreground)' : 'var(--muted-foreground)' }, P.esc(l))))
+      if (p) g.append(el('text', { x: Math.cos(am) * rm, y: -Math.sin(am) * rm + lines.length * (fs + 2) / 2 + 9, 'text-anchor': 'middle', 'font-size': fs - 2, fill: 'var(--muted-foreground)' }, F.life(p)))
+      if (id) pos.set(id, { x: Math.cos(am) * rm, y: -Math.sin(am) * rm })
+      nodes.append(g)
+    })
+  }
+  // center person
+  const c = el('g', { class: 'card-node', 'data-id': sel, tabindex: 0, role: 'button', 'aria-label': center.name })
+  c.append(el('circle', { r: R0 - 8, class: 'fill-primary' }))
+  nameLines(center.name).forEach((l, j, a) => c.append(el('text', { y: (j - (a.length - 1) / 2) * 15 + 4, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 700, fill: 'var(--primary-foreground)' }, P.esc(l))))
+  nodes.append(c)
+  // children below
+  const kids = [...new Set(F.childrenOf(sel))]
+  kids.forEach((k, i) => {
+    const x = (i - (kids.length - 1) / 2) * (W + 16), y = R0 + 70
+    pos.set(k, { x, y })
+    links.append(el('path', { d: `M0,${R0 - 8} V${R0 + 26} H${x} V${y - H / 2}`, class: 'stroke-foreground/45', fill: 'none', 'stroke-width': 1.8 }))
+  })
+  const childPos = new Map(kids.map((k) => [k, pos.get(k)]))
+  const keep = document.getElementById('nodes').innerHTML
+  drawNodes(childPos); document.getElementById('nodes').insertAdjacentHTML('afterbegin', keep)
+  if (!kids.length) nodes.append(el('text', { y: R0 + 50, 'text-anchor': 'middle', 'font-size': 12, fill: 'var(--muted-foreground)' }, 'Belum ada anak yang dicatat'))
+}
+
+// ---------- render ----------
+function render(opts = {}) {
+  document.getElementById('empty').hidden = S.people.length > 0
+  document.querySelectorAll('#views [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)))
+  sessionStorage.setItem('silsilah-proto-view', view)
+  renderDepth()
+  if (!S.people.length) { document.getElementById('links').innerHTML = ''; document.getElementById('nodes').innerHTML = ''; renderPanel(); return }
+  if (view === 'fan') drawFan()
+  else { pos = view === 'full' ? layoutFull() : layoutFocus(); drawLinks(pos); drawNodes(pos) }
+  renderPanel()
+  if (opts.fit) fit(opts.animate)
+  else if (opts.center) centerOn(sel, opts.animate)
+}
+function renderDepth() {
+  const d = document.getElementById('depth')
+  const stepper = (label, key, min, max) => `<span class="text-muted-foreground">${label}</span><button class="btn btn-ghost btn-icon size-6" onclick="setDepth('${key}',-1,${min},${max})" aria-label="Kurangi"><i data-lucide="minus" class="size-3"></i></button><span class="w-3 text-center font-medium tabular-nums">${depth[key]}</span><button class="btn btn-ghost btn-icon size-6" onclick="setDepth('${key}',1,${min},${max})" aria-label="Tambah"><i data-lucide="plus" class="size-3"></i></button>`
+  d.hidden = view === 'full'
+  d.innerHTML = view === 'focus'
+    ? stepper('Leluhur', 'anc', 0, 3) + '<span class="mx-1 h-4 w-px bg-border"></span>' + stepper('Keturunan', 'desc', 0, 3) + `<span class="mx-1 h-4 w-px bg-border"></span><label class="flex items-center gap-1.5"><input type="checkbox" class="chk" ${depth.sib ? 'checked' : ''} onchange="depth.sib=this.checked;render({center:true})">Saudara</label>`
+    : stepper('Generasi', 'fan', 1, 4)
+  P.icons()
+}
+function setDepth(key, delta, min, max) { depth[key] = Math.min(max, Math.max(min, depth[key] + delta)); render({ center: true }) }
+
+function select(id, push = true) {
+  if (!id || id === sel) return
+  if (push) { trail.push(sel); if (trail.length > 20) trail.shift() }
+  sel = id; const u = new URL(location); u.searchParams.set('p', id); window.history.replaceState(null, '', u)
+  render({ center: true, animate: true })
+}
+
+// ---------- panel ----------
+function relLinks(ids, kind) {
+  if (!ids.length) return '<p class="text-sm text-muted-foreground">—</p>'
+  return '<ul class="space-y-1">' + ids.map((id) => {
+    const p = F.byId(id); const r = kind === 'child' ? F.relBetween(sel, id, 'parent') : kind === 'parent' ? F.relBetween(id, sel, 'parent') : kind === 'partner' ? F.relBetween(sel, id, 'partner') : null
+    const sub = r && r.subtype !== 'biologicalParent' && r.subtype !== 'spouse' ? F.subtypeLabel(r.subtype) : ''
+    const term = window.ME ? F.kinship(window.ME, id, window.TERM) : ''
+    return `<li><button onclick="select('${id}')" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"><span class="flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${p.photo ? 'text-white' : 'bg-muted text-muted-foreground'}" style="${p.photo ? 'background:' + p.photo : ''}">${F.initials(p.name)}</span><span class="min-w-0 flex-1"><span class="block truncate font-medium">${P.esc(p.name)}${p.deceased ? ' †' : ''}</span><span class="block truncate text-xs text-muted-foreground">${[F.life(p), term, sub].filter(Boolean).join(' · ')}</span></span></button></li>`
+  }).join('') + '</ul>'
+}
+function renderPanel() {
+  const box = document.getElementById('panel'); const p = F.byId(sel)
+  if (!p) { box.innerHTML = window.CAN_EDIT ? `<div class="space-y-3 p-5"><p class="text-sm text-muted-foreground">Belum ada orang di pohon.</p><button class="btn btn-primary w-full" onclick="openFirst()"><i data-lucide="user-plus"></i>Tambah orang pertama</button></div>` : '<p class="p-5 text-sm text-muted-foreground">Pohon masih kosong.</p>'; P.icons(); return }
+  const term = window.ME ? F.kinship(window.ME, sel, window.TERM) : null
+  const parents = F.parentsOf(sel), partners = F.partnersOf(sel), sibs = F.siblingsOf(sel), kids = [...new Set(F.childrenOf(sel))]
+  box.innerHTML = `<div class="space-y-5 p-5">
+    <div class="flex items-start gap-3">
+      <span class="flex size-14 shrink-0 items-center justify-center rounded-full text-base font-semibold ${p.photo ? 'text-white' : 'bg-muted text-muted-foreground'}" style="${p.photo ? 'background:' + p.photo : ''}">${F.initials(p.name)}</span>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg leading-tight font-semibold">${P.esc(p.name)}${p.deceased ? ' <span class="text-muted-foreground">†</span>' : ''}</h2>
+        <p class="text-sm text-muted-foreground">${p.gender === 'male' ? 'Laki-laki' : p.gender === 'female' ? 'Perempuan' : 'Jenis kelamin tidak dicatat'}${p.city ? ' · ' + P.esc(p.city) : ''}</p>
+        <div class="mt-1.5 flex flex-wrap gap-1">${sel === window.ME ? '<span class="badge badge-default">Saya</span>' : term ? `<span class="badge badge-secondary" title="Istilah ${F.TERMS[window.TERM]?.name}">${P.esc(term)}</span>` : ''}${trail.length ? `<button class="badge badge-outline hover:bg-accent" onclick="back()"><i data-lucide="undo-2"></i>Kembali</button>` : ''}</div>
+      </div>
+      <button class="btn btn-ghost btn-icon size-8 md:hidden" onclick="document.getElementById('panel').classList.toggle('max-h-[42%]');document.getElementById('panel').classList.toggle('max-h-[85%]')" aria-label="Lipat"><i data-lucide="chevrons-up-down"></i></button>
+    </div>
+    <dl class="grid grid-cols-2 gap-3 text-sm">
+      <div><dt class="text-xs text-muted-foreground">Lahir</dt><dd>${F.DATE(p.born, p.precision)}</dd></div>
+      <div><dt class="text-xs text-muted-foreground">Wafat</dt><dd>${p.deceased ? F.DATE(p.died) === '—' ? 'Tanggal tidak diketahui' : F.DATE(p.died) : 'Masih hidup'}</dd></div>
+    </dl>
+    ${window.CAN_EDIT ? `<div class="grid grid-cols-2 gap-2">
+      <button class="btn btn-outline btn-sm" onclick="openEdit()"><i data-lucide="pencil"></i>Ubah</button>
+      <button class="btn btn-primary btn-sm" onclick="openAdd()"><i data-lucide="user-plus"></i>Tambah kerabat</button>
+    </div>` : `<p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Kamu hanya bisa melihat silsilah ini. Minta admin memberi akses edit.</p>`}
+    <section class="space-y-1"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Orang tua</h3>${relLinks(parents, 'parent')}</section>
+    <section class="space-y-1"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Pasangan</h3>${relLinks(partners, 'partner')}</section>
+    <section class="space-y-1"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Saudara</h3>${relLinks(sibs, 'sib')}</section>
+    <section class="space-y-1"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Anak</h3>${relLinks(kids, 'child')}</section>
+    ${p.notes ? `<section class="space-y-1"><h3 class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Catatan</h3><p class="text-sm whitespace-pre-line">${P.esc(p.notes)}</p></section>` : ''}
+    <div class="flex flex-wrap gap-2 border-t pt-4">
+      <a class="btn btn-ghost btn-sm" href="app-profil.html?id=${sel}"><i data-lucide="id-card"></i>Profil lengkap</a>
+      ${window.CAN_EDIT ? `<button class="btn btn-ghost btn-sm text-destructive" onclick="openDelete()"><i data-lucide="trash-2"></i>Hapus</button>` : ''}
+    </div>
+    ${window.CAN_EDIT ? `<div class="proto-note space-y-2"><p>Prototipe: coba buka <b>Ubah</b> lalu tekan tombol ini. Anggota lain mengubah orang ini; pohon diperbarui lewat WebSocket, dan simpanmu ditolak (409) tanpa menimpa.</p><button class="btn btn-outline btn-sm" onclick="simulateOther()"><i data-lucide="radio"></i>Simulasikan edit Rina (2 detik)</button></div>` : ''}
+  </div>`
+  P.icons()
+}
+function back() { const id = trail.pop(); if (id) select(id, false) }
+
+// ---------- camera ----------
+const camEl = () => document.getElementById('cam')
+function applyCam(animate) { const g = camEl(); g.classList.toggle('anim', !!animate); g.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`; if (animate) setTimeout(() => g.classList.remove('anim'), 380) }
+function bounds() { const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y); const pad = view === 'fan' ? 70 + 92 * depth.fan : 0; return view === 'fan' ? { x1: -pad, x2: pad, y1: -pad, y2: Math.max(...ys, 0) + H } : { x1: Math.min(...xs) - W, x2: Math.max(...xs) + W, y1: Math.min(...ys) - H, y2: Math.max(...ys) + H } }
+/** The stage area not covered by the bottom panel (phones) or the top controls. */
+function visibleArea() { const st = document.getElementById('stage').getBoundingClientRect(); const under = innerWidth < 768 ? document.getElementById('panel').getBoundingClientRect().height : 0; const top = innerWidth < 768 ? 100 : 50; return { w: st.width, h: Math.max(120, st.height - under - top), top } }
+function fit(animate) { const a = visibleArea(); const b = bounds(); cam.k = Math.min(1.4, Math.max(0.2, Math.min(a.w / (b.x2 - b.x1), a.h / (b.y2 - b.y1)) * 0.92)); cam.x = a.w / 2 - ((b.x1 + b.x2) / 2) * cam.k; cam.y = a.top + a.h / 2 - ((b.y1 + b.y2) / 2) * cam.k; applyCam(animate) }
+function centerOn(id, animate) {
+  const st = document.getElementById('stage').getBoundingClientRect()
+  if (view === 'fan') return fit(animate)
+  if (view === 'focus' && !animate) return fit(false)
+  const c = pos.get(id); if (!c) return
+  if (view === 'focus') { fit(true); return }
+  const a = visibleArea(); cam.k = Math.max(cam.k, 0.8); cam.x = a.w / 2 - c.x * cam.k; cam.y = a.top + a.h / 2 - c.y * cam.k; applyCam(animate)
+}
+function zoomBy(f, cx, cy) { const st = document.getElementById('stage').getBoundingClientRect(); cx ??= st.width / 2; cy ??= st.height / 2; const k = Math.min(2.5, Math.max(0.2, cam.k * f)); cam.x = cx - (cx - cam.x) * (k / cam.k); cam.y = cy - (cy - cam.y) * (k / cam.k); cam.k = k; applyCam(false) }
+;(() => {
+  const st = document.getElementById('stage'); let drag = null
+  st.addEventListener('wheel', (e) => { e.preventDefault(); const r = st.getBoundingClientRect(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top) }, { passive: false })
+  st.addEventListener('pointerdown', (e) => { if (e.target.closest('button,.tabs-list,#depth')) return; drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false }; st.setPointerCapture(e.pointerId) })
+  st.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; cam.x = drag.cx + dx; cam.y = drag.cy + dy; applyCam(false) })
+  st.addEventListener('pointerup', (e) => {
+    const d = drag; drag = null; if (!d || d.moved) return
+    const hit = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest?.('[data-id],[data-child]')).find(Boolean)
+    if (!hit) return
+    if (hit.dataset.id) select(hit.dataset.id)
+    else if (hit.dataset.child && window.CAN_EDIT) { select(hit.dataset.child); setTimeout(() => openAdd(hit.dataset.slot === 'mother' ? 'parent-f' : 'parent-m'), 400) }
+  })
+  st.addEventListener('keydown', (e) => { const n = e.target.closest?.('[data-id]'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(n.dataset.id) } })
+})()
+document.getElementById('views').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (!b) return; view = b.dataset.view; render({ fit: true }) })
+
+// ---------- edit ----------
+let editVersion = 0
+const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/
+function fillEdit(p) {
+  document.getElementById('f-name').value = p.name; document.getElementById('f-gender').value = p.gender
+  document.getElementById('f-order').value = p.birthOrder || ''; document.getElementById('f-born').value = p.born || ''
+  document.getElementById('f-deceased').checked = p.deceased; document.getElementById('f-died-wrap').hidden = !p.deceased
+  document.getElementById('f-died').value = p.died || ''; document.getElementById('f-city').value = p.city || ''; document.getElementById('f-notes').value = p.notes || ''
+  const ph = document.getElementById('f-photo'); ph.textContent = F.initials(p.name); ph.style.background = p.photo || ''; ph.style.color = p.photo ? '#fff' : ''
+  editVersion = p.version
+}
+function openEdit() { const p = F.byId(sel); document.getElementById('edit-title').textContent = 'Ubah ' + p.name; document.getElementById('edit-err').hidden = true; document.getElementById('edit-conflict').hidden = true; fillEdit(p); P.open('dlg-edit'); setTimeout(() => document.getElementById('f-name').focus()) }
+function reloadEdit() { fillEdit(F.byId(sel)); document.getElementById('edit-conflict').hidden = true; P.toast('Data terbaru dimuat; periksa lalu simpan lagi') }
+function saveEdit(ev) {
+  ev.preventDefault(); const p = F.byId(sel); const err = document.getElementById('edit-err'); err.hidden = true
+  const v = (id) => document.getElementById(id).value.trim()
+  const fail = (m) => { err.textContent = m; err.hidden = false }
+  if (!v('f-name')) return fail('Isi namanya.')
+  if (v('f-born') && !DATE_RE.test(v('f-born'))) return fail('Tanggal lahir harus berbentuk 1980-10-10, 1980-10, atau 1980.')
+  const deceased = document.getElementById('f-deceased').checked
+  if (deceased && v('f-died') && !DATE_RE.test(v('f-died'))) return fail('Tanggal wafat harus berbentuk 2019-12-01, 2019-12, atau 2019.')
+  if (deceased && v('f-died') && v('f-born') && v('f-died') < v('f-born')) return fail('Tanggal wafat tidak boleh sebelum tanggal lahir.')
+  if (p.version !== editVersion) { document.getElementById('edit-conflict-msg').textContent = `Data ini baru saja diubah oleh ${p.lastBy || 'anggota lain'}. Muat ulang untuk melihat perubahannya.`; document.getElementById('edit-conflict').hidden = false; P.icons(); return }
+  Object.assign(p, { name: v('f-name'), gender: v('f-gender'), birthOrder: +v('f-order') || null, born: v('f-born') || null, precision: v('f-born').length === 4 ? 'year' : v('f-born').length === 7 ? 'month' : 'exact', deceased, died: deceased ? v('f-died') || null : null, city: v('f-city'), notes: v('f-notes'), version: p.version + 1, lastBy: window.ACC.name })
+  F.log(window.ACC.name, 'update', 'person', p.id, `Mengubah data ${p.name}`)
+  P.close('dlg-edit'); render(); P.toast('Perubahan disimpan')
+}
+function simulateOther() {
+  P.toast('Menunggu 2 detik…')
+  setTimeout(() => { const p = F.byId(sel); p.notes = (p.notes ? p.notes + '\n' : '') + 'Ditambahkan Rina: foto pernikahan ada di album keluarga.'; p.version++; p.lastBy = 'Rina Sari'; F.log('Rina Sari', 'update', 'person', p.id, `Menambahkan catatan untuk ${p.name}`); render(); P.toast('Pohon diperbarui oleh Rina Sari') }, 2000)
+}
+
+// ---------- add relative ----------
+let addKind = 'child', addPick = null
+const KINDS = [['parent', 'Orang tua', 'arrow-up'], ['partner', 'Pasangan', 'heart'], ['child', 'Anak', 'arrow-down'], ['sibling', 'Saudara', 'arrow-left-right']]
+function openAdd(preset) {
+  addPick = null; document.getElementById('add-err').hidden = true; document.getElementById('a-name').value = ''; document.getElementById('a-born').value = ''; document.getElementById('a-search').value = ''
+  addKind = preset?.startsWith('parent') ? 'parent' : preset || 'child'
+  if (preset === 'parent-f') document.getElementById('a-gender').value = 'female'; else if (preset === 'parent-m') document.getElementById('a-gender').value = 'male'
+  document.getElementById('add-sub').textContent = 'Dari ' + F.byId(sel).name
+  paintKinds(); renderPick(); P.open('dlg-add'); setTimeout(() => document.getElementById('a-name').focus())
+}
+function openFirst() {
+  const id = F.newId('p'); S.people.push({ id, name: 'Orang pertama', gender: 'unspecified', born: null, died: null, deceased: false, version: 1, notes: '', city: '' }); F.log(window.ACC.name, 'create', 'person', id, 'Menambahkan Orang pertama'); sel = id; render({ fit: true }); openEdit()
+}
+function paintKinds() {
+  document.getElementById('add-kinds').innerHTML = KINDS.map(([k, l, i]) => `<button type="button" onclick="addKind='${k}';paintKinds()" class="flex flex-col items-center gap-1 rounded-lg border p-2 text-xs font-medium ${k === addKind ? 'border-primary bg-primary/5 text-primary' : 'hover:bg-accent'}"><i data-lucide="${i}" class="size-4"></i>${l}</button>`).join('')
+  const sub = addKind === 'child' ? 'parent' : addKind
+  document.getElementById('a-subtype').innerHTML = F.SUBTYPES[sub].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')
+  const partners = F.partnersOf(sel); const wrap = document.getElementById('a-both-wrap')
+  wrap.hidden = !(addKind === 'child' && partners.length === 1)
+  if (!wrap.hidden) document.getElementById('a-both-label').textContent = `Juga anak dari ${F.byId(partners[0]).name}`
+  P.icons()
+}
+function renderPick() {
+  const qv = document.getElementById('a-search').value.trim().toLowerCase()
+  const list = S.people.filter((p) => p.id !== sel && (!qv || p.name.toLowerCase().includes(qv))).slice(0, 30)
+  document.getElementById('a-pick').innerHTML = list.map((p) => `<button type="button" onclick="addPick='${p.id}';renderPick()" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent ${addPick === p.id ? 'bg-accent font-medium' : ''}"><span>${P.esc(p.name)}</span><span class="text-xs text-muted-foreground">${F.life(p)}</span></button>`).join('') || '<p class="p-3 text-sm text-muted-foreground">Tidak ada yang cocok.</p>'
+}
+function isAncestor(a, b) { const seen = new Set(); const st = [b]; while (st.length) { const x = st.pop(); for (const p of F.parentsOf(x)) { if (p === a) return true; if (!seen.has(p)) { seen.add(p); st.push(p) } } } return false }
+function saveAdd(ev) {
+  ev.preventDefault(); const err = document.getElementById('add-err'); err.hidden = true
+  const fail = (m) => { err.textContent = m; err.hidden = false }
+  const existing = document.querySelector('#dlg-add [data-tab="existing"]').getAttribute('aria-selected') === 'true'
+  const subtype = document.getElementById('a-subtype').value
+  let other
+  if (existing) { if (!addPick) return fail('Pilih orangnya dulu.'); other = addPick }
+  else {
+    const name = document.getElementById('a-name').value.trim(), born = document.getElementById('a-born').value.trim()
+    if (!name) return fail('Isi namanya.'); if (born && !DATE_RE.test(born)) return fail('Tanggal lahir harus berbentuk 1980-10-10, 1980-10, atau 1980.')
+    other = null
+  }
+  const me = sel
+  const pairs = addKind === 'parent' ? [[other, me]] : addKind === 'child' ? [[me, other]] : [[me, other]]
+  if (other) {
+    const kind = addKind === 'child' ? 'parent' : addKind
+    const [from, to] = pairs[0]
+    if (F.relBetween(from, to, kind) || (kind !== 'parent' && F.relBetween(to, from, kind))) return fail('Hubungan ini sudah ada.')
+    if (kind === 'parent' && (isAncestor(to, from))) return fail(`Tidak bisa: ${F.byId(from).name} adalah keturunan ${F.byId(to).name}.`)
+  }
+  if (!other) {
+    const id = F.newId('p'); const born = document.getElementById('a-born').value.trim() || null
+    S.people.push({ id, name: document.getElementById('a-name').value.trim(), gender: document.getElementById('a-gender').value, born, precision: born && born.length === 4 ? 'year' : 'exact', died: null, deceased: false, version: 1, notes: '', city: '' })
+    other = id
+  }
+  const kind = addKind === 'child' ? 'parent' : addKind
+  const [from, to] = addKind === 'parent' ? [other, me] : [me, other]
+  S.rels.push({ id: F.newId('r'), from, to, kind, subtype, marriage: null, version: 1 })
+  if (addKind === 'child' && !document.getElementById('a-both-wrap').hidden && document.getElementById('a-both').checked) S.rels.push({ id: F.newId('r'), from: F.partnersOf(me)[0], to: other, kind: 'parent', subtype: 'biologicalParent', marriage: null, version: 1 })
+  const label = KINDS.find((k) => k[0] === addKind)[1].toLowerCase()
+  F.log(window.ACC.name, 'create', 'person', other, `Menambahkan ${F.byId(other).name} sebagai ${label} ${F.byId(me).name}`)
+  P.close('dlg-add'); render(); P.toast(`${F.byId(other).name} ditambahkan`)
+}
+
+// ---------- delete ----------
+function openDelete() { const p = F.byId(sel); const n = S.rels.filter((r) => r.from === sel || r.to === sel).length; document.getElementById('del-title').textContent = `Hapus ${p.name}?`; document.getElementById('del-body').textContent = `${n} hubungannya ikut terhapus${p.photo ? ', begitu juga fotonya' : ''}. Orang lain di pohon tidak terhapus. Tindakan ini tercatat di Riwayat.`; P.open('dlg-del') }
+function doDelete() {
+  const p = F.byId(sel); const next = F.parentsOf(sel)[0] || F.partnersOf(sel)[0] || F.childrenOf(sel)[0] || S.people.find((x) => x.id !== sel)?.id
+  S.rels = S.rels.filter((r) => r.from !== sel && r.to !== sel); S.people = S.people.filter((x) => x.id !== sel); delete S.cols[sel]
+  F.S.rels = S.rels; F.S.people = S.people
+  F.log(window.ACC.name, 'delete', 'person', p.id, `Menghapus ${p.name}`)
+  P.close('dlg-del'); sel = next; render({ fit: true }); P.toast(`${p.name} dihapus`)
+}
+
+// ---------- Tampilan ----------
+function openTampilan() {
+  const linked = new Set(S.accounts.filter((a) => a.id !== window.ACC.id && a.person).map((a) => a.person))
+  document.getElementById('t-me').innerHTML = '<option value="">Belum dipilih</option>' + S.people.map((p) => `<option value="${p.id}" ${p.id === window.ME ? 'selected' : ''} ${linked.has(p.id) && window.ROLE !== 'admin' ? 'disabled' : ''}>${P.esc(p.name)}${linked.has(p.id) ? ' (akun lain)' : ''}</option>`).join('')
+  document.getElementById('t-term').innerHTML = Object.entries(F.TERMS).map(([k, t]) => `<option value="${k}" ${k === window.TERM ? 'selected' : ''}>${t.name}</option>`).join('')
+  const preview = () => {
+    const me = document.getElementById('t-me').value, term = document.getElementById('t-term').value
+    document.getElementById('t-who').textContent = me ? F.byId(me).name : '—'
+    const sample = ['p5', 'p6', 'p1', 'p7', 'p9', 'p8', 'p14', 'p13', 'p19', 'p20'].filter((id) => F.byId(id) && id !== me)
+    document.getElementById('t-preview').innerHTML = me ? sample.map((id) => `<li class="flex justify-between gap-3"><span>${P.esc(F.byId(id).name)}</span><span class="font-medium">${P.esc(F.kinship(me, id, term) || '—')}</span></li>`).join('') : '<li class="text-muted-foreground">Pilih “Ini saya” untuk melihat contoh.</li>'
+  }
+  document.getElementById('t-me').onchange = preview; document.getElementById('t-term').onchange = preview; preview(); P.open('sheet')
+}
+function saveTampilan() {
+  localStorage.setItem('silsilah-proto-me-' + window.ROLE, document.getElementById('t-me').value)
+  localStorage.setItem('silsilah-proto-term', document.getElementById('t-term').value)
+  location.reload()
+}
+
+document.addEventListener('DOMContentLoaded', () => { if (!F.byId(sel)) sel = S.people[0]?.id; setTimeout(() => render({ fit: true }), 0) })
+window.addEventListener('resize', () => fit(false))
+</script>
+</body>
+</html>
