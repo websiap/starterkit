@@ -49,9 +49,9 @@ Rules for every step:
 - [x] Tests: photo type by bytes, size limit, shared key kept while another row uses it; a socket gets `changed` after a write and not after a read.
 
 ### 4. Members and history
-- [ ] `/app/anggota`: edit access toggle, link account to person (admin); a member links themselves.
-- [ ] `/app/riwayat` and the history on the profile.
-- [ ] Tests: a member cannot change another's access or link; one person linked to at most one account; deleting an account keeps the tree and the history.
+- [x] `/app/anggota`: edit access toggle, link account to person (admin); a member links themselves.
+- [x] `/app/riwayat` and the history on the profile.
+- [x] Tests: a member cannot change another's access or link; one person linked to at most one account; deleting an account keeps the tree and the history.
 
 ### 5. Import and export
 - [ ] Port `heritgArchive.ts` (encrypted envelope, ZIP, checksums) and `portability.ts` (GEDCOM in and out, legacy JSON) with their tests and `tests/compatibility/heritg-v1` fixtures.
@@ -76,3 +76,4 @@ Rules for every step:
 - 2026-11-24: Phase 1 done. A person's relations are sent with the create (`relations: [{ ofPersonId, role }]`, the new person is the `role` of `ofPersonId`); all checks run before any write, so a refused relation leaves nothing behind. Bucket renamed `silsilah-files` (the spec's `<worker-name>-files`).
 - 2026-11-24: Phase 2 done. Photos are fetched once and drawn as data URLs (SVG images cannot load other URLs). The chart sits on a fixed light sheet in both themes (its colors are part of the PNG/SVG exports). A new dev dependency (a DOM for tests) was refused, so tests use `testSupport.ts`.
 - 2026-11-24: Phase 3 done. The photo is removed through `DELETE /people/:id/no-photo` (a route file that exports `upload` takes only multipart, so the DELETE lives in its own file). A person's relations are sent as `relations: [{ ofPersonId, role }]`. After a 409 the editors keep the typed values and take the stored version as their new base, so a second Save overwrites knowingly. Checked in two headless browsers: add, edit, conflict, photo, add relative, delete relationship and person, live count.
+- 2026-11-25: Phase 4 done (Anggota and Riwayat pages, member rule tests).

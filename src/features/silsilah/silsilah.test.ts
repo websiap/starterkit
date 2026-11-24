@@ -312,3 +312,31 @@ describe('people list', () => {
     expect((await list(s.editor)).items.find((row) => row.name === 'Budi')).toMatchObject({ birth_date: '1990-05-05', city: 'Jakarta' })
   })
 })
+
+describe('members', () => {
+  it('lets an admin give and take back edit access, and a member never changes their own', async () => {
+    expect((await send(s.viewer, 'POST', '/people', { displayName: 'X' })).status).toBe(403)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { canEdit: true })).status).toBe(403)
+    expect((await send(s.admin, 'PATCH', `/access/${s.viewerId}`, { canEdit: true })).status).toBe(200)
+    expect((await send(s.viewer, 'POST', '/people', { displayName: 'Kini bisa' })).status).toBe(201)
+    expect((await send(s.admin, 'PATCH', `/access/${s.viewerId}`, { canEdit: false })).status).toBe(200)
+    expect((await send(s.viewer, 'POST', '/people', { displayName: 'Tidak lagi' })).status).toBe(403)
+  })
+
+  it('shows every account to the admin only, with admins always able to edit', async () => {
+    expect((await send(s.viewer, 'GET', '/access').then((r) => r.json<{ accounts?: unknown }>())).accounts).toBeUndefined()
+    const { accounts } = await (await send(s.admin, 'GET', '/access')).json<{ accounts: AccessRow[] }>()
+    expect(accounts.map((row) => [row.username, row.canEdit])).toEqual([['editor', true], ['owner', true], ['viewer', false]])
+  })
+
+  it('links and unlinks, one person to one account, and refuses a missing person or a bad body', async () => {
+    const { person: a } = await person(s.admin, { displayName: 'A' })
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: a.id })).status).toBe(200)
+    expect((await send(s.editor, 'PATCH', `/access/${s.viewerId}`, { personId: null })).status).toBe(403)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: 'tidak-ada' })).status).toBe(404)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: 5 })).status).toBe(404)
+    expect((await send(s.viewer, 'PATCH', `/access/${s.viewerId}`, { personId: null })).status).toBe(200)
+    expect((await send(s.viewer, 'PATCH', '/access/abc', {})).status).toBe(400)
+    expect((await send(s.admin, 'PATCH', '/access/9999', { canEdit: true })).status).toBe(404)
+  })
+})
