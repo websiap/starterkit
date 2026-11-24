@@ -94,14 +94,22 @@ export async function finishOAuth(clientId: string): Promise<{ connection: Conne
 /**
  * The dashboard's "create token" page with the permissions filled in (the narrow alternative to OAuth): Workers
  * Scripts edit, R2 edit, and KV edit (the recovery kit) on one account, plus account settings read to list it.
+ * `domain` asks for a different token, for the custom domain page only: Workers Scripts edit, plus Zone read, DNS
+ * edit, and Workers Routes edit on the account's zones. The install token never gets zone permissions.
  */
-export function apiTokenLink() {
-  const permissions = [
+export function apiTokenLink(options: { domain?: boolean } = {}) {
+  const permissions = options.domain ? [
+    { key: 'workers_scripts', type: 'edit' },
+    { key: 'account_settings', type: 'read' },
+    { key: 'zone', type: 'read' },
+    { key: 'dns', type: 'edit' },
+    { key: 'workers_routes', type: 'edit' },
+  ] : [
     { key: 'workers_scripts', type: 'edit' },
     { key: 'workers_r2', type: 'edit' },
     { key: 'workers_kv_storage', type: 'edit' }, // the recovery kit (deploy/kit.ts)
     { key: 'account_settings', type: 'read' },
   ]
-  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: 'Websiap', accountId: '*', zoneId: 'all' })
+  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: options.domain ? 'Websiap domain' : 'Websiap', accountId: '*', zoneId: 'all' })
   return `https://dash.cloudflare.com/profile/api-tokens?${params}`
 }

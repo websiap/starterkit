@@ -20,7 +20,7 @@ const QUERY = '(?:\\?[A-Za-z0-9_=&:,.%-]*)?'
 const rule = (method: Rule['method'], path: string, kind: RelayKind = 'json'): Rule =>
   ({ method, path: new RegExp(`^${path.replace(/:account/g, ACCOUNT).replace(/:script/g, SCRIPT).replace(/:bucket/g, BUCKET).replace(/:namespace/g, NAMESPACE)}$`), kind })
 
-/** Every Cloudflare API call the installer makes. Nothing deletes, and nothing reaches outside Workers, R2, and the kit. */
+/** Every Cloudflare API call the installer makes. Nothing deletes, and nothing reaches outside Workers, R2, the kit, and a Worker's custom domains. */
 export const RULES: readonly Rule[] = [
   rule('GET', `/accounts${QUERY}`),
   rule('GET', '/accounts/:account/workers/subdomain'),
@@ -33,6 +33,10 @@ export const RULES: readonly Rule[] = [
   rule('POST', '/accounts/:account/workers/assets/upload\\?base64=true', 'multipart'),
   rule('GET', '/accounts/:account/workers/scripts/:script/subdomain'),
   rule('POST', '/accounts/:account/workers/scripts/:script/subdomain'),
+  // Custom domains (deploy/domain.ts): the account's zones, and a Worker's domains. Never a zone's DNS or settings.
+  rule('GET', `/zones${QUERY}`),
+  rule('GET', `/accounts/:account/workers/domains${QUERY}`),
+  rule('PUT', '/accounts/:account/workers/domains'),
   rule('GET', `/accounts/:account/r2/buckets${QUERY}`),
   rule('GET', '/accounts/:account/r2/buckets/:bucket'),
   rule('POST', '/accounts/:account/r2/buckets'),

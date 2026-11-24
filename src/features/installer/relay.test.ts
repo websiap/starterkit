@@ -40,6 +40,14 @@ describe('relay allowlist', () => {
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/kit`)).toBe(true)
     expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/kit`)).toBe(true)
 
+    expect(allowed('json', 'GET', `/zones?account.id=${ACCOUNT}&status=active&per_page=50&page=1`)).toBe(true)
+    expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/workers/domains?service=resto`)).toBe(true)
+    expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/workers/domains`)).toBe(true)
+
+    expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/workers/domains/${ACCOUNT}`)).toBe(false) // never removes a domain
+    expect(allowed('json', 'POST', '/zones')).toBe(false)
+    expect(allowed('json', 'GET', '/zones/0123456789abcdef0123456789abcdef/dns_records')).toBe(false) // zones, not their DNS
+    expect(allowed('json', 'PUT', '/zones/0123456789abcdef0123456789abcdef/settings/ssl')).toBe(false)
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/values/session`)).toBe(false) // only the kit's key
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/keys`)).toBe(false)
     expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}`)).toBe(false)
