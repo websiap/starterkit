@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Maximize2, RotateCcw, SlidersHorizontal, UsersRound, ZoomIn, ZoomOut, SlidersVertical } from 'lucide-react'
+import { ArrowDown, ArrowUp, Maximize2, RotateCcw, SlidersHorizontal, UsersRound, ZoomIn, ZoomOut, SlidersVertical, UserRoundPlus } from 'lucide-react'
 import { Button } from '@/ui/components/button'
 import { Skeleton } from '@/ui/components/skeleton'
 import { getPublicSettings } from '@/ui/site'
@@ -12,6 +12,8 @@ import type { RelationshipLanguage } from '../shared/types'
 import type { GenerationLimits } from '../shared/types'
 import { useAccess, useTree } from './api'
 import { DisplaySheet } from './DisplaySheet'
+import { PersonEditor } from './edit/PersonEditor'
+import { RelativeDialog } from './edit/RelativeDialog'
 import { SelectionPanel } from './SelectionPanel'
 import { FamilyExplorer } from './tree/FamilyExplorer'
 import { FamilyViewControls } from './tree/FamilyViewControls'
@@ -47,6 +49,8 @@ export default function TreePage() {
   const [limits, setLimits] = useState<GenerationLimits>(UNLIMITED)
   const [depthOpen, setDepthOpen] = useState(false)
   const [mePersonId, setMePersonId] = useState<string | null | undefined>(undefined)
+  const [editing, setEditing] = useState<string | 'new'>()
+  const [relativeOf, setRelativeOf] = useState<string>()
 
   const me = mePersonId === undefined ? access.data?.me.personId ?? null : mePersonId
   const canEdit = access.data?.me.canEdit ?? false
@@ -84,8 +88,8 @@ export default function TreePage() {
     select(id)
     if (mode === 'full') requestAnimationFrame(() => canvas.current?.focusPerson(id))
   }
-  const addRelative = (_id: string) => undefined
-  const edit = (_id: string) => undefined
+  const addRelative = (id: string) => { select(id); setRelativeOf(id) }
+  const edit = (id: string) => setEditing(id)
 
   if (isLoading || access.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-[60vh] w-full" /></div>
   if (error) return <p className="text-sm text-destructive" role="alert">{error.message}</p>
@@ -104,7 +108,10 @@ export default function TreePage() {
 
   return <div className="space-y-4">
     <PageHeader title={title} description={`${people.length} orang · ${relationships.length} hubungan`}
-      actions={<Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>} />
+      actions={<>
+        {canEdit ? <Button onClick={() => setEditing('new')}><UserRoundPlus />Tambah orang</Button> : null}
+        <Button onClick={() => setDisplayOpen(true)} variant="outline"><SlidersVertical />Tampilan</Button>
+      </>} />
 
     <div className="silsilah-tree canvas-frame overflow-hidden rounded-xl border" style={{ height: 'calc(100svh - 10rem)', minHeight: 420, position: 'relative' }}>
       <div className={`canvas-chart-layer${mode === 'fan' && !empty ? ' is-hidden' : ''}`} aria-hidden={mode === 'fan' && !empty} inert={mode === 'fan' && !empty}>
@@ -114,6 +121,7 @@ export default function TreePage() {
             <UsersRound aria-hidden="true" className="mx-auto mb-2 size-8 text-stone-500" />
             <p className="font-semibold">Belum ada orang di silsilah ini.</p>
             <p className="mt-1 text-sm text-stone-600">{canEdit ? 'Tambahkan orang pertama untuk memulai.' : 'Minta admin memberi Anda hak menyunting.'}</p>
+            {canEdit ? <Button className="pointer-events-auto mt-3" onClick={() => setEditing('new')}><UserRoundPlus />Tambah orang pertama</Button> : null}
           </div> : undefined}
           familyFocus={familyFocus}
           generationLimits={limits}
@@ -180,6 +188,9 @@ export default function TreePage() {
       {selected && mode !== 'fan' ? <SelectionPanel canEdit={canEdit} language={language} onAddRelative={addRelative} onClose={() => select(undefined)} onEdit={edit} onSelect={choose}
         people={people} person={selected} relationships={relationships} t={t} viewerId={me ?? undefined} /> : null}
     </div>
+
+    <PersonEditor onDeleted={() => select(undefined)} onOpenChange={(open) => { if (!open) setEditing(undefined) }} onSaved={(id) => { select(id); setTimeout(() => canvas.current?.focusPerson(id), 300) }} open={Boolean(editing)} personId={editing === 'new' ? undefined : editing} />
+    {relativeOf && people.find((person) => person.id === relativeOf) ? <RelativeDialog onOpenChange={(open) => { if (!open) setRelativeOf(undefined) }} onSaved={(id) => setTimeout(() => canvas.current?.focusPerson(id), 300)} people={people} relationships={relationships} target={people.find((person) => person.id === relativeOf)!} /> : null}
 
     <DisplaySheet mePersonId={me} onMeChanged={setMePersonId} onOpenChange={setDisplayOpen} onTerminology={(value) => { setTerminology(value); try { localStorage.setItem(TERMINOLOGY_KEY, value) } catch { /* private mode */ } }}
       open={displayOpen} people={people} t={t} terminology={terminology} userId={user.id} />

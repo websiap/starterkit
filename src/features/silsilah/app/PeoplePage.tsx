@@ -1,11 +1,16 @@
 /** @jsxImportSource react */
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { UserRoundPlus } from 'lucide-react'
+import { Button } from '@/ui/components/button'
 import { Badge } from '@/ui/components/badge'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
 import { PageHeader } from '@/ui/page'
 import { date } from '@/ui/shared'
 import type { PersonListRow } from '../contract'
+import { useAccess, useLive } from './api'
+import { PersonEditor } from './edit/PersonEditor'
 
 const GENDERS = { female: 'Perempuan', male: 'Laki-laki', unspecified: 'Tidak disebut' } as const
 
@@ -25,8 +30,14 @@ const columns: Column<PersonListRow>[] = [
 
 export default function PeoplePage() {
   const table = useDataTable<PersonListRow>({ endpoint: '/api/silsilah/people', facets: FACET_IDS, defaultSort: 'name' })
+  useLive()
+  const canEdit = useAccess().data?.me.canEdit ?? false
+  const [adding, setAdding] = useState(false)
+  const navigate = useNavigate()
   return <div className="space-y-6">
-    <PageHeader title="Orang" description="Semua orang di silsilah. Pilih satu untuk melihat profilnya." />
+    <PageHeader title="Orang" description="Semua orang di silsilah. Pilih satu untuk melihat profilnya."
+      actions={canEdit ? <Button onClick={() => setAdding(true)}><UserRoundPlus />Tambah orang</Button> : undefined} />
+    <PersonEditor onOpenChange={setAdding} onSaved={(id) => navigate(`/app/orang/${id}`)} open={adding} />
     <DataTable table={table} columns={columns} facets={FACETS} rowKey={(row) => row.id} searchPlaceholder="Cari nama…" empty="Belum ada orang di silsilah ini." />
   </div>
 }

@@ -1,7 +1,7 @@
 // Browser side of /api/silsilah: the tree as a query, photos as data URLs, and the caller's access.
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { request } from '@/ui/shared'
+import { RequestError, queryClient, request } from '@/ui/shared'
 import type { AccessInfo, TreeData } from '../contract'
 import type { Person } from '../shared/types'
 
@@ -67,7 +67,43 @@ export function usePhotos(people: Person[]): Person[] {
   )
 }
 
+/**
+ * Keeps one WebSocket open to /api/silsilah/live. The server sends `{ type: 'changed' }` after any write; every query
+ * is refetched (the tree answers 304 when nothing changed for this caller). The selection and the camera live in the
+ * page, so they stay. A closed socket reconnects with backoff, and refetches once it is back.
+ */
+export function useLive() {
+  useEffect(() => {
+    let socket: WebSocket | undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
+    let ping: ReturnType<typeof setInterval> | undefined
+    let attempt = 0
+    let closed = false
+    const connect = () => {
+      const url = new URL('/api/silsilah/live', location.href)
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(url)
+      socket.onopen = () => {
+        if (attempt > 0) void queryClient.invalidateQueries()
+        attempt = 0
+        ping = setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send('ping') }, 25_000)
+      }
+      socket.onmessage = (event) => {
+        if (event.data === 'pong') return
+        try { if ((JSON.parse(String(event.data)) as { type?: string }).type === 'changed') void queryClient.invalidateQueries() } catch { /* not ours */ }
+      }
+      socket.onclose = () => {
+        clearInterval(ping)
+        if (!closed) retry = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++))
+      }
+    }
+    connect()
+    return () => { closed = true; clearTimeout(retry); clearInterval(ping); socket?.close() }
+  }, [])
+}
+
 export function useTree() {
+  useLive()
   const query = useQuery({ queryKey: [TREE_URL], queryFn: fetchTree })
   const people = usePhotos(useMemo(() => query.data?.people ?? [], [query.data]))
   return { people, relationships: useMemo(() => query.data?.relationships ?? [], [query.data]), revision: query.data?.revision, isLoading: query.isLoading, error: query.error }
@@ -75,3 +111,14 @@ export function useTree() {
 
 export type AccessResponse = { me: AccessInfo }
 export const useAccess = () => useQuery({ queryKey: [ACCESS_URL], queryFn: () => request<AccessResponse>(ACCESS_URL) })
+
+/** Sends a cropped photo (a data URL) as the person's profile photo. */
+export async function uploadPhoto(personId: string, dataUrl: string): Promise<void> {
+  const blob = await (await fetch(dataUrl)).blob()
+  const form = new FormData()
+  form.set('file', blob, 'foto.jpg')
+  const response = await fetch(`/api/silsilah/people/${personId}/photo`, { method: 'POST', body: form })
+  const data = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) throw new RequestError(data.error ?? 'Foto gagal diunggah.', response.status, data)
+  void queryClient.invalidateQueries()
+}

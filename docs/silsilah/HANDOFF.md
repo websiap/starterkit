@@ -5,14 +5,14 @@ Rewrite this file at the end of every session.
 ## Where the work stands
 
 - Branch `usecase/silsilah` from `main` `0b87207`, in the worktree `~/Projects/websiap-starterkit-silsilah`. Everything is committed; **nothing is pushed**. `check`, `test`, and `build` pass.
-- Done: phase 0 (scaffolding), phase 1 (data model, rules, `/api/silsilah` routes, tests), phase 2 (the tree page with Focus, Full, and Fan views; Orang list; profile; palette search; HERITG's layout and routing code ported with its tests).
-- Not done: phase 3 onward (editing, photos upload, live updates, members, history page, import and export, deploy notes). The tree page's add and edit buttons are placeholders (`addRelative` and `edit` in `app/TreePage.tsx` do nothing yet).
+- Done: phases 0 to 3 (scaffolding; data model, rules, API; the tree page with Focus, Full, and Fan; Orang and profile pages; editors for people, relatives, and relationships; photos in R2; live updates).
+- Not done: phase 4 onward (members page, history page, import and export, deploy notes).
 - The R2 bucket `silsilah-files` does not exist anywhere: `bun run deploy` creates it. Local dev uses a simulated bucket.
 - `docs/silsilah/spec-interactive.html` is the visual version of SPEC.md; SPEC.md stays canonical, so change both together.
 
 ## Next
 
-PLAN.md phase 3, first step: the person editor (dialog), add relative from the selected person, the relationship dialog, delete with confirmation. The API is ready (`POST /people` takes `relations`, `PATCH` and `DELETE` carry `version`). Wire them to `edit` and `addRelative` in `TreePage.tsx` and the profile page.
+PLAN.md phase 4: `/app/anggota` (edit access toggle, link account to person), `/app/riwayat` and the history on the profile (the profile already lists a person's history), tests for the member rules.
 
 ## Good to know
 

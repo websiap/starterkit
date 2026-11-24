@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { Link, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Network } from 'lucide-react'
+import { Network, Pencil } from 'lucide-react'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
@@ -11,8 +12,10 @@ import { RequestError, date, request } from '@/ui/shared'
 import type { PersonDetail } from '../contract'
 import { createTranslator, type MessageKey } from '../shared/i18n'
 import { roleForRelationship } from '../shared/relationshipRoles'
-import type { Person } from '../shared/types'
-import { useTree } from './api'
+import type { FamilyRelationship, Person } from '../shared/types'
+import { useAccess, useTree } from './api'
+import { PersonEditor } from './edit/PersonEditor'
+import { RelationshipDialog } from './edit/RelationshipDialog'
 import { personLifeSummary } from './tree/lifeSummary'
 
 const t = createTranslator('id')
@@ -26,6 +29,10 @@ export default function ProfilePage() {
   const { id = '' } = useParams()
   const detail = useQuery({ queryKey: [`/api/silsilah/people/${id}`], queryFn: () => request<PersonDetail>(`/api/silsilah/people/${id}`) })
   const { people } = useTree()
+  const canEdit = useAccess().data?.me.canEdit ?? false
+  const navigate = useNavigate()
+  const [editing, setEditing] = useState(false)
+  const [relationship, setRelationship] = useState<FamilyRelationship>()
 
   if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-48 w-full" /></div>
   if (detail.error) {
@@ -39,7 +46,12 @@ export default function ProfilePage() {
 
   return <div className="space-y-6">
     <PageHeader back={{ to: '/app/orang', label: 'Orang' }} title={person.displayName} description={life}
-      actions={<Button asChild variant="outline"><Link to={`/app?orang=${person.id}`}><Network />Lihat di pohon</Link></Button>} />
+      actions={<>
+        {canEdit ? <Button onClick={() => setEditing(true)}><Pencil />Ubah</Button> : null}
+        <Button asChild variant="outline"><Link to={`/app?orang=${person.id}`}><Network />Lihat di pohon</Link></Button>
+      </>} />
+    <PersonEditor onDeleted={() => navigate('/app/orang')} onOpenChange={setEditing} open={editing} personId={person.id} />
+    {relationship ? <RelationshipDialog names={`${person.displayName} dan ${byId.get(relationship.fromPersonId === person.id ? relationship.toPersonId : relationship.fromPersonId)?.displayName ?? ''}`} onOpenChange={(open) => { if (!open) setRelationship(undefined) }} relationship={relationship} /> : null}
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader><CardTitle>Data diri</CardTitle></CardHeader>
@@ -65,7 +77,7 @@ export default function ProfilePage() {
               const dates = [relationship.marriageDate && `menikah ${date.format(new Date(relationship.marriageDate))}`, relationship.divorceDate && `bercerai ${date.format(new Date(relationship.divorceDate))}`].filter(Boolean).join(', ')
               return <li className="flex items-baseline justify-between gap-3 text-sm" key={relationship.id}>
                 <Link className="font-medium hover:text-primary hover:underline" to={`/app/orang/${other.id}`}>{other.displayName}</Link>
-                <span className="text-right text-muted-foreground">{t(roleForRelationship(relationship, person.id, other) as MessageKey)}{dates ? ` · ${dates}` : ''}</span>
+                <span className="flex items-baseline gap-2 text-right text-muted-foreground">{t(roleForRelationship(relationship, person.id, other) as MessageKey)}{dates ? ` · ${dates}` : ''}{canEdit ? <button aria-label={`Ubah hubungan dengan ${other.displayName}`} className="text-foreground hover:text-primary" onClick={() => setRelationship(relationship)} type="button"><Pencil className="size-3.5" /></button> : null}</span>
               </li>
             })}
           </ul>}

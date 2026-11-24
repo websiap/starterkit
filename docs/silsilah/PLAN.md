@@ -42,11 +42,11 @@ Rules for every step:
 - [x] Browser check with a large fixture: 208 people seeded through the API (Full view ready in 3 s, Focus, Fan, list, profile; no console errors). HERITG's own 500-person layout cases run as unit tests.
 
 ### 3. Editing
-- [ ] Person editor (dialog), add relative from the selected person, relationship dialog (subtype, dates), delete with confirmation.
-- [ ] Photo crop and upload (`images.ts`, `PhotoCropDialog`), R2, serving route, orphan cleanup.
-- [ ] Live updates: `/api/silsilah/live`, `fetch`/`init`/`afterWrite` hooks, refetch on a newer revision keeping the selection and camera, reconnect with backoff.
-- [ ] 409 handling in the UI: toast, refetch, the dialog keeps the user's input.
-- [ ] Tests: photo type by bytes, size limit, shared key kept while another row uses it; a socket gets `changed` after a write and not after a read.
+- [x] Person editor (dialog), add relative from the selected person, relationship dialog (subtype, dates), delete with confirmation.
+- [x] Photo crop and upload (`images.ts`, `PhotoCropDialog`), R2, serving route, orphan cleanup.
+- [x] Live updates: `/api/silsilah/live`, `fetch`/`init`/`afterWrite` hooks, refetch on a newer revision keeping the selection and camera, reconnect with backoff.
+- [x] 409 handling in the UI: toast, refetch, the dialog keeps the user's input.
+- [x] Tests: photo type by bytes, size limit, shared key kept while another row uses it; a socket gets `changed` after a write and not after a read.
 
 ### 4. Members and history
 - [ ] `/app/anggota`: edit access toggle, link account to person (admin); a member links themselves.
@@ -75,3 +75,4 @@ Rules for every step:
 - 2026-11-24: Spec questions decided as recommended: R2 required for photos; new members are viewers; offline is read-only and later; no public link in the first version; ancestor cycles refused at write time.
 - 2026-11-24: Phase 1 done. A person's relations are sent with the create (`relations: [{ ofPersonId, role }]`, the new person is the `role` of `ofPersonId`); all checks run before any write, so a refused relation leaves nothing behind. Bucket renamed `silsilah-files` (the spec's `<worker-name>-files`).
 - 2026-11-24: Phase 2 done. Photos are fetched once and drawn as data URLs (SVG images cannot load other URLs). The chart sits on a fixed light sheet in both themes (its colors are part of the PNG/SVG exports). A new dev dependency (a DOM for tests) was refused, so tests use `testSupport.ts`.
+- 2026-11-24: Phase 3 done. The photo is removed through `DELETE /people/:id/no-photo` (a route file that exports `upload` takes only multipart, so the DELETE lives in its own file). A person's relations are sent as `relations: [{ ofPersonId, role }]`. After a 409 the editors keep the typed values and take the stored version as their new base, so a second Save overwrites knowingly. Checked in two headless browsers: add, edit, conflict, photo, add relative, delete relationship and person, live count.
