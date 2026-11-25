@@ -1,5 +1,12 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&display=swap');
 @import "tailwindcss" source(none);
+/* The animate-in, fade, and slide classes the components use (sheets, dialogs, menus). */
+@import "tw-animate-css";
+
+/* With reduced motion, opening and closing (sheets, dialogs, menus: the elements with a Radix data-state) is instant. */
+@media (prefers-reduced-motion: reduce) {
+  [data-state] { animation-duration: 1ms !important; }
+}
 
 @custom-variant dark (&:is(.dark *));
 

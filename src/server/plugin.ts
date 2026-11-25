@@ -121,6 +121,13 @@ export type ProjectConfig = {
    */
   areas?: 'separate' | 'combined'
   /**
+   * On phones, navigate with a bottom bar instead of the sidebar: `primary` lists the paths that get a button (three or
+   * four fit); every other entry, the "Bantuan" links, and the account menu go in a drawer opened by a last button,
+   * "Lainnya". Entries a user may not see stay hidden, so a path may be listed for a role that lacks it. Wider screens
+   * keep the sidebar. Without this, phones use the sidebar in a sheet as before.
+   */
+  mobileNav?: { primary: string[] }
+  /**
    * What accounts sign in with. `username` (default). `email`: login, setup, signup, and the users page ask for an
    * email; accounts get a random username, and `AuthUser.username` carries the email. The project's plugin adds the
    * column in a migration that runs `after: ['auth']`:
