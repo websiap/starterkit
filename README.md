@@ -92,6 +92,8 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
+Local data uses one shared account so people and agents can test together without resetting it: username `admin`, password `Password123!@#`. Create it on `/setup` when local data is new. It is for local dev and preview only; never use it on a deployed Worker.
+
 Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
 ## Scripts
@@ -268,13 +270,41 @@ To add a shadcn component: `bunx shadcn@latest add <component>`. It goes to `src
 
 ## Authentication
 
-- **Accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No email, no public password reset.
+- **Password accounts**: username (3–40 characters: `a-z`, `0-9`, `_`, `-`, stored lowercase), password 12–128 characters. No public password reset.
 - **First account**: the first registration becomes `admin`. The check and the insert are atomic. Finish setup before you share the URL.
 - **Setup code** (optional): when the Worker has a secret `SETUP_CODE`, `/setup` asks for it and a wrong code counts as a failed attempt. The web installer sets it and opens `/setup#setup=<code>`; the page takes the code out of the address bar. Without the secret nothing changes. It is not in `.dev.vars.example`, so dev and tests never ask for it.
 - **More accounts**: admins create them in `/admin/users` with a temporary password. The user must change it at first login. With the setting **Pendaftaran publik** (`auth.publicSignup`, in `/admin/settings`) turned on, anyone can also register as `member` at `/signup`. It is off by default.
 - **Deactivate or delete.** Deactivating keeps the account and its notes. Deleting (admin only, never your own account) is permanent and also removes the user's notes and sessions. The last active admin cannot be deactivated or demoted.
 - **Sessions**: HttpOnly cookie `<app_name>_session`, SameSite=Lax, Secure on HTTPS, 7 days. The database stores only a SHA-256 hash of the token. Logout revokes the current session. A password change or reset, a role change, or deactivation revokes all sessions of that account.
 - **Rate limit**: 5 login or registration attempts per client IP and per username in a 15-minute window. A successful login clears the counter. Stored in the database.
+
+### Google login (optional)
+
+Create a **Web application** OAuth client in [Google Auth Platform](https://console.developers.google.com/auth/clients). Register the exact redirect URI `https://<your-domain>/api/auth/google/callback`; for local development register `http://localhost:<dev-port>/api/auth/google/callback` too. Configure the consent screen and test users if the Google app is in testing mode.
+
+In **Admin → Pengaturan → Login Google**, save the Client ID and Client Secret, enable Google login, and click **Simpan**. **Panduan konfigurasi** opens a right-hand sheet (full width on mobile) without leaving the form or discarding unsaved edits. It explains Google Console setup and shows this site's exact callback URI. No Google environment variables are used. The secret is encrypted using the existing `SETTINGS_KEY` and is never returned by settings APIs. Back up that key with the database. Until enabled with both credentials saved, Google routes are unavailable and the button is hidden.
+
+Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
+
+Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: name, username, read-only email, role and join date are displayed as account details. Editing the name and changing the password open dialogs without leaving the profile; a successful password change still revokes sessions and requires login again. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
+
+Admin user lists display the profile name (username fallback) and contact email. Search matches name, email and internal username; sorting the user column follows the displayed name. Verified Google contact email is stored in `users.profile_email`, separately from a project's login email. The profile password-change action is hidden for accounts without a password.
+
+Admin reset-password dialogs identify the user by name and email and offer **Generate acak** for a cryptographically random temporary password. Generation fills the field without saving; submit **Reset kata sandi** to apply it. The user must replace the temporary password on their next password login.
+
+The redirect flow uses PKCE S256 and ten-minute, single-use, browser-bound state. Only verified Google email is accepted; identity is Google's `sub`, not email. Google tokens are used server-side and discarded, and login creates the starter's normal session. No popup, provider registry, Google API access or refresh-token storage. See [Google's server flow documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+### Google-only member mode
+
+The default **Mode login** (`auth.loginMode = password`) keeps password login and optional Google login. To allow passwords only for administrators:
+
+1. Configure, enable and save **Login Google** first.
+2. In **Akun & Login**, choose **Google-only untuk pengguna**, then save. The server requires enabled Google, Client ID and a decryptable Client Secret. Google cannot be disabled or its credentials removed until the mode is changed back.
+3. Enable **Pendaftaran publik** if new Google identities may create member accounts. This never opens username/password registration in Google-only mode.
+
+`/login` then shows Google login and **Masuk sebagai admin**; the latter opens the admin password form at `/login?admin=1`. `/signup` redirects to login. First-admin setup and the existing admin recovery command remain available. Member password login, password changes, password-account creation and password resets are rejected by the server, not merely hidden. The users page offers **Tambah admin**, while members join through Google. Admin password management is unchanged.
+
+**Cutover warning:** enabling this mode ends all member sessions, but preserves accounts, passwords, identities and data. Password-only members have no login path until the mode is changed back; there is no automatic email-based linking. A linked Google member's old temporary-password requirement is ignored while Google-only mode is active and restored if the mode changes back. Review existing accounts before enabling the mode. Protect `SETTINGS_KEY`: an unreadable Google secret stops Google login, though the admin password path remains available.
 
 ### Password hashing and the Free plan
 
@@ -465,7 +495,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ### Releases for the web installer
 
-The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch. `bun run release` does it interactively, from any branch: it lists the usecases whose `origin/usecase/*` has commits after their latest tag (or no tag yet), asks patch, minor or major for each, then tags the tip of the origin branch and pushes the tags one by one (GitHub starts no workflow for a push of more than three tags). `--dry-run` stops before tagging. By hand:
 
 ```sh
 git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
@@ -504,7 +534,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
-| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
@@ -513,11 +543,12 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
+| Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
-| Sign in by email, a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
+| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 
