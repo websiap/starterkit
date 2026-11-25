@@ -18,7 +18,8 @@
     "deploy": "bun scripts/deploy.mjs",
     "init-project": "bun scripts/init-project.mjs",
     "sync-main": "bash scripts/sync-main.sh",
-    "check-branches": "bash scripts/check-branches.sh"
+    "check-branches": "bash scripts/check-branches.sh",
+    "release": "bun scripts/tag-release.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^0.99.2",
@@ -36,9 +37,11 @@
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
-    "typebox": "^1.4.5"
+    "typebox": "^1.4.5",
+    "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@clack/prompts": "^1.9.0",
     "@cloudflare/vite-plugin": "^1.67.0",
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@cloudflare/workers-types": "^5.20261023.1",

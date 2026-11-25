@@ -473,7 +473,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ### Releases for the web installer
 
-The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch. `bun run release` does it interactively, from any branch: it lists the usecases whose `origin/usecase/*` has commits after their latest tag (or no tag yet), asks patch, minor or major for each, then tags the tip of the origin branch and pushes the tags one by one (GitHub starts no workflow for a push of more than three tags). `--dry-run` stops before tagging. By hand:
 
 ```sh
 git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
@@ -512,7 +512,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
-| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
