@@ -59,8 +59,14 @@ export function resolvePlugins(modules: Record<string, { default: Plugin }>, con
     placed.add(ready.name)
   }
   const disabled = new Set(config.disabled ?? [])
-  return { all, active: all.filter(plugin => !disabled.has(plugin.name)) }
+  const active = all.filter(plugin => !disabled.has(plugin.name))
+  const withEmail = active.filter(plugin => plugin.email)
+  if (withEmail.length > 1) throw new Error(`Only one plugin may have an email hook: ${withEmail.map(plugin => plugin.name).join(', ')}.`)
+  return { all, active }
 }
+
+/** The Worker's `email` handler: the one enabled plugin's `email` hook, or none (the Worker then receives no mail). */
+export const emailHandlerOf = (active: Plugin[]) => active.find(plugin => plugin.email)?.email
 
 const modules = import.meta.glob<{ default: Plugin }>('/src/features/*/plugin.ts', { eager: true })
 

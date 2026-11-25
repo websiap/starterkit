@@ -6,7 +6,9 @@ import { clientKey, jsonInput, sessionCookie, sessionToken } from '@/features/au
 
 export const GET: Handler<Env> = async c => {
   if (c.req.param('action') !== 'me') return c.json({ error: 'Tidak ditemukan.' }, 404)
-  return c.json(await database(c.env).authStatus(sessionToken(c)))
+  const db = database(c.env)
+  const [status, google] = await Promise.all([db.authStatus(sessionToken(c)), db.authGoogleConfig()])
+  return c.json({ ...status, ...(google ? { google: true } : {}) })
 }
 export const POST: Handler<Env> = async c => {
   const action = c.req.param('action')

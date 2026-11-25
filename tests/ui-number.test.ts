@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatNumber, parseNumber } from '@/ui/number'
+import { formatNumber, groupAsTyped, parseNumber } from '@/ui/number'
 
 describe('formatNumber', () => {
   it('groups thousands with dots and writes decimals after a comma', () => {
@@ -87,6 +87,41 @@ describe('parseNumber', () => {
         expect(ok(formatNumber(value, { decimals }), decimals)).toBe(value)
         expect(ok(formatNumber(value, { decimals, grouping: false }), decimals)).toBe(value)
       }
+    }
+  })
+})
+
+describe('groupAsTyped', () => {
+  it('regroups thousands while typing, in both directions', () => {
+    expect(groupAsTyped('300000')).toBe('300.000')
+    expect(groupAsTyped('1.2345')).toBe('12.345')
+    expect(groupAsTyped('1.34')).toBe('134')
+    expect(groupAsTyped('1234567')).toBe('1.234.567')
+    expect(groupAsTyped('007')).toBe('7')
+    expect(groupAsTyped('0')).toBe('0')
+    expect(groupAsTyped('')).toBe('')
+  })
+
+  it('keeps a minus sign and decimals as typed', () => {
+    expect(groupAsTyped('-1234')).toBe('-1.234')
+    expect(groupAsTyped('-')).toBe('-')
+    expect(groupAsTyped('1234,', { decimals: 2 })).toBe('1.234,')
+    expect(groupAsTyped('1234,5', { decimals: 2 })).toBe('1.234,5')
+    expect(groupAsTyped(',5', { decimals: 2 })).toBe(',5')
+  })
+
+  it('leaves other text for parseNumber to judge', () => {
+    expect(groupAsTyped('Rp 1000')).toBe('Rp 1000')
+    expect(groupAsTyped('(1234)')).toBe('(1234)')
+    expect(groupAsTyped('12,5')).toBe('12,5')
+    expect(groupAsTyped('1,2,3', { decimals: 2 })).toBe('1,2,3')
+    expect(groupAsTyped('abc')).toBe('abc')
+  })
+
+  it('always gives text parseNumber reads back as the same number', () => {
+    for (const typed of ['5', '12', '123', '1234', '12345', '123456', '1234567', '1.2345,6']) {
+      const grouped = groupAsTyped(typed, { decimals: 2 })
+      expect(parseNumber(grouped, { decimals: 2 }).ok, grouped).toBe(true)
     }
   })
 })
