@@ -19,6 +19,18 @@ export const ADMIN_HOME = COMBINED_AREAS ? '/app' : '/admin'
 /** What accounts sign in with: `username`, or `email` (see ProjectConfig `login`). */
 export const LOGIN = PROJECT.login ?? 'username'
 
+/** What a username is called (ProjectConfig `username.label`). */
+export const USERNAME_LABEL = PROJECT.username?.label ?? 'Nama pengguna'
+
+/** What the login field is called: `USERNAME_LABEL`, or "Email" when accounts sign in by email. */
+export const LOGIN_LABEL = LOGIN === 'email' ? 'Email' : USERNAME_LABEL
+
+/** `LOGIN_LABEL` inside a sentence: its first letter in lower case ("nama pengguna", "nomor WhatsApp"). */
+export const LOGIN_WORD = LOGIN_LABEL.charAt(0).toLowerCase() + LOGIN_LABEL.slice(1)
+
+/** What a typed username becomes before it is checked (ProjectConfig `username.normalize`), or undefined. */
+export const NORMALIZE_USERNAME = LOGIN === 'email' ? undefined : PROJECT.username?.normalize
+
 /** The shortest new password (ProjectConfig `passwordMinLength`). */
 export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
 
