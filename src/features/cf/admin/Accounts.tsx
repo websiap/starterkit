@@ -11,7 +11,6 @@ import { Card } from '@/ui/components/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { ConfirmDialog } from '@/ui/ConfirmDialog'
 import { EmptyState, PageHeader } from '@/ui/page'
 import { request } from '@/ui/shared'
@@ -19,6 +18,11 @@ import { PermBadges, relative, SyncBadge } from './shared'
 
 function copyTokenLink() {
   navigator.clipboard.writeText(TOKEN_LINK).then(() => toast.success('Tautan pembuat token disalin'), () => toast.error('Tidak bisa menyalin. Buka tautannya lalu salin dari address bar.'))
+}
+
+/** Cloudflare names a personal account "<email>'s Account"; when the token label is that email, the name adds nothing. */
+function isDefaultName(name: string, label: string) {
+  return name.trim().toLowerCase() === `${label.trim()}'s account`.toLowerCase()
 }
 
 /** Tokens and the accounts they reach (docs/cf-manager/SPEC.md "Tokens and accounts"). */
@@ -84,23 +88,21 @@ export default function Accounts() {
           <Button variant="ghost" size="icon" className="size-8 text-destructive" title="Hapus token" aria-label={`Hapus token ${t.label}`} onClick={() => setRemoving(full(t))}><Trash2 /></Button>
         </div>
       </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader><TableRow><TableHead>Akun Cloudflare</TableHead><TableHead>Izin</TableHead><TableHead>Domain</TableHead><TableHead>Sinkron</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>
-            {t.accounts.map((a) => <TableRow key={a.account_id}>
-              <TableCell><div className="font-medium">{a.name}</div><div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                <span className="select-all break-all">{a.account_id}</span>
-                <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Salin ID akun" onClick={() => navigator.clipboard.writeText(a.account_id).then(() => toast.success('ID akun disalin'), () => toast.error('Tidak bisa menyalin. Salin ID secara manual.'))}><Copy className="size-3" /></Button>
-              </div></TableCell>
-              <TableCell className="whitespace-normal"><PermBadges perms={a.perms} /></TableCell>
-              <TableCell className="tabular-nums">{a.zones}</TableCell>
-              <TableCell><SyncBadge account={a} invalid={t.status === 'invalid'} /></TableCell>
-              <TableCell className="text-right"><Button variant="ghost" size="sm" disabled={t.status !== 'ok' || a.queued || sync.isPending} onClick={() => sync.mutate(a.account_id)}><RefreshCw />Sinkronkan</Button></TableCell>
-            </TableRow>)}
-          </TableBody>
-        </Table>
-      </div>
+      {t.accounts.map((a) => <div key={a.account_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4">
+        <div className="min-w-0 flex-1 basis-56">
+          {!isDefaultName(a.name, t.label) && <div className="font-medium">{a.name}</div>}
+          <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+            <span className="select-all break-all">{a.account_id}</span>
+            <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label="Salin ID akun" onClick={() => navigator.clipboard.writeText(a.account_id).then(() => toast.success('ID akun disalin'), () => toast.error('Tidak bisa menyalin. Salin ID secara manual.'))}><Copy className="size-3" /></Button>
+          </div>
+        </div>
+        <div className="flex-1 basis-64"><PermBadges perms={a.perms} /></div>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="tabular-nums">{a.zones} domain</span>
+          <SyncBadge account={a} invalid={t.status === 'invalid'} />
+          <Button variant="ghost" size="sm" disabled={t.status !== 'ok' || a.queued || sync.isPending} onClick={() => sync.mutate(a.account_id)}><RefreshCw />Sinkronkan</Button>
+        </div>
+      </div>)}
     </Card>)}
 
     <TokenDialog editing={editing} onClose={() => setEditing(null)} />
