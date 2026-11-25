@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { FileText, Plus } from 'lucide-react'
 import { commandList, filterCommands, formatShortcut, matchShortcut, searchers } from '@/ui/command/commands'
 import type { ClientPlugin } from '@/ui/pages'
+import type { AuthUser } from '@/features/auth/contract'
+
+/** A signed-in user with `role`, for the sidebar and palette functions. */
+const userAs = (role: 'admin' | 'member'): AuthUser => ({ id: 1, username: 'u', role, must_change_password: false, active: true, created_at: '' })
 
 const clients = (entries: Record<string, ClientPlugin>) => Object.fromEntries(Object.entries(entries).map(([name, client]) => [
   name === 'project' ? '/src/project/client.tsx' : `/src/features/${name}/client.ts`, { default: client },
@@ -23,22 +27,22 @@ describe('commandList', () => {
   })
 
   it('lists the sidebar pages of the area, then the plugins\' commands', () => {
-    const list = commandList('app', 'member', modules, {})
+    const list = commandList('app', userAs('member'), modules, {})
     expect(list.map((command) => command.id)).toEqual(['page:/app/notes', 'notes.new'])
     expect(list[0]).toMatchObject({ label: 'Catatan', group: 'Halaman', href: '/app/notes' })
     expect(list[1]).toMatchObject({ group: 'Perintah', shortcut: 'shift+n' })
   })
 
   it('follows combined areas: admins get the /admin pages and commands on every page', () => {
-    expect(commandList('app', 'admin', modules, { areas: 'combined' }).map((command) => command.id)).toEqual(['page:/app/notes', 'page:/admin/users', 'notes.new', 'users.new'])
-    expect(commandList('app', 'member', modules, { areas: 'combined' }).map((command) => command.id)).toEqual(['page:/app/notes', 'notes.new'])
+    expect(commandList('app', userAs('admin'), modules, { areas: 'combined' }).map((command) => command.id)).toEqual(['page:/app/notes', 'page:/admin/users', 'notes.new', 'users.new'])
+    expect(commandList('app', userAs('member'), modules, { areas: 'combined' }).map((command) => command.id)).toEqual(['page:/app/notes', 'notes.new'])
   })
 
   it('leaves out disabled plugins and commands for another role', () => {
     const withRole = clients({ notes: { commands: [{ id: 'a', area: 'app', label: 'Untuk admin', href: '/app/x', role: 'admin' }] } })
-    expect(commandList('app', 'member', withRole, {})).toEqual([])
-    expect(commandList('app', 'admin', withRole, {}).map((command) => command.id)).toEqual(['a'])
-    expect(commandList('app', 'member', modules, { disabled: ['notes'] })).toEqual([])
+    expect(commandList('app', userAs('member'), withRole, {})).toEqual([])
+    expect(commandList('app', userAs('admin'), withRole, {}).map((command) => command.id)).toEqual(['a'])
+    expect(commandList('app', userAs('member'), modules, { disabled: ['notes'] })).toEqual([])
   })
 
   it('refuses two commands with the same shortcut in an area', () => {
@@ -46,7 +50,7 @@ describe('commandList', () => {
       a: { commands: [{ id: 'a', area: 'app', label: 'A', shortcut: 'shift+i', href: '/a' }] },
       b: { commands: [{ id: 'b', area: 'app', label: 'B', shortcut: 'Shift+I', href: '/b' }] },
     })
-    expect(() => commandList('app', 'member', clash, {})).toThrow(/shift\+i.*a.*b/i)
+    expect(() => commandList('app', userAs('member'), clash, {})).toThrow(/shift\+i.*a.*b/i)
   })
 })
 
