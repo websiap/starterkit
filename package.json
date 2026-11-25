@@ -19,7 +19,8 @@
     "init-project": "bun scripts/init-project.mjs",
     "sync-main": "bash scripts/sync-main.sh",
     "check-branches": "bash scripts/check-branches.sh",
-    "cf-import": "bun src/features/cf/scripts/import.mjs"
+    "cf-import": "bun src/features/cf/scripts/import.mjs",
+    "release": "bun scripts/tag-release.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",
@@ -36,6 +37,7 @@
     "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@clack/prompts": "^1.9.0",
     "@cloudflare/vite-plugin": "^1.44.0",
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@cloudflare/workers-types": "^5.20261023.1",

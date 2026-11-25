@@ -87,6 +87,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Releasing a project branch
 
+- `bun run release` (interactive, any branch; `--dry-run` stops before tagging) follows the rules below: it lists the `usecase/*` branches with commits on origin after their latest tag, asks patch/minor/major, and pushes each tag alone (GitHub starts no workflow for a push of more than three tags). It needs a terminal; an agent tags by hand.
 - Before releasing, inspect remote tags and GitHub Releases, confirm the current `usecase/<project>` branch, and resolve the exact commit to release. Check that the commit is pushed before tagging it.
 - A project release is a lightweight tag named `<project>/v<version>`: `usecase/event` version `0.1.0` becomes `event/v0.1.0`. Follow this namespace even for a project's first release; a bare `v0.1.0` is not a project tag.
 - Create and push only that tag. Publishing a GitHub Release or deploying the Worker requires an explicit request; neither is implied by “release” or “rilis”.
