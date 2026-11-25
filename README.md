@@ -453,7 +453,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ### Releases for the web installer
 
-The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch. `bun run release` does it interactively, from any branch: it lists the usecases whose `origin/usecase/*` has commits after their latest tag (or no tag yet), asks patch, minor or major for each, then tags the tip of the origin branch and pushes the tags one by one (GitHub starts no workflow for a push of more than three tags). `--dry-run` stops before tagging. By hand:
 
 ```sh
 git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
