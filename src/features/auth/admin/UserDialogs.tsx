@@ -8,7 +8,8 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { request } from '@/ui/shared'
-import { LOGIN, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT, USERNAME_LABEL } from '@/app.config'
+import { NewPasswordField } from '@/ui/NewPasswordField'
+import { LOGIN, NORMALIZE_USERNAME, PROJECT, USERNAME_LABEL } from '@/app.config'
 
 type Done = (message: string) => void
 
@@ -44,6 +45,7 @@ export function FormDialog({ title, description, submit, busyLabel, destructive,
 }
 
 export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { adminOnly?: boolean; onClose: () => void; onDone: Done }) {
+  const [login, setLogin] = useState('')
   return <FormDialog title={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} description="Akun baru memakai kata sandi sementara yang wajib diganti saat masuk pertama kali."
     submit={adminOnly ? 'Tambah admin' : 'Tambah pengguna'} busyLabel="Menambah…" onClose={onClose}
     onSubmit={async (data) => {
@@ -53,18 +55,17 @@ export function CreateUserDialog({ adminOnly = false, onClose, onDone }: { admin
     <div className="space-y-2">
       {LOGIN === 'email' ? <>
         <Label htmlFor="new-username">Email</Label>
-        <Input id="new-username" name="username" type="email" required maxLength={254} autoComplete="off" />
+        <Input id="new-username" name="username" type="email" required maxLength={254} autoComplete="off" onChange={(event) => setLogin(event.target.value)} />
       </> : <>
         <Label htmlFor="new-username">{USERNAME_LABEL}</Label>
-        <Input id="new-username" name="username" required inputMode={PROJECT.username?.inputMode} autoComplete="off" aria-describedby="new-username-help"
+        <Input id="new-username" name="username" required inputMode={PROJECT.username?.inputMode} autoComplete="off" aria-describedby="new-username-help" onChange={(event) => setLogin(event.target.value)}
           {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[a-z0-9_\\-]{3,40}' }} />
         <p id="new-username-help" className="text-xs text-muted-foreground">{PROJECT.username?.hint ?? '3–40 karakter: huruf kecil, angka, _ atau -.'}</p>
       </>}
     </div>
     <div className="space-y-2">
       <Label htmlFor="new-password">Kata sandi sementara</Label>
-      <Input id="new-password" name="password" type="password" required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password" aria-describedby="new-password-help" />
-      <p id="new-password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>
+      <NewPasswordField id="new-password" name="password" required login={login} hint="Pengguna wajib menggantinya saat masuk pertama kali." />
     </div>
     {!adminOnly && <div className="space-y-2">
       <Label htmlFor="new-role">Peran</Label>
@@ -87,9 +88,9 @@ export function ResetPasswordDialog({ user, onClose, onDone }: { user: Pick<Auth
     }}>
     <div className="space-y-2">
       <Label htmlFor="reset-password">Kata sandi sementara baru</Label>
-      <Input id="reset-password" name="password" type={generated ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={PASSWORD_MIN} maxLength={128} autoComplete="new-password" aria-describedby="reset-password-help" />
+      <NewPasswordField id="reset-password" name="password" required login={user.username} reveal={generated} value={password} onChange={(event) => setPassword(event.target.value)}
+        hint="Pengguna wajib menggantinya saat masuk berikutnya." />
       <Button type="button" variant="outline" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setGenerated(true) }}>Generate acak</Button>
-      <p id="reset-password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>
     </div>
   </FormDialog>
 }

@@ -7,8 +7,10 @@ import { Label } from '@/ui/components/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { PasswordInput } from '@/ui/PasswordInput'
+import { NewPasswordField } from '@/ui/NewPasswordField'
 
-export function PasswordForm({ forced = false, onBusyChange }: { forced?: boolean; onBusyChange?: (busy: boolean) => void }) {
+/** `login`: the account's login name, which the new password should not contain. */
+export function PasswordForm({ forced = false, login, onBusyChange }: { forced?: boolean; login?: string; onBusyChange?: (busy: boolean) => void }) {
   const saving = useRef(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,9 +44,7 @@ export function PasswordForm({ forced = false, onBusyChange }: { forced?: boolea
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-password">Kata sandi baru</Label>
-            <PasswordInput id="new-password" name="newPassword" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128} aria-describedby="password-help"
-              value={next} onChange={(event) => setNext(event.target.value)} />
-            <p id="password-help" className="text-xs text-muted-foreground">Gunakan {PASSWORD_MIN}–128 karakter.{next.length > 0 && next.length < PASSWORD_MIN && ` Kurang ${PASSWORD_MIN - next.length} karakter lagi.`}</p>
+            <NewPasswordField id="new-password" name="newPassword" required login={login} value={next} onChange={(event) => setNext(event.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmation">Ulangi kata sandi baru</Label>
@@ -59,7 +59,7 @@ export function PasswordForm({ forced = false, onBusyChange }: { forced?: boolea
 }
 
 /** `forced`: the account still has a temporary password from an admin, and must change it before anything else. */
-export default function Password({ forced = false }: { forced?: boolean }) {
+export default function Password({ forced = false, login }: { forced?: boolean; login?: string }) {
   return <div className="mx-auto max-w-xl space-y-6">
     <div>
       <h1 className="text-3xl font-semibold">{forced ? 'Buat kata sandi baru' : 'Ganti kata sandi'}</h1>
@@ -69,7 +69,7 @@ export default function Password({ forced = false }: { forced?: boolean }) {
     </div>
     <Card>
       <CardHeader><CardTitle>Kata sandi akun</CardTitle></CardHeader>
-      <CardContent><PasswordForm forced={forced} /></CardContent>
+      <CardContent><PasswordForm forced={forced} login={login} /></CardContent>
     </Card>
   </div>
 }

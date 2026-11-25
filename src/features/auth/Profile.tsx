@@ -128,7 +128,7 @@ export default function Profile() {
               <DialogTitle>Ganti kata sandi</DialogTitle>
               <DialogDescription>Setelah berhasil, semua sesi akan berakhir. Masuk kembali dengan kata sandi baru.</DialogDescription>
             </DialogHeader>
-            {passwordOpen && <PasswordForm onBusyChange={(value) => { passwordSaving.current = value; setPasswordBusy(value) }} />}
+            {passwordOpen && <PasswordForm login={user.username} onBusyChange={(value) => { passwordSaving.current = value; setPasswordBusy(value) }} />}
             <Button type="button" variant="outline" disabled={passwordBusy} onClick={() => changePasswordOpen(false)}>Batal</Button>
           </DialogContent>
         </Dialog>}

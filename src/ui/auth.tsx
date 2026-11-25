@@ -7,12 +7,13 @@ import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import Password from '@/ui/Password'
 import { PasswordInput } from '@/ui/PasswordInput'
+import { NewPasswordField } from '@/ui/NewPasswordField'
 import { ThemeMenu } from '@/ui/ThemeMenu'
 import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
-import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PASSWORD_MIN, PROJECT } from '@/app.config'
+import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT } from '@/app.config'
 
 /**
  * Only follow `?next=` to a path on this site (a public page may send a visitor to log in and come back), never to
@@ -56,6 +57,7 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const creating = screen.action === 'register'
+  const [login, setLogin] = useState('')
   const askCode = useSetupCodeRequired(screen === screens['/setup'])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,10 +70,12 @@ function CredentialsForm({ screen }: { screen: (typeof screens)[keyof typeof scr
   }
   return <form onSubmit={submit}><fieldset disabled={busy} className="grid gap-5">
     <div className="space-y-2"><Label htmlFor="username">{NAME_LABEL}</Label>{BY_EMAIL
-      ? <Input id="username" name="username" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
-      : <Input id="username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required inputMode={PROJECT.username?.inputMode}
+      ? <Input id="username" name="username" type="email" autoComplete="email" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={254} />
+      : <Input id="username" name="username" autoComplete="username" onChange={(event) => setLogin(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} required inputMode={PROJECT.username?.inputMode}
         {...NORMALIZE_USERNAME ? { maxLength: 80 } : { minLength: 3, maxLength: 40, pattern: '[A-Za-z0-9_\\-]+' }} />}</div>
-    <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label><PasswordInput id="password" name="password" autoComplete={creating ? 'new-password' : 'current-password'} required minLength={creating ? PASSWORD_MIN : 1} maxLength={128} aria-describedby={creating ? 'password-help' : undefined} />{creating && <p id="password-help" className="text-xs text-muted-foreground">{PASSWORD_MIN}–128 karakter.</p>}</div>
+    <div className="space-y-2"><Label htmlFor="password">Kata sandi</Label>{creating
+      ? <NewPasswordField id="password" name="password" required login={login} />
+      : <PasswordInput id="password" name="password" autoComplete="current-password" required minLength={1} maxLength={128} />}</div>
     {askCode && <div className="space-y-2"><Label htmlFor="setupCode">Kode setup</Label><Input id="setupCode" name="setupCode" defaultValue={codeFromInstaller} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} aria-describedby="setup-code-help" /><p id="setup-code-help" className="text-xs text-muted-foreground">Ada di kit pemulihan dari installer.</p></div>}
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <Button type="submit">{busy ? 'Memproses…' : screen.submit}</Button>
@@ -95,7 +99,7 @@ function PasswordPage() {
   }
   if (user === undefined) return <main className="px-5 py-16" aria-busy="true" />
   const forced = user?.must_change_password === true
-  return <main className="px-5 py-16"><Password forced={forced} />
+  return <main className="px-5 py-16"><Password forced={forced} login={user?.username} />
     <p className="mt-6 text-center text-sm">{forced
       ? <button type="button" className="underline disabled:opacity-50" disabled={leaving} onClick={() => void logout()}>{leaving ? 'Keluar…' : 'Keluar'}</button>
       : <a className="underline" href="/login">Batal</a>}</p>
