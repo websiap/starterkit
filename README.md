@@ -57,6 +57,8 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
+Local data uses one shared account so people and agents can test together without resetting it: username `admin`, password `Password123!@#`. Create it on `/setup` when local data is new. It is for local dev and preview only; never use it on a deployed Worker.
+
 Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
 ## Scripts
@@ -458,7 +460,7 @@ Before the first deploy the Worker does not exist yet, so `wrangler secret put` 
 
 ### Releases for the web installer
 
-The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch:
+The web installer ([docs/decisions/0002-web-installer.md](docs/decisions/0002-web-installer.md)) deploys a release zip into a user's own Cloudflare account. Push a tag `<usecase>/v<semver>` on a `usecase/*` branch. `bun run release` does it interactively, from any branch: it lists the usecases whose `origin/usecase/*` has commits after their latest tag (or no tag yet), asks patch, minor or major for each, then tags the tip of the origin branch and pushes the tags one by one (GitHub starts no workflow for a push of more than three tags). `--dry-run` stops before tagging. By hand:
 
 ```sh
 git tag resto/v1.0.0 origin/usecase/resto && git push origin resto/v1.0.0
@@ -497,7 +499,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
-| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
@@ -506,11 +508,12 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 | Something in the top bar | `header` in a plugin's `client.ts`, or `src/project/client.tsx` |
 | The whole layout of `/app` or `/admin` (a bottom navigation, a full-screen app) | `layout` in a plugin's `client.ts`; `starterStylesheet` in `src/project/head.tsx` to drop the starter's look there |
 | Data a plugin keeps outside the database when an account is deleted (R2 objects, another Durable Object) | `userDeleted` in the plugin's `plugin.ts` |
+| Mail received from Cloudflare Email Routing | `email` in the plugin's `plugin.ts` (one enabled plugin at most) |
 | What the SPA does at start, after the session check, offline, or at logout | `start`, `session`, `offlineUser`, `logout` in a plugin's `client.ts` |
 | Signup that can never be opened | `'auth.publicSignup': { hidden: true }` in `src/project/settings.overrides.ts` (the shared signup tests then skip) |
 | A starter page (`/`, `/app`, `/admin`) | disable `home`, serve the path from the project's plugin |
 | One page or API route of a starter plugin (the users page) | `replace: { '/admin/users': '<plugin>' }` in `src/project/config.ts`; the named plugin serves the path, or nothing does |
-| Sign in by email, a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
+| Sign in by email or by a username typed another way (a phone number), a shorter shortest password, the names of roles | `login: 'email'` (the project's plugin adds `users.email`), `username` (label, keyboard, `normalize`), `passwordMinLength`, `roleLabels` in `src/project/config.ts` (docs/plugins/SPEC.md) |
 | The account helpers the shared tests use | `src/project/testing.ts` |
 | A secret or binding's type | `src/project/env.d.ts` |
 

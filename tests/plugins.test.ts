@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { definePlugin, installRpc, read, steps, write, type Plugin } from '@/server/plugin'
-import { plugins, resolvePlugins } from '@/server/plugins'
+import { emailHandlerOf, plugins, resolvePlugins } from '@/server/plugins'
+import worker from '@/index'
 import { migrations } from '@/server/migrations'
 import { WriteLock } from '@/server/lock'
 import { fallbackRoutes, publicRoute, routeAt, serverRoutes } from '@/server/routes'
 import { areaLayout, headerSlots, logoutThrough, navGroups, navItems, navLinks, pageRoutes, type ClientPlugin, type NavEntry } from '@/ui/pages'
 import type { AuthUser } from '@/features/auth/contract'
 import { Home, Users } from 'lucide-react'
+
+/** A signed-in user with `role`, for the sidebar and palette functions. */
+const userAs = (role: 'admin' | 'member'): AuthUser => ({ id: 1, username: 'u', role, must_change_password: false, active: true, created_at: '' })
 
 /** Plugin modules as `import.meta.glob` returns them, each in the folder named after it. */
 const modules = (...list: Plugin[]) => Object.fromEntries(list.map(plugin => [`/src/features/${plugin.name}/plugin.ts`, { default: plugin }]))
@@ -45,6 +49,21 @@ describe('resolvePlugins', () => {
     const api = (prefix: string) => () => resolvePlugins(modules(definePlugin({ name: 'pay', serverApi: { prefix } })))
     expect(api('/api/v1/external')).not.toThrow()
     for (const bad of ['/v1/external', '/api', '/api/admin/hooks', '/api/auth', '/api/v1/']) expect(api(bad)).toThrow(/serverApi prefix/)
+  })
+
+  it('allows one enabled plugin with an email hook, and picks it as the Worker email handler', async () => {
+    const hook = async (message: ForwardableEmailMessage) => message.setReject('Alamat tidak dikenal.')
+    const inbox = definePlugin({ name: 'inbox', email: hook })
+    const other = definePlugin({ name: 'other', email: hook })
+    expect(() => resolvePlugins(modules(inbox, other))).toThrow(/one plugin may have an email hook: inbox, other/)
+    // A disabled plugin's hook neither counts nor answers.
+    expect(emailHandlerOf(resolvePlugins(modules(inbox, other), { disabled: ['other'] }).active)).toBe(hook)
+    expect(emailHandlerOf(resolvePlugins(modules(inbox, definePlugin({ name: 'menu' })), { disabled: ['inbox'] }).active)).toBeUndefined()
+
+    const rejected: string[] = []
+    const message = { setReject: (reason: string) => rejected.push(reason) } as unknown as ForwardableEmailMessage
+    await emailHandlerOf([inbox])!(message, env, {} as ExecutionContext)
+    expect(rejected).toEqual(['Alamat tidak dikenal.'])
   })
 
   it('refuses a name that does not match its folder, or is not lowercase', () => {
@@ -240,12 +259,12 @@ describe('pageRoutes and navItems', () => {
     const entry = (area: 'app' | 'admin', path: string): NavEntry => ({ area, path, label: path, icon: Home, order: 0 })
     const navModules = { '/src/features/a/client.ts': { default: { nav: [entry('app', '/app'), entry('admin', '/admin'), entry('admin', '/admin/users')] } } }
     const shape = (groups: ReturnType<typeof navGroups>) => groups.map(group => `${group.label}: ${group.items.map(i => i.path).join(' ')}`)
-    expect(shape(navGroups('admin', 'admin', navModules, {}))).toEqual(['Menu: /admin /admin/users'])
+    expect(shape(navGroups('admin', userAs('admin'), navModules, {}))).toEqual(['Menu: /admin /admin/users'])
     const combined = { areas: 'combined' as const }
-    expect(shape(navGroups('admin', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
-    expect(shape(navGroups('app', 'admin', navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
-    expect(shape(navGroups('app', 'member', navModules, combined))).toEqual(['Menu: /app'])
-    expect(shape(navGroups('app', 'admin', navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('admin', userAs('admin'), navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', userAs('admin'), navModules, combined))).toEqual(['Menu: /app', 'Pengelolaan: /admin /admin/users'])
+    expect(shape(navGroups('app', userAs('member'), navModules, combined))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('app', userAs('admin'), navModules, { ...combined, nav: { hide: ['/admin', '/admin/users'] } }))).toEqual(['Menu: /app'])
 
 
     const grouped = (area: 'app' | 'admin', path: string, order: number, group?: string): NavEntry => ({ area, path, label: path, icon: Home, order, ...(group ? { group } : {}) })
@@ -258,11 +277,25 @@ describe('pageRoutes and navItems', () => {
       grouped('admin', '/admin/users', 10),
       grouped('admin', '/admin/lock', 20, 'Pembelian'),
     ] } } }
-    expect(shape(navGroups('app', 'member', groupModules, {}))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills'])
-    expect(shape(navGroups('admin', 'admin', groupModules, {}))).toEqual(['Menu: /admin/users', 'Pembelian: /admin/lock'])
-    expect(shape(navGroups('app', 'admin', groupModules, combined))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills /admin/lock', 'Pengelolaan: /admin/users'])
-    expect(shape(navGroups('app', 'member', groupModules, { nav: { order: ['/app/bills'] } }))).toEqual(['Pembelian: /app/bills', 'Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts'])
-    expect(navGroups('app', 'member', groupModules, {}).flatMap(group => group.items).find(item => item.path === '/app/invoices')?.group).toBe('Penjualan')
+    expect(shape(navGroups('app', userAs('member'), groupModules, {}))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills'])
+    expect(shape(navGroups('admin', userAs('admin'), groupModules, {}))).toEqual(['Menu: /admin/users', 'Pembelian: /admin/lock'])
+    expect(shape(navGroups('app', userAs('admin'), groupModules, combined))).toEqual(['Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts', 'Pembelian: /app/bills /admin/lock', 'Pengelolaan: /admin/users'])
+    expect(shape(navGroups('app', userAs('member'), groupModules, { nav: { order: ['/app/bills'] } }))).toEqual(['Pembelian: /app/bills', 'Menu: /app /app/notes', 'Penjualan: /app/invoices /app/receipts'])
+    expect(navGroups('app', userAs('member'), groupModules, {}).flatMap(group => group.items).find(item => item.path === '/app/invoices')?.group).toBe('Penjualan')
+
+    // `visible` hides an entry from the users it refuses, in every area and in combined areas; without a user (navItems
+    // alone) every entry is listed.
+    const staff = new Set([7])
+    const visibleModules = { '/src/features/a/client.ts': { default: { nav: [
+      entry('app', '/app'),
+      { ...entry('app', '/app/queue'), visible: (user: AuthUser) => user.role === 'admin' || staff.has(user.id) },
+      { ...entry('admin', '/admin/jobs'), visible: () => false },
+      entry('admin', '/admin'),
+    ] } } }
+    expect(shape(navGroups('app', userAs('member'), visibleModules, {}))).toEqual(['Menu: /app'])
+    expect(shape(navGroups('app', { ...userAs('member'), id: 7 }, visibleModules, {}))).toEqual(['Menu: /app /app/queue'])
+    expect(shape(navGroups('app', userAs('admin'), visibleModules, combined))).toEqual(['Menu: /app /app/queue', 'Pengelolaan: /admin'])
+    expect(navItems('admin', visibleModules, {}).map(i => i.path)).toEqual(['/admin', '/admin/jobs'])
 
     const [A, B] = [() => null, () => null]
     const slotModules = { '/src/features/a/client.tsx': { default: { header: { app: A, admin: B } } }, '/src/features/b/client.tsx': { default: { header: { app: B } } } }
@@ -392,5 +425,14 @@ describe('Db.alarm', () => {
     await runInDurableObject(env.DB.get(env.DB.idFromName('main')), async instance => {
       await expect((instance as unknown as { alarm: () => Promise<void> }).alarm()).resolves.toBeUndefined()
     })
+  })
+})
+
+describe('Worker email handler', () => {
+  it('exports the enabled plugin\'s email hook, and no email handler without one', () => {
+    const hook = emailHandlerOf(plugins.active)
+    if (hook) expect((worker as ExportedHandler<Cloudflare.Env>).email).toBe(hook)
+    else expect('email' in worker).toBe(false)
+    expect(typeof worker.fetch).toBe('function')
   })
 })
