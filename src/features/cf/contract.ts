@@ -4,21 +4,22 @@
 export const PERMS = ['zone', 'dns', 'tunnel', 'account', 'workers', 'routes', 'ci'] as const
 export type Perm = (typeof PERMS)[number]
 
-/** `manual`: not in the pre-filled link (its key there is not documented); add it by hand when creating the token. */
-export const PERM_INFO: Record<Perm, { label: string; scope: 'Account' | 'Zone'; level: 'Read' | 'Edit'; usedFor: string; manual?: boolean }> = {
+export const PERM_INFO: Record<Perm, { label: string; scope: 'Account' | 'Zone'; level: 'Read' | 'Edit'; usedFor: string }> = {
   zone: { label: 'Zone', scope: 'Zone', level: 'Read', usedFor: 'daftar domain (wajib)' },
   dns: { label: 'DNS', scope: 'Zone', level: 'Edit', usedFor: 'DNS dan DNS otomatis tunnel' },
   tunnel: { label: 'Cloudflare Tunnel', scope: 'Account', level: 'Edit', usedFor: 'Tunnel' },
   account: { label: 'Account Settings', scope: 'Account', level: 'Read', usedFor: 'nama akun' },
   workers: { label: 'Workers Scripts', scope: 'Account', level: 'Read', usedFor: 'Workers dan badge Worker di DNS' },
   routes: { label: 'Workers Routes', scope: 'Zone', level: 'Read', usedFor: 'route Workers' },
-  ci: { label: 'Workers Builds Configuration', scope: 'Account', level: 'Read', usedFor: 'repo GitHub dan build Worker (Workers Builds)', manual: true },
+  ci: { label: 'Workers Builds Configuration', scope: 'Account', level: 'Read', usedFor: 'repo GitHub dan build Worker (Workers Builds)' },
 }
 
 /** The pre-filled "create token" link with every permission above, so a token is made once. */
 export const TOKEN_LINK = 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=' + encodeURIComponent(JSON.stringify([
   { key: 'argotunnel', type: 'edit' }, { key: 'dns', type: 'edit' }, { key: 'zone', type: 'read' },
   { key: 'account_settings', type: 'read' }, { key: 'workers_scripts', type: 'read' }, { key: 'workers_routes', type: 'read' },
+  // Not in Cloudflare's documentation; checked in the dashboard (it pre-fills Workers Builds Configuration: Read).
+  { key: 'workers_ci', type: 'read' },
 ])) + '&name=CF%20Manager&accountId=*&zoneId=all'
 
 export type SyncStatus = 'never' | 'ok' | 'partial' | 'error'
