@@ -6,6 +6,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 
 - `bun run check`: typecheck. `bun run test`: Vitest inside workerd. Run both before you say a change is done. Never `bun test` (Bun's own runner cannot load the Worker).
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
+- Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
 - `bun run init-project` and `bun run sync-main`: see "Project names" and "Merging the starter".
 - `bun run check-branches` (on `main`, before pushing): merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. Run it when you change a plugin contract, a filter, or a slot.
 
@@ -86,6 +87,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Releasing a project branch
 
+- `bun run release` (interactive, any branch; `--dry-run` stops before tagging) follows the rules below: it lists the `usecase/*` branches with commits on origin after their latest tag, asks patch/minor/major, and pushes each tag alone (GitHub starts no workflow for a push of more than three tags). It needs a terminal; an agent tags by hand.
 - Before releasing, inspect remote tags and GitHub Releases, confirm the current `usecase/<project>` branch, and resolve the exact commit to release. Check that the commit is pushed before tagging it.
 - A project release is a lightweight tag named `<project>/v<version>`: `usecase/event` version `0.1.0` becomes `event/v0.1.0`. Follow this namespace even for a project's first release; a bare `v0.1.0` is not a project tag.
 - Create and push only that tag. Publishing a GitHub Release or deploying the Worker requires an explicit request; neither is implied by “release” or “rilis”.
