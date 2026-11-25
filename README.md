@@ -36,6 +36,8 @@ bun run dev   # builds .dev.vars from .dev.vars.example on first run
 
 Open the printed URL. Before the first account exists, every page except the public site redirects to `/setup`. The first account becomes `admin`.
 
+Local data uses one shared account so people and agents can test together without resetting it: username `admin`, password `Password123!@#`. Create it on `/setup` when local data is new. It is for local dev and preview only; never use it on a deployed Worker.
+
 Bun is the tooling (install, scripts). The app runs on workerd, the Workers runtime, in dev, tests, and production.
 
 ## Scripts
@@ -476,7 +478,7 @@ A project never edits a file that comes from `main` (only `wrangler.jsonc`, `pac
 
 | To change | Use |
 |---|---|
-| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`) | `src/project/config.ts` (`ProjectConfig`) |
+| Name, disabled plugins, sidebar order and labels, one app instead of `/app` and `/admin` (`areas`), a bottom navigation bar on phones (`mobileNav`) | `src/project/config.ts` (`ProjectConfig`) |
 | A setting's default or label | `src/project/settings.overrides.ts` |
 | A value the starter computes (where login lands, accepted password formats) | a filter: `filters` in a plugin, or `src/project/filters.ts` |
 | Colors, fonts, favicon, the loading screen | `src/project/head.tsx` (with a `theme.css` beside it) |
