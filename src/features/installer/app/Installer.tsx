@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, Circle, CircleAlert, Download, ExternalLink, Loader2 } from 'lucide-react'
+import { CheckCircle2, Circle, CircleAlert, Download, ExternalLink, Globe, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -378,6 +378,9 @@ export default function Installer() {
             <Button asChild><a href={`${result.url}/setup#setup=${secrets[SETUP_CODE]}`} target="_blank" rel="noreferrer"><ExternalLink />Buka aplikasi dan buat admin</a></Button>
           </AlertDescription>
         </Alert>}
+        {result && <Button asChild variant="outline">
+          <Link to={`/app/domain?account=${accountId}&worker=${encodeURIComponent(workerName)}`}><Globe />Pasang domain sendiri</Link>
+        </Button>}
       </CardContent>}
     </Section>
   </div>
