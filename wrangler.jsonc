@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "installer",
+  "routes": [{ "pattern": "websiap.com", "custom_domain": true }],
   "compatibility_date": "2025-08-03",
   // GET /api/probe reads another app's /api/version on workers.dev. Without this flag a Worker's fetch() to a Worker of
   // the same account (an installer that installs into its own account) is refused with error 1042.
