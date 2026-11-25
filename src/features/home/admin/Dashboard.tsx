@@ -21,7 +21,7 @@ export default function Dashboard() {
   const { data: stats, error: failure } = useQuery<UserStats>({ queryKey: ['/api/admin/users/stats'] })
   const error = failure?.message
   return <div className="space-y-6">
-    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
+    <div className="space-y-1"><h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1><p className="text-sm text-muted-foreground">Halo, {user.display_name || user.username}. Kelola akun dan pengaturan aplikasi dari sini.</p></div>
     {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {TILES.map(({ key, label }) => <Card key={key}>

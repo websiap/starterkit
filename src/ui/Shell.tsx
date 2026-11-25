@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
-import { useState, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronsUpDown, ExternalLink, KeyRound, LogOut, SunMoon } from 'lucide-react'
+import { ArrowLeftRight, ChevronsUpDown, Ellipsis, ExternalLink, LogOut, SunMoon, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
 import { useSiteTitle } from '@/ui/site'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
-import { Avatar, AvatarFallback } from '@/ui/components/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/ui/components/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { Separator } from '@/ui/components/separator'
@@ -17,11 +17,17 @@ import { Toaster } from '@/ui/components/sonner'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent } from '@/ui/components/card'
 import { queryClient, request, type Workspace } from '@/ui/shared'
-import { ThemeRadioItems } from '@/ui/ThemeMenu'
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/ui/components/drawer'
+import { THEME_OPTIONS, ThemeRadioItems } from '@/ui/ThemeMenu'
+import { setTheme, useTheme, type Theme } from '@/ui/theme'
+import { cn } from '@/ui/utils'
 import { COMBINED_AREAS, PROJECT, roleLabel } from '@/app.config'
 import { CommandPalette, PaletteButton } from '@/ui/command/CommandPalette'
 import { commandList, searchers } from '@/ui/command/commands'
-import { areaLayout, clientHooks, headerSlots, logoutThrough, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin } from '@/ui/pages'
+import { BUILD } from '@/server/build'
+import { liveCommit, reloadOnNavigation, updateWatcher, watchForUpdates } from '@/ui/update'
+import { UpdateBanner } from '@/ui/UpdateBanner'
+import { areaLayout, clientHooks, headerSlots, logoutThrough, mobileNavSplit, navGroups, navLinks, type AreaLayoutProps, type ClientPlugin, type NavGroup } from '@/ui/pages'
 
 type Area = {
   /** URL prefix and label, e.g. `/app` and `Aplikasi`. */
@@ -40,11 +46,15 @@ const clients = clientHooks(clientModules, PROJECT)
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
-const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user.role, clientModules, PROJECT)
+const groupsOf = (area: Area, user: AuthUser) => navGroups(areaName(area), user, clientModules, PROJECT)
 /** The "Bantuan" links (pages outside the SPA) the user sees in an area. */
 const linksOf = (area: Area, user: AuthUser) => navLinks(areaName(area), user.role, clientModules, PROJECT)
 /** The page the logo leads to: the area's home, or /app for everyone when the areas are combined. */
 const homeOf = (area: Area) => COMBINED_AREAS ? '/app' : area.base
+
+/** Notices a newer deploy. Off in development, where Vite reloads changed code itself, and when the commit is unknown. */
+const updates = import.meta.env.DEV || BUILD.commit === 'unknown' ? null : updateWatcher(BUILD.commit, liveCommit)
+const updateBanner = updates && <UpdateBanner watcher={updates} />
 
 const inArea = (area: Area, path: string) => path === area.base || path.startsWith(area.base + '/')
 
@@ -65,8 +75,8 @@ async function signOut(user: AuthUser) {
   return done
 }
 
-function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
-  const { isMobile } = useSidebar()
+/** Logging out from a menu: `busy` while it runs, and a toast when the server refuses. */
+function useLogout(user: AuthUser) {
   const [busy, setBusy] = useState(false)
   async function logout() {
     if (busy) return
@@ -76,20 +86,29 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
     }
     catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal keluar.'); setBusy(false) }
   }
+  return { busy, logout }
+}
+
+function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label: string } | null | undefined }) {
+  const { isMobile } = useSidebar()
+  const { busy, logout } = useLogout(user)
+  const name = user.display_name || user.username
+  const { pathname } = useLocation()
+  const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
   return <SidebarMenu><SidebarMenuItem>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
-          <Avatar className="size-8 rounded-lg"><AvatarFallback className="rounded-lg">{initials(user.username)}</AvatarFallback></Avatar>
-          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{user.username}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
+          <Avatar className="size-8 rounded-lg">{user.avatar_url && <AvatarImage src={user.avatar_url} alt="" referrerPolicy="no-referrer" />}<AvatarFallback className="rounded-lg">{initials(name)}</AvatarFallback></Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></div>
           <ChevronsUpDown className="ml-auto size-4" />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{user.username}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
+        <DropdownMenuLabel className="font-normal"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></DropdownMenuLabel>
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
-        <DropdownMenuItem asChild><a href="/password"><KeyRound />Ganti kata sandi</a></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
@@ -101,6 +120,67 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
   </SidebarMenuItem></SidebarMenu>
 }
 
+/**
+ * The bottom bar of a phone (`mobileNav` in ProjectConfig): the primary entries as buttons, and "Lainnya", which opens a
+ * drawer with the other entries, the help links, and the account (profile, theme, sign out). Hidden from `md` up.
+ */
+function MobileNav({ area, user, groups, links, cross }: { area: Area; user: AuthUser; groups: NavGroup[]; links: ReturnType<typeof linksOf>; cross: { href: string; label: string } | null | undefined }) {
+  const { tabs, more } = mobileNavSplit(groups, PROJECT.mobileNav?.primary ?? [])
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  const { theme } = useTheme()
+  const { busy, logout } = useLogout(user)
+  const name = user.display_name || user.username
+  const profile = pathname.startsWith('/admin') ? '/admin/profile' : '/app/profile'
+  useEffect(() => setOpen(false), [pathname])
+  const tab = 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-muted-foreground'
+  const row = 'flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-sm hover:bg-accent'
+  const entry = (item: { path: string; label: string; icon: ComponentType<{ className?: string }> }, className: string, activeClass: string) =>
+    // A page of the other area is in the other bundle: a full page load.
+    inArea(area, item.path)
+      ? <NavLink to={item.path} end={item.path === area.base} className={({ isActive }) => cn(className, isActive && activeClass)}><item.icon className="size-5 shrink-0" /><span className="truncate">{item.label}</span></NavLink>
+      : <a href={item.path} className={className}><item.icon className="size-5 shrink-0" /><span className="truncate">{item.label}</span></a>
+  return <>
+    <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
+        {tabs.map((item) => <li key={item.path}>{entry(item, tab, 'text-primary')}</li>)}
+        <li>
+          <button type="button" aria-haspopup="dialog" aria-expanded={open} className={cn(tab, open && 'text-primary')} onClick={() => setOpen(true)}><Ellipsis className="size-5" />Lainnya</button>
+        </li>
+      </ul>
+    </nav>
+    <Drawer open={open} onOpenChange={setOpen}>
+      <DrawerContent>
+        <DrawerHeader><DrawerTitle>Lainnya</DrawerTitle><DrawerDescription className="sr-only">Menu lain dan akun</DrawerDescription></DrawerHeader>
+        <div className="space-y-4 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {more.map((group) => <section key={group.label}>
+            <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
+            <ul>{group.items.map((item) => <li key={item.path}>{entry(item, row, 'bg-accent font-medium')}</li>)}</ul>
+          </section>)}
+          {links.length > 0 && <section>
+            <h3 className="px-3 pb-1 text-xs font-medium text-muted-foreground">Bantuan</h3>
+            <ul>{links.map((link) => <li key={link.href}><a className={row} href={link.href} target="_blank" rel="noreferrer"><link.icon className="size-5 shrink-0" /><span className="truncate">{link.label}</span><ExternalLink className="ml-auto size-3.5 opacity-60" aria-label="(tab baru)" /></a></li>)}</ul>
+          </section>}
+          <section className="border-t pt-3">
+            <p className="px-3 pb-2"><span className="block truncate text-sm font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{roleLabel(user.role)}</span></p>
+            <ul>
+              {cross && <li><a className={row} href={cross.href}><ArrowLeftRight className="size-5 shrink-0" />{cross.label}</a></li>}
+              <li><Link className={row} to={profile}><UserRound className="size-5 shrink-0" />Profil saya</Link></li>
+              <li className="flex items-center gap-3 px-3 py-1">
+                <SunMoon className="size-5 shrink-0" aria-hidden="true" />
+                <div role="radiogroup" aria-label="Tema" className="grid flex-1 grid-cols-3 gap-1 rounded-md bg-muted p-1">
+                  {THEME_OPTIONS.map(({ value, label, icon: Icon }) => <button key={value} type="button" role="radio" aria-checked={theme === value} className="flex min-h-9 items-center justify-center gap-1 rounded text-xs aria-checked:bg-background aria-checked:shadow-sm" onClick={() => setTheme(value as Theme)}><Icon className="size-3.5" />{label}</button>)}
+                </div>
+              </li>
+              <li><button type="button" className={row} disabled={busy} onClick={() => void logout()}><LogOut className="size-5 shrink-0" />{busy ? 'Keluar…' : 'Keluar'}</button></li>
+            </ul>
+          </section>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  </>
+}
+
 function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutProps> | null }) {
   const data = useLoaderData() as { user: AuthUser } | null
   const revalidator = useRevalidator()
@@ -108,11 +188,13 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const title = useSiteTitle()
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
-  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user.role, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
+  const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
   // A plugin's own layout for this area (`layout` in its client.ts) replaces the sidebar below.
-  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}<Toaster /></>
+  if (Own) return <><Own user={data.user} groups={groupsOf(area, data.user)} links={linksOf(area, data.user)} logout={() => signOut(data.user)} outlet={outlet} />{palette}{updateBanner}<Toaster /></>
   const cross = COMBINED_AREAS ? null : area.crossLink?.(data.user)
   const links = linksOf(area, data.user)
+  const groups = groupsOf(area, data.user)
+  const mobileNav = Boolean(PROJECT.mobileNav)
   return <SidebarProvider defaultOpen={sidebarOpen()}>
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -126,7 +208,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
         </SidebarMenuItem></SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {groupsOf(area, data.user).map((group) => <SidebarGroup key={group.label}>
+        {groups.map((group) => <SidebarGroup key={group.label}>
           <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
           <SidebarMenu aria-label={`Navigasi ${group.label === 'Menu' ? area.label : group.label}`}>
             {group.items.map((item) => <SidebarMenuItem key={item.path}>
@@ -154,9 +236,9 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
       <SidebarRail />
     </Sidebar>
     <SidebarInset>
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-        <SidebarTrigger className="-ml-1" />
-        <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <SidebarTrigger className={cn('-ml-1', mobileNav && 'max-md:hidden')} />
+        <Separator orientation="vertical" className={cn('mr-2 data-[orientation=vertical]:h-4', mobileNav && 'max-md:hidden')} />
         <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden md:block">{area.label}</BreadcrumbItem>
           {current && <><BreadcrumbSeparator className="hidden md:block" /><BreadcrumbItem><BreadcrumbPage>{current.label}</BreadcrumbPage></BreadcrumbItem></>}
@@ -167,9 +249,11 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
           {headerSlots(areaName(area), clientModules, PROJECT).map((Slot, index) => <div key={index} className="min-w-0"><Slot /></div>)}
         </div>
       </header>
-      <div className="w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8">{outlet}</div>
+      <div className={cn('w-full min-w-0 max-w-[1440px] p-5 pb-12 md:p-8', mobileNav && 'pb-28 md:pb-12')}>{outlet}</div>
     </SidebarInset>
+    {mobileNav && <MobileNav area={area} user={data.user} groups={groups} links={links} cross={cross} />}
     {palette}
+    {updateBanner}
     <Toaster />
   </SidebarProvider>
 }
@@ -228,6 +312,17 @@ export function mountArea(area: Area) {
     },
     children: area.routes,
   }])
+  if (updates) {
+    watchForUpdates(updates)
+    // Once a newer build is live, the next change of page loads it: the URL is already the new page's.
+    // Query-only changes (a table's filters) do not count, so typing in a filter never reloads.
+    let path = router.state.location.pathname
+    router.subscribe((state) => {
+      const next = state.location.pathname
+      if (reloadOnNavigation(updates.ready(), path, next)) window.location.reload()
+      path = next
+    })
+  }
   const root = document.getElementById('spa-root')!
   root.replaceChildren() // the server's loading indicator must not stay beside React's own (hydrateFallbackElement)
   createRoot(root).render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
