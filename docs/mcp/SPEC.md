@@ -1,0 +1,276 @@
+# Shared actions and MCP
+
+Status: proposed detailed design, revision 2 (2026-11-26). The user approved the architectural direction and, after review, the simplifications recorded in section 14. Not yet implemented. Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
+
+## 1. Outcome
+
+`main` provides an optional authenticated MCP server at `/mcp`. A plugin exposes operations as MCP tools by declaring them; a downstream project adds tools inside its own plugins without editing starter files. A tool runs the same feature `server.ts` functions and the same `contract.ts` validation as the browser routes, so both surfaces keep one set of business rules.
+
+MCP is a transport for existing application capabilities, not a second backend or a privileged database console. Admins enable the integration; each user separately consents to a client acting with a subset of that user's current rights.
+
+## 2. Scope
+
+### 2.1 First release (MVP)
+
+- A small tool definition and registry, owned by plugins.
+- Tools: `notes.list`, `notes.get`, `notes.create`, `notes.update`, `notes.delete`, `auth.me`.
+- OAuth authorization code with PKCE, consent, refresh rotation, revocation and discovery.
+- One client-registration mechanism and one protocol revision, both chosen in PLAN Task 1 from the verified needs of the target clients (section 6, 7.2).
+- Reviewed client presets in `features/mcp/clients.ts`.
+- Global admin enable switch (pause), canonical public URL, allowed-client selection, admin "revoke all connections".
+- Self-service connection list and revoke at `/app/mcp`.
+- Tests for data ownership, live authorization, token lifecycle, backups and downstream plugin discovery.
+
+### 2.2 Deferred until a concrete need
+
+Each item below is a later, separate change; none is built speculatively.
+
+- More tools (`auth.updateProfile`, `auth.listUsers`, `auth.userStats`, project tools).
+- The second registration mechanism (CIMD or DCR, whichever Task 1 did not pick) and the second protocol revision.
+- Project-defined client policies (`src/project/mcp.ts`): added on `main` as a slot only when a project needs a client the presets lack.
+- A durable activity trail for denied calls and reads.
+
+### 2.3 Not included
+
+- Agent-Native as a framework, an embedded chatbot, model inference, A2A, arbitrary SQL, generic collection CRUD, or anonymous MCP.
+- New roles or a permission engine. Keep `admin`/`member`.
+- Automatically exposing RPC methods, routes, secrets or future operations.
+- Rewriting existing HTTP routes. Browser routes keep their middleware, RPC calls and error messages unchanged.
+- A new schema library, unless Task 1 proves the SDK requires one (section 4.2).
+- An approval workflow. Operations needing credential entry or high-consequence human approval stay browser-only.
+
+## 3. Existing constraints
+
+- `src/index.tsx` authenticates `/api/*` in middleware (`authStatus`) and passes the trusted user to routes; feature RPC methods take that `userId` from the Worker. This stays as it is: the Worker is trusted code, and a `userId` it passes after authentication is not client input.
+- `/mcp`, `/oauth/*` and `/.well-known/*` are outside the `/api/*` guards; they need their own explicit protocol boundary. `serverApi` is limited to `/api/...`; do not widen it.
+- Plugins are discovered from source and filtered through `plugins.active`. Disabled plugins keep migrations but install no RPC methods or routes.
+- SQL and ownership rules live in feature `server.ts`, inside the single `Db` Durable Object. Every write takes the backup write lock; reads do not.
+- Settings files are discovered independently of active plugins. A build-disabled MCP plugin never serves its protocol, whatever its settings say.
+- Google-only login changes the effective forced-password policy. MCP eligibility uses the same effective policy as browser authentication.
+- `users` has no security stamp column, and the settings save rewrites every submitted key. The design below needs neither.
+
+## 4. Tool contract and execution
+
+### 4.1 Ownership and naming
+
+Each feature may export a named tool map from `features/<name>/tools.ts`, discovered separately from `plugin.ts` (importing handlers into the manifest would couple plugin initialization to the registry). Each file is validated against an existing plugin; only tools of active plugins are included. Tool IDs are `<plugin>.<operation>` (for example `notes.create`), must start with the owning plugin's name, and must satisfy the MCP tool-name character/length rules of the chosen revision. Duplicates and malformed definitions fail at startup/build.
+
+The registry is server-only. Browser code never imports it, feature server files or the MCP SDK.
+
+### 4.2 Definition
+
+| Field | Contract |
+|---|---|
+| ID | Stable plugin-prefixed name; also the MCP tool name |
+| Description | What it does, ownership limits and side effects |
+| Input/output JSON Schema | Built from the feature's `contract.ts` constants (for example `NOTE_LIMITS`), never hand-copied numbers |
+| Parse | The feature's existing `contract.ts` parser (for example `parseNote`); one validation rule set for HTTP and MCP |
+| Kind | `read` or `write`, matching actual side effects |
+| Access | `user` or `admin`; an optional domain guard for project rules |
+| Scope and hints | `mcp:read` or `mcp:write`; `destructiveHint`, `idempotentHint`, `readOnlyHint` describe behavior and never authorize |
+| Handler | Synchronous call into the feature's `server.ts` functions with the actor derived inside the DO; no Hono, `Response`, HTTP self-call or nested RPC |
+
+Schema source: if the chosen SDK accepts raw JSON Schema through its low-level tool handler, use that with the existing parsers and add no dependency. Only if Task 1 shows the SDK requires a schema library does Zod 4 become a dependency, and then only for tool schemas; HTTP routes keep their parsers.
+
+Results are typed data or a structured error with a stable code and an Indonesian message. Unexpected errors become sanitized internal errors. Outputs never contain credential hashes or internal columns.
+
+### 4.3 Durable Object boundary
+
+MCP calls go through two new core `Db` methods, `toolRead` and `toolWrite`, listed in `METHOD_KINDS` as `read` and `write`. Each rejects a definition of the other kind, so a dynamic write cannot run under a read classification, and reads stay non-blocking during a backup. An unknown ID cannot select an arbitrary RPC method.
+
+The Worker passes the tool ID, the untrusted arguments and the raw OAuth access token. The token is checked inside the DO, because its validity must be decided in the same synchronous step as the operation: a revocation committed before the call is always seen.
+
+Inside the DO, in one synchronous transaction:
+
+1. Resolve the definition and check the dispatch kind.
+2. Parse the arguments with the feature parser; reject unknown fields, including any actor or owner field.
+3. Look up the access-token hash; load its grant and the live user. Check expiry, revocation, runtime enable, canonical resource, client still allowed, configuration fingerprint and user fingerprint (section 7.3), active account and effective forced-password policy.
+4. Check granted scope and tool access; derive the owner ID from the grant's user.
+5. Run the server operation; check its output shape.
+6. For a write: insert the audit row in the same transaction.
+
+No `await` between these steps. Tools that need network calls between writes are out of scope; existing `steps(...)` RPC is unchanged.
+
+### 4.4 HTTP routes
+
+Unchanged. Notes and account routes keep their middleware authentication, RPC calls, status codes and Indonesian errors. Parity comes from sharing `server.ts` functions and `contract.ts` parsers, not from routing HTTP through the tool dispatcher. Do not add a generic `/api/actions/:name` endpoint.
+
+## 5. Operation coverage
+
+| Operation | Tool | Exposure |
+|---|---|---|
+| List/get own notes | `notes.list`, `notes.get` | `mcp:read`; owner only |
+| Create/update/delete own notes | `notes.create`, `notes.update`, `notes.delete` | `mcp:write`; owner only; delete destructive; publishing via update is an outward-facing write and the description says so |
+| Read own account profile | `auth.me` | `mcp:read`; same safe fields as browser account status, no session/setup details |
+| Edit own display name; admin user list/stats | — | Deferred (section 2.2) |
+| Account create/delete, password reset, role/activation | — | Never exposed |
+| Login/signup/setup/logout/password/recovery/Google | — | Never exposed |
+| Settings, including MCP settings | — | Never exposed; an agent cannot enable itself or widen its grant |
+| Backup | — | Never exposed |
+| Public pages, site version, public settings | — | Not tools |
+| MCP connection management | — | Browser only |
+
+Routine note writes need no per-call human approval; OAuth write consent authorizes them. Retry hints do not guarantee exactly-once delivery: clients must not blindly retry a create after an ambiguous disconnect.
+
+## 6. MCP protocol boundary
+
+Use the official TypeScript server SDK with its Web Standard Request/Response transport; no Node HTTP adapter and no hand-written JSON-RPC parsing. Task 1 confirms the package name/version runs under workerd, records it, and chooses the single protocol revision the target clients (Claude, ChatGPT, local Inspector) need. If the SDK serves an older revision's stateless handshake at no extra code, it may stay enabled, but only the chosen revision is a release gate.
+
+Surface: tools only (list and call). No resources, prompts, subscriptions, sampling, elicitation or long-lived streams. JSON responses. No persisted protocol session. No user or grant kept in module state between requests.
+
+| Boundary | Policy |
+|---|---|
+| Endpoint | Exact `/mcp`; POST; GET/DELETE answer 405 with `Allow`, never HTML |
+| Authentication | Bearer on every request; no cookie fallback; no query-string tokens |
+| Disabled | 404; no tool execution or grant issuance |
+| Payload | Max 128 KiB request, 1 MiB serialized result; oversized results return a bounded error with pagination guidance |
+| Origin | Missing allowed (server clients); present must equal the canonical origin or a preset's browser origin; otherwise 403 |
+| CORS | No wildcard, no cookie credentials; only preset browser origins; narrow preflight |
+| Cache | `Cache-Control: no-store` on MCP, OAuth, consent and connection responses |
+| Missing/invalid token | 401 with Bearer `WWW-Authenticate` naming the protected-resource metadata URL |
+| Insufficient scope | OAuth `insufficient_scope` challenge; never upgrade a grant silently |
+| Lists | Deterministic order; only tools the grant's user and scopes may call |
+| Calls | Recheck inside the DO even for names omitted from the list; unknown tools return protocol errors, not HTML |
+
+Mount the protocol and OAuth paths explicitly in `src/index.tsx` before the renderer and page fallback. Reserve these exact paths and reject plugin route collisions. Handler code lives in `features/mcp/`.
+
+## 7. OAuth server
+
+### 7.1 Endpoints
+
+The application is its own authorization and resource server, using the existing browser login. Google login is only upstream authentication; Google tokens are never MCP tokens.
+
+| Method/path | Role |
+|---|---|
+| GET `/.well-known/oauth-protected-resource/mcp` | Protected-resource metadata |
+| GET `/.well-known/oauth-authorization-server` | Authorization-server metadata |
+| GET `/oauth/authorize` | Validate request, then login/consent page; GET never grants |
+| POST `/oauth/authorize` | Same-origin consent submission bound to user, session and request |
+| POST `/oauth/token` | Form-encoded code exchange or refresh; no cookies |
+| POST `/oauth/revoke` | Form-encoded revocation; RFC 7009 non-disclosing |
+| POST `/oauth/register` | Only if Task 1 picks DCR |
+| GET `/api/mcp/connections`, DELETE `/api/mcp/connections/:id` | Session-authenticated self-service; DELETE same-origin |
+| POST `/api/admin/mcp/revoke-all` | Admin: revoke every grant and pending authorization |
+
+Authorization requests need `response_type=code`, `code_challenge_method=S256`, explicit scopes, the exact registered redirect URI and `resource=<canonical origin>/mcp`. The one-time code is bound to user, client, redirect URI, resource, scopes, PKCE challenge and expiry. Return `iss`; preserve `state`. An invalid client or redirect renders a local error, never a redirect to the untrusted URI.
+
+The canonical base URL is an admin setting, never derived from Host or forwarded headers. Production requires an HTTPS origin without path, query, fragment or userinfo; local development allows only explicit loopback HTTP.
+
+### 7.2 Client trust and registration
+
+`features/mcp/clients.ts` holds reviewed presets. Each preset names exact client identifiers or CIMD URLs, exact redirect URIs (a native loopback port range only where the preset says so) and optional browser origins. The admin selects enabled presets in settings; no client is trusted by default. Claude and ChatGPT presets use URLs verified from current primary documentation in Task 1, never guesses. A development-only loopback preset serves the local Inspector.
+
+Task 1 picks exactly one mechanism the target clients support:
+
+- **CIMD**: fetch only the exact preset URLs; no redirects, no incoming cookies or Authorization, 5-second timeout, 32 KiB cap, one-hour cache. Validate JSON, exact `client_id` and redirects against the preset. Fetch outside DO transactions and recheck the policy before storing a code.
+- **Restricted DCR**: public clients only (`token_endpoint_auth_method=none`, `authorization_code` + `refresh_token`); every submitted redirect must match an enabled preset; match the actual redirect again at authorization and exchange. Client names are untrusted labels. Consent never auto-approves a registered client.
+
+Remote logos are never fetched or rendered; metadata is shown as text.
+
+### 7.3 Grants and token lifecycle
+
+- Scopes: `mcp:read`, `mcp:write`; write does not imply read; unknown scopes are rejected. Default request is read only.
+- Consent shows client, callback origin, signed-in user, requested access, and that current application permissions still apply. It is bound to a random, ten-minute, browser-session-bound request that only that user can approve, once. OAuth `state` is not the consent POST's CSRF protection.
+- Authorization code: 60 seconds, single use, consumed atomically (concurrent exchanges have one winner).
+- Access token: opaque, ≥256 random bits, 15 minutes; only its SHA-256 hash is stored.
+- Refresh token: opaque, ≥256 bits, rotated on every use; seven-day idle expiry within a 30-day absolute grant lifetime, never extended. Spent refresh hashes stay until the grant's absolute expiry; replaying any spent token revokes the grant. Concurrent refreshes have one winner; the loser's replay revokes the grant. Per-grant cap of 2,000 spent hashes; reaching it requires reconnecting.
+- Tokens are bound to this issuer, resource and grant. Google tokens, browser session tokens and tokens of another deployment are rejected.
+
+Invalidation is checked when a token is used, not pushed by other features, so no new plugin hook is needed:
+
+| Event | Effect | How |
+|---|---|---|
+| User revokes a connection | Its tokens stop at once | Grant `revoked_at` set in one write |
+| Admin "revoke all connections" | All grants and pending authorizations end | One write in the MCP plugin |
+| MCP disabled | All calls and issuance stop at once (pause) | Live setting checked in every step |
+| MCP re-enabled | Unexpired, unrevoked grants resume | Documented in the settings guide next to "revoke all" |
+| Canonical URL or allowed clients changed | Affected grants permanently invalid | Grant stores a configuration fingerprint, SHA-256 of base URL and sorted allowed clients; mismatch fails |
+| A grant's client removed from allowed presets | Its grants invalid | Same fingerprint, plus a live client check |
+| Password changed or reset | Grants permanently invalid | Grant stores a user fingerprint, SHA-256 of the user's `password_hash` and `role`; mismatch fails |
+| Role changed | Grants permanently invalid | Same user fingerprint |
+| Account deactivated | All calls stop at once | Live `active` check |
+| Account reactivated | Unexpired grants resume | Accepted tradeoff (≤30 days); user or admin can revoke. A permanent cut would need an auth security stamp added on `main` |
+| Account deleted | Rows removed | Foreign-key cascade |
+| Browser logout | No effect on delegated connections | By design |
+
+A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. No async work happens between the check and the operation.
+
+## 8. Settings
+
+`features/mcp/settings.ts` declares `mcp.enabled` (false), `mcp.baseUrl` (empty) and `mcp.allowedClients` (empty multiselect). Validation of each value uses the existing per-setting validation. The combination "enabled without a valid URL or client" is not rejected at save time (that would need a new settings hook); instead MCP fails closed at runtime and the settings guide shows an Indonesian warning while it is misconfigured. Project overrides change defaults or visibility as for any setting.
+
+The guide shows `<baseUrl>/mcp`, the meaning of pausing versus revoking, the consequence of granting writes, and the "Cabut semua koneksi" button. No token is ever shown there.
+
+## 9. Persistence, limits and backups
+
+New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, explicit expiry checks and bounded pruning during existing writes; no alarm and no background service.
+
+| Table | Contents |
+|---|---|
+| Clients (DCR or CIMD cache) | Preset ID, client ID, validated public metadata, redirect URIs, expiry |
+| Consent requests | Hashed nonce, browser-session binding, validated parameters, expiry |
+| Codes | Hash, bindings from 7.1, expiry |
+| Grants | User, client, resource, scopes, configuration fingerprint, user fingerprint, created/idle/absolute expiry, `revoked_at`, `last_refreshed_at` |
+| Access tokens | Hash, grant FK, expiry |
+| Refresh tokens | Hash, grant FK, consumed timestamp, expiry |
+| Write audit | Grant ID, user ID, tool ID, time, outcome code, duration; no arguments, results or tokens |
+
+All of these are `rowlessTables`: restoring a backup never restores delegations or operational identities.
+
+Rate limits live in memory in the `Db` instance (it is the only instance): bounded maps with time windows, discarded on restart. Initial ceilings (constants): per client IP per minute, 10 registrations and 30 authorize/token attempts; per user, 60 MCP calls per minute. The IP comes only from Cloudflare's `CF-Connecting-IP`; maps have a fixed maximum size and evict oldest entries, so attacker-chosen values cannot grow memory without bound. A restart resets counters; this is accepted for abuse throttling. Row caps are checked in the same transaction as the insert: 10 active grants per user, 50 live dynamic clients, 200 pending consents/codes, at most seven days/10,000 audit rows (pruned oldest first in bounded batches).
+
+MCP reads write nothing: no admission row, no last-use update. "Last used" in the connections page is `last_refreshed_at` (accurate to the 15-minute access-token lifetime). Denied calls and reads are not durably audited in the MVP; they go to the Worker log without arguments or tokens.
+
+## 10. User surfaces
+
+Use existing UI patterns; no new shell.
+
+- Admin Settings: MCP toggle, canonical URL, allowed presets, endpoint copy, Indonesian guide, misconfiguration warning, "Cabut semua koneksi" with confirmation.
+- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled.
+- `/oauth/authorize`: focused consent page outside the SPA shell, using the normal login and safe return. Works with password and Google-only login. No tokens in URLs, storage, page HTML or analytics.
+
+Approval is never an agent-supplied boolean or preview token. A future sensitive tool must bind a server-recorded human decision to user, grant, operation, normalized arguments, record version, expiry and single use; otherwise it stays browser-only.
+
+## 11. Downstream compatibility and rollout
+
+`tools.ts` is optional; old plugins are unchanged. No plugin contract hook is added. The only core additions to `main` are `toolRead`/`toolWrite` in `Db` (with `METHOD_KINDS`), tool discovery, and the reserved protocol mount in `src/index.tsx`. Discovery, disabled plugins, migrations and settings overrides are tested with synthetic project fixtures, not exact lists.
+
+Projects receive the feature by `sync-main`, disabled by default. Run `bun run check-branches` on the committed implementation before pushing. No merge, commit, push, release, deploy, enabling or real client registration without a separate request.
+
+## 12. Acceptance gates
+
+1. MCP notes tools and the HTTP notes routes return the same domain results for the same data; neither surface can read, update or delete another user's note or supply an owner ID; HTTP status codes and messages are unchanged.
+2. `auth.me` returns the same safe fields as browser account status.
+3. Only declared tools of enabled plugins appear; direct calls cannot bypass list filtering, scopes or domain checks; a read-only grant cannot write.
+4. A real-Worker OAuth flow covers PKCE, consent deny/approve, issuer/resource binding, exact redirect, code replay, refresh replay and concurrency, expiry and revocation.
+5. Every row of the invalidation table in 7.3 behaves as stated, including pause/resume and the reactivation tradeoff; backup restore yields zero MCP rows.
+6. Browser `/api/*` keeps same-origin protection; `/mcp` rejects bad Origin and cookie-only requests; protocol, metadata and token errors never render SPA HTML.
+7. Every new SQL write runs under the write lock; MCP reads take no write lock and proceed while a backup holds it.
+8. Browser proof covers settings, consent, connections, deny/revoke, forced-password and Google-only eligibility, desktop/mobile, keyboard and error states.
+9. Protocol fixtures exercise the chosen revision. The local Inspector completes connect/list/read/write/revoke. Claude and ChatGPT presets are marked verified only after a real flow against an explicitly authorized HTTPS test deployment; otherwise reported as unverified.
+10. A synthetic project plugin gains its declared tool without editing `main` and loses it when disabled.
+
+## 13. Alternatives rejected
+
+- Separate MCP handlers with their own authorization: drift from website rules.
+- Exporting every RPC or route: no deliberate exposure policy.
+- HTTP loopback with a minted session: blurs delegation with browser login.
+- One dynamic RPC method: classified as read it hides writes from the backup lock; classified as write it blocks reads.
+- Routing browser HTTP through the tool dispatcher with in-DO session revalidation: duplicates middleware authentication, changes established layering and error messages, and buys nothing the shared `server.ts`/`contract.ts` do not already give.
+- Durable admission/rate rows per call: makes every MCP read a write that waits for backups.
+- Eager revocation through new plugin hooks (`userSecurityChanged`, settings-commit): two contract additions on `main` for what fingerprints checked at use achieve.
+- Arbitrary CIMD fetches or unrestricted DCR: needless SSRF and registration-abuse surface.
+- Blanket approval on all writes: interrupts ordinary CRUD without a real approval boundary.
+
+## 14. Revision history
+
+- Revision 1: full design with HTTP cutover, in-DO session proofs, Zod, two hooks, durable rate rows, both registration mechanisms and both revisions.
+- Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
+
+## 15. References
+
+- [MCP 2026-07-28 authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), [client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+- [Official TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk): package, version and workerd suitability confirmed in Task 1.
+- [Agent-Native actions](https://www.agent-native.com/docs/actions-overview/): shared operations across surfaces; its permissive defaults are not inherited.
+- Local reference: `ahwal-pb/pocketbase/src/lib/mcp/` and `hooks/mcp/`: security lessons only, not loopback or collection permission maps.
+- Starter contracts: [plugins](../plugins/SPEC.md), [settings](../settings/SPEC.md), [backup](../backup/SPEC.md).
