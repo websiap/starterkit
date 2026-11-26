@@ -1,6 +1,6 @@
 # Shared actions and MCP implementation plan
 
-Status: planning only, revision 2 (2026-11-26). Implements [SPEC.md](./SPEC.md) revision 2 (MVP scope, section 2.1). No application code changed. Do not begin implementation merely because this plan exists. Session resume: [HANDOFF.md](./HANDOFF.md).
+Status: planning only, revision 3 (2026-11-26). Implements [SPEC.md](./SPEC.md) revision 3 (MVP scope, section 2.1). No application code changed. Do not begin implementation merely because this plan exists. Session resume: [HANDOFF.md](./HANDOFF.md).
 
 ## Working rules
 
@@ -17,9 +17,9 @@ Status: planning only, revision 2 (2026-11-26). Implements [SPEC.md](./SPEC.md) 
 
 1. Runtime, protocol, client and schema decisions with evidence.
 2. MCP persistence, settings and use-time invalidation.
-3. Tool contract, registry and DO dispatcher, with notes and `auth.me` tools.
+3. Tool contract and registry, with notes and `auth.me` tools calling existing RPC.
 4. OAuth server and reserved protocol routes.
-5. MCP transport connected to the dispatcher.
+5. MCP transport connected to the tools.
 6. Settings, consent and connections UI.
 7. Security, backup, downstream and real-client gates.
 
@@ -44,11 +44,10 @@ Acceptance: execution-log entry with versions, chosen revision, chosen registrat
 - [ ] Add `src/features/mcp/plugin.ts` (after `auth` and `settings`) with `mcp_`-prefixed migrations for the SPEC 9 tables, all in `rowlessTables`, and thin `read`/`write` RPC wrappers. No alarm.
 - [ ] Add `src/features/mcp/settings.ts` (`mcp.enabled`, `mcp.baseUrl`, `mcp.allowedClients`) and `clients.ts` presets from Task 1 evidence (plus the development-only loopback preset).
 - [ ] Implement token generation with Web Crypto, hash-only storage, configuration and user fingerprints (SPEC 7.3), spent-refresh history with the per-grant cap, expiry and bounded pruning, row caps checked in the inserting transaction.
-- [ ] Implement the DO-side token check that Task 3's `toolRead`/`toolWrite` will call: live enable, resource, client allowed, both fingerprints, active account, effective forced-password policy, scopes.
+- [ ] Implement `mcpAuthenticate(token)` as a `read` RPC method (SPEC 4.3): live enable, resource, client allowed, both fingerprints, active account, effective forced-password policy, scopes; returns the safe account projection, grant ID and scopes; counts the per-user rate window in memory; writes no SQL.
 - [ ] Implement in-memory rate windows in the `Db` instance: fixed-size maps, oldest-first eviction, `CF-Connecting-IP` only.
-- [ ] Add the write-audit insert function (called by Task 3 inside the tool's mutation transaction).
 - [ ] Implement admin revoke-all (`POST /api/admin/mcp/revoke-all`) and self-service list/revoke (`/api/mcp/connections`), same-origin writes, ownership in `server.ts`, available while runtime-disabled.
-- [ ] Tests: every row of the SPEC 7.3 invalidation table (including pause/resume, reactivation tradeoff and the hash-upgrade case), fingerprint mismatch after settings changes made through the real settings route, row caps, rate-window eviction, revoke-all, backup roundtrip with zero MCP rows.
+- [ ] Tests: every row of the SPEC 7.3 invalidation table (including pause/resume, reactivation tradeoff and the hash-upgrade case), fingerprint mismatch after settings changes made through the real settings route, row caps, rate-window eviction, revoke-all, `mcpAuthenticate` proceeding while a backup holds the write lock, backup roundtrip with zero MCP rows.
 
 Likely files: new `src/features/mcp/{plugin,contract,server,settings,clients,tokens,limits}.ts` (merge files where they stay small), `routes/api/mcp/connections/index.ts`, `[id].ts`, `routes/api/admin/mcp/revoke-all.ts`; tests `tokens.test.ts`, `invalidation.test.ts`, `limits.test.ts`.
 
@@ -56,20 +55,20 @@ Verification: `bun run check`; `bun run test -- src/features/mcp/tokens.test.ts 
 
 Acceptance: every invalidation rule holds through real settings/auth routes with no change to auth or settings source; backups contain no MCP rows.
 
-## Task 3 — Tool contract, registry, dispatcher, MVP tools
+## Task 3 — Tool contract, registry, MVP tools
 
 - [ ] Add the pure tool definition type (SPEC 4.2) separately from runtime registry code.
 - [ ] Discover `features/*/tools.ts`; validate owning plugin, ID prefix, tool-name rules and duplicates; keep only active plugins. Actor-free immutable registry.
-- [ ] Add `toolRead`/`toolWrite` to `Db` and `METHOD_KINDS`; each rejects the other kind and unknown IDs. Steps 1–6 of SPEC 4.3 run in one synchronous transaction, using the Task 2 token check. Tests obtain tokens through the Task 2 issuance functions, not hand-inserted rows.
+- [ ] Add the Worker-side call helper: given the authenticated user and scopes from `mcpAuthenticate`, check scope and tool access, parse arguments, run the tool, check its output, and write one structured Worker log line (no arguments, results or tokens). No `Db` change.
 - [ ] Build JSON Schema from `contract.ts` constants and validate with the existing parsers (`parseNote`, and the auth account projection). Reject unknown fields, including owner/actor fields.
-- [ ] Add `src/features/notes/tools.ts` (`list`, `get`, `create`, `update`, `delete`) and `src/features/auth/tools.ts` (`me`), delegating to existing `server.ts` functions. Descriptions state ownership and side effects; delete is destructive; publishing is outward-facing.
-- [ ] Tests: kind misclassification, unknown tool, malformed input, forged owner field, cross-user note access, read-only scope rejecting writes, a `toolRead` proceeding while a backup holds the write lock, a `toolWrite` waiting for it, a synthetic disabled plugin's tool absent.
+- [ ] Add `src/features/notes/tools.ts` (`list`, `get`, `create`, `update`, `delete`) calling the existing RPC methods (`listNotes` takes a URL search string: build it from validated arguments with `URLSearchParams`), and `src/features/auth/tools.ts` (`me`) returning the projection from `mcpAuthenticate`. Descriptions state ownership and side effects; delete is destructive; publishing is outward-facing.
+- [ ] Tests (tokens from Task 2 issuance functions, not hand-inserted rows): unknown tool, malformed input, forged owner field, cross-user note access, read-only scope rejecting writes, a read tool proceeding while a backup holds the write lock, a write tool waiting for it, a synthetic disabled plugin's tool absent.
 
-Likely files: new `src/server/tool.ts` (types), `src/server/tools.ts` (discovery), `src/server/tools.test.ts`; `src/server/db.ts`; new `src/features/notes/tools.ts`, `src/features/auth/tools.ts`; `tests/backup-lock.test.ts`, `tests/plugins.test.ts`.
+Likely files: new `src/server/tool.ts` (types), `src/server/tools.ts` (discovery and call helper), `src/server/tools.test.ts`; new `src/features/notes/tools.ts`, `src/features/auth/tools.ts`; `tests/backup-lock.test.ts`, `tests/plugins.test.ts`.
 
 Verification: `bun run check`; `bun run test -- src/server/tools.test.ts tests/backup-lock.test.ts tests/plugins.test.ts src/features/notes/notes.test.ts src/features/auth/profile.test.ts`.
 
-Acceptance: write audit shares the mutation's transaction; reads write nothing; no writes under a read classification; no circular import through `plugins.ts`; notes and auth HTTP tests pass unchanged.
+Acceptance: `src/server/db.ts` and `METHOD_KINDS` unchanged; reads write nothing; no circular import through `plugins.ts`; notes and auth HTTP tests pass unchanged.
 
 ## Task 4 — OAuth server and reserved routes
 
@@ -88,8 +87,7 @@ Acceptance: token issuance only through a legitimate consent; duplicate exchange
 ## Task 5 — MCP transport
 
 - [ ] Create the SDK server/transport per request with actor-free metadata; no request state in module singletons.
-- [ ] Exact `/mcp` POST boundary per SPEC 6: size caps, Origin/CORS, Bearer challenge, 405, JSON results, sanitized errors. Tool list filtered by the grant's user and scopes; calls go to `toolRead`/`toolWrite` by kind.
-- [ ] Per-user call rate limit (in memory) before dispatch.
+- [ ] Exact `/mcp` POST boundary per SPEC 6: size caps, Origin/CORS, Bearer challenge, 405, JSON results, sanitized errors. Tool list filtered by the grant's user and scopes; every call runs `mcpAuthenticate` first, then the Task 3 call helper.
 - [ ] Parity tests: HTTP creates a note → MCP reads/updates → HTTP sees the change; MCP creates → HTTP reads → MCP deletes; `auth.me` equals browser account fields; cross-user and read-only failures.
 - [ ] Negative tests: missing/invalid token, cookie-only, bad Origin, forged tool name, disabled plugin, oversized result, chosen revision fixture.
 
@@ -116,7 +114,7 @@ Acceptance: keyboard-accessible decisions, no overflow or token leak, accurate e
 - [ ] Check every SPEC section 12 gate and record evidence; add deterministic regression tests for any uncertain race.
 - [ ] Synthetic project plugin fixture gains a tool without editing `main` and loses it when disabled.
 - [ ] Confirm the SDK does not reach browser bundles (`bun run build`, inspect the output).
-- [ ] Update README (enable, configure, connect, pause/revoke, supported clients and revision, browser-only operations, downstream tool example, limits) and `docs/plugins/SPEC.md` (`tools.ts`, `toolRead`/`toolWrite`). Mark this SPEC implemented only after the gates pass.
+- [ ] Update README (enable, configure, connect, pause/revoke, supported clients and revision, browser-only operations, downstream tool example, limits) and `docs/plugins/SPEC.md` (`tools.ts` and the MCP call path). Mark this SPEC implemented only after the gates pass.
 - [ ] Final focused tests for all touched files plus `bun run check` and `bun run build`, after the last edit.
 - [ ] Local Inspector connect/list/read/write/revoke. Claude/ChatGPT verification only with a separately authorized HTTPS test deployment and low-privilege accounts; otherwise record as unverified.
 - [ ] Before any requested push of the committed implementation: `bun run check-branches`.
@@ -127,7 +125,7 @@ Acceptance: all locally reachable gates have evidence; remote-client gaps are re
 ## Review checkpoints
 
 - After Task 1: user confirms the chosen revision, registration mechanism and schema decision.
-- After Task 3: inspect the dispatcher and tools for unnecessary abstraction.
+- After Task 3: inspect the tool helper and tools for unnecessary abstraction.
 - Before enabling any test deployment: OAuth negative tests and all invalidation/backup gates pass.
 
 ## Execution log
@@ -143,3 +141,9 @@ Acceptance: all locally reachable gates have evidence; remote-client gaps are re
 - Found: `users` has no security stamp; the settings save rewrites every submitted key; login can upgrade `password_hash` (`auth/server.ts`).
 - User approved: HTTP unchanged; OAuth proof checked only in the DO; in-memory rate limits; use-time fingerprints, pause semantics and admin revoke-all instead of hooks; MVP of notes + `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 - Rewrote SPEC, PLAN and HANDOFF. No code, dependency, commit or push.
+
+### 2026-11-26 — Revision 3
+
+- Compared with Agent-Native actions (overview and access-control pages): one `defineAction` auto-mounted to UI hooks, HTTP, agent, MCP, A2A and CLI; exposed to agents by default; `needsApproval` documented as an approval flow, not an authorization boundary. Kept the idea (one definition per operation, explicit exposure), not the runtime.
+- User approved: tools run in the Worker and call existing RPC after a `read` RPC `mcpAuthenticate`, like browser routes after `authStatus`. Removed `toolRead`/`toolWrite`; `Db` unchanged. Accepted the one-round-trip revocation window browser sessions already have. Write audit moves to the Worker log in the MVP.
+- Updated SPEC, PLAN, HANDOFF and the published artifact. No code, dependency or push.

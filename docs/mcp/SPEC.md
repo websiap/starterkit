@@ -1,10 +1,10 @@
 # Shared actions and MCP
 
-Status: proposed detailed design, revision 2 (2026-11-26). The user approved the architectural direction and, after review, the simplifications recorded in section 14. Not yet implemented. Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
+Status: proposed detailed design, revision 3 (2026-11-26). The user approved the architectural direction and, after two reviews, the simplifications recorded in section 14. Not yet implemented. Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
 
 ## 1. Outcome
 
-`main` provides an optional authenticated MCP server at `/mcp`. A plugin exposes operations as MCP tools by declaring them; a downstream project adds tools inside its own plugins without editing starter files. A tool runs the same feature `server.ts` functions and the same `contract.ts` validation as the browser routes, so both surfaces keep one set of business rules.
+`main` provides an optional authenticated MCP server at `/mcp`. A plugin exposes operations as MCP tools by declaring them; a downstream project adds tools inside its own plugins without editing starter files. A tool runs in the Worker exactly like a browser route: it authenticates its caller, then calls the feature's existing `Db` RPC methods with the authenticated user's ID, after the same `contract.ts` validation. Both surfaces keep one set of business rules, and `Db` gains no core method.
 
 MCP is a transport for existing application capabilities, not a second backend or a privileged database console. Admins enable the integration; each user separately consents to a client acting with a subset of that user's current rights.
 
@@ -28,7 +28,7 @@ Each item below is a later, separate change; none is built speculatively.
 - More tools (`auth.updateProfile`, `auth.listUsers`, `auth.userStats`, project tools).
 - The second registration mechanism (CIMD or DCR, whichever Task 1 did not pick) and the second protocol revision.
 - Project-defined client policies (`src/project/mcp.ts`): added on `main` as a slot only when a project needs a client the presets lack.
-- A durable activity trail for denied calls and reads.
+- A durable audit table of tool calls (the MVP logs to the Worker log).
 
 ### 2.3 Not included
 
@@ -65,35 +65,39 @@ The registry is server-only. Browser code never imports it, feature server files
 | Description | What it does, ownership limits and side effects |
 | Input/output JSON Schema | Built from the feature's `contract.ts` constants (for example `NOTE_LIMITS`), never hand-copied numbers |
 | Parse | The feature's existing `contract.ts` parser (for example `parseNote`); one validation rule set for HTTP and MCP |
-| Kind | `read` or `write`, matching actual side effects |
+| Kind | `read` or `write`, matching the RPC methods it calls; used for scope and hints. Backup-lock classification comes from those RPC methods themselves |
 | Access | `user` or `admin`; an optional domain guard for project rules |
 | Scope and hints | `mcp:read` or `mcp:write`; `destructiveHint`, `idempotentHint`, `readOnlyHint` describe behavior and never authorize |
-| Handler | Synchronous call into the feature's `server.ts` functions with the actor derived inside the DO; no Hono, `Response`, HTTP self-call or nested RPC |
+| Run | Runs in the Worker: `run(db, user, args)` calls the feature's existing RPC methods (for example `db.listNotes(user.id, …)`); `user` comes from the authenticated token, never from arguments; no Hono, `Response` or HTTP self-call |
 
 Schema source: if the chosen SDK accepts raw JSON Schema through its low-level tool handler, use that with the existing parsers and add no dependency. Only if Task 1 shows the SDK requires a schema library does Zod 4 become a dependency, and then only for tool schemas; HTTP routes keep their parsers.
 
 Results are typed data or a structured error with a stable code and an Indonesian message. Unexpected errors become sanitized internal errors. Outputs never contain credential hashes or internal columns.
 
-### 4.3 Durable Object boundary
+### 4.3 Call path
 
-MCP calls go through two new core `Db` methods, `toolRead` and `toolWrite`, listed in `METHOD_KINDS` as `read` and `write`. Each rejects a definition of the other kind, so a dynamic write cannot run under a read classification, and reads stay non-blocking during a backup. An unknown ID cannot select an arbitrary RPC method.
+An MCP tool call follows the same pattern as a browser API request:
 
-The Worker passes the tool ID, the untrusted arguments and the raw OAuth access token. The token is checked inside the DO, because its validity must be decided in the same synchronous step as the operation: a revocation committed before the call is always seen.
+| Step | Browser `/api/*` (today) | MCP `/mcp` |
+|---|---|---|
+| Authenticate | Middleware calls `db.authStatus(cookie)` | Transport calls `db.mcpAuthenticate(token)` |
+| Result | Live user, or 401/403 | Live user, grant ID and scopes, or 401 |
+| Validate | Route calls the `contract.ts` parser | Tool calls the same parser; unknown fields, including owner or actor fields, are rejected |
+| Authorize | Path rules (`/api/admin`) | Granted scope and tool access |
+| Operate | Route calls `db.<rpc>(user.id, …)` | Tool `run` calls the same `db.<rpc>(user.id, …)` |
+| Ownership | In `server.ts` | In `server.ts`, unchanged |
 
-Inside the DO, in one synchronous transaction:
+`mcpAuthenticate` is a `read` RPC method of the MCP plugin. In one synchronous step it looks up the access-token hash, loads its grant and the live user, and checks expiry, revocation, runtime enable, canonical resource, client still allowed, configuration and user fingerprints (section 7.3), active account and effective forced-password policy. It returns the user's safe account projection (what `auth.me` returns), the grant ID and the scopes. It also counts the call against the in-memory per-user rate window (no SQL write). It writes nothing to the database, so MCP reads never wait for a backup.
 
-1. Resolve the definition and check the dispatch kind.
-2. Parse the arguments with the feature parser; reject unknown fields, including any actor or owner field.
-3. Look up the access-token hash; load its grant and the live user. Check expiry, revocation, runtime enable, canonical resource, client still allowed, configuration fingerprint and user fingerprint (section 7.3), active account and effective forced-password policy.
-4. Check granted scope and tool access; derive the owner ID from the grant's user.
-5. Run the server operation; check its output shape.
-6. For a write: insert the audit row in the same transaction.
+Backup-lock classification is inherited: each tool calls RPC methods already wrapped in `read(...)` or `write(...)`. No dynamic dispatch method exists, so no write can hide under a read classification.
 
-No `await` between these steps. Tools that need network calls between writes are out of scope; existing `steps(...)` RPC is unchanged.
+Accepted tradeoff: a revocation committed between `mcpAuthenticate` and the operation takes effect on the next call (one RPC round trip). Browser sessions have the same window today between `authStatus` and the route's RPC. Ownership and record rules are still enforced inside the operation's own transaction.
+
+Tools that need network calls between writes are out of scope; existing `steps(...)` RPC is unchanged.
 
 ### 4.4 HTTP routes
 
-Unchanged. Notes and account routes keep their middleware authentication, RPC calls, status codes and Indonesian errors. Parity comes from sharing `server.ts` functions and `contract.ts` parsers, not from routing HTTP through the tool dispatcher. Do not add a generic `/api/actions/:name` endpoint.
+Unchanged. Notes and account routes keep their middleware authentication, RPC calls, status codes and Indonesian errors. Parity comes from tools calling the same RPC methods and `contract.ts` parsers, not from routing HTTP through tools. Do not add a generic `/api/actions/:name` endpoint.
 
 ## 5. Operation coverage
 
@@ -130,7 +134,7 @@ Surface: tools only (list and call). No resources, prompts, subscriptions, sampl
 | Missing/invalid token | 401 with Bearer `WWW-Authenticate` naming the protected-resource metadata URL |
 | Insufficient scope | OAuth `insufficient_scope` challenge; never upgrade a grant silently |
 | Lists | Deterministic order; only tools the grant's user and scopes may call |
-| Calls | Recheck inside the DO even for names omitted from the list; unknown tools return protocol errors, not HTML |
+| Calls | Every call runs `mcpAuthenticate` and the scope/access check, even for names omitted from the list; unknown tools return protocol errors, not HTML |
 
 Mount the protocol and OAuth paths explicitly in `src/index.tsx` before the renderer and page fallback. Reserve these exact paths and reject plugin route collisions. Handler code lives in `features/mcp/`.
 
@@ -193,7 +197,7 @@ Invalidation is checked when a token is used, not pushed by other features, so n
 | Account deleted | Rows removed | Foreign-key cascade |
 | Browser logout | No effect on delegated connections | By design |
 
-A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. No async work happens between the check and the operation.
+A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. All checks run when the token is used (section 4.3), with the one-round-trip window stated there.
 
 ## 8. Settings
 
@@ -213,13 +217,12 @@ New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, e
 | Grants | User, client, resource, scopes, configuration fingerprint, user fingerprint, created/idle/absolute expiry, `revoked_at`, `last_refreshed_at` |
 | Access tokens | Hash, grant FK, expiry |
 | Refresh tokens | Hash, grant FK, consumed timestamp, expiry |
-| Write audit | Grant ID, user ID, tool ID, time, outcome code, duration; no arguments, results or tokens |
 
 All of these are `rowlessTables`: restoring a backup never restores delegations or operational identities.
 
-Rate limits live in memory in the `Db` instance (it is the only instance): bounded maps with time windows, discarded on restart. Initial ceilings (constants): per client IP per minute, 10 registrations and 30 authorize/token attempts; per user, 60 MCP calls per minute. The IP comes only from Cloudflare's `CF-Connecting-IP`; maps have a fixed maximum size and evict oldest entries, so attacker-chosen values cannot grow memory without bound. A restart resets counters; this is accepted for abuse throttling. Row caps are checked in the same transaction as the insert: 10 active grants per user, 50 live dynamic clients, 200 pending consents/codes, at most seven days/10,000 audit rows (pruned oldest first in bounded batches).
+Rate limits live in memory in the `Db` instance (it is the only instance): bounded maps with time windows, discarded on restart. Initial ceilings (constants): per client IP per minute, 10 registrations and 30 authorize/token attempts; per user, 60 MCP calls per minute. The IP comes only from Cloudflare's `CF-Connecting-IP`; maps have a fixed maximum size and evict oldest entries, so attacker-chosen values cannot grow memory without bound. A restart resets counters; this is accepted for abuse throttling. Row caps are checked in the same transaction as the insert: 10 active grants per user, 50 live dynamic clients, 200 pending consents/codes.
 
-MCP reads write nothing: no admission row, no last-use update. "Last used" in the connections page is `last_refreshed_at` (accurate to the 15-minute access-token lifetime). Denied calls and reads are not durably audited in the MVP; they go to the Worker log without arguments or tokens.
+MCP reads write nothing: no admission row, no last-use update. "Last used" in the connections page is `last_refreshed_at` (accurate to the 15-minute access-token lifetime). MVP activity record is the Worker log only: one structured line per tool call (grant ID, user ID, tool ID, outcome code, duration), never arguments, results or tokens. A durable audit table is deferred (section 2.2); if added later it is a separate write after the operation, not part of its transaction.
 
 ## 10. User surfaces
 
@@ -233,7 +236,7 @@ Approval is never an agent-supplied boolean or preview token. A future sensitive
 
 ## 11. Downstream compatibility and rollout
 
-`tools.ts` is optional; old plugins are unchanged. No plugin contract hook is added. The only core additions to `main` are `toolRead`/`toolWrite` in `Db` (with `METHOD_KINDS`), tool discovery, and the reserved protocol mount in `src/index.tsx`. Discovery, disabled plugins, migrations and settings overrides are tested with synthetic project fixtures, not exact lists.
+`tools.ts` is optional; old plugins are unchanged. No plugin contract hook is added. `Db` gains no core method and `METHOD_KINDS` is unchanged. The only core additions to `main` are tool discovery and the reserved protocol mount in `src/index.tsx`; everything else lives in `features/mcp/` and the plugins' `tools.ts`. Discovery, disabled plugins, migrations and settings overrides are tested with synthetic project fixtures, not exact lists.
 
 Projects receive the feature by `sync-main`, disabled by default. Run `bun run check-branches` on the committed implementation before pushing. No merge, commit, push, release, deploy, enabling or real client registration without a separate request.
 
@@ -245,7 +248,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 4. A real-Worker OAuth flow covers PKCE, consent deny/approve, issuer/resource binding, exact redirect, code replay, refresh replay and concurrency, expiry and revocation.
 5. Every row of the invalidation table in 7.3 behaves as stated, including pause/resume and the reactivation tradeoff; backup restore yields zero MCP rows.
 6. Browser `/api/*` keeps same-origin protection; `/mcp` rejects bad Origin and cookie-only requests; protocol, metadata and token errors never render SPA HTML.
-7. Every new SQL write runs under the write lock; MCP reads take no write lock and proceed while a backup holds it.
+7. Every new SQL write runs under the write lock; `mcpAuthenticate` writes nothing, and MCP read tools proceed while a backup holds the lock.
 8. Browser proof covers settings, consent, connections, deny/revoke, forced-password and Google-only eligibility, desktop/mobile, keyboard and error states.
 9. Protocol fixtures exercise the chosen revision. The local Inspector completes connect/list/read/write/revoke. Claude and ChatGPT presets are marked verified only after a real flow against an explicitly authorized HTTPS test deployment; otherwise reported as unverified.
 10. A synthetic project plugin gains its declared tool without editing `main` and loses it when disabled.
@@ -256,7 +259,9 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 - Exporting every RPC or route: no deliberate exposure policy.
 - HTTP loopback with a minted session: blurs delegation with browser login.
 - One dynamic RPC method: classified as read it hides writes from the backup lock; classified as write it blocks reads.
-- Routing browser HTTP through the tool dispatcher with in-DO session revalidation: duplicates middleware authentication, changes established layering and error messages, and buys nothing the shared `server.ts`/`contract.ts` do not already give.
+- `toolRead`/`toolWrite` core methods checking the token in the operation's transaction (revision 2): closes a one-round-trip revocation window that browser sessions already accept, at the cost of two core `Db` methods and a second execution path beside the existing RPC.
+- Adopting Agent-Native's action runtime (one definition auto-mounted as UI hooks, HTTP, agent, MCP, A2A and CLI): would replace the starter's Hono routes and plugin client across every project branch; its default exposure to agents is permissive. The idea kept is one definition per operation with explicit MCP exposure.
+- Routing browser HTTP through tools with in-DO session revalidation (revision 1): duplicates middleware authentication, changes established layering and error messages, and buys nothing the shared `server.ts`/`contract.ts` do not already give.
 - Durable admission/rate rows per call: makes every MCP read a write that waits for backups.
 - Eager revocation through new plugin hooks (`userSecurityChanged`, settings-commit): two contract additions on `main` for what fingerprints checked at use achieve.
 - Arbitrary CIMD fetches or unrestricted DCR: needless SSRF and registration-abuse surface.
@@ -265,6 +270,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 ## 14. Revision history
 
 - Revision 1: full design with HTTP cutover, in-DO session proofs, Zod, two hooks, durable rate rows, both registration mechanisms and both revisions.
+- Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 
 ## 15. References
