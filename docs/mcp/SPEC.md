@@ -118,13 +118,13 @@ Routine note writes need no per-call human approval; OAuth write consent authori
 
 ## 6. MCP protocol boundary
 
-Use the official TypeScript server SDK with its Web Standard Request/Response transport; no Node HTTP adapter and no hand-written JSON-RPC parsing. Task 1 confirms the package name/version runs under workerd, records it, and chooses the single protocol revision the target clients (Claude, ChatGPT, local Inspector) need. If the SDK serves an older revision's stateless handshake at no extra code, it may stay enabled, but only the chosen revision is a release gate.
+Use the official TypeScript server SDK, `@modelcontextprotocol/server` 2.4.0, with `WebStandardStreamableHTTPServerTransport` created per request (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) and tools declared with `fromJsonSchema` (raw JSON Schema, the SDK's bundled validator; no Zod in our code); no Node HTTP adapter and no hand-written JSON-RPC parsing. Task 1 ran it under workerd. **Chosen revision (confirmed by the user): 2025-11-25**, which is the only release gate. The SDK negotiates older 2025-era revisions at no extra code; the newer 2026-07-28 era and its `subscriptions/listen` streams are not served. The raw transport opens an event stream for GET, so the route answers GET and DELETE itself (below). Evidence: PLAN execution log, Task 1.
 
 Surface: tools only (list and call). No resources, prompts, subscriptions, sampling, elicitation or long-lived streams. JSON responses. No persisted protocol session. No user or grant kept in module state between requests.
 
 | Boundary | Policy |
 |---|---|
-| Endpoint | Exact `/mcp`; POST; GET/DELETE answer 405 with `Allow`, never HTML |
+| Endpoint | Exact `/mcp`; POST; GET/DELETE answer 405 with `Allow`, never HTML, before the transport sees them (the raw transport would open an event stream) |
 | Authentication | Bearer on every request; no cookie fallback; no query-string tokens |
 | Disabled | 404; no tool execution or grant issuance |
 | Payload | Max 128 KiB request, 1 MiB serialized result; oversized results return a bounded error with pagination guidance |
@@ -152,7 +152,7 @@ The application is its own authorization and resource server, using the existing
 | POST `/oauth/authorize` | Same-origin consent submission bound to user, session and request |
 | POST `/oauth/token` | Form-encoded code exchange or refresh; no cookies |
 | POST `/oauth/revoke` | Form-encoded revocation; RFC 7009 non-disclosing |
-| POST `/oauth/register` | Only if Task 1 picks DCR |
+| POST `/oauth/register` | Not built: Task 1 chose CIMD (7.2) |
 | GET `/api/mcp/connections`, DELETE `/api/mcp/connections/:id` | Session-authenticated self-service; DELETE same-origin |
 | POST `/api/admin/mcp/revoke-all` | Admin: revoke every grant and pending authorization |
 
@@ -164,7 +164,9 @@ The canonical base URL is an admin setting, never derived from Host or forwarded
 
 `features/mcp/clients.ts` holds reviewed presets. Each preset names exact client identifiers or CIMD URLs, exact redirect URIs (a native loopback port range only where the preset says so) and optional browser origins. The admin selects enabled presets in settings; no client is trusted by default. Claude and ChatGPT presets use URLs verified from current primary documentation in Task 1, never guesses. A development-only loopback preset serves the local Inspector.
 
-Task 1 picks exactly one mechanism the target clients support:
+**Chosen mechanism (confirmed by the user): CIMD.** All three targets support both; CIMD needs no registration endpoint or client table. Reviewed presets (Task 1 evidence, PLAN execution log): Claude `https://claude.ai/oauth/mcp-oauth-client-metadata` with redirect `https://claude.ai/api/mcp/auth_callback`; ChatGPT `https://chatgpt.com/oauth/client.json` with redirect `https://chatgpt.com/connector_platform_oauth_redirect`; optional Claude Code `https://claude.ai/oauth/claude-code-client-metadata` (loopback `localhost`/`127.0.0.1` `/callback`, port ignored); the development-only Inspector preset is a static client (never fetched) with `http://127.0.0.1:6274/oauth/callback` and `http://127.0.0.1:6276/oauth/callback`. Authorization-server metadata must advertise `client_id_metadata_document_supported: true`, `"none"` in `token_endpoint_auth_methods_supported`, `code_challenge_methods_supported: ["S256"]` and `authorization_response_iss_parameter_supported: true`. Restricted DCR stays described below only as the rejected fallback; add it only if a real client fails with CIMD and the user asks.
+
+The two mechanisms:
 
 - **CIMD**: fetch only the exact preset URLs; no redirects, no incoming cookies or Authorization, 5-second timeout, 32 KiB cap, one-hour cache. Validate JSON, exact `client_id` and redirects against the preset. Fetch outside DO transactions and recheck the policy before storing a code.
 - **Restricted DCR**: public clients only (`token_endpoint_auth_method=none`, `authorization_code` + `refresh_token`); every submitted redirect must match an enabled preset; match the actual redirect again at authorization and exchange. Client names are untrusted labels. Consent never auto-approves a registered client.
@@ -270,6 +272,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 ## 14. Revision history
 
 - Revision 1: full design with HTTP cutover, in-DO session proofs, Zod, two hooks, durable rate rows, both registration mechanisms and both revisions.
+- Task 1 (2026-11-26): SDK, revision 2025-11-25, CIMD and raw JSON Schema chosen on evidence (confirmed by the user); sections 6, 7.1 and 7.2 updated.
 - Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 

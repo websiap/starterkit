@@ -27,11 +27,11 @@ Status: planning only, revision 3 (2026-11-26). Implements [SPEC.md](./SPEC.md) 
 
 ## Task 1 — Decide runtime, protocol, client and schema with evidence
 
-- [ ] Read the official TypeScript SDK's current server package docs/types and Web Standard transport. Confirm it builds and serves under workerd with no Node adapter. Record package name and exact version.
-- [ ] From current primary documentation of Claude, ChatGPT and the MCP Inspector, record: supported protocol revision(s), registration mechanism (CIMD and/or DCR), client identifiers/metadata URLs and exact redirect URIs. Record the source URL for each fact.
-- [ ] Choose one protocol revision and one registration mechanism that all three targets support. If no single choice covers all three, stop and ask the user which client to drop or whether to build both (SPEC 2.2).
-- [ ] Decide the schema source: if the SDK's low-level tool handler accepts raw JSON Schema, add no schema dependency; otherwise add Zod 4 for tool schemas only. Record the evidence.
-- [ ] Add the SDK (and Zod only if required) with Bun. Add a narrow workerd protocol fixture for the chosen revision that asserts real serialized requests/responses.
+- [x] Read the official TypeScript SDK's current server package docs/types and Web Standard transport. Confirm it builds and serves under workerd with no Node adapter. Record package name and exact version.
+- [x] From current primary documentation of Claude, ChatGPT and the MCP Inspector, record: supported protocol revision(s), registration mechanism (CIMD and/or DCR), client identifiers/metadata URLs and exact redirect URIs. Record the source URL for each fact.
+- [x] Choose one protocol (confirmed by the user) revision and one registration mechanism that all three targets support. If no single choice covers all three, stop and ask the user which client to drop or whether to build both (SPEC 2.2).
+- [x] Decide the schema source: if the SDK's low-level tool handler accepts raw JSON Schema, add no schema dependency; otherwise add Zod 4 for tool schemas only. Record the evidence.
+- [x] Add the SDK (and Zod only if required) with Bun. Add a narrow workerd protocol fixture for the chosen revision that asserts real serialized requests/responses.
 
 Likely files: `package.json`, `bun.lock`, new `src/features/mcp/protocol.test.ts`. No temporary probe in the final diff.
 
@@ -147,3 +147,28 @@ Acceptance: all locally reachable gates have evidence; remote-client gaps are re
 - Compared with Agent-Native actions (overview and access-control pages): one `defineAction` auto-mounted to UI hooks, HTTP, agent, MCP, A2A and CLI; exposed to agents by default; `needsApproval` documented as an approval flow, not an authorization boundary. Kept the idea (one definition per operation, explicit exposure), not the runtime.
 - User approved: tools run in the Worker and call existing RPC after a `read` RPC `mcpAuthenticate`, like browser routes after `authStatus`. Removed `toolRead`/`toolWrite`; `Db` unchanged. Accepted the one-round-trip revocation window browser sessions already have. Write audit moves to the Worker log in the MVP.
 - Updated SPEC, PLAN, HANDOFF and the published artifact. No code, dependency or push.
+
+### 2026-11-26 — Task 1: runtime, protocol, client and schema (confirmed by the user, 2026-11-27)
+
+Facts read from primary sources on 2026-11-26; each choice is an inference from them.
+
+**SDK.** `@modelcontextprotocol/server` 2.4.0 (npm, published 2026-10-23; depends on `@modelcontextprotocol/core` 2.4.0 and `zod` ^4.2, no Node HTTP stack). The older `@modelcontextprotocol/sdk` 1.32.2 is not used: it pulls Express and Node-oriented packages. The v2 package has a `workerd` export condition (shim selects a Worker-safe JSON Schema validator) and a Web Standard transport, `WebStandardStreamableHTTPServerTransport`. Source: the package's own `package.json` and typings (installed under `node_modules`); API reference listed at https://ts.sdk.modelcontextprotocol.io/v2/. Added with `bun add` (two packages in `bun.lock`: server and core; `zod` was already resolved).
+
+**Protocol revision.** Chosen: **2025-11-25**, stateless, plain JSON. Evidence: Claude and OpenAI document the 2025-11-25 authorization spec as their baseline (https://claude.com/docs/connectors/building/authentication.md, https://developers.openai.com/apps-sdk/build/auth); the Inspector's default protocol era is `legacy`, i.e. plain `initialize` (https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/protocol-eras.md); the SDK's latest 2025-era version is 2025-11-25 and it negotiates down to 2025-06-18, 2025-03-26, 2024-11-05 and 2024-10-07. A newer 2026-07-28 "modern" era exists (SDK and Inspector); neither Claude's nor OpenAI's documentation says their clients speak it for tool calls, and it adds `subscriptions/listen` event streams that SPEC section 6 excludes. Not served. **Unverified:** which revision each client really sends in `initialize` (documents are silent). The fixture proves 2025-11-25; real clients are Task 7.
+
+**Registration mechanism.** Chosen: **CIMD**. All three targets also support DCR, so both were possible. Verified metadata documents (fetched live):
+
+| Client | `client_id` (metadata URL) | Redirect URIs | Token auth | Source |
+|---|---|---|---|---|
+| Claude (claude.ai, Desktop, mobile) | `https://claude.ai/oauth/mcp-oauth-client-metadata` | `https://claude.ai/api/mcp/auth_callback` (docs warn it may become `claude.com`; allow-list both only after it changes) | `none` | live document; URL named in https://claude.com/docs/connectors/building/enterprise-managed-auth.md; callback in the authentication page |
+| ChatGPT | `https://chatgpt.com/oauth/client.json` | `https://chatgpt.com/connector_platform_oauth_redirect` | `private_key_jwt` declared, `none` also supported | live document; https://developers.openai.com/apps-sdk/build/auth |
+| Claude Code (optional, not a gate) | `https://claude.ai/oauth/claude-code-client-metadata` | `http://localhost/callback`, `http://127.0.0.1/callback`, port ignored | `none` | live document; authentication page |
+| MCP Inspector (local) | no stable hosted document | `http://127.0.0.1:6274/oauth/callback` (web), `http://127.0.0.1:6276/oauth/callback` (CLI, TUI) | public client | https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/authorization.md |
+
+Why CIMD: no unauthenticated `/oauth/register` endpoint, no client table and no per-connection client rows (Claude's docs warn DCR registers a new client on every fresh connection); the fetched URLs are fixed presets. The Inspector supports a static client (`--client-id`) and `--client-metadata-url`; the development-only preset is a static client with the loopback redirects above, never fetched. Conditions the server must meet: advertise `client_id_metadata_document_supported: true` and `"none"` in `token_endpoint_auth_methods_supported` (Claude falls back to DCR otherwise, and then fails because there is none); advertise `code_challenge_methods_supported: ["S256"]`; accept form-encoded `/oauth/token`; return RFC 9207 `iss` in the authorization response and advertise `authorization_response_iss_parameter_supported: true` (ChatGPT uses its stable redirect URI only when issuer identification is met, otherwise a per-connector URL that no exact preset can list); `resource` in the protected-resource metadata must equal the MCP URL exactly as the user types it. **Unverified:** that ChatGPT accepts a `none`-only token endpoint for CIMD (its document declares `private_key_jwt`; its docs say `none` is supported) and that Claude selects CIMD against this server. Both are Task 7 real-client checks; if either fails, stop and ask before adding DCR.
+
+**Schema source.** Raw JSON Schema through the SDK's `fromJsonSchema`; no schema dependency of ours and no Zod import (Zod stays a transitive SDK dependency). Under workerd the SDK validates with its bundled `@cfworker/json-schema` (no eval). Observed in the fixture: arguments that break the schema (too long, missing field, an extra `owner` field under `additionalProperties: false`) return HTTP 200 with `result.isError: true` and an English text beginning `Input validation error`, and the tool does not run; an unknown tool returns JSON-RPC error -32602 `Tool nope not found`; an unsupported `mcp-protocol-version` header returns HTTP 400.
+
+**Fixture finding that changes Task 5.** The raw transport answers `GET /mcp` with a long-lived `text/event-stream` even with no sessions (200). SPEC section 6 requires 405 and no streams, so the app's `/mcp` route must refuse GET and DELETE itself before the transport, and Task 5 must test what the transport does with a 2026-07-28-shaped request. The fixture pins the observed GET behavior, so an SDK change shows up as a failing test.
+
+**Proof.** `bun run check` clean. `bun run test -- src/features/mcp/protocol.test.ts`: 7 tests pass in workerd. Full `bun run test`: 44 files, 390 tests pass. Not run: `bun run build` (SDK is only imported by a test; browser-bundle check stays in Task 7), any real client.
