@@ -7,9 +7,10 @@ export async function sha256Hex(value: string): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))))
 }
 
-export type TokenKind = 'at' | 'rt'
+/** Access token, refresh token, consent nonce, authorization code. */
+export type TokenKind = 'at' | 'rt' | 'cn' | 'ac'
 
-/** `mcp_at_` or `mcp_rt_` and 256 random bits as 43 base64url characters. The prefix tells secret scanners what it is. */
+/** `mcp_<kind>_` and 256 random bits as 43 base64url characters. The prefix tells secret scanners what it is. */
 export function newToken(kind: TokenKind): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   return `mcp_${kind}_${btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`

@@ -141,7 +141,8 @@ function hasUsers(sql: SqlStorage): boolean {
   return sql.exec<{ id: number }>('SELECT id FROM users LIMIT 1').toArray().length !== 0
 }
 
-function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
+/** The active account behind a session hash, or null. Call inside `transactionSync`. Also used by features/mcp to bind a consent to the browser session. */
+export function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
   if (!hash) return null
   return sql.exec<Credentials>(`SELECT users.* FROM auth_sessions JOIN users ON users.id = auth_sessions.user_id
     WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ? AND users.active = 1`, hash, Date.now()).toArray()[0] ?? null

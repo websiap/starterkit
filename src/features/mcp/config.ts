@@ -26,6 +26,9 @@ export type McpRuntime = {
   binding: string
 }
 
+/** Origins of the allowed clients' redirect URIs: the only browser origins that get CORS headers (a browser-based client such as the Inspector). */
+export const browserOrigins = (config: McpRuntime) => [...new Set(config.clients.flatMap(client => client.redirectUris.map(uri => new URL(uri).origin)))]
+
 /**
  * The live configuration, or null when MCP is off or not usable: disabled, no valid canonical URL, or no allowed
  * client. A development preset counts only while the origin is loopback HTTP.

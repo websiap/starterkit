@@ -168,7 +168,7 @@ The canonical base URL is an admin setting, never derived from Host or forwarded
 
 The two mechanisms:
 
-- **CIMD**: fetch only the exact preset URLs; no redirects, no incoming cookies or Authorization, 5-second timeout, 32 KiB cap, one-hour cache. Validate JSON, exact `client_id` and redirects against the preset. Fetch outside DO transactions and recheck the policy before storing a code.
+- **CIMD**: the preset is the registration. **The server does not fetch the client's metadata document** (decided in Task 4): the preset already pins the exact `client_id` and redirect URIs, so a fetched document could only repeat them or disagree, and fetching would add an outbound request, a cache table and a timeout for no gain. A request is accepted only for an allowed preset's exact `client_id` and one of its exact redirect URIs. (If a client ever needs values the preset lacks, add them to the preset after checking its published document.)
 - **Restricted DCR**: public clients only (`token_endpoint_auth_method=none`, `authorization_code` + `refresh_token`); every submitted redirect must match an enabled preset; match the actual redirect again at authorization and exchange. Client names are untrusted labels. Consent never auto-approves a registered client.
 
 Remote logos are never fetched or rendered; metadata is shown as text.
@@ -215,9 +215,9 @@ New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, e
 
 | Table | Contents |
 |---|---|
-| Clients (CIMD cache) | Added with the OAuth flow (Task 4), only if the metadata fetch stays: preset ID, client ID, validated public metadata, redirect URIs, expiry |
-| Consent requests | Added with the OAuth flow (Task 4): hashed nonce, browser-session binding, validated parameters, expiry |
-| Codes | Added with the OAuth flow (Task 4): hash, bindings from 7.1, expiry |
+| Clients | Not built: the presets are the registration and nothing is fetched or cached (7.2) |
+| Consent requests (`mcp_consents`) | Hashed nonce, user, browser-session hash, client, redirect, scopes, `state`, PKCE challenge, expiry |
+| Codes (`mcp_codes`) | Hash, user, client, redirect, resource, scopes, PKCE challenge, expiry |
 | Grants | User, client, resource, scopes, configuration fingerprint, user fingerprint, created/idle/absolute expiry, `revoked_at`, `last_refreshed_at` |
 | Access tokens | Hash, grant FK, expiry |
 | Refresh tokens | Hash, grant FK, consumed timestamp, expiry |

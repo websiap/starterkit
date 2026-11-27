@@ -63,17 +63,19 @@ export async function authenticate(sql: SqlStorage, state: DurableObjectState, t
   return { ok: true, user: account.user, grantId: row.id, scopes }
 }
 
-export type Issued = { grantId: number; accessToken: string; refreshToken: string; /** Seconds the access token lives. */ expiresIn: number }
+export type Issued = { grantId: number; accessToken: string; refreshToken: string; scopes: McpScope[]; /** Seconds the access token lives. */ expiresIn: number }
 export type IssueError = { error: 'unavailable' | 'too_many_grants' }
 export type RefreshError = { error: 'invalid_grant' }
 
-/** Deletes expired grants, long-revoked grants (their tokens go with them) and expired access tokens, a bounded batch each. */
-function prune(sql: SqlStorage, now: number) {
+/** Deletes expired grants, long-revoked grants (their tokens go with them), expired access tokens, consents and codes, a bounded batch each. */
+export function prune(sql: SqlStorage, now: number) {
+  sql.exec('DELETE FROM mcp_consents WHERE nonce_hash IN (SELECT nonce_hash FROM mcp_consents WHERE expires_at <= ? LIMIT ?)', now, PRUNE_BATCH)
+  sql.exec('DELETE FROM mcp_codes WHERE code_hash IN (SELECT code_hash FROM mcp_codes WHERE expires_at <= ? LIMIT ?)', now, PRUNE_BATCH)
   sql.exec('DELETE FROM mcp_grants WHERE id IN (SELECT id FROM mcp_grants WHERE expires_at <= ? OR revoked_at <= ? LIMIT ?)', now, now - REVOKED_KEEP, PRUNE_BATCH)
   sql.exec('DELETE FROM mcp_access_tokens WHERE token_hash IN (SELECT token_hash FROM mcp_access_tokens WHERE expires_at <= ? LIMIT ?)', now, PRUNE_BATCH)
 }
 
-const revoke = (sql: SqlStorage, grantId: number, now: number) =>
+export const revoke = (sql: SqlStorage, grantId: number, now: number) =>
   sql.exec('UPDATE mcp_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', now, grantId)
 
 /**
@@ -103,7 +105,7 @@ export async function issueGrant(storage: Storage, input: { userId: number; clie
       input.userId, input.clientId, config.resource, input.scopes.join(' '), configFp, userFp, now, idle, now + GRANT_LIFETIME, now).one().id
     sql.exec('INSERT INTO mcp_access_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', accessHash, grantId, now + ACCESS_TTL)
     sql.exec('INSERT INTO mcp_refresh_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', refreshHash, grantId, idle)
-    return { grantId, accessToken, refreshToken, expiresIn: ACCESS_TTL / 1000 }
+    return { grantId, accessToken, refreshToken, scopes: input.scopes, expiresIn: ACCESS_TTL / 1000 }
   })
 }
 
@@ -140,8 +142,9 @@ export async function refreshGrant(storage: Storage, refreshToken: unknown, clie
     const bound = row.client_id === clientId && row.resource === config.resource && config.clients.some(client => client.clientId === row.client_id)
       && row.config_fp === configFp && row.user_fp === userFp
     const live = row.expires_at > now && row.idle_expires_at > now && row.refresh_expires_at > now
+    const scopes = parseScopes(row.scopes)
     const spent = sql.exec<{ n: number }>('SELECT count(*) AS n FROM mcp_refresh_tokens WHERE grant_id = ? AND consumed_at IS NOT NULL', row.id).one().n
-    if (!bound || !live || spent >= MAX_SPENT_REFRESH) { revoke(sql, row.id, now); return invalidGrant }
+    if (!bound || !live || !scopes || spent >= MAX_SPENT_REFRESH) { revoke(sql, row.id, now); return invalidGrant }
     const idle = Math.min(now + REFRESH_IDLE, row.expires_at)
     const accessUntil = Math.min(now + ACCESS_TTL, row.expires_at)
     sql.exec('UPDATE mcp_refresh_tokens SET consumed_at = ? WHERE token_hash = ?', now, hash)
@@ -149,7 +152,7 @@ export async function refreshGrant(storage: Storage, refreshToken: unknown, clie
     sql.exec('INSERT INTO mcp_access_tokens (token_hash, grant_id, expires_at) VALUES (?, ?, ?)', accessHash, row.id, accessUntil)
     sql.exec('UPDATE mcp_grants SET idle_expires_at = ?, last_refreshed_at = ? WHERE id = ?', idle, now, row.id)
     prune(sql, now)
-    return { grantId: row.id, accessToken, refreshToken: nextRefresh, expiresIn: Math.floor((accessUntil - now) / 1000) }
+    return { grantId: row.id, accessToken, refreshToken: nextRefresh, scopes, expiresIn: Math.floor((accessUntil - now) / 1000) }
   })
 }
 
@@ -170,13 +173,15 @@ export function revokeConnection(sql: SqlStorage, userId: number, id: number, no
   return done
 }
 
-/** Admin only: ends every grant. Pending authorizations are added to this when the OAuth flow exists. */
+/** Admin only: ends every grant and drops every pending consent and authorization code. */
 export async function revokeAll(storage: Storage, token: string | null, now = Date.now()): Promise<{ revoked: number } | AuthError> {
   const hash = await sessionHash(token)
   return storage.transactionSync(() => {
     const admin = administrator(storage.sql, hash)
     if ('error' in admin) return admin
     const revoked = storage.sql.exec('UPDATE mcp_grants SET revoked_at = ? WHERE revoked_at IS NULL RETURNING id', now).toArray().length
+    storage.sql.exec('DELETE FROM mcp_consents')
+    storage.sql.exec('DELETE FROM mcp_codes')
     prune(storage.sql, now)
     return { revoked }
   })

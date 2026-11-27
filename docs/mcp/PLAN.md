@@ -72,13 +72,13 @@ Acceptance: `src/server/db.ts` and `METHOD_KINDS` unchanged; reads write nothing
 
 ## Task 4 — OAuth server and reserved routes
 
-- [ ] Mount `/mcp`, `/oauth/*` and the two `/.well-known/*` paths explicitly in `src/index.tsx` before the renderer/fallback; reject plugin route collisions. Leave `/api/*` and `serverApi` unchanged.
-- [ ] Serve both metadata documents from settings, never Host; `no-store`; issuer identification; OAuth/Bearer error formats.
-- [ ] Implement the Task 1 registration mechanism only (CIMD or restricted DCR, SPEC 7.2), with rate and row caps.
-- [ ] Implement browser-bound consent requests, local error rendering, safe login return, deny/approve POST, single-use code with full binding, form-encoded token and revoke endpoints, refresh rotation and replay revocation.
-- [ ] Tests: full real-Worker flow with a real browser session; spoofed consent, redirect, issuer, resource and scope; code replay; concurrent exchange and refresh; expiry; revocation; disabled MCP; protocol errors never HTML.
+- [x] Mount `/mcp`, `/oauth/*` and the two `/.well-known/*` paths explicitly in `src/index.tsx` before the renderer/fallback; reject plugin route collisions. Leave `/api/*` and `serverApi` unchanged.
+- [x] Serve both metadata documents from settings, never Host; `no-store`; issuer identification; OAuth/Bearer error formats.
+- [x] Implement the Task 1 registration mechanism only (CIMD or restricted DCR, SPEC 7.2), with rate and row caps.
+- [x] Implement browser-bound consent requests, local error rendering, safe login return, deny/approve POST, single-use code with full binding, form-encoded token and revoke endpoints, refresh rotation and replay revocation.
+- [x] Tests: full real-Worker flow with a real browser session; spoofed consent, redirect, issuer, resource and scope; code replay; concurrent exchange and refresh; expiry; revocation; disabled MCP; protocol errors never HTML.
 
-Likely files: `src/index.tsx`, `src/server/routes.ts` (collision check); new `src/features/mcp/http.ts`, `oauth.ts`, `oauth.test.ts`.
+Likely files: `src/index.tsx`, `src/server/routes.ts` (collision check); new `src/features/mcp/http.tsx`, `consent.tsx`, `oauth.ts`, `oauth.test.ts`.
 
 Verification: `bun run check`; `bun run test -- src/features/mcp/oauth.test.ts src/features/mcp/invalidation.test.ts tests/authz.test.ts tests/plugins.test.ts src/features/auth/google-route.test.ts`.
 
@@ -218,3 +218,29 @@ Behavior worth knowing:
 - `auth.me` returns the user `mcpAuthenticate` already loaded (the same projection as `/api/auth/me`, proven equal in a test); it does no second lookup.
 
 Proof: `bun run check` clean; full `bun run test` 51 files, 458 tests pass (26 new); `bun run build` succeeds. Not run: `bun run check-branches` (nothing is pushed), any browser flow, any real client.
+
+### 2026-11-27 — Task 4: OAuth server and reserved routes
+
+Built: `src/features/mcp/oauth.ts` (Durable Object side: `parseAuthorize` and `clientRedirect` are pure; `beginAuthorization`, `decideAuthorization`, `tokenRequest`, `revokeToken`, `metadata`), `http.tsx` (a Hono sub-app: both discovery documents, `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/revoke`, preflight and JSON 405s), `consent.tsx` (the consent and notice pages), migration `mcp_0002_oauth` (`mcp_consents`, `mcp_codes`, both in `rowlessTables`), RPC `mcpMetadata` (read) and `mcpAuthorize`, `mcpDecide`, `mcpToken`, `mcpRevokeToken` (write). `src/index.tsx` mounts the sub-app before the public-settings middleware and the renderer, only while the `mcp` plugin is active. `src/server/routes.ts` refuses a route of another plugin at `/mcp`, `/oauth` or `/.well-known` while `mcp` is active. Small changes elsewhere: `auth/server.ts` exports `sessionUser` (binds a consent to the browser session), `tokens.ts` has two more kinds (`cn` consent nonce, `ac` code), `Issued` carries `scopes`, `prune` also removes expired consents and codes, `revokeAll` also deletes every pending consent and code.
+
+Deviations and choices, each on purpose:
+
+- **No client metadata fetch, no client table.** The preset already pins the exact `client_id` and redirect URIs, so a fetched CIMD document could only repeat or contradict it; fetching would add an outbound request, a cache and a timeout. SPEC 7.2 and 9 say so now. A request is accepted only for an allowed preset's exact `client_id` and one of its exact redirect URIs. Unverified until Task 7: that Claude and ChatGPT accept an authorization server that never fetches their document (they only see the server's metadata and flow).
+- **The consent page is plain and functional**, not styled (inline CSS, no script). Task 6 designs and reviews it in the browser.
+- **No `scope` asked means `mcp:read`** (SPEC 7.1 says scopes are explicit, 7.3 says the default is read only; least privilege wins, and a client that sends no scope still connects).
+- **`resource` is required** and must equal `<origin>/mcp` exactly (`invalid_target` otherwise). It is stored with the code and compared again at exchange; a code made before the base URL changed is refused.
+- **`scope` on refresh is ignored**: the grant's scopes never grow or shrink on refresh; the response states them.
+- **Revocation works while MCP is paused**; the other OAuth endpoints and both documents answer 404 JSON (the consent page: a 404 notice).
+- **Code and consent spend rules.** A consent is spent by the first valid decision (approve or deny) by its own session and user; wrong session, user, nonce or Origin leaves it untouched. A code is spent by any exchange that finds it (a wrong verifier, redirect, client or resource burns it), except when the client is not allowed at all (`invalid_client` before the code is looked at). A replayed code does not revoke the grant it created (RFC 6749 4.1.2 only says SHOULD); the code is simply gone.
+- **CORS** is added only where an `Origin` is present and equals the origin of an allowed client's redirect URI (the Inspector's two loopback origins; Claude and ChatGPT's own origins), never a wildcard or credentials. Discovery, token and revoke answer it; `/mcp` will in Task 5 with the same helper (`allowOrigin`).
+
+Contract Task 5 and 6 rely on (tested): authorize requests need `response_type=code`, S256 PKCE, `resource`, an allowed `client_id` and exact `redirect_uri`; unknown client or redirect shows an error page and never redirects; every other error goes to the redirect with `state` and `iss`. Approve redirects with `code`, `state`, `iss` (303); deny with `error=access_denied`. Token responses are `{ access_token, token_type: 'Bearer', expires_in: 900, refresh_token, scope }` with `no-store`. Per-IP ceiling: 30 authorize, token and revoke requests a minute (`CF-Connecting-IP`, shared key `local` when absent). 200 pending consents and codes at most.
+
+Behavior worth knowing:
+
+- Not signed in: GET authorize redirects to `/login?next=<authorize path and query>`; the login screen follows `next` with a full navigation, and Google login accepts `next` up to 2,048 characters, which an authorize URL stays under (a very long `state` could exceed it).
+- A member who must change the password is sent to `/password`, no consent is stored; after changing it they start again from the client.
+- Pausing MCP leaves a waiting code valid for its 60 seconds (tested); a consent decided while paused answers 404 and is not spent.
+- The Worker bundle grew to 307 kB (the sub-app and JSX pages); the SDK is still not in it.
+
+Proof: `bun run check` clean; `src/features/mcp/oauth.test.ts` 26 tests pass; full `bun run test` 52 files, 485 tests pass (one more test in `tests/plugins.test.ts` for the reserved paths); `bun run build` succeeds. Not run: `bun run check-branches`, any browser flow, any real client.
