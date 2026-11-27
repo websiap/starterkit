@@ -57,14 +57,14 @@ Acceptance: every invalidation rule holds through real settings/auth routes with
 
 ## Task 3 — Tool contract, registry, MVP tools
 
-- [ ] Add the pure tool definition type (SPEC 4.2) separately from runtime registry code.
-- [ ] Discover `features/*/tools.ts`; validate owning plugin, ID prefix, tool-name rules and duplicates; keep only active plugins. Actor-free immutable registry.
-- [ ] Add the Worker-side call helper: given the authenticated user and scopes from `mcpAuthenticate`, check scope and tool access, parse arguments, run the tool, check its output, and write one structured Worker log line (no arguments, results or tokens). No `Db` change.
-- [ ] Build JSON Schema from `contract.ts` constants and validate with the existing parsers (`parseNote`, and the auth account projection). Reject unknown fields, including owner/actor fields.
-- [ ] Add `src/features/notes/tools.ts` (`list`, `get`, `create`, `update`, `delete`) calling the existing RPC methods (`listNotes` takes a URL search string: build it from validated arguments with `URLSearchParams`), and `src/features/auth/tools.ts` (`me`) returning the projection from `mcpAuthenticate`. Descriptions state ownership and side effects; delete is destructive; publishing is outward-facing.
-- [ ] Tests (tokens from Task 2 issuance functions, not hand-inserted rows): unknown tool, malformed input, forged owner field, cross-user note access, read-only scope rejecting writes, a read tool proceeding while a backup holds the write lock, a write tool waiting for it, a synthetic disabled plugin's tool absent.
+- [x] Add the pure tool definition type (SPEC 4.2) separately from runtime registry code.
+- [x] Discover `features/*/tools.ts`; validate owning plugin, ID prefix, tool-name rules and duplicates; keep only active plugins. Actor-free immutable registry.
+- [x] Add the Worker-side call helper: given the authenticated user and scopes from `mcpAuthenticate`, check scope and tool access, parse arguments, run the tool, check its output, and write one structured Worker log line (no arguments, results or tokens). No `Db` change.
+- [x] Build JSON Schema from `contract.ts` constants and validate with the existing parsers (`parseNote`, and the auth account projection). Reject unknown fields, including owner/actor fields.
+- [x] Add `src/features/notes/tools.ts` (`list`, `get`, `create`, `update`, `delete`) calling the existing RPC methods (`listNotes` takes a URL search string: build it from validated arguments with `URLSearchParams`), and `src/features/auth/tools.ts` (`me`) returning the projection from `mcpAuthenticate`. Descriptions state ownership and side effects; delete is destructive; publishing is outward-facing.
+- [x] Tests (tokens from Task 2 issuance functions, not hand-inserted rows): unknown tool, malformed input, forged owner field, cross-user note access, read-only scope rejecting writes, a read tool proceeding while a backup holds the write lock, a write tool waiting for it, a synthetic disabled plugin's tool absent.
 
-Likely files: new `src/server/tool.ts` (types), `src/server/tools.ts` (discovery and call helper), `src/server/tools.test.ts`; new `src/features/notes/tools.ts`, `src/features/auth/tools.ts`; `tests/backup-lock.test.ts`, `tests/plugins.test.ts`.
+Likely files: new `src/server/tool.ts` (types), `src/server/tools.ts` (discovery and call helper), `tests/tools.test.ts` (`vitest.config.ts` runs only `tests/` and `src/features/`, so a test in `src/server/` would never run); new `src/features/notes/tools.ts`, `src/features/auth/tools.ts`; `tests/backup-lock.test.ts`, `tests/plugins.test.ts`.
 
 Verification: `bun run check`; `bun run test -- src/server/tools.test.ts tests/backup-lock.test.ts tests/plugins.test.ts src/features/notes/notes.test.ts src/features/auth/profile.test.ts`.
 
@@ -193,3 +193,28 @@ Behavior worth knowing (all tested):
 - Await points: hashes and fingerprints are awaited around the synchronous lookups. A change that lands in between either takes effect on the next call (revocation, the accepted window) or leaves a stale fingerprint that makes the grant unusable, never more permissive.
 
 Proof: `bun run check` clean; `src/features/mcp` 4 files, 49 tests pass (protocol 7, limits 4, tokens 18, invalidation 20); full `bun run test` 47 files, 432 tests pass; `bun run build` succeeds. Not run: `bun run check-branches` (nothing is pushed), any browser flow, any real client.
+
+### 2026-11-27 — Task 3: tool contract, registry, notes and `auth.me` tools
+
+Built: `src/server/tool.ts` (pure types: `ToolDefinition`, `ToolSchema`, `ToolResult`, `defineTool`, `toolError`; no SDK or database value), `src/server/tools.ts` (`resolveTools` for tests, `tools` for this build, `denial`, `callTool`), `src/features/notes/tools.ts` (`notes.list|get|create|update|delete`), `src/features/auth/tools.ts` (`auth.me`). Tool files are found by `import.meta.glob('/src/features/*/tools.ts')`, validated against the plugin of the same folder, and kept only for active plugins. `Db`, `METHOD_KINDS`, every HTTP route and `plugins.ts` are unchanged; nothing imports `tools.ts` in the Worker yet, so the build is the same size.
+
+Deviations and choices, each on purpose:
+
+- **No `guard` field.** SPEC 4.2 lists an optional domain guard; no MVP tool needs one and a project can refuse inside `run` with `toolError`. Add it when a real tool needs it. `access: 'admin'` is kept (the role check belongs in one place, and it is tested with a synthetic tool).
+- **Scope comes from `kind`** (`read` is `mcp:read`, `write` is `mcp:write`) instead of a second field that could disagree with it. `readOnlyHint` follows from `kind` too. The tool says only `destructive` and `idempotent`. Task 5 must send `destructiveHint: hints.destructive ?? false` (the protocol assumes true when absent).
+- **Duplicate IDs cannot happen**: an ID must start with `<plugin>.`, a plugin has one `tools.ts`, and an object has unique keys. No dead duplicate check.
+- **Output check is in `callTool`**, using the SDK's own validator (`fromJsonSchema(...)['~standard'].validate`, the bundled `@cfworker/json-schema` under workerd). Data outside the output schema (`additionalProperties: false`) becomes a sanitized `internal` failure, so a stray column cannot leave. Task 5 registers the same `outputSchema` with the SDK, which validates again; that duplicate is cheap and keeps `callTool` independent of the transport.
+- **Unknown fields are refused by the registry** from `inputSchema.properties` (own keys only, so `constructor` is refused too), before any parser. `parseNote` ignores extra keys, so this is what stops a forged `user_id`.
+- **`notes.update` replaces the note** (all of title, content, status), like `PUT /api/notes/:id`; there is no partial update. `notes.list` takes `q`, `status`, `page`, `size`, and is strict where the browser's list reader is lenient (a `size` of 101 is an error, not a silent 20). No `sort` argument: the default order is newest first.
+- **One line added in `list/contract.ts`**: `MAX_PAGE = 1_000_000` exported and used by `readListState`, so the tool schema does not copy the number. No behavior change. (`list` is a starter file; this is a constant.)
+- **Test places.** `tests/tools.test.ts` (core, synthetic tools; 15 tests), `src/features/notes/tools.test.ts` (9), `src/features/auth/tools.test.ts` (1), `src/features/mcp/tools.test.ts` (2, with real tokens). The notes and auth tests build the caller from a real session (`/api/auth/me`), not a token, so they do not depend on the MCP plugin; the MCP test proves the token to caller step with `auth.me` and a synthetic write tool.
+
+Contract Task 5 relies on (tested): `callTool(registry, db, caller, name, args)` never throws and answers `{ ok: true, data }` or `{ ok: false, code, message }`. Framework codes: `unknown_tool` (protocol error), `insufficient_scope` (OAuth challenge, HTTP 403), `forbidden`, `invalid_input`, `busy` (a write waited too long for a backup), `internal`; a tool adds its own (`not_found`). It logs one `console.info` JSON line per call (`event`, `tool`, `user`, `grant`, `outcome`, `ms`; never arguments, results or tokens).
+
+Behavior worth knowing:
+
+- A published note is readable at `/notes/<id>` by anyone; the `notes.create` and `notes.update` descriptions say so, and `notes.delete` says it is permanent.
+- Read tools proceed while a backup holds the write lock; write tools wait, and answer `busy` when the wait runs out (tested through the real lock). The "uncaught exception ... Sedang membuat backup database" line in the test output also appears in `tests/backup-lock.test.ts` and is noise from the object's rejected promise.
+- `auth.me` returns the user `mcpAuthenticate` already loaded (the same projection as `/api/auth/me`, proven equal in a test); it does no second lookup.
+
+Proof: `bun run check` clean; full `bun run test` 51 files, 458 tests pass (26 new); `bun run build` succeeds. Not run: `bun run check-branches` (nothing is pushed), any browser flow, any real client.
