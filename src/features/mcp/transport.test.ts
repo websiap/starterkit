@@ -122,6 +122,26 @@ describe('/mcp request boundary', () => {
     expect((await mcp(null, undefined, { Origin: 'https://evil.example' }, 'OPTIONS')).status).toBe(403)
   })
 
+  it('never answers an error with an HTML page (gate 6)', async () => {
+    const { admin, aliceId } = await world()
+    const { accessToken } = await issue(aliceId)
+    const bad = [
+      await mcp(null, rpc(1, 'tools/list')), // 401
+      await mcp('not-a-token', rpc(1, 'tools/list')), // 401
+      await mcp(accessToken, rpc(1, 'tools/list'), { Origin: 'https://evil.example' }), // 403
+      await mcp(accessToken, '{not json'), // 400
+      await mcp(accessToken, undefined, {}, 'GET'), // 405
+      await mcp(accessToken, rpc(1, 'tools/call', { name: 'notes.list', arguments: { limit: 'x' } })), // tool error, still JSON
+    ]
+    expect((await saveMcp(admin, { 'mcp.enabled': false })).status).toBe(200)
+    bad.push(await mcp(accessToken, rpc(1, 'tools/list'))) // 404
+    expect(bad.map(response => response.status)).toEqual([401, 401, 403, 400, 405, 200, 404])
+    for (const response of bad) {
+      expect(response.headers.get('content-type')).toContain('application/json')
+      expect((await response.text()).trimStart().startsWith('<')).toBe(false)
+    }
+  })
+
   it('exposes the challenge to an allowed browser origin', async () => {
     await world()
     const response = await mcp(null, rpc(1, 'tools/list'), { Origin: BASE_URL })
@@ -237,6 +257,37 @@ describe('/mcp tools', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]).not.toContain('rahasia-isi-catatan')
     expect(lines[0]).not.toContain(accessToken)
+  })
+})
+
+describe('a project plugin (gate 10)', () => {
+  // A plugin folder with a `tools.ts`, as a project branch adds it: nothing in `main` names it.
+  const none = { type: 'object', properties: {}, additionalProperties: false } as const
+  const ping = defineTool<Record<string, never>, { pong: boolean }>({
+    description: 'Answers pong.', kind: 'read', inputSchema: none,
+    outputSchema: { type: 'object', properties: { pong: { type: 'boolean' } }, required: ['pong'], additionalProperties: false },
+    parse: () => ({}),
+    run: async () => ({ data: { pong: true } }),
+  })
+  // `base` stays active like the starter's own tools (`auth.me`); an empty registry would not advertise `tools` at all.
+  const registryWith = (disabled: string[]) => resolveTools(
+    { '/src/features/base/tools.ts': { default: { 'base.ping': ping } }, '/src/features/shop/tools.ts': { default: { 'shop.ping': ping } } },
+    resolvePlugins({ '/src/features/base/plugin.ts': { default: definePlugin({ name: 'base' }) }, '/src/features/shop/plugin.ts': { default: definePlugin({ name: 'shop' }) } }, { disabled }),
+  )
+
+  it('gains its tool over /mcp, and loses it when disabled', async () => {
+    const { aliceId } = await world()
+    const { accessToken } = await issue(aliceId)
+    const list = async (disabled: string[]) =>
+      (await (await createMcpEndpoint(registryWith(disabled)).fetch(request(accessToken, rpc(1, 'tools/list')), env)).json<Reply>()).result!.tools!.map(item => item.name)
+    const call = async (disabled: string[]) =>
+      (await createMcpEndpoint(registryWith(disabled)).fetch(request(accessToken, rpc(2, 'tools/call', { name: 'shop.ping', arguments: {} })), env)).json<Reply>()
+
+    expect(await list([])).toEqual(['base.ping', 'shop.ping'])
+    expect((await call([])).result?.structuredContent).toEqual({ pong: true })
+
+    expect(await list(['shop'])).toEqual(['base.ping'])
+    expect((await call(['shop'])).error?.code).toBe(-32602) // a name that does not exist
   })
 })
 

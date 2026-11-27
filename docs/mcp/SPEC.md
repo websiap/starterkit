@@ -1,6 +1,6 @@
 # Shared actions and MCP
 
-Status: proposed detailed design, revision 3 (2026-11-26). The user approved the architectural direction and, after two reviews, the simplifications recorded in section 14. Not yet implemented. Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
+Status: proposed detailed design, revision 3 (2026-11-26). The user approved the architectural direction and, after two reviews, the simplifications recorded in section 14. Implemented in PLAN Tasks 1 to 7 on `main`; the gates in section 12 have local evidence except the real-client parts of gates 8 and 9, listed in the PLAN log (Task 7). Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
 
 ## 1. Outcome
 
@@ -275,6 +275,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 
 - Revision 1: full design with HTTP cutover, in-DO session proofs, Zod, two hooks, durable rate rows, both registration mechanisms and both revisions.
 - Task 1 (2026-11-26): SDK, revision 2025-11-25, CIMD and raw JSON Schema chosen on evidence (confirmed by the user); sections 6, 7.1 and 7.2 updated.
+- Tasks 2 to 7 (2026-11-27): implementation changes recorded in the PLAN log: no client metadata fetch (7.2, 9), a batch is 400 and one message per request (6), a tool the caller may not call is not registered, a missing scope is a 403 challenge (6), a result over 1 MiB is a tool error (6), consent pages send `Referrer-Policy: same-origin` (10).
 - Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 

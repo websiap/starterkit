@@ -111,10 +111,10 @@ Acceptance: keyboard-accessible decisions, no overflow or token leak, accurate e
 
 ## Task 7 — Gates and documentation
 
-- [ ] Check every SPEC section 12 gate and record evidence; add deterministic regression tests for any uncertain race.
-- [ ] Synthetic project plugin fixture gains a tool without editing `main` and loses it when disabled.
-- [ ] Confirm the SDK does not reach browser bundles (`bun run build`, inspect the output).
-- [ ] Update README (enable, configure, connect, pause/revoke, supported clients and revision, browser-only operations, downstream tool example, limits) and `docs/plugins/SPEC.md` (`tools.ts` and the MCP call path). Mark this SPEC implemented only after the gates pass.
+- [x] Check every SPEC section 12 gate and record evidence; add deterministic regression tests for any uncertain race. (Table in the Task 7 log; gates 8 and 9 are partly unverified, as stated there.)
+- [x] Synthetic project plugin fixture gains a tool without editing `main` and loses it when disabled.
+- [x] Confirm the SDK does not reach browser bundles (`bun run build`, inspect the output).
+- [x] Update README (enable, configure, connect, pause/revoke, supported clients and revision, browser-only operations, downstream tool example, limits) and `docs/plugins/SPEC.md` (`tools.ts` and the MCP call path). Mark this SPEC implemented only after the gates pass.
 - [ ] Final focused tests for all touched files plus `bun run check` and `bun run build`, after the last edit.
 - [ ] Local Inspector connect/list/read/write/revoke. Claude/ChatGPT verification only with a separately authorized HTTPS test deployment and low-privilege accounts; otherwise record as unverified.
 - [ ] Before any requested push of the committed implementation: `bun run check-branches`.
@@ -280,3 +280,28 @@ Choices, each on purpose:
 
 Proof (real browser: Playwright with the cached Chromium, `bun run dev`, local `admin` account, preset `inspector` on `http://localhost:5173`): guide in three states on desktop and phone; consent page on desktop, phone, dark mode, with keyboard focus; deny (`error=access_denied`, `state`, `iss`); approve with a double click (one callback request); code exchange; `tools/list`; `notes.create` and `notes.list`; the connections page on desktop and phone; revoke through the dialog; the token then answers 401; logged-out authorize goes to `/login?next=…` and returns to the consent; a member with a temporary password lands on `/password` with no consent stored. Seen and fixed on the way: an endpoint URL split mid-word in the empty state, and the revoke dialog title changing while it closed. `bun run check` clean; full `bun run test` 54 files, 506 tests pass; `bun run build` succeeds (Worker 1,009 kB). Not run: the real MCP Inspector UI (its flow was simulated step by step), Claude, ChatGPT, Google-only login, `bun run check-branches`.
 
+
+### 2026-11-27 — Task 7: gates and documentation
+
+Built: two tests in `src/features/mcp/transport.test.ts` (every `/mcp` error is JSON, never HTML; a synthetic project plugin gains and loses a tool over `/mcp`); README section "MCP (AI apps)" (turn on, clients and revision, what a connected app can do, browser-only operations, pause/revoke/invalidate, limits, a tool example for a feature) and a step in "Add a feature"; `docs/plugins/SPEC.md` ("Tools (`tools.ts`)", the call path, a row in "Disabling a plugin"); SPEC status and revision history. No source change in the plugin itself.
+
+Gate evidence (SPEC 12; every test named is in the repo and passes):
+
+| Gate | Evidence |
+|---|---|
+| 1 notes parity | `notes/tools.test.ts` (browser's note rules, another user's note is missing, owner and actor fields refused); `transport.test.ts` ("shares notes with the browser", "keeps one account's notes from another's token"). The notes routes are untouched: `git diff 4aeeb88~1 HEAD -- src/features/notes/routes` is empty, and `notes.test.ts` still passes unchanged. |
+| 2 `auth.me` | `tokens.test.ts` ("shows the same account fields as the browser session does"); `transport.test.ts` ("returns the same account fields as the browser"); `auth/tools.test.ts`. |
+| 3 listing, scopes, bypass | `tests/tools.test.ts` (registry, `denial`, `callTool`); `mcp/tools.test.ts` (read-only grant cannot write); `transport.test.ts` ("lists only what the grant may call", "challenges a write tool on a read-only grant", unknown and forged tools, undeclared argument). |
+| 4 OAuth flow | `oauth.test.ts`: consent deny and approve, PKCE (a wrong verifier fails), `resource` binding (`invalid_target`), exact redirect (an unregistered one never redirects), code replay and concurrent exchange, refresh rotation, replay and concurrency, expiry, revocation. |
+| 5 invalidation table | `invalidation.test.ts` covers each row of 7.3 (revoke, revoke-all, pause and resume, URL and client-list changes, password, role, deactivation, deletion, logout, session token not accepted); "keeps the schema of the MCP tables but none of their rows" for backups. The reactivation tradeoff is tested ("does not invalidate anything when the same values are saved again"). |
+| 6 boundaries | `/api/*` same-origin protection is the starter's and unchanged (`tests/core.test.ts`); `transport.test.ts`: foreign Origin 403, cookie-only 401, GET/DELETE 405, and the new "never answers an error with an HTML page" (401, 403, 400, 405, 404 and a tool error are all JSON); `oauth.test.ts` asserts JSON content types for token, discovery and 405 answers. |
+| 7 locks | `mcpAuthenticate` is a `read(...)` RPC and its code holds only `SELECT`s (`server.ts` `authenticate`; its rate window is in memory); `tests/backup-lock.test.ts` fails for any unclassified method and checks every write waits; `invalidation.test.ts` ("lets MCP authentication proceed while a backup holds the write lock"); `notes/tools.test.ts` (read tools answer during a backup, a long-waiting write is a retryable busy error). |
+| 8 browser proof | Task 6 log: settings guide, consent, connections, deny, revoke, forced password, desktop and phone, keyboard focus, error states, dark mode. **Not run: Google-only login** (needs Google credentials). |
+| 9 protocol and clients | `protocol.test.ts` and `transport.test.ts` exercise revision 2025-11-25. **Not run: the real MCP Inspector, Claude, ChatGPT.** The Inspector flow was simulated step by step in Task 6 (authorize, consent, token, list, call, revoke). Claude and ChatGPT presets stay **unverified**. |
+| 10 project plugin | `tests/tools.test.ts` ("keeps the tools of active plugins") and the new `transport.test.ts` case: a plugin folder with only a `tools.ts` gains `shop.ping` in `tools/list` and in `tools/call`, loses both when disabled, with no edit to `main`. An empty registry advertises no `tools` capability (the SDK's rule), so the real build always has at least `auth.me`. |
+
+Bundle check: `bun run build`. The four client bundles (`dist/client/assets`) contain none of `modelcontextprotocol`, `WebStandardStreamableHTTPServerTransport`, `tools/call`, `fromJsonSchema` or `ajv`; the SDK is only in the Worker, `dist/starter/index.js` (1,009 kB, 248 kB gzip, unchanged by Task 7).
+
+Environment note: the first full `bun run test` after the last edit timed out in several unrelated tests (about 100 s each). The machine was under heavy load from other services (load average 28, 13.5 of 16 GB used), plus a leftover `workerd` of mine from the Task 6 dev session, which was stopped. The final numbers are in the next entry.
+
+Final run after the last edit: `bun run check` clean; `bun run build` succeeds (Worker 1,009 kB, 248 kB gzip, SDK in no client bundle); `bun run test`: 54 files, 508 tests. The full run under load (average 33) had 2 timeouts in unrelated files (`tests/project-identity.test.ts`, `tests/ui-period.test.ts`); both files pass when rerun alone (16 tests) once the load fell. Not run: real Inspector, Claude, ChatGPT, Google-only login, `check-branches`. Task 7's remaining boxes (Inspector, `check-branches`) stay open on purpose.
