@@ -55,7 +55,9 @@ async function unlessBusy(c: Context<Env>, run: () => Promise<Response>, answer:
 
 function page(c: Context<Env>, status: 200 | 400 | 403 | 404 | 405 | 429 | 503, body: JSX.Element) {
   c.header('Cache-Control', 'no-store')
-  c.header('Referrer-Policy', 'no-referrer')
+  // Not `no-referrer`: with it a browser sends `Origin: null` on the consent form's POST, which the same-site check refuses.
+  // `same-origin` keeps the Origin header and sends no referrer to another site (the redirect back to the client).
+  c.header('Referrer-Policy', 'same-origin')
   c.header('X-Frame-Options', 'DENY')
   c.header('Content-Security-Policy', "frame-ancestors 'none'")
   return c.html(body, status)
@@ -107,7 +109,7 @@ mcpHttp.get('/oauth/authorize', c => unlessBusy(c, async () => {
     case 'redirect': return c.redirect(result.url, 302)
     case 'login': return c.redirect(`/login?${new URLSearchParams({ next: url.pathname + url.search })}`)
     case 'password': return c.redirect('/password')
-    case 'consent': return page(c, 200, <ConsentPage nonce={result.nonce} client={presetByClientId(result.clientId)?.label ?? result.clientId} redirectOrigin={result.redirectOrigin} scopes={result.scopes} account={result.account} />)
+    case 'consent': return page(c, 200, <ConsentPage nonce={result.nonce} client={presetByClientId(result.clientId)?.name ?? result.clientId} redirectOrigin={result.redirectOrigin} scopes={result.scopes} account={result.account} />)
   }
 }, c => notice(c, 503, 'Sedang sibuk', BUSY_MESSAGE)))
 

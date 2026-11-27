@@ -99,11 +99,11 @@ Acceptance: authorization enforced at invocation, not only at listing; HTTP note
 
 ## Task 6 — Settings, consent and connections UI
 
-- [ ] Ask the user before loading any UI skill (global rule); otherwise follow existing settings, account, page and dialog patterns.
-- [ ] Settings guide: endpoint copy, pause versus revoke explanation, misconfiguration warning, "Cabut semua koneksi" with confirmation.
-- [ ] `/oauth/authorize` consent page: client, callback origin, account, scopes, approve/deny, loading/error states; safe login return; no tokens in the page.
-- [ ] `client.ts` navigation and `/app/mcp` page: own connections, last refresh, expiry, revoke; combined areas and mobile layout.
-- [ ] Forced-password and Google-only eligibility without changing stored flags.
+- [x] Ask the user before loading any UI skill (global rule); otherwise follow existing settings, account, page and dialog patterns.
+- [x] Settings guide: endpoint copy, pause versus revoke explanation, misconfiguration warning, "Cabut semua koneksi" with confirmation.
+- [x] `/oauth/authorize` consent page: client, callback origin, account, scopes, approve/deny, loading/error states; safe login return; no tokens in the page.
+- [x] `client.ts` navigation and `/app/mcp` page: own connections, last refresh, expiry, revoke; combined areas and mobile layout.
+- [ ] Forced-password and Google-only eligibility without changing stored flags. (Forced password: verified in a browser. Google-only: not run, it needs Google credentials; the consent uses the browser session whatever the login method.)
 
 Verification: `bun run check`; focused MCP tests touched. `bun run dev`, sign in as the local `admin` account (create at `/setup` only if missing), inspect desktop and mobile pages, run consent deny/approve and revoke with the local Inspector. Never reset `.wrangler/state`.
 
@@ -263,4 +263,20 @@ Deviations and choices, each on purpose:
 - Two small Durable Object round trips per request (`mcpMetadata`, then `mcpAuthenticate`). Accepted for now; merging them would change the RPC contract of Tasks 2 and 4.
 
 Proof: `bun run check` clean; `transport.test.ts` 17 tests pass (missing, cookie-only, unknown and revoked tokens; MCP off; GET and DELETE 405; foreign Origin; preflight; oversized body, bad JSON, batch, 2026-07-28; initialize; filtered list and hints; scope challenge with nothing created; forged and unknown tools; undeclared argument; `auth.me` equals the browser's account; HTTP-to-MCP and MCP-to-HTTP note round trips; another account's note is not found; one audit line without arguments or token; the 1 MiB cap through a test registry); full `bun run test` 53 files, 502 tests pass; `bun run build` succeeds, Worker 1,007 kB (247 kB gzip) with the SDK in. Not run: `bun run check-branches`, any browser flow, any real client.
+
+### 2026-11-27 — Task 6: settings guide, consent page, connections page
+
+Built: `src/features/mcp/admin/McpGuide.tsx` (shown by `Settings.tsx` under the `mcp` section, the same way `GoogleGuide` is under `auth-google`), `src/features/mcp/app/Connections.tsx` with `routes/app/mcp/index.tsx` and `client.ts` (sidebar entry "Koneksi MCP" in `/app`), a restyled `consent.tsx`, and `pages.test.ts` (4 tests). Small changes elsewhere: `GET /api/mcp/connections` also answers `endpoint` (the resource URL, or null while MCP is off); `ClientPreset` has a short `name` ("Claude") next to the long `label`, used on the consent page and in connections.
+
+A real bug, found only in the browser, fixed: the consent page sent `Referrer-Policy: no-referrer`, and with it Chrome sends `Origin: null` on the form's POST, so the decision answered 403 "Permintaan harus berasal dari situs ini." Approving from a browser had never worked since Task 4; the tests set `Origin` by hand. It is `same-origin` now (Origin kept, no referrer to another site), pinned in `pages.test.ts`.
+
+Choices, each on purpose:
+
+- **`Settings.tsx` imports `McpGuide` directly**, like `GoogleGuide`. This edits a starter file on `main`; a generic per-section slot would be a new contract with one user. If a second plugin needs a guide, make the slot then.
+- **The consent page is no longer script-free.** One inline line stops a second click: the first decision spends the consent, so a double click ended on an expiry page although the connection had worked. Checked in a browser: a double click sends one POST. It loads no font or file from another site (system fonts; `DM Sans` only if installed), because it is an authorization page.
+- **The write permission is marked** (warning color on its line), the read line is not. The page names the app, the exact origin it returns to, and the account, which is what a person needs to refuse a forged request. Buttons keep the same order on every screen size so Tab order matches what is seen (Tolak, then Izinkan).
+- **The guide describes the saved settings**, not the pending edit: the address shows only when the saved values run MCP (`runtimeOf`), and a misconfiguration warning lists each reason (no URL, invalid URL, no client, a development-only client on a non-loopback URL). It says what pause and revoke each do, and what a write permission allows.
+- **`/app/mcp` stays usable while MCP is off**: an alert says connections are kept and only revoking works, and the empty state gives the address when it is on.
+
+Proof (real browser: Playwright with the cached Chromium, `bun run dev`, local `admin` account, preset `inspector` on `http://localhost:5173`): guide in three states on desktop and phone; consent page on desktop, phone, dark mode, with keyboard focus; deny (`error=access_denied`, `state`, `iss`); approve with a double click (one callback request); code exchange; `tools/list`; `notes.create` and `notes.list`; the connections page on desktop and phone; revoke through the dialog; the token then answers 401; logged-out authorize goes to `/login?next=…` and returns to the consent; a member with a temporary password lands on `/password` with no consent stored. Seen and fixed on the way: an endpoint URL split mid-word in the empty state, and the revoke dialog title changing while it closed. `bun run check` clean; full `bun run test` 54 files, 506 tests pass; `bun run build` succeeds (Worker 1,009 kB). Not run: the real MCP Inspector UI (its flow was simulated step by step), Claude, ChatGPT, Google-only login, `bun run check-branches`.
 

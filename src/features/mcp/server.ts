@@ -162,7 +162,7 @@ export function listConnections(sql: SqlStorage, userId: number, now = Date.now(
     WHERE g.user_id = ? AND g.revoked_at IS NULL AND g.expires_at > ? ORDER BY g.id DESC`, userId, now).toArray()
   return rows.flatMap(row => {
     const scopes = parseScopes(row.scopes)
-    return scopes ? [{ id: row.id, client: presetByClientId(row.client_id)?.label ?? row.client_id, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
+    return scopes ? [{ id: row.id, client: presetByClientId(row.client_id)?.name ?? row.client_id, scopes, created_at: iso(row.created_at), last_refreshed_at: iso(row.last_refreshed_at), expires_at: iso(row.expires_at) }] : []
   })
 }
 

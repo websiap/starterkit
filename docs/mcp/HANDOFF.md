@@ -4,7 +4,9 @@ Updated: 2026-11-27.
 
 ## Current state
 
-Working on `main`. PLAN Tasks 1 to 5 are done. Tasks 1 to 4 are committed (`4aeeb88`, `0c3e226`, `5728373`, `6af2f9d`); Task 5 is finished and verified but **not committed yet** (working tree: `transport.ts`, `transport.test.ts`, `src/index.tsx`, PLAN, SPEC, this file; commit them together). Nothing is pushed. `/mcp`, `/oauth/*` and the two `/.well-known/*` documents exist (mounted in `src/index.tsx`). MCP is off by default (`mcp.enabled` false), so every one of them answers 404 until an admin turns it on; there is no settings page for it yet (Task 6), only the settings API.
+Working on `main`. PLAN Tasks 1 to 6 are done (Task 6 except the Google-only login check, see PLAN). Tasks 1 to 5 are committed (`4aeeb88`, `0c3e226`, `5728373`, `6af2f9d`, `ace83ca`); Task 6 is finished and verified but **not committed yet** (new: `admin/McpGuide.tsx`, `app/Connections.tsx`, `client.ts`, `routes/app/mcp/`, `pages.test.ts`; changed: `consent.tsx`, `clients.ts`, `http.tsx`, `server.ts`, the connections route, `settings/admin/Settings.tsx`, PLAN, this file; commit together). Nothing is pushed. `/mcp`, `/oauth/*` and the two `/.well-known/*` documents exist (mounted in `src/index.tsx`). MCP is off by default (`mcp.enabled` false), so every one of them answers 404 until an admin turns it on; there is no settings page for it yet (Task 6), only the settings API.
+
+Task 6 added the settings guide, the `/app/mcp` page, and a restyled consent page, and fixed a bug only a browser shows (`Referrer-Policy: no-referrer` made the consent POST carry `Origin: null`, so approving never worked). The PLAN log (Task 6) lists the choices and the browser proof.
 
 Task 5 added the endpoint (`src/features/mcp/transport.ts`: `createMcpEndpoint(registry)`, `mcpEndpoint`) and `transport.test.ts` (17 tests through the real Worker). The PLAN log (Task 5) lists the choices, among them: only callable tools are registered, `insufficient_scope` is a 403 challenge decided before the SDK, batches are 400, CORS headers are built in `transport.ts` (not `allowOrigin`), and a result over 1 MiB is a tool error.
 
@@ -48,9 +50,16 @@ Changing any of these means editing SPEC 6 and 7.2 and the PLAN log first.
 
 ## Verification
 
-After the last edit: `bun run check` clean; `bun run test` 53 files, 502 tests pass (new in Task 5: `src/features/mcp/transport.test.ts` 17); `bun run build` succeeds (Worker 1,007 kB, 247 kB gzip, now with the SDK). Not run: `check-branches`, any browser flow, any real client.
+After the last edit: `bun run check` clean; `bun run test` 54 files, 506 tests pass (new in Task 6: `src/features/mcp/pages.test.ts` 4); `bun run build` succeeds (Worker 1,009 kB, 248 kB gzip). Browser flow run in Task 6 (see PLAN log). Not run: the real MCP Inspector UI, Claude, ChatGPT, Google-only login, `check-branches`.
+
+## Running it locally (what worked in Task 6)
+
+- `bun run dev` (port 5173; creates `.dev.vars` and `.wrangler`, both ignored). A fresh database has no account: `POST /api/auth/register` with `admin` / `Password123!@#` (with an `Origin` header) makes the admin. Enable MCP with `PUT /api/admin/settings/mcp` `{ changes: { 'mcp.enabled': true, 'mcp.baseUrl': 'http://localhost:5173', 'mcp.allowedClients': ['inspector'] } }`; the `inspector` preset is the one that works on a loopback URL (client_id `mcp-inspector-dev`, redirect `http://127.0.0.1:6274/oauth/callback`).
+- Browser: `@playwright/cli` is installed globally, but its `playwright-core` wants a Chromium build that is not cached. Launch with `executablePath` set to `~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`. Scripts live in the session scratchpad and are gone; rebuild them from the PLAN log if needed.
+- Every local request shares the per-IP key `local`: more than 30 authorize requests in a minute answer 429. Wait a minute between browser runs.
+- Stop the server with `fuser -k 5173/tcp`.
 
 ## Next action
 
-1. PLAN Task 6: settings, consent and connections UI. **Ask the user before loading any UI skill** (global rule). Read PLAN Task 6, the settings guide notes under "Good to know" (fingerprints, pause versus revoke), and the existing consent page (`src/features/mcp/consent.tsx`), which is plain and unstyled.
-2. Before pushing: `bun run check-branches`. Republish the SPEC artifact (slug above), which still lacks the Task 1 to 5 changes.
+1. PLAN Task 7: gates and documentation. Read SPEC 12 (gates) first. Items: evidence for every gate; a synthetic project-plugin fixture that gains a tool and loses it when disabled; confirm the SDK is not in browser bundles (inspect `dist`); README and `docs/plugins/SPEC.md` (`tools.ts`, the MCP call path); a real Inspector run (`npx @modelcontextprotocol/inspector` downloads a package: ask first); Claude and ChatGPT only with a separately authorized HTTPS deployment.
+2. Before pushing: `bun run check-branches`. Republish the SPEC artifact (slug above), which still lacks the changes of Tasks 1 to 6.
