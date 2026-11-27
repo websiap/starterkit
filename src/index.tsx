@@ -14,6 +14,7 @@ import { spaPage } from '@/server/spa'
 import { applyFilter } from '@/server/filters'
 import { PROJECT } from '@/app.config'
 import { mcpHttp } from '@/features/mcp/http'
+import { mcpEndpoint } from '@/features/mcp/transport'
 export * from '@/durable-objects'
 
 const app = new Hono<Env>()
@@ -71,7 +72,10 @@ app.use('/api/*', async (c, next) => {
 
 // The MCP server's OAuth endpoints and discovery documents (docs/mcp/SPEC.md 6). Mounted here, before the page
 // middleware and the renderer, so a protocol response is never an HTML page. A build-disabled plugin serves none of it.
-if (plugins.active.some(plugin => plugin.name === 'mcp')) app.route('/', mcpHttp)
+if (plugins.active.some(plugin => plugin.name === 'mcp')) {
+  app.route('/', mcpHttp)
+  app.route('/', mcpEndpoint)
+}
 
 // Every page (not /api) gets public settings once per request, including account-screen policy.
 app.use(async (c, next) => {

@@ -4,7 +4,9 @@ Updated: 2026-11-27.
 
 ## Current state
 
-Working on `main`. PLAN Tasks 1 to 4 are done. Tasks 1 to 4 are committed (`4aeeb88`, `0c3e226`, `5728373`, then Task 4 in `git log`). Nothing is pushed. `/oauth/*` and the two `/.well-known/*` documents exist (mounted in `src/index.tsx`); `/mcp` does not yet. MCP is off by default (`mcp.enabled` false).
+Working on `main`. PLAN Tasks 1 to 5 are done. Tasks 1 to 4 are committed (`4aeeb88`, `0c3e226`, `5728373`, `6af2f9d`); Task 5 is finished and verified but **not committed yet** (working tree: `transport.ts`, `transport.test.ts`, `src/index.tsx`, PLAN, SPEC, this file; commit them together). Nothing is pushed. `/mcp`, `/oauth/*` and the two `/.well-known/*` documents exist (mounted in `src/index.tsx`). MCP is off by default (`mcp.enabled` false), so every one of them answers 404 until an admin turns it on; there is no settings page for it yet (Task 6), only the settings API.
+
+Task 5 added the endpoint (`src/features/mcp/transport.ts`: `createMcpEndpoint(registry)`, `mcpEndpoint`) and `transport.test.ts` (17 tests through the real Worker). The PLAN log (Task 5) lists the choices, among them: only callable tools are registered, `insufficient_scope` is a 403 challenge decided before the SDK, batches are 400, CORS headers are built in `transport.ts` (not `allowOrigin`), and a result over 1 MiB is a tool error.
 
 Task 4 added the OAuth server (`src/features/mcp/oauth.ts`, `http.tsx`, `consent.tsx`, migration `mcp_0002_oauth`), the reserved-path check in `src/server/routes.ts`, and tests (`oauth.test.ts`). The PLAN log (Task 4) lists the choices, among them: **no client metadata fetch** (the presets are the registration), a plain consent page, and `scope` defaulting to read.
 
@@ -35,20 +37,20 @@ Changing any of these means editing SPEC 6 and 7.2 and the PLAN log first.
 ## Good to know
 
 - **Fingerprints cover the whole allowed-client list**, so adding or removing any preset ends every existing grant (SPEC 7.3). Restoring the original value revives a grant until a refresh or revoke touches it. A pause never revokes. Say so in the settings guide (Task 6).
-- **Task 4 is done**: per-IP ceilings, `iss`, consent and code tables, `revokeAll` clearing consents and codes, and write RPC for issue and refresh all exist and are tested.
-- **Task 5 must:** reuse `allowOrigin` and `originsOf` from `http.tsx` for CORS on `/mcp`; mount `/mcp` in the same sub-app or beside it (before the page middleware); answer GET and DELETE with 405 before the transport (the raw SDK transport opens an event stream; `protocol.test.ts` pins that); test what it does with a 2026-07-28-shaped request. Register each tool from `tools` (only those `denial(tool, caller) === null` for `tools/list`) with `fromJsonSchema(inputSchema)` and `outputSchema`, `readOnlyHint: kind === 'read'`, `destructiveHint: hints.destructive ?? false`, `idempotentHint: hints.idempotent`. Every call: `mcpAuthenticate`, then `callTool`. Map `unknown_tool` to a protocol error, `insufficient_scope` to the OAuth challenge (403), `busy` to a retryable error, `internal` to a sanitized error. Enforce the 1 MiB result cap (not in `callTool`).
+- **Endpoint contract (Task 5, tested):** Bearer on every POST (no cookie, no query token); 401 challenge names `<issuer>/.well-known/oauth-protected-resource/mcp`; `Origin` must be the canonical origin or an allowed client's browser origin (403 otherwise); body cap 128 KiB; GET and DELETE are 405 before the transport. A tool the account may not use answers like one that does not exist. Hono drops `c.header` values when a handler returns a raw `Response`: build headers explicitly (see `transport.ts`).
 - **Tool contract:** a feature's `tools.ts` default-exports `{ '<plugin>.<op>': defineTool({...}) }`. The registry refuses unknown fields from `inputSchema.properties` before `parse`, checks scope (from `kind`) and `access`, and validates `run`'s data against `outputSchema`. Details in the PLAN log.
 - `mcpAuthenticate` returns `disabled` (404), `invalid_token` (401, whatever the cause) or `rate_limited` (429, `retryAfter`). Rate windows live in a `WeakMap` keyed by the Durable Object state (`limits.ts`); the per-user ceiling is 60 calls a minute.
 - Tests: `src/features/mcp/testing.ts` has `mcpWorld()` (admin, member, MCP enabled with Claude), `issue()` and `authenticate()`. Tool tests build a caller from a real session (`/api/auth/me`) and call `callTool(tools, database(env), caller, name, args)`. `vitest.config.ts` runs only `tests/` and `src/features/`: a test under `src/server/` would never run.
-- Unverified until Task 7 with real clients: the revision each client sends in `initialize`; ChatGPT with a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server. The Claude callback may move to `claude.com`.
-- The published artifact of the SPEC (slug `a304f648-7067-4ed6-9d28-695945b7d730`) does not yet include the Task 1 choices or the Task 2 and 3 changes; republish it.
+- Unverified until Task 7 with real clients (all of it needs a real HTTPS URL and the settings turned on): the revision each client sends in `initialize`; ChatGPT with a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server. The Claude callback may move to `claude.com`.
+- The published artifact of the SPEC (slug `a304f648-7067-4ed6-9d28-695945b7d730`) does not yet include the Task 1 choices or the changes of Tasks 2 to 5 (batch refusal, no client metadata fetch, tool contract); republish it.
 - `users` has no security stamp column; the settings save rewrites every submitted key; login may upgrade `password_hash` (invalidates grants, tested).
 - `bun run check-branches` checks committed HEAD only; run it before pushing committed implementation.
 
 ## Verification
 
-After the last edit: `bun run check` clean; `bun run test` 52 files, 485 tests pass (new in Task 4: `src/features/mcp/oauth.test.ts` 26, one reserved-path test in `tests/plugins.test.ts`); `bun run build` succeeds (Worker 307 kB, no SDK yet). Not run: `check-branches`, any browser flow, any real client.
+After the last edit: `bun run check` clean; `bun run test` 53 files, 502 tests pass (new in Task 5: `src/features/mcp/transport.test.ts` 17); `bun run build` succeeds (Worker 1,007 kB, 247 kB gzip, now with the SDK). Not run: `check-branches`, any browser flow, any real client.
 
 ## Next action
 
-1. PLAN Task 5: MCP transport. Read SPEC 6 first, the "Task 5 must" list above, `src/server/tools.ts` and `protocol.test.ts`.
+1. PLAN Task 6: settings, consent and connections UI. **Ask the user before loading any UI skill** (global rule). Read PLAN Task 6, the settings guide notes under "Good to know" (fingerprints, pause versus revoke), and the existing consent page (`src/features/mcp/consent.tsx`), which is plain and unstyled.
+2. Before pushing: `bun run check-branches`. Republish the SPEC artifact (slug above), which still lacks the Task 1 to 5 changes.

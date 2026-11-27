@@ -86,10 +86,10 @@ Acceptance: token issuance only through a legitimate consent; duplicate exchange
 
 ## Task 5 — MCP transport
 
-- [ ] Create the SDK server/transport per request with actor-free metadata; no request state in module singletons.
-- [ ] Exact `/mcp` POST boundary per SPEC 6: size caps, Origin/CORS, Bearer challenge, 405, JSON results, sanitized errors. Tool list filtered by the grant's user and scopes; every call runs `mcpAuthenticate` first, then the Task 3 call helper.
-- [ ] Parity tests: HTTP creates a note → MCP reads/updates → HTTP sees the change; MCP creates → HTTP reads → MCP deletes; `auth.me` equals browser account fields; cross-user and read-only failures.
-- [ ] Negative tests: missing/invalid token, cookie-only, bad Origin, forged tool name, disabled plugin, oversized result, chosen revision fixture.
+- [x] Create the SDK server/transport per request with actor-free metadata; no request state in module singletons.
+- [x] Exact `/mcp` POST boundary per SPEC 6: size caps, Origin/CORS, Bearer challenge, 405, JSON results, sanitized errors. Tool list filtered by the grant's user and scopes; every call runs `mcpAuthenticate` first, then the Task 3 call helper.
+- [x] Parity tests: HTTP creates a note → MCP reads/updates → HTTP sees the change; MCP creates → HTTP reads → MCP deletes; `auth.me` equals browser account fields; cross-user and read-only failures.
+- [x] Negative tests: missing/invalid token, cookie-only, bad Origin, forged tool name, disabled plugin, oversized result, chosen revision fixture.
 
 Likely files: new `src/features/mcp/transport.ts`, `transport.test.ts`; extend `protocol.test.ts`.
 
@@ -244,3 +244,23 @@ Behavior worth knowing:
 - The Worker bundle grew to 307 kB (the sub-app and JSX pages); the SDK is still not in it.
 
 Proof: `bun run check` clean; `src/features/mcp/oauth.test.ts` 26 tests pass; full `bun run test` 52 files, 485 tests pass (one more test in `tests/plugins.test.ts` for the reserved paths); `bun run build` succeeds. Not run: `bun run check-branches`, any browser flow, any real client.
+
+### 2026-11-27 — Task 5: MCP transport
+
+Built: `src/features/mcp/transport.ts` (`createMcpEndpoint(registry)` and `mcpEndpoint`, a Hono sub-app for the exact path `/mcp`), mounted in `src/index.tsx` right after `mcpHttp`, before the page middleware, only while the `mcp` plugin is active. `transport.test.ts` has 17 tests through the real Worker, Durable Object, tools and tokens from `issue()`.
+
+How a request goes: middleware asks `mcpMetadata` (MCP off is 404; an `Origin` must be the canonical origin or an allowed client's browser origin, else 403); OPTIONS is the preflight; POST has a 128 KiB body cap (413), needs `Authorization: Bearer`, calls `mcpAuthenticate` (`disabled` 404, `invalid_token` 401, `rate_limited` 429 with `Retry-After`), parses the JSON, then builds a server and a transport for that one request. Any other method is a JSON 405 with `Allow`. Every response is `no-store`.
+
+Deviations and choices, each on purpose:
+
+- **The server registers only the tools the caller may call** (`denial(tool, caller) === null`), so the list and the calls agree. A name the account may not use (`forbidden`) and a name that does not exist both answer the SDK's protocol error (-32602), so the answer does not reveal admin tools. Each handler still goes through `callTool`, which checks scope and access again, validates the output and writes the audit line.
+- **`insufficient_scope` is decided before the SDK**, by a peek at the parsed body: a `tools/call` for a registered tool the grant lacks the scope for answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="mcp:write", resource_metadata=...` and runs nothing. The SDK's own `scopeChallenge` option was not used: it needs the grant's scopes inside the SDK's auth context and gives no gain over this check.
+- **One JSON-RPC message per request.** A batch is 400. The chosen revision has no batching, and a batch would run many calls on one authentication and one rate-limit hit. SPEC 6 now says so.
+- **CORS headers are built in `transport.ts`**, not with `allowOrigin` from `http.tsx` (Task 4 said it would reuse it). Hono drops `c.header` values when a handler returns a raw `Response`, which the transport does; the endpoint therefore passes explicit headers to `c.json` and copies them onto the transport's response. Same policy: an exact origin, never a wildcard or credentials; preflight allows `POST, OPTIONS` and the headers `Authorization, Content-Type, Accept, MCP-Protocol-Version`; `WWW-Authenticate` and `Retry-After` are exposed.
+- **A result over 1 MiB** becomes a tool error asking for less data; the cap is checked on the serialized `structuredContent` (UTF-8 bytes) in the handler, not in `callTool`. Success carries both `structuredContent` and the same JSON as text, for clients that read only text.
+- **Tool failures** (`not_found`, `invalid_input`, `busy`, `internal`, a tool's own code) are `isError` results with the tool's Indonesian message; `busy` therefore has no HTTP 503, because the call is already inside a JSON-RPC response.
+- **The 2026-07-28 shape:** a request with `MCP-Protocol-Version: 2026-07-28` is 400 from the SDK (tested), like any version it does not serve.
+- Two small Durable Object round trips per request (`mcpMetadata`, then `mcpAuthenticate`). Accepted for now; merging them would change the RPC contract of Tasks 2 and 4.
+
+Proof: `bun run check` clean; `transport.test.ts` 17 tests pass (missing, cookie-only, unknown and revoked tokens; MCP off; GET and DELETE 405; foreign Origin; preflight; oversized body, bad JSON, batch, 2026-07-28; initialize; filtered list and hints; scope challenge with nothing created; forged and unknown tools; undeclared argument; `auth.me` equals the browser's account; HTTP-to-MCP and MCP-to-HTTP note round trips; another account's note is not found; one audit line without arguments or token; the 1 MiB cap through a test registry); full `bun run test` 53 files, 502 tests pass; `bun run build` succeeds, Worker 1,007 kB (247 kB gzip) with the SDK in. Not run: `bun run check-branches`, any browser flow, any real client.
+

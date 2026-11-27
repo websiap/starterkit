@@ -124,7 +124,7 @@ Surface: tools only (list and call). No resources, prompts, subscriptions, sampl
 
 | Boundary | Policy |
 |---|---|
-| Endpoint | Exact `/mcp`; POST; GET/DELETE answer 405 with `Allow`, never HTML, before the transport sees them (the raw transport would open an event stream) |
+| Endpoint | Exact `/mcp`; POST, one JSON-RPC message per request (a batch is 400); GET/DELETE answer 405 with `Allow`, never HTML, before the transport sees them (the raw transport would open an event stream) |
 | Authentication | Bearer on every request; no cookie fallback; no query-string tokens |
 | Disabled | 404; no tool execution or grant issuance |
 | Payload | Max 128 KiB request, 1 MiB serialized result; oversized results return a bounded error with pagination guidance |
