@@ -1,6 +1,6 @@
 # Shared actions and MCP
 
-Status: proposed detailed design, revision 3 (2026-11-26). The user approved the architectural direction and, after two reviews, the simplifications recorded in section 14. Implemented in PLAN Tasks 1 to 7 on `main`; the gates in section 12 have local evidence except the real-client parts of gates 8 and 9, listed in the PLAN log (Task 7). Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
+Status: proposed detailed design, revision 3 (2026-11-26). The user approved the architectural direction and, after two reviews, the simplifications recorded in section 14. Implemented in PLAN Tasks 1 to 7 on `main`; the gates in section 12 have local evidence except Claude and ChatGPT (gate 9) and Google-only login (gate 8), listed in the PLAN log (Task 7); the local Inspector passed. Plan: [PLAN.md](./PLAN.md). Session state: [HANDOFF.md](./HANDOFF.md).
 
 ## 1. Outcome
 

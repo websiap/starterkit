@@ -8,7 +8,7 @@ Working on `main`. PLAN Tasks 1 to 7 are done as far as local evidence goes. Tas
 
 What is left is not code, it is verification against real software and a decision about pushing:
 
-1. **Real MCP Inspector** (SPEC gate 9): `npx @modelcontextprotocol/inspector` downloads a package, so it needs the user's OK. Run it against `bun run dev` with the `inspector` preset (see "Running it locally"), do connect, list, read, write, revoke, and record the result in the PLAN log. The flow was only simulated step by step so far.
+1. **Real MCP Inspector (done, 2.16.0):** connect, list, read, write and revoke passed in its own UI; see the PLAN log ("the real MCP Inspector"). To repeat it, see "Running the Inspector" below.
 2. **Claude and ChatGPT** (gate 9) stay **unverified** until a real flow runs against an explicitly authorized HTTPS test deployment with low-privilege accounts. Open questions: the revision each client sends in `initialize`; ChatGPT accepting a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server (it falls back to DCR otherwise, and there is none: stop and ask before adding DCR); the Claude callback may move to `claude.com`.
 3. **Google-only login** (gate 8) was never exercised in a browser (needs Google credentials). The consent uses the browser session whatever the login method.
 4. Before pushing: `bun run check-branches` (it checks committed HEAD only, so commit first). Republish the SPEC artifact (slug `a304f648-7067-4ed6-9d28-695945b7d730`), which still lacks the changes of Tasks 1 to 7.
@@ -39,7 +39,7 @@ Read in order:
 
 ## Verification
 
-`bun run check` clean; `bun run test` 54 files, 508 tests (Task 7 added 2; two unrelated files timed out once under host load and pass alone); `bun run build` succeeds. Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Not run: the real MCP Inspector, Claude, ChatGPT, Google-only login, `check-branches`.
+`bun run check` clean; `bun run test` 54 files, 508 tests (Task 7 added 2; two unrelated files timed out once under host load and pass alone); `bun run build` succeeds. Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Run: the real MCP Inspector 2.16.0. Not run: Claude, ChatGPT, Google-only login, `check-branches`.
 
 ## Running it locally (what worked in Task 6)
 
@@ -47,6 +47,13 @@ Read in order:
 - Browser: `@playwright/cli` is installed globally, but its `playwright-core` wants a Chromium build that is not cached. Launch with `executablePath` set to `~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`. Scripts lived in the session scratchpad and are gone; rebuild them from the PLAN log if needed.
 - Every local request shares the per-IP key `local`: more than 30 OAuth requests in a minute answer 429. Wait a minute between browser runs.
 - Stop the server with `fuser -k 5173/tcp`, then check for a leftover `workerd`.
+
+## Running the Inspector (what worked)
+
+- Needs `bun run dev` with MCP on (above). The Inspector is 2.x: an ad-hoc `--server-url` cannot connect (no DCR on this server). Write a catalog file `{ "mcpServers": { "websiap-local": { "type": "streamable-http", "url": "http://localhost:5173/mcp", "oauth": { "clientId": "mcp-inspector-dev", "scopes": "mcp:read mcp:write" } } } }` and run `BROWSER=none MCP_INSPECTOR_SECRET_STORE=memory npx -y @modelcontextprotocol/inspector@2.16.0 --web --catalog <file>`. It prints a URL with `MCP_INSPECTOR_API_TOKEN`; open it in a browser that is signed in to the app (`admin`), flip the server's switch, approve.
+- `MCP_INSPECTOR_SECRET_STORE=memory` matters without an OS keychain (WSL): otherwise the Inspector does not keep the tokens and asks for consent on every connect, which looks like a server bug and is not.
+- The UI is Mantine: switches are covered by their track (use `check({ force: true })`); the tool arguments editor is Ace (`Edit as JSON`, then type into `.ace_content`).
+- Never `pkill -f` with a pattern that also appears in your own command line: it kills the shell. Kill by PID. Stop the Inspector, `fuser -k 5173/tcp`, and the leftover dev `workerd` when done. The Inspector keeps files in `~/.mcp-inspector`.
 
 ## Next action
 
