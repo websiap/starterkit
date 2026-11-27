@@ -1,0 +1,41 @@
+// What the MCP settings mean at runtime. Pure: the settings validation and the Durable Object both use it.
+import { CLIENT_PRESETS, type ClientPreset } from './clients'
+
+export type McpSettings = { enabled: boolean; baseUrl: string; allowedClients: string[] }
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** The origin of a typed base URL, or null: HTTPS (HTTP only for a loopback host), no path, query, fragment or userinfo. */
+export function canonicalBaseUrl(value: string): string | null {
+  const typed = value.trim()
+  if (typed.includes('?') || typed.includes('#')) return null
+  let url: URL
+  try { url = new URL(typed) } catch { return null }
+  if (url.username || url.password || url.pathname !== '/') return null
+  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  return secure ? url.origin : null
+}
+
+export type McpRuntime = {
+  origin: string
+  /** The protected resource: `<origin>/mcp`. */
+  resource: string
+  /** Selected presets that may be used with this origin. */
+  clients: ClientPreset[]
+  /** What the configuration fingerprint covers: the origin and the sorted client IDs. */
+  binding: string
+}
+
+/**
+ * The live configuration, or null when MCP is off or not usable: disabled, no valid canonical URL, or no allowed
+ * client. A development preset counts only while the origin is loopback HTTP.
+ */
+export function runtimeOf(settings: McpSettings): McpRuntime | null {
+  if (!settings.enabled) return null
+  const origin = canonicalBaseUrl(settings.baseUrl)
+  if (!origin) return null
+  const loopback = origin.startsWith('http:')
+  const clients = CLIENT_PRESETS.filter(preset => settings.allowedClients.includes(preset.id) && (!preset.development || loopback))
+  if (clients.length === 0) return null
+  return { origin, resource: `${origin}/mcp`, clients, binding: JSON.stringify([origin, clients.map(preset => preset.id).sort()]) }
+}

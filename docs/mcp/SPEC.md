@@ -199,6 +199,8 @@ Invalidation is checked when a token is used, not pushed by other features, so n
 | Account deleted | Rows removed | Foreign-key cascade |
 | Browser logout | No effect on delegated connections | By design |
 
+Because the configuration fingerprint covers the whole allowed-client list, adding or removing any preset ends every existing grant, not only that client's. Until a refresh or revoke touches a mismatched grant, restoring the original URL, client list or role makes it valid again; the first refresh marks it revoked for good. A pause (MCP disabled, account inactive) never revokes.
+
 A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. All checks run when the token is used (section 4.3), with the one-round-trip window stated there.
 
 ## 8. Settings
@@ -213,9 +215,9 @@ New migrations are append-only and prefixed `mcp_`. Use foreign keys, indexes, e
 
 | Table | Contents |
 |---|---|
-| Clients (DCR or CIMD cache) | Preset ID, client ID, validated public metadata, redirect URIs, expiry |
-| Consent requests | Hashed nonce, browser-session binding, validated parameters, expiry |
-| Codes | Hash, bindings from 7.1, expiry |
+| Clients (CIMD cache) | Added with the OAuth flow (Task 4), only if the metadata fetch stays: preset ID, client ID, validated public metadata, redirect URIs, expiry |
+| Consent requests | Added with the OAuth flow (Task 4): hashed nonce, browser-session binding, validated parameters, expiry |
+| Codes | Added with the OAuth flow (Task 4): hash, bindings from 7.1, expiry |
 | Grants | User, client, resource, scopes, configuration fingerprint, user fingerprint, created/idle/absolute expiry, `revoked_at`, `last_refreshed_at` |
 | Access tokens | Hash, grant FK, expiry |
 | Refresh tokens | Hash, grant FK, consumed timestamp, expiry |

@@ -41,13 +41,13 @@ Acceptance: execution-log entry with versions, chosen revision, chosen registrat
 
 ## Task 2 — Persistence, settings and use-time invalidation
 
-- [ ] Add `src/features/mcp/plugin.ts` (after `auth` and `settings`) with `mcp_`-prefixed migrations for the SPEC 9 tables, all in `rowlessTables`, and thin `read`/`write` RPC wrappers. No alarm.
-- [ ] Add `src/features/mcp/settings.ts` (`mcp.enabled`, `mcp.baseUrl`, `mcp.allowedClients`) and `clients.ts` presets from Task 1 evidence (plus the development-only loopback preset).
-- [ ] Implement token generation with Web Crypto, hash-only storage, configuration and user fingerprints (SPEC 7.3), spent-refresh history with the per-grant cap, expiry and bounded pruning, row caps checked in the inserting transaction.
-- [ ] Implement `mcpAuthenticate(token)` as a `read` RPC method (SPEC 4.3): live enable, resource, client allowed, both fingerprints, active account, effective forced-password policy, scopes; returns the safe account projection, grant ID and scopes; counts the per-user rate window in memory; writes no SQL.
-- [ ] Implement in-memory rate windows in the `Db` instance: fixed-size maps, oldest-first eviction, `CF-Connecting-IP` only.
-- [ ] Implement admin revoke-all (`POST /api/admin/mcp/revoke-all`) and self-service list/revoke (`/api/mcp/connections`), same-origin writes, ownership in `server.ts`, available while runtime-disabled.
-- [ ] Tests: every row of the SPEC 7.3 invalidation table (including pause/resume, reactivation tradeoff and the hash-upgrade case), fingerprint mismatch after settings changes made through the real settings route, row caps, rate-window eviction, revoke-all, `mcpAuthenticate` proceeding while a backup holds the write lock, backup roundtrip with zero MCP rows.
+- [x] Add `src/features/mcp/plugin.ts` (after `auth` and `settings`) with `mcp_`-prefixed migrations for the grant and token tables (the consent, code and client-cache tables wait for Task 4, see the log), all in `rowlessTables`, and thin `read`/`write` RPC wrappers. No alarm.
+- [x] Add `src/features/mcp/settings.ts` (`mcp.enabled`, `mcp.baseUrl`, `mcp.allowedClients`) and `clients.ts` presets from Task 1 evidence (plus the development-only loopback preset).
+- [x] Implement token generation with Web Crypto, hash-only storage, configuration and user fingerprints (SPEC 7.3), spent-refresh history with the per-grant cap, expiry and bounded pruning, row caps checked in the inserting transaction.
+- [x] Implement `mcpAuthenticate(token)` as a `read` RPC method (SPEC 4.3): live enable, resource, client allowed, both fingerprints, active account, effective forced-password policy, scopes; returns the safe account projection, grant ID and scopes; counts the per-user rate window in memory; writes no SQL.
+- [x] Implement in-memory rate windows in the `Db` instance: fixed-size maps, oldest-first eviction, `CF-Connecting-IP` only. (The window class and the per-user call limit are done; the per-IP ceilings are applied where the endpoints exist, Tasks 4 and 5.)
+- [x] Implement admin revoke-all (`POST /api/admin/mcp/revoke-all`) and self-service list/revoke (`/api/mcp/connections`), same-origin writes, ownership in `server.ts`, available while runtime-disabled.
+- [x] Tests: every row of the SPEC 7.3 invalidation table (including pause/resume, reactivation tradeoff and the hash-upgrade case), fingerprint mismatch after settings changes made through the real settings route, row caps, rate-window eviction, revoke-all, `mcpAuthenticate` proceeding while a backup holds the write lock, backup roundtrip with zero MCP rows.
 
 Likely files: new `src/features/mcp/{plugin,contract,server,settings,clients,tokens,limits}.ts` (merge files where they stay small), `routes/api/mcp/connections/index.ts`, `[id].ts`, `routes/api/admin/mcp/revoke-all.ts`; tests `tokens.test.ts`, `invalidation.test.ts`, `limits.test.ts`.
 
@@ -172,3 +172,24 @@ Why CIMD: no unauthenticated `/oauth/register` endpoint, no client table and no 
 **Fixture finding that changes Task 5.** The raw transport answers `GET /mcp` with a long-lived `text/event-stream` even with no sessions (200). SPEC section 6 requires 405 and no streams, so the app's `/mcp` route must refuse GET and DELETE itself before the transport, and Task 5 must test what the transport does with a 2026-07-28-shaped request. The fixture pins the observed GET behavior, so an SDK change shows up as a failing test.
 
 **Proof.** `bun run check` clean. `bun run test -- src/features/mcp/protocol.test.ts`: 7 tests pass in workerd. Full `bun run test`: 44 files, 390 tests pass. Not run: `bun run build` (SDK is only imported by a test; browser-bundle check stays in Task 7), any real client.
+
+### 2026-11-27 — Task 2: persistence, settings and use-time invalidation
+
+Built in `src/features/mcp/`: `clients.ts` (presets: Claude, ChatGPT, development-only Inspector), `config.ts` (base URL rules, live configuration), `settings.ts` (`mcp.enabled`, `mcp.baseUrl`, `mcp.allowedClients`, section "Akses MCP"), `contract.ts`, `tokens.ts` (256-bit prefixed tokens, SHA-256 only, fingerprints), `limits.ts` (in-memory windows keyed by the Durable Object's state), `server.ts` (`authenticate`, `issueGrant`, `refreshGrant`, `listConnections`, `revokeConnection`, `revokeAll`), `plugin.ts` (migration `mcp_0001_grants`; RPC `mcpAuthenticate` read, `mcpListConnections` read, `mcpRevokeConnection` write, `mcpRevokeAll` write), routes `GET /api/mcp/connections`, `DELETE /api/mcp/connections/:id`, `POST /api/admin/mcp/revoke-all`, and tests `tokens`, `invalidation`, `limits` plus `testing.ts`.
+
+Deviations from the plan, each on purpose:
+
+- **Tables.** Only `mcp_grants`, `mcp_access_tokens` and `mcp_refresh_tokens` exist. The consent-request, authorization-code and CIMD-cache tables depend on the exact OAuth flow, so Task 4 adds them in `mcp_0002_*` rather than freezing guesses now (migrations are append-only). Consequence: `revokeAll` ends grants only; Task 4 must add pending authorizations to it, with a test.
+- **One small change in auth.** `auth/server.ts` exports `activeAccount(sql, id)`: an active account as `publicUser` shows it, plus its stored hash. It reuses the browser's projection and forced-password policy instead of copying them. No behavior of auth changed; the acceptance wording "no change to auth or settings source" is read as "no hook and no behavior change". Settings source is untouched.
+- **Clients.** Claude Code is left out (optional, not a gate, needs port-agnostic loopback matching); add it as a preset when wanted.
+- **Issuance and refresh have no RPC yet.** `issueGrant` and `refreshGrant` are server functions, tested inside the Durable Object; Task 4's token and consent routes wrap them in write RPC methods. Tests use them, never hand-inserted grants (only the spent-token cap test bulk-inserts spent rows).
+
+Behavior worth knowing (all tested):
+
+- Fingerprints bind a grant to the exact base URL plus the whole list of allowed clients, as the SPEC says. So **adding or removing any preset invalidates every existing grant**, including other clients' (document in the settings guide, Task 6). "Permanent" holds from the first refresh or revoke that touches the grant; until then, restoring the original URL, client list or role makes the grant valid again. A pause (MCP disabled, account inactive) never revokes; a binding mismatch does, on the next refresh.
+- A login that upgrades the password hash changes the fingerprint (tested with a legacy-iteration hash).
+- The per-grant cap of 2,000 spent refresh tokens equals about 21 days of one refresh every 15 minutes, so a client in constant use reconnects before the 30-day lifetime ends.
+- `mcpAuthenticate` writes no SQL and proceeds while a backup holds the write lock; revoking a connection waits for the backup (tested). Backups keep the three tables' schema and none of their rows.
+- Await points: hashes and fingerprints are awaited around the synchronous lookups. A change that lands in between either takes effect on the next call (revocation, the accepted window) or leaves a stale fingerprint that makes the grant unusable, never more permissive.
+
+Proof: `bun run check` clean; `src/features/mcp` 4 files, 49 tests pass (protocol 7, limits 4, tokens 18, invalidation 20); full `bun run test` 47 files, 432 tests pass; `bun run build` succeeds. Not run: `bun run check-branches` (nothing is pushed), any browser flow, any real client.
