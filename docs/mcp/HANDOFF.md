@@ -11,7 +11,7 @@ What is left is not code, it is verification against real software and a decisio
 1. **Real MCP Inspector (done, 2.16.0):** connect, list, read, write and revoke passed in its own UI; see the PLAN log ("the real MCP Inspector"). To repeat it, see "Running the Inspector" below.
 2. **Claude and ChatGPT** (gate 9) stay **unverified** until a real flow runs against an explicitly authorized HTTPS test deployment with low-privilege accounts. Open questions: the revision each client sends in `initialize`; ChatGPT accepting a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server (it falls back to DCR otherwise, and there is none: stop and ask before adding DCR); the Claude callback may move to `claude.com`.
 3. **Google-only login** (gate 8) was never exercised in a browser (needs Google credentials). The consent uses the browser session whatever the login method.
-4. Before pushing: `bun run check-branches` (it checks committed HEAD only, so commit first). Republish the SPEC artifact (slug `a304f648-7067-4ed6-9d28-695945b7d730`), which still lacks the changes of Tasks 1 to 7.
+4. Before pushing: `bun run check-branches` (it checks committed HEAD only, so commit first). The SPEC artifact (slug `a304f648-7067-4ed6-9d28-695945b7d730`) was republished on 2026-11-27 with the Tasks 1 to 7 changes (version `1795757344-f45d`); republish it again if the SPEC changes.
 
 Read in order:
 
@@ -57,5 +57,5 @@ Read in order:
 
 ## Next action
 
-1. Ask the user whether to run the real Inspector (downloads a package) and whether a HTTPS test deployment exists for Claude and ChatGPT; otherwise leave those as reported-unverified.
-2. Before any push: `bun run check-branches`; republish the SPEC artifact.
+1. Ask the user whether a HTTPS test deployment exists for Claude and ChatGPT; otherwise leave those as reported-unverified.
+2. Before any push: `bun run check-branches` (commit first).
