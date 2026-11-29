@@ -105,6 +105,15 @@ describe('overrides', () => {
   })
 })
 
+describe('disabled plugins', () => {
+  it('hides their settings, even against an override, and keeps their defaults readable', () => {
+    const built = buildRegistry(modules, { 'auth.minLength': { hidden: false, default: 14 } }, ['auth'])
+    expect(built.settings['auth.publicSignup']).toMatchObject({ hidden: true, default: false })
+    expect(built.settings['auth.minLength']).toMatchObject({ hidden: true, default: 14 })
+    expect(built.settings['site.title'].hidden).toBeUndefined()
+  })
+})
+
 describe('registry (real files)', () => {
   it('imports without throwing and exposes sorted sections', () => {
     const orders = registry.sections.map(s => s.order)

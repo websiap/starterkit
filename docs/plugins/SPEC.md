@@ -240,7 +240,10 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | sidebar entries, top-bar components | not shown |
 | filters | do not run |
 | MCP tools (`tools.ts`) | not offered |
+| settings (`settings.ts`) | hidden: not on the settings page and not saved; reads give the stored value or the default |
 | tests | skipped (`vitest.config.ts` excludes the folder) |
+
+Code that finds files per plugin (`import.meta.glob('/src/features/*/...')`) leaves out disabled plugins. `tests/disabled-plugins.test.ts` lists every such place with the test that proves it; a new place fails that test until it is added there, with its own test.
 
 ## Enforcement
 

@@ -1,5 +1,6 @@
 // Collects every `features/<name>/settings.ts` and the optional `src/project/settings.overrides.ts`.
 // Pure code: the Durable Object and the admin bundle both import it.
+import { PROJECT } from '@/app.config'
 import { validateSetting } from './contract'
 import type { SettingDefinition, SettingKey, SettingSection, SettingsDeclaration } from './define'
 
@@ -34,8 +35,10 @@ function checkDefault(key: string, definition: SettingDefinition) {
  * a duplicate or malformed section, an unknown section, a secret that is public or has a default,
  * a default that fails the setting's own validation, and any invalid override.
  * `modules` maps a file path to its module, so error messages can name the files.
+ * Settings of a `disabled` plugin stay readable (with their defaults) but are always hidden: the admin page does not
+ * list them and saving them is refused, whatever the overrides say.
  */
-export function buildRegistry(modules: Record<string, { default: SettingsDeclaration }>, overrides: SettingOverrides = {}): Registry {
+export function buildRegistry(modules: Record<string, { default: SettingsDeclaration }>, overrides: SettingOverrides = {}, disabled: readonly string[] = []): Registry {
   const sections = new Map<string, RegisteredSection & { file: string }>()
   const settings: Record<string, SettingDefinition> = {}
   const files = new Map<string, string>()
@@ -81,6 +84,12 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
     settings[key] = merged
   }
 
+  const off = new Set(disabled)
+  for (const [key, file] of files) {
+    const plugin = /\/features\/([^/]+)\/settings\.ts$/.exec(file)?.[1]
+    if (plugin && off.has(plugin)) settings[key] = { ...settings[key]!, hidden: true }
+  }
+
   const sorted = [...sections.values()]
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(({ file: _file, ...section }) => section)
@@ -95,4 +104,4 @@ if (Object.keys(import.meta.glob('/src/settings.overrides.ts')).length) {
 }
 
 /** The registry of this build. Built once at import; a bad declaration throws here, at startup. */
-export const registry = buildRegistry(modules, Object.values(overrideModules)[0]?.default)
+export const registry = buildRegistry(modules, Object.values(overrideModules)[0]?.default, PROJECT.disabled)
