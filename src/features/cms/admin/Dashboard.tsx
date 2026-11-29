@@ -8,7 +8,7 @@ import type { ListPage } from '@/features/list/contract'
 import { date } from '@/ui/shared'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
-import { StatusBadge } from './entries/shared'
+import { StatusBadge, entryPath } from './entries/shared'
 
 export default function Dashboard() {
   const { data: types } = useQuery<ContentTypeSummary[]>({ queryKey: ['/api/admin/types'] })
@@ -35,7 +35,7 @@ export default function Dashboard() {
       <CardContent>
         {!recent ? <p className="py-8 text-center text-sm text-muted-foreground" role="status">Memuat…</p>
           : recent.items.length ? <ul className="divide-y">{recent.items.map(entry => <li key={entry.id}>
-            <Link className="flex items-center justify-between gap-4 rounded-md py-4 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/admin/entries/${entry.id}`}>
+            <Link className="flex items-center justify-between gap-4 rounded-md py-4 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={entryPath({ type: 'artikel', id: entry.id })}>
               <div className="min-w-0"><p className="truncate font-medium">{entry.title || entry.slug}</p><p className="mt-1 text-xs text-muted-foreground">{date.format(new Date(entry.updatedAt))}</p></div>
               <StatusBadge status={entry.status} />
             </Link>

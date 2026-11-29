@@ -28,11 +28,11 @@ The plan is complete. Next candidates, none started:
 
 1. The MCP consent page describes only notes (`SCOPE_TEXT` in `src/features/mcp/consent.tsx`, from `main`). Let plugins describe their tool access: a filter or slot made on `main` first, then `bun run sync-main`.
 2. Run the branch release checks before the first release (`bun run release --dry-run`), and tag `cms/v0.1.0` only when asked.
-3. Known cosmetic issue: the breadcrumb of `/admin/entries/:id` shows "Dashboard".
 
 ## Useful context
 
 - Local dev: the `admin` account exists in `.wrangler/state`. The migrations upgraded its data, which holds: a `produk` type (schema v3 after a rename and its reverse), entries, two images, a `produk-detail` template on `/katalog/:slug`, built-in content (an article, a category, the pages `/tentang` and `/tentang/tim`), and two activated migrations. Browser checks used Playwright from a scratch folder, with the cached Chromium in `~/.cache/ms-playwright`. The dev server can miss a request during an HMR page reload; retry before you debug.
+- The entry editor is at `/admin/types/<type>/entries/<id>` (`entryPath` in `admin/entries/shared.tsx`), so the sidebar and breadcrumb pick the type's nav entry; a URL whose type does not match the entry shows the 404 page.
 - Field errors come back as `{ error, fields }` with status 400. A stale write returns 409 with `current`. A blocked delete returns 409 with `blocked: { children, references }`. A migration activation that fails returns 409 with `dryRun`.
 - The RPC stub type flattens some result unions (for example `ActivateMigration`). The route casts to the server's declared type.
 - `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names, and do not edit `builtin.ts` values to change a database (the seed has run).

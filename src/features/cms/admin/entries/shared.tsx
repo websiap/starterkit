@@ -20,3 +20,6 @@ export function deleteMessage(error: unknown): string {
   if (blocked.children.length) return `${error.message} Anak: #${blocked.children.join(', #')}.`
   return `${error.message} Dirujuk oleh: ${blocked.references.map(ref => `#${ref.entry} (${ref.type}.${ref.field})`).join(', ')}.`
 }
+
+/** An entry's editor sits under its type, so the sidebar and breadcrumb show the type's entry. */
+export const entryPath = (entry: { type: string; id: number }) => `/admin/types/${entry.type}/entries/${entry.id}`

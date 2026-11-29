@@ -17,7 +17,7 @@ import { Label } from '@/ui/components/label'
 import { Switch } from '@/ui/components/switch'
 import { Textarea } from '@/ui/components/textarea'
 import { EntryPicker, ImagePicker } from './pickers'
-import { StatusBadge, deleteMessage } from './shared'
+import { StatusBadge, deleteMessage, entryPath } from './shared'
 
 type Value = string | boolean | number | null
 type Form = { slug: string; parent: number | null; values: Record<string, Value> }
@@ -30,12 +30,12 @@ export function NewEntry() {
   return type ? <Editor key="new" type={type} /> : <Loading />
 }
 
-/** /admin/entries/:id */
+/** /admin/types/:id/entries/:entry */
 export default function EditEntry() {
-  const { id = '' } = useParams()
-  const { data: entry, error } = useQuery<Entry>({ queryKey: [`/api/admin/entries/${id}`], gcTime: 0, refetchOnWindowFocus: false })
+  const { id = '', entry: entryId = '' } = useParams()
+  const { data: entry, error } = useQuery<Entry>({ queryKey: [`/api/admin/entries/${entryId}`], gcTime: 0, refetchOnWindowFocus: false })
   const { data: type } = useQuery<ContentType>({ queryKey: [`/api/admin/types/${entry?.type}`], enabled: !!entry })
-  if (error) return <Missing />
+  if (error || (entry && entry.type !== id)) return <Missing />
   return entry && type ? <Editor key={entry.id} type={type} initial={entry} /> : <Loading />
 }
 
@@ -104,7 +104,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
       void run(() => request<Entry>(`/api/admin/types/${type.id}/entries`, 'POST', body()), async saved => {
         bypass.current = true
         toast.success('Draf dibuat.')
-        await navigate(`/admin/entries/${saved.id}`, { replace: true })
+        await navigate(entryPath(saved), { replace: true })
       })
     } else {
       void run(() => request<Entry>(`/api/admin/entries/${entry.id}`, 'PUT', { expectedRevision: entry.revision, ...body() }), () => { toast.success('Draf tersimpan. Situs publik belum berubah.') })

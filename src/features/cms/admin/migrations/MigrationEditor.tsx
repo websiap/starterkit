@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card'
 import { Label } from '@/ui/components/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/ui/components/table'
 import { Textarea } from '@/ui/components/textarea'
+import { entryPath } from '../entries/shared'
 import { MigrationStatus } from './MigrationList'
 
 /** /admin/migrations/:id */
@@ -100,7 +101,7 @@ function Editor({ initial }: { initial: Migration }) {
           <Textarea id="migration-json" className="min-h-80 font-mono text-xs" spellCheck={false} value={text} disabled={busy || activated} onChange={event => setText(event.target.value)} />
           <p className="text-xs text-muted-foreground">Operasi: rename, remove, changeType (konverter digits, text, textarea, markdown, date, boolean, select), dan require. values mengisi nilai per entri (draft, published, atau both).</p>
         </CardContent></Card>
-        {report && <Review report={report} />}
+        {report && <Review report={report} type={migration.type} />}
       </div>
       <aside className="space-y-6">
         <Card><CardHeader><CardTitle>Aktivasi</CardTitle></CardHeader><CardContent className="space-y-3">
@@ -124,7 +125,7 @@ function Editor({ initial }: { initial: Migration }) {
   </>
 }
 
-function Review({ report }: { report: MigrationDryRun }) {
+function Review({ report, type }: { report: MigrationDryRun; type: string }) {
   return <Card>
     <CardHeader><CardTitle>Hasil uji coba (skema v{report.baseVersion} → v{report.baseVersion + 1})</CardTitle></CardHeader>
     <CardContent className="space-y-6 text-sm">
@@ -148,7 +149,7 @@ function Review({ report }: { report: MigrationDryRun }) {
           <TableBody>
             {report.entries.flatMap(entry => entry.revisions.flatMap(revision => (revision.changes.length ? revision.changes : [null]).map((change, index) =>
               <TableRow key={`${entry.id}-${revision.which}-${index}`}>
-                <TableCell>{index === 0 && <Link className="hover:underline" to={`/admin/entries/${entry.id}`}>#{entry.id} {entry.title}</Link>}</TableCell>
+                <TableCell>{index === 0 && <Link className="hover:underline" to={entryPath({ type, id: entry.id })}>#{entry.id} {entry.title}</Link>}</TableCell>
                 <TableCell>{index === 0 && <Badge variant="outline">{WHICH[revision.which]}</Badge>}</TableCell>
                 {change ? <><TableCell><code className="text-xs">{change.field}</code></TableCell><TableCell className="text-muted-foreground">{show(change.before)}</TableCell><TableCell>{show(change.after)}</TableCell></>
                   : <TableCell colSpan={3} className="text-muted-foreground">Hanya nama field yang berubah.</TableCell>}

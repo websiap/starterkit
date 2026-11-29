@@ -14,7 +14,7 @@ import { Button } from '@/ui/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/ui/components/dropdown-menu'
 import { DataTable, type Column, type Facet } from '@/ui/data-table/DataTable'
 import { useDataTable } from '@/ui/data-table/use-data-table'
-import { StatusBadge, deleteMessage } from './shared'
+import { StatusBadge, deleteMessage, entryPath } from './shared'
 
 const FACETS: Facet[] = [{ id: 'status', title: 'Status', options: [
   { value: 'draft', label: 'Draf' }, { value: 'published', label: 'Terbit' }, { value: 'changed', label: 'Ada perubahan' },
@@ -34,7 +34,7 @@ function Entries({ type }: { type: ContentType }) {
 
   const columns: Column<EntrySummary>[] = [
     { id: 'title', header: definition.fields.find(field => field.name === definition.titleField)?.label ?? 'Judul', sortable: true, className: 'max-w-80', cell: entry => <>
-      <Link className="block truncate font-medium hover:text-primary hover:underline" to={`/admin/entries/${entry.id}`}>{entry.title || `(${definition.label} tanpa judul)`}</Link>
+      <Link className="block truncate font-medium hover:text-primary hover:underline" to={entryPath({ type: type.id, id: entry.id })}>{entry.title || `(${definition.label} tanpa judul)`}</Link>
       <span className="block truncate text-xs text-muted-foreground">{entry.slug}{entry.parent !== null && ` · di bawah #${entry.parent}`}</span>
     </> },
     { id: 'status', header: 'Status', cell: entry => <StatusBadge status={entry.status} /> },
@@ -61,7 +61,7 @@ function Entries({ type }: { type: ContentType }) {
       actions={entry => <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8" aria-label={`Aksi untuk ${entry.title ?? entry.slug}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem asChild><Link to={`/admin/entries/${entry.id}`}><Pencil />Edit</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild><Link to={entryPath({ type: type.id, id: entry.id })}><Pencil />Edit</Link></DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(entry)}><Trash2 />Hapus</DropdownMenuItem>
         </DropdownMenuContent>
