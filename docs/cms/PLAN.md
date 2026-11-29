@@ -17,9 +17,12 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 ## Phase 2: Render published templates in Hono
 
-- [ ] **2.1 Define the template contract and renderer.** Implement the node catalog, typed bindings, bounded repeat and presence rules, and safe URL rules. Make sure that each binding matches a field and that the renderer only receives approved public data.
-- [ ] **2.2 Add versioned templates and route bindings.** Store template drafts and published revisions in SQLite. Add an admin import, preview, publish, and restore flow. Keep preview behind admin authorization. Place explicit list and detail route bindings in the CMS plugin. Reject route conflicts before activation.
-- [ ] **2.3 Exercise a catalog and detail page.** Publish a product list and a detail view. Change the layout without changing the schema or entry. Preview the draft, publish it, then restore the previous template. Add coverage for stale data, missing optional fields, invalid bindings, and private data.
+- [x] **2.1 Define the template contract and renderer.** Implement the node catalog, typed bindings, bounded repeat and presence rules, and safe URL rules. Make sure that each binding matches a field and that the renderer only receives approved public data.
+  Done: `templates/contract.ts` (catalog, `checkLayout`, `safeUrl`), `templates/render.tsx` (markdown-it without HTML or images). Decisions in SPEC §3, "Template contract".
+- [x] **2.2 Add versioned templates and route bindings.** Store template drafts and published revisions in SQLite. Add an admin import, preview, publish, and restore flow. Keep preview behind admin authorization. Place explicit list and detail route bindings in the CMS plugin. Reject route conflicts before activation.
+  Done: migration `cms_0007_templates`, `templates/server.ts`, admin routes under `api/admin/{templates,bindings}`, the admin page `/admin/templates` (list, route bindings, editor with preview iframe). File-route conflicts are checked in the Worker (`templates/routes.ts`).
+- [x] **2.3 Exercise a catalog and detail page.** Publish a product list and a detail view. Change the layout without changing the schema or entry. Preview the draft, publish it, then restore the previous template. Add coverage for stale data, missing optional fields, invalid bindings, and private data.
+  Done: `templates.test.ts`, and the same flow in the browser on the dev server (errors, preview, publish, restore, a binding refused for `/posts/:slug`).
 
 **Exit:** CMS-05 and CMS-06 pass. Public requests never read draft templates or entries. The product list uses a bounded server query, not per-node database reads.
 

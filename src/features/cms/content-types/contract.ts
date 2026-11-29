@@ -52,8 +52,8 @@ export type ContentType = { id: string; schemaVersion: number; definition: Defin
 export type DefinitionChange = { kind: 'add' | 'remove' | 'change'; field?: string; message: string }
 /** What activating a definition would do. `baseVersion` is 0 for a new type; pass it back as `expectedSchemaVersion`. */
 export type DryRun = { isNew: boolean; baseVersion: number; changes: DefinitionChange[]; conflicts: DefinitionConflict[] }
-/** A change that existing entries block. `entries` lists their IDs; a migration (Phase 5) is the way through. */
-export type DefinitionConflict = { field?: string; message: string; entries: number[] }
+/** A change that existing entries or published templates block. A migration (Phase 5) is the way through. */
+export type DefinitionConflict = { field?: string; message: string; entries: number[]; templates?: string[] }
 
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: 'Teks', textarea: 'Teks panjang', markdown: 'Markdown', integer: 'Bilangan bulat', boolean: 'Ya/tidak',

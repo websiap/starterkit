@@ -6,17 +6,10 @@ import type { Entry } from '@/features/cms/entries/contract'
 import type { MediaItem } from '@/features/cms/media/contract'
 import { database } from '@/server/db'
 import { ORIGIN, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { PNG, uploadFile } from './media/testing'
 
 let admin = ''
 beforeEach(async () => { admin = (await bootstrapAdmin()).cookie })
-
-export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
-
-export function uploadFile(cookie: string, bytes: Uint8Array, name = 'foto.png', type = 'image/png') {
-  const form = new FormData()
-  form.set('file', new File([bytes.slice().buffer as ArrayBuffer], name, { type }))
-  return exports.default.fetch(new Request(`${ORIGIN}/api/admin/media`, { method: 'POST', headers: { Origin: ORIGIN, Cookie: cookie }, body: form }))
-}
 
 const api = (path: string, method = 'GET', body?: unknown) => call(`/api/admin/${path}`, { method, body, cookie: admin })
 const uploaded = async () => {

@@ -9,6 +9,7 @@ import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
+import * as templates from './templates/server'
 import type { PostInput } from './posts/contract'
 import type { Category } from './categories/contract'
 import type { PageInput } from './pages/contract'
@@ -126,6 +127,37 @@ const plugin = definePlugin({
     created_at TEXT NOT NULL
   );`,
     },
+    {
+      // Templates with their layout revisions, and the route bindings that put published templates on public paths.
+      name: 'cms_0007_templates',
+      sql: `CREATE TABLE cms_templates (
+    id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 1 AND 60),
+    type_id TEXT NOT NULL REFERENCES cms_types(id),
+    view TEXT NOT NULL CHECK(view IN ('list', 'detail')),
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    published_revision INTEGER CHECK(published_revision BETWEEN 1 AND revision),
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK((published_revision IS NULL) = (published_at IS NULL))
+  );
+  CREATE TABLE cms_template_revisions (
+    template_id TEXT NOT NULL REFERENCES cms_templates(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    layout TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('save', 'restore', 'migrate')),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (template_id, revision)
+  ) WITHOUT ROWID;
+  CREATE TABLE cms_bindings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pattern TEXT NOT NULL UNIQUE CHECK(length(pattern) BETWEEN 1 AND 200),
+    template_id TEXT NOT NULL REFERENCES cms_templates(id),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );`,
+    },
   ],
   rpc: {
     cmsListPosts: read(({ sql }: RpcContext, search: string) => posts.listPosts(sql, search)),
@@ -164,6 +196,19 @@ const plugin = definePlugin({
     cmsMediaKeys: read(({ sql }: RpcContext) => media.mediaKeys(sql)),
     cmsCreateMedia: write(({ sql }: RpcContext, object: media.MediaObject, userId: number) => media.createMedia(sql, object, userId)),
     cmsDeleteMedia: write(({ sql }: RpcContext, id: number) => media.deleteMedia(sql, id)),
+    cmsListTemplates: read(({ sql }: RpcContext) => templates.listTemplates(sql)),
+    cmsGetTemplate: read(({ sql }: RpcContext, id: string) => templates.getTemplate(sql, id)),
+    cmsCreateTemplate: write((ctx: RpcContext, document: unknown, userId: number) => atomic(ctx, sql => templates.createTemplate(sql, document, userId))),
+    cmsSaveTemplateDraft: write((ctx: RpcContext, id: string, document: unknown, expected: number, userId: number) =>
+      atomic(ctx, sql => templates.saveTemplateDraft(sql, id, document, expected, userId))),
+    cmsPublishTemplate: write((ctx: RpcContext, id: string, expected: number) => atomic(ctx, sql => templates.publishTemplate(sql, id, expected))),
+    cmsRestoreTemplateRevision: write((ctx: RpcContext, id: string, revision: number, expected: number, userId: number) =>
+      atomic(ctx, sql => templates.restoreTemplateRevision(sql, id, revision, expected, userId))),
+    cmsPreviewTemplate: read(({ sql }: RpcContext, id: string, options: { entry?: number; revision?: number }) => templates.previewTemplate(sql, id, options)),
+    cmsListBindings: read(({ sql }: RpcContext) => templates.listBindings(sql)),
+    cmsCreateBinding: write(({ sql }: RpcContext, pattern: string, templateId: string, userId: number) => templates.createBinding(sql, pattern, templateId, userId)),
+    cmsDeleteBinding: write(({ sql }: RpcContext, id: number) => templates.deleteBinding(sql, id)),
+    cmsResolvePath: read(({ sql }: RpcContext, path: string) => templates.resolvePath(sql, path)),
     cmsDeleteEntry: write((ctx: RpcContext, id: number, expected: number, userId: number) => atomic(ctx, sql => entries.deleteEntry(sql, id, expected, userId))),
   },
 })

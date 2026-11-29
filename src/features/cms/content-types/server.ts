@@ -5,6 +5,7 @@ import {
   type DefinitionError, type DryRun, type Field, parseDefinition,
 } from './contract'
 import { entryConflicts } from '@/features/cms/entries/server'
+import { templateConflicts } from '@/features/cms/templates/server'
 
 type TypeRow = { id: string; schema_version: number; definition: string; updated_at: string }
 
@@ -68,9 +69,9 @@ export function dryRunContentType(sql: SqlStorage, value: unknown): { definition
       },
     }
   }
-  // Published template bindings join these conflicts in Step 2.2.
   const before = JSON.parse(current.definition) as Definition
-  return { definition, dryRun: { isNew: false, baseVersion: current.schema_version, changes: diff(before, definition), conflicts: entryConflicts(sql, before, definition) } }
+  const conflicts = [...entryConflicts(sql, before, definition), ...templateConflicts(sql, definition)]
+  return { definition, dryRun: { isNew: false, baseVersion: current.schema_version, changes: diff(before, definition), conflicts } }
 }
 
 export type ActivateResult =

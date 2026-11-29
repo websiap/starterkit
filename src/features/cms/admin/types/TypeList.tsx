@@ -128,7 +128,7 @@ export function ImportDialog({ initial, onClose }: { initial: string; onClose: (
           : <ul className="list-disc space-y-1 pl-4">{report.dryRun.changes.map((change, index) => <li key={index}>{change.message}</li>)}</ul>}
         {report.dryRun.conflicts.length > 0 && <div className="space-y-1 text-destructive">
           <p className="font-medium">Bentrok dengan data yang ada:</p>
-          <ul className="list-disc space-y-1 pl-4">{report.dryRun.conflicts.map((conflict, index) => <li key={index}>{conflict.message} <span className="text-xs">(entri #{conflict.entries.join(', #')})</span></li>)}</ul>
+          <ul className="list-disc space-y-1 pl-4">{report.dryRun.conflicts.map((conflict, index) => <li key={index}>{conflict.message} <span className="text-xs">({[conflict.entries.length > 0 && `entri #${conflict.entries.join(', #')}`, conflict.templates?.length && `template ${conflict.templates.join(', ')}`].filter(Boolean).join('; ')})</span></li>)}</ul>
         </div>}
       </div>}
       <DialogFooter>

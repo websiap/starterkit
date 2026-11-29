@@ -176,6 +176,17 @@ The server makes sure that bindings name existing fields with compatible types. 
 
 An administrator imports or edits a template draft, previews it with sample data or an entry, and publishes it explicitly. Template revisions are independent from entry revisions. Restoring a template does not change entry content.
 
+### Template contract
+
+- Nodes: `section` (width), `stack` (gap), `grid` (columns 1 to 4, gap), `heading` (level 1 to 3), `text` (tone, size, format `date`, `number`, or `rupiah`), `image` (ratio, rounded), `link`, `markdown`, `list` (limit, columns, gap, order `newest`, `oldest`, or `title`), `badge`, `button` (a fixed `href`), and `breadcrumb`. Each node lists its props with named or bounded values. An unknown node, prop, or key is an error.
+- Bindings: a detail template binds `entry.<public field>` and `entry.url`. A hierarchical type adds the lists `entry.ancestors` and `entry.children` (`title`, `url`). A list template binds `items`; inside a `list`, `item.<public field>` and `item.url`. A binding names a path, never an expression. Its kind must fit the node: an `image` binds an image field, and a `markdown` node binds a Markdown field. `when` names a path, and the node renders only when that value is present.
+- A relation renders as the title and URL of its target, and only when the target is published. An image renders as `/media/:id`.
+- Limits: 200 nodes, depth 8, 48 list items, 500 characters of fixed text, and the same 64 KB file limit as definitions.
+- URLs: a relative path (`/x`, not `//x`), `https:`, `http:`, or `mailto:`. They are checked when a template is saved and again when it renders.
+- Markdown uses `markdown-it` with raw HTML off and Markdown images off (images come only through image fields). Links pass the same URL rule.
+- A schema change that would break a published template's binding is a dry-run conflict. The schema activation is refused, so the published revision stays good.
+- Preview: `GET /api/admin/templates/:id/preview?entry=&revision=`. It shows the draft layout with draft entry values, needs an admin session, and answers `no-store` and `noindex`.
+
 ## 4. AI access through MCP
 
 The starter's `mcp` plugin ([MCP specification](../mcp/SPEC.md)) gives AI clients access. Ruang adds no credential, token table, or API of its own for agents.

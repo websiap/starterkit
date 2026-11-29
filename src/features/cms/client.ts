@@ -1,4 +1,4 @@
-import { Boxes, FileText, Files, Home, Image, LayoutDashboard, Tags } from 'lucide-react'
+import { Boxes, FileText, Files, Home, Image, LayoutDashboard, LayoutTemplate, Tags } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
 
 // `home` is disabled in this project: this plugin serves /app and /admin, so it lists them too.
@@ -11,5 +11,6 @@ export default defineClient({
     { area: 'admin', path: '/admin/categories', label: 'Kategori', icon: Tags, order: 3 },
     { area: 'admin', path: '/admin/types', label: 'Tipe konten', icon: Boxes, order: 4 },
     { area: 'admin', path: '/admin/media', label: 'Media', icon: Image, order: 5 },
+    { area: 'admin', path: '/admin/templates', label: 'Template', icon: LayoutTemplate, order: 6 },
   ],
 })

@@ -1,0 +1,363 @@
+// Templates, their revisions, route bindings, and the public data a template receives (docs/cms/SPEC.md §3 and §5).
+// Public resolution reads only published templates and published entries. Preview is a separate, admin-only path.
+import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
+import { activeDefinition } from '@/features/cms/content-types/server'
+import type { EntryData } from '@/features/cms/entries/contract'
+import {
+  PATTERN, checkLayout, itemsLimit, parseTemplateDocument,
+  type Binding, type Node, type Template, type TemplateError, type TemplateRevision, type TemplateSummary, type View,
+} from './contract'
+
+type TemplateRow = { id: string; type_id: string; view: View; revision: number; published_revision: number | null; published_at: string | null; created_at: string; updated_at: string }
+type RevisionRow = { revision: number; layout: string; action: TemplateRevision['action']; created_at: string; username: string | null }
+
+const statusOf = (row: TemplateRow) => row.published_revision === null ? 'draft' : row.published_revision === row.revision ? 'published' : 'changed'
+const templateRow = (sql: SqlStorage, id: string) => sql.exec<TemplateRow>('SELECT * FROM cms_templates WHERE id = ?', id).toArray()[0]
+const summary = (row: TemplateRow): TemplateSummary => ({
+  id: row.id, type: row.type_id, view: row.view, status: statusOf(row), revision: row.revision, publishedRevision: row.published_revision, updatedAt: row.updated_at,
+})
+
+function revisionRow(sql: SqlStorage, id: string, revision: number): RevisionRow | undefined {
+  return sql.exec<RevisionRow>(
+    `SELECT r.revision, r.layout, r.action, r.created_at, u.username FROM cms_template_revisions r LEFT JOIN users u ON u.id = r.created_by
+     WHERE r.template_id = ? AND r.revision = ?`, id, revision,
+  ).toArray()[0]
+}
+const toRevision = (row: RevisionRow): TemplateRevision => ({ revision: row.revision, layout: JSON.parse(row.layout) as Node, action: row.action, createdAt: row.created_at, createdBy: row.username })
+
+export function listTemplates(sql: SqlStorage): TemplateSummary[] {
+  return sql.exec<TemplateRow>('SELECT * FROM cms_templates ORDER BY type_id, view, id').toArray().map(summary)
+}
+
+export function getTemplate(sql: SqlStorage, id: string): Template | null {
+  const row = templateRow(sql, id)
+  if (!row) return null
+  const history = sql.exec<RevisionRow>(
+    `SELECT r.revision, r.action, r.created_at, u.username FROM cms_template_revisions r LEFT JOIN users u ON u.id = r.created_by
+     WHERE r.template_id = ? ORDER BY r.revision DESC`, id,
+  ).toArray().map(r => ({ revision: r.revision, action: r.action, createdAt: r.created_at, createdBy: r.username }))
+  return {
+    ...summary(row), publishedAt: row.published_at,
+    draft: toRevision(revisionRow(sql, id, row.revision)!),
+    published: row.published_revision === null ? null : toRevision(revisionRow(sql, id, row.published_revision)!),
+    history,
+  }
+}
+
+export type TemplateWrite = { template: Template } | { errors: TemplateError[] } | { conflict: Template }
+
+/** Parses a template document and checks its layout against the active definition of its type. */
+function checkDocument(sql: SqlStorage, value: unknown): { id: string; type: string; view: View; layout: Node } | { errors: TemplateError[] } {
+  const parsed = parseTemplateDocument(value)
+  if ('errors' in parsed) return parsed
+  const { id, source, layout } = parsed.document
+  const active = activeDefinition(sql, source.type)
+  if (!active) return { errors: [{ path: 'source.type', message: `Tipe “${source.type}” tidak ada.` }] }
+  const errors = checkLayout(layout, active.definition, source.view)
+  return errors.length ? { errors } : { id, type: source.type, view: source.view, layout }
+}
+
+function insertRevision(sql: SqlStorage, id: string, revision: number, layout: Node, action: TemplateRevision['action'], userId: number | null, now: string) {
+  sql.exec('INSERT INTO cms_template_revisions (template_id, revision, layout, action, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    id, revision, JSON.stringify(layout), action, userId, now)
+}
+
+export function createTemplate(sql: SqlStorage, value: unknown, userId: number): { template: Template } | { errors: TemplateError[] } {
+  const checked = checkDocument(sql, value)
+  if ('errors' in checked) return checked
+  if (templateRow(sql, checked.id)) return { errors: [{ path: 'id', message: `Template “${checked.id}” sudah ada. Buka template itu untuk mengubahnya.` }] }
+  const now = new Date().toISOString()
+  sql.exec('INSERT INTO cms_templates (id, type_id, view, revision, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)', checked.id, checked.type, checked.view, now, now)
+  insertRevision(sql, checked.id, 1, checked.layout, 'save', userId, now)
+  return { template: getTemplate(sql, checked.id)! }
+}
+
+function forWrite(sql: SqlStorage, id: string, expected: number): { row: TemplateRow } | { conflict: Template } | null {
+  const row = templateRow(sql, id)
+  if (!row) return null
+  return row.revision === expected ? { row } : { conflict: getTemplate(sql, id)! }
+}
+
+/** Saves a new draft layout. The document's id and source must stay the same. Public pages do not change. */
+export function saveTemplateDraft(sql: SqlStorage, id: string, value: unknown, expected: number, userId: number): TemplateWrite | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const checked = checkDocument(sql, value)
+  if ('errors' in checked) return checked
+  const { row } = loaded
+  if (checked.id !== id) return { errors: [{ path: 'id', message: `ID template tidak boleh berubah (sekarang “${id}”).` }] }
+  if (checked.type !== row.type_id || checked.view !== row.view) return { errors: [{ path: 'source', message: `source tidak boleh berubah (sekarang ${row.type_id}, ${row.view}).` }] }
+  const now = new Date().toISOString()
+  insertRevision(sql, id, row.revision + 1, checked.layout, 'save', userId, now)
+  sql.exec('UPDATE cms_templates SET revision = ?, updated_at = ? WHERE id = ?', row.revision + 1, now, id)
+  return { template: getTemplate(sql, id)! }
+}
+
+/** Publishes the draft after checking it again against the active schema: an invalid draft never replaces the live one. */
+export function publishTemplate(sql: SqlStorage, id: string, expected: number): TemplateWrite | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row } = loaded
+  const errors = checkLayout(JSON.parse(revisionRow(sql, id, row.revision)!.layout), activeDefinition(sql, row.type_id)!.definition, row.view)
+  if (errors.length) return { errors }
+  const now = new Date().toISOString()
+  sql.exec('UPDATE cms_templates SET published_revision = revision, published_at = ?, updated_at = ? WHERE id = ?', now, now, id)
+  return { template: getTemplate(sql, id)! }
+}
+
+/** Copies a past layout into a new draft. It does not publish it, and it does not change entries. */
+export function restoreTemplateRevision(sql: SqlStorage, id: string, revision: number, expected: number, userId: number): TemplateWrite | { error: 'revision_not_found' } | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row } = loaded
+  const past = revisionRow(sql, id, revision)
+  if (!past) return { error: 'revision_not_found' }
+  const layout = JSON.parse(past.layout) as Node
+  const errors = checkLayout(layout, activeDefinition(sql, row.type_id)!.definition, row.view)
+  if (errors.length) return { errors }
+  const now = new Date().toISOString()
+  insertRevision(sql, id, row.revision + 1, layout, 'restore', userId, now)
+  sql.exec('UPDATE cms_templates SET revision = ?, updated_at = ? WHERE id = ?', row.revision + 1, now, id)
+  return { template: getTemplate(sql, id)! }
+}
+
+/** Published templates of a type whose bindings `next` would break (the content type dry run). */
+export function templateConflicts(sql: SqlStorage, next: Definition): DefinitionConflict[] {
+  const rows = sql.exec<TemplateRow & { layout: string }>(
+    `SELECT t.*, r.layout FROM cms_templates t JOIN cms_template_revisions r ON r.template_id = t.id AND r.revision = t.published_revision
+     WHERE t.type_id = ? ORDER BY t.id`, next.id,
+  ).toArray()
+  return rows.flatMap(row => {
+    const errors = checkLayout(JSON.parse(row.layout), next, row.view)
+    return errors.length ? [{ message: `Template terbit “${row.id}” tidak cocok lagi: ${errors[0]!.message} Ubah template dulu.`, entries: [], templates: [row.id] }] : []
+  })
+}
+
+// ---- Route bindings ----------------------------------------------------------------------------------------------
+
+type BindingRow = { id: number; pattern: string; template_id: string; type_id: string; view: View; created_at: string; username: string | null }
+const BINDINGS = `SELECT b.id, b.pattern, b.template_id, t.type_id, t.view, b.created_at, u.username FROM cms_bindings b
+  JOIN cms_templates t ON t.id = b.template_id LEFT JOIN users u ON u.id = b.created_by`
+const toBinding = (row: BindingRow): Binding => ({ id: row.id, pattern: row.pattern, template: row.template_id, type: row.type_id, view: row.view, createdAt: row.created_at, createdBy: row.username })
+const classOf = (pattern: string) => pattern.endsWith('*path') ? 2 : pattern.endsWith(':slug') ? 1 : 0
+
+export function listBindings(sql: SqlStorage): Binding[] {
+  return sql.exec<BindingRow>(`${BINDINGS} ORDER BY b.pattern`).toArray().map(toBinding)
+    .sort((a, b) => classOf(a.pattern) - classOf(b.pattern) || a.pattern.localeCompare(b.pattern))
+}
+
+/** Whether two patterns of the same class could answer the same path. Across classes the fixed order decides. */
+function overlaps(a: string, b: string): boolean {
+  if (classOf(a) !== classOf(b)) return false
+  if (classOf(a) === 2) {
+    const [pa, pb] = [a.slice(0, -'*path'.length), b.slice(0, -'*path'.length)]
+    return pa.startsWith(pb) || pb.startsWith(pa)
+  }
+  return a === b
+}
+
+/**
+ * Assigns a published template to a path pattern. The Worker has already refused patterns that a file route serves
+ * (`fileRouteConflict` in bindings.ts); this checks the pattern's form, the template, and the other bindings.
+ */
+export function createBinding(sql: SqlStorage, pattern: string, templateId: string, userId: number): { binding: Binding } | { error: string } {
+  if (!PATTERN.test(pattern)) return { error: 'Pola harus diawali “/”, berisi huruf kecil, angka, tanda hubung, lalu boleh diakhiri “:slug” atau “*path”.' }
+  const template = templateRow(sql, templateId)
+  if (!template) return { error: 'Template tidak ditemukan.' }
+  if (template.published_revision === null) return { error: 'Template harus sudah terbit.' }
+  const kind = classOf(pattern)
+  if (template.view === 'list' && kind !== 0) return { error: 'Template daftar dipasang di path tetap, tanpa :slug atau *path.' }
+  if (template.view === 'detail' && kind === 0) return { error: 'Template detail butuh :slug, atau *path untuk tipe berjenjang.' }
+  if (kind === 2 && !activeDefinition(sql, template.type_id)!.definition.hierarchical) return { error: '*path hanya untuk tipe berjenjang.' }
+  const clash = listBindings(sql).find(binding => overlaps(binding.pattern, pattern))
+  if (clash) return { error: `Bertabrakan dengan binding ${clash.pattern} → ${clash.template}.` }
+  const { id } = sql.exec<{ id: number }>('INSERT INTO cms_bindings (pattern, template_id, created_by, created_at) VALUES (?, ?, ?, ?) RETURNING id',
+    pattern, templateId, userId, new Date().toISOString()).one()
+  return { binding: toBinding(sql.exec<BindingRow>(`${BINDINGS} WHERE b.id = ?`, id).one()) }
+}
+
+export const deleteBinding = (sql: SqlStorage, id: number) => sql.exec('DELETE FROM cms_bindings WHERE id = ? RETURNING id', id).toArray().length !== 0
+
+// ---- Public data ---------------------------------------------------------------------------------------------------
+
+type EntryRow = { id: number; type_id: string; slug: string; parent_id: number | null; data: string; published_at: string | null; updated_at: string }
+type Mode = 'published' | 'preview'
+/** What a template receives for one entry. Images and relations become objects; private fields never appear. */
+export type PublicRecord = Record<string, unknown> & { url: string | null }
+export type RenderInput = { layout: Node; view: View; data: Record<string, unknown>; title: string | null; mode: Mode }
+
+/** Entry rows with the revision a mode shows: published revisions, or drafts for an admin preview. */
+function rows(sql: SqlStorage, mode: Mode, where: string, ...params: SqlStorageValue[]): EntryRow[] {
+  const [slug, parent, revision] = mode === 'published' ? ['e.published_slug', 'e.published_parent_id', 'e.published_revision'] : ['e.slug', 'e.parent_id', 'e.revision']
+  return sql.exec<EntryRow>(
+    `SELECT e.id, e.type_id, ${slug} AS slug, ${parent} AS parent_id, r.data, e.published_at, e.updated_at FROM cms_entries e
+     JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = ${revision} WHERE ${where}`, ...params,
+  ).toArray()
+}
+
+class PublicData {
+  #definitions = new Map<string, Definition>()
+  #detail = new Map<string, string | null>()
+  constructor(private sql: SqlStorage, private mode: Mode) {}
+
+  definition(type: string) {
+    if (!this.#definitions.has(type)) this.#definitions.set(type, activeDefinition(this.sql, type)!.definition)
+    return this.#definitions.get(type)!
+  }
+
+  /** The detail binding pattern of a type, if one exists. */
+  detailPattern(type: string) {
+    if (!this.#detail.has(type)) {
+      const binding = listBindings(this.sql).find(b => b.type === type && b.view === 'detail')
+      this.#detail.set(type, binding?.pattern ?? null)
+    }
+    return this.#detail.get(type)!
+  }
+
+  title(row: EntryRow) {
+    const value = (JSON.parse(row.data) as EntryData)[this.definition(row.type_id).titleField]
+    return typeof value === 'string' ? value : row.slug
+  }
+
+  /** The slug chain from the root, or null when an ancestor has no revision in this mode (a draft ancestor hides it). */
+  chain(row: EntryRow): EntryRow[] | null {
+    const chain = [row]
+    const seen = new Set([row.id])
+    for (let parent = row.parent_id; parent !== null;) {
+      const above = rows(this.sql, this.mode, 'e.id = ?' + (this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''), parent)[0]
+      if (!above || seen.has(above.id)) return null
+      chain.unshift(above); seen.add(above.id); parent = above.parent_id
+    }
+    return chain
+  }
+
+  url(row: EntryRow): string | null {
+    const pattern = this.detailPattern(row.type_id)
+    if (!pattern) return null
+    if (pattern.endsWith('*path')) {
+      const chain = this.chain(row)
+      return chain ? pattern.replace('*path', chain.map(r => r.slug).join('/')) : null
+    }
+    return pattern.replace(':slug', row.slug)
+  }
+
+  record(row: EntryRow): PublicRecord {
+    const definition = this.definition(row.type_id)
+    const data = JSON.parse(row.data) as EntryData
+    const out: PublicRecord = { url: this.url(row) }
+    for (const field of definition.fields) {
+      const value = data[field.name]
+      if (!field.public || value === undefined) continue
+      if (field.type === 'image') out[field.name] = { url: this.mode === 'published' ? `/media/${value}` : `/api/admin/media/${value}/file`, alt: this.title(row) }
+      else if (field.type === 'relation') {
+        // A relation shows only a published target, also in preview: the target's draft never reaches a template.
+        const target = rows(this.sql, 'published', 'e.id = ? AND e.published_revision IS NOT NULL', value as number)[0]
+        if (target) out[field.name] = { text: this.title(target), url: new PublicData(this.sql, 'published').url(target) }
+      } else out[field.name] = value
+    }
+    return out
+  }
+
+  detail(row: EntryRow): PublicRecord {
+    const record = this.record(row)
+    if (this.definition(row.type_id).hierarchical) {
+      const crumb = (r: EntryRow) => ({ title: this.title(r), url: this.url(r) })
+      record.ancestors = (this.chain(row) ?? [row]).slice(0, -1).map(crumb)
+      const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
+      record.children = rows(this.sql, this.mode, `e.${this.mode === 'published' ? 'published_parent_id' : 'parent_id'} = ?${published} ORDER BY e.id LIMIT 48`, row.id).map(crumb)
+    }
+    return record
+  }
+
+  /** At most `limit` entries of a type, in one query, without the ones that have no URL in this mode. */
+  list(type: string, limit: number, order: string): PublicRecord[] {
+    const titleField = this.definition(type).titleField
+    const sort = order === 'oldest' ? 'e.published_at ASC, e.id ASC' : order === 'title' ? `json_extract(r.data, '$.${titleField}') COLLATE NOCASE, e.id` : 'e.published_at DESC, e.id DESC'
+    const published = this.mode === 'published' ? ' AND e.published_revision IS NOT NULL' : ''
+    return rows(this.sql, this.mode, `e.type_id = ?${published} ORDER BY ${sort} LIMIT ?`, type, limit)
+      .map(row => this.record(row)).filter(record => this.mode === 'preview' || record.url !== null)
+  }
+}
+
+/** The order of the first list node that shows `items`. */
+function itemsOrder(layout: Node): string {
+  let order = 'newest'
+  const walk = (node: Node): boolean => {
+    if (node.type === 'list' && node.bind?.items === 'items') { order = String(node.props?.order ?? 'newest'); return true }
+    return (node.children ?? []).some(walk)
+  }
+  walk(layout)
+  return order
+}
+
+function match(pattern: string, segments: string[]): { slug?: string; path?: string } | null {
+  const parts = pattern === '/' ? [] : pattern.slice(1).split('/')
+  const captured: { slug?: string; path?: string } = {}
+  for (const [index, part] of parts.entries()) {
+    if (part === '*path') {
+      const rest = segments.slice(index)
+      if (!rest.length) return null
+      captured.path = rest.join('/')
+      return captured
+    }
+    if (index >= segments.length) return null
+    if (part === ':slug') captured.slug = segments[index]
+    else if (part !== segments[index]) return null
+  }
+  return parts.length === segments.length ? captured : null
+}
+
+/**
+ * The public fallback (SPEC §5): exact paths, then `:slug`, then `*path`. Only published templates and published
+ * entries; a request no binding answers returns null and goes on to the 404 page.
+ */
+export function resolvePath(sql: SqlStorage, path: string): RenderInput | null {
+  const clean = path.replace(/\/+$/, '') || '/'
+  const segments = clean === '/' ? [] : clean.slice(1).split('/')
+  if (segments.some(segment => !/^[a-z0-9-]+$/.test(segment))) return null
+  for (const binding of listBindings(sql)) {
+    const captured = match(binding.pattern, segments)
+    if (!captured) continue
+    const template = templateRow(sql, binding.template)!
+    if (template.published_revision === null) continue
+    const layout = JSON.parse(revisionRow(sql, template.id, template.published_revision)!.layout) as Node
+    const data = new PublicData(sql, 'published')
+    if (template.view === 'list') {
+      return { layout, view: 'list', mode: 'published', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
+    }
+    const row = findRow(sql, data, template.type_id, captured.path ?? captured.slug!)
+    if (row) return { layout, view: 'detail', mode: 'published', title: data.title(row), data: { entry: data.detail(row) } }
+  }
+  return null
+}
+
+/** A published entry by slug chain, walking published parents from the root. */
+function findRow(sql: SqlStorage, data: PublicData, type: string, path: string): EntryRow | null {
+  let found: EntryRow | undefined
+  const segments = path.split('/')
+  if (segments.length > 1 && !data.definition(type).hierarchical) return null
+  for (const segment of segments) {
+    found = rows(sql, 'published', 'e.type_id = ? AND e.published_revision IS NOT NULL AND e.published_slug = ? AND e.published_parent_id IS ?', type, segment, found?.id ?? null)[0]
+    if (!found) return null
+  }
+  return found ?? null
+}
+
+/**
+ * An admin preview of a template's draft (or a given revision) with draft entry values. Never reachable from the public
+ * fallback: the route sits under /api/admin and answers with no-store.
+ */
+export function previewTemplate(sql: SqlStorage, id: string, options: { entry?: number; revision?: number }): RenderInput | { error: string } | null {
+  const template = templateRow(sql, id)
+  if (!template) return null
+  const revision = revisionRow(sql, id, options.revision ?? template.revision)
+  if (!revision) return { error: 'Revisi template tidak ditemukan.' }
+  const layout = JSON.parse(revision.layout) as Node
+  const data = new PublicData(sql, 'preview')
+  if (template.view === 'list') return { layout, view: 'list', mode: 'preview', title: data.definition(template.type_id).label, data: { items: data.list(template.type_id, itemsLimit(layout), itemsOrder(layout)) } }
+  const row = options.entry !== undefined
+    ? rows(sql, 'preview', 'e.id = ? AND e.type_id = ?', options.entry, template.type_id)[0]
+    : rows(sql, 'preview', 'e.type_id = ? ORDER BY e.updated_at DESC LIMIT 1', template.type_id)[0]
+  if (!row) return { error: 'Belum ada entri untuk pratinjau.' }
+  return { layout, view: 'detail', mode: 'preview', title: data.title(row), data: { entry: data.detail(row) } }
+}
