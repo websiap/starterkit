@@ -35,6 +35,15 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 **Exit:** CMS-08 passes. Publishing and schema activation still happen only in the browser admin. Entry tools need Phase 1, and template tools need Phase 2.
 
+## Phase 5: Migrate schemas with existing data
+
+- [ ] **5.1 Define the migration contract.** Add append-only tables for migration drafts. Implement the operations, the converter list, per-entry values, and the limit on entries per migration. Implement the dry run with values before and after.
+- [ ] **5.2 Activate migrations.** Activate with the migration draft revision and the expected schema version. Repeat the dry run inside the write. Write the schema revision, entry revisions, and template revisions in one write. Rewrite template bindings for renames.
+- [ ] **5.3 Add the review screen and MCP tools.** Show the dry run in the admin: affected entries, values before and after, failures, and templates. Add the migration draft save (`mcp:write`), read, and dry run (`mcp:read`) tools. Do not add an activation tool.
+- [ ] **5.4 Exercise the product example.** Rename a field and convert text prices to integers on `produk`. Supply values for the prices the converter cannot read. Activate, check the public pages, then undo with a reverse migration. Cover a stale activation, an entry saved after the dry run, and a migration over the entry limit.
+
+**Exit:** CMS-10 passes. Activation still happens only in the browser admin.
+
 ## Verification per phase
 
 Run `bun run check` and the focused Workerd test file for the behavior that changed. Cover the public URL and the admin authorization boundary in Worker tests. Open the changed admin and public views in the browser. Before the first release with migrated content, run the branch release checks and exercise recovery on a copy.
@@ -44,4 +53,5 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 - In Step 1.1, set the limits the specification leaves open: file size, `maxLength`, select options, and revision size. The field catalog, name rules, reserved names, and the 50-field limit are already in the specification.
 - In Step 1.3, settle the media limits. In Step 1.4, settle the recovery procedure. Do not add R2 to the content type or template storage paths.
 - In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
+- In Step 5.1, settle the converter list and the entry limit per migration. Measure one activation at that limit.
 - In Step 3.2, write down the recovery steps for the actual deployment before any data change.

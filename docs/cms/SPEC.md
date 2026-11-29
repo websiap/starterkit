@@ -82,7 +82,40 @@ Administrators import and export JSON files. The database stores the active defi
 
 Import starts with a dry run, which reports changes and conflicts without writing. Activation checks the expected schema version and repeats the compatibility checks before it writes. A stale dry run cannot authorize a change against a newer schema.
 
-The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field, changing a label, and reordering fields are examples. Adding a required field, or making a field required, is rejected while a draft or published entry has no value for it. A rename, deletion, or type change that affects existing data requires an explicit migration. The first version has no migration format: activation rejects these changes. The migration format is later work, outside the phases in [PLAN.md](PLAN.md). A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
+The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field, changing a label, and reordering fields are examples. Adding a required field, or making a field required, is rejected while a draft or published entry has no value for it. A rename, deletion, or type change that affects existing data requires an explicit migration (below). Until Phase 5 delivers migrations, activation rejects these changes. A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
+
+### Schema migrations
+
+A migration changes a content type and its existing data together. A person or an AI client writes it as a draft. Only an administrator activates it, in the browser admin.
+
+```json
+{
+  "formatVersion": 1,
+  "type": "produk",
+  "baseSchemaVersion": 4,
+  "definition": { "...": "the complete new definition" },
+  "operations": [
+    { "op": "rename", "from": "nama", "to": "judul" },
+    { "op": "changeType", "field": "harga", "to": "integer", "convert": "digits" },
+    { "op": "require", "field": "kategori" },
+    { "op": "remove", "field": "kode_lama" }
+  ],
+  "values": {
+    "41": { "draft": { "harga": 85000 }, "published": { "harga": 80000 } },
+    "57": { "both": { "kategori": 3 } }
+  }
+}
+```
+
+- A migration draft belongs to one content type and names the `baseSchemaVersion` it starts from. It holds the complete new definition, ordered operations, and per-entry values.
+- The operations are `rename` (move a value to a new name), `remove` (drop a field; history keeps the old values), `changeType` with one of a fixed list of converters, and `require` (make a field required, with an optional default). A difference between the old and new definition that no operation explains is an error.
+- A converter is a named, deterministic rule, such as `digits` for text to integer. It cannot run code. Step 5.1 sets the list. Turning plain text into Markdown is a converter too, so that conversion is always explicit.
+- `values` supplies a value for an entry where a converter fails or a required field has no value. A value applies to the entry's working draft, its published revision, or both. Each value must pass the new definition.
+- A rename also rewrites the bindings that name the field in the type's templates. For any other change that breaks a published binding, the migration includes the new template revisions.
+
+A migration dry run writes nothing. It reports the affected entries with their values before and after, every value that fails conversion or validation, the entries that still need a value, and the templates that change. Activation needs a dry run with no failures.
+
+Activation takes the migration draft's revision and the expected schema version. It repeats the dry run inside the write and refuses with a conflict if the schema, an affected entry, or a template changed since then. In one write it adds the new schema revision, a new revision for each affected entry's draft and published revision, and the new template revisions. Old revisions keep the schema version that describes their data. Undoing a migration means activating a reverse migration. Step 5.1 limits the number of entries one migration may change, so that activation fits in one write.
 
 ## 2. Admin, storage, and publication
 
@@ -138,9 +171,9 @@ The starter's `mcp` plugin ([MCP specification](../mcp/SPEC.md)) gives AI client
 
 - The CMS declares tools in `src/features/cms/tools.ts`. The MCP server offers only declared tools, so the list of tools is the whole permission boundary for agents.
 - Every CMS tool has `access: 'admin'`. It runs in the Worker as the user who consented, after the CMS `contract.ts` parsers, and calls the same `Db` RPC methods as the admin routes. The same schema checks, `expectedRevision` conflicts, and draft rules apply.
-- Read tools need the `mcp:read` scope: list and read content types, entries (draft and published), templates, and route bindings, and dry-run a content type definition.
-- Write tools need the `mcp:write` scope. They only save an entry draft or a template draft. Saving a draft never changes public data.
-- No tool publishes, unpublishes, restores, deletes, activates a schema, changes a route binding, uploads or deletes media, or manages accounts or settings. An agent that acts for an administrator still cannot do these things. They stay in the browser admin.
+- Read tools need the `mcp:read` scope: list and read content types, entries (draft and published), templates, route bindings, and migration drafts, and dry-run a content type definition or a migration.
+- Write tools need the `mcp:write` scope. They only save an entry draft, a template draft, or a migration draft. Saving a draft never changes public data or the active schema.
+- No tool publishes, unpublishes, restores, deletes, activates a schema or a migration, changes a route binding, uploads or deletes media, or manages accounts or settings. An agent that acts for an administrator still cannot do these things. They stay in the browser admin.
 - A tool returns only what the admin API returns, with Indonesian error messages. A result that would exceed the MCP size limit returns a paged result or an error.
 - The starter's MCP rules handle the credential. An administrator enables MCP and allows each client. Each user consents to a client, with read-only access by default. Access tokens rotate through refresh tokens. A user revokes a connection at `/app/mcp`, and an administrator can revoke every connection. These grants are separate from login sessions.
 
@@ -177,6 +210,7 @@ The cutover must not maintain two writers for the same content. Keep a tested re
 | CMS-07 | Existing URLs, relations, and page visibility work after migration. Old plain text still displays as plain text. |
 | CMS-08 | An MCP client with an administrator's write grant can save an entry or template draft. The live site does not change. No CMS tool publishes, deletes, activates a schema, or changes a binding. A read-only grant cannot save a draft, a member's grant sees no CMS tools, and a revoked connection stops working. |
 | CMS-09 | Referenced media cannot be deleted. The recovery procedure covers SQL and R2 bytes. |
+| CMS-10 | An MCP client drafts a migration that renames a field and converts text prices to integers, with values for the prices the converter cannot read. The dry run lists every failure. An administrator activates it in the browser, and published pages show the converted values. A stale or failing migration changes nothing, and no tool activates a migration. |
 
 ## References
 

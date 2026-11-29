@@ -1,11 +1,11 @@
 # Ruang CMS handoff
 
-Updated: 2026-11-28  
+Updated: 2026-11-29  
 Branch: `usecase/cms`
 
 ## Current state
 
-This session compared Payload CMS 3.94.2 and WebSiap CMS, then recorded the approved direction in [SPEC.md](SPEC.md). [PLAN.md](PLAN.md) tracks implementation status. A review then closed gaps in the specification: hierarchical types, slug scope, relation `onDelete`, entry deletion, binding resolution through the CMS fallback, draft media access, and revision retention. This work changed documentation only. Nothing was deployed.
+This session compared Payload CMS 3.94.2 and WebSiap CMS, then recorded the approved direction in [SPEC.md](SPEC.md). [PLAN.md](PLAN.md) tracks implementation status. A review then closed gaps in the specification: hierarchical types, slug scope, relation `onDelete`, entry deletion, binding resolution through the CMS fallback, draft media access, and revision retention. Later sessions aligned agent access with the starter's `mcp` plugin and added schema migrations (SPEC §1 "Schema migrations", PLAN Phase 5): AI drafts and dry-runs a migration through MCP, and only an administrator activates it in the browser. A review artifact with diagrams and mockups mirrors the spec: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr. This work changed documentation only and is pushed. Nothing was deployed.
 
 The code baseline is `2a5e07c`. The `cms` plugin serves the article, category, and hierarchical page features. Articles and pages store plain text and have one mutable record per item. No generic content type editor, template renderer, or CMS agent access exists on this baseline.
 
