@@ -19,13 +19,15 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 **Exit:** CMS-05 and CMS-06 pass. Public requests never read draft templates or entries. The product list uses a bounded server query, not per-node database reads.
 
-## Phase 3: Migrate existing Ruang content
+## Phase 3: Replace the legacy feature
 
-- [ ] **3.1 Map the old model.** Define the article, category, and page types. Map stable IDs, categories, slugs, timestamps, body formats, and visibility. Preserve the page tree and the rule that a draft ancestor hides its descendants.
-- [ ] **3.2 Test migration and recovery on a copy.** Compare counts, category references, generated paths, breadcrumbs, and draft visibility. Include slugs that collide once the data shares the generic model's uniqueness scope, missing parents, old text with Markdown syntax, and an unpublish case. A failed migration must leave the old data usable.
-- [ ] **3.3 Switch writers and readers.** Take a recovery snapshot before cutover. Prevent concurrent edits during the copy and switch. Replace old writers only after the generic admin can edit the migrated data. Remove obsolete routes and code after the switch. Keep applied migration names unchanged. Defer deletion of legacy tables until recovery no longer depends on them.
+Ruang CMS has no production data, so this phase replaces the legacy feature without moving data (SPEC §5).
 
-**Exit:** CMS-07 passes on an upgrade fixture and a fresh installation. There is one writer for each content record.
+- [ ] **3.1 Add the built-in types.** Define the article, category, and page types, their templates, and the bindings for `/`, `/posts/:slug`, and page paths. Seed them through an append-only migration so that fresh and upgraded databases both get them. Keep the page tree rule that a draft ancestor hides its descendants.
+- [ ] **3.2 Remove the legacy feature.** Remove the legacy public routes, admin pages, RPC methods, and their tests. Keep `cms_0001_posts`, `cms_0002_categories`, and `cms_0003_pages` in the code, and drop their tables in a new migration. Reset or seed local development data again.
+- [ ] **3.3 Exercise the built-in types.** On a fresh installation, publish an article with a category and a page tree. Cover drafts, a draft ancestor, deleting a category, and deleting a page with children.
+
+**Exit:** CMS-07 passes. No legacy table, route, or RPC method remains.
 
 ## Phase 4: Add MCP tools for drafts
 
@@ -46,12 +48,12 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 ## Verification per phase
 
-Run `bun run check` and the focused Workerd test file for the behavior that changed. Cover the public URL and the admin authorization boundary in Worker tests. Open the changed admin and public views in the browser. Before the first release with migrated content, run the branch release checks and exercise recovery on a copy.
+Run `bun run check` and the focused Workerd test file for the behavior that changed. Cover the public URL and the admin authorization boundary in Worker tests. Open the changed admin and public views in the browser. Before the first release, run the branch release checks.
 
 ## Decisions before implementation
 
 - In Step 1.1, set the limits the specification leaves open: file size, `maxLength`, select options, and revision size. The field catalog, name rules, reserved names, and the 50-field limit are already in the specification.
 - In Step 1.3, settle the media limits. In Step 1.4, settle the recovery procedure. Do not add R2 to the content type or template storage paths.
 - In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
+- In Step 3.1, choose the body field type of the built-in article and page types.
 - In Step 5.1, settle the converter list and the entry limit per migration. Measure one activation at that limit.
-- In Step 3.2, write down the recovery steps for the actual deployment before any data change.

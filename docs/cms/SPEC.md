@@ -177,25 +177,28 @@ The starter's `mcp` plugin ([MCP specification](../mcp/SPEC.md)) gives AI client
 - A tool returns only what the admin API returns, with Indonesian error messages. A result that would exceed the MCP size limit returns a paged result or an error.
 - The starter's MCP rules handle the credential. An administrator enables MCP and allows each client. Each user consents to a client, with read-only access by default. Access tokens rotate through refresh tokens. A user revokes a connection at `/app/mcp`, and an administrator can revoke every connection. These grants are separate from login sessions.
 
-## 5. Routes and cutover
+## 5. Routes and the legacy feature
 
 The CMS plugin owns route bindings between published templates and public paths. A binding is the explicit assignment of a path pattern to a view. Templates do not register routes by themselves. The route patterns are a collection list, a detail route with `:slug`, and, for a hierarchical type, a detail route with `*path` that matches the slug chain. Public lookups use only published entries and templates.
 
 Bindings live in the database, so the CMS plugin's public fallback (`routes/public/[...path].tsx`) serves them. File routes of every plugin answer first, so a binding can never shadow them. Activation rejects a pattern that a file route already serves, because the binding would never answer. It also rejects a pattern that overlaps another binding. The fallback resolves bindings in a fixed order: exact paths, then `:slug` patterns, then `*path` patterns. A request that no binding matches goes on to the 404 page.
 
-The current article, category, and page features stay active during development. Cutover moves all existing data to the generic model before it removes the old read and write paths. It preserves:
+### Replacing the legacy feature
 
-| Existing behavior | Cutover requirement |
+Ruang CMS has no production data. The generic model replaces the current article, category, and page features without moving their data. There is no data cutover, no recovery path for legacy content, and no period with two writers. The legacy features stay active during development only so that the site keeps working until bindings can serve it.
+
+The replacement removes the legacy routes, admin pages, and RPC methods. The applied migrations `cms_0001_posts`, `cms_0002_categories`, and `cms_0003_pages` stay in the code, because a database that applied them refuses to start without them. A new append-only migration drops their tables. Local development data is reset or seeded again.
+
+Every database, fresh or upgraded, starts with built-in article, category, and page types, their published templates, and their bindings. An administrator can change them like any other type. They keep the behavior the legacy features have:
+
+| Behavior | Requirement for the built-in types |
 |---|---|
-| `/` and `/posts/:slug` | Keep both URLs and current published visibility. These are file routes today: cutover removes the files so that bindings can serve the paths. |
-| Page paths and breadcrumbs | Keep the slug chain and publication rules for ancestors, through a hierarchical type and a `*path` binding. |
-| Draft posts and pages | Keep drafts off the public site. |
-| Plain-text bodies | Preserve their display. Do not interpret them as Markdown without an explicit conversion. |
-| Category references | Keep the relation with `onDelete: "clear"`. Deleting a category leaves its posts uncategorized. |
-| Pages with children | Keep the rule that a page with children cannot be deleted. |
-| Admin access | Keep editing and preview behind the starter's admin authorization. |
-
-The cutover must not maintain two writers for the same content. Keep a tested recovery path before switching public reads or removing legacy code.
+| `/` and `/posts/:slug` | Bindings serve both URLs. These are file routes today: the replacement removes the files so that bindings can serve the paths. |
+| Page paths and breadcrumbs | The page type is hierarchical and has a `*path` binding. A draft ancestor hides its descendants. |
+| Draft posts and pages | Drafts stay off the public site. |
+| Category references | The article's category relation uses `onDelete: "clear"`. Deleting a category leaves its articles uncategorized. |
+| Pages with children | A page with children cannot be deleted. |
+| Admin access | Editing and preview stay behind the starter's admin authorization. |
 
 ## 6. Acceptance
 
@@ -207,7 +210,7 @@ The cutover must not maintain two writers for the same content. Keep a tested re
 | CMS-04 | An incompatible schema or stale activation fails without changing live data. |
 | CMS-05 | A template change restyles a list and a detail view without a deploy or content edit. |
 | CMS-06 | Anonymous preview, private bindings, raw code, unknown nodes, and invalid URLs cannot reach the public renderer. Anonymous requests cannot fetch draft-only media. |
-| CMS-07 | Existing URLs, relations, and page visibility work after migration. Old plain text still displays as plain text. |
+| CMS-07 | On a fresh installation, the built-in article, category, and page types serve `/`, `/posts/:slug`, and page paths with the behavior in §5. The legacy tables, routes, and RPC methods are gone. |
 | CMS-08 | An MCP client with an administrator's write grant can save an entry or template draft. The live site does not change. No CMS tool publishes, deletes, activates a schema, or changes a binding. A read-only grant cannot save a draft, a member's grant sees no CMS tools, and a revoked connection stops working. |
 | CMS-09 | Referenced media cannot be deleted. The recovery procedure covers SQL and R2 bytes. |
 | CMS-10 | An MCP client drafts a migration that renames a field and converts text prices to integers, with values for the prices the converter cannot read. The dry run lists every failure. An administrator activates it in the browser, and published pages show the converted values. A stale or failing migration changes nothing, and no tool activates a migration. |
