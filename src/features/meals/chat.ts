@@ -4,7 +4,7 @@ import { createModels, createProvider, type Model } from '@earendil-works/pi-ai'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { database } from '@/server/db'
 import { AI_NOT_CONFIGURED, type AiConfig } from '@/features/ai/contract'
-import { createTools } from '@/features/meals/tools'
+import { createTools } from '@/features/meals/agent-tools'
 import { ATTACHMENTS_MARKER, type ChatEvent, type ChatMessage, type ChatRow, type ContentBlock } from '@/features/meals/types'
 
 /** A chat session ends after this much inactivity; the next message starts a fresh one. */
