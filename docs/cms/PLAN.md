@@ -27,13 +27,13 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 **Exit:** CMS-07 passes on an upgrade fixture and a fresh installation. There is one writer for each content record.
 
-## Phase 4: Add scoped AI draft access
+## Phase 4: Add MCP tools for drafts
 
-- [ ] **4.1 Review starter support.** Neither `main` nor this branch has an MCP plugin. The starter offers `serverApi` (signed server-to-server requests), which does not provide per-agent tokens. Sync `main`, check again, and if no fitting extension point exists, add it on `main` first. Do not copy the shared WebSiap CMS transfer secret model into Ruang.
-- [ ] **4.2 Add read and draft operations.** Allow the agent to read definitions and write entry or template drafts. Call the same CMS rules as the admin. Keep token rotation and revocation separate from login sessions.
-- [ ] **4.3 Exercise the permission boundary.** Make sure that an agent can write a draft but cannot publish, delete, activate a schema, or change an account. Make sure that a revoked token no longer works.
+- [ ] **4.1 Add read tools.** Create `src/features/cms/tools.ts`, following `src/features/notes/tools.ts`. Add `read` tools with `access: 'admin'` for content types, entries, templates, and route bindings, plus the content type dry run. Build the input and output schemas from the CMS `contract.ts` limits. Do not add a CMS credential or token table, and do not copy the shared WebSiap CMS transfer secret model.
+- [ ] **4.2 Add draft tools.** Add `write` tools that save an entry draft and a template draft. They call the same RPC methods and parsers as the admin routes and require `expectedRevision`. Do not declare tools for publishing, unpublishing, restoring, deleting, schema activation, bindings, media, accounts, or settings.
+- [ ] **4.3 Exercise the permission boundary.** Write tool tests next to the plugin (`callTool` with a real session). Check that a draft saved through MCP leaves the live site unchanged, that a read-only grant cannot save, that a member sees no CMS tools, that a stale `expectedRevision` returns a conflict, and that a revoked connection fails. Try the flow once with the local MCP Inspector.
 
-**Exit:** CMS-08 passes. All production publish and schema activation actions still require an administrator.
+**Exit:** CMS-08 passes. Publishing and schema activation still happen only in the browser admin. Entry tools need Phase 1, and template tools need Phase 2.
 
 ## Verification per phase
 
@@ -41,7 +41,7 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 
 ## Decisions before implementation
 
-- In Step 1.1, set file and field limits. Use the explicit `public` field flag from the specification.
+- In Step 1.1, set the limits the specification leaves open: file size, `maxLength`, select options, and revision size. The field catalog, name rules, reserved names, and the 50-field limit are already in the specification.
 - In Step 1.3, settle the media limits. In Step 1.4, settle the recovery procedure. Do not add R2 to the content type or template storage paths.
 - In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
 - In Step 3.2, write down the recovery steps for the actual deployment before any data change.

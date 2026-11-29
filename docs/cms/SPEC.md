@@ -4,7 +4,7 @@ Status: approved direction. This document defines the target behavior, not the c
 
 ## Goal
 
-An administrator defines a content type in a JSON file. Ruang adds a list and editor for that type without a code change or deploy. An administrator or AI agent can also draft a public template without a deploy. The administrator previews it before publication.
+An administrator defines a content type in a JSON file. Ruang adds a list and editor for that type without a code change or deploy. An administrator, or an AI client acting for one through MCP, can also draft a public template without a deploy. The administrator previews it before publication.
 
 Ruang keeps Hono SSR, React admin, and SQLite in the starter's Durable Object. All CMS behavior belongs in `src/features/cms/` or project extension files. R2 stores media bytes only. Ruang does not install Payload, run a visual builder, or execute code from content or templates.
 
@@ -33,6 +33,31 @@ A content type definition is a JSON document that describes a record and its adm
 - The initial field catalog is text, textarea, Markdown, integer, boolean, date, select, image, and single relation. A relation stores the stable ID of an entry in a named type.
 - Each field type accepts only its documented properties. The server rejects unknown keys, duplicate names, invalid defaults, and invalid relation targets. The type contract sets finite limits on sizes and field counts.
 - Entry identity, slug, parent, revisions, timestamps, and publication state belong to Ruang. They do not appear as custom field names.
+
+### Definition contract
+
+Top-level keys are `formatVersion` (must be `1`), `id`, `label`, `titleField`, `hierarchical` (optional boolean), and `fields`. Any other key is rejected.
+
+- `id` matches `^[a-z][a-z0-9-]{0,39}$`. A field `name` matches `^[a-z][a-z0-9_]{0,39}$`.
+- `label` is a non-empty string, for the type and for each field.
+- `fields` holds 1 to 50 fields.
+- These field names are reserved: `id`, `slug`, `parent`, `status`, `revision`, `created_at`, `updated_at`, `published_at`.
+
+Every field accepts `name`, `type`, `label`, `required`, and `public`. Each type adds only these properties:
+
+| Type | Extra properties | Rules |
+|---|---|---|
+| `text` | `maxLength`, `default` | |
+| `textarea` | `maxLength`, `default` | |
+| `markdown` | `maxLength` | Rendered without raw HTML. |
+| `integer` | `min`, `max`, `default` | `min` ≤ `max`. `default` is an integer within the bounds. |
+| `boolean` | `default` | `default` is `true` or `false`. |
+| `date` | `default` | |
+| `select` | `options`, `default` | `options` is a non-empty list. `default` is one of the options. |
+| `image` | none | Refers to a media record. |
+| `relation` | `target`, `onDelete` | `target` names an existing type. `onDelete` is `restrict` or `clear`. |
+
+Step 1.1 sets the remaining limits: the maximum file size, the default and maximum `maxLength`, the number of select options, and the maximum size of one revision.
 - `"hierarchical": true` lets each entry have an optional parent entry of the same type. Its public path is the slug chain from the root (`/about/team`). The server rejects a missing parent and a parent that would create a cycle. An entry with children cannot be deleted.
 
 ### Slugs
@@ -40,7 +65,7 @@ A content type definition is a JSON document that describes a record and its adm
 - Ruang suggests a slug from `titleField` when the editor leaves it empty. The editor can change it.
 - Slug and parent belong to the revision, like field data. A draft can change them without changing the live URL. The URL changes when that draft is published.
 - A slug is unique per type, or among siblings with the same parent in a hierarchical type. A save checks the slug against the drafts and published revisions of other entries in that scope, and publish checks again. A conflict returns a field error and changes nothing.
-- A slug cannot use a reserved path segment of the starter or another plugin.
+- A slug cannot use a reserved path segment of the starter or another plugin, such as `app`, `admin`, `api`, `mcp`, `oauth`, or `.well-known`.
 
 ### Relations
 
@@ -57,7 +82,7 @@ Administrators import and export JSON files. The database stores the active defi
 
 Import starts with a dry run, which reports changes and conflicts without writing. Activation checks the expected schema version and repeats the compatibility checks before it writes. A stale dry run cannot authorize a change against a newer schema.
 
-The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field or changing a label are examples. A rename, deletion, or type change that affects existing data requires an explicit migration. The first version has no migration format: activation rejects these changes. The migration format is later work, outside the phases in [PLAN.md](PLAN.md). A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
+The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field, changing a label, and reordering fields are examples. Adding a required field, or making a field required, is rejected while a draft or published entry has no value for it. A rename, deletion, or type change that affects existing data requires an explicit migration. The first version has no migration format: activation rejects these changes. The migration format is later work, outside the phases in [PLAN.md](PLAN.md). A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
 
 ## 2. Admin, storage, and publication
 
@@ -72,7 +97,7 @@ SQLite uses fixed tables for content types, schema revisions, entries, and entry
 - Unpublish removes the public revision from live reads. It preserves the draft and history. Restoring a past revision creates a new draft and does not publish it.
 - Only authorized administrators can preview drafts. Public routes cannot opt in to draft reads with a query parameter. Preview responses use `no-store`.
 - Media metadata and references stay in SQLite. Media bytes stay in R2. The admin cannot delete media that active drafts or published revisions still use. A rollback reports missing dependencies rather than publishing a broken revision.
-- The public media route serves an object only when a published revision references it through a public field. Other media is served only to administrators, with `no-store`. A guessed media ID does not expose a draft image.
+- The public media route serves an object only when a published revision references it through a public field. Other media is served only to administrators, with `no-store`. An anonymous request for such media gets 404, like a missing object, so a guessed media ID does not expose a draft image or reveal that it exists.
 
 A SQL backup covers CMS definitions, entries, revisions, templates, and media metadata. It does not include R2 bytes. The media workflow must document how to back up and recover the bucket separately.
 
@@ -105,9 +130,21 @@ A binding is a typed reference to data supplied by the server. A template can te
 
 The server makes sure that bindings name existing fields with compatible types. It also enforces limits on tree depth, node count, and list size. It escapes text, checks URL schemes, and renders Markdown without raw HTML. Invalid templates never replace the last good published revision.
 
-An administrator imports or edits a template draft, previews it with sample data or an entry, and publishes it explicitly. Template revisions are independent from entry revisions. Restoring a template does not change entry content. An AI agent can read definitions and write drafts with a scoped credential. It cannot activate schemas, publish, delete entries, or manage accounts.
+An administrator imports or edits a template draft, previews it with sample data or an entry, and publishes it explicitly. Template revisions are independent from entry revisions. Restoring a template does not change entry content.
 
-## 4. Routes and cutover
+## 4. AI access through MCP
+
+The starter's `mcp` plugin ([MCP specification](../mcp/SPEC.md)) gives AI clients access. Ruang adds no credential, token table, or API of its own for agents.
+
+- The CMS declares tools in `src/features/cms/tools.ts`. The MCP server offers only declared tools, so the list of tools is the whole permission boundary for agents.
+- Every CMS tool has `access: 'admin'`. It runs in the Worker as the user who consented, after the CMS `contract.ts` parsers, and calls the same `Db` RPC methods as the admin routes. The same schema checks, `expectedRevision` conflicts, and draft rules apply.
+- Read tools need the `mcp:read` scope: list and read content types, entries (draft and published), templates, and route bindings, and dry-run a content type definition.
+- Write tools need the `mcp:write` scope. They only save an entry draft or a template draft. Saving a draft never changes public data.
+- No tool publishes, unpublishes, restores, deletes, activates a schema, changes a route binding, uploads or deletes media, or manages accounts or settings. An agent that acts for an administrator still cannot do these things. They stay in the browser admin.
+- A tool returns only what the admin API returns, with Indonesian error messages. A result that would exceed the MCP size limit returns a paged result or an error.
+- The starter's MCP rules handle the credential. An administrator enables MCP and allows each client. Each user consents to a client, with read-only access by default. Access tokens rotate through refresh tokens. A user revokes a connection at `/app/mcp`, and an administrator can revoke every connection. These grants are separate from login sessions.
+
+## 5. Routes and cutover
 
 The CMS plugin owns route bindings between published templates and public paths. A binding is the explicit assignment of a path pattern to a view. Templates do not register routes by themselves. The route patterns are a collection list, a detail route with `:slug`, and, for a hierarchical type, a detail route with `*path` that matches the slug chain. Public lookups use only published entries and templates.
 
@@ -127,7 +164,7 @@ The current article, category, and page features stay active during development.
 
 The cutover must not maintain two writers for the same content. Keep a tested recovery path before switching public reads or removing legacy code.
 
-## 5. Acceptance
+## 6. Acceptance
 
 | ID | Observable result |
 |---|---|
@@ -138,7 +175,7 @@ The cutover must not maintain two writers for the same content. Keep a tested re
 | CMS-05 | A template change restyles a list and a detail view without a deploy or content edit. |
 | CMS-06 | Anonymous preview, private bindings, raw code, unknown nodes, and invalid URLs cannot reach the public renderer. Anonymous requests cannot fetch draft-only media. |
 | CMS-07 | Existing URLs, relations, and page visibility work after migration. Old plain text still displays as plain text. |
-| CMS-08 | An AI credential can write a draft but cannot publish, delete, activate a schema, or manage accounts. |
+| CMS-08 | An MCP client with an administrator's write grant can save an entry or template draft. The live site does not change. No CMS tool publishes, deletes, activates a schema, or changes a binding. A read-only grant cannot save a draft, a member's grant sees no CMS tools, and a revoked connection stops working. |
 | CMS-09 | Referenced media cannot be deleted. The recovery procedure covers SQL and R2 bytes. |
 
 ## References
@@ -146,3 +183,4 @@ The cutover must not maintain two writers for the same content. Keep a tested re
 - Payload 3.94.2: [admin field renderer](https://github.com/payloadcms/payload/blob/v3.94.2/packages/ui/src/forms/RenderFields/index.tsx), [JSON Schema output for type generation](https://github.com/payloadcms/payload/blob/v3.94.2/packages/payload/src/bin/generateTypes.ts), and [website block renderer](https://github.com/payloadcms/payload/blob/v3.94.2/templates/website/src/blocks/RenderBlocks.tsx).
 - WebSiap CMS: `packages/core/src/collections/compile-definition.ts` and `packages/worker/src/do/collections/{definitions,records}.ts` in the `websiap-cms` repository.
 - Starter extension rules: [plugin specification](../plugins/SPEC.md).
+- Starter MCP server and tool contract: [MCP specification](../mcp/SPEC.md), `src/server/tool.ts`, and the example `src/features/notes/tools.ts`.
