@@ -1,6 +1,6 @@
 # Shared actions and MCP handoff
 
-Updated: 2026-11-27.
+Updated: 2026-11-29.
 
 ## Current state
 
@@ -9,9 +9,10 @@ Working on `main`. PLAN Tasks 1 to 7 are done as far as local evidence goes. Tas
 What is left is not code, it is verification against real software and a decision about pushing:
 
 1. **Real MCP Inspector (done, 2.16.0):** connect, list, read, write and revoke passed in its own UI; see the PLAN log ("the real MCP Inspector"). To repeat it, see "Running the Inspector" below.
-2. **Claude and ChatGPT** (gate 9) stay **unverified** until a real flow runs against an explicitly authorized HTTPS test deployment with low-privilege accounts. Open questions: the revision each client sends in `initialize`; ChatGPT accepting a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server (it falls back to DCR otherwise, and there is none: stop and ask before adding DCR); the Claude callback may move to `claude.com`.
-3. **Google-only login** (gate 8) was never exercised in a browser (needs Google credentials). The consent uses the browser session whatever the login method.
-4. Before pushing: `bun run check-branches` (it checks committed HEAD only, so commit first). The SPEC artifact (slug `a304f648-7067-4ed6-9d28-695945b7d730`) was republished on 2026-11-27 with the Tasks 1 to 7 changes (version `1795757344-f45d`); republish it again if the SPEC changes.
+2. **Gemini** was added on 2026-11-29 (stateless `POST /oauth/register`, preset `gemini`; SPEC 7.2, PLAN log "Gemini"). It worked by hand in ahwal-pb; against this server it is covered by tests only.
+3. **Claude and ChatGPT** (gate 9) stay **unverified** until a real flow runs against an explicitly authorized HTTPS test deployment with low-privilege accounts. Open questions: the revision each client sends in `initialize`; ChatGPT accepting a `none`-only token endpoint for CIMD; Claude choosing CIMD against this server (it falls back to DCR otherwise, and there is none for them, only Gemini's: stop and ask before adding more); the Claude callback may move to `claude.com`.
+4. **Google-only login** (gate 8) was never exercised in a browser (needs Google credentials). The consent uses the browser session whatever the login method.
+5. Before pushing: `bun run check-branches` (it checks committed HEAD only, so commit first). The SPEC artifact (slug `a304f648-7067-4ed6-9d28-695945b7d730`) was republished on 2026-11-27 with the Tasks 1 to 7 changes (version `1795757344-f45d`); republish it again if the SPEC changes.
 
 Read in order:
 
@@ -20,7 +21,7 @@ Read in order:
 
 ## Decisions to preserve
 
-- **SDK:** `@modelcontextprotocol/server` 2.4.0, per-request `WebStandardStreamableHTTPServerTransport`, JSON responses, stateless. **Revision:** 2025-11-25 only. **Registration:** fixed CIMD presets (Claude, ChatGPT, Inspector for development), no client metadata fetch, no DCR. **Schema:** raw JSON Schema through `fromJsonSchema`; no Zod of ours. Changing any of these means editing SPEC 6 and 7.2 and the PLAN log first.
+- **SDK:** `@modelcontextprotocol/server` 2.4.0, per-request `WebStandardStreamableHTTPServerTransport`, JSON responses, stateless. **Revision:** 2025-11-25 only. **Registration:** fixed CIMD presets (Claude, ChatGPT, Inspector for development), no client metadata fetch; the only DCR is Gemini's stateless `/oauth/register` (no table). **Schema:** raw JSON Schema through `fromJsonSchema`; no Zod of ours. Changing any of these means editing SPEC 6 and 7.2 and the PLAN log first.
 - Existing HTTP routes stay unchanged. Tools call the same RPC methods and `contract.ts` parsers. Tools run in the Worker like browser routes: `db.mcpAuthenticate(token)` (a `read` RPC) returns the live user, grant and scopes; then `callTool` runs the tool with that user's ID. `Db` and `METHOD_KINDS` unchanged. A one-round-trip revocation window is accepted.
 - No new plugin hook. Invalidation is checked at use (SPEC 7.3). Disabling MCP pauses; admin "Cabut semua koneksi" revokes. Rate limits in memory in the `Db` instance. MVP audit is one Worker log line per call.
 - MVP: notes CRUD plus `auth.me`. Credentials, account and role changes, settings, backup and connection management stay browser-only.
@@ -39,7 +40,7 @@ Read in order:
 
 ## Verification
 
-`bun run check` clean; `bun run test` 54 files, 508 tests (Task 7 added 2; two unrelated files timed out once under host load and pass alone); `bun run build` succeeds. Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Run: the real MCP Inspector 2.16.0. Not run: Claude, ChatGPT, Google-only login, `check-branches`.
+`bun run check` clean; `bun run test` 54 files, 526 tests (the Gemini work added 18; on 2026-11-27 `bun run build` also succeeded, not rerun after Gemini). Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Run: the real MCP Inspector 2.16.0. Not run: Claude, ChatGPT, Google-only login, `check-branches`.
 
 ## Running it locally (what worked in Task 6)
 

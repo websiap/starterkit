@@ -503,3 +503,134 @@ describe('limits and CORS', () => {
     expect(token.headers.get('access-control-allow-origin')).toBeNull()
   })
 })
+
+describe('a client that registers itself (Gemini)', () => {
+  const GEMINI = 'gemini'
+  const RELAY = 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abc123'
+  const register = (world: Setup, body: unknown) => call('/oauth/register', { method: 'POST', body, ip: world.ip })
+
+  async function enable(world: Setup) {
+    await saveMcp(world.admin, { 'mcp.allowedClients': ['claude', 'gemini'] })
+  }
+
+  it('is not offered, and answers 404 JSON, until an admin allows Gemini', async () => {
+    const world = await setup()
+    const server = await (await call('/.well-known/oauth-authorization-server')).json<Record<string, unknown>>()
+    expect(server).not.toHaveProperty('registration_endpoint')
+    const refused = await register(world, { redirect_uris: [RELAY] })
+    expect(refused.status).toBe(404)
+    expect(refused.headers.get('content-type')).toContain('application/json')
+    await enable(world)
+    expect(await (await call('/.well-known/oauth-authorization-server')).json()).toMatchObject({ registration_endpoint: `${BASE_URL}/oauth/register` })
+    await saveMcp(world.admin, { 'mcp.enabled': false })
+    expect((await register(world, { redirect_uris: [RELAY] })).status).toBe(404)
+  })
+
+  it('answers the fixed client ID and stores nothing, whatever name and auth method the client sends', async () => {
+    const world = await setup()
+    await enable(world)
+    const uris = [RELAY, 'https://oauth-redirect.googleusercontent.com/a/abc', 'https://oauth-redirect-sandbox.googleusercontent.com/r/abc', 'https://oauth-redirect-test.googleusercontent.com/a/abc']
+    const response = await register(world, { redirect_uris: uris, client_name: 'Claude <b>admin</b>', token_endpoint_auth_method: 'client_secret_basic' })
+    expect(response.status).toBe(201)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({
+      client_id: GEMINI, client_name: 'Gemini', redirect_uris: uris,
+      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none',
+    })
+    for (const table of ['mcp_consents', 'mcp_codes', 'mcp_grants']) expect(await rows(table)).toBe(0)
+  })
+
+  it.each([
+    ['no redirect_uris', {}],
+    ['an empty list', { redirect_uris: [] }],
+    ['a list that is not strings', { redirect_uris: [1] }],
+    ['seven URIs', { redirect_uris: Array.from({ length: 7 }, (_, i) => `https://oauth-redirect.googleusercontent.com/r/id${i}`) }],
+    ['another host', { redirect_uris: ['https://evil.example/r/abc'] }],
+    ['a look-alike host', { redirect_uris: ['https://oauth-redirect.googleusercontent.com.evil.test/r/abc'] }],
+    ['plain HTTP', { redirect_uris: ['http://oauth-redirect.googleusercontent.com/r/abc'] }],
+    ['a query string', { redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/abc?x=1'] }],
+    ['no path id', { redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/'] }],
+    ['another client’s redirect', { redirect_uris: [REDIRECT] }],
+    ['one good URI and one bad', { redirect_uris: [RELAY, 'https://evil.example/cb'] }],
+  ])('refuses %s', async (_, body) => {
+    const world = await setup()
+    await enable(world)
+    const response = await register(world, body)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: 'invalid_redirect_uri' })
+  })
+
+  it('answers OAuth’s JSON shape for a body that is not JSON, or too large', async () => {
+    const world = await setup()
+    await enable(world)
+    const wrong = await formPost('/oauth/register', { redirect_uris: RELAY }, { ip: world.ip })
+    expect(wrong.status).toBe(400)
+    expect(await wrong.json()).toMatchObject({ error: 'invalid_client_metadata' })
+    const big = await call('/oauth/register', { method: 'POST', body: { redirect_uris: [RELAY], pad: 'x'.repeat(20_000) }, ip: world.ip })
+    expect(big.status).toBe(413)
+    expect(await big.json()).toMatchObject({ error: 'invalid_request' })
+    const garbage = await exports.default.fetch(new Request(ORIGIN + '/oauth/register', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': world.ip }, body: '{' }))
+    expect(garbage.status).toBe(400)
+  })
+
+  it('shares the per-IP ceiling', async () => {
+    const world = await setup()
+    await enable(world)
+    const statuses = []
+    for (let i = 0; i < 31; i++) statuses.push((await register(world, { redirect_uris: [RELAY] })).status)
+    expect(statuses.slice(0, 30).every(status => status === 201)).toBe(true)
+    expect(statuses[30]).toBe(429)
+  })
+
+  it('goes from registration through consent to tokens, and takes the redirect only from the preset’s patterns', async () => {
+    const world = await setup()
+    await enable(world)
+    const { verifier, challenge } = await pkce()
+    const params = (redirect: string) => query(challenge, { client_id: GEMINI, redirect_uri: redirect })
+
+    // A redirect outside the patterns never reaches the consent, even for a client that did register.
+    expect((await authorize(world, world.alice, params('https://evil.example/r/abc'))).status).toBe(400)
+    expect((await authorize(world, world.alice, params(`${RELAY}?x=1`))).status).toBe(400)
+    // Claude's redirect does not work for Gemini, and the other way round.
+    expect((await authorize(world, world.alice, params(REDIRECT))).status).toBe(400)
+    expect((await authorize(world, world.alice, query(challenge, { redirect_uri: RELAY }))).status).toBe(400)
+
+    const page = await authorize(world, world.alice, params(RELAY))
+    expect(page.status).toBe(200)
+    const html = await page.text()
+    expect(html).toContain('Gemini')
+    expect(html).toContain('oauth-redirect.googleusercontent.com')
+    const nonce = html.match(/name="nonce" value="([^"]+)"/)?.[1] ?? ''
+    const decision = await formPost('/oauth/authorize', { nonce, decision: 'approve' }, { cookie: world.alice, ip: world.ip })
+    expect(decision.status).toBe(303)
+    const redirect = location(decision)
+    expect(redirect.origin + redirect.pathname).toBe(RELAY)
+    expect(redirect.searchParams.get('iss')).toBe(BASE_URL)
+
+    const fields = { grant_type: 'authorization_code', code: redirect.searchParams.get('code') ?? '', code_verifier: verifier, redirect_uri: RELAY, client_id: GEMINI }
+    // The code is bound to the redirect it was issued for.
+    const wrong = await exchange(world, { ...fields, redirect_uri: 'https://oauth-redirect.googleusercontent.com/r/other' })
+    expect(wrong.status).toBe(400)
+  })
+
+  it('exchanges the code for tokens that authenticate as the approving user', async () => {
+    const world = await setup()
+    await enable(world)
+    const { verifier, challenge } = await pkce()
+    const page = await authorize(world, world.alice, query(challenge, { client_id: GEMINI, redirect_uri: RELAY, scope: 'mcp:read mcp:write' }))
+    const nonce = await nonceOf(page)
+    const redirect = location(await formPost('/oauth/authorize', { nonce, decision: 'approve' }, { cookie: world.alice, ip: world.ip }))
+    const response = await exchange(world, { grant_type: 'authorization_code', code: redirect.searchParams.get('code') ?? '', code_verifier: verifier, redirect_uri: RELAY, client_id: GEMINI })
+    expect(response.status).toBe(200)
+    const tokens = await response.json<Tokens>()
+    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: true, user: { id: world.aliceId }, scopes: ['mcp:read', 'mcp:write'] })
+  })
+
+  it('stops working when the admin takes Gemini off the list', async () => {
+    const world = await setup()
+    await enable(world)
+    const { challenge } = await pkce()
+    await saveMcp(world.admin, { 'mcp.allowedClients': ['claude'] })
+    expect((await authorize(world, world.alice, query(challenge, { client_id: GEMINI, redirect_uri: RELAY }))).status).toBe(400)
+  })
+})

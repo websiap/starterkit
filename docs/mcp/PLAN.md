@@ -324,3 +324,13 @@ Two findings, neither a server bug, both worth knowing:
 2. **On a machine without an OS keychain (this WSL), the Inspector loses OAuth tokens** unless started with `MCP_INSPECTOR_SECRET_STORE=memory` (or `file`). With the default it exchanged the code successfully (our side showed `/oauth/token` 200 and a grant) but never stored the tokens, so the next connect sent no `Authorization` header and started a new consent. It looked like a server problem; it was not. With `memory`, tokens stay in the Inspector process and nothing is written to disk.
 
 Still not run: Claude, ChatGPT (need an authorized HTTPS deployment), Google-only login. `check-branches` is not run yet (it checks committed HEAD; this entry is not code).
+
+### Gemini (2026-11-29)
+
+User decision, after confirming by hand in ahwal-pb that Gemini connects when the server accepts its self-registration (DCR) and the Google OAuth relay redirect. Design in SPEC 7.2 ("Gemini"): a `gemini` preset with `redirectPatterns` and `dynamic: true`, and a **stateless** `POST /oauth/register` (RPC `mcpRegister`, a `read`): no table, no migration, no cap. The registration is advertised and answered only while Gemini is allowed. `parseAuthorize` and the consent decision use `allowsRedirect` (exact URI or pattern); the code and token steps still compare the exact redirect stored with the code.
+
+Differences from ahwal-pb: there each registration is a row (`mcp_oauth_clients`, cap 50) and the `client_id` is that row's ID; here `client_id` is the fixed `gemini`. The six redirect patterns and the limit of 6 URIs per registration are the same.
+
+Evidence: `src/features/mcp/oauth.test.ts`, describe "a client that registers itself (Gemini)": not offered and 404 until allowed; fixed client ID, nothing stored, name and auth method ignored; 11 refused bodies (other host, look-alike host, HTTP, query, seven URIs, another client's redirect, mixed good and bad); non-JSON and oversize bodies; the per-IP ceiling; a full registration, consent and code exchange with tokens that authenticate as the user; redirects outside the patterns refused at authorize; removal from the list ends it. `bun run check` clean.
+
+Not verified: a real Gemini connector against this server (it was against ahwal-pb). The first real run should confirm the `/register` body Gemini sends and that it accepts a `token_endpoint_auth_method` of `none` in the answer.

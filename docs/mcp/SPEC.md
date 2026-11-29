@@ -152,7 +152,7 @@ The application is its own authorization and resource server, using the existing
 | POST `/oauth/authorize` | Same-origin consent submission bound to user, session and request |
 | POST `/oauth/token` | Form-encoded code exchange or refresh; no cookies |
 | POST `/oauth/revoke` | Form-encoded revocation; RFC 7009 non-disclosing |
-| POST `/oauth/register` | Not built: Task 1 chose CIMD (7.2) |
+| POST `/oauth/register` | JSON registration for a preset that registers itself (Gemini, 7.2); stateless; 404 unless such a preset is allowed |
 | GET `/api/mcp/connections`, DELETE `/api/mcp/connections/:id` | Session-authenticated self-service; DELETE same-origin |
 | POST `/api/admin/mcp/revoke-all` | Admin: revoke every grant and pending authorization |
 
@@ -170,6 +170,7 @@ The two mechanisms:
 
 - **CIMD**: the preset is the registration. **The server does not fetch the client's metadata document** (decided in Task 4): the preset already pins the exact `client_id` and redirect URIs, so a fetched document could only repeat them or disagree, and fetching would add an outbound request, a cache table and a timeout for no gain. A request is accepted only for an allowed preset's exact `client_id` and one of its exact redirect URIs. (If a client ever needs values the preset lacks, add them to the preset after checking its published document.)
 - **Restricted DCR**: public clients only (`token_endpoint_auth_method=none`, `authorization_code` + `refresh_token`); every submitted redirect must match an enabled preset; match the actual redirect again at authorization and exchange. Client names are untrusted labels. Consent never auto-approves a registered client.
+- **Gemini (added after Task 7, user decision; proven by hand in ahwal-pb):** Gemini registers itself with DCR and then uses a per-user path on Google's OAuth relay, so it has no CIMD document and no fixed redirect URI. Its preset (`gemini`, fixed `client_id` `gemini`) has `dynamic: true` and `redirectPatterns` (the six patterns Google documents: `https://oauth-redirect[-sandbox|-test].googleusercontent.com/{r,a}/<id>`, no query string). `POST /oauth/register` is **stateless**: it stores nothing and returns the preset's fixed `client_id`, `token_endpoint_auth_method: none`, and the submitted URIs, when 1 to 6 URIs all match one allowed dynamic preset; otherwise `invalid_redirect_uri`. The client's name and requested auth method are ignored (consent names the preset). It shares the per-IP ceiling, takes JSON up to 16 KiB, and exists only while an admin has allowed such a preset: the metadata document advertises `registration_endpoint` only then, and the endpoint answers 404 otherwise. What protects the flow is not the registration but the checks that stay: the preset must be allowed, and `parseAuthorize` and the consent decision both match the redirect against the preset again. Because no row is stored there is no registration table and no client cap. Every Gemini user shares one `client_id`, which is fine for a public client with PKCE; a grant is per user. Claude and ChatGPT are unchanged.
 
 Remote logos are never fetched or rendered; metadata is shown as text.
 
@@ -268,13 +269,14 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 - Routing browser HTTP through tools with in-DO session revalidation (revision 1): duplicates middleware authentication, changes established layering and error messages, and buys nothing the shared `server.ts`/`contract.ts` do not already give.
 - Durable admission/rate rows per call: makes every MCP read a write that waits for backups.
 - Eager revocation through new plugin hooks (`userSecurityChanged`, settings-commit): two contract additions on `main` for what fingerprints checked at use achieve.
-- Arbitrary CIMD fetches or unrestricted DCR: needless SSRF and registration-abuse surface.
+- Arbitrary CIMD fetches or unrestricted DCR: needless SSRF and registration-abuse surface. (The stateless, pattern-checked registration for Gemini in 7.2 is neither.)
 - Blanket approval on all writes: interrupts ordinary CRUD without a real approval boundary.
 
 ## 14. Revision history
 
 - Revision 1: full design with HTTP cutover, in-DO session proofs, Zod, two hooks, durable rate rows, both registration mechanisms and both revisions.
 - Task 1 (2026-11-26): SDK, revision 2025-11-25, CIMD and raw JSON Schema chosen on evidence (confirmed by the user); sections 6, 7.1 and 7.2 updated.
+- Gemini (2026-11-29): stateless `POST /oauth/register` and the `gemini` preset with redirect patterns (7.2, section 6 table); no table, no migration.
 - Tasks 2 to 7 (2026-11-27): implementation changes recorded in the PLAN log: no client metadata fetch (7.2, 9), a batch is 400 and one message per request (6), a tool the caller may not call is not registered, a missing scope is a 403 challenge (6), a result over 1 MiB is a tool error (6), consent pages send `Referrer-Policy: same-origin` (10).
 - Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.

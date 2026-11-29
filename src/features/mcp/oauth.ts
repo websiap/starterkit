@@ -3,6 +3,7 @@
 // session, approval stores a one-time code, and the code is exchanged once for the grant's tokens (server.ts).
 // Hashing is awaited before the synchronous SQL steps and never between a check and the write that depends on it.
 import { activeAccount, sessionHash, sessionUser } from '@/features/auth/server'
+import { allowsRedirect } from './clients'
 import type { McpRuntime } from './config'
 import { browserOrigins } from './config'
 import { MCP_SCOPES, parseScopes, type McpScope } from './contract'
@@ -41,7 +42,7 @@ export function parseAuthorize(query: URLSearchParams, config: McpRuntime): Auth
   const clientId = once('client_id')
   const redirectUri = once('redirect_uri')
   const client = typeof clientId === 'string' ? config.clients.find(preset => preset.clientId === clientId) : undefined
-  if (!client || typeof redirectUri !== 'string' || !client.redirectUris.includes(redirectUri)) return { ok: false, local: true }
+  if (!client || typeof redirectUri !== 'string' || !allowsRedirect(client, redirectUri)) return { ok: false, local: true }
 
   const state = once('state')
   const fail = (error: string, description: string): AuthorizeParse =>
@@ -76,7 +77,33 @@ export function clientRedirect(redirectUri: string, issuer: string, params: Reco
 /** What the two discovery documents and CORS are built from, or null while MCP is off. Read from settings, never from the request. */
 export function metadata(sql: SqlStorage) {
   const config = runtime(sql)
-  return config ? { issuer: config.origin, resource: config.resource, scopes: [...MCP_SCOPES], origins: browserOrigins(config) } : null
+  return config ? { issuer: config.origin, resource: config.resource, scopes: [...MCP_SCOPES], origins: browserOrigins(config), registration: config.clients.some(client => client.dynamic) } : null
+}
+
+// ---- Registration -----------------------------------------------------------------------------------------------
+
+const MAX_REGISTERED_REDIRECTS = 6
+
+export type Registered =
+  | { ok: true; body: { client_id: string; client_name: string; redirect_uris: string[]; grant_types: string[]; response_types: string[]; token_endpoint_auth_method: 'none' } }
+  | { ok: false; status: 400 | 404 | 429; error: string; description?: string; retryAfter?: number }
+
+/**
+ * POST /oauth/register (RFC 7591), for the allowed presets that register themselves (SPEC 7.2). Stateless: nothing is
+ * stored, so there is nothing to fill up. The answer is the preset's fixed client ID. What protects the flow is that
+ * the redirect URIs must match the preset's patterns now, and `parseAuthorize` checks the redirect again at each
+ * authorization. Anything else the client sends (its name, its auth method) is ignored: the consent page names the preset.
+ */
+export function registerClient(sql: SqlStorage, state: DurableObjectState, ip: unknown, body: unknown, now = Date.now()): Registered {
+  const wait = throttled(state, ip, now)
+  if (wait !== null) return { ok: false, status: 429, error: 'temporarily_unavailable', description: 'Terlalu banyak permintaan.', retryAfter: wait }
+  const dynamic = runtime(sql)?.clients.filter(client => client.dynamic) ?? []
+  if (dynamic.length === 0) return { ok: false, status: 404, error: 'not_found' }
+  const uris = typeof body === 'object' && body !== null ? (body as { redirect_uris?: unknown }).redirect_uris : undefined
+  const valid = Array.isArray(uris) && uris.length > 0 && uris.length <= MAX_REGISTERED_REDIRECTS && uris.every((uri): uri is string => typeof uri === 'string')
+  const client = valid ? dynamic.find(preset => uris.every(uri => allowsRedirect(preset, uri))) : undefined
+  if (!valid || !client) return { ok: false, status: 400, error: 'invalid_redirect_uri', description: 'redirect_uris tidak diizinkan.' }
+  return { ok: true, body: { client_id: client.clientId, client_name: client.name, redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } }
 }
 
 // ---- Authorization ----------------------------------------------------------------------------------------------
@@ -151,7 +178,7 @@ export async function decideAuthorization(storage: Storage, token: string | null
     if (!account || account.user.id !== row.user_id || account.user.must_change_password) return { status: 'invalid' }
     sql.exec('DELETE FROM mcp_consents WHERE nonce_hash = ?', nonceHash)
     const client = config.clients.find(preset => preset.clientId === row.client_id)
-    if (!client?.redirectUris.includes(row.redirect_uri)) return { status: 'invalid' }
+    if (!client || !allowsRedirect(client, row.redirect_uri)) return { status: 'invalid' }
     const to = (params: Record<string, string>): Decision => ({ status: 'redirect', url: clientRedirect(row.redirect_uri, config.origin, params, row.state) })
     if (!approve) return to({ error: 'access_denied', error_description: 'Pengguna menolak permintaan akses.' })
     if (pending(sql, now) >= MAX_PENDING) return to({ error: 'temporarily_unavailable', error_description: 'Terlalu banyak permintaan. Coba lagi sebentar.' })

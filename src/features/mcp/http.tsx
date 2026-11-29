@@ -85,6 +85,7 @@ mcpHttp.get('/.well-known/oauth-authorization-server', async (c) => {
     issuer: meta.issuer,
     authorization_endpoint: `${meta.issuer}/oauth/authorize`,
     token_endpoint: `${meta.issuer}/oauth/token`,
+    ...(meta.registration ? { registration_endpoint: `${meta.issuer}/oauth/register` } : {}),
     revocation_endpoint: `${meta.issuer}/oauth/revoke`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -125,6 +126,16 @@ mcpHttp.post('/oauth/authorize', tooLarge, c => unlessBusy(c, async () => {
     : notice(c, 400, 'Permintaan kedaluwarsa', 'Permintaan ini sudah dipakai, kedaluwarsa, atau bukan milik sesi Anda. Mulai lagi dari aplikasi yang meminta akses.')
 }, c => notice(c, 503, 'Sedang sibuk', BUSY_MESSAGE)))
 
+// Registration, for a client that registers itself (Gemini): JSON in, the preset's fixed client ID out. Nothing is stored.
+mcpHttp.post('/oauth/register', tooLarge, c => unlessBusy(c, async () => {
+  if (!c.req.header('Content-Type')?.startsWith('application/json')) return oauthError(c, 400, 'invalid_client_metadata', 'Gunakan application/json.')
+  const body = await c.req.json().catch(() => null)
+  const result = await database(c.env).mcpRegister(clientKey(c), body)
+  allowOrigin(c, await originsOf(c))
+  if (result.ok) return c.json(result.body, 201, NO_STORE)
+  return oauthError(c, result.status, result.error, result.description, result.retryAfter ? retryAfter(result.retryAfter) : NO_STORE)
+}, c => oauthError(c, 503, 'temporarily_unavailable', BUSY_MESSAGE, retryAfter(5))))
+
 // Tokens and revocation: form-encoded, no cookies, public clients.
 mcpHttp.post('/oauth/token', tooLarge, c => unlessBusy(c, async () => {
   const fields = await formOf(c)
@@ -144,10 +155,10 @@ mcpHttp.post('/oauth/revoke', tooLarge, c => unlessBusy(c, async () => {
 }, c => oauthError(c, 503, 'temporarily_unavailable', BUSY_MESSAGE, retryAfter(5))))
 
 // Preflight for browser-based clients, and a JSON 405 for any other method on these exact paths.
-for (const path of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server', '/oauth/token', '/oauth/revoke']) {
+for (const path of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server', '/oauth/register', '/oauth/token', '/oauth/revoke']) {
   mcpHttp.options(path, async (c) => { allowOrigin(c, await originsOf(c), true); return c.body(null, 204) })
 }
-for (const [path, allow] of [['/.well-known/oauth-protected-resource/mcp', 'GET, OPTIONS'], ['/.well-known/oauth-authorization-server', 'GET, OPTIONS'], ['/oauth/token', 'POST, OPTIONS'], ['/oauth/revoke', 'POST, OPTIONS']] as const) {
+for (const [path, allow] of [['/.well-known/oauth-protected-resource/mcp', 'GET, OPTIONS'], ['/.well-known/oauth-authorization-server', 'GET, OPTIONS'], ['/oauth/register', 'POST, OPTIONS'], ['/oauth/token', 'POST, OPTIONS'], ['/oauth/revoke', 'POST, OPTIONS']] as const) {
   mcpHttp.all(path, c => c.json({ error: 'method_not_allowed' }, 405, { Allow: allow }))
 }
 mcpHttp.all('/oauth/authorize', (c) => { c.header('Allow', 'GET, POST'); return notice(c, 405, 'Metode tidak didukung', 'Gunakan GET atau POST.') })

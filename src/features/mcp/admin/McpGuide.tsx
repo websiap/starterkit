@@ -48,7 +48,7 @@ export default function McpGuide({ settings }: { settings: SettingsMap }) {
         <code className="min-w-0 flex-1 break-all rounded-md border bg-muted px-3 py-2">{runtime.resource}</code>
         <Button type="button" variant="outline" size="icon" aria-label="Salin alamat" onClick={() => copy(runtime.resource)}><Copy /></Button>
       </div>
-      <p className="text-muted-foreground">Tempel alamat ini saat menambahkan konektor di Claude atau ChatGPT. Pengguna lalu menyetujui akses dengan akun mereka sendiri.</p>
+      <p className="text-muted-foreground">Tempel alamat ini saat menambahkan konektor di Claude, ChatGPT, atau Gemini. Pengguna lalu menyetujui akses dengan akun mereka sendiri.</p>
     </div>}
 
     {!enabled && <Alert role="status"><AlertDescription>MCP nonaktif. Alamat dan halaman persetujuan menjawab "tidak ditemukan" sampai Anda mengaktifkannya dan menyimpan.</AlertDescription></Alert>}

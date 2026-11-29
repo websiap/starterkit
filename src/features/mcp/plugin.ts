@@ -83,6 +83,8 @@ const plugin = definePlugin({
     // The OAuth endpoints (src/features/mcp/http.tsx). Each writes (consents, codes, grants), so each takes the backup
     // lock. `ip` is the Worker's `CF-Connecting-IP` for the per-IP ceiling; `token` is the browser's session cookie.
     mcpMetadata: read(({ sql }: RpcContext) => oauth.metadata(sql)),
+    // Stateless (nothing written), so a read.
+    mcpRegister: read(({ sql, state }: RpcContext, ip: string, body: unknown) => oauth.registerClient(sql, state, ip, body)),
     mcpAuthorize: write(({ storage, state }: RpcContext, ip: string, token: string | null, query: string) => oauth.beginAuthorization(storage, state, ip, token, query)),
     mcpDecide: write(({ storage }: RpcContext, token: string | null, nonce: unknown, approve: boolean) => oauth.decideAuthorization(storage, token, nonce, approve)),
     mcpToken: write(({ storage, state }: RpcContext, ip: string, params: Record<string, string>) => oauth.tokenRequest(storage, state, ip, params)),
