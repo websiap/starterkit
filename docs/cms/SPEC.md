@@ -126,6 +126,15 @@ A migration dry run writes nothing. It reports the affected entries with their v
 
 Activation takes the migration draft's revision and the expected schema version. It repeats the dry run inside the write and refuses with a conflict if the schema, an affected entry, or a template changed since then. In one write it adds the new schema revision, a new revision for each affected entry's draft and published revision, and the new template revisions. Old revisions keep the schema version that describes their data. Undoing a migration means activating a reverse migration. Step 5.1 limits the number of entries one migration may change, so that activation fits in one write.
 
+### Migration contract
+
+- Converters (Step 5.1): `digits` (text, long text, or select to integer: `85000`, `85.000`, `Rp 85.000`; words or decimals fail), `text` and `textarea` (any value as text), `markdown` (plain text to Markdown, with Markdown characters escaped), `date` (`YYYY-MM-DD` or `DD/MM/YYYY`), `boolean` (`ya`/`tidak`, `true`/`false`, `1`/`0`), and `select` (text that is one of the new options).
+- One migration changes at most 200 entries and holds at most 50 operations, in a document of at most 512 KB. Activating 200 entries took about 10 ms in local workerd (`migrations.test.ts`).
+- The dry run also returns a token: a fingerprint of the schema version, the draft revision, and the revisions of the type's entries and templates. Activation takes the draft revision, the expected schema version, and that token. It refuses with a conflict when any of them changed, including an entry saved or created after the dry run.
+- An entry whose published revision is also its draft gets one new revision when both values agree. Otherwise it gets a new published revision and a new draft on top. Both have action `migrate` and the new schema version. Templates get new revisions the same way.
+- `templates` in the document gives new layouts by template ID. Without one, a template's bindings follow the renames. Either way, the result must pass the new definition.
+- Migration drafts are saved from the admin (`/admin/migrations`) or the MCP tool `cms.migrations_save_draft`. Only the admin screen activates them.
+
 ## 2. Admin, storage, and publication
 
 A generic admin route lists content types and opens their entry lists and editors. The editor reads the active definition and chooses existing React controls by field type. It displays Indonesian labels and errors. The admin shows field errors at the affected inputs and retains edits after rejection.

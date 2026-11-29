@@ -1,6 +1,6 @@
 // MCP tools of the CMS (SPEC §4). Every tool is for administrators and calls the same RPC methods and parsers as the
-// admin routes. Write tools only save drafts: nothing here publishes, unpublishes, restores, deletes, activates a
-// schema, changes a binding, or touches media, accounts, or settings. That list of tools is the whole boundary.
+// admin routes. Write tools only save drafts (entries, templates, migrations): nothing here publishes, unpublishes,
+// restores, deletes, activates a schema or a migration, changes a binding, or touches media, accounts, or settings. That list of tools is the whole boundary.
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH, type ListPage } from '@/features/list/contract'
 import { defineTool, toolError, type ToolFailure, type ToolSchema } from '@/server/tool'
 import { LIMITS, TYPE_ID, type ContentType, type ContentTypeSummary, type DefinitionError, type DryRun } from './content-types/contract'
@@ -8,6 +8,8 @@ import { SLUG_MAX, isRevision, parseEntryInput, type Entry, type EntryInput, typ
 import { TEMPLATE_ID, type Binding, type Template, type TemplateError, type TemplateSummary } from './templates/contract'
 import type { WriteResult } from './entries/server'
 import type { TemplateWrite } from './templates/server'
+import { MIGRATION_LIMITS, type Migration, type MigrationDryRun, type MigrationSummary } from './migrations/contract'
+import type { MigrationWrite } from './migrations/server'
 
 const STATUSES: readonly EntryStatus[] = ['draft', 'published', 'changed']
 
@@ -172,6 +174,46 @@ export default {
     async run(db) { return { data: { items: await db.cmsListBindings() } } },
   }),
 
+  'cms.migrations_list': defineTool<object, { items: MigrationSummary[] }>({
+    description: 'Daftar migrasi skema: draf dan yang sudah diaktifkan. Hanya baca.',
+    kind: 'read', access: 'admin', hints: { idempotent: true },
+    inputSchema: object({}),
+    outputSchema: itemsOf('Migrasi: id, type, status, revision, baseSchemaVersion, activatedSchemaVersion, updatedAt.'),
+    parse: parseNothing,
+    async run(db) { return { data: { items: await db.cmsListMigrations() } } },
+  }),
+
+  'cms.migrations_get': defineTool<{ id: number }, Migration>({
+    description: 'Baca satu migrasi skema: dokumen draf terbaru dan riwayat revisinya. Hanya baca.',
+    kind: 'read', access: 'admin', hints: { idempotent: true },
+    inputSchema: object({ id: { type: 'integer', minimum: 1, description: 'ID migrasi.' } }),
+    outputSchema: object({
+      id: { type: 'integer' }, type: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' }, baseSchemaVersion: { type: 'integer' },
+      activatedSchemaVersion: { type: ['integer', 'null'] }, activatedAt: { type: ['string', 'null'] }, updatedAt: { type: 'string' }, document: record, history: records,
+    }),
+    parse: parseEntryId,
+    async run(db, _user, args) {
+      const migration = await db.cmsGetMigration(args.id)
+      return migration ? { data: migration } : notFound('Migrasi')
+    },
+  }),
+
+  'cms.migrations_dry_run': defineTool<{ id: number }, MigrationDryRun>({
+    description: `Uji coba draf migrasi tanpa menyimpan apa pun: entri yang berubah dengan nilai sebelum dan sesudah, setiap nilai yang gagal dikonversi atau divalidasi, dan template yang berubah. Paling banyak ${MIGRATION_LIMITS.entries} entri per migrasi. Mengaktifkan migrasi hanya bisa dari admin di browser.`,
+    kind: 'read', access: 'admin', hints: { idempotent: true },
+    inputSchema: object({ id: { type: 'integer', minimum: 1, description: 'ID migrasi.' } }),
+    outputSchema: object({
+      migration: { type: 'integer' }, revision: { type: 'integer' }, baseVersion: { type: 'integer' }, token: { type: 'string' },
+      changes: records, entries: records, templates: records, failures: records, limit: { type: 'integer' },
+    }),
+    parse: parseEntryId,
+    async run(db, _user, args) {
+      const result = await db.cmsDryRunMigration(args.id) as MigrationDryRun | { error: string } | null
+      if (!result) return notFound('Migrasi')
+      return 'error' in result ? toolError('activated', result.error) : { data: result }
+    },
+  }),
+
   'cms.entries_create': defineTool<EntryInput & { type: string }, Entry>({
     description: 'Buat entri baru sebagai draf. Situs publik tidak berubah: menerbitkan hanya bisa dari admin di browser. Tidak idempoten: dua panggilan membuat dua entri.',
     kind: 'write', access: 'admin', hints: { destructive: false, idempotent: false },
@@ -206,6 +248,31 @@ export default {
     },
   }),
 
+  'cms.migrations_save_draft': defineTool<{ id?: number; expectedRevision?: number; document: Record<string, unknown> }, Migration>({
+    description: 'Simpan draf migrasi skema: tanpa id membuat migrasi baru, dengan id dan expectedRevision menyimpan revisi baru. Dokumen: formatVersion, type, baseSchemaVersion, definition (lengkap), operations (rename, remove, changeType, require), values per entri, dan templates. Skema dan entri tidak berubah sampai administrator mengaktifkannya di browser.',
+    kind: 'write', access: 'admin', hints: { destructive: false, idempotent: false },
+    inputSchema: object({
+      id: { type: 'integer', minimum: 1, description: 'ID migrasi yang disimpan ulang. Kosongkan untuk migrasi baru.' },
+      expectedRevision: expected,
+      document: { type: 'object', description: 'Dokumen migrasi (formatVersion 1).' },
+    }, ['document']),
+    outputSchema: object({ id: { type: 'integer' }, type: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' } }),
+    parse: args => {
+      const { id, expectedRevision, document } = args as Record<string, unknown>
+      if (!isObject(document)) return null
+      if (id === undefined) return expectedRevision === undefined ? { document } : null
+      return isId(id) && isRevision(expectedRevision) ? { id, expectedRevision: expectedRevision as number, document } : null
+    },
+    async run(db, user, args) {
+      const result = migrationResult(args.id === undefined
+        ? await db.cmsCreateMigration(args.document, user.id)
+        : await db.cmsSaveMigrationDraft(args.id, args.document, args.expectedRevision!, user.id))
+      if (!('data' in result)) return result
+      const { id, type, status, revision } = result.data
+      return { data: { id, type, status, revision } as Migration }
+    },
+  }),
+
   'cms.templates_save_draft': defineTool<{ id: string; expectedRevision: number; document: Record<string, unknown> }, Template>({
     description: 'Simpan draf baru sebuah template (dokumen lengkap: formatVersion, id, source, layout). Halaman publik tetap memakai revisi yang terbit. Butuh expectedRevision dari pembacaan terakhir.',
     kind: 'write', access: 'admin', hints: { destructive: false, idempotent: false },
@@ -222,6 +289,14 @@ export default {
       return { data: { id, status, revision, publishedRevision } as Template }
     },
   }),
+}
+
+function migrationResult(result: MigrationWrite | null): { data: Migration } | ToolFailure {
+  if (!result) return notFound('Migrasi')
+  if ('errors' in result) return toolError('invalid_migration', `Dokumen migrasi tidak valid. ${listMessage(result.errors)}`)
+  if ('conflict' in result) return toolError('conflict', `Migrasi sudah diubah sejak dibaca. Draf terbaru: revisi ${result.conflict.revision}. Baca lagi dengan cms.migrations_get, lalu simpan ulang.`)
+  if ('error' in result) return toolError('activated', result.error)
+  return { data: result.migration }
 }
 
 /** What a draft save returns: enough to save again, without echoing the whole entry. */

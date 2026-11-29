@@ -77,7 +77,7 @@ export function listEntries(sql: SqlStorage, typeId: string, search: string): Li
 }
 
 /** Relation values that name no entry of the field's target type, and image values that name no media record. */
-function referenceErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
+export function referenceErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
   const errors: FieldErrors = {}
   for (const field of definition.fields) {
     const value = data[field.name]
@@ -149,7 +149,7 @@ function hasAncestor(sql: SqlStorage, start: number, ancestor: number, tree: 'dr
   return false
 }
 
-function insertRevision(sql: SqlStorage, entryId: number, revision: number, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
+export function insertRevision(sql: SqlStorage, entryId: number, revision: number, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
   sql.exec(
     `INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, entryId, revision, schemaVersion, routing.slug, routing.parent, JSON.stringify(routing.data), action, userId, now,

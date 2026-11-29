@@ -35,7 +35,7 @@ const cmsTools = () => [...tools.values()].filter(tool => tool.id.startsWith('cm
 describe('the CMS tool boundary', () => {
   it('offers only reads and draft saves, all for administrators', () => {
     expect(cmsTools().every(tool => tool.access === 'admin')).toBe(true)
-    expect(cmsTools().filter(tool => tool.kind === 'write').map(tool => tool.id)).toEqual(['cms.entries_create', 'cms.entries_save_draft', 'cms.templates_save_draft'])
+    expect(cmsTools().filter(tool => tool.kind === 'write').map(tool => tool.id)).toEqual(['cms.entries_create', 'cms.entries_save_draft', 'cms.migrations_save_draft', 'cms.templates_save_draft'])
     // Nothing that publishes, restores, deletes, activates, binds, or touches media.
     expect(cmsTools().filter(tool => /publish|restore|delete|activate|binding_|bindings_(create|delete)|media|setting|user/.test(tool.id))).toEqual([])
   })

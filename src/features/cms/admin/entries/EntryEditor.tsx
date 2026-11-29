@@ -189,7 +189,7 @@ function Editor({ type, initial }: { type: ContentType; initial?: Entry }) {
   </>
 }
 
-const ACTION = { save: 'Disimpan', restore: 'Dipulihkan', clear: 'Relasi dikosongkan' } as const
+const ACTION = { save: 'Disimpan', restore: 'Dipulihkan', clear: 'Relasi dikosongkan', migrate: 'Dimigrasi' } as const
 
 function Row({ id, label, error, hint, children }: { id: string; label: ReactNode; error?: string; hint?: string; children: ReactNode }) {
   return <div className="space-y-2">

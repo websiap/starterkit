@@ -52,10 +52,14 @@ Ruang CMS has no production data, so this phase replaces the legacy feature with
 
 ## Phase 5: Migrate schemas with existing data
 
-- [ ] **5.1 Define the migration contract.** Add append-only tables for migration drafts. Implement the operations, the converter list, per-entry values, and the limit on entries per migration. Implement the dry run with values before and after.
-- [ ] **5.2 Activate migrations.** Activate with the migration draft revision and the expected schema version. Repeat the dry run inside the write. Write the schema revision, entry revisions, and template revisions in one write. Rewrite template bindings for renames.
-- [ ] **5.3 Add the review screen and MCP tools.** Show the dry run in the admin: affected entries, values before and after, failures, and templates. Add the migration draft save (`mcp:write`), read, and dry run (`mcp:read`) tools. Do not add an activation tool.
-- [ ] **5.4 Exercise the product example.** Rename a field and convert text prices to integers on `produk`. Supply values for the prices the converter cannot read. Activate, check the public pages, then undo with a reverse migration. Cover a stale activation, an entry saved after the dry run, and a migration over the entry limit.
+- [x] **5.1 Define the migration contract.** Add append-only tables for migration drafts. Implement the operations, the converter list, per-entry values, and the limit on entries per migration. Implement the dry run with values before and after.
+  Done: migrations `cms_0010_migrations` and `cms_0011_entry_revision_migrate`, `migrations/contract.ts` (converters, `planMigration`, `transform`), and the dry run in `migrations/server.ts`. Limits and converters in SPEC §1, "Migration contract".
+- [x] **5.2 Activate migrations.** Activate with the migration draft revision and the expected schema version. Repeat the dry run inside the write. Write the schema revision, entry revisions, and template revisions in one write. Rewrite template bindings for renames.
+  Done: `activateMigration` checks the draft revision, the schema version, and the dry run token, then writes everything in one transaction.
+- [x] **5.3 Add the review screen and MCP tools.** Show the dry run in the admin: affected entries, values before and after, failures, and templates. Add the migration draft save (`mcp:write`), read, and dry run (`mcp:read`) tools. Do not add an activation tool.
+  Done: `/admin/migrations` (list, editor, dry run review, activation), and the tools `cms.migrations_list`, `cms.migrations_get`, `cms.migrations_dry_run`, and `cms.migrations_save_draft`.
+- [x] **5.4 Exercise the product example.** Rename a field and convert text prices to integers on `produk`. Supply values for the prices the converter cannot read. Activate, check the public pages, then undo with a reverse migration. Cover a stale activation, an entry saved after the dry run, and a migration over the entry limit.
+  Done: `migrations.test.ts` (draft and dry run through MCP, activation, public pages, reverse migration, a stale base version, an entry saved after the dry run, the limit, and an activation at the limit), and a rename and its reverse in the browser on the dev server.
 
 **Exit:** CMS-10 passes. Activation still happens only in the browser admin.
 
@@ -67,6 +71,6 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 
 - Step 1.1 set the definition limits (SPEC §1 "Definition contract"), taken from the prototype.
 - Step 1.3 set the media limits and Step 1.4 the recovery procedure (SPEC §2, RECOVERY.md). R2 holds only media bytes.
-- In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
-- In Step 3.1, choose the body field type of the built-in article and page types.
-- In Step 5.1, settle the converter list and the entry limit per migration. Measure one activation at that limit.
+- Step 2.1 set the layout values, the binding grammar, and markdown-it without raw HTML (SPEC §3 "Template contract").
+- Step 3.1 chose Markdown for the body of the built-in article and page types.
+- Step 5.1 set the converter list and the entry limit (SPEC §1 "Migration contract"). One activation at the limit was measured.

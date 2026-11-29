@@ -7,6 +7,7 @@ import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
 import * as templates from './templates/server'
+import * as migrations from './migrations/server'
 
 // Content type and entry writes touch several rows: run each in one SQLite transaction so a failure leaves nothing.
 const atomic = <T>({ storage }: RpcContext, run: (sql: SqlStorage) => T) => storage.transactionSync(() => run(storage.sql))
@@ -164,6 +165,48 @@ const plugin = definePlugin({
   DROP TABLE pages;
   DROP TABLE categories;`,
     },
+    {
+      // Migration drafts (SPEC §1 "Schema migrations"): one row per migration, its document revisions append only.
+      name: 'cms_0010_migrations',
+      sql: `CREATE TABLE cms_migrations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type_id TEXT NOT NULL REFERENCES cms_types(id),
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    base_schema_version INTEGER NOT NULL,
+    activated_schema_version INTEGER,
+    activated_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK((activated_at IS NULL) = (activated_schema_version IS NULL))
+  );
+  CREATE TABLE cms_migration_revisions (
+    migration_id INTEGER NOT NULL REFERENCES cms_migrations(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    document TEXT NOT NULL CHECK(length(document) <= 524288),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (migration_id, revision)
+  ) WITHOUT ROWID;`,
+    },
+    {
+      // Entry revisions written by a migration carry action 'migrate'. SQLite cannot change a CHECK, so the table is rebuilt.
+      name: 'cms_0011_entry_revision_migrate',
+      sql: `CREATE TABLE cms_entry_revisions_next (
+    entry_id INTEGER NOT NULL REFERENCES cms_entries(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    schema_version INTEGER NOT NULL CHECK(schema_version >= 1),
+    slug TEXT NOT NULL,
+    parent_id INTEGER,
+    data TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('save', 'restore', 'clear', 'migrate')),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (entry_id, revision)
+  ) WITHOUT ROWID;
+  INSERT INTO cms_entry_revisions_next SELECT entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at FROM cms_entry_revisions;
+  DROP TABLE cms_entry_revisions;
+  ALTER TABLE cms_entry_revisions_next RENAME TO cms_entry_revisions;`,
+    },
   ],
   rpc: {
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
@@ -201,6 +244,14 @@ const plugin = definePlugin({
     cmsCreateBinding: write(({ sql }: RpcContext, pattern: string, templateId: string, userId: number) => templates.createBinding(sql, pattern, templateId, userId)),
     cmsDeleteBinding: write(({ sql }: RpcContext, id: number) => templates.deleteBinding(sql, id)),
     cmsResolvePath: read(({ sql }: RpcContext, path: string) => templates.resolvePath(sql, path)),
+    cmsListMigrations: read(({ sql }: RpcContext) => migrations.listMigrations(sql)),
+    cmsGetMigration: read(({ sql }: RpcContext, id: number) => migrations.getMigration(sql, id)),
+    cmsDryRunMigration: read(({ sql }: RpcContext, id: number) => migrations.dryRunMigration(sql, id)),
+    cmsCreateMigration: write((ctx: RpcContext, document: unknown, userId: number) => atomic(ctx, sql => migrations.createMigration(sql, document, userId))),
+    cmsSaveMigrationDraft: write((ctx: RpcContext, id: number, document: unknown, expected: number, userId: number) =>
+      atomic(ctx, sql => migrations.saveMigrationDraft(sql, id, document, expected, userId))),
+    cmsActivateMigration: write((ctx: RpcContext, id: number, revision: number, expectedSchemaVersion: number, token: string, userId: number) =>
+      atomic(ctx, sql => migrations.activateMigration(sql, id, revision, expectedSchemaVersion, token, userId))),
     cmsDeleteEntry: write((ctx: RpcContext, id: number, expected: number, userId: number) => atomic(ctx, sql => entries.deleteEntry(sql, id, expected, userId))),
   },
 })

@@ -4,7 +4,7 @@ import { LIMITS, isDate, maxLengthOf, type Definition } from '@/features/cms/con
 
 export type EntryData = Record<string, string | number | boolean>
 export type EntryStatus = 'draft' | 'published' | 'changed'
-export type RevisionAction = 'save' | 'restore' | 'clear'
+export type RevisionAction = 'save' | 'restore' | 'clear' | 'migrate'
 
 /** One revision: the working draft, the published one, or history. `parent` is an entry ID (hierarchical types). */
 export type EntryRevision = {
