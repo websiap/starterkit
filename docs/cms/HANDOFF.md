@@ -7,7 +7,7 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Every step of the plan (Phases 1 to 5) is done and pushed. Nothing is deployed, and no release tag exists. One exercise item is open: the Step 4.3 MCP Inspector run, which needs the interactive OAuth consent in a browser.
+Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.3 MCP Inspector run (results in PLAN.md). Nothing is deployed, and no release tag exists.
 
 - `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation of compatible changes. The dry run calls `entryConflicts` (entries) and `templateConflicts` (templates). These are circular imports between `server.ts` files, which is safe because they export only functions.
 - `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules, `boundSegments` for root slugs of `/*path` types, `referenceErrors`, `insertRevision`), and `http.ts`.
@@ -26,7 +26,7 @@ Every step of the plan (Phases 1 to 5) is done and pushed. Nothing is deployed, 
 
 The plan is complete. Next candidates, none started:
 
-1. Run the MCP Inspector once against `bun run dev` (enable MCP in the admin settings, allow a client, consent in the browser), then tick the note in PLAN Step 4.3.
+1. The MCP consent page describes only notes (`SCOPE_TEXT` in `src/features/mcp/consent.tsx`, from `main`). Let plugins describe their tool access: a filter or slot made on `main` first, then `bun run sync-main`.
 2. Run the branch release checks before the first release (`bun run release --dry-run`), and tag `cms/v0.1.0` only when asked.
 3. Known cosmetic issue: the breadcrumb of `/admin/entries/:id` shows "Dashboard".
 
@@ -38,3 +38,5 @@ The plan is complete. Next candidates, none started:
 - `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names, and do not edit `builtin.ts` values to change a database (the seed has run).
 - Ruang keeps content and templates in SQLite and uses R2 only for media bytes.
 - Tool errors carry only a code and a message, so field errors and conflicts are spelled out in the message.
+- Tool schemas describe nullable fields with `anyOf` (`nullable()` in `tools.ts`), not type arrays: the MCP Inspector flags type arrays as not portable.
+- MCP Inspector runs: see `docs/mcp/HANDOFF.md` ("Running the Inspector"). Local data holds the Inspector's draft article, and MCP is switched off again in the settings.

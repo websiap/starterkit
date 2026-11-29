@@ -16,6 +16,8 @@ const STATUSES: readonly EntryStatus[] = ['draft', 'published', 'changed']
 // Output schemas name the top-level shape; the records inside are what the admin API returns.
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)): ToolSchema => ({ type: 'object', properties, required, additionalProperties: false })
 const record = { type: 'object' } as const
+/** A nullable value as anyOf: clients that map schemas onto a single-type dialect (Gemini) keep it. */
+const nullable = (type: string) => ({ anyOf: [{ type }, { type: 'null' }] })
 const records = { type: 'array', items: record } as const
 const itemsOf = (description: string) => object({ items: { ...records, description } })
 
@@ -25,7 +27,7 @@ const entryId = { type: 'integer', minimum: 1, description: 'ID entri.' } as con
 const expected = { type: 'integer', minimum: 1, description: 'Revisi draf yang terakhir dibaca (field "revision"). Penyimpanan ditolak bila draf sudah berubah sejak itu.' } as const
 const entryFields = {
   slug: { type: 'string', maxLength: SLUG_MAX, description: 'Slug entri. Kosongkan untuk memakai saran dari judul.' },
-  parent: { type: ['integer', 'null'], minimum: 1, description: 'ID entri induk (hanya tipe berjenjang), atau null.' },
+  parent: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }], description: 'ID entri induk (hanya tipe berjenjang), atau null.' },
   data: { type: 'object', description: 'Nilai field menurut definisi tipe aktif (lihat cms.types_get). Gambar dan relasi berupa ID.' },
 } as const
 
@@ -130,8 +132,8 @@ export default {
     inputSchema: object({ id: entryId }),
     outputSchema: object({
       id: { type: 'integer' }, type: { type: 'string' }, status: { type: 'string', enum: STATUSES }, revision: { type: 'integer' },
-      publishedRevision: { type: ['integer', 'null'] }, publishedAt: { type: ['string', 'null'] }, createdAt: { type: 'string' }, updatedAt: { type: 'string' },
-      draft: record, published: { type: ['object', 'null'] }, history: records,
+      publishedRevision: nullable('integer'), publishedAt: nullable('string'), createdAt: { type: 'string' }, updatedAt: { type: 'string' },
+      draft: record, published: nullable('object'), history: records,
     }),
     parse: parseEntryId,
     async run(db, _user, args) {
@@ -155,8 +157,8 @@ export default {
     inputSchema: object({ id: templateId }),
     outputSchema: object({
       id: { type: 'string' }, type: { type: 'string' }, view: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' },
-      publishedRevision: { type: ['integer', 'null'] }, publishedAt: { type: ['string', 'null'] }, updatedAt: { type: 'string' },
-      draft: record, published: { type: ['object', 'null'] }, history: records,
+      publishedRevision: nullable('integer'), publishedAt: nullable('string'), updatedAt: { type: 'string' },
+      draft: record, published: nullable('object'), history: records,
     }),
     parse: parseTemplateId,
     async run(db, _user, args) {
@@ -189,7 +191,7 @@ export default {
     inputSchema: object({ id: { type: 'integer', minimum: 1, description: 'ID migrasi.' } }),
     outputSchema: object({
       id: { type: 'integer' }, type: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' }, baseSchemaVersion: { type: 'integer' },
-      activatedSchemaVersion: { type: ['integer', 'null'] }, activatedAt: { type: ['string', 'null'] }, updatedAt: { type: 'string' }, document: record, history: records,
+      activatedSchemaVersion: nullable('integer'), activatedAt: nullable('string'), updatedAt: { type: 'string' }, document: record, history: records,
     }),
     parse: parseEntryId,
     async run(db, _user, args) {
@@ -277,7 +279,7 @@ export default {
     description: 'Simpan draf baru sebuah template (dokumen lengkap: formatVersion, id, source, layout). Halaman publik tetap memakai revisi yang terbit. Butuh expectedRevision dari pembacaan terakhir.',
     kind: 'write', access: 'admin', hints: { destructive: false, idempotent: false },
     inputSchema: object({ id: templateId, expectedRevision: expected, document: { type: 'object', description: 'Dokumen template. id dan source tidak bisa diubah.' } }),
-    outputSchema: object({ id: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' }, publishedRevision: { type: ['integer', 'null'] } }),
+    outputSchema: object({ id: { type: 'string' }, status: { type: 'string' }, revision: { type: 'integer' }, publishedRevision: nullable('integer') }),
     parse: args => {
       const { id, expectedRevision, document } = args as Record<string, unknown>
       return typeof id === 'string' && TEMPLATE_ID.test(id) && isRevision(expectedRevision) && isObject(document) ? { id, expectedRevision: expectedRevision as number, document } : null
