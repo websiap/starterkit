@@ -133,8 +133,8 @@ describe('the authorization flow', () => {
     expect(html).toContain('Claude')
     expect(html).toContain('https://claude.ai')
     expect(html).toContain('alice')
-    expect(html).toContain('Membaca catatan')
-    expect(html).not.toContain('Membuat, mengubah')
+    expect(html).toContain('Membaca profil akun Anda.')
+    expect(html).not.toContain('class="write"')
     // A GET shows the request; it grants nothing.
     expect([await rows('mcp_consents'), await rows('mcp_codes'), await rows('mcp_grants')]).toEqual([1, 0, 0])
   })

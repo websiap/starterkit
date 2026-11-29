@@ -112,7 +112,7 @@ The dump is read in chunks across many event-loop turns, so other requests run i
 
 Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`, `listNotes`, `getNote`, `findPublishedNote`, `backupInfo`, `startBackup` and the stream it returns (the backup itself).
 
-Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
+Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `authRecoveryAdmins`, `authRecover`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
 
 The lists are `METHOD_KINDS` in `src/server/db.ts`, next to the methods, so a project that adds methods edits that file only. A test compares them with every method on the class (`rpcMethods()`). A method that is in neither list fails the test, so a new feature cannot forget the lock. A second test holds the lock and calls every method over RPC: each write must still be waiting, each read must have answered. Durable Object handlers (`fetch`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`) are listed the same way but called inside the object, since they are not RPC methods. `db.ts` has a comment stating the rule.
 

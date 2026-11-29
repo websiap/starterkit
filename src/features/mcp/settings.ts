@@ -3,7 +3,7 @@ import { CLIENT_PRESETS } from './clients'
 import { canonicalBaseUrl } from './config'
 
 const declaration = defineSettings({
-  sections: [{ id: 'mcp', title: 'Akses MCP', description: 'Izinkan aplikasi AI (Claude, ChatGPT) memakai akun pengguna lewat MCP, atas persetujuan pengguna.', order: 300 }],
+  sections: [{ id: 'mcp', title: 'Akses MCP', description: 'Izinkan aplikasi AI (Claude, ChatGPT) memakai akun pengguna lewat MCP, atas persetujuan pengguna.', order: 300, toggle: 'mcp.enabled' }],
   settings: {
     'mcp.enabled': {
       section: 'mcp', type: 'boolean', label: 'Aktifkan MCP', default: false,

@@ -74,6 +74,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
 | `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
+| `bun run auth:recovery-code` | Store a one-time recovery code as the Worker's `ADMIN_RECOVERY_CODE` and print the `/recover` link (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
@@ -286,7 +287,20 @@ To make up for the iteration cap, the password is first passed through HMAC-SHA2
 
 ### Admin recovery
 
-There is no public reset endpoint. Stop `dev` and `preview` first, then:
+**From the browser, with a recovery code (opt-in).** For an admin who cannot sign in, not even remembering the name. Only the owner of the Cloudflare account can turn it on, by giving the Worker an `ADMIN_RECOVERY_CODE` secret; without it `/recover` and its API answer 404.
+
+```sh
+bun run auth:recovery-code --hours 1 --url https://app.example.com
+```
+
+- The code is `<expiry, Unix seconds>.<random>` (the random part 32 to 128 of `A-Z a-z 0-9 _ -`). The Worker refuses it once expired, when its expiry is more than 24 hours ahead, and after it was used once (it stores only its SHA-256, in `auth_recovery_codes`). The script stores it with `wrangler secret put` and prints the link.
+- The link is `https://<app>/recover#recovery=<code>`. The page fills the code in and takes it out of the address bar at once. A visitor can also type the code.
+- With a valid code the page lists the active admins; the holder picks one and sets its name (username, or email when the project signs in by email) and a new password. Using the code, the change, and ending that admin's sessions happen in one transaction. Members and inactive admins cannot be recovered, and a wrong, expired, or used code gets the same answer whether or not any account exists. Attempts are limited per client (5 in 15 minutes).
+- Delete the secret afterwards: `bunx wrangler secret delete ADMIN_RECOVERY_CODE`.
+- It is not in `.dev.vars.example`, so dev and tests never have it (local dev loads only the secrets in `secrets.required`).
+- The web installer checks `capabilities` in `GET /api/version`: `admin-recovery` means this build has `/recover`. It then sets the secret through the Cloudflare API and opens the link.
+
+**From a terminal.** There is no public reset endpoint besides the one above. Stop `dev` and `preview` first, then:
 
 ```sh
 ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover
@@ -328,7 +342,8 @@ declare module '@/features/settings/define' {
 The `declare module` block is what gives `getSetting` the type of each key. Leave it out and the key is a type error.
 
 - **Key**: `<feature>.<name>`, camelCase (`auth.publicSignup`).
-- **Section**: `{ id, title, description?, order }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file.
+- **Section**: `{ id, title, description?, order, toggle? }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file. `toggle` names a boolean setting of the section that turns its feature on: while it is off, the form shows only that setting (Login Google, Akses MCP).
+- A disabled plugin's settings are hidden: not on the form and not saved, still readable with their defaults.
 - **Every setting**: `section`, `type`, `label` (Indonesian), optional `description`, `default`, `public`, `hidden`, and `validate` (an extra rule that returns an Indonesian message, or `null`).
 - **Types**:
 
