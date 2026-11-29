@@ -13,10 +13,22 @@ const KNOWN: Record<string, string> = {
   'src/features/settings/registry.ts': 'src/features/settings/settings-registry.test.ts (disabled plugins)',
 }
 
-const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.ts'], { query: '?raw', import: 'default', eager: true })
+// Only the starter's code: a project's own plugins and src/project/ are the project's (they cannot edit this file).
+// A new starter feature folder is added here.
+const STARTER_FEATURES = ['auth', 'backup', 'home', 'list', 'mcp', 'notes', 'settings', 'site']
+const all = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.ts', '!/src/project/**'], { query: '?raw', import: 'default', eager: true })
+const sources = Object.fromEntries(Object.entries(all).filter(([path]) => {
+  const feature = /^\/src\/features\/([^/]+)\//.exec(path)?.[1]
+  return feature === undefined || STARTER_FEATURES.includes(feature)
+}))
 const PER_PLUGIN_GLOB = /import\.meta\.glob[^(]*\(\s*\[?[^)]*['"]\/src\/features\/\*\//
 
 describe('per-plugin file discovery', () => {
+  it('knows the starter feature folders', () => {
+    const folders = new Set(Object.keys(all).map(path => /^\/src\/features\/([^/]+)\//.exec(path)?.[1]).filter(Boolean))
+    expect(STARTER_FEATURES.filter(name => !folders.has(name))).toEqual([])
+  })
+
   it('happens only where disabled plugins are known to be left out', () => {
     const found = Object.entries(sources).filter(([, text]) => PER_PLUGIN_GLOB.test(text)).map(([path]) => path.slice(1)).sort()
     const unknown = found.filter(path => !(path in KNOWN))
