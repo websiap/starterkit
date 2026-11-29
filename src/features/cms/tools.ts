@@ -2,7 +2,7 @@
 // admin routes. Write tools only save drafts (entries, templates, migrations): nothing here publishes, unpublishes,
 // restores, deletes, activates a schema or a migration, changes a binding, or touches media, accounts, or settings. That list of tools is the whole boundary.
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH, type ListPage } from '@/features/list/contract'
-import { defineTool, toolError, type ToolFailure, type ToolSchema } from '@/server/tool'
+import { defineTool, toolError, type ToolConsent, type ToolFailure, type ToolSchema } from '@/server/tool'
 import { LIMITS, TYPE_ID, type ContentType, type ContentTypeSummary, type DefinitionError, type DryRun } from './content-types/contract'
 import { SLUG_MAX, isRevision, parseEntryInput, type Entry, type EntryInput, type EntryStatus, type EntrySummary, type FieldErrors } from './entries/contract'
 import { TEMPLATE_ID, type Binding, type Template, type TemplateError, type TemplateSummary } from './templates/contract'
@@ -68,6 +68,12 @@ const parseTypeId = (args: unknown) => { const { id } = args as Record<string, u
 const parseTemplateId = (args: unknown) => { const { id } = args as Record<string, unknown>; return typeof id === 'string' && TEMPLATE_ID.test(id) ? { id } : null }
 const parseEntryId = (args: unknown) => { const { id } = args as Record<string, unknown>; return isId(id) ? { id } : null }
 const parseNothing = () => ({})
+
+/** The consent page's words for these tools (`ToolConsent`). Admins only, so members never see them. */
+export const consent: ToolConsent = {
+  read: 'Membaca isi situs: tipe konten, entri (termasuk draf), template, binding, dan migrasi skema.',
+  write: 'Membuat entri dan menyimpan draf entri, template, dan migrasi skema. Menerbitkan dan mengaktifkan tetap hanya lewat admin.',
+}
 
 export default {
   'cms.types_list': defineTool<object, { items: ContentTypeSummary[] }>({

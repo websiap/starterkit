@@ -7,7 +7,7 @@ import type { Template } from '@/features/cms/templates/contract'
 import type { McpScope } from '@/features/mcp/contract'
 import { authenticate, issue, mcpWorld } from '@/features/mcp/testing'
 import { database } from '@/server/db'
-import { callTool, denial, tools, type ToolCaller } from '@/server/tools'
+import { callTool, consentLines, denial, tools, type ToolCaller } from '@/server/tools'
 import { ORIGIN, call } from '../../../tests/helpers'
 
 const BOTH: McpScope[] = ['mcp:read', 'mcp:write']
@@ -38,6 +38,12 @@ describe('the CMS tool boundary', () => {
     expect(cmsTools().filter(tool => tool.kind === 'write').map(tool => tool.id)).toEqual(['cms.entries_create', 'cms.entries_save_draft', 'cms.migrations_save_draft', 'cms.templates_save_draft'])
     // Nothing that publishes, restores, deletes, activates, binds, or touches media.
     expect(cmsTools().filter(tool => /publish|restore|delete|activate|binding_|bindings_(create|delete)|media|setting|user/.test(tool.id))).toEqual([])
+  })
+
+  it('describes its access on the consent page to administrators only', () => {
+    const texts = (role: 'admin' | 'member') => consentLines(tools, BOTH, role).map(line => line.text)
+    expect(texts('admin')).toEqual(expect.arrayContaining([expect.stringContaining('Membaca isi situs'), expect.stringContaining('Menerbitkan dan mengaktifkan tetap hanya lewat admin')]))
+    expect(texts('member').join(' ')).not.toMatch(/isi situs|draf entri/)
   })
 
   it('saves drafts through MCP without changing the live site', async () => {

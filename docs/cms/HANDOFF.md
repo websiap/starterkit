@@ -26,8 +26,7 @@ Every step of the plan (Phases 1 to 5) is done and pushed, including the Step 4.
 
 The plan is complete. Next candidates, none started:
 
-1. The MCP consent page describes only notes (`SCOPE_TEXT` in `src/features/mcp/consent.tsx`, from `main`). Let plugins describe their tool access: a filter or slot made on `main` first, then `bun run sync-main`.
-2. Run the branch release checks before the first release (`bun run release --dry-run`), and tag `cms/v0.1.0` only when asked.
+1. Run the branch release checks before the first release (`bun run release --dry-run`), and tag `cms/v0.1.0` only when asked.
 
 ## Useful context
 
@@ -38,5 +37,6 @@ The plan is complete. Next candidates, none started:
 - `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names, and do not edit `builtin.ts` values to change a database (the seed has run).
 - Ruang keeps content and templates in SQLite and uses R2 only for media bytes.
 - Tool errors carry only a code and a message, so field errors and conflicts are spelled out in the message.
+- The consent page lists the CMS access in `consent` from `tools.ts` (starter contract `ToolConsent`), shown to admins only because every CMS tool is admin-only.
 - Tool schemas describe nullable fields with `anyOf` (`nullable()` in `tools.ts`), not type arrays: the MCP Inspector flags type arrays as not portable.
 - MCP Inspector runs: see `docs/mcp/HANDOFF.md` ("Running the Inspector"). Local data holds the Inspector's draft article, and MCP is switched off again in the settings.
