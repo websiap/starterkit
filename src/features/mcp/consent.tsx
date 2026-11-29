@@ -1,16 +1,11 @@
 import type { Child } from 'hono/jsx'
 import { APP_NAME } from '@/app.config'
-import type { McpScope } from './contract'
+import type { ConsentLine } from '@/server/tools'
 
 // The two pages of /oauth/authorize: the consent and a plain notice. Server-rendered outside the SPA, with no token in
 // the page (the form carries only the one-time nonce of this consent) and no request to another site (system fonts).
 // The one inline script only stops a second click: the first decision spends the consent, so a second submit would
 // show an expiry page although the first one worked. Colors and radii follow src/ui/style.css.
-
-const SCOPE_TEXT: Record<McpScope, string> = {
-  'mcp:read': 'Membaca catatan dan profil akun Anda.',
-  'mcp:write': 'Membuat, mengubah, dan menghapus catatan Anda, termasuk menerbitkannya agar bisa dibaca siapa saja.',
-}
 
 const css = `*{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:1.25rem;font:16px/1.55 'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif;background:#fafbf9;color:#262c29;-webkit-font-smoothing:antialiased}
@@ -54,9 +49,10 @@ function Frame({ title, children }: { title: string; children: Child }) {
   )
 }
 
-export type ConsentProps = { nonce: string; client: string; redirectOrigin: string; scopes: McpScope[]; account: string }
+/** `lines` come from `consentLines`: what each plugin's tools may do, in that plugin's words. */
+export type ConsentProps = { nonce: string; client: string; redirectOrigin: string; lines: ConsentLine[]; account: string }
 
-export function ConsentPage({ nonce, client, redirectOrigin, scopes, account }: ConsentProps) {
+export function ConsentPage({ nonce, client, redirectOrigin, lines, account }: ConsentProps) {
   return (
     <Frame title="Izinkan akses">
       <h1>Izinkan {client} memakai akun Anda?</h1>
@@ -65,7 +61,7 @@ export function ConsentPage({ nonce, client, redirectOrigin, scopes, account }: 
         <dt>Akun</dt><dd>{account} di {APP_NAME}</dd>
       </dl>
       <h2>Yang bisa dilakukan aplikasi ini</h2>
-      <ul>{scopes.map(scope => <li class={scope === 'mcp:write' ? 'write' : undefined}>{SCOPE_TEXT[scope]}</li>)}</ul>
+      <ul>{lines.map(line => <li class={line.scope === 'mcp:write' ? 'write' : undefined}>{line.text}</li>)}</ul>
       <p class="muted">Hak akses akun Anda tetap berlaku. Anda bisa mencabut akses kapan saja di <a href="/app/mcp">Koneksi MCP</a>.</p>
       <form method="post" action="/oauth/authorize">
         <input type="hidden" name="nonce" value={nonce} />
