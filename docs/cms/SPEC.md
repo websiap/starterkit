@@ -32,7 +32,24 @@ A content type definition is a JSON document that describes a record and its adm
 - `public: true` allows a field in public template data. Fields are private by default. A relation does not expose fields from its target by itself.
 - The initial field catalog is text, textarea, Markdown, integer, boolean, date, select, image, and single relation. A relation stores the stable ID of an entry in a named type.
 - Each field type accepts only its documented properties. The server rejects unknown keys, duplicate names, invalid defaults, and invalid relation targets. The type contract sets finite limits on sizes and field counts.
-- Entry identity, slug, revisions, timestamps, and publication state belong to Ruang. They do not appear as custom field names.
+- Entry identity, slug, parent, revisions, timestamps, and publication state belong to Ruang. They do not appear as custom field names.
+- `"hierarchical": true` lets each entry have an optional parent entry of the same type. Its public path is the slug chain from the root (`/about/team`). The server rejects a missing parent and a parent that would create a cycle. An entry with children cannot be deleted.
+
+### Slugs
+
+- Ruang suggests a slug from `titleField` when the editor leaves it empty. The editor can change it.
+- Slug and parent belong to the revision, like field data. A draft can change them without changing the live URL. The URL changes when that draft is published.
+- A slug is unique per type, or among siblings with the same parent in a hierarchical type. A save checks the slug against the drafts and published revisions of other entries in that scope, and publish checks again. A conflict returns a field error and changes nothing.
+- A slug cannot use a reserved path segment of the starter or another plugin.
+
+### Relations
+
+- A relation field sets `onDelete`. `restrict` (the default) blocks deletion of a target that a draft or published revision still references. `clear` removes the reference in the same write: the referencing entries get a new draft and, if published, a new published revision without it. History keeps the old value.
+- The public renderer treats a relation whose target is missing or unpublished as absent. It does not show the target's draft.
+
+### Deleting entries
+
+An administrator can delete an entry. Deletion removes the entry and its revisions in one write, after the relation and children rules above. It needs `expectedRevision` like other writes.
 
 ### Import and activation
 
@@ -40,7 +57,7 @@ Administrators import and export JSON files. The database stores the active defi
 
 Import starts with a dry run, which reports changes and conflicts without writing. Activation checks the expected schema version and repeats the compatibility checks before it writes. A stale dry run cannot authorize a change against a newer schema.
 
-The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field or changing a label are examples. A rename, deletion, or type change that affects existing data requires an explicit migration. A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
+The server checks active drafts and published entries, plus bindings in published templates. A compatible change can activate without a migration. Adding an optional field or changing a label are examples. A rename, deletion, or type change that affects existing data requires an explicit migration. The first version has no migration format: activation rejects these changes. The migration format is later work, outside the phases in [PLAN.md](PLAN.md). A new rule cannot invalidate a published entry at activation. Ruang does not silently remove unknown or incompatible values. Old revisions retain the schema version that describes their data.
 
 ## 2. Admin, storage, and publication
 
@@ -55,8 +72,11 @@ SQLite uses fixed tables for content types, schema revisions, entries, and entry
 - Unpublish removes the public revision from live reads. It preserves the draft and history. Restoring a past revision creates a new draft and does not publish it.
 - Only authorized administrators can preview drafts. Public routes cannot opt in to draft reads with a query parameter. Preview responses use `no-store`.
 - Media metadata and references stay in SQLite. Media bytes stay in R2. The admin cannot delete media that active drafts or published revisions still use. A rollback reports missing dependencies rather than publishing a broken revision.
+- The public media route serves an object only when a published revision references it through a public field. Other media is served only to administrators, with `no-store`. A guessed media ID does not expose a draft image.
 
 A SQL backup covers CMS definitions, entries, revisions, templates, and media metadata. It does not include R2 bytes. The media workflow must document how to back up and recover the bucket separately.
+
+The first version keeps every revision, and the backup dump includes all of them. The type contract limits the size of a single revision. Revisit retention once real backup sizes are known.
 
 ## 3. Public templates
 
@@ -89,17 +109,20 @@ An administrator imports or edits a template draft, previews it with sample data
 
 ## 4. Routes and cutover
 
-The CMS plugin owns route bindings between published templates and public paths. A binding is the explicit assignment of a path pattern to a view. Templates do not register routes by themselves. The first route patterns are a collection list and a detail route with `:slug`. Bindings must not shadow starter or existing CMS routes. Public lookups use only published entries and templates.
+The CMS plugin owns route bindings between published templates and public paths. A binding is the explicit assignment of a path pattern to a view. Templates do not register routes by themselves. The route patterns are a collection list, a detail route with `:slug`, and, for a hierarchical type, a detail route with `*path` that matches the slug chain. Public lookups use only published entries and templates.
+
+Bindings live in the database, so the CMS plugin's public fallback (`routes/public/[...path].tsx`) serves them. File routes of every plugin answer first, so a binding can never shadow them. Activation rejects a pattern that a file route already serves, because the binding would never answer. It also rejects a pattern that overlaps another binding. The fallback resolves bindings in a fixed order: exact paths, then `:slug` patterns, then `*path` patterns. A request that no binding matches goes on to the 404 page.
 
 The current article, category, and page features stay active during development. Cutover moves all existing data to the generic model before it removes the old read and write paths. It preserves:
 
 | Existing behavior | Cutover requirement |
 |---|---|
-| `/` and `/posts/:slug` | Keep both URLs and current published visibility. |
-| Page paths and breadcrumbs | Keep the slug chain and publication rules for ancestors. |
+| `/` and `/posts/:slug` | Keep both URLs and current published visibility. These are file routes today: cutover removes the files so that bindings can serve the paths. |
+| Page paths and breadcrumbs | Keep the slug chain and publication rules for ancestors, through a hierarchical type and a `*path` binding. |
 | Draft posts and pages | Keep drafts off the public site. |
 | Plain-text bodies | Preserve their display. Do not interpret them as Markdown without an explicit conversion. |
-| Category references | Keep the relation. Deleting a category leaves its posts uncategorized. |
+| Category references | Keep the relation with `onDelete: "clear"`. Deleting a category leaves its posts uncategorized. |
+| Pages with children | Keep the rule that a page with children cannot be deleted. |
 | Admin access | Keep editing and preview behind the starter's admin authorization. |
 
 The cutover must not maintain two writers for the same content. Keep a tested recovery path before switching public reads or removing legacy code.
@@ -109,11 +132,11 @@ The cutover must not maintain two writers for the same content. Keep a tested re
 | ID | Observable result |
 |---|---|
 | CMS-01 | An admin imports a new type and edits its entries in a generated form without a deploy. |
-| CMS-02 | The API rejects invalid data and stale edits. The saved entry does not change. |
+| CMS-02 | The API rejects invalid data, stale edits, slug conflicts, and deletion of a restricted relation target. The saved entry does not change. |
 | CMS-03 | A draft edit stays private. Publish replaces the live revision. Restore creates a draft. |
 | CMS-04 | An incompatible schema or stale activation fails without changing live data. |
 | CMS-05 | A template change restyles a list and a detail view without a deploy or content edit. |
-| CMS-06 | Anonymous preview, private bindings, raw code, unknown nodes, and invalid URLs cannot reach the public renderer. |
+| CMS-06 | Anonymous preview, private bindings, raw code, unknown nodes, and invalid URLs cannot reach the public renderer. Anonymous requests cannot fetch draft-only media. |
 | CMS-07 | Existing URLs, relations, and page visibility work after migration. Old plain text still displays as plain text. |
 | CMS-08 | An AI credential can write a draft but cannot publish, delete, activate a schema, or manage accounts. |
 | CMS-09 | Referenced media cannot be deleted. The recovery procedure covers SQL and R2 bytes. |

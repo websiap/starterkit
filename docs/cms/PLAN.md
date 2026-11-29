@@ -4,10 +4,10 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 ## Phase 1: Generate the admin from a JSON definition
 
-- [ ] **1.1 Define and activate content types.** Add the file contract under `src/features/cms/`. Add append-only migrations for definitions and schema revisions. Implement admin import, dry run, activation with the expected schema version, and export. Add route files under `routes/api/admin/`.
-- [ ] **1.2 Store entries and publish revisions.** Add fixed SQLite tables for entry identity and revisions. Implement draft save, publish, unpublish, restore, and conflict reporting. Put compatibility checks and writes in the Durable Object. Keep public lookups separate from draft lookups.
-- [ ] **1.3 Build generic admin routes.** Add a content-type list, paginated entry list, and a generated form. Reuse the starter's form and table components. Add the base controls, a relation picker, and an image picker backed by an admin media library. Document SQL and R2 recovery separately.
-- [ ] **1.4 Exercise the product example.** Import `produk` through the admin. Create an entry with a photo, publish it, and save a later draft. Make sure that unauthorized users cannot open the admin or preview. Show field errors and a conflict without losing editor input.
+- [ ] **1.1 Define and activate content types.** Add the file contract under `src/features/cms/`. Add append-only migrations for definitions and schema revisions. Implement admin import, dry run, activation with the expected schema version, and export. Validate `hierarchical` and relation `onDelete`. Reject changes that need an explicit migration. Add route files under `routes/api/admin/`.
+- [ ] **1.2 Store entries and publish revisions.** Add fixed SQLite tables for entry identity and revisions. Implement draft save, publish, unpublish, restore, delete, and conflict reporting. Enforce slug scope and reserved segments, parent and cycle checks, and relation `onDelete` rules in the same write. Put compatibility checks and writes in the Durable Object. Keep public lookups separate from draft lookups.
+- [ ] **1.3 Build generic admin routes.** Add a content-type list, paginated entry list, and a generated form. Reuse the starter's form and table components. Add the base controls, slug and parent controls, a relation picker, and an image picker backed by an admin media library. Add the R2 binding to `wrangler.jsonc` and its type to `src/project/env.d.ts`, and check that `bun run deploy` creates the bucket. Serve public media only when a published revision references it.
+- [ ] **1.4 Exercise the product example.** Import `produk` through the admin. Create an entry with a photo, publish it, and save a later draft. Make sure that unauthorized users cannot open the admin or preview. Show field errors, a slug conflict, and a stale-revision conflict without losing editor input. Write and exercise the SQL and R2 recovery procedure.
 
 **Exit:** CMS-01 through CMS-04 and CMS-09 pass for the generic model. Article, category, and page routes still use the old model.
 
@@ -22,14 +22,14 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 ## Phase 3: Migrate existing Ruang content
 
 - [ ] **3.1 Map the old model.** Define the article, category, and page types. Map stable IDs, categories, slugs, timestamps, body formats, and visibility. Preserve the page tree and the rule that a draft ancestor hides its descendants.
-- [ ] **3.2 Test migration and recovery on a copy.** Compare counts, category references, generated paths, breadcrumbs, and draft visibility. Include duplicate sibling slugs, missing parents, old text with Markdown syntax, and an unpublish case. A failed migration must leave the old data usable.
+- [ ] **3.2 Test migration and recovery on a copy.** Compare counts, category references, generated paths, breadcrumbs, and draft visibility. Include slugs that collide once the data shares the generic model's uniqueness scope, missing parents, old text with Markdown syntax, and an unpublish case. A failed migration must leave the old data usable.
 - [ ] **3.3 Switch writers and readers.** Take a recovery snapshot before cutover. Prevent concurrent edits during the copy and switch. Replace old writers only after the generic admin can edit the migrated data. Remove obsolete routes and code after the switch. Keep applied migration names unchanged. Defer deletion of legacy tables until recovery no longer depends on them.
 
 **Exit:** CMS-07 passes on an upgrade fixture and a fresh installation. There is one writer for each content record.
 
 ## Phase 4: Add scoped AI draft access
 
-- [ ] **4.1 Review starter support.** Inspect MCP and server API support on the branch after syncing `main`. Use the supported extension point. Do not copy the shared WebSiap CMS transfer secret model into Ruang.
+- [ ] **4.1 Review starter support.** Neither `main` nor this branch has an MCP plugin. The starter offers `serverApi` (signed server-to-server requests), which does not provide per-agent tokens. Sync `main`, check again, and if no fitting extension point exists, add it on `main` first. Do not copy the shared WebSiap CMS transfer secret model into Ruang.
 - [ ] **4.2 Add read and draft operations.** Allow the agent to read definitions and write entry or template drafts. Call the same CMS rules as the admin. Keep token rotation and revocation separate from login sessions.
 - [ ] **4.3 Exercise the permission boundary.** Make sure that an agent can write a draft but cannot publish, delete, activate a schema, or change an account. Make sure that a revoked token no longer works.
 
@@ -42,6 +42,6 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 ## Decisions before implementation
 
 - In Step 1.1, set file and field limits. Use the explicit `public` field flag from the specification.
-- In Step 1.3, settle the media limits and recovery procedure. Do not add R2 to the content type or template storage paths.
-- In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs.
+- In Step 1.3, settle the media limits. In Step 1.4, settle the recovery procedure. Do not add R2 to the content type or template storage paths.
+- In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
 - In Step 3.2, write down the recovery steps for the actual deployment before any data change.

@@ -5,7 +5,7 @@ Branch: `usecase/cms`
 
 ## Current state
 
-This session compared Payload CMS 3.94.2 and WebSiap CMS, then recorded the approved direction in [SPEC.md](SPEC.md). [PLAN.md](PLAN.md) tracks implementation status. This session changed documentation only. Nothing was pushed or deployed.
+This session compared Payload CMS 3.94.2 and WebSiap CMS, then recorded the approved direction in [SPEC.md](SPEC.md). [PLAN.md](PLAN.md) tracks implementation status. A review then closed gaps in the specification: hierarchical types, slug scope, relation `onDelete`, entry deletion, binding resolution through the CMS fallback, draft media access, and revision retention. This work changed documentation only. Nothing was deployed.
 
 The code baseline is `2a5e07c`. The `cms` plugin serves the article, category, and hierarchical page features. Articles and pages store plain text and have one mutable record per item. No generic content type editor, template renderer, or CMS agent access exists on this baseline.
 
@@ -21,4 +21,4 @@ The code baseline is `2a5e07c`. The `cms` plugin serves the article, category, a
 - `src/features/cms/cms.test.ts` covers the existing admin boundary, content escaping, category deletion, page paths, and publication through ancestors. Use those behaviors as migration references.
 - Payload provides the field-to-form pattern. It does not accept JSON files as its native form configuration or let editors define arbitrary frontend templates.
 - WebSiap CMS provides the JSON definition and record revision patterns. Ruang keeps content and templates in SQLite and only uses R2 for media bytes.
-- The current branch does not contain the starter MCP plugin. Inspect the branch again before the AI phase and use the supported extension points.
+- Neither `main` nor this branch has an MCP plugin. The starter's `serverApi` gives signed server-to-server calls, not per-agent tokens. Phase 4 probably needs a new extension point on `main` first.
