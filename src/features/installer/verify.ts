@@ -3,7 +3,7 @@
 // exists. So a member records only apps they manage, and the address comes from Cloudflare, not from the page.
 import { CLOUDFLARE_API } from './relay'
 import { releaseKey } from './releases'
-import type { InstallationInput, InstallationRecord } from './contract'
+import { WORKER_NAME, type InstallationInput, type InstallationRecord } from './contract'
 
 type Envelope<T> = { success?: boolean; result?: T }
 
@@ -11,6 +11,17 @@ async function cloudflare<T>(authorization: string, path: string): Promise<{ sta
   const response = await fetch(CLOUDFLARE_API + path, { headers: { Authorization: authorization }, redirect: 'manual' })
   const body = await response.json<Envelope<T>>().catch(() => null)
   return { status: response.status, result: response.ok && body?.success ? body.result ?? null : null }
+}
+
+// Only hostnames Cloudflare assigns to this Worker. An empty list is different from an unreadable list.
+export async function verifyDomains(authorization: string, accountId: string, workerName: string): Promise<string[] | null> {
+  const { result } = await cloudflare<{ hostname: string; service: string; environment?: string }[]>(authorization,
+    `/accounts/${accountId}/workers/domains?service=${workerName}&environment=production&enabled=true`)
+  if (!Array.isArray(result)) return null
+  return result.filter(entry => entry?.service === workerName && (!entry.environment || entry.environment === 'production'))
+    .map(entry => entry.hostname)
+    .filter(host => typeof host === 'string' && host.length <= 253 && /\.[a-z][a-z0-9-]*$/.test(host) && host.split('.').every(label => WORKER_NAME.test(label)))
+    .sort()
 }
 
 /** The record to keep, or an Indonesian message saying why the input cannot be recorded. */

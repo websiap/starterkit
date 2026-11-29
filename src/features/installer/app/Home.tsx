@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2, UserRoundPlus } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
@@ -9,26 +9,42 @@ import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
+import { RowActions } from '@/ui/RowActions'
 import { date, request, type Workspace } from '@/ui/shared'
 import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { syncCustomDomain } from '../deploy/domain'
+import { restoreConnection } from '../deploy/oauth'
 import { AppIcon } from './AppIcon'
 
 // `/app`: the member's apps ("Aplikasi saya"), as recorded after each install or upgrade.
 
 function AppCard({ installation, offer, onForget }: { installation: Installation; offer?: Offer; onForget: () => void }) {
   const probe = useQuery<Probe>({ queryKey: [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`] })
+  const queryClient = useQueryClient()
+  const token = restoreConnection()?.connection.token
+  useQuery({
+    queryKey: ['installer:custom-domain', installation.id], enabled: !!token, gcTime: 0, refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const saved = await syncCustomDomain(token!, installation.account_id, installation.worker_name)
+      if (saved && saved.custom_domain !== installation.custom_domain) void queryClient.invalidateQueries({ queryKey: ['/api/installations'] })
+      return saved
+    },
+  })
+  const host = installation.custom_domain ?? installation.host
+  const title = offer?.title ?? installation.usecase
   // Only a newer version is an upgrade: an admin offering an older one never downgrades an app.
   const upgrade = offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
-  const kitPath = `/app/kit?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`
+  const target = `account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`
+  const kitPath = `/app/kit?${target}`
   return <Card>
     <CardHeader>
       <CardTitle className="flex items-center gap-3">
         <AppIcon icon={offer?.icon ?? ''} className="size-9" />
-        <span className="flex-1">{offer?.title ?? installation.usecase}</span>
+        <span className="flex-1">{title}</span>
         <Badge variant="secondary">v{installation.version}</Badge>
       </CardTitle>
       <CardDescription>
-        <a className="underline" href={`https://${installation.host}`} target="_blank" rel="noreferrer">{installation.host}</a>
+        <a className="break-all underline" href={`https://${host}`} target="_blank" rel="noreferrer">{host}</a>
         <span className="block text-xs">Akun Cloudflare {installation.account_name} · diperbarui {date.format(new Date(installation.updated_at))}</span>
       </CardDescription>
     </CardHeader>
@@ -42,20 +58,15 @@ function AppCard({ installation, offer, onForget }: { installation: Installation
       </AlertDescription></Alert>}
     </CardContent>
     <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild size="sm"><a href={`https://${installation.host}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
+      <Button asChild size="sm"><a href={`https://${host}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
       {upgrade && <Button asChild size="sm" variant="outline">
         <Link to={`/app/pasang?app=${encodeURIComponent(installation.usecase)}&worker=${encodeURIComponent(installation.worker_name)}`}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link>
       </Button>}
-      <Button asChild size="sm" variant="ghost">
-        <Link to={`/app/domain?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`}><Globe />Domain</Link>
-      </Button>
-      {probe.isSuccess && !probe.isFetching && probe.data.setup === true && <Button asChild size="sm" variant="ghost">
-        <Link to={`${kitPath}&mode=setup`}><UserRoundPlus />Buka setup</Link>
-      </Button>}
-      <Button asChild size="sm" variant="ghost">
-        <Link to={kitPath}><KeyRound />Kit pemulihan</Link>
-      </Button>
-      <Button size="sm" variant="ghost" onClick={onForget}><Trash2 />Hapus dari daftar</Button>
+      <div className="ml-auto"><RowActions label={`Aksi untuk ${title}`} actions={[
+        { label: 'Buka setup', icon: UserRoundPlus, to: `${kitPath}&mode=setup`, hidden: !probe.isSuccess || probe.isFetching || probe.data.setup !== true },
+        { label: 'Domain', icon: Globe, to: `/app/domain?${target}` },
+        { label: 'Kit pemulihan', icon: KeyRound, to: kitPath },
+      ]} danger={[{ label: 'Hapus dari daftar', icon: Trash2, onSelect: onForget }]} /></div>
     </CardFooter>
   </Card>
 }
@@ -93,7 +104,7 @@ export default function Home() {
     <AlertDialog open={forgetting !== null} onOpenChange={open => { if (!open) setForgetting(null) }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Hapus {forgetting?.host} dari daftar?</AlertDialogTitle>
+          <AlertDialogTitle>Hapus {forgetting?.custom_domain ?? forgetting?.host} dari daftar?</AlertDialogTitle>
           <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, buka dasbor Cloudflare. Memperbarui aplikasi lewat installer akan mencatatnya lagi.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

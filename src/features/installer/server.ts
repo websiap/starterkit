@@ -3,7 +3,7 @@ import type { AdminInstallation, AppInput, AppSettings, Installation, Installati
 // Runs inside the Db Durable Object. A member's installations are filtered by owner, so one that belongs to someone
 // else behaves exactly like a missing one.
 
-const COLUMNS = 'id, account_id, account_name, worker_name, usecase, version, host, created_at, updated_at'
+const COLUMNS = 'id, account_id, account_name, worker_name, usecase, version, host, custom_domain, created_at, updated_at'
 
 /**
  * Records an install or an upgrade. One record per Worker (account and name): an existing one is updated and moves to
@@ -20,6 +20,15 @@ export function recordInstallation(sql: SqlStorage, userId: number, record: Inst
 
 export function listInstallations(sql: SqlStorage, userId: number): Installation[] {
   return sql.exec<Installation>(`SELECT ${COLUMNS} FROM installer_installations WHERE user_id = ? ORDER BY updated_at DESC, id DESC`, userId).toArray()
+}
+
+/** Keeps the displayed hostname while it is still attached, otherwise uses the first verified hostname. */
+export function setCustomDomain(sql: SqlStorage, userId: number, accountId: string, workerName: string, domains: string[]): Pick<Installation, 'custom_domain'> | null {
+  const row = sql.exec<Pick<Installation, 'id' | 'custom_domain'>>('SELECT id, custom_domain FROM installer_installations WHERE user_id = ? AND account_id = ? AND worker_name = ?', userId, accountId, workerName).toArray()[0]
+  if (!row) return null
+  const custom_domain = row.custom_domain && domains.includes(row.custom_domain) ? row.custom_domain : domains[0] ?? null
+  if (custom_domain !== row.custom_domain) sql.exec('UPDATE installer_installations SET custom_domain = ? WHERE id = ?', custom_domain, row.id)
+  return { custom_domain }
 }
 
 /** Removes the record only; the app keeps running in the member's account. */

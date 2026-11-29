@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CheckCircle2, CircleAlert, ExternalLink, Globe, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
@@ -10,17 +11,18 @@ import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
 import { ACCOUNT_ID, WORKER_NAME, type InstallerConfig } from '../contract'
 import { relayClient, type Cf } from '../deploy/cloudflare'
-import { attachDomain, hostnameIn, listDomains, listZones, type WorkerDomain, type Zone } from '../deploy/domain'
+import { attachDomain, hostnameIn, listDomains, listZones, syncCustomDomain, type WorkerDomain, type Zone } from '../deploy/domain'
 import { forgetConnection, rememberConnection, restoreConnection, type Connection } from '../deploy/oauth'
 import { Connect, getJson } from './Connect'
 
 // `/app/domain?account=&worker=`: attaches a custom domain of the member's own Cloudflare account to an installed app,
-// through the relay with their token (deploy/domain.ts). The installer keeps no record of it.
+// through the relay with their token. The installer keeps the verified display address, not the token.
 export default function Domain() {
   const params = new URLSearchParams(location.search)
   const accountId = params.get('account') ?? ''
   const workerName = params.get('worker') ?? ''
   const valid = ACCOUNT_ID.test(accountId) && WORKER_NAME.test(workerName)
+  const queryClient = useQueryClient()
   const [config, setConfig] = useState<InstallerConfig | null>(null)
   const [connection, setConnection] = useState<Connection | null>(() => restoreConnection()?.connection ?? null)
   const [zones, setZones] = useState<Zone[] | undefined>(undefined)
@@ -35,6 +37,11 @@ export default function Domain() {
   const preview = useMemo(() => { try { return zone ? hostnameIn(zone, prefix) : '' } catch { return '' } }, [zone, prefix])
 
   useEffect(() => { getJson<InstallerConfig>('/api/installer/config').then(setConfig, (reason: Error) => setError(reason.message)) }, [])
+
+  async function syncDomain(token: string) {
+    const saved = await syncCustomDomain(token, accountId, workerName).catch(() => null)
+    if (saved) void queryClient.invalidateQueries({ queryKey: ['/api/installations'] })
+  }
 
   async function load(cf: Cf) {
     setBusy(true)
@@ -53,12 +60,13 @@ export default function Domain() {
   useEffect(() => {
     if (!cf || !connection || !valid) return
     rememberConnection(connection, accountId)
+    void syncDomain(connection.token)
     void load(cf)
   }, [cf])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!cf || !zone) return
+    if (!cf || !zone || !connection) return
     setBusy(true)
     setError('')
     setAdded('')
@@ -66,7 +74,7 @@ export default function Domain() {
       const hostname = await attachDomain(cf, accountId, workerName, zone, prefix)
       setAdded(hostname)
       setPrefix('')
-      setDomains(await listDomains(cf, accountId, workerName))
+      await Promise.all([syncDomain(connection.token), listDomains(cf, accountId, workerName).then(setDomains)])
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Gagal memasang domain.')
     } finally { setBusy(false) }

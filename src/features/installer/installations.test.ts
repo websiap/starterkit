@@ -11,7 +11,7 @@ const TOKEN = 'Bearer test-token-abcdefghijklmnop'
 const input = { accountId: ACCOUNT, workerName: 'resto', usecase: 'resto', version: '1.0.0' }
 
 /** A Cloudflare account reachable with TOKEN: ACCOUNT ("Toko") with the Worker `resto` and the subdomain `toko`. */
-function cloudflare({ workers = ['resto'] } = {}) {
+function cloudflare({ workers = ['resto'], domains = (): { hostname: string; service: string; environment?: string }[] | null => [] } = {}) {
   const calls: string[] = []
   const real = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -23,6 +23,10 @@ function cloudflare({ workers = ['resto'] } = {}) {
     if (request.headers.get('authorization') !== TOKEN) return answer(401, null)
     if (path === '/accounts?per_page=50') return answer(200, [{ id: ACCOUNT, name: 'Toko' }])
     if (path === `/accounts/${ACCOUNT}/workers/subdomain`) return answer(200, { subdomain: 'toko' })
+    if (path === `/accounts/${ACCOUNT}/workers/domains?service=resto&environment=production&enabled=true`) {
+      const found = domains()
+      return found ? answer(200, found) : answer(403, null)
+    }
     const script = new RegExp(`^/accounts/${ACCOUNT}/workers/scripts/([a-z0-9-]+)/settings$`).exec(path)
     if (script) return workers.includes(script[1]!) ? answer(200, { bindings: [] }) : answer(404, null)
     return answer(404, null)
@@ -81,6 +85,31 @@ describe('installations', () => {
     expect(upgraded).toMatchObject({ id: first.id, version: '1.1.0', created_at: first.created_at })
     expect(await list(alice)).toEqual([])
     expect((await list(bob)).map(entry => entry.version)).toEqual(['1.1.0'])
+  })
+
+  it('syncs only the owner’s verified custom domain and keeps workers.dev as the fallback', async () => {
+    let domains: { hostname: string; service: string; environment?: string }[] | null = [
+      { hostname: 'kasir.toko.id', service: 'resto', environment: 'production' },
+      { hostname: 'other.toko.id', service: 'other' },
+      { hostname: 'preview.toko.id', service: 'resto', environment: 'preview' },
+      { hostname: 'site.id/path', service: 'resto' },
+    ]
+    cloudflare({ domains: () => domains })
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const first = await (await record(alice)).json<Installation>()
+    const sync = (cookie: string) => call('/api/installations/domain', { method: 'PUT', cookie, headers: { Authorization: TOKEN },
+      body: { accountId: ACCOUNT, workerName: 'resto', hostname: 'unverified.example' } })
+    expect((await sync(bob)).status).toBe(404)
+    expect((await list(alice))[0]?.custom_domain).toBeNull()
+    expect(await (await sync(alice)).json()).toEqual({ custom_domain: 'kasir.toko.id' })
+    expect((await list(alice))[0]).toMatchObject({ custom_domain: 'kasir.toko.id', host: first.host, updated_at: first.updated_at })
+    expect(await (await record(alice, { ...input, version: '1.1.0' })).json()).toMatchObject({ custom_domain: 'kasir.toko.id' })
+    domains = null
+    expect((await sync(alice)).status).toBe(502)
+    expect((await list(alice))[0]?.custom_domain).toBe('kasir.toko.id')
+    domains = []
+    expect(await (await sync(alice)).json()).toEqual({ custom_domain: null })
   })
 
   it('forgets only the member\'s own record', async () => {

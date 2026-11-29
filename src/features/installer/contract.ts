@@ -58,6 +58,7 @@ export type Installation = {
   usecase: string
   version: string
   host: string
+  custom_domain: string | null
   created_at: string
   updated_at: string
 }

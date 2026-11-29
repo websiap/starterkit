@@ -1,6 +1,7 @@
 // A custom domain for an installed app, through the relay: pick one of the account's active Cloudflare zones, then
 // attach `hostname` to the Worker. Cloudflare creates the DNS record and the certificate. The workers.dev address
 // stays active; removing a domain is left to the Cloudflare dashboard (the relay never deletes).
+import type { Installation } from '../contract'
 import { ok, type Cf } from './cloudflare'
 
 export type Zone = { id: string; name: string }
@@ -25,6 +26,16 @@ export async function listDomains(cf: Cf, accountId: string, workerName: string)
   const found = ok<{ id: string; hostname: string; service: string; zone_name?: string }[] | null>(
     await cf({ method: 'GET', path: `/accounts/${accountId}/workers/domains?service=${workerName}` }), 'Membaca domain Worker') ?? []
   return found.filter(entry => entry.service === workerName).map(entry => ({ id: entry.id, hostname: entry.hostname, zoneName: entry.zone_name ?? '' }))
+}
+
+/** Refreshes the display address from Cloudflare, not from a hostname supplied by the browser. */
+export async function syncCustomDomain(token: string, accountId: string, workerName: string): Promise<Pick<Installation, 'custom_domain'> | null> {
+  const response = await fetch('/api/installations/domain', {
+    method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountId, workerName }),
+  })
+  if (!response.ok) { await response.body?.cancel(); return null }
+  return response.json()
 }
 
 /** `prefix.zone`, or the zone itself for an empty prefix; a bare lower-case hostname, or an Indonesian error. Pure. */

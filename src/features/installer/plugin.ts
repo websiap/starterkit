@@ -53,10 +53,15 @@ const plugin = definePlugin({
       name: 'installer_0003_category',
       sql: `ALTER TABLE installer_apps ADD COLUMN category TEXT CHECK(category IS NULL OR length(category) <= 40);`,
     },
+    {
+      name: 'installer_0004_custom_domain',
+      sql: `ALTER TABLE installer_installations ADD COLUMN custom_domain TEXT CHECK(length(custom_domain) BETWEEN 1 AND 253);`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),
     installerListInstallations: read(({ sql }: RpcContext, userId: number) => installer.listInstallations(sql, userId)),
+    installerSetCustomDomain: write(({ sql }: RpcContext, userId: number, accountId: string, workerName: string, domains: string[]) => installer.setCustomDomain(sql, userId, accountId, workerName, domains)),
     installerForgetInstallation: write(({ sql }: RpcContext, userId: number, id: number) => installer.forgetInstallation(sql, userId, id)),
     installerAllInstallations: read(({ sql }: RpcContext, limit: number) => installer.allInstallations(sql, limit)),
     installerListApps: read(({ sql }: RpcContext) => installer.listApps(sql)),
