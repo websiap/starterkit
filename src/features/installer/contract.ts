@@ -41,8 +41,8 @@ export type Catalog = { releases: Offer[] }
 /** GET /api/installer/config. */
 export type InstallerConfig = { oauthClientId: string | null }
 
-/** GET /api/probe?host=...: what the installed app's /api/version answered (`version` null when it did not). */
-export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[] } | null }
+/** GET /api/probe?host=...: the installed app's version and, with `setup=1`, whether it still needs setup (null if unknown). */
+export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[] } | null; setup?: boolean | null }
 
 export const USECASE = /^[a-z0-9][a-z0-9-]*$/
 export const VERSION = /^\d+\.\d+\.\d+$/

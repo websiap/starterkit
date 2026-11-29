@@ -8,7 +8,7 @@ import { inspectInstalled, install, type InstallHooks, type StepId } from './dep
 import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
 import { parseStored } from './deploy/oauth'
 import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
-import { readKit, saveKit } from './deploy/kit'
+import { readKit, saveKit, setupLink } from './deploy/kit'
 
 const ACCOUNT = '0123456789abcdef0123456789abcdef'
 
@@ -273,6 +273,24 @@ describe('recovery kit in the account\'s KV', () => {
     await saveKit(cf, ACCOUNT, kitData(info, other), false) // a new install after one that never finished: replaced
     expect((await readKit(cf, ACCOUNT, 'resto'))!.secrets.find(secret => secret.name === 'AUTH_PEPPER')!.value).toBe(other.AUTH_PEPPER)
     expect(await readKit(cf, ACCOUNT, 'kasir')).toBeNull()
+  })
+
+  it('prefills setup only from the matching kit at the current workers.dev address', async () => {
+    const { cf, state } = fakeAccount()
+    const code = 'test+code #&'
+    const kit = kitData(info, { [SETUP_CODE]: code, AUTH_PEPPER: 'not-in-the-link' })
+    await saveKit(cf, ACCOUNT, kit, false)
+    const kept = await readKit(cf, ACCOUNT, 'resto')
+    state.subdomain = 'new-toko'
+    const url = new URL((await setupLink(cf, ACCOUNT, 'resto', kept))!)
+    expect(url.origin + url.pathname).toBe('https://resto.new-toko.workers.dev/setup')
+    expect(url.search).toBe('')
+    expect([...new URLSearchParams(url.hash.slice(1))]).toEqual([['setup', code]])
+    expect(await setupLink(cf, ACCOUNT, 'other', kept)).toBeNull()
+    expect(await setupLink(cf, ACCOUNT, 'resto', { ...kit, accountId: 'f'.repeat(32) })).toBeNull()
+    expect(await setupLink(cf, ACCOUNT, 'resto', kitData(info, {}))).toBeNull()
+    state.subdomain = 'outside.example/path'
+    await expect(setupLink(cf, ACCOUNT, 'resto', kept)).rejects.toThrow(/workers\.dev/)
   })
 
   it('adds an upgrade\'s new secrets to the kit and keeps the old values', async () => {

@@ -15,12 +15,12 @@ const call = (path: string, options: Parameters<typeof rawCall>[1] = {}) => rawC
 
 /** Replaces outbound fetch; records each call and answers `body`. */
 function upstream(body: unknown = { success: true, result: [] }, status = 200) {
-  const calls: { url: string; method: string; headers: Headers; body: string }[] = []
+  const calls: { url: string; method: string; headers: Headers; body: string; redirect: RequestRedirect }[] = []
   const real = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const request = new Request(input as RequestInfo, init)
     if (!request.url.startsWith(CLOUDFLARE_API) && !request.url.includes('.workers.dev/')) return real(input as RequestInfo, init)
-    calls.push({ url: request.url, method: request.method, headers: request.headers, body: new TextDecoder().decode(await request.arrayBuffer()) })
+    calls.push({ url: request.url, method: request.method, headers: request.headers, body: new TextDecoder().decode(await request.arrayBuffer()), redirect: request.redirect })
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'cf=1' } })
   })
   return calls
@@ -144,13 +144,26 @@ describe('GET /api/probe', () => {
     const calls = upstream({ usecase: 'resto', version: '1.0.0', commit: 'abc', migrations: ['0001_auth'] })
     const response = await call('/api/probe?host=resto.toko.workers.dev')
     expect(await response.json()).toEqual({ status: 200, version: { usecase: 'resto', version: '1.0.0', commit: 'abc', migrations: ['0001_auth'] } })
-    expect(calls[0]!.url).toBe('https://resto.toko.workers.dev/api/version')
+    expect(calls.map(request => request.url)).toEqual(['https://resto.toko.workers.dev/api/version'])
   })
+
+  it.each([[true, 200, true], [false, 200, false], ['true', 200, null], [true, 302, null]] as const)(
+    'reads only the public setup flag (%s, HTTP %s)', async (setup, status, expected) => {
+      const calls = upstream({ setup, user: { id: 1 }, setupCode: true }, status)
+      const response = await call('/api/probe?host=resto.toko.workers.dev&setup=1', { headers: { Authorization: TOKEN } })
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({ status, version: null, setup: expected })
+      const auth = calls.find(request => request.url.endsWith('/api/auth/me'))
+      expect(auth).toMatchObject({ url: 'https://resto.toko.workers.dev/api/auth/me', method: 'GET', redirect: 'manual' })
+      expect(auth!.headers.has('cookie')).toBe(false)
+      expect(auth!.headers.has('authorization')).toBe(false)
+    },
+  )
 
   it('refuses any other host', async () => {
     const calls = upstream()
     for (const host of ['example.com', 'a.b.c.workers.dev', 'toko.workers.dev', 'resto.toko.workers.dev/x', 'resto.toko.workers.dev@evil.example']) {
-      expect((await call(`/api/probe?host=${encodeURIComponent(host)}`)).status).toBe(400)
+      expect((await call(`/api/probe?host=${encodeURIComponent(host)}&setup=1`)).status).toBe(400)
     }
     expect(calls).toHaveLength(0)
   })

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2 } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2, UserRoundPlus } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -15,16 +15,11 @@ import { AppIcon } from './AppIcon'
 
 // `/app`: the member's apps ("Aplikasi saya"), as recorded after each install or upgrade.
 
-function Status({ host }: { host: string }) {
-  const { data, isPending } = useQuery<Probe>({ queryKey: [`/api/probe?host=${encodeURIComponent(host)}`], staleTime: 60_000 })
-  if (isPending) return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa…</span>
-  if (data?.version) return <span className="text-xs text-muted-foreground">Berjalan, versi {data.version.version}</span>
-  return <span className="flex items-center gap-1 text-xs text-destructive"><CircleAlert className="size-3" />Tidak bisa dihubungi</span>
-}
-
 function AppCard({ installation, offer, onForget }: { installation: Installation; offer?: Offer; onForget: () => void }) {
+  const probe = useQuery<Probe>({ queryKey: [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`] })
   // Only a newer version is an upgrade: an admin offering an older one never downgrades an app.
   const upgrade = offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
+  const kitPath = `/app/kit?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`
   return <Card>
     <CardHeader>
       <CardTitle className="flex items-center gap-3">
@@ -38,7 +33,9 @@ function AppCard({ installation, offer, onForget }: { installation: Installation
       </CardDescription>
     </CardHeader>
     <CardContent className="space-y-2">
-      <Status host={installation.host} />
+      {probe.isPending ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa…</span>
+        : probe.data?.version ? <span className="text-xs text-muted-foreground">Berjalan, versi {probe.data.version.version}</span>
+        : <span className="flex items-center gap-1 text-xs text-destructive"><CircleAlert className="size-3" />Tidak bisa dihubungi</span>}
       {upgrade && <Alert><ArrowUpCircle /><AlertDescription>
         <p>Versi {upgrade.version} tersedia.</p>
         {upgrade.notes && <p className="whitespace-pre-line">{upgrade.notes}</p>}
@@ -52,8 +49,11 @@ function AppCard({ installation, offer, onForget }: { installation: Installation
       <Button asChild size="sm" variant="ghost">
         <Link to={`/app/domain?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`}><Globe />Domain</Link>
       </Button>
+      {probe.isSuccess && !probe.isFetching && probe.data.setup === true && <Button asChild size="sm" variant="ghost">
+        <Link to={`${kitPath}&mode=setup`}><UserRoundPlus />Buka setup</Link>
+      </Button>}
       <Button asChild size="sm" variant="ghost">
-        <Link to={`/app/kit?account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`}><KeyRound />Kit pemulihan</Link>
+        <Link to={kitPath}><KeyRound />Kit pemulihan</Link>
       </Button>
       <Button size="sm" variant="ghost" onClick={onForget}><Trash2 />Hapus dari daftar</Button>
     </CardFooter>

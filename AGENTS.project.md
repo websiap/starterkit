@@ -1,6 +1,6 @@
 # Installer project notes
 
-Read with `AGENTS.md`. Design: `docs/decisions/0002-web-installer.md` (on `main`), and what this branch changed since:
+Read `docs/installer/HANDOFF.md` first, then `AGENTS.md`. Design: `docs/decisions/0002-web-installer.md` (on `main`), and what this branch changed since:
 `docs/installer/accounts-and-releases.md`.
 
 - Installing needs an account. Members sign up and install from `/app` (Aplikasi saya at `/app`, the installer at `/app/pasang`, the kit at `/app/kit`); admins manage releases and see installations in `/admin`. `/` is the landing page (`landing/`, its own stylesheet through `src/project/head.tsx`). The product is called Websiap (`appName`); the landing page leads with ease and keeps data ownership as the difference, further down.
