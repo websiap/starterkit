@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Copy, Unplug } from 'lucide-react'
+import { Copy, Link, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { canonicalBaseUrl, runtimeOf } from '@/features/mcp/config'
 import type { SettingsMap } from '@/features/settings/contract'
@@ -15,8 +15,16 @@ const saved = (settings: SettingsMap, key: string) => { const state = settings[k
 /**
  * The guide under the MCP settings (docs/mcp/SPEC.md 8 and 10): the address to give an AI app, why MCP is not working
  * when the saved settings are incomplete, what pausing and revoking each do, and "Cabut semua koneksi".
+ * It also offers the origin of the open page as the base URL. Only offered: the admin still saves it, because the
+ * base URL is never derived from the request (SPEC 8).
  */
-export default function McpGuide({ settings }: { settings: SettingsMap }) {
+export default function McpGuide({ settings, baseUrlEdit, onUseBaseUrl }: {
+  settings: SettingsMap
+  /** The pending edit of `mcp.baseUrl`: undefined when unchanged, null when reset to its default. */
+  baseUrlEdit?: unknown
+  /** Puts a value into the `mcp.baseUrl` field as an unsaved edit. */
+  onUseBaseUrl: (url: string) => void
+}) {
   const [confirming, setConfirming] = useState(false)
   const enabled = saved(settings, 'mcp.enabled') === true
   const baseUrl = String(saved(settings, 'mcp.baseUrl') ?? '')
@@ -28,6 +36,9 @@ export default function McpGuide({ settings }: { settings: SettingsMap }) {
     allowed.length === 0 ? 'belum ada klien yang diizinkan' : null,
   ].filter(Boolean)
   if (problems.length === 0) problems.push('klien yang dipilih hanya untuk pengembangan lokal, sedangkan URL dasar bukan localhost')
+  const pageOrigin = canonicalBaseUrl(window.location.origin)
+  const shown = baseUrlEdit === undefined ? baseUrl : baseUrlEdit === null ? '' : String(baseUrlEdit)
+  const suggest = pageOrigin && canonicalBaseUrl(shown) !== pageOrigin ? pageOrigin : null
 
   async function copy(text: string) {
     try { await navigator.clipboard.writeText(text); toast.success('Alamat disalin.') } catch { toast.error('Tidak bisa menyalin. Salin alamat secara manual.') }
@@ -49,6 +60,11 @@ export default function McpGuide({ settings }: { settings: SettingsMap }) {
         <Button type="button" variant="outline" size="icon" aria-label="Salin alamat" onClick={() => copy(runtime.resource)}><Copy /></Button>
       </div>
       <p className="text-muted-foreground">Tempel alamat ini saat menambahkan konektor di Claude, ChatGPT, atau Gemini. Pengguna lalu menyetujui akses dengan akun mereka sendiri.</p>
+    </div>}
+
+    {suggest && <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2">
+      <p className="min-w-0 flex-1">Halaman ini dibuka di <code className="break-all">{suggest}</code>.{baseUrl ? ' Mengganti URL dasar memutus semua koneksi yang ada.' : ''}</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => onUseBaseUrl(suggest)}><Link />Pakai sebagai URL dasar</Button>
     </div>}
 
     {!enabled && <Alert role="status"><AlertDescription>MCP nonaktif. Alamat dan halaman persetujuan menjawab "tidak ditemukan" sampai Anda mengaktifkannya dan menyimpan.</AlertDescription></Alert>}
