@@ -30,9 +30,12 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 Ruang CMS has no production data, so this phase replaces the legacy feature without moving data (SPEC §5).
 
-- [ ] **3.1 Add the built-in types.** Define the article, category, and page types, their templates, and the bindings for `/`, `/posts/:slug`, and page paths. Seed them through an append-only migration so that fresh and upgraded databases both get them. Keep the page tree rule that a draft ancestor hides its descendants.
-- [ ] **3.2 Remove the legacy feature.** Remove the legacy public routes, admin pages, RPC methods, and their tests. Keep `cms_0001_posts`, `cms_0002_categories`, and `cms_0003_pages` in the code, and drop their tables in a new migration. Reset or seed local development data again.
-- [ ] **3.3 Exercise the built-in types.** On a fresh installation, publish an article with a category and a page tree. Cover drafts, a draft ancestor, deleting a category, and deleting a page with children.
+- [x] **3.1 Add the built-in types.** Define the article, category, and page types, their templates, and the bindings for `/`, `/posts/:slug`, and page paths. Seed them through an append-only migration so that fresh and upgraded databases both get them. Keep the page tree rule that a draft ancestor hides its descendants.
+  Done: `builtin.ts` and `cms_0008_builtin_types`. Root slugs of a `/*path` type cannot take another binding's first segment.
+- [x] **3.2 Remove the legacy feature.** Remove the legacy public routes, admin pages, RPC methods, and their tests. Keep `cms_0001_posts`, `cms_0002_categories`, and `cms_0003_pages` in the code, and drop their tables in a new migration. Reset or seed local development data again.
+  Done: `cms_0009_drop_legacy`; the admin nav links the built-in types, and the dashboard reads the generic API. Local data was upgraded by the migrations, not reset.
+- [x] **3.3 Exercise the built-in types.** On a fresh installation, publish an article with a category and a page tree. Cover drafts, a draft ancestor, deleting a category, and deleting a page with children.
+  Done: `builtin.test.ts`, and a browser check on the dev server (`/`, `/posts/:slug`, `/tentang/tim`, the dashboard).
 
 **Exit:** CMS-07 passes. No legacy table, route, or RPC method remains.
 

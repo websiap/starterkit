@@ -50,7 +50,7 @@ const produk = {
   ],
 }
 const halaman = {
-  formatVersion: 1, id: 'halaman', label: 'Halaman', titleField: 'judul', hierarchical: true,
+  formatVersion: 1, id: 'dokumen', label: 'Halaman', titleField: 'judul', hierarchical: true,
   fields: [{ name: 'judul', type: 'text', label: 'Judul', required: true, public: true }],
 }
 
@@ -160,17 +160,17 @@ describe('slug scope', () => {
 
   it('scopes slugs to siblings in a hierarchical type, and walks published ancestors for public paths', async () => {
     await activate(halaman)
-    const about = await created('halaman', { slug: 'tentang', data: { judul: 'Tentang' } })
-    const team = await created('halaman', { slug: 'tim', parent: about.id, data: { judul: 'Tim' } })
-    await created('halaman', { slug: 'tim', data: { judul: 'Tim di akar' } })
-    expect(await fieldsOf(await create('halaman', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: `Slug “tim” sudah dipakai entri #${team.id} di tingkat yang sama.` })
-    await created('halaman', { slug: 'admin', parent: about.id, data: { judul: 'Admin di bawah' } })
+    const about = await created('dokumen', { slug: 'tentang', data: { judul: 'Tentang' } })
+    const team = await created('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Tim' } })
+    await created('dokumen', { slug: 'tim', data: { judul: 'Tim di akar' } })
+    expect(await fieldsOf(await create('dokumen', { slug: 'tim', parent: about.id, data: { judul: 'Lagi' } }))).toEqual({ slug: `Slug “tim” sudah dipakai entri #${team.id} di tingkat yang sama.` })
+    await created('dokumen', { slug: 'admin', parent: about.id, data: { judul: 'Admin di bawah' } })
 
     await ok(await action(team, 'publish'))
-    expect(await published('halaman', 'tentang/tim')).toBeNull()
+    expect(await published('dokumen', 'tentang/tim')).toBeNull()
     await ok(await action(about, 'publish'))
-    expect(await published('halaman', 'tentang/tim')).toMatchObject({ id: team.id, path: 'tentang/tim' })
-    expect(await published('halaman', 'tim')).toBeNull()
+    expect(await published('dokumen', 'tentang/tim')).toMatchObject({ id: team.id, path: 'tentang/tim' })
+    expect(await published('dokumen', 'tim')).toBeNull()
   })
 })
 
@@ -178,9 +178,9 @@ describe('parents', () => {
   beforeEach(() => activate(halaman))
 
   it('rejects a missing parent and a cycle in the draft or published tree', async () => {
-    const a = await created('halaman', { slug: 'a', data: { judul: 'A' } })
-    const b = await created('halaman', { slug: 'b', parent: a.id, data: { judul: 'B' } })
-    expect(await fieldsOf(await create('halaman', { slug: 'c', parent: 999, data: { judul: 'C' } }))).toEqual({ parent: 'Induk tidak ditemukan.' })
+    const a = await created('dokumen', { slug: 'a', data: { judul: 'A' } })
+    const b = await created('dokumen', { slug: 'b', parent: a.id, data: { judul: 'B' } })
+    expect(await fieldsOf(await create('dokumen', { slug: 'c', parent: 999, data: { judul: 'C' } }))).toEqual({ parent: 'Induk tidak ditemukan.' })
     expect(await fieldsOf(await save(a, { slug: 'a', parent: a.id, data: { judul: 'A' } }))).toEqual({ parent: 'Entri tidak bisa jadi induk dirinya sendiri.' })
     expect(await fieldsOf(await save(a, { slug: 'a', parent: b.id, data: { judul: 'A' } }))).toHaveProperty('parent')
 
@@ -192,8 +192,8 @@ describe('parents', () => {
   })
 
   it('blocks deleting an entry with children', async () => {
-    const a = await created('halaman', { slug: 'a', data: { judul: 'A' } })
-    const b = await created('halaman', { slug: 'b', parent: a.id, data: { judul: 'B' } })
+    const a = await created('dokumen', { slug: 'a', data: { judul: 'A' } })
+    const b = await created('dokumen', { slug: 'b', parent: a.id, data: { judul: 'B' } })
     const response = await remove(a)
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ blocked: { children: [b.id], references: [] } })
@@ -204,37 +204,37 @@ describe('parents', () => {
 })
 
 describe('relations', () => {
-  const kategori = { formatVersion: 1, id: 'kategori', label: 'Kategori', titleField: 'nama', fields: [{ name: 'nama', type: 'text', label: 'Nama', public: true }] }
+  const kategori = { formatVersion: 1, id: 'rubrik', label: 'Kategori', titleField: 'nama', fields: [{ name: 'nama', type: 'text', label: 'Nama', public: true }] }
   const artikel = (onDelete: 'restrict' | 'clear') => ({
-    formatVersion: 1, id: 'artikel', label: 'Artikel', titleField: 'judul',
-    fields: [{ name: 'judul', type: 'text', label: 'Judul', public: true }, { name: 'kategori', type: 'relation', label: 'Kategori', target: 'kategori', onDelete, public: true }],
+    formatVersion: 1, id: 'tulisan', label: 'Artikel', titleField: 'judul',
+    fields: [{ name: 'judul', type: 'text', label: 'Judul', public: true }, { name: 'kategori', type: 'relation', label: 'Kategori', target: 'rubrik', onDelete, public: true }],
   })
 
   it('checks targets, hides unpublished targets from public data, and restricts deletion', async () => {
     await activate(kategori)
     await activate(artikel('restrict'))
-    const berita = await created('kategori', { slug: 'berita', data: { nama: 'Berita' } })
-    expect(await fieldsOf(await create('artikel', { data: { judul: 'X', kategori: 999 } }))).toEqual({ kategori: 'Kategori yang dipilih tidak ada.' })
-    const post = await ok(await action(await created('artikel', { slug: 'satu', data: { judul: 'Satu', kategori: berita.id } }), 'publish'))
-    expect((await published('artikel', 'satu'))!.data).toEqual({ judul: 'Satu' })
+    const berita = await created('rubrik', { slug: 'berita', data: { nama: 'Berita' } })
+    expect(await fieldsOf(await create('tulisan', { data: { judul: 'X', kategori: 999 } }))).toEqual({ kategori: 'Kategori yang dipilih tidak ada.' })
+    const post = await ok(await action(await created('tulisan', { slug: 'satu', data: { judul: 'Satu', kategori: berita.id } }), 'publish'))
+    expect((await published('tulisan', 'satu'))!.data).toEqual({ judul: 'Satu' })
     await ok(await action(berita, 'publish'))
-    expect((await published('artikel', 'satu'))!.data).toEqual({ judul: 'Satu', kategori: berita.id })
+    expect((await published('tulisan', 'satu'))!.data).toEqual({ judul: 'Satu', kategori: berita.id })
 
     const response = await remove(await get(berita.id))
     expect(response.status).toBe(409)
-    expect(await response.json()).toMatchObject({ blocked: { children: [], references: [{ entry: post.id, type: 'artikel', field: 'kategori' }] } })
+    expect(await response.json()).toMatchObject({ blocked: { children: [], references: [{ entry: post.id, type: 'tulisan', field: 'kategori' }] } })
     expect((await get(post.id)).revision).toBe(1)
   })
 
   it('clears references in new draft and published revisions, keeping history', async () => {
     await activate(kategori)
     await activate(artikel('clear'))
-    const berita = await created('kategori', { slug: 'berita', data: { nama: 'Berita' } })
-    const opini = await created('kategori', { slug: 'opini', data: { nama: 'Opini' } })
-    const same = await ok(await action(await created('artikel', { slug: 'sama', data: { judul: 'Sama', kategori: berita.id } }), 'publish'))
-    const live = await ok(await action(await created('artikel', { slug: 'beda', data: { judul: 'Beda', kategori: berita.id } }), 'publish'))
+    const berita = await created('rubrik', { slug: 'berita', data: { nama: 'Berita' } })
+    const opini = await created('rubrik', { slug: 'opini', data: { nama: 'Opini' } })
+    const same = await ok(await action(await created('tulisan', { slug: 'sama', data: { judul: 'Sama', kategori: berita.id } }), 'publish'))
+    const live = await ok(await action(await created('tulisan', { slug: 'beda', data: { judul: 'Beda', kategori: berita.id } }), 'publish'))
     const changed = await ok(await save(live, { slug: 'beda', data: { judul: 'Beda baru', kategori: opini.id } }))
-    const other = await created('artikel', { slug: 'lain', data: { judul: 'Lain', kategori: opini.id } })
+    const other = await created('tulisan', { slug: 'lain', data: { judul: 'Lain', kategori: opini.id } })
 
     expect(await (await remove(berita)).json()).toEqual({ deleted: true, cleared: [same.id, live.id] })
     expect(await get(same.id)).toMatchObject({ revision: 2, publishedRevision: 2, draft: { action: 'clear', data: { judul: 'Sama' } } })
@@ -279,8 +279,8 @@ describe('content type dry run against entries', () => {
 
   it('refuses to turn hierarchical off while entries have parents', async () => {
     await activate(halaman)
-    const root = await created('halaman', { slug: 'a', data: { judul: 'A' } })
-    const child = await created('halaman', { slug: 'b', parent: root.id, data: { judul: 'B' } })
+    const root = await created('dokumen', { slug: 'a', data: { judul: 'A' } })
+    const child = await created('dokumen', { slug: 'b', parent: root.id, data: { judul: 'B' } })
     const { dryRun } = await (await api('types/dry-run', 'POST', { ...halaman, hierarchical: false })).json<{ dryRun: DryRun }>()
     expect(dryRun.conflicts).toEqual([{ message: '1 entri punya induk, jadi hierarchical tidak bisa dimatikan.', entries: [child.id] }])
   })

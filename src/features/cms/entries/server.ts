@@ -91,6 +91,16 @@ function referenceErrors(sql: SqlStorage, definition: Definition, data: EntryDat
 }
 
 /**
+ * When a type's entries sit at the site root (a `/*path` binding), the first segments of the other bindings
+ * (`posts` of `/posts/:slug`) would shadow a root entry of that name: they are taken.
+ */
+function boundSegments(sql: SqlStorage, typeId: string): string[] {
+  const patterns = sql.exec<{ pattern: string; type_id: string }>('SELECT b.pattern, t.type_id FROM cms_bindings b JOIN cms_templates t ON t.id = b.template_id').toArray()
+  if (!patterns.some(row => row.type_id === typeId && row.pattern === '/*path')) return []
+  return patterns.map(row => row.pattern.split('/')[1] ?? '').filter(segment => /^[a-z0-9-]+$/.test(segment))
+}
+
+/**
  * Checks a revision about to become the draft (`tree: 'draft'`) or the published revision (`tree: 'published'`) of
  * entry `id` (null for a new entry). Suggests a slug from the title field when it is empty.
  */
@@ -106,6 +116,7 @@ function checkRevision(
   if (!slug) errors.slug = 'Slug wajib diisi.'
   else if (slug.length > SLUG_MAX || !SLUG.test(slug)) errors.slug = `Slug hanya huruf kecil, angka, dan tanda hubung, paling panjang ${SLUG_MAX} karakter.`
   else if (parent === null && (RESERVED_SEGMENTS as readonly string[]).includes(slug)) errors.slug = `“${slug}” dipakai aplikasi. Pilih slug lain.`
+  else if (parent === null && boundSegments(sql, typeId).includes(slug)) errors.slug = `“${slug}” dipakai route lain di situs. Pilih slug lain.`
 
   if (parent !== null) {
     if (!definition.hierarchical) errors.parent = `${definition.label} tidak berjenjang, jadi tidak punya induk.`

@@ -1,18 +1,12 @@
-// Ruang CMS: content types defined in JSON, plus the legacy posts, categories, and hierarchical pages (removed in
-// Phase 3). Its migrations and its Durable Object RPC methods; logic lives in content-types/, posts/, categories/, and
-// pages/ (each `server.ts`). Writes run inside the backup write lock.
+// Ruang CMS: content types defined in JSON, entries, media, and templates on route bindings. Its migrations and its
+// Durable Object RPC methods; logic lives in each folder's `server.ts`. Writes run inside the backup write lock.
+import { builtinSeedSql } from './builtin'
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import * as posts from './posts/server'
-import * as categories from './categories/server'
-import * as pages from './pages/server'
 import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
 import * as media from './media/server'
 import * as templates from './templates/server'
-import type { PostInput } from './posts/contract'
-import type { Category } from './categories/contract'
-import type { PageInput } from './pages/contract'
 
 // Content type and entry writes touch several rows: run each in one SQLite transaction so a failure leaves nothing.
 const atomic = <T>({ storage }: RpcContext, run: (sql: SqlStorage) => T) => storage.transactionSync(() => run(storage.sql))
@@ -158,22 +152,20 @@ const plugin = definePlugin({
     created_at TEXT NOT NULL
   );`,
     },
+    {
+      // The built-in article, category, and page types with their published templates and bindings (builtin.ts).
+      name: 'cms_0008_builtin_types',
+      sql: builtinSeedSql(),
+    },
+    {
+      // The legacy posts, categories, and pages had no production data (SPEC §5). Their migrations stay above.
+      name: 'cms_0009_drop_legacy',
+      sql: `DROP TABLE posts;
+  DROP TABLE pages;
+  DROP TABLE categories;`,
+    },
   ],
   rpc: {
-    cmsListPosts: read(({ sql }: RpcContext, search: string) => posts.listPosts(sql, search)),
-    cmsGetPost: read(({ sql }: RpcContext, id: number) => posts.getPost(sql, id)),
-    cmsPostStats: read(({ sql }: RpcContext) => posts.postStats(sql)),
-    cmsListPublishedPosts: read(({ sql }: RpcContext) => posts.listPublishedPosts(sql)),
-    cmsFindPublishedPost: read(({ sql }: RpcContext, slug: string) => posts.findPublishedPost(sql, slug)),
-    cmsSavePost: write(({ sql }: RpcContext, input: PostInput, id?: number) => posts.savePost(sql, input, id)),
-    cmsDeletePost: write(({ sql }: RpcContext, id: number) => posts.deletePost(sql, id)),
-    cmsListCategories: read(({ sql }: RpcContext) => categories.listCategories(sql)),
-    cmsSaveCategory: write(({ sql }: RpcContext, input: Pick<Category, 'name' | 'slug'>, id?: number) => categories.saveCategory(sql, input, id)),
-    cmsDeleteCategory: write(({ sql }: RpcContext, id: number) => categories.deleteCategory(sql, id)),
-    cmsListPages: read(({ sql }: RpcContext) => pages.listPages(sql)),
-    cmsFindPublishedPage: read(({ sql }: RpcContext, path: string) => pages.findPublishedPage(sql, path)),
-    cmsSavePage: write(({ sql }: RpcContext, input: PageInput, id?: number) => pages.savePage(sql, input, id)),
-    cmsDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
     cmsGetContentType: read(({ sql }: RpcContext, id: string) => contentTypes.getContentType(sql, id)),
     cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),

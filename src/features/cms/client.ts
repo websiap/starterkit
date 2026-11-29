@@ -6,9 +6,10 @@ export default defineClient({
   nav: [
     { area: 'app', path: '/app', label: 'Beranda', icon: Home, order: 0 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: LayoutDashboard, order: 0 },
-    { area: 'admin', path: '/admin/posts', label: 'Artikel', icon: FileText, order: 1 },
-    { area: 'admin', path: '/admin/pages', label: 'Page', icon: Files, order: 2 },
-    { area: 'admin', path: '/admin/categories', label: 'Kategori', icon: Tags, order: 3 },
+    // The built-in types (builtin.ts); other types are reached through Tipe konten.
+    { area: 'admin', path: '/admin/types/artikel', label: 'Artikel', icon: FileText, order: 1 },
+    { area: 'admin', path: '/admin/types/halaman', label: 'Halaman', icon: Files, order: 2 },
+    { area: 'admin', path: '/admin/types/kategori', label: 'Kategori', icon: Tags, order: 3 },
     { area: 'admin', path: '/admin/types', label: 'Tipe konten', icon: Boxes, order: 4 },
     { area: 'admin', path: '/admin/media', label: 'Media', icon: Image, order: 5 },
     { area: 'admin', path: '/admin/templates', label: 'Template', icon: LayoutTemplate, order: 6 },

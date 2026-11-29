@@ -140,9 +140,11 @@ describe('bindings and public pages', () => {
     const refuse = async (pattern: string, template: string, message: RegExp) =>
       expect((await json<{ error: string }>(await api('bindings', 'POST', { pattern, template }), 409)).error).toMatch(message)
 
-    await refuse('/posts/:slug', 'produk-detail', /dilayani route \/posts\/:slug/)
+    await refuse('/notes/:slug', 'produk-detail', /dilayani route \/notes/)
     await refuse('/admin/produk', 'produk-daftar', /dilayani route \/admin/)
-    await refuse('/', 'produk-daftar', /dilayani route \//)
+    // The built-in bindings hold / and /posts/:slug.
+    await refuse('/', 'produk-daftar', /Bertabrakan dengan binding \/ → artikel-daftar/)
+    await refuse('/posts/:slug', 'produk-detail', /Bertabrakan/)
     await refuse('/produk', 'draf-saja', /harus sudah terbit/)
     await refuse('/produk/:slug', 'produk-daftar', /path tetap/)
     await refuse('/produk', 'produk-detail', /butuh :slug/)

@@ -7,30 +7,28 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). The template catalog that was built is in SPEC §3, "Template contract". The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Phases 1 and 2 (Steps 1.1 to 2.3) are done and pushed. Nothing is deployed. Phase 3 is next.
+Phases 1 to 3 (Steps 1.1 to 3.3) are done and pushed. Nothing is deployed. Phase 4 is next.
 
-- `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation. The dry run calls `entryConflicts` from `entries/server.ts`. That makes a circular import between the two `server.ts` files, which is safe because both export only functions.
-- `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules and `findPublishedEntry`), and `http.ts` (route helpers).
-- `src/features/cms/media/`: `contract.ts` (limits, `sniffImage`), `server.ts` (records, uses, public lookup), and `http.ts` (serves bytes from R2).
-- `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`), `server.ts` (revisions, bindings, `resolvePath`, `previewTemplate`, `PublicData` that builds the render input), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts, Worker side), and `http.ts`. The public fallback `routes/public/[...path].tsx` tries `cmsResolvePath` first, then the legacy pages.
-- `src/features/cms/admin/{types,entries,media,templates}/`: the generic admin. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**` (`src/ui/style.css`, a file from `main`).
-- Migrations: `cms_0004_content_types`, `cms_0005_entries`, `cms_0006_media`, and `cms_0007_templates`. Public template styles: `src/project/cms-templates.css`, linked from `src/project/head.tsx` (plain CSS, since Tailwind does not scan public pages). R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
-- CMS content type and entry writes run inside `storage.transactionSync` (`atomic` in `plugin.ts`).
-- Tests: `src/features/cms/{content-types,entries,media,templates}.test.ts`, with upload helpers in `media/testing.ts` (importing a `.test.ts` file would register its tests twice). The full suite passes.
+- `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation. The dry run calls `entryConflicts` (entries) and `templateConflicts` (templates). These are circular imports between `server.ts` files, which is safe because they export only functions.
+- `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules, `boundSegments` for root slugs of `/*path` types, `findPublishedEntry`), and `http.ts` (route helpers).
+- `src/features/cms/media/`: `contract.ts` (limits, `sniffImage`), `server.ts` (records, uses, public lookup), `http.ts` (serves bytes from R2), and `testing.ts` (upload helpers for tests).
+- `src/features/cms/templates/`: `contract.ts` (catalog, `checkLayout`, `bindable`, `safeUrl`, `PATTERN`), `server.ts` (revisions, bindings, `resolvePath`, `previewTemplate`, and `PublicData`, which builds the render input), `render.tsx`, `TemplatePage.tsx`, `routes.ts` (file-route conflicts, Worker side), and `http.ts`. The public fallback `routes/public/[...path].tsx` serves bindings only.
+- `src/features/cms/builtin.ts`: the built-in `kategori`, `artikel`, and `halaman` types, their templates, and the bindings `/`, `/posts/:slug`, and `/*path`, seeded by `cms_0008_builtin_types`. The legacy posts, categories, and pages are gone (`cms_0009_drop_legacy` drops their tables).
+- `src/features/cms/admin/{types,entries,media,templates}/` and `admin/Dashboard.tsx`: the admin. It must stay under `features/cms/admin/`, because Tailwind scans only `features/*/admin/**` (`src/ui/style.css`, a file from `main`).
+- Migrations: `cms_0001` to `cms_0003` (legacy, kept), then `cms_0004_content_types`, `cms_0005_entries`, `cms_0006_media`, `cms_0007_templates`, `cms_0008_builtin_types`, and `cms_0009_drop_legacy`. Public template styles: `src/project/cms-templates.css`, linked from `src/project/head.tsx`. R2 binding `MEDIA` (bucket `ruang-cms-media`), typed in `src/project/env.d.ts`.
+- CMS writes that touch several rows run inside `storage.transactionSync` (`atomic` in `plugin.ts`).
+- Tests: `src/features/cms/{content-types,entries,media,templates,builtin}.test.ts`. Test types must not use the built-in ids. The full suite passes.
 - [RECOVERY.md](RECOVERY.md): SQL and R2 backup, restore, and the `/api/admin/media/check` verification.
-
-The legacy post, category, and page features are untouched and still serve the site.
 
 ## Resume here
 
-Phase 3, Step 3.1: the built-in article, category, and page types with their templates and bindings for `/`, `/posts/:slug`, and `*path`, seeded by an append-only migration. `/` and `/posts/:slug` are file routes today, so `fileRouteConflict` refuses them until Step 3.2 removes the legacy files. Seed the bindings in the migration, not through the API.
+Phase 4, Step 4.1: `src/features/cms/tools.ts` with `read` tools (`access: 'admin'`) for content types, entries, templates, bindings, and the content type dry run. Follow `src/features/notes/tools.ts` and `docs/mcp/SPEC.md`.
 
 ## Useful context
 
-- Local dev: the `admin` account exists in `.wrangler/state`, with a `produk` type, entries, two images, the `produk-detail` template, and a `/katalog/:slug` binding from the browser checks. Browser checks used Playwright from a scratch folder, with the cached Chromium in `~/.cache/ms-playwright`.
-- Field errors come back as `{ error, fields: { <field>|slug|parent|data: message } }` with status 400. A stale write returns 409 with `current` (the latest entry), so the editor keeps its input. A blocked delete returns 409 with `blocked: { children, references }`.
+- Local dev: the `admin` account exists in `.wrangler/state`. Its data was upgraded by the migrations: a `produk` type with entries, two images, a `produk-detail` template on `/katalog/:slug`, and built-in content from the Phase 3 browser check (an article, a category, and the pages `/tentang` and `/tentang/tim`). Browser checks used Playwright from a scratch folder, with the cached Chromium in `~/.cache/ms-playwright`.
+- Field errors come back as `{ error, fields: { <field>|slug|parent|data: message } }` with status 400. A stale write returns 409 with `current` (the latest entry or template), so the editor keeps its input. A blocked delete returns 409 with `blocked: { children, references }`.
 - A save with an empty `slug` gets one suggested from the title field.
-- `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names.
-- `src/features/cms/cms.test.ts` covers the legacy features. Use it as the reference for the Phase 3 built-in types.
+- `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names, and do not edit `builtin.ts` values to change a database (the seed has run).
 - Ruang keeps content and templates in SQLite and uses R2 only for media bytes.
 - The starter's `mcp` plugin is merged. Phase 4 adds only `src/features/cms/tools.ts`.

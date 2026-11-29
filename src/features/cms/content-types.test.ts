@@ -9,7 +9,8 @@ beforeEach(async () => { admin = (await bootstrapAdmin()).cookie })
 const api = (path: string, method = 'GET', body?: unknown) => call(`/api/admin/types${path}`, { method, body, cookie: admin })
 const dryRun = (definition: unknown) => api('/dry-run', 'POST', definition)
 const activate = (definition: unknown, expectedSchemaVersion: number) => api('', 'POST', { definition, expectedSchemaVersion })
-const list = async () => (await api('')).json<ContentTypeSummary[]>()
+// Without the built-in types (builtin.ts), which every database starts with.
+const list = async () => (await (await api('')).json<ContentTypeSummary[]>()).filter(type => !['artikel', 'halaman', 'kategori'].includes(type.id))
 const errorsOf = async (response: Response) => {
   expect(response.status).toBe(400)
   return (await response.json<{ errors: DefinitionError[] }>()).errors
@@ -104,15 +105,15 @@ describe('import and activation', () => {
   })
 
   it('checks relation targets against active types', async () => {
-    const kategori = { formatVersion: 1, id: 'kategori', label: 'Kategori', titleField: 'nama', hierarchical: true, fields: [{ name: 'nama', type: 'text', label: 'Nama' }] }
-    const withRelation = { ...produk(), fields: [...produk().fields, { name: 'kategori', type: 'relation', label: 'Kategori', target: 'kategori', onDelete: 'clear' }] }
-    expect(await errorsOf(await dryRun(withRelation))).toEqual([{ path: 'fields[4].target', message: 'Tipe “kategori” tidak ada.' }])
+    const kategori = { formatVersion: 1, id: 'rubrik', label: 'Kategori', titleField: 'nama', hierarchical: true, fields: [{ name: 'nama', type: 'text', label: 'Nama' }] }
+    const withRelation = { ...produk(), fields: [...produk().fields, { name: 'kategori', type: 'relation', label: 'Kategori', target: 'rubrik', onDelete: 'clear' }] }
+    expect(await errorsOf(await dryRun(withRelation))).toEqual([{ path: 'fields[4].target', message: 'Tipe “rubrik” tidak ada.' }])
     expect((await activate(withRelation, 0)).status).toBe(400)
     expect(await list()).toEqual([])
 
     expect((await activate(kategori, 0)).status).toBe(201)
     expect((await activate(withRelation, 0)).status).toBe(201)
-    const self = { ...kategori, fields: [...kategori.fields, { name: 'induk_lain', type: 'relation', label: 'Terkait', target: 'kategori' }] }
+    const self = { ...kategori, fields: [...kategori.fields, { name: 'induk_lain', type: 'relation', label: 'Terkait', target: 'rubrik' }] }
     expect((await activate(self, 1)).status).toBe(200)
   })
 })

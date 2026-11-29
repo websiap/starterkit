@@ -222,6 +222,8 @@ Every database, fresh or upgraded, starts with built-in article, category, and p
 | Pages with children | A page with children cannot be deleted. |
 | Admin access | Editing and preview stay behind the starter's admin authorization. |
 
+The built-in types are `kategori`, `artikel`, and `halaman` (hierarchical), defined in `src/features/cms/builtin.ts` and seeded by `cms_0008_builtin_types`. Their templates are `artikel-daftar` on `/`, `artikel-detail` on `/posts/:slug`, and `halaman-detail` on `/*path`. `cms_0009_drop_legacy` drops the legacy tables. A type with a `/*path` binding cannot use, at its root, the first segment of another binding (`posts`), because that binding would shadow the entry. This replaces the legacy list of reserved page slugs.
+
 ## 6. Acceptance
 
 | ID | Observable result |
