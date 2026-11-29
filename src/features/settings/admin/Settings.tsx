@@ -12,6 +12,7 @@ import { RequestError, queryClient, request, useUnsaved } from '@/ui/shared'
 import { updatePublicSettings } from '@/ui/site'
 import { SecretField, SettingField } from './SettingField'
 import GoogleGuide from '@/features/auth/admin/GoogleGuide'
+import McpGuide from '@/features/mcp/admin/McpGuide'
 
 const ENDPOINT = '/api/admin/settings'
 type Listing = { settings: SettingsMap }
@@ -90,6 +91,7 @@ function SectionCard({ section, settings, onStatus }: {
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
     {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.</AlertDescription></Alert></CardContent>}
     {section.id === 'auth-google' && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
+    {section.id === 'mcp' && <CardContent><McpGuide settings={settings} /></CardContent>}
     <CardContent className="space-y-6">
       {keys.map((key) => {
         const definition = registry.settings[key as keyof typeof registry.settings]!
