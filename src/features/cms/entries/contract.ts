@@ -75,7 +75,7 @@ const format = (n: number) => n.toLocaleString('id-ID')
 
 /**
  * Checks custom data against a definition. Empty values (missing, null, or '') are dropped. Relation values must be
- * entry IDs; the Durable Object checks that they exist. Image fields wait for the media library (Step 1.3).
+ * entry IDs and image values media IDs; the Durable Object checks that they exist.
  */
 export function parseEntryData(definition: Definition, value: Record<string, unknown>): { data: EntryData } | { errors: FieldErrors } {
   const errors: FieldErrors = {}
@@ -117,7 +117,7 @@ export function parseEntryData(definition: Definition, value: Record<string, unk
         if (!isId(raw)) error = `${field.label} harus ID entri.`
         break
       case 'image':
-        error = `${field.label}: pustaka media belum tersedia.`
+        if (!isId(raw)) error = `${field.label} harus ID media.`
         break
     }
     if (error) errors[field.name] = error

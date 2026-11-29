@@ -141,7 +141,9 @@ SQLite uses fixed tables for content types, schema revisions, entries, and entry
 - Media metadata and references stay in SQLite. Media bytes stay in R2. The admin cannot delete media that active drafts or published revisions still use. A rollback reports missing dependencies rather than publishing a broken revision.
 - The public media route serves an object only when a published revision references it through a public field. Other media is served only to administrators, with `no-store`. An anonymous request for such media gets 404, like a missing object, so a guessed media ID does not expose a draft image or reveal that it exists.
 
-A SQL backup covers CMS definitions, entries, revisions, templates, and media metadata. It does not include R2 bytes. The media workflow must document how to back up and recover the bucket separately.
+Media limits (Step 1.3): images only, JPEG, PNG, WebP, GIF, or AVIF, at most 5 MB. The server reads the type from the file's first bytes and ignores the declared type, so SVG and renamed HTML are refused. Public media is served at `/media/:id` with a 5-minute cache. Administrators read any media at `/api/admin/media/:id/file` with `no-store`.
+
+A SQL backup covers CMS definitions, entries, revisions, templates, and media metadata. It does not include R2 bytes. [RECOVERY.md](RECOVERY.md) covers the bucket and the check that compares records with objects.
 
 The first version keeps every revision, and the backup dump includes all of them. The type contract limits the size of a single revision. Revisit retention once real backup sizes are known.
 

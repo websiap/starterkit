@@ -8,6 +8,7 @@ import * as pages from './pages/server'
 import * as contentTypes from './content-types/server'
 import * as entries from './entries/server'
 import type { EntryInput } from './entries/contract'
+import * as media from './media/server'
 import type { PostInput } from './posts/contract'
 import type { Category } from './categories/contract'
 import type { PageInput } from './pages/contract'
@@ -112,6 +113,19 @@ const plugin = definePlugin({
     PRIMARY KEY (entry_id, revision)
   ) WITHOUT ROWID;`,
     },
+    {
+      // Media metadata. The bytes live in R2 under object_key; references live in entry revision data.
+      name: 'cms_0006_media',
+      sql: `CREATE TABLE cms_media (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    object_key TEXT NOT NULL UNIQUE,
+    file_name TEXT NOT NULL CHECK(length(file_name) BETWEEN 1 AND 200),
+    content_type TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size > 0),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );`,
+    },
   ],
   rpc: {
     cmsListPosts: read(({ sql }: RpcContext, search: string) => posts.listPosts(sql, search)),
@@ -143,6 +157,13 @@ const plugin = definePlugin({
     cmsUnpublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.unpublishEntry(sql, id, expected))),
     cmsRestoreEntryRevision: write((ctx: RpcContext, id: number, revision: number, expected: number, userId: number) =>
       atomic(ctx, sql => entries.restoreEntryRevision(sql, id, revision, expected, userId))),
+    cmsListMedia: read(({ sql }: RpcContext, search: string) => media.listMedia(sql, search)),
+    cmsGetMedia: read(({ sql }: RpcContext, id: number) => media.getMedia(sql, id)),
+    cmsAdminMediaObject: read(({ sql }: RpcContext, id: number) => media.adminMediaObject(sql, id)),
+    cmsPublicMediaObject: read(({ sql }: RpcContext, id: number) => media.publicMediaObject(sql, id)),
+    cmsMediaKeys: read(({ sql }: RpcContext) => media.mediaKeys(sql)),
+    cmsCreateMedia: write(({ sql }: RpcContext, object: media.MediaObject, userId: number) => media.createMedia(sql, object, userId)),
+    cmsDeleteMedia: write(({ sql }: RpcContext, id: number) => media.deleteMedia(sql, id)),
     cmsDeleteEntry: write((ctx: RpcContext, id: number, expected: number, userId: number) => atomic(ctx, sql => entries.deleteEntry(sql, id, expected, userId))),
   },
 })

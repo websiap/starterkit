@@ -5,6 +5,7 @@ import type { ListPage } from '@/features/list/contract'
 import { listPage, parseListQuery, type ListSpec } from '@/server/list'
 import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
 import { activeDefinition } from '@/features/cms/content-types/server'
+import { mediaExists } from '@/features/cms/media/server'
 import {
   RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
   type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
@@ -75,14 +76,16 @@ export function listEntries(sql: SqlStorage, typeId: string, search: string): Li
     parseListQuery(new URLSearchParams(search), spec), { where: 'type_id = ?', params: [typeId] })
 }
 
-/** Relation values that do not name an existing entry of the field's target type. */
-function relationErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
+/** Relation values that name no entry of the field's target type, and image values that name no media record. */
+function referenceErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
   const errors: FieldErrors = {}
   for (const field of definition.fields) {
-    if (field.type !== 'relation' || data[field.name] === undefined) continue
-    if (!sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', data[field.name]!, field.target).toArray().length) {
+    const value = data[field.name]
+    if (value === undefined) continue
+    if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', value, field.target).toArray().length) {
       errors[field.name] = `${field.label} yang dipilih tidak ada.`
     }
+    if (field.type === 'image' && !mediaExists(sql, value as number)) errors[field.name] = `${field.label} sudah tidak ada di pustaka media.`
   }
   return errors
 }
@@ -95,7 +98,7 @@ function checkRevision(
   sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput, tree: 'draft' | 'published',
 ): { revision: Routing } | { errors: FieldErrors } {
   const parsed = parseEntryData(definition, input.data)
-  const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : relationErrors(sql, definition, parsed.data)
+  const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : referenceErrors(sql, definition, parsed.data)
 
   const title = input.data[definition.titleField]
   const slug = input.slug || (typeof title === 'string' ? slugify(title) : '')
@@ -344,7 +347,7 @@ export function entryConflicts(sql: SqlStorage, before: Definition, next: Defini
       if (json === null) continue
       const data = JSON.parse(json) as EntryData
       const parsed = parseEntryData(next, data)
-      const errors = 'errors' in parsed ? parsed.errors : relationErrors(sql, next, parsed.data)
+      const errors = 'errors' in parsed ? parsed.errors : referenceErrors(sql, next, parsed.data)
       for (const [field, message] of Object.entries(errors)) {
         const hit = byField.get(field) ?? { entries: new Set<number>(), example: message }
         hit.entries.add(row.id)

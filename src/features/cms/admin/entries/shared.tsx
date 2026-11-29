@@ -1,0 +1,22 @@
+/** @jsxImportSource react */
+// Pieces shared by the entry list and editor.
+import type { EntryStatus } from '@/features/cms/entries/contract'
+import { RequestError } from '@/ui/shared'
+import { Badge } from '@/ui/components/badge'
+
+const LABEL: Record<EntryStatus, string> = { draft: 'Draf', published: 'Terbit', changed: 'Ada perubahan' }
+
+export function StatusBadge({ status }: { status: EntryStatus }) {
+  return <Badge variant={status === 'published' ? 'default' : status === 'changed' ? 'outline' : 'secondary'}>{LABEL[status]}</Badge>
+}
+
+type Blocked = { blocked?: { children: number[]; references: { entry: number; type: string; field: string }[] } }
+
+/** Why a delete failed, with the entries that block it. */
+export function deleteMessage(error: unknown): string {
+  if (!(error instanceof RequestError)) return 'Gagal menghapus entri.'
+  const blocked = (error.data as Blocked).blocked
+  if (!blocked) return error.message
+  if (blocked.children.length) return `${error.message} Anak: #${blocked.children.join(', #')}.`
+  return `${error.message} Dirujuk oleh: ${blocked.references.map(ref => `#${ref.entry} (${ref.type}.${ref.field})`).join(', ')}.`
+}

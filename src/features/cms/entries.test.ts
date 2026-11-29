@@ -76,11 +76,11 @@ describe('drafts and publication', () => {
     expect(entry).toMatchObject({ type: 'produk', status: 'draft', revision: 1, publishedRevision: null, published: null })
     expect(entry.draft).toMatchObject({ slug: 'kopi-gayo-name', parent: null, data: { nama: 'Kopi Gayo Ñame', harga: 85000 }, schemaVersion: 1, createdBy: 'owner' })
 
-    expect(await fieldsOf(await create('produk', { data: { harga: -1, ukuran: '5 kg', foto: 3, warna: 'merah', nama: 'x'.repeat(81) } }))).toEqual({
+    expect(await fieldsOf(await create('produk', { data: { harga: -1, ukuran: '5 kg', foto: 'x', warna: 'merah', nama: 'x'.repeat(81) } }))).toEqual({
       nama: 'Nama paling panjang 80 karakter (sekarang 81).',
       harga: 'Harga paling kecil 0.',
       ukuran: 'Ukuran harus salah satu dari: 250 g, 1 kg.',
-      foto: 'Foto: pustaka media belum tersedia.',
+      foto: 'Foto harus ID media.',
       warna: 'Field “warna” tidak ada di tipe Produk.',
     })
     expect(await fieldsOf(await create('produk', { data: { harga: '85.000' } }))).toMatchObject({ nama: 'Nama wajib diisi.', harga: 'Harga harus bilangan bulat.' })
