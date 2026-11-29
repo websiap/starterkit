@@ -7,7 +7,7 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). Its node catalog for Step 2.1 is still a proposal. The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Steps 1.1 and 1.2 are done. Step 1.2 is committed locally; push it if it is not on origin. Nothing is deployed. There is no admin UI for the generic model yet: everything is API and Durable Object RPC.
+Steps 1.1 and 1.2 are done and pushed. Nothing is deployed. There is no admin UI for the generic model yet: everything is API and Durable Object RPC.
 
 - `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation. The dry run calls `entryConflicts` from `entries/server.ts`. That makes a circular import between the two `server.ts` files, which is safe because both export only functions.
 - `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules and `findPublishedEntry`), and `http.ts` (Worker-side response helpers for the routes).
