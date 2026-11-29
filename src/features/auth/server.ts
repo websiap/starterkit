@@ -141,10 +141,20 @@ function hasUsers(sql: SqlStorage): boolean {
   return sql.exec<{ id: number }>('SELECT id FROM users LIMIT 1').toArray().length !== 0
 }
 
-function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
+/** The active account behind a session hash, or null. Call inside `transactionSync`. Also used by features/mcp to bind a consent to the browser session. */
+export function sessionUser(sql: SqlStorage, hash: string | null): Credentials | null {
   if (!hash) return null
   return sql.exec<Credentials>(`SELECT users.* FROM auth_sessions JOIN users ON users.id = auth_sessions.user_id
     WHERE auth_sessions.token_hash = ? AND auth_sessions.expires_at > ? AND users.active = 1`, hash, Date.now()).toArray()[0] ?? null
+}
+
+/**
+ * An active account by id, as `authStatus` shows it to the browser, with its stored password hash. For access
+ * delegated outside a browser session (features/mcp): the hash only feeds a binding fingerprint and is never sent out.
+ */
+export function activeAccount(sql: SqlStorage, id: number): { user: AuthUser; passwordHash: string } | null {
+  const row = sql.exec<Credentials>('SELECT * FROM users WHERE id = ? AND active = 1', id).toArray()[0]
+  return row ? { user: publicUser(row, passwordAllowed(sql, row.role)), passwordHash: row.password_hash } : null
 }
 
 /** The signed-in admin for a session hash, or the error to return. Call inside `transactionSync`. */
