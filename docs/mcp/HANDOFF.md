@@ -40,7 +40,7 @@ Read in order:
 
 ## Verification
 
-`bun run check` clean; `bun run test` 54 files, 526 tests (the Gemini work added 18; on 2026-11-27 `bun run build` also succeeded, not rerun after Gemini). Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Run: the real MCP Inspector 2.16.0. Not run: Claude, ChatGPT, Google-only login, `check-branches`.
+`bun run check` clean; `bun run test` 54 files, 526 tests (the Gemini work added 18; on 2026-11-27 `bun run build` also succeeded, not rerun after Gemini). Build: the SDK is only in `dist/starter/index.js`, in none of the client bundles. Run: the real MCP Inspector 2.16.0. `check-branches` ran on 2026-11-29 (main at `2832882`): 11 branches failed the MCP tests (they assumed notes and the starter's accounts) and 3 conflicted in `package.json` and `bun.lock`. The tests were fixed in `d8da61b` (skip when a project turns notes off or replaces the accounts); `ulaslink`, `absensi`, `mailbox` and `cms` then passed. The other branches were not rerun. Not run: Claude, ChatGPT, Google-only login.
 
 ## Running it locally (what worked in Task 6)
 
@@ -59,4 +59,4 @@ Read in order:
 ## Next action
 
 1. Ask the user whether a HTTPS test deployment exists for Claude and ChatGPT; otherwise leave those as reported-unverified.
-2. Before any push: `bun run check-branches` (commit first).
+2. Before any push: `bun run check-branches` again on all branches (commit first; it takes about 25 minutes, so run it in the background). `ai-agent-meal-helper`, `installer` and `ruangtim` conflict in `package.json` and `bun.lock` (main added the MCP SDK): each needs `bun run sync-main` on its own branch, not a fix on main.
