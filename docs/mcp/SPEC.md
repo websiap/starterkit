@@ -177,7 +177,7 @@ Remote logos are never fetched or rendered; metadata is shown as text.
 ### 7.3 Grants and token lifecycle
 
 - Scopes: `mcp:read`, `mcp:write`; write does not imply read; unknown scopes are rejected. Default request is read only.
-- Consent shows client, callback origin, signed-in user, requested access, and that current application permissions still apply. It is bound to a random, ten-minute, browser-session-bound request that only that user can approve, once. OAuth `state` is not the consent POST's CSRF protection.
+- Consent shows client, callback origin, signed-in user, requested access, and that current application permissions still apply. Requested access is listed per plugin in the plugin's own words (`consent` in its `tools.ts`, docs/plugins/SPEC.md), only for plugins whose tools of that scope the user's role may call. It is bound to a random, ten-minute, browser-session-bound request that only that user can approve, once. OAuth `state` is not the consent POST's CSRF protection.
 - Authorization code: 60 seconds, single use, consumed atomically (concurrent exchanges have one winner).
 - Access token: opaque, ≥256 random bits, 15 minutes; only its SHA-256 hash is stored.
 - Refresh token: opaque, ≥256 bits, rotated on every use; seven-day idle expiry within a 30-day absolute grant lifetime, never extended. Spent refresh hashes stay until the grant's absolute expiry; replaying any spent token revokes the grant. Concurrent refreshes have one winner; the loser's replay revokes the grant. Per-grant cap of 2,000 spent hashes; reaching it requires reconnecting.
