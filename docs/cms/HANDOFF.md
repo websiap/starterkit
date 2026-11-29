@@ -7,25 +7,27 @@ Branch: `usecase/cms`
 
 [SPEC.md](SPEC.md) holds the approved direction. [PLAN.md](PLAN.md) tracks step status. The interactive prototype in [prototypes/](prototypes/index.html) shows the intended screens (serve the folder, for example `python3 -m http.server`). Its node catalog for Step 2.1 is still a proposal. The review artifact: https://claude.ai/artifact/UXjEf1S5txH3rfEwcAkeBr.
 
-Step 1.1 is done and committed locally, not pushed. Nothing is deployed.
+Steps 1.1 and 1.2 are done. Step 1.2 is committed locally; push it if it is not on origin. Nothing is deployed. There is no admin UI for the generic model yet: everything is API and Durable Object RPC.
 
-- `src/features/cms/content-types/contract.ts`: `parseDefinition`, `LIMITS`, and the API types. It normalizes key order and trims labels, so an export imports again without a new revision. The limits come from the prototype and are written in SPEC §1.
-- `src/features/cms/content-types/server.ts`: list, detail with history, dry run, and activation. The Durable Object parses the raw definition itself, because routes pass it through unparsed. Activation re-runs the dry run in the same write and checks `expectedSchemaVersion` (0 for a new type). An identical definition adds no revision.
-- Migration `cms_0004_content_types`: `cms_types` and `cms_schema_revisions`. The `cms` plugin now declares `after: ['auth']`, because `created_by` references `users`.
-- Routes under `/api/admin/types`: `GET /`, `POST /` (activate `{ definition, expectedSchemaVersion }`), `POST /dry-run` (the body is the file), `GET /:id`, and `GET /:id/export`.
-- Tests: `src/features/cms/content-types.test.ts`. The full suite passes (`bun run check`, `bun run test`).
+- `src/features/cms/content-types/`: the definition contract (`parseDefinition`, `LIMITS`), list, detail, dry run, and activation. The dry run calls `entryConflicts` from `entries/server.ts`. That makes a circular import between the two `server.ts` files, which is safe because both export only functions.
+- `src/features/cms/entries/`: `contract.ts` (`parseEntryData`, `parseEntryInput`, `slugify`, `RESERVED_SEGMENTS`), `server.ts` (write rules and `findPublishedEntry`), and `http.ts` (Worker-side response helpers for the routes).
+- Migrations: `cms_0004_content_types` and `cms_0005_entries`. `cms_entries` holds the draft and published routing (revision, slug, parent). `cms_entry_revisions` holds every revision with its data as JSON. The draft is always the highest revision number.
+- Routes: `/api/admin/types` (list, `dry-run`, activate, `:id`, `:id/export`, `:id/entries`) and `/api/admin/entries/:id` (GET, PUT, DELETE `?expectedRevision=N`, `publish`, `unpublish`, `restore`).
+- CMS content type and entry writes run inside `storage.transactionSync` (`atomic` in `plugin.ts`), because the starter's `write(...)` takes the lock but opens no transaction.
+- Tests: `src/features/cms/content-types.test.ts` and `src/features/cms/entries.test.ts`. The full suite passes.
 
 The legacy post, category, and page features are untouched and still serve the site.
 
 ## Resume here
 
-1. Push `usecase/cms` if the user agrees.
-2. Start Step 1.2: entry identity and revision tables. Then add the data-based conflicts to `dryRunContentType`: required fields without values, removed or retyped fields that have values, and values the new rules reject. Also enforce `LIMITS.revisionBytes`.
-3. No admin UI exists for types yet. Step 1.3 builds it on these routes.
+1. Step 1.3: the generic admin. Build the content type list, the paginated entry list (`ListPage` from `/api/admin/types/:id/entries`), and the generated form with the starter's form and table components. Add the R2 binding, the media table and library, and the image picker. Then let `parseEntryData` accept image IDs: today it rejects every image value, and the server must check that the media record exists. Use the prototype screens `app-tipe`, `app-entri`, `app-editor`, and `app-media` as the reference.
+2. Settle the media limits (PLAN, "Decisions before implementation").
 
 ## Useful context
 
-- `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Keep new writes behind the plugin write lock. Do not change applied migration names.
-- `src/features/cms/cms.test.ts` covers the legacy admin boundary, content escaping, category deletion, page paths, and publication through ancestors. Use those behaviors as references for the Phase 3 built-in types.
+- Field errors come back as `{ error, fields: { <field>|slug|parent|data: message } }` with status 400. A stale write returns 409 with `current` (the latest entry), so the editor keeps its input. A blocked delete returns 409 with `blocked: { children, references }`.
+- A save with an empty `slug` gets one suggested from the title field.
+- `src/features/cms/plugin.ts` owns CMS migrations and RPC declarations. Do not change applied migration names.
+- `src/features/cms/cms.test.ts` covers the legacy features. Use it as the reference for the Phase 3 built-in types.
 - Ruang keeps content and templates in SQLite and uses R2 only for media bytes.
-- The starter's `mcp` plugin is merged (`dbea196`). Phase 4 adds only `src/features/cms/tools.ts`. Credentials come from the starter (`docs/mcp/SPEC.md`).
+- The starter's `mcp` plugin is merged. Phase 4 adds only `src/features/cms/tools.ts`.

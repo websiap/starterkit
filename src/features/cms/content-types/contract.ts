@@ -51,7 +51,9 @@ export type ContentType = { id: string; schemaVersion: number; definition: Defin
 
 export type DefinitionChange = { kind: 'add' | 'remove' | 'change'; field?: string; message: string }
 /** What activating a definition would do. `baseVersion` is 0 for a new type; pass it back as `expectedSchemaVersion`. */
-export type DryRun = { isNew: boolean; baseVersion: number; changes: DefinitionChange[]; conflicts: DefinitionError[] }
+export type DryRun = { isNew: boolean; baseVersion: number; changes: DefinitionChange[]; conflicts: DefinitionConflict[] }
+/** A change that existing entries block. `entries` lists their IDs; a migration (Phase 5) is the way through. */
+export type DefinitionConflict = { field?: string; message: string; entries: number[] }
 
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
   text: 'Teks', textarea: 'Teks panjang', markdown: 'Markdown', integer: 'Bilangan bulat', boolean: 'Ya/tidak',
@@ -69,7 +71,8 @@ const TOP_KEYS = ['formatVersion', 'id', 'label', 'titleField', 'hierarchical', 
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const has = (object: object, key: string) => Object.hasOwn(object, key)
-const isDate = (value: unknown): value is string => {
+/** A valid calendar date written as YYYY-MM-DD. */
+export const isDate = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
@@ -197,6 +200,7 @@ function parseField(raw: unknown, path: string, fail: (path: string, message: st
     case 'relation':
       if (typeof raw.target !== 'string' || !TYPE_ID.test(raw.target)) bad('target', 'target harus ID tipe konten.')
       if (has(raw, 'onDelete') && raw.onDelete !== 'restrict' && raw.onDelete !== 'clear') bad('onDelete', 'onDelete harus restrict atau clear.')
+      else if (raw.onDelete === 'clear' && raw.required === true) bad('onDelete', 'Relasi wajib tidak bisa memakai onDelete clear.')
       break
   }
   if (!ok) return undefined

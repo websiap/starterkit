@@ -1,0 +1,17 @@
+import type { Handler } from 'hono'
+import type { Env } from '@/server/types'
+import { isRevision } from '@/features/cms/entries/contract'
+import { entryNotFound, expectedRevision, idParam, missingRevision, writeResponse } from '@/features/cms/entries/http'
+import { database } from '@/server/db'
+
+// { expectedRevision, revision }: copies `revision` into a new draft. It does not publish it.
+export const POST: Handler<Env> = async (c) => {
+  const id = idParam(c.req.param('id'))
+  if (!id) return entryNotFound(c)
+  const request = await expectedRevision(c)
+  if (!request) return missingRevision(c)
+  if (!isRevision(request.body.revision)) return c.json({ error: 'Pilih revisi yang akan dipulihkan.' }, 400)
+  const result = await database(c.env).cmsRestoreEntryRevision(id, request.body.revision as number, request.expected, c.get('user').id)
+  if (result && 'error' in result) return c.json({ error: 'Revisi tidak ditemukan.' }, 404)
+  return writeResponse(c, result)
+}

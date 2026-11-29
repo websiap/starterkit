@@ -1,0 +1,131 @@
+// Entries of a content type (docs/cms/SPEC.md §1 and §2). Pure: shared by the Durable Object, and later by the generated
+// form and the MCP tools. Checks that need the database (relation targets, slug scope, parents) live in server.ts.
+import { LIMITS, isDate, maxLengthOf, type Definition } from '@/features/cms/content-types/contract'
+
+export type EntryData = Record<string, string | number | boolean>
+export type EntryStatus = 'draft' | 'published' | 'changed'
+export type RevisionAction = 'save' | 'restore' | 'clear'
+
+/** One revision: the working draft, the published one, or history. `parent` is an entry ID (hierarchical types). */
+export type EntryRevision = {
+  revision: number
+  schemaVersion: number
+  slug: string
+  parent: number | null
+  data: EntryData
+  action: RevisionAction
+  createdAt: string
+  createdBy: string | null
+}
+export type Entry = {
+  id: number
+  type: string
+  status: EntryStatus
+  revision: number
+  publishedRevision: number | null
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
+  draft: EntryRevision
+  published: EntryRevision | null
+  history: Omit<EntryRevision, 'slug' | 'parent' | 'data'>[]
+}
+export type EntrySummary = {
+  id: number
+  title: string | null
+  slug: string
+  parent: number | null
+  status: EntryStatus
+  revision: number
+  publishedAt: string | null
+  updatedAt: string
+}
+
+/** What a save sends. An empty `slug` asks Ruang to suggest one from the title field. */
+export type EntryInput = { slug: string; parent: number | null; data: Record<string, unknown> }
+/** Field errors keyed by field name, or `slug`, `parent`, and `data` for the revision as a whole. */
+export type FieldErrors = Record<string, string>
+
+export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const SLUG_MAX = 160
+/** First path segments the starter and its plugins serve. A root entry cannot take them as its slug. */
+export const RESERVED_SEGMENTS = ['admin', 'api', 'app', 'assets', 'login', 'mcp', 'media', 'notes', 'oauth', 'setup'] as const
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
+/** Reads the body of a save. Returns null when its shape is wrong; field rules are checked by the Durable Object. */
+export function parseEntryInput(value: unknown): EntryInput | null {
+  if (!isObject(value) || !isObject(value.data)) return null
+  const slug = value.slug ?? ''
+  const parent = value.parent ?? null
+  if (typeof slug !== 'string' || (parent !== null && !isId(parent))) return null
+  return { slug: slug.trim(), parent, data: value.data }
+}
+
+export const isRevision = isId
+
+/** Suggests a slug from a title: lowercase ASCII words joined by hyphens. */
+export function slugify(text: string): string {
+  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '')
+}
+
+const format = (n: number) => n.toLocaleString('id-ID')
+
+/**
+ * Checks custom data against a definition. Empty values (missing, null, or '') are dropped. Relation values must be
+ * entry IDs; the Durable Object checks that they exist. Image fields wait for the media library (Step 1.3).
+ */
+export function parseEntryData(definition: Definition, value: Record<string, unknown>): { data: EntryData } | { errors: FieldErrors } {
+  const errors: FieldErrors = {}
+  const data: EntryData = {}
+  const known = new Set(definition.fields.map(field => field.name))
+  for (const key of Object.keys(value)) if (!known.has(key)) errors[key] = `Field “${key}” tidak ada di tipe ${definition.label}.`
+
+  for (const field of definition.fields) {
+    const raw = value[field.name]
+    if (raw === undefined || raw === null || raw === '') {
+      if (field.required) errors[field.name] = `${field.label} wajib diisi.`
+      continue
+    }
+    let error: string | undefined
+    switch (field.type) {
+      case 'text':
+      case 'textarea':
+      case 'markdown': {
+        const max = maxLengthOf(field)
+        if (typeof raw !== 'string') error = `${field.label} harus berupa teks.`
+        else if (raw.length > max) error = `${field.label} paling panjang ${format(max)} karakter (sekarang ${format(raw.length)}).`
+        break
+      }
+      case 'integer':
+        if (!Number.isSafeInteger(raw)) error = `${field.label} harus bilangan bulat.`
+        else if (field.min !== undefined && (raw as number) < field.min) error = `${field.label} paling kecil ${format(field.min)}.`
+        else if (field.max !== undefined && (raw as number) > field.max) error = `${field.label} paling besar ${format(field.max)}.`
+        break
+      case 'boolean':
+        if (typeof raw !== 'boolean') error = `${field.label} harus ya atau tidak.`
+        break
+      case 'date':
+        if (!isDate(raw)) error = `${field.label} harus tanggal yang valid (YYYY-MM-DD).`
+        break
+      case 'select':
+        if (typeof raw !== 'string' || !field.options.includes(raw)) error = `${field.label} harus salah satu dari: ${field.options.join(', ')}.`
+        break
+      case 'relation':
+        if (!isId(raw)) error = `${field.label} harus ID entri.`
+        break
+      case 'image':
+        error = `${field.label}: pustaka media belum tersedia.`
+        break
+    }
+    if (error) errors[field.name] = error
+    else data[field.name] = raw as string | number | boolean
+  }
+  if (Object.keys(errors).length) return { errors }
+  if (new TextEncoder().encode(JSON.stringify(data)).length > LIMITS.revisionBytes) {
+    return { errors: { data: `Isi entri melebihi ${format(LIMITS.revisionBytes / 1024)} KB.` } }
+  }
+  return { data }
+}

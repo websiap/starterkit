@@ -1,0 +1,378 @@
+// Entries and their revisions (docs/cms/SPEC.md §1 "Slugs", "Relations", "Deleting entries", and §2). cms_entries holds
+// identity and routing: the working draft's revision, slug, and parent, and the published revision's. The draft is
+// always the highest revision. Every check and the write that depends on it run in one synchronous call.
+import type { ListPage } from '@/features/list/contract'
+import { listPage, parseListQuery, type ListSpec } from '@/server/list'
+import type { Definition, DefinitionConflict } from '@/features/cms/content-types/contract'
+import { activeDefinition } from '@/features/cms/content-types/server'
+import {
+  RESERVED_SEGMENTS, SLUG, SLUG_MAX, parseEntryData, slugify,
+  type Entry, type EntryData, type EntryInput, type EntryRevision, type EntryStatus, type EntrySummary, type FieldErrors, type RevisionAction,
+} from './contract'
+
+type EntryRow = {
+  id: number; type_id: string; revision: number; slug: string; parent_id: number | null
+  published_revision: number | null; published_slug: string | null; published_parent_id: number | null
+  published_at: string | null; created_at: string; updated_at: string
+}
+type RevisionRow = {
+  revision: number; schema_version: number; slug: string; parent_id: number | null; data: string
+  action: RevisionAction; created_at: string; username: string | null
+}
+type Routing = { slug: string; parent: number | null; data: EntryData }
+
+export type WriteResult = { entry: Entry } | { errors: FieldErrors } | { conflict: Entry }
+export type DeleteBlock = { children: number[]; references: { entry: number; type: string; field: string }[] }
+
+const STATUS = `CASE WHEN e.published_revision IS NULL THEN 'draft' WHEN e.published_revision = e.revision THEN 'published' ELSE 'changed' END`
+const statusOf = (row: EntryRow): EntryStatus =>
+  row.published_revision === null ? 'draft' : row.published_revision === row.revision ? 'published' : 'changed'
+
+const entryRow = (sql: SqlStorage, id: number) => sql.exec<EntryRow>('SELECT * FROM cms_entries WHERE id = ?', id).toArray()[0]
+
+function revisionRow(sql: SqlStorage, entryId: number, revision: number): RevisionRow | undefined {
+  return sql.exec<RevisionRow>(
+    `SELECT r.revision, r.schema_version, r.slug, r.parent_id, r.data, r.action, r.created_at, u.username
+     FROM cms_entry_revisions r LEFT JOIN users u ON u.id = r.created_by WHERE r.entry_id = ? AND r.revision = ?`, entryId, revision,
+  ).toArray()[0]
+}
+
+const toRevision = (row: RevisionRow): EntryRevision => ({
+  revision: row.revision, schemaVersion: row.schema_version, slug: row.slug, parent: row.parent_id,
+  data: JSON.parse(row.data) as EntryData, action: row.action, createdAt: row.created_at, createdBy: row.username,
+})
+
+export function getEntry(sql: SqlStorage, id: number): Entry | null {
+  const row = entryRow(sql, id)
+  if (!row) return null
+  const history = sql.exec<RevisionRow>(
+    `SELECT r.revision, r.schema_version, r.action, r.created_at, u.username FROM cms_entry_revisions r
+     LEFT JOIN users u ON u.id = r.created_by WHERE r.entry_id = ? ORDER BY r.revision DESC`, id,
+  ).toArray().map(r => ({ revision: r.revision, schemaVersion: r.schema_version, action: r.action, createdAt: r.created_at, createdBy: r.username }))
+  const published = row.published_revision === null ? null : toRevision(revisionRow(sql, id, row.published_revision)!)
+  return {
+    id: row.id, type: row.type_id, status: statusOf(row), revision: row.revision, publishedRevision: row.published_revision,
+    publishedAt: row.published_at, createdAt: row.created_at, updatedAt: row.updated_at,
+    draft: toRevision(revisionRow(sql, id, row.revision)!), published, history,
+  }
+}
+
+/** `search` is the request's query string: q (title or slug), sort (title, slug, updated_at), page, size, status. */
+export function listEntries(sql: SqlStorage, typeId: string, search: string): ListPage<EntrySummary> | null {
+  const active = activeDefinition(sql, typeId)
+  if (!active) return null
+  // The title field name matches ^[a-z][a-z0-9_]*$ (parseDefinition), so it is safe inside the JSON path.
+  const table = `(SELECT e.id, e.type_id, e.slug, e.parent_id AS parent, e.revision, e.published_at AS publishedAt,
+    e.updated_at AS updatedAt, ${STATUS} AS status, json_extract(r.data, '$.${active.definition.titleField}') AS title
+    FROM cms_entries e JOIN cms_entry_revisions r ON r.entry_id = e.id AND r.revision = e.revision)`
+  const spec: ListSpec = {
+    search: "(coalesce(title, '') || ' ' || slug)",
+    sort: { title: 'title COLLATE NOCASE', slug: 'slug', updated_at: 'updatedAt' },
+    defaultSort: '-updated_at',
+    facets: { status: { column: 'status', values: { draft: 'draft', published: 'published', changed: 'changed' } } },
+  }
+  return listPage<EntrySummary>(sql, table, 'id, title, slug, parent, status, revision, publishedAt, updatedAt', spec,
+    parseListQuery(new URLSearchParams(search), spec), { where: 'type_id = ?', params: [typeId] })
+}
+
+/** Relation values that do not name an existing entry of the field's target type. */
+function relationErrors(sql: SqlStorage, definition: Definition, data: EntryData): FieldErrors {
+  const errors: FieldErrors = {}
+  for (const field of definition.fields) {
+    if (field.type !== 'relation' || data[field.name] === undefined) continue
+    if (!sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', data[field.name]!, field.target).toArray().length) {
+      errors[field.name] = `${field.label} yang dipilih tidak ada.`
+    }
+  }
+  return errors
+}
+
+/**
+ * Checks a revision about to become the draft (`tree: 'draft'`) or the published revision (`tree: 'published'`) of
+ * entry `id` (null for a new entry). Suggests a slug from the title field when it is empty.
+ */
+function checkRevision(
+  sql: SqlStorage, typeId: string, definition: Definition, id: number | null, input: EntryInput, tree: 'draft' | 'published',
+): { revision: Routing } | { errors: FieldErrors } {
+  const parsed = parseEntryData(definition, input.data)
+  const errors: FieldErrors = 'errors' in parsed ? { ...parsed.errors } : relationErrors(sql, definition, parsed.data)
+
+  const title = input.data[definition.titleField]
+  const slug = input.slug || (typeof title === 'string' ? slugify(title) : '')
+  const parent = input.parent
+  if (!slug) errors.slug = 'Slug wajib diisi.'
+  else if (slug.length > SLUG_MAX || !SLUG.test(slug)) errors.slug = `Slug hanya huruf kecil, angka, dan tanda hubung, paling panjang ${SLUG_MAX} karakter.`
+  else if (parent === null && (RESERVED_SEGMENTS as readonly string[]).includes(slug)) errors.slug = `“${slug}” dipakai aplikasi. Pilih slug lain.`
+
+  if (parent !== null) {
+    if (!definition.hierarchical) errors.parent = `${definition.label} tidak berjenjang, jadi tidak punya induk.`
+    else if (parent === id) errors.parent = 'Entri tidak bisa jadi induk dirinya sendiri.'
+    else if (!sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND type_id = ?', parent, typeId).toArray().length) errors.parent = 'Induk tidak ditemukan.'
+    else if (id !== null && hasAncestor(sql, parent, id, tree)) errors.parent = 'Induk ini ada di bawah entri ini, jadi akan membentuk lingkaran.'
+  }
+
+  if (!errors.slug) {
+    const clash = sql.exec<{ id: number }>(
+      `SELECT id FROM cms_entries WHERE type_id = ? AND id IS NOT ?
+       AND ((slug = ? AND parent_id IS ?) OR (published_slug = ? AND published_parent_id IS ?)) LIMIT 1`,
+      typeId, id, slug, parent, slug, parent,
+    ).toArray()[0]
+    if (clash) errors.slug = `Slug “${slug}” sudah dipakai entri #${clash.id}${definition.hierarchical ? ' di tingkat yang sama' : ''}.`
+  }
+  if (Object.keys(errors).length || 'errors' in parsed) return { errors }
+  return { revision: { slug, parent, data: parsed.data } }
+}
+
+/** Whether `ancestor` is `start` or above it, following draft or published parents. */
+function hasAncestor(sql: SqlStorage, start: number, ancestor: number, tree: 'draft' | 'published'): boolean {
+  const column = tree === 'draft' ? 'parent_id' : 'published_parent_id'
+  const seen = new Set<number>()
+  for (let current: number | null = start; current !== null && !seen.has(current); ) {
+    if (current === ancestor) return true
+    seen.add(current)
+    current = sql.exec<{ parent: number | null }>(`SELECT ${column} AS parent FROM cms_entries WHERE id = ?`, current).toArray()[0]?.parent ?? null
+  }
+  return false
+}
+
+function insertRevision(sql: SqlStorage, entryId: number, revision: number, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
+  sql.exec(
+    `INSERT INTO cms_entry_revisions (entry_id, revision, schema_version, slug, parent_id, data, action, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, entryId, revision, schemaVersion, routing.slug, routing.parent, JSON.stringify(routing.data), action, userId, now,
+  )
+}
+
+/** Adds a draft revision on top and points the entry's draft routing at it. */
+function writeDraft(sql: SqlStorage, row: EntryRow, schemaVersion: number, routing: Routing, action: RevisionAction, userId: number, now: string) {
+  insertRevision(sql, row.id, row.revision + 1, schemaVersion, routing, action, userId, now)
+  sql.exec('UPDATE cms_entries SET revision = ?, slug = ?, parent_id = ?, updated_at = ? WHERE id = ?', row.revision + 1, routing.slug, routing.parent, now, row.id)
+}
+
+export function createEntry(sql: SqlStorage, typeId: string, input: EntryInput, userId: number): { entry: Entry } | { errors: FieldErrors } | null {
+  const active = activeDefinition(sql, typeId)
+  if (!active) return null
+  const checked = checkRevision(sql, typeId, active.definition, null, input, 'draft')
+  if ('errors' in checked) return checked
+  const now = new Date().toISOString()
+  const { slug, parent } = checked.revision
+  const { id } = sql.exec<{ id: number }>(
+    'INSERT INTO cms_entries (type_id, revision, slug, parent_id, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?) RETURNING id', typeId, slug, parent, now, now,
+  ).one()
+  insertRevision(sql, id, 1, active.schemaVersion, checked.revision, 'save', userId, now)
+  return { entry: getEntry(sql, id)! }
+}
+
+/** Loads the entry for a write that names `expected`, its draft revision. */
+function forWrite(sql: SqlStorage, id: number, expected: number):
+  { conflict: Entry } | { row: EntryRow; active: { definition: Definition; schemaVersion: number } } | null {
+  const row = entryRow(sql, id)
+  if (!row) return null
+  if (row.revision !== expected) return { conflict: getEntry(sql, id)! }
+  return { row, active: activeDefinition(sql, row.type_id)! }
+}
+
+export function saveEntryDraft(sql: SqlStorage, id: number, input: EntryInput, expected: number, userId: number): WriteResult | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row, active } = loaded
+  const checked = checkRevision(sql, row.type_id, active.definition, id, input, 'draft')
+  if ('errors' in checked) return checked
+  writeDraft(sql, row, active.schemaVersion, checked.revision, 'save', userId, new Date().toISOString())
+  return { entry: getEntry(sql, id)! }
+}
+
+/** Publishes the draft revision after checking it again against the active schema, slug scope, and references. */
+export function publishEntry(sql: SqlStorage, id: number, expected: number): WriteResult | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row, active } = loaded
+  const draft = revisionRow(sql, id, row.revision)!
+  const checked = checkRevision(sql, row.type_id, active.definition, id, { slug: draft.slug, parent: draft.parent_id, data: JSON.parse(draft.data) }, 'published')
+  if ('errors' in checked) return checked
+  const now = new Date().toISOString()
+  sql.exec(
+    'UPDATE cms_entries SET published_revision = revision, published_slug = slug, published_parent_id = parent_id, published_at = ?, updated_at = ? WHERE id = ?',
+    now, now, id,
+  )
+  return { entry: getEntry(sql, id)! }
+}
+
+/** Takes the entry off the public site. The draft and history stay. */
+export function unpublishEntry(sql: SqlStorage, id: number, expected: number): WriteResult | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  sql.exec(
+    'UPDATE cms_entries SET published_revision = NULL, published_slug = NULL, published_parent_id = NULL, published_at = NULL, updated_at = ? WHERE id = ?',
+    new Date().toISOString(), id,
+  )
+  return { entry: getEntry(sql, id)! }
+}
+
+/** Copies a past revision into a new draft, checked against the active schema. It does not publish it. */
+export function restoreEntryRevision(sql: SqlStorage, id: number, revision: number, expected: number, userId: number): WriteResult | { error: 'revision_not_found' } | null {
+  const loaded = forWrite(sql, id, expected)
+  if (!loaded || 'conflict' in loaded) return loaded
+  const { row, active } = loaded
+  const past = revisionRow(sql, id, revision)
+  if (!past) return { error: 'revision_not_found' }
+  const checked = checkRevision(sql, row.type_id, active.definition, id, { slug: past.slug, parent: past.parent_id, data: JSON.parse(past.data) }, 'draft')
+  if ('errors' in checked) return checked
+  writeDraft(sql, row, active.schemaVersion, checked.revision, 'restore', userId, new Date().toISOString())
+  return { entry: getEntry(sql, id)! }
+}
+
+type Reference = { id: number; field: string; onDelete: 'restrict' | 'clear'; type: string }
+
+/** Entries whose draft or published revision points at `target` through a relation field. */
+function referencesTo(sql: SqlStorage, target: EntryRow): Reference[] {
+  const found: Reference[] = []
+  const types = sql.exec<{ id: string }>('SELECT id FROM cms_types').toArray()
+  for (const { id: typeId } of types) {
+    const { definition } = activeDefinition(sql, typeId)!
+    for (const field of definition.fields) {
+      if (field.type !== 'relation' || field.target !== target.type_id) continue
+      const rows = sql.exec<{ id: number }>(
+        `SELECT e.id FROM cms_entries e
+         JOIN cms_entry_revisions d ON d.entry_id = e.id AND d.revision = e.revision
+         LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision
+         WHERE e.type_id = ? AND e.id <> ? AND (json_extract(d.data, '$.${field.name}') = ? OR json_extract(p.data, '$.${field.name}') = ?)`,
+        typeId, target.id, target.id, target.id,
+      ).toArray()
+      for (const row of rows) found.push({ id: row.id, field: field.name, onDelete: field.onDelete ?? 'restrict', type: typeId })
+    }
+  }
+  return found
+}
+
+/**
+ * Removes `fields` that point at `target` from an entry: a new published revision first (when it had the value),
+ * then a new draft on top. History keeps the old values.
+ */
+function clearReferences(sql: SqlStorage, id: number, fields: string[], target: number, userId: number, now: string) {
+  const row = entryRow(sql, id)!
+  const strip = (revision: RevisionRow): Routing => {
+    const data = JSON.parse(revision.data) as EntryData
+    for (const field of fields) if (data[field] === target) delete data[field]
+    return { slug: revision.slug, parent: revision.parent_id, data }
+  }
+  const draft = revisionRow(sql, id, row.revision)!
+  let next = row.revision + 1
+  let publishedRevision = row.published_revision
+  if (row.published_revision !== null) {
+    const shared = row.published_revision === row.revision
+    const published = shared ? draft : revisionRow(sql, id, row.published_revision)!
+    if (fields.some(field => (JSON.parse(published.data) as EntryData)[field] === target)) {
+      insertRevision(sql, id, next, published.schema_version, strip(published), 'clear', userId, now)
+      publishedRevision = next
+      if (shared) {
+        sql.exec('UPDATE cms_entries SET revision = ?, published_revision = ?, updated_at = ? WHERE id = ?', next, next, now, id)
+        return
+      }
+      next += 1
+    }
+  }
+  insertRevision(sql, id, next, draft.schema_version, strip(draft), 'clear', userId, now)
+  sql.exec('UPDATE cms_entries SET revision = ?, published_revision = ?, updated_at = ? WHERE id = ?', next, publishedRevision, now, id)
+}
+
+/** Deletes an entry and its revisions, after the children and relation `onDelete` rules. */
+export function deleteEntry(sql: SqlStorage, id: number, expected: number, userId: number):
+  { deleted: true; cleared: number[] } | { blocked: DeleteBlock } | { conflict: Entry } | null {
+  const row = entryRow(sql, id)
+  if (!row) return null
+  if (row.revision !== expected) return { conflict: getEntry(sql, id)! }
+  const children = sql.exec<{ id: number }>('SELECT id FROM cms_entries WHERE (parent_id = ? OR published_parent_id = ?) AND id <> ? ORDER BY id', id, id, id).toArray().map(r => r.id)
+  const references = referencesTo(sql, row)
+  const restricted = references.filter(reference => reference.onDelete === 'restrict')
+  if (children.length || restricted.length) {
+    return { blocked: { children, references: restricted.map(r => ({ entry: r.id, type: r.type, field: r.field })) } }
+  }
+  const now = new Date().toISOString()
+  const byEntry = new Map<number, string[]>()
+  for (const reference of references) byEntry.set(reference.id, [...(byEntry.get(reference.id) ?? []), reference.field])
+  for (const [entryId, fields] of byEntry) clearReferences(sql, entryId, fields, id, userId, now)
+  sql.exec('DELETE FROM cms_entries WHERE id = ?', id)
+  return { deleted: true, cleared: [...byEntry.keys()].sort((a, b) => a - b) }
+}
+
+/** A published entry as public code may see it: public fields only, relations only to published entries. */
+export type PublishedEntry = { id: number; type: string; slug: string; path: string; publishedAt: string; data: EntryData }
+
+/**
+ * Finds a published entry by slug, or by slug chain for a hierarchical type. Never reads drafts: an ancestor that is
+ * not published hides its descendants.
+ */
+export function findPublishedEntry(sql: SqlStorage, typeId: string, path: string): PublishedEntry | null {
+  const active = activeDefinition(sql, typeId)
+  if (!active) return null
+  const segments = path.split('/')
+  if (!active.definition.hierarchical && segments.length !== 1) return null
+  let row: EntryRow | undefined
+  for (const segment of segments) {
+    row = sql.exec<EntryRow>(
+      'SELECT * FROM cms_entries WHERE type_id = ? AND published_revision IS NOT NULL AND published_slug = ? AND published_parent_id IS ?',
+      typeId, segment, row?.id ?? null,
+    ).toArray()[0]
+    if (!row) return null
+  }
+  const revision = revisionRow(sql, row!.id, row!.published_revision!)!
+  const stored = JSON.parse(revision.data) as EntryData
+  const data: EntryData = {}
+  for (const field of active.definition.fields) {
+    const value = stored[field.name]
+    if (!field.public || value === undefined) continue
+    if (field.type === 'relation' && !sql.exec('SELECT 1 FROM cms_entries WHERE id = ? AND published_revision IS NOT NULL', value).toArray().length) continue
+    data[field.name] = value
+  }
+  return { id: row!.id, type: typeId, slug: row!.published_slug!, path, publishedAt: row!.published_at!, data }
+}
+
+/**
+ * What existing entries say about activating `next` over `before` (the content type dry run). A removed or retyped
+ * field that holds values, or a value the new rules reject, needs a migration.
+ */
+export function entryConflicts(sql: SqlStorage, before: Definition, next: Definition): DefinitionConflict[] {
+  const rows = sql.exec<{ id: number; draft: string; published: string | null }>(
+    `SELECT e.id, d.data AS draft, p.data AS published FROM cms_entries e
+     JOIN cms_entry_revisions d ON d.entry_id = e.id AND d.revision = e.revision
+     LEFT JOIN cms_entry_revisions p ON p.entry_id = e.id AND p.revision = e.published_revision
+     WHERE e.type_id = ? ORDER BY e.id`, before.id,
+  ).toArray()
+  const byField = new Map<string, { entries: Set<number>; example: string }>()
+  for (const row of rows) {
+    for (const json of [row.draft, row.published]) {
+      if (json === null) continue
+      const data = JSON.parse(json) as EntryData
+      const parsed = parseEntryData(next, data)
+      const errors = 'errors' in parsed ? parsed.errors : relationErrors(sql, next, parsed.data)
+      for (const [field, message] of Object.entries(errors)) {
+        const hit = byField.get(field) ?? { entries: new Set<number>(), example: message }
+        hit.entries.add(row.id)
+        byField.set(field, hit)
+      }
+    }
+  }
+
+  const conflicts: DefinitionConflict[] = []
+  const oldFields = new Map(before.fields.map(field => [field.name, field]))
+  for (const [field, { entries, example }] of byField) {
+    const ids = [...entries]
+    const now = next.fields.find(f => f.name === field)
+    const was = oldFields.get(field)
+    const label = now?.label ?? was?.label ?? field
+    const message = !now
+      ? `Field “${label}” dihapus, padahal ${ids.length} entri masih punya nilai. Ini perlu migrasi.`
+      : was && was.type !== now.type
+        ? `Jenis field “${label}” berubah, padahal ${ids.length} entri punya nilai. Ini perlu migrasi.`
+        : `${ids.length} entri tidak cocok dengan aturan baru field “${label}”. Contoh: ${example}`
+    conflicts.push({ field, message, entries: ids })
+  }
+
+  if (before.hierarchical && !next.hierarchical) {
+    const nested = sql.exec<{ id: number }>(
+      'SELECT id FROM cms_entries WHERE type_id = ? AND (parent_id IS NOT NULL OR published_parent_id IS NOT NULL) ORDER BY id', before.id,
+    ).toArray().map(r => r.id)
+    if (nested.length) conflicts.push({ message: `${nested.length} entri punya induk, jadi hierarchical tidak bisa dimatikan.`, entries: nested })
+  }
+  return conflicts
+}

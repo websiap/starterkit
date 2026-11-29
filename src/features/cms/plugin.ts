@@ -6,9 +6,14 @@ import * as posts from './posts/server'
 import * as categories from './categories/server'
 import * as pages from './pages/server'
 import * as contentTypes from './content-types/server'
+import * as entries from './entries/server'
+import type { EntryInput } from './entries/contract'
 import type { PostInput } from './posts/contract'
 import type { Category } from './categories/contract'
 import type { PageInput } from './pages/contract'
+
+// Content type and entry writes touch several rows: run each in one SQLite transaction so a failure leaves nothing.
+const atomic = <T>({ storage }: RpcContext, run: (sql: SqlStorage) => T) => storage.transactionSync(() => run(storage.sql))
 
 const plugin = definePlugin({
   name: 'cms',
@@ -72,6 +77,41 @@ const plugin = definePlugin({
     PRIMARY KEY (type_id, version)
   ) WITHOUT ROWID;`,
     },
+    {
+      // Entry identity and routing (draft and published), and every revision's slug, parent, and custom data as JSON.
+      name: 'cms_0005_entries',
+      sql: `CREATE TABLE cms_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type_id TEXT NOT NULL REFERENCES cms_types(id),
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    slug TEXT NOT NULL CHECK(length(slug) BETWEEN 1 AND 160),
+    parent_id INTEGER REFERENCES cms_entries(id),
+    published_revision INTEGER CHECK(published_revision BETWEEN 1 AND revision),
+    published_slug TEXT,
+    published_parent_id INTEGER REFERENCES cms_entries(id),
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK((published_revision IS NULL) = (published_slug IS NULL) AND (published_revision IS NULL) = (published_at IS NULL))
+  );
+  CREATE INDEX cms_entries_type ON cms_entries(type_id, updated_at);
+  CREATE INDEX cms_entries_slug ON cms_entries(type_id, slug);
+  CREATE INDEX cms_entries_published_slug ON cms_entries(type_id, published_slug) WHERE published_revision IS NOT NULL;
+  CREATE INDEX cms_entries_parent ON cms_entries(parent_id) WHERE parent_id IS NOT NULL;
+  CREATE INDEX cms_entries_published_parent ON cms_entries(published_parent_id) WHERE published_parent_id IS NOT NULL;
+  CREATE TABLE cms_entry_revisions (
+    entry_id INTEGER NOT NULL REFERENCES cms_entries(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    schema_version INTEGER NOT NULL CHECK(schema_version >= 1),
+    slug TEXT NOT NULL,
+    parent_id INTEGER,
+    data TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('save', 'restore', 'clear')),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (entry_id, revision)
+  ) WITHOUT ROWID;`,
+    },
   ],
   rpc: {
     cmsListPosts: read(({ sql }: RpcContext, search: string) => posts.listPosts(sql, search)),
@@ -91,8 +131,19 @@ const plugin = definePlugin({
     cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
     cmsGetContentType: read(({ sql }: RpcContext, id: string) => contentTypes.getContentType(sql, id)),
     cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),
-    cmsActivateContentType: write(({ sql }: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
-      contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId)),
+    cmsActivateContentType: write((ctx: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
+      atomic(ctx, sql => contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId))),
+    cmsListEntries: read(({ sql }: RpcContext, typeId: string, search: string) => entries.listEntries(sql, typeId, search)),
+    cmsGetEntry: read(({ sql }: RpcContext, id: number) => entries.getEntry(sql, id)),
+    cmsFindPublishedEntry: read(({ sql }: RpcContext, typeId: string, path: string) => entries.findPublishedEntry(sql, typeId, path)),
+    cmsCreateEntry: write((ctx: RpcContext, typeId: string, input: EntryInput, userId: number) => atomic(ctx, sql => entries.createEntry(sql, typeId, input, userId))),
+    cmsSaveEntryDraft: write((ctx: RpcContext, id: number, input: EntryInput, expected: number, userId: number) =>
+      atomic(ctx, sql => entries.saveEntryDraft(sql, id, input, expected, userId))),
+    cmsPublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.publishEntry(sql, id, expected))),
+    cmsUnpublishEntry: write((ctx: RpcContext, id: number, expected: number) => atomic(ctx, sql => entries.unpublishEntry(sql, id, expected))),
+    cmsRestoreEntryRevision: write((ctx: RpcContext, id: number, revision: number, expected: number, userId: number) =>
+      atomic(ctx, sql => entries.restoreEntryRevision(sql, id, revision, expected, userId))),
+    cmsDeleteEntry: write((ctx: RpcContext, id: number, expected: number, userId: number) => atomic(ctx, sql => entries.deleteEntry(sql, id, expected, userId))),
   },
 })
 export default plugin

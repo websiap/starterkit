@@ -55,7 +55,7 @@ Every field accepts `name`, `type`, `label`, `required`, and `public`. Each type
 | `date` | `default` | |
 | `select` | `options`, `default` | `options` is a non-empty list. `default` is one of the options. |
 | `image` | none | Refers to a media record. |
-| `relation` | `target`, `onDelete` | `target` names an existing type. `onDelete` is `restrict` or `clear`. |
+| `relation` | `target`, `onDelete` | `target` names an existing type. `onDelete` is `restrict` or `clear`. A required relation cannot use `clear`. |
 
 Limits (set in Step 1.1, `src/features/cms/content-types/contract.ts`):
 
@@ -73,7 +73,8 @@ Limits (set in Step 1.1, `src/features/cms/content-types/contract.ts`):
 - Ruang suggests a slug from `titleField` when the editor leaves it empty. The editor can change it.
 - Slug and parent belong to the revision, like field data. A draft can change them without changing the live URL. The URL changes when that draft is published.
 - A slug is unique per type, or among siblings with the same parent in a hierarchical type. A save checks the slug against the drafts and published revisions of other entries in that scope, and publish checks again. A conflict returns a field error and changes nothing.
-- A slug cannot use a reserved path segment of the starter or another plugin, such as `app`, `admin`, `api`, `mcp`, `oauth`, or `.well-known`.
+- A slug has lowercase letters, digits, and single hyphens, and at most 160 characters.
+- A root entry (every entry of a type that is not hierarchical) cannot use a first path segment of the starter or another plugin: `admin`, `api`, `app`, `assets`, `login`, `mcp`, `media`, `notes`, `oauth`, or `setup` (`RESERVED_SEGMENTS` in `src/features/cms/entries/contract.ts`). Segments with a dot, such as `.well-known`, are not valid slugs anyway.
 
 ### Relations
 

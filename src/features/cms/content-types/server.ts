@@ -4,6 +4,7 @@ import {
   FIELD_TYPE_LABEL, type ContentType, type ContentTypeSummary, type Definition, type DefinitionChange,
   type DefinitionError, type DryRun, type Field, parseDefinition,
 } from './contract'
+import { entryConflicts } from '@/features/cms/entries/server'
 
 type TypeRow = { id: string; schema_version: number; definition: string; updated_at: string }
 
@@ -12,6 +13,12 @@ function activeRow(sql: SqlStorage, id: string): TypeRow | undefined {
     `SELECT t.id, t.schema_version, r.definition, t.updated_at FROM cms_types t
      JOIN cms_schema_revisions r ON r.type_id = t.id AND r.version = t.schema_version WHERE t.id = ?`, id,
   ).toArray()[0]
+}
+
+/** The active definition of a type and its schema version. */
+export function activeDefinition(sql: SqlStorage, id: string): { definition: Definition; schemaVersion: number } | null {
+  const row = activeRow(sql, id)
+  return row ? { definition: JSON.parse(row.definition) as Definition, schemaVersion: row.schema_version } : null
 }
 
 export function listContentTypes(sql: SqlStorage): ContentTypeSummary[] {
@@ -61,8 +68,9 @@ export function dryRunContentType(sql: SqlStorage, value: unknown): { definition
       },
     }
   }
-  // Conflicts come from existing data: entries (Step 1.2) and published template bindings (Step 2.2) are checked here.
-  return { definition, dryRun: { isNew: false, baseVersion: current.schema_version, changes: diff(JSON.parse(current.definition) as Definition, definition), conflicts: [] } }
+  // Published template bindings join these conflicts in Step 2.2.
+  const before = JSON.parse(current.definition) as Definition
+  return { definition, dryRun: { isNew: false, baseVersion: current.schema_version, changes: diff(before, definition), conflicts: entryConflicts(sql, before, definition) } }
 }
 
 export type ActivateResult =
