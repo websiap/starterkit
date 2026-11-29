@@ -16,6 +16,8 @@ export type RouteEntry = {
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const FILE = /^\/src\/features\/([^/]+)\/routes\/(api|public)\/(.+)\.tsx?$/
 const FALLBACK = /^\/src\/features\/([^/]+)\/routes\/public\/\[\.\.\.\w+\]\.tsx$/
+// Paths the MCP plugin serves itself (src/index.tsx mounts them before any route): no other plugin may answer them.
+const MCP_PATHS = ['/mcp', '/oauth', '/.well-known']
 const isCatchAll = (file: string) => /\[\.\.\.\w+\]/.test(file)
 
 /** `routes/api/notes/[id].ts` → `/api/notes/:id`; `routes/public/index.tsx` → `/`. */
@@ -49,6 +51,9 @@ export function serverRoutes(modules: Record<string, ServerRoute>, pluginNames: 
     if (!activeNames.has(plugin)) continue
     const path = routePath(area, rest)
     if (replace[path] !== undefined && replace[path] !== plugin) continue
+    if (plugin !== 'mcp' && activeNames.has('mcp') && MCP_PATHS.some(prefix => path === prefix || path.startsWith(`${prefix}/`))) {
+      throw new Error(`${file}: ${path} is reserved for the MCP server (${MCP_PATHS.join(', ')}). Disable the mcp plugin in src/project/config.ts to use it.`)
+    }
     if (handlers.access !== undefined) {
       if (handlers.access !== 'public' || area !== 'api') throw new Error(`${file}: \`access\` is only 'public', on an API route.`)
       if (path === '/api/admin' || path.startsWith('/api/admin/')) throw new Error(`${file}: an /api/admin route cannot be public.`)

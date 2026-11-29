@@ -35,6 +35,9 @@ export const loginName = (name: string) => (LOGIN === 'email' ? `${name}@example
  */
 export const STARTER_ACCOUNTS = LOGIN === 'username' && !PROJECT.replace?.['/api/admin/users']
 
+/** Whether a starter plugin is on. A project turns some off (`disabled` in src/project/config.ts); tests that need one skip. */
+export const pluginEnabled = (name: string) => !PROJECT.disabled?.includes(name)
+
 /** Registers the first admin (signing in as `loginName(name)`) and returns its session cookie and user. */
 export async function bootstrapAdmin(name = 'owner') {
   const response = await call('/api/auth/register', { method: 'POST', body: { username: loginName(name), password: PASSWORD } })
