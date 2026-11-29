@@ -1,0 +1,207 @@
+// Content type definition files (docs/cms/SPEC.md §1 "Definition contract"). Pure: the server and, later, the MCP tools
+// parse with the same function. Checks that need the database (relation targets) live in server.ts.
+
+export const LIMITS = {
+  /** A definition, serialized as Ruang stores and exports it. */
+  fileBytes: 64 * 1024,
+  /** One entry revision's custom data, serialized (enforced from Step 1.2). */
+  revisionBytes: 256 * 1024,
+  fields: 50,
+  options: 100,
+  optionLength: 200,
+  labelLength: 100,
+  maxLength: {
+    text: { default: 200, max: 2_000 },
+    textarea: { default: 2_000, max: 20_000 },
+    markdown: { default: 20_000, max: 100_000 },
+  },
+} as const
+
+export const RESERVED_FIELDS = ['id', 'slug', 'parent', 'status', 'revision', 'created_at', 'updated_at', 'published_at'] as const
+export const TYPE_ID = /^[a-z][a-z0-9-]{0,39}$/
+const FIELD_NAME = /^[a-z][a-z0-9_]{0,39}$/
+
+type Base = { name: string; label: string; required?: boolean; public?: boolean }
+export type Field =
+  | (Base & { type: 'text' | 'textarea'; maxLength?: number; default?: string })
+  | (Base & { type: 'markdown'; maxLength?: number })
+  | (Base & { type: 'integer'; min?: number; max?: number; default?: number })
+  | (Base & { type: 'boolean'; default?: boolean })
+  | (Base & { type: 'date'; default?: string })
+  | (Base & { type: 'select'; options: string[]; default?: string })
+  | (Base & { type: 'image' })
+  | (Base & { type: 'relation'; target: string; onDelete?: 'restrict' | 'clear' })
+export type FieldType = Field['type']
+
+export type Definition = {
+  formatVersion: 1
+  id: string
+  label: string
+  titleField: string
+  hierarchical?: boolean
+  fields: Field[]
+}
+
+/** A problem in a definition, at a path such as `fields[2].maxLength`. */
+export type DefinitionError = { path: string; message: string }
+
+export type ContentTypeSummary = { id: string; label: string; schemaVersion: number; hierarchical: boolean; fieldCount: number; updatedAt: string }
+export type SchemaRevision = { version: number; createdAt: string; createdBy: string | null }
+export type ContentType = { id: string; schemaVersion: number; definition: Definition; history: SchemaRevision[] }
+
+export type DefinitionChange = { kind: 'add' | 'remove' | 'change'; field?: string; message: string }
+/** What activating a definition would do. `baseVersion` is 0 for a new type; pass it back as `expectedSchemaVersion`. */
+export type DryRun = { isNew: boolean; baseVersion: number; changes: DefinitionChange[]; conflicts: DefinitionError[] }
+
+export const FIELD_TYPE_LABEL: Record<FieldType, string> = {
+  text: 'Teks', textarea: 'Teks panjang', markdown: 'Markdown', integer: 'Bilangan bulat', boolean: 'Ya/tidak',
+  date: 'Tanggal', select: 'Pilihan', image: 'Gambar', relation: 'Relasi',
+}
+
+// Extra properties per type, in the order Ruang writes them.
+const FIELD_PROPS: Record<FieldType, readonly string[]> = {
+  text: ['maxLength', 'default'], textarea: ['maxLength', 'default'], markdown: ['maxLength'],
+  integer: ['min', 'max', 'default'], boolean: ['default'], date: ['default'], select: ['options', 'default'],
+  image: [], relation: ['target', 'onDelete'],
+}
+const BASE_PROPS = ['name', 'type', 'label', 'required', 'public']
+const TOP_KEYS = ['formatVersion', 'id', 'label', 'titleField', 'hierarchical', 'fields']
+
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const has = (object: object, key: string) => Object.hasOwn(object, key)
+const isDate = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+}
+const format = (n: number) => n.toLocaleString('id-ID')
+
+/** The effective maximum length of a text-like field. */
+export const maxLengthOf = (field: Extract<Field, { maxLength?: number }>) => field.maxLength ?? LIMITS.maxLength[field.type].default
+
+/**
+ * Checks a definition file against the contract and returns it with keys in Ruang's order, so that storing and exporting
+ * it gives the same bytes. Errors are in Indonesian, with a path.
+ */
+export function parseDefinition(value: unknown): { definition: Definition } | { errors: DefinitionError[] } {
+  const errors: DefinitionError[] = []
+  const fail = (path: string, message: string) => { errors.push({ path, message }) }
+  if (!isObject(value)) return { errors: [{ path: '$', message: 'Isi berkas harus objek JSON.' }] }
+
+  for (const key of Object.keys(value)) if (!TOP_KEYS.includes(key)) fail(key, `Kunci “${key}” tidak dikenal.`)
+  if (value.formatVersion !== 1) fail('formatVersion', 'formatVersion harus 1.')
+  if (typeof value.id !== 'string' || !TYPE_ID.test(value.id)) fail('id', 'ID tipe harus huruf kecil, angka, atau tanda hubung, diawali huruf, paling panjang 40 karakter.')
+  const label = parseLabel(value.label, 'label', fail)
+  if (has(value, 'hierarchical') && typeof value.hierarchical !== 'boolean') fail('hierarchical', 'hierarchical harus true atau false.')
+
+  const fields: Field[] = []
+  const listed = Array.isArray(value.fields) && value.fields.length >= 1 && value.fields.length <= LIMITS.fields
+  if (!listed) {
+    fail('fields', `fields berisi 1 sampai ${LIMITS.fields} field.`)
+  } else {
+    const seen = new Set<string>()
+    for (const [index, raw] of (value.fields as unknown[]).entries()) {
+      const field = parseField(raw, `fields[${index}]`, fail)
+      if (!field) continue
+      if (seen.has(field.name)) fail(`fields[${index}].name`, `Nama field “${field.name}” dipakai lebih dari sekali.`)
+      seen.add(field.name)
+      fields.push(field)
+    }
+  }
+
+  if (listed) {
+    const title = fields.find(field => field.name === value.titleField)
+    if (typeof value.titleField !== 'string' || !title) fail('titleField', 'titleField harus nama salah satu field.')
+    else if (title.type !== 'text') fail('titleField', 'titleField harus field bertipe text.')
+  }
+  if (errors.length) return { errors }
+
+  const definition: Definition = {
+    formatVersion: 1,
+    id: value.id as string,
+    label: label!,
+    titleField: value.titleField as string,
+    ...(has(value, 'hierarchical') ? { hierarchical: value.hierarchical as boolean } : {}),
+    fields,
+  }
+  if (new TextEncoder().encode(JSON.stringify(definition)).length > LIMITS.fileBytes) {
+    return { errors: [{ path: '$', message: `Definisi melebihi ${format(LIMITS.fileBytes / 1024)} KB.` }] }
+  }
+  return { definition }
+}
+
+function parseLabel(value: unknown, path: string, fail: (path: string, message: string) => void): string | undefined {
+  const label = typeof value === 'string' ? value.trim() : ''
+  if (!label || label.length > LIMITS.labelLength) { fail(path, `Label wajib diisi, paling panjang ${LIMITS.labelLength} karakter.`); return undefined }
+  return label
+}
+
+function parseField(raw: unknown, path: string, fail: (path: string, message: string) => void): Field | undefined {
+  if (!isObject(raw)) { fail(path, 'Field harus objek.'); return undefined }
+  const type = raw.type as FieldType
+  if (typeof raw.type !== 'string' || !has(FIELD_PROPS, raw.type)) {
+    fail(`${path}.type`, `Jenis field tidak dikenal. Pilihan: ${Object.keys(FIELD_PROPS).join(', ')}.`)
+    return undefined
+  }
+  const props = FIELD_PROPS[type]
+  let ok = true
+  const bad = (key: string, message: string) => { ok = false; fail(`${path}.${key}`, message) }
+
+  for (const key of Object.keys(raw)) if (!BASE_PROPS.includes(key) && !props.includes(key)) bad(key, `Field ${type} tidak menerima “${key}”.`)
+  const name = raw.name
+  if (typeof name !== 'string' || !FIELD_NAME.test(name)) bad('name', 'Nama field harus huruf kecil, angka, atau garis bawah, diawali huruf, paling panjang 40 karakter.')
+  else if ((RESERVED_FIELDS as readonly string[]).includes(name)) bad('name', `“${name}” dipakai Ruang dan tidak boleh jadi nama field.`)
+  const label = parseLabel(raw.label, `${path}.label`, fail)
+  if (!label) ok = false
+  for (const key of ['required', 'public']) if (has(raw, key) && typeof raw[key] !== 'boolean') bad(key, `${key} harus true atau false.`)
+
+  if (has(raw, 'maxLength') && props.includes('maxLength')) {
+    const max = LIMITS.maxLength[type as 'text' | 'textarea' | 'markdown'].max
+    if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > max) bad('maxLength', `maxLength harus bilangan bulat antara 1 dan ${format(max)}.`)
+  }
+  const hasDefault = has(raw, 'default')
+  switch (type) {
+    case 'text':
+    case 'textarea': {
+      const max = Number.isInteger(raw.maxLength) ? raw.maxLength as number : LIMITS.maxLength[type].default
+      if (hasDefault && (typeof raw.default !== 'string' || raw.default.length > max)) bad('default', `default harus teks paling panjang ${format(max)} karakter.`)
+      break
+    }
+    case 'integer': {
+      for (const key of ['min', 'max']) if (has(raw, key) && !Number.isSafeInteger(raw[key])) bad(key, `${key} harus bilangan bulat.`)
+      const min = Number.isSafeInteger(raw.min) ? raw.min as number : -Infinity
+      const max = Number.isSafeInteger(raw.max) ? raw.max as number : Infinity
+      if (min > max) bad('min', 'min tidak boleh lebih besar dari max.')
+      if (hasDefault && (!Number.isSafeInteger(raw.default) || (raw.default as number) < min || (raw.default as number) > max)) bad('default', 'default harus bilangan bulat dalam batas min dan max.')
+      break
+    }
+    case 'boolean':
+      if (hasDefault && typeof raw.default !== 'boolean') bad('default', 'default harus true atau false.')
+      break
+    case 'date':
+      if (hasDefault && !isDate(raw.default)) bad('default', 'default harus tanggal dengan format YYYY-MM-DD.')
+      break
+    case 'select': {
+      const options = raw.options
+      if (!Array.isArray(options) || options.length < 1 || options.length > LIMITS.options) {
+        bad('options', `options berisi 1 sampai ${LIMITS.options} pilihan.`)
+      } else if (options.some(option => typeof option !== 'string' || !option.trim() || option.length > LIMITS.optionLength)) {
+        bad('options', `Setiap pilihan berupa teks tidak kosong, paling panjang ${LIMITS.optionLength} karakter.`)
+      } else if (new Set(options).size !== options.length) {
+        bad('options', 'Pilihan tidak boleh ganda.')
+      } else if (hasDefault && !options.includes(raw.default)) {
+        bad('default', 'default harus salah satu pilihan.')
+      }
+      break
+    }
+    case 'relation':
+      if (typeof raw.target !== 'string' || !TYPE_ID.test(raw.target)) bad('target', 'target harus ID tipe konten.')
+      if (has(raw, 'onDelete') && raw.onDelete !== 'restrict' && raw.onDelete !== 'clear') bad('onDelete', 'onDelete harus restrict atau clear.')
+      break
+  }
+  if (!ok) return undefined
+
+  const field: Record<string, unknown> = { name, type, label }
+  for (const key of ['required', 'public', ...props]) if (has(raw, key)) field[key] = raw[key]
+  return field as Field
+}

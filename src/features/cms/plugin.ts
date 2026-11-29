@@ -1,15 +1,18 @@
-// Ruang CMS: posts, categories, and hierarchical pages. Its migrations and its Durable Object RPC methods; logic
-// lives in posts/, categories/, and pages/ (each `server.ts`). Writes run inside the backup write lock.
+// Ruang CMS: content types defined in JSON, plus the legacy posts, categories, and hierarchical pages (removed in
+// Phase 3). Its migrations and its Durable Object RPC methods; logic lives in content-types/, posts/, categories/, and
+// pages/ (each `server.ts`). Writes run inside the backup write lock.
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
 import * as posts from './posts/server'
 import * as categories from './categories/server'
 import * as pages from './pages/server'
+import * as contentTypes from './content-types/server'
 import type { PostInput } from './posts/contract'
 import type { Category } from './categories/contract'
 import type { PageInput } from './pages/contract'
 
 const plugin = definePlugin({
   name: 'cms',
+  after: ['auth'],
   migrations: [
     // Names recorded by databases before plugins existed: never rename them.
     {
@@ -51,6 +54,24 @@ const plugin = definePlugin({
   CREATE UNIQUE INDEX pages_root_slug ON pages(slug) WHERE parent_id IS NULL;
   CREATE UNIQUE INDEX pages_child_slug ON pages(parent_id,slug) WHERE parent_id IS NOT NULL;`,
     },
+    {
+      // One row per content type; its definitions are schema revisions, the active one at schema_version.
+      name: 'cms_0004_content_types',
+      sql: `CREATE TABLE cms_types (
+    id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 1 AND 40),
+    schema_version INTEGER NOT NULL CHECK(schema_version >= 1),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE cms_schema_revisions (
+    type_id TEXT NOT NULL REFERENCES cms_types(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL CHECK(version >= 1),
+    definition TEXT NOT NULL CHECK(length(definition) <= 65536),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (type_id, version)
+  ) WITHOUT ROWID;`,
+    },
   ],
   rpc: {
     cmsListPosts: read(({ sql }: RpcContext, search: string) => posts.listPosts(sql, search)),
@@ -67,6 +88,11 @@ const plugin = definePlugin({
     cmsFindPublishedPage: read(({ sql }: RpcContext, path: string) => pages.findPublishedPage(sql, path)),
     cmsSavePage: write(({ sql }: RpcContext, input: PageInput, id?: number) => pages.savePage(sql, input, id)),
     cmsDeletePage: write(({ sql }: RpcContext, id: number) => pages.deletePage(sql, id)),
+    cmsListContentTypes: read(({ sql }: RpcContext) => contentTypes.listContentTypes(sql)),
+    cmsGetContentType: read(({ sql }: RpcContext, id: string) => contentTypes.getContentType(sql, id)),
+    cmsDryRunContentType: read(({ sql }: RpcContext, definition: unknown) => contentTypes.dryRunContentType(sql, definition)),
+    cmsActivateContentType: write(({ sql }: RpcContext, definition: unknown, expectedSchemaVersion: number, userId: number) =>
+      contentTypes.activateContentType(sql, definition, expectedSchemaVersion, userId)),
   },
 })
 export default plugin

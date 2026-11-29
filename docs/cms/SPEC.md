@@ -57,7 +57,15 @@ Every field accepts `name`, `type`, `label`, `required`, and `public`. Each type
 | `image` | none | Refers to a media record. |
 | `relation` | `target`, `onDelete` | `target` names an existing type. `onDelete` is `restrict` or `clear`. |
 
-Step 1.1 sets the remaining limits: the maximum file size, the default and maximum `maxLength`, the number of select options, and the maximum size of one revision.
+Limits (set in Step 1.1, `src/features/cms/content-types/contract.ts`):
+
+- A definition is at most 64 KB, measured as Ruang stores and exports it (keys in Ruang's order, labels trimmed).
+- One entry revision's custom data is at most 256 KB.
+- A label, for the type or a field, is at most 100 characters.
+- `maxLength` defaults to 200 for `text`, 2,000 for `textarea`, and 20,000 for `markdown`. Its maximum is 2,000, 20,000, and 100,000.
+- A `select` field has 1 to 100 distinct options. Each is a non-empty string of at most 200 characters.
+- An `integer` bound or default is a safe integer. A `date` default is a valid `YYYY-MM-DD` date. A `text` or `textarea` default fits its `maxLength`.
+
 - `"hierarchical": true` lets each entry have an optional parent entry of the same type. Its public path is the slug chain from the root (`/about/team`). The server rejects a missing parent and a parent that would create a cycle. An entry with children cannot be deleted.
 
 ### Slugs

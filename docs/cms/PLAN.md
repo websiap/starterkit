@@ -4,7 +4,8 @@ Behavior contract: [SPEC.md](SPEC.md). Resume work from [HANDOFF.md](HANDOFF.md)
 
 ## Phase 1: Generate the admin from a JSON definition
 
-- [ ] **1.1 Define and activate content types.** Add the file contract under `src/features/cms/`. Add append-only migrations for definitions and schema revisions. Implement admin import, dry run, activation with the expected schema version, and export. Validate `hierarchical` and relation `onDelete`. Reject changes that need an explicit migration. Add route files under `routes/api/admin/`.
+- [x] **1.1 Define and activate content types.** Add the file contract under `src/features/cms/`. Add append-only migrations for definitions and schema revisions. Implement admin import, dry run, activation with the expected schema version, and export. Validate `hierarchical` and relation `onDelete`. Reject changes that need an explicit migration. Add route files under `routes/api/admin/`.
+  Done: `content-types/` (contract, server), migration `cms_0004_content_types`, and `/api/admin/types` (list, `dry-run`, activate, `:id`, `:id/export`). No entries or templates exist yet, so the dry run reports changes and has no data conflicts: Step 1.2 adds the entry checks (and the 256 KB revision limit), Step 2.2 the published binding checks, both in `dryRunContentType`.
 - [ ] **1.2 Store entries and publish revisions.** Add fixed SQLite tables for entry identity and revisions. Implement draft save, publish, unpublish, restore, delete, and conflict reporting. Enforce slug scope and reserved segments, parent and cycle checks, and relation `onDelete` rules in the same write. Put compatibility checks and writes in the Durable Object. Keep public lookups separate from draft lookups.
 - [ ] **1.3 Build generic admin routes.** Add a content-type list, paginated entry list, and a generated form. Reuse the starter's form and table components. Add the base controls, slug and parent controls, a relation picker, and an image picker backed by an admin media library. Add the R2 binding to `wrangler.jsonc` and its type to `src/project/env.d.ts`, and check that `bun run deploy` creates the bucket. Serve public media only when a published revision references it.
 - [ ] **1.4 Exercise the product example.** Import `produk` through the admin. Create an entry with a photo, publish it, and save a later draft. Make sure that unauthorized users cannot open the admin or preview. Show field errors, a slug conflict, and a stale-revision conflict without losing editor input. Write and exercise the SQL and R2 recovery procedure.
@@ -52,7 +53,7 @@ Run `bun run check` and the focused Workerd test file for the behavior that chan
 
 ## Decisions before implementation
 
-- In Step 1.1, set the limits the specification leaves open: file size, `maxLength`, select options, and revision size. The field catalog, name rules, reserved names, and the 50-field limit are already in the specification.
+- Step 1.1 set the definition limits (SPEC §1 "Definition contract"), taken from the prototype.
 - In Step 1.3, settle the media limits. In Step 1.4, settle the recovery procedure. Do not add R2 to the content type or template storage paths.
 - In Step 2.1, settle the initial layout values and binding grammar. Use the product example to decide what the renderer needs. Choose the Markdown library (none is installed) and check that it renders without raw HTML.
 - In Step 3.1, choose the body field type of the built-in article and page types.
