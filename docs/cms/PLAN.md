@@ -41,9 +41,12 @@ Ruang CMS has no production data, so this phase replaces the legacy feature with
 
 ## Phase 4: Add MCP tools for drafts
 
-- [ ] **4.1 Add read tools.** Create `src/features/cms/tools.ts`, following `src/features/notes/tools.ts`. Add `read` tools with `access: 'admin'` for content types, entries, templates, and route bindings, plus the content type dry run. Build the input and output schemas from the CMS `contract.ts` limits. Do not add a CMS credential or token table, and do not copy the shared WebSiap CMS transfer secret model.
-- [ ] **4.2 Add draft tools.** Add `write` tools that save an entry draft and a template draft. They call the same RPC methods and parsers as the admin routes and require `expectedRevision`. Do not declare tools for publishing, unpublishing, restoring, deleting, schema activation, bindings, media, accounts, or settings.
-- [ ] **4.3 Exercise the permission boundary.** Write tool tests next to the plugin (`callTool` with a real session). Check that a draft saved through MCP leaves the live site unchanged, that a read-only grant cannot save, that a member sees no CMS tools, that a stale `expectedRevision` returns a conflict, and that a revoked connection fails. Try the flow once with the local MCP Inspector.
+- [x] **4.1 Add read tools.** Create `src/features/cms/tools.ts`, following `src/features/notes/tools.ts`. Add `read` tools with `access: 'admin'` for content types, entries, templates, and route bindings, plus the content type dry run. Build the input and output schemas from the CMS `contract.ts` limits. Do not add a CMS credential or token table, and do not copy the shared WebSiap CMS transfer secret model.
+  Done: `tools.ts` (`cms.types_list`, `cms.types_get`, `cms.types_dry_run`, `cms.entries_list`, `cms.entries_get`, `cms.templates_list`, `cms.templates_get`, `cms.bindings_list`).
+- [x] **4.2 Add draft tools.** Add `write` tools that save an entry draft and a template draft. They call the same RPC methods and parsers as the admin routes and require `expectedRevision`. Do not declare tools for publishing, unpublishing, restoring, deleting, schema activation, bindings, media, accounts, or settings.
+  Done: `cms.entries_create` (a new draft), `cms.entries_save_draft`, and `cms.templates_save_draft`. Errors carry the field or layout messages; a stale revision answers `conflict` with the latest revision number.
+- [x] **4.3 Exercise the permission boundary.** Write tool tests next to the plugin (`callTool` with a real session). Check that a draft saved through MCP leaves the live site unchanged, that a read-only grant cannot save, that a member sees no CMS tools, that a stale `expectedRevision` returns a conflict, and that a revoked connection fails. Try the flow once with the local MCP Inspector.
+  Done: `tools.test.ts`, with real grants, the real `/mcp` endpoint (`tools/list` for an admin and a member), and `mcpRevokeConnection`. Not done: the MCP Inspector run, which needs the interactive OAuth consent in a browser.
 
 **Exit:** CMS-08 passes. Publishing and schema activation still happen only in the browser admin. Entry tools need Phase 1, and template tools need Phase 2.
 
