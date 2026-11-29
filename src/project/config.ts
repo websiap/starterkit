@@ -6,5 +6,7 @@ export default {
   // Members sign up (an admin turns on Pengaturan > Pendaftaran publik) and install from /app; admins manage releases
   // in /admin. Set SETUP_CODE in production so nobody else creates the first admin.
   // The installer plugin serves `/` (the landing page), `/app`, and `/admin`; there are no notes.
-  disabled: ['home', 'notes'],
+  // `mcp` is off because this project owns `/oauth/callback` (the redirect URI registered with Cloudflare for the
+  // installer's sign-in), a path the MCP server reserves. Moving it would mean registering a new redirect URI.
+  disabled: ['home', 'notes', 'mcp'],
 } satisfies ProjectConfig
