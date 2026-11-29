@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="media" data-crumbs="Situs|Media" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Media</h1>
+      <p class="text-sm text-muted-foreground">Byte gambar disimpan di R2; nama, ukuran, dan rujukan di SQLite. Gambar yang masih dipakai tidak bisa dihapus.</p>
+    </div>
+    <label class="btn btn-primary"><i data-lucide="upload"></i>Unggah gambar<input type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" onchange="upload(this)"></label>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative min-w-56 flex-1"><i data-lucide="search" class="absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari nama berkas…" oninput="paint()"></div>
+    <div class="tabs-list" id="tabs"><button class="tabs-trigger" data-f="" aria-selected="true">Semua</button><button class="tabs-trigger" data-f="public">Publik</button><button class="tabs-trigger" data-f="private">Hanya admin</button><button class="tabs-trigger" data-f="unused">Tidak dipakai</button></div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div id="grid" class="grid grid-cols-2 content-start gap-3 sm:grid-cols-3 xl:grid-cols-4"></div>
+    <aside id="side" class="card h-fit gap-4 px-5 lg:sticky lg:top-20"></aside>
+  </div>
+  <p class="proto-note">Bucket R2 tidak ikut backup SQL. Prosedur pemulihan (Step 1.4): pulihkan dump SQL, lalu salin isi bucket <code>ruang-media</code> dengan <code>rclone</code> dari salinan cadangan; media yang hilang muncul sebagai “Gambar di revisi ini sudah dihapus”.</p>
+</main>
+
+<script>
+const C = window.CMS
+let filter = '', sel = C.S.media[0]?.id
+const access = (m) => { const u = C.mediaUse(m.id); return !u.length ? 'unused' : u.some((x) => x.isPublic) ? 'public' : 'private' }
+function paint() {
+  const q = document.getElementById('q').value.toLowerCase()
+  const list = C.S.media.filter((m) => m.name.includes(q) && (!filter || access(m) === filter))
+  document.getElementById('grid').innerHTML = list.map((m) => { const a = access(m); return `<button onclick="sel='${m.id}';paint()" class="group space-y-2 rounded-xl border bg-card p-2 text-left ${m.id === sel ? 'ring-2 ring-primary' : 'hover:border-primary/50'}">
+    <div class="relative"><img src="${m.url}" class="aspect-[4/3] w-full rounded-lg object-cover" alt="">
+      <span class="absolute top-1.5 left-1.5">${a === 'public' ? '<span class="badge bg-background/90 text-success"><i data-lucide="globe"></i>Publik</span>' : a === 'private' ? '<span class="badge bg-background/90 text-muted-foreground"><i data-lucide="lock"></i>Admin</span>' : '<span class="badge bg-background/90 text-muted-foreground">Tidak dipakai</span>'}</span></div>
+    <div class="px-1"><div class="truncate text-sm font-medium">${P.esc(m.name)}</div><div class="text-xs text-muted-foreground">${P.size(m.size)} · ${C.mediaUse(m.id).length} rujukan</div></div></button>` }).join('') || '<p class="col-span-full py-12 text-center text-muted-foreground">Tidak ada media yang cocok.</p>'
+  paintSide(); P.icons()
+}
+function paintSide() {
+  const m = C.mediaById(sel), side = document.getElementById('side')
+  if (!m) { side.innerHTML = '<p class="text-sm text-muted-foreground">Pilih gambar.</p>'; return }
+  const use = C.mediaUse(m.id), a = access(m)
+  side.innerHTML = `<img src="${m.url}" class="aspect-[4/3] w-full rounded-lg object-cover" alt="">
+    <div class="space-y-1"><div class="font-medium break-all">${P.esc(m.name)}</div><div class="text-xs text-muted-foreground">${m.w}×${m.h} · ${P.size(m.size)} · diunggah ${C.DT(m.at)} oleh ${P.esc(m.by)}</div></div>
+    <div class="space-y-2"><label class="label" for="alt">Teks alternatif</label><input id="alt" class="input" value="${P.esc(m.alt)}" onchange="C.mediaById('${m.id}').alt=this.value;C.save();P.toast('Teks alternatif disimpan')"></div>
+    <div class="rounded-lg border p-3 text-sm">${a === 'public'
+      ? `<div class="flex items-center gap-2 font-medium text-success"><i data-lucide="globe" class="size-4"></i>Bisa diakses publik</div><p class="mt-1 text-xs text-muted-foreground">Dirujuk revisi terbit lewat field publik. <code>/media/${m.id}</code> dilayani dengan cache.</p>`
+      : `<div class="flex items-center gap-2 font-medium"><i data-lucide="lock" class="size-4"></i>Hanya admin</div><p class="mt-1 text-xs text-muted-foreground">Permintaan anonim ke <code>/media/${m.id}</code> mendapat 404, sama seperti ID yang tidak ada. Admin menerimanya dengan <code>no-store</code>.</p>`}</div>
+    <div class="space-y-1"><h3 class="text-sm font-medium">Dipakai di (${use.length})</h3>${use.map((u) => `<a href="app-editor.html?id=${u.e.id}" class="flex items-center gap-2 rounded-md p-1.5 text-sm hover:bg-muted"><i data-lucide="${typeIcon(u.e.type)}" class="size-4 text-muted-foreground"></i><span class="min-w-0 flex-1 truncate">${P.esc(C.title(u.e))}</span><span class="text-xs text-muted-foreground">${[u.inPub && 'terbit', u.inDraft && 'draf'].filter(Boolean).join(' + ')}</span></a>`).join('') || '<p class="text-sm text-muted-foreground">Tidak dipakai entri mana pun.</p>'}</div>
+    <button class="btn btn-outline text-destructive hover:text-destructive" onclick="del('${m.id}')"><i data-lucide="trash-2"></i>Hapus</button>`
+  P.icons()
+}
+async function del(id) {
+  const m = C.mediaById(id), use = C.mediaUse(id)
+  if (use.length) return confirmDialog({ title: 'Gambar masih dipakai', ok: 'Mengerti', body: `“${P.esc(m.name)}” dirujuk oleh ${use.map((u) => `<b>${P.esc(C.title(u.e))}</b> (${[u.inPub && 'terbit', u.inDraft && 'draf'].filter(Boolean).join(' + ')})`).join(', ')}. Ganti gambarnya di entri itu dulu.` })
+  const old = C.S.entries.filter((e) => e.revisions.some((r) => Object.values(r.data).includes(id)))
+  if (!(await confirmDialog({ title: `Hapus ${m.name}?`, danger: true, ok: 'Hapus', body: `Objek di R2 dan datanya dihapus.${old.length ? ` Revisi lama di ${old.length} entri merujuknya; memulihkan revisi itu nanti akan ditolak dengan pesan “gambar sudah dihapus”.` : ''}` }))) return
+  C.S.media = C.S.media.filter((x) => x.id !== id); C.save(); sel = C.S.media[0]?.id; paint(); P.toast(`${m.name} dihapus`)
+}
+function upload(input) {
+  for (const f of input.files) {
+    if (f.size > 10 * 1024 * 1024) { P.toast(`${f.name} lebih dari 10 MB`, 'error'); continue }
+    const img = new Image(); img.onload = () => {
+      // The prototype keeps a small copy in sessionStorage; the app streams the original to R2.
+      const c = document.createElement('canvas'), s = Math.min(1, 640 / img.width); c.width = img.width * s; c.height = img.height * s
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      const id = 'm' + (Math.max(...C.S.media.map((m) => +m.id.slice(1)), 0) + 1)
+      C.S.media.unshift({ id, name: f.name.toLowerCase().replace(/\s+/g, '-'), url: c.toDataURL('image/jpeg', 0.8), alt: f.name.replace(/\.\w+$/, ''), w: img.width, h: img.height, size: f.size, at: C.now(), by: C.who() })
+      try { C.save() } catch { C.S.media.shift(); P.toast('Penyimpanan tab penuh (batas prototipe)', 'error'); return }
+      sel = id; paint(); P.toast(`${f.name} diunggah`)
+    }
+    img.src = URL.createObjectURL(f)
+  }
+  input.value = ''
+}
+document.getElementById('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; document.querySelectorAll('#tabs [data-f]').forEach((x) => x.setAttribute('aria-selected', String(x === b))); filter = b.dataset.f; paint() })
+ready(paint)
+</script>
+</body>
+</html>

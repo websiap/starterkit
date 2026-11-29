@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrasi · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="migrasi" data-crumbs="Skema|Migrasi" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Migrasi skema</h1>
+      <p class="text-sm text-muted-foreground">Mengubah tipe konten dan data lamanya sekaligus. Draf bisa dibuat AI lewat MCP; hanya admin yang mengaktifkan, di sini.</p>
+    </div>
+  </div>
+  <div class="grid gap-6 lg:grid-cols-[260px_1fr]">
+    <div id="list" class="space-y-1"></div>
+    <div id="detail" class="min-w-0 space-y-6"></div>
+  </div>
+</main>
+
+<script>
+const C = window.CMS
+let sel = new URLSearchParams(location.search).get('id') || C.S.migrations[0]?.id, report = null, seen = null, tab = 'review'
+const OP = { rename: ['text-cursor-input', (o) => `Ganti nama <code>${o.from}</code> → <code>${o.to}</code>`], remove: ['trash-2', (o) => `Hapus <code>${o.field}</code> <span class="text-muted-foreground">(riwayat menyimpan nilai lama)</span>`], changeType: ['replace', (o) => `Ubah <code>${o.field}</code> jadi ${C.FIELD_LABEL[o.to] || o.to} dengan konverter <code>${o.convert}</code>`], require: ['asterisk', (o) => `Jadikan <code>${o.field}</code> wajib${'default' in o ? `, bawaan ${P.esc(String(o.default))}` : ''}`] }
+const STATE = { draft: '<span class="badge badge-warning">Draf</span>', active: '<span class="badge badge-success">Aktif</span>' }
+const fmt = (v) => v === undefined ? '<span class="text-muted-foreground">—</span>' : v === null || v === '' ? '<span class="text-muted-foreground">kosong</span>' : typeof v === 'number' ? `<span class="tabular-nums">${v.toLocaleString('id')}</span>` : P.esc(String(v)).slice(0, 80)
+
+function paintList() {
+  document.getElementById('list').innerHTML = C.S.migrations.map((m) => `<button onclick="sel='${m.id}';report=null;paint()" class="flex w-full flex-col gap-1 rounded-lg border p-3 text-left ${m.id === sel ? 'border-primary bg-primary/5' : 'bg-card hover:bg-muted/50'}">
+    <span class="flex items-center justify-between gap-2"><span class="font-medium">${P.esc(C.def(m.type)?.label || m.type)} v${m.doc.baseSchemaVersion} → v${m.doc.baseSchemaVersion + 1}</span>${STATE[m.status]}</span>
+    <span class="text-xs text-muted-foreground">${m.by === C.AGENT ? '<i data-lucide="bot" class="inline size-3"></i> ' : ''}${P.esc(m.by)} · ${C.DT(m.at)}</span></button>`).join('') || '<p class="text-sm text-muted-foreground">Belum ada migrasi. Minta AI membuat draf lewat MCP, misalnya: “ganti nama field nama jadi judul di produk”.</p>'
+}
+function paintDetail() {
+  const m = C.migration(sel), box = document.getElementById('detail')
+  if (!m) { box.innerHTML = ''; return }
+  const t = C.type(m.type), old = m.status === 'active' ? t.history.find((h) => h.v === m.doc.baseSchemaVersion).definition : t.definition, nu = m.doc.definition
+  const renamed = Object.fromEntries(m.doc.operations.filter((o) => o.op === 'rename').map((o) => [o.from, o.to]))
+  box.innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1"><h2 class="text-xl font-semibold">${P.esc(t.definition.label)}: skema v${m.doc.baseSchemaVersion} → v${m.doc.baseSchemaVersion + 1}</h2>
+        <p class="text-sm text-muted-foreground">${STATE[m.status]} · draf rev. ${m.rev} · dibuat ${P.esc(m.by)} ${C.DT(m.at)}${m.status === 'active' ? ` · diaktifkan ${P.esc(m.activatedBy)} ${C.DT(m.activatedAt)}` : ` · skema sekarang v${t.schemaVersion}`}</p></div>
+      ${m.status === 'active' ? `<button class="btn btn-outline btn-sm" onclick="reverse()"><i data-lucide="undo-2"></i>Buat migrasi balik</button>` : ''}
+    </div>
+    ${m.by === C.AGENT && m.status === 'draft' ? `<div class="flex items-center gap-2 rounded-lg border bg-primary/5 p-3 text-sm"><i data-lucide="bot" class="size-4 text-primary"></i><span>Disimpan lewat <code>cms_save_migration_draft</code> oleh Claude Desktop atas nama ${P.esc(C.ADMIN)}. Tidak ada alat MCP yang bisa mengaktifkan migrasi.</span></div>` : ''}
+    <div class="tabs-list" id="tabs"><button class="tabs-trigger" data-t="review" aria-selected="${tab === 'review'}">Tinjau</button><button class="tabs-trigger" data-t="json" aria-selected="${tab === 'json'}">JSON draf</button></div>
+    <div ${tab === 'json' ? 'hidden' : ''} class="space-y-6">
+      <div class="grid gap-6 md:grid-cols-2">
+        <div class="card gap-3 px-5"><h3 class="font-medium">Operasi (urut)</h3><ol class="space-y-2 text-sm">${m.doc.operations.map((o, i) => `<li class="flex items-start gap-2"><span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold">${i + 1}</span><i data-lucide="${OP[o.op][0]}" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><span>${OP[o.op][1](o)}</span></li>`).join('')}</ol>
+          <p class="text-xs text-muted-foreground">Konverter tersedia: ${Object.entries(C.CONVERTERS).map(([k, c]) => `<code title="${P.esc(c.label)}">${k}</code>`).join(', ')}. Konverter tidak menjalankan kode.</p></div>
+        <div class="card gap-3 px-5"><h3 class="font-medium">Definisi</h3><table class="tbl"><thead><tr><th>Sebelum</th><th></th><th>Sesudah</th></tr></thead><tbody>
+          ${old.fields.map((f) => { const to = renamed[f.name] || f.name, nf = nu.fields.find((x) => x.name === to); return `<tr class="${!nf ? 'bg-destructive/5' : nf.name !== f.name || nf.type !== f.type ? 'bg-warning/5' : ''}"><td><code>${f.name}</code> <span class="text-xs text-muted-foreground">${C.FIELD_LABEL[f.type]}</span></td><td><i data-lucide="arrow-right" class="size-3.5 text-muted-foreground"></i></td><td>${nf ? `<code>${nf.name}</code> <span class="text-xs text-muted-foreground">${C.FIELD_LABEL[nf.type]}${nf.required ? ', wajib' : ''}</span>` : '<span class="text-destructive">dihapus</span>'}</td></tr>` }).join('')}
+          ${nu.fields.filter((f) => !old.fields.some((o) => (renamed[o.name] || o.name) === f.name)).map((f) => `<tr class="bg-success/5"><td class="text-muted-foreground">baru</td><td></td><td><code>${f.name}</code> <span class="text-xs text-muted-foreground">${C.FIELD_LABEL[f.type]}</span></td></tr>`).join('')}
+        </tbody></table></div>
+      </div>
+      ${m.status === 'draft' ? `<div class="flex flex-wrap items-center gap-2"><button class="btn btn-outline" onclick="dry()"><i data-lucide="flask-conical"></i>${report ? 'Uji coba lagi' : 'Jalankan uji coba'}</button><button id="go" class="btn btn-primary" onclick="activate()" ${report?.ok ? '' : 'disabled'}><i data-lucide="zap"></i>Aktifkan migrasi</button>
+        <span class="text-sm text-muted-foreground">${report ? (report.ok ? 'Uji coba lolos. Aktivasi mengulangnya di dalam satu tulisan.' : 'Aktivasi butuh uji coba tanpa kegagalan.') : 'Uji coba tidak menulis apa pun.'}</span>
+        <span class="ml-auto flex gap-1"><button class="btn btn-ghost btn-sm text-muted-foreground" onclick="simEntry()"><i data-lucide="users"></i>Simulasi: entri diubah</button></span></div>` : ''}
+      <div id="report">${report ? paintReport(m) : ''}</div>
+    </div>
+    <pre ${tab === 'review' ? 'hidden' : ''} class="code overflow-auto whitespace-pre">${P.esc(JSON.stringify(m.doc, null, 2))}</pre>`
+  document.getElementById('tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; paintDetail(); P.icons() } }
+}
+function paintReport(m) {
+  const r = report
+  const removed = m.doc.operations.filter((o) => o.op === 'remove').map((o) => o.field)
+  const changedFields = (row) => [
+    ...Object.keys(row.after).filter((k) => srcOf(k) !== k || row.errs[k] || JSON.stringify(row.before[srcOf(k)] ?? null) !== JSON.stringify(row.after[k] ?? null)),
+    ...removed.filter((k) => row.before[k] !== undefined && row.before[k] !== ''),
+  ]
+  const srcOf = (k) => (m.doc.operations.find((o) => o.op === 'rename' && o.to === k) || {}).from || k
+  return `<div class="space-y-4">
+    <div class="grid gap-3 sm:grid-cols-4">
+      <div class="stat"><div class="text-xs text-muted-foreground">Entri terdampak</div><div class="text-2xl font-semibold">${new Set(r.rows.map((x) => x.e.id)).size}</div></div>
+      <div class="stat"><div class="text-xs text-muted-foreground">Revisi baru</div><div class="text-2xl font-semibold">${r.rows.length}</div></div>
+      <div class="stat ${r.failing.length ? 'border-destructive/50' : ''}"><div class="text-xs text-muted-foreground">Gagal / butuh nilai</div><div class="text-2xl font-semibold ${r.failing.length ? 'text-destructive' : 'text-success'}">${r.failing.length}</div></div>
+      <div class="stat"><div class="text-xs text-muted-foreground">Template berubah</div><div class="text-2xl font-semibold">${r.templates.length}</div></div>
+    </div>
+    ${r.problems.length ? `<div class="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">${r.problems.map((p) => `<div class="flex flex-wrap items-center gap-2"><i data-lucide="circle-x" class="size-4 shrink-0 text-destructive"></i>${P.esc(p.msg)}${p.stale ? ` <button class="btn btn-outline btn-sm ml-auto" onclick="rebase()"><i data-lucide="bot"></i>Simulasi: AI memperbarui draf ke v${C.type(m.type).schemaVersion}</button>` : ''}</div>`).join('')}</div>` : ''}
+    <div class="card gap-0 overflow-x-auto py-0"><table class="tbl"><thead><tr><th>Entri</th><th>Revisi</th><th>Field</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>
+      ${r.rows.map((row) => { const fs = changedFields(row); return fs.map((k, i) => `<tr class="${row.errs[k] ? 'bg-destructive/5' : ''}">
+        ${i === 0 ? `<td rowspan="${fs.length}" class="align-top"><a class="font-medium hover:underline" href="app-editor.html?id=${row.e.id}">#${row.e.id} ${P.esc(C.title(row.e))}</a></td><td rowspan="${fs.length}" class="align-top">${{ both: '<span class="badge badge-outline">draf = terbit</span>', draft: '<span class="badge badge-secondary">draf</span>', published: '<span class="badge badge-success">terbit</span>' }[row.which]}</td>` : ''}
+        <td><code class="text-xs">${srcOf(k) !== k ? `${srcOf(k)} → ` : ''}${k}</code></td>
+        <td class="whitespace-normal">${fmt(row.before[srcOf(k)])}</td>
+        <td class="whitespace-normal">${removed.includes(k) && !(k in row.after) ? '<span class="text-destructive">dihapus</span>' : row.errs[k] ? `<div class="space-y-1"><div class="text-xs text-destructive">${P.esc(row.errs[k])}</div><div class="flex gap-1"><input class="input h-8 w-32" inputmode="numeric" placeholder="nilai" id="v-${row.e.id}-${row.which}-${k}"><button class="btn btn-outline btn-sm" onclick="supply(${row.e.id},'${row.which}','${k}')">Pakai</button></div></div>` : `${fmt(row.after[k])}${row.supplied.includes(k) ? ' <span class="badge badge-outline">dari values</span>' : ''}`}</td></tr>`).join('') }).join('')}
+    </tbody></table></div>
+    ${r.templates.length ? `<div class="card gap-2 px-5"><h3 class="font-medium">Template yang ikut diubah</h3>${r.templates.map((x) => `<div class="flex items-center gap-2 text-sm"><i data-lucide="layout-template" class="size-4 text-muted-foreground"></i><a class="hover:underline" href="app-template.html?id=${x.t.id}">${x.t.id}</a><span class="text-muted-foreground">binding ${x.changes.join(', ')} · revisi baru ${C.tDraft(x.t).n + 1}${x.t.publishedRev ? ', langsung terbit' : ''}</span></div>`).join('')}</div>` : ''}
+  </div>`
+}
+function paint() { paintList(); paintDetail(); history.replaceState(null, '', sel ? `?id=${sel}` : '?'); P.icons() }
+function dry() { const m = C.migration(sel); report = C.dryRunMigration(m); seen = C.snapshot(m); paintDetail(); P.icons() }
+function supply(id, which, k) {
+  const el = document.getElementById(`v-${id}-${which}-${k}`), raw = el.value.trim().replace(/\./g, '')
+  if (!/^\d+$/.test(raw)) { el.setAttribute('aria-invalid', 'true'); return P.toast('Isi bilangan bulat, misalnya 120000', 'error') }
+  const m = C.migration(sel); m.doc.values[id] = m.doc.values[id] || {}; const slot = which === 'both' ? 'both' : which
+  m.doc.values[id][slot] = { ...(m.doc.values[id][slot] || {}), [k]: +raw }; m.rev++; m.updatedBy = C.who(); C.save()
+  P.toast(`Nilai disimpan di draf migrasi (rev. ${m.rev})`); dry()
+}
+async function activate() {
+  const m = C.migration(sel)
+  if (!(await confirmDialog({ title: 'Aktifkan migrasi?', ok: 'Aktifkan', body: `Dalam satu tulisan: skema v${m.doc.baseSchemaVersion + 1}, ${report.rows.length} revisi entri baru${report.templates.length ? `, ${report.templates.length} revisi template` : ''}. Halaman terbit langsung memakai nilai baru. Membatalkannya berarti mengaktifkan migrasi balik.` }))) return
+  const r = C.activateMigration(sel, seen)
+  if (r.conflict) { report = null; paintDetail(); document.getElementById('report').innerHTML = `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><b class="text-destructive">409 · Konflik.</b> ${P.esc(r.conflict)} Tidak ada yang berubah.</div>`; P.icons(); return }
+  if (r.rejected) { report = r.rejected; paintDetail(); P.icons(); return }
+  report = null; paint()
+  document.getElementById('detail').insertAdjacentHTML('afterbegin', `<div class="flex items-center gap-3 rounded-lg border border-success/40 bg-success/5 p-3 text-sm"><i data-lucide="circle-check" class="size-5 text-success"></i><span class="flex-1"><b>Skema v${r.version} aktif.</b> Formulir, daftar, dan halaman publik sudah memakai field baru.</span><a class="btn btn-outline btn-sm" target="_blank" href="pub.html?path=/produk"><i data-lucide="external-link"></i>Lihat /produk</a></div>`); P.icons()
+}
+function simEntry() {
+  const e = C.entry(43) && C.entries(C.migration(sel).type)[2]; if (!e) return
+  const d = C.draft(e); e.revisions.push({ ...structuredClone(d), n: C.rev(e) + 1, at: C.now(), by: C.OTHER, note: 'Draf disimpan' }); C.save()
+  P.toast(`${C.OTHER} menyimpan “${C.title(e)}” setelah uji coba`)
+}
+function rebase() {
+  // What the agent would do after reading the new definition: same operations, new base and definition.
+  const m = C.migration(sel), t = C.type(m.type), keep = new Set(m.doc.definition.fields.map((f) => f.name))
+  const renamed = Object.fromEntries(m.doc.operations.filter((o) => o.op === 'rename').map((o) => [o.from, o.to]))
+  const extra = t.definition.fields.filter((f) => !keep.has(f.name) && !renamed[f.name] && !m.doc.operations.some((o) => o.op === 'remove' && o.field === f.name))
+  m.doc.baseSchemaVersion = t.schemaVersion; m.doc.definition = { ...m.doc.definition, fields: [...m.doc.definition.fields, ...extra] }
+  m.rev++; m.updatedBy = C.AGENT; C.S.mcp.push({ at: C.now(), client: 'Claude Desktop', tool: 'cms_save_migration_draft', summary: `Migrasi ${m.type} diperbarui ke v${t.schemaVersion}` }); C.save()
+  P.toast(`Draf migrasi diperbarui ke skema v${t.schemaVersion} (rev. ${m.rev})`); dry()
+}
+function reverse() {
+  const m = C.migration(sel), t = C.type(m.type), prev = t.history.find((h) => h.v === m.doc.baseSchemaVersion).definition
+  const back = { ...structuredClone(prev), fields: prev.fields.map((f) => (f.name === 'harga' ? { name: 'harga', type: 'text', label: 'Harga', public: true, maxLength: 40 } : f)) }
+  const ops = [...m.doc.operations].reverse().map((o) => o.op === 'rename' ? { op: 'rename', from: o.to, to: o.from } : o.op === 'changeType' ? { op: 'changeType', field: o.field, to: 'text', convert: 'toText' } : null).filter(Boolean)
+  const id = 'mg' + (C.S.migrations.length + 1)
+  C.S.migrations.unshift({ id, type: m.type, rev: 1, by: C.who(), at: C.now(), status: 'draft', doc: { formatVersion: 1, type: m.type, baseSchemaVersion: t.schemaVersion, definition: back, operations: ops, values: {} } }); C.save()
+  sel = id; report = null; paint(); P.toast('Draf migrasi balik dibuat. Field yang dihapus kembali kosong; nilainya ada di riwayat.')
+}
+ready(paint)
+</script>
+</body>
+</html>

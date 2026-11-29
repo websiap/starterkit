@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rute · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="rute" data-crumbs="Situs|Rute" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Rute</h1>
+      <p class="text-sm text-muted-foreground">Memasang template terbit ke path publik. Route berkas plugin selalu menjawab lebih dulu.</p>
+    </div>
+    <button class="btn btn-primary" onclick="openAdd()"><i data-lucide="plus"></i>Tambah rute</button>
+  </div>
+
+  <div class="card gap-3 px-5">
+    <label class="label" for="probe">Uji URL</label>
+    <div class="flex gap-2"><div class="relative flex-1"><span class="absolute top-2 left-3 text-sm text-muted-foreground">kopilereng.id</span><input id="probe" class="input pl-[6.6rem] font-mono" value="/tentang/tim" oninput="probe()"></div><a id="probe-open" target="_blank" class="btn btn-outline"><i data-lucide="external-link"></i>Buka</a></div>
+    <div id="probe-out" class="text-sm"></div>
+  </div>
+
+  <div class="card gap-0 overflow-x-auto py-0">
+    <table class="tbl"><thead><tr><th class="w-10">Urutan</th><th>Pola</th><th>Template</th><th>Contoh</th><th>Dipasang</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+  <div class="grid gap-4 md:grid-cols-2">
+    <div class="proto-note"><b>Urutan tetap:</b> path persis, lalu <code>:slug</code>, lalu <code>*path</code>. Permintaan yang tidak cocok dengan rute mana pun lanjut ke halaman 404 starter. Situs hanya membaca entri dan template terbit.</div>
+    <div class="proto-note"><b>Route berkas</b> (tidak bisa ditimpa): <span id="fileroutes"></span></div>
+  </div>
+</main>
+
+<div id="dlg-add" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <form class="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-lg" onsubmit="add(event)">
+    <div><h2 class="text-lg font-semibold">Tambah rute</h2><p class="text-sm text-muted-foreground">Hanya admin di browser yang bisa mengubah rute. Agen MCP tidak punya alatnya.</p></div>
+    <div class="space-y-2"><label class="label" for="a-tpl">Template terbit</label><select id="a-tpl" class="input" onchange="suggest()"></select></div>
+    <div class="space-y-2"><label class="label" for="a-pat">Pola</label><input id="a-pat" class="input font-mono" oninput="check()"><p class="text-xs text-muted-foreground">Daftar: path tetap (<code>/acara</code>). Detail: <code>/acara/:slug</code>. Tipe berjenjang: <code>/*path</code>.</p><p id="a-err" class="field-err" hidden></p></div>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-outline" data-close>Batal</button><button id="a-go" class="btn btn-primary">Pasang</button></div>
+  </form>
+</div>
+
+<script>
+const C = window.CMS
+const order = (b) => (b.pattern.includes('*path') ? 2 : b.pattern.includes(':slug') ? 1 : 0)
+function example(b) {
+  const t = C.template(b.template); if (!t) return '—'
+  if (t.view === 'list') return b.pattern
+  const e = C.entries(t.type).find((x) => C.published(x) && C.path(x)); if (!e) return '<span class="text-muted-foreground">belum ada entri terbit</span>'
+  return R.entryUrl(e, C.published(e), 'published')
+}
+function paint() {
+  const list = [...C.S.bindings].sort((a, b) => order(a) - order(b) || b.pattern.length - a.pattern.length)
+  document.getElementById('rows').innerHTML = list.map((b, i) => { const t = C.template(b.template), ex = example(b); return `<tr>
+    <td class="text-muted-foreground tabular-nums">${i + 1}</td>
+    <td><code class="font-medium">${b.pattern}</code> <span class="badge badge-outline ml-1">${['persis', ':slug', '*path'][order(b)]}</span></td>
+    <td><a class="hover:underline" href="app-template.html?id=${b.template}">${b.template}</a><div class="text-xs text-muted-foreground">${t ? `${C.def(t.type).label} · ${t.view === 'list' ? 'daftar' : 'detail'} · ${t.publishedRev ? 'terbit rev. ' + t.publishedRev : 'belum terbit'}` : 'template hilang'}</div></td>
+    <td>${ex.startsWith('/') ? `<a class="font-mono text-xs text-primary hover:underline" target="_blank" href="pub.html?path=${encodeURIComponent(ex)}">${ex}</a>` : ex}</td>
+    <td class="text-muted-foreground"><div>${C.DT(b.at)}</div><div class="text-xs">${P.esc(b.by)}</div></td>
+    <td class="text-right"><button class="btn btn-ghost btn-icon size-8" title="Lepas" onclick="del('${b.id}')"><i data-lucide="trash-2"></i></button></td></tr>` }).join('')
+  document.getElementById('fileroutes').innerHTML = C.FILE_ROUTES.map((r) => `<code>${r}</code>`).join(', ')
+  probe(); P.icons()
+}
+function probe() {
+  const v = document.getElementById('probe').value || '/', r = C.resolve(v), out = document.getElementById('probe-out')
+  document.getElementById('probe-open').href = `pub.html?path=${encodeURIComponent(v)}`
+  out.innerHTML = r.fileRoute ? `<span class="badge badge-secondary">Route berkas</span> Dilayani plugin, bukan binding CMS.`
+    : r.notFound ? `<span class="badge badge-destructive">404</span> Tidak ada binding yang cocok, atau entrinya belum terbit / induknya masih draf.`
+    : `<span class="badge badge-success">200</span> <code>${r.binding.pattern}</code> → <b>${r.template.id}</b>${r.entry ? ` · entri “${P.esc(C.title(r.entry, C.published(r.entry)))}” (rev. ${r.entry.publishedRev})` : ' · daftar'}`
+}
+function openAdd() {
+  const ts = C.S.templates.filter((t) => t.publishedRev)
+  document.getElementById('a-tpl').innerHTML = ts.map((t) => `<option value="${t.id}">${t.id} (${C.def(t.type).label} · ${t.view === 'list' ? 'daftar' : 'detail'})</option>`).join('')
+  suggest(); P.open('dlg-add')
+}
+function suggest() { const t = C.template(document.getElementById('a-tpl').value); document.getElementById('a-pat').value = t.view === 'list' ? `/${t.type}` : C.def(t.type).hierarchical ? '/*path' : `/${t.type}/:slug`; check() }
+function check() { const e = C.checkBinding(document.getElementById('a-pat').value.trim(), document.getElementById('a-tpl').value), el = document.getElementById('a-err'); el.textContent = e || ''; el.hidden = !e; document.getElementById('a-go').disabled = !!e; return e }
+function add(ev) {
+  ev.preventDefault(); if (check()) return
+  C.S.bindings.push({ id: 'b' + Date.now(), pattern: document.getElementById('a-pat').value.trim(), template: document.getElementById('a-tpl').value, at: C.now(), by: C.who() }); C.save()
+  P.close('dlg-add'); paint(); P.toast('Rute dipasang. Situs langsung melayaninya.')
+}
+async function del(id) {
+  const b = C.S.bindings.find((x) => x.id === id)
+  if (!(await confirmDialog({ title: `Lepas ${b.pattern}?`, danger: true, ok: 'Lepas', body: `URL yang cocok dengan pola ini akan 404. Template ${b.template} dan entri tidak berubah.` }))) return
+  C.S.bindings = C.S.bindings.filter((x) => x.id !== id); C.save(); paint(); P.toast('Rute dilepas')
+}
+ready(paint)
+</script>
+</body>
+</html>

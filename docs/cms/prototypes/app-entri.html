@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entri · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+<script>const TYPE = new URLSearchParams(location.search).get('type') || 'produk'</script>
+</head>
+<body>
+<main id="page" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 id="h" class="text-2xl font-semibold tracking-tight"></h1>
+      <p id="sub" class="text-sm text-muted-foreground"></p>
+    </div>
+    <div class="flex gap-2">
+      <a id="schema" class="btn btn-outline"><i data-lucide="blocks"></i>Skema</a>
+      <a id="add" class="btn btn-primary"><i data-lucide="plus"></i>Tambah</a>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative min-w-56 flex-1"><i data-lucide="search" class="absolute top-2.5 left-2.5 size-4 text-muted-foreground"></i><input id="q" class="input pl-8" placeholder="Cari judul atau slug…" oninput="page=0;paint()"></div>
+    <div class="tabs-list" id="tabs">
+      <button class="tabs-trigger" data-s="" aria-selected="true">Semua</button>
+      <button class="tabs-trigger" data-s="published">Terbit</button>
+      <button class="tabs-trigger" data-s="changed">Ada draf</button>
+      <button class="tabs-trigger" data-s="draft">Draf</button>
+    </div>
+  </div>
+
+  <div class="card gap-0 overflow-x-auto py-0">
+    <table class="tbl"><thead id="head"></thead><tbody id="rows"></tbody></table>
+  </div>
+  <div class="flex items-center justify-between text-sm text-muted-foreground">
+    <span id="count"></span>
+    <div class="flex gap-1"><button class="btn btn-outline btn-sm" id="prev" onclick="page--;paint()"><i data-lucide="chevron-left"></i></button><button class="btn btn-outline btn-sm" id="next" onclick="page++;paint()"><i data-lucide="chevron-right"></i></button></div>
+  </div>
+</main>
+
+<script>
+const C = window.CMS
+let filter = '', page = 0
+const PER = 10
+const t = C.type(TYPE)
+document.getElementById('page').dataset.page = 'type:' + TYPE
+document.getElementById('page').dataset.crumbs = `Konten|${t?.definition.label || TYPE}`
+
+function cell(f, v) {
+  if (v === undefined || v === null || v === '') return '<span class="text-muted-foreground">—</span>'
+  if (f.type === 'image') { const m = C.mediaById(v); return m ? `<img src="${m.url}" class="size-9 rounded-md object-cover" alt="">` : '—' }
+  if (f.type === 'relation') { const e = C.entry(v); return e ? P.esc(C.title(e)) : '—' }
+  if (f.type === 'boolean') return v ? '<i data-lucide="check" class="size-4 text-success"></i>' : '<i data-lucide="minus" class="size-4 text-muted-foreground"></i>'
+  if (f.type === 'integer') return `<span class="tabular-nums">${(+v).toLocaleString('id')}</span>`
+  if (f.type === 'markdown' || f.type === 'textarea') return `<span class="block max-w-64 truncate text-muted-foreground">${P.esc(String(v).replace(/[#*_\[\]()]/g, ''))}</span>`
+  return P.esc(v)
+}
+function paint() {
+  if (!t) { document.getElementById('page').innerHTML = '<p class="text-muted-foreground">Tipe konten tidak ditemukan.</p>'; return }
+  const d = t.definition
+  document.getElementById('h').textContent = d.label
+  document.getElementById('sub').innerHTML = `Skema v${t.schemaVersion} · ${d.fields.length} field${d.hierarchical ? ' · berjenjang' : ''}${t.builtin ? ' · tipe bawaan' : ''}`
+  document.getElementById('add').href = `app-editor.html?type=${TYPE}`
+  document.getElementById('schema').href = `app-tipe.html?type=${TYPE}`
+  // Columns: title, the image field (first), up to two short public fields, then Ruang's own columns.
+  const img = d.fields.find((f) => f.type === 'image')
+  const extra = d.fields.filter((f) => f.name !== d.titleField && ['text', 'integer', 'select', 'relation', 'boolean', 'date'].includes(f.type)).slice(0, 2)
+  document.getElementById('head').innerHTML = `<tr>${img ? '<th class="w-12"></th>' : ''}<th>${P.esc(C.fieldOf(TYPE, d.titleField).label)}</th>${extra.map((f) => `<th>${P.esc(f.label)}</th>`).join('')}<th>Status</th><th>Diubah</th><th class="text-right">Rev.</th></tr>`
+  const q = document.getElementById('q').value.trim().toLowerCase()
+  let list = C.entries(TYPE).filter((e) => (!filter || C.status(e) === filter) && (!q || C.title(e).toLowerCase().includes(q) || C.draft(e).slug.includes(q)))
+  if (d.hierarchical) { // tree order: parents before children
+    const depth = (e) => C.ancestorsOf(e).length
+    const key = (e) => [...C.ancestorsOf(e), e].map((x) => C.title(x)).join(' / ')
+    list = list.sort((a, b) => key(a).localeCompare(key(b))).map((e) => Object.assign(e, { _depth: depth(e) }))
+  } else list.sort((a, b) => C.draft(b).at.localeCompare(C.draft(a).at))
+  const pages = Math.max(1, Math.ceil(list.length / PER)); page = Math.min(Math.max(0, page), pages - 1)
+  const shown = list.slice(page * PER, page * PER + PER)
+  document.getElementById('rows').innerHTML = shown.map((e) => {
+    const r = C.draft(e), url = R.entryUrl(e, C.published(e) || r, 'published')
+    const hiddenByParent = d.hierarchical && C.published(e) && !C.path(e)
+    return `<tr class="cursor-pointer" onclick="location.href='app-editor.html?type=${TYPE}&id=${e.id}'">
+      ${img ? `<td>${cell(img, r.data[img.name])}</td>` : ''}
+      <td><div class="flex items-center gap-2" style="padding-left:${(e._depth || 0) * 20}px">${e._depth ? '<i data-lucide="corner-down-right" class="size-3.5 text-muted-foreground"></i>' : ''}<div class="min-w-0"><div class="font-medium">${P.esc(C.title(e))}</div><div class="text-xs text-muted-foreground">${url && C.published(e) ? P.esc(url) : '/' + P.esc(r.slug)}</div></div></div></td>
+      ${extra.map((f) => `<td>${cell(f, r.data[f.name])}</td>`).join('')}
+      <td><div class="flex flex-wrap gap-1">${C.STATUS[C.status(e)]}${hiddenByParent ? '<span class="badge badge-outline" title="Induknya masih draf, jadi halaman ini belum tampil">Induk draf</span>' : ''}${r.by === C.AGENT && C.status(e) !== 'published' ? '<span class="badge badge-outline"><i data-lucide="bot"></i>MCP</span>' : ''}</div></td>
+      <td class="text-muted-foreground"><div>${C.DT(r.at)}</div><div class="text-xs">${P.esc(r.by)}</div></td>
+      <td class="text-right tabular-nums text-muted-foreground">${r.n}</td></tr>`
+  }).join('') || `<tr><td colspan="9" class="py-12 text-center text-muted-foreground">${C.entries(TYPE).length ? 'Tidak ada entri yang cocok.' : `Belum ada ${d.label.toLowerCase()}. <a class="text-primary underline" href="app-editor.html?type=${TYPE}">Tambah yang pertama</a>.`}</td></tr>`
+  document.getElementById('count').textContent = `${list.length} entri · halaman ${page + 1} dari ${pages}`
+  document.getElementById('prev').disabled = page === 0; document.getElementById('next').disabled = page >= pages - 1
+  P.icons()
+}
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-s]'); if (!b) return
+  document.querySelectorAll('#tabs [data-s]').forEach((x) => x.setAttribute('aria-selected', String(x === b))); filter = b.dataset.s; page = 0; paint()
+})
+ready(() => { paint(); const f = sessionStorage.getItem('cms-proto-flash'); if (f) { sessionStorage.removeItem('cms-proto-flash'); P.toast(f) } })
+</script>
+</body>
+</html>

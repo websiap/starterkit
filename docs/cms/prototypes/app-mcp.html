@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koneksi MCP · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="mcp" data-crumbs="Akun|Koneksi MCP" data-member class="space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-semibold tracking-tight">Koneksi MCP</h1>
+    <p class="text-sm text-muted-foreground">Halaman starter (<code>/app/mcp</code>). Plugin CMS hanya menambah alat di <code>src/features/cms/tools.ts</code>; izin, persetujuan, dan pencabutan milik starter.</p>
+  </div>
+
+  <div class="card gap-4 px-5">
+    <div class="flex items-center justify-between"><h2 class="font-medium">Klien yang kamu izinkan</h2></div>
+    <div id="conn"></div>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[1fr_380px]">
+    <div class="card gap-0 overflow-x-auto py-0">
+      <div class="flex items-center justify-between px-5 pt-5 pb-3"><h2 class="font-medium">Alat yang dilihat klien</h2><span id="tool-count" class="text-xs text-muted-foreground"></span></div>
+      <table class="tbl"><thead><tr><th>Alat</th><th>Scope</th><th>Fungsi</th></tr></thead><tbody id="tools"></tbody></table>
+      <div class="border-t px-5 py-4 text-sm text-muted-foreground"><b class="text-foreground">Tidak ada alat untuk:</b> terbitkan, batalkan terbit, pulihkan, hapus, aktifkan skema atau migrasi, ubah rute, unggah/hapus media, akun, pengaturan. Semua itu hanya di admin browser.</div>
+    </div>
+
+    <div class="space-y-4">
+      <div class="card gap-3 px-5">
+        <h2 class="font-medium">Coba sebagai agen</h2>
+        <p class="text-xs text-muted-foreground">Panggilan <code>tools/call</code> dari Claude Desktop dengan grant di atas.</p>
+        <div class="grid gap-2">
+          <button class="btn btn-outline justify-start" onclick="call('cms_save_entry_draft')"><i data-lucide="file-pen-line"></i>Simpan draf artikel #11</button>
+          <button class="btn btn-outline justify-start" onclick="call('cms_save_entry_draft', true)"><i data-lucide="git-compare-arrows"></i>Simpan dengan expectedRevision basi</button>
+          <button class="btn btn-outline justify-start" onclick="call('cms_publish_entry')"><i data-lucide="globe"></i>Terbitkan artikel #11</button>
+          <button class="btn btn-outline justify-start" onclick="call('cms_list_entries')"><i data-lucide="list"></i>Daftar produk</button>
+        </div>
+        <pre id="out" class="code max-h-64 min-h-24 overflow-auto text-[11.5px] whitespace-pre-wrap">—</pre>
+      </div>
+      <div class="card gap-2 px-5"><h2 class="font-medium">Aktivitas terakhir</h2><ol id="log" class="space-y-1.5 text-sm"></ol></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const C = window.CMS
+const TOOLS = [
+  ['cms_list_types', 'read', 'Daftar tipe konten dan versi skema'], ['cms_get_type', 'read', 'Definisi aktif satu tipe'], ['cms_dry_run_type', 'read', 'Uji coba definisi tanpa menulis'],
+  ['cms_list_entries', 'read', 'Entri satu tipe, draf dan terbit, berhalaman'], ['cms_get_entry', 'read', 'Satu entri dengan revisinya'],
+  ['cms_list_templates', 'read', 'Template dan revisinya'], ['cms_list_bindings', 'read', 'Rute yang terpasang'],
+  ['cms_get_migration', 'read', 'Draf migrasi'], ['cms_dry_run_migration', 'read', 'Uji coba migrasi tanpa menulis'],
+  ['cms_save_entry_draft', 'write', 'Simpan draf entri (butuh expectedRevision)'], ['cms_save_template_draft', 'write', 'Simpan draf template'], ['cms_save_migration_draft', 'write', 'Simpan draf migrasi'],
+]
+const st = () => JSON.parse(localStorage.getItem('cms-proto-mcp') || '{"scope":"write","revoked":false}')
+const set = (v) => { localStorage.setItem('cms-proto-mcp', JSON.stringify({ ...st(), ...v })); paint() }
+const admin = () => window.ROLE === 'admin'
+function paint() {
+  const s = st()
+  document.getElementById('conn').innerHTML = s.revoked ? `<p class="text-sm text-muted-foreground">Tidak ada koneksi. Klien harus meminta persetujuan lagi. <button class="text-primary underline" onclick="set({revoked:false})">Simulasi: setujui lagi</button></p>`
+    : `<div class="flex flex-wrap items-center gap-4 rounded-lg border p-3"><span class="flex size-10 items-center justify-center rounded-lg bg-muted"><i data-lucide="bot" class="size-5"></i></span>
+      <div class="min-w-0 flex-1"><div class="font-medium">Claude Desktop</div><div class="text-xs text-muted-foreground">Disetujui ${C.DT('2026-11-20T14:02')} · terakhir dipakai ${C.DT(C.S.mcp.at(-1).at)} · token akses berputar lewat refresh token</div></div>
+      <div class="tabs-list h-8"><button class="tabs-trigger" aria-selected="${s.scope === 'read'}" onclick="set({scope:'read'})">Hanya baca</button><button class="tabs-trigger" aria-selected="${s.scope === 'write'}" onclick="set({scope:'write'})">Baca & tulis draf</button></div>
+      <button class="btn btn-outline btn-sm text-destructive hover:text-destructive" onclick="set({revoked:true});P.toast('Koneksi dicabut. Token berikutnya ditolak.')">Cabut</button></div>`
+  const visible = admin() ? TOOLS.filter((t) => s.scope === 'write' || t[1] === 'read') : []
+  document.getElementById('tool-count').textContent = admin() ? `${visible.length} alat · access: 'admin'` : 'Akun anggota tidak melihat alat CMS'
+  document.getElementById('tools').innerHTML = admin() ? TOOLS.map(([n, sc, d]) => { const on = visible.some((v) => v[0] === n); return `<tr class="${on ? '' : 'opacity-40'}"><td><code class="text-xs">${n}</code></td><td><span class="badge ${sc === 'write' ? 'badge-warning' : 'badge-secondary'}">mcp:${sc}</span></td><td class="whitespace-normal text-muted-foreground">${d}${on ? '' : ' · <i>tidak ditawarkan untuk grant ini</i>'}</td></tr>` }).join('')
+    : '<tr><td colspan="3" class="py-8 text-center text-muted-foreground">Semua alat CMS ber-<code>access: \'admin\'</code>. Grant milik anggota tidak menampilkannya di <code>tools/list</code>.</td></tr>'
+  document.getElementById('log').innerHTML = [...C.S.mcp].reverse().slice(0, 8).map((l) => `<li class="flex gap-2"><i data-lucide="${/save/.test(l.tool) ? 'file-pen-line' : 'flask-conical'}" class="mt-0.5 size-4 shrink-0 text-muted-foreground"></i><span class="min-w-0"><code class="text-xs">${l.tool}</code><span class="block text-xs text-muted-foreground">${P.esc(l.summary)} · ${C.DT(l.at)}</span></span></li>`).join('')
+  P.icons()
+}
+function out(obj, err) { const el = document.getElementById('out'); el.textContent = JSON.stringify(obj, null, 2); el.classList.toggle('text-destructive', !!err) }
+function call(tool, stale) {
+  const s = st()
+  if (s.revoked) return out({ error: { code: 401, message: 'Token tidak berlaku. Koneksi sudah dicabut.' } }, true)
+  const tools = admin() ? TOOLS.filter((t) => s.scope === 'write' || t[1] === 'read').map((t) => t[0]) : []
+  if (!TOOLS.some((t) => t[0] === tool)) return out({ jsonrpc: '2.0', error: { code: -32602, message: `Alat “${tool}” tidak ada.` } }, true)
+  if (!tools.includes(tool)) return out({ jsonrpc: '2.0', error: { code: 403, message: admin() ? 'Grant ini hanya baca. Minta pengguna memberi akses tulis.' : 'Alat tidak tersedia untuk akun ini.' } }, true)
+  if (tool === 'cms_list_entries') return out({ items: C.entries('produk').slice(0, 3).map((e) => ({ id: e.id, title: C.title(e), status: C.status(e), revision: C.rev(e) })), nextCursor: 'c3' })
+  const e = C.entry(11), d = C.draft(e)
+  const r = C.saveDraft('artikel', 11, { slug: d.slug, parent: null, data: { ...d.data, ringkasan: d.data.ringkasan.replace(/( Diperbarui.*)?$/, ` Diperbarui ${C.now().slice(11)}.`) } }, stale ? C.rev(e) - 1 : C.rev(e), C.AGENT, 'Draf disimpan lewat MCP')
+  if (r.conflict) return out({ isError: true, content: [{ type: 'text', text: `Konflik: entri sudah revisi ${C.rev(e)}, kamu mengirim expectedRevision ${C.rev(e) - 1}. Baca ulang lalu simpan lagi.` }] }, true)
+  C.S.mcp.push({ at: C.now(), client: 'Claude Desktop', tool, summary: `Artikel #11, revisi ${C.rev(e)}` }); C.save()
+  out({ content: [{ type: 'text', text: `Draf disimpan: artikel #11 revisi ${C.rev(e)}. Revisi terbit tetap ${e.publishedRev}.` }], structuredContent: { id: 11, revision: C.rev(e), publishedRevision: e.publishedRev, status: C.status(e) } })
+  paint(); P.toast('Draf dari agen tersimpan. Situs publik tidak berubah.')
+}
+document.addEventListener('DOMContentLoaded', paint)
+</script>
+</body>
+</html>

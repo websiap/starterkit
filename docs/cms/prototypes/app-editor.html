@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" class="space-y-6">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0 space-y-1">
+      <a id="back" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><i data-lucide="arrow-left" class="size-4"></i><span></span></a>
+      <h1 id="h" class="truncate text-2xl font-semibold tracking-tight"></h1>
+      <div id="meta" class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"></div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a id="preview" target="_blank" class="btn btn-outline"><i data-lucide="eye"></i>Pratinjau</a>
+      <button id="save" class="btn btn-outline" onclick="doSave()"><i data-lucide="save"></i>Simpan draf</button>
+      <button id="publish" class="btn btn-primary" onclick="doPublish()"><i data-lucide="globe"></i>Terbitkan</button>
+    </div>
+  </div>
+
+  <div id="summary" hidden class="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><i data-lucide="circle-alert" class="mt-0.5 size-4 shrink-0 text-destructive"></i><div><p class="font-medium text-destructive">Belum disimpan. Periksa isian yang ditandai.</p><ul id="summary-list" class="mt-1 list-disc pl-5 text-muted-foreground"></ul></div></div>
+
+  <div class="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <form id="form" class="card gap-5 px-6" onsubmit="event.preventDefault();doSave()" oninput="markDirty()" onchange="markDirty()"></form>
+
+    <aside class="space-y-4">
+      <div class="card gap-3 px-5 py-5">
+        <h2 class="text-sm font-medium">Alamat</h2>
+        <div class="space-y-2">
+          <label class="label" for="f-slug">Slug</label>
+          <div class="flex gap-1"><input id="f-slug" class="input font-mono text-sm" oninput="slugTouched=true;markDirty()"><button type="button" class="btn btn-ghost btn-icon shrink-0" title="Buat dari judul" onclick="slugTouched=false;suggestSlug(true)"><i data-lucide="wand-sparkles"></i></button></div>
+          <p id="e-slug" class="field-err" hidden></p>
+        </div>
+        <div id="parent-box" class="space-y-2" hidden>
+          <label class="label" for="f-parent">Induk</label>
+          <select id="f-parent" class="input" onchange="markDirty();showUrl()"></select>
+          <p id="e-parent" class="field-err" hidden></p>
+        </div>
+        <div class="space-y-1 text-xs text-muted-foreground"><div>URL draf: <span id="url-draft" class="font-mono text-foreground"></span></div><div>URL publik: <span id="url-live" class="font-mono"></span></div></div>
+      </div>
+
+      <div class="card gap-3 px-5 py-5">
+        <div class="flex items-center justify-between"><h2 class="text-sm font-medium">Riwayat</h2><span id="rev-count" class="text-xs text-muted-foreground"></span></div>
+        <ol id="revs" class="max-h-80 space-y-1 overflow-auto text-sm"></ol>
+      </div>
+
+      <div id="danger" class="card gap-3 px-5 py-5">
+        <h2 class="text-sm font-medium">Lainnya</h2>
+        <button id="unpublish" class="btn btn-outline btn-sm justify-start" onclick="doUnpublish()"><i data-lucide="eye-off"></i>Batalkan terbit</button>
+        <button class="btn btn-ghost btn-sm justify-start text-destructive hover:text-destructive" onclick="doDelete()"><i data-lucide="trash-2"></i>Hapus entri</button>
+      </div>
+
+      <div class="proto-note space-y-2">
+        <p><b>Simulasi.</b> Untuk mencoba konflik <code>expectedRevision</code>: buat orang lain menyimpan entri ini, lalu simpan editanmu.</p>
+        <button class="btn btn-outline btn-sm w-full" onclick="simulateOther()"><i data-lucide="users"></i>Raka menyimpan dari tab lain</button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<!-- Media picker (admin media library) -->
+<div id="dlg-media" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="flex max-h-[85vh] w-full max-w-3xl flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg">
+    <div class="flex items-start justify-between gap-3"><div><h2 class="text-lg font-semibold">Pilih gambar</h2><p class="text-sm text-muted-foreground">Dari pustaka media. Byte gambar ada di R2, datanya di SQLite.</p></div><a href="app-media.html" class="btn btn-outline btn-sm"><i data-lucide="upload"></i>Unggah di Media</a></div>
+    <input id="media-q" class="input" placeholder="Cari nama berkas…" oninput="paintMedia()">
+    <div id="media-grid" class="grid min-h-0 grid-cols-3 gap-3 overflow-auto sm:grid-cols-4"></div>
+    <div class="flex justify-end"><button class="btn btn-outline" data-close>Batal</button></div>
+  </div>
+</div>
+
+<!-- Conflict (stale expectedRevision) -->
+<div id="dlg-conflict" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="w-full max-w-2xl space-y-4 rounded-xl border bg-background p-6 shadow-lg">
+    <div class="flex gap-3"><span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning"><i data-lucide="git-compare-arrows" class="size-4"></i></span>
+      <div><h2 class="text-lg font-semibold">Entri ini sudah berubah</h2><p id="conflict-who" class="text-sm text-muted-foreground"></p></div></div>
+    <div class="overflow-hidden rounded-lg border"><table class="tbl"><thead><tr><th>Field</th><th>Versi terbaru</th><th>Editanmu</th></tr></thead><tbody id="conflict-rows"></tbody></table></div>
+    <p class="text-xs text-muted-foreground">Server menolak dengan 409 dan tidak mengubah apa pun. Editanmu masih ada di formulir.</p>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button class="btn btn-outline" data-close>Tetap di formulir</button>
+      <button class="btn btn-outline" onclick="loadLatest()">Buang editanku, muat terbaru</button>
+      <button class="btn btn-primary" onclick="saveOver()">Simpan editanku sebagai revisi baru</button>
+    </div>
+  </div>
+</div>
+
+<!-- Revision viewer -->
+<div id="dlg-rev" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="flex max-h-[85vh] w-full max-w-2xl flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg">
+    <div><h2 id="rev-title" class="text-lg font-semibold"></h2><p id="rev-sub" class="text-sm text-muted-foreground"></p></div>
+    <div class="min-h-0 overflow-auto rounded-lg border"><table class="tbl"><thead><tr><th>Field</th><th>Revisi ini</th><th>Draf sekarang</th></tr></thead><tbody id="rev-rows"></tbody></table></div>
+    <p id="rev-err" class="field-err" hidden></p>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Tutup</button><button id="rev-restore" class="btn btn-primary"><i data-lucide="history"></i>Pulihkan sebagai draf</button></div>
+  </div>
+</div>
+
+<script>
+const C = window.CMS
+const qs = new URLSearchParams(location.search)
+const TYPE = qs.get('type') || C.entry(qs.get('id'))?.type || 'produk'
+let E = qs.get('id') ? C.entry(qs.get('id')) : null
+let base = E ? C.rev(E) : 0 // the expectedRevision this form was loaded at
+let dirty = false, slugTouched = !!E, mediaField = null, values = {}
+const d = () => C.def(TYPE)
+document.getElementById('page').dataset.page = 'type:' + TYPE
+document.getElementById('page').dataset.crumbs = `Konten|${C.def(TYPE).label}>app-entri.html?type=${TYPE}|${E ? C.title(E) : 'Baru'}`
+
+function load() {
+  const r = E ? C.draft(E) : { slug: '', parent: null, data: Object.fromEntries(d().fields.filter((f) => 'default' in f).map((f) => [f.name, f.default])) }
+  values = structuredClone(r.data)
+  document.getElementById('f-slug').value = r.slug
+  buildForm(); buildParent(r.parent); paintSide(); clearErrors(); dirty = false; markDirty(false)
+}
+
+const badge = (f) => f.public ? '' : '<span class="badge badge-outline font-normal text-muted-foreground" title="Field privat: tidak pernah sampai ke template publik"><i data-lucide="eye-off"></i>Privat</span>'
+function control(f) {
+  const v = values[f.name] ?? '', id = 'f-' + f.name, req = f.required ? '<span class="text-destructive">*</span>' : ''
+  const head = `<div class="flex items-center justify-between gap-2"><label class="label" for="${id}">${P.esc(f.label)} ${req}</label>${badge(f)}</div>`
+  const err = `<p id="e-${f.name}" class="field-err" hidden></p>`
+  const max = f.maxLength ?? C.LIMITS[f.type]?.[0]
+  const counter = max ? `<span class="text-xs text-muted-foreground tabular-nums" data-count="${f.name}">${String(v).length}/${max.toLocaleString('id')}</span>` : ''
+  switch (f.type) {
+    case 'text': return `<div class="space-y-2">${head}<input id="${id}" name="${f.name}" class="input" value="${P.esc(v)}" ${f.name === d().titleField ? 'oninput="suggestSlug()"' : ''}><div class="flex justify-between">${err}<span></span>${counter}</div></div>`
+    case 'textarea': return `<div class="space-y-2">${head}<textarea id="${id}" name="${f.name}" rows="3" class="textarea">${P.esc(v)}</textarea><div class="flex justify-between">${err}<span></span>${counter}</div></div>`
+    case 'markdown': return `<div class="space-y-2" data-tabs-root>${head}
+      <div class="flex items-center justify-between"><div class="tabs-list h-8" data-tabs><button type="button" class="tabs-trigger" data-tab="w-${f.name}" aria-selected="true">Tulis</button><button type="button" class="tabs-trigger" data-tab="p-${f.name}" onclick="previewMd('${f.name}')">Pratinjau</button></div><span class="text-xs text-muted-foreground">Markdown · tanpa HTML mentah</span></div>
+      <div data-panel="w-${f.name}"><textarea id="${id}" name="${f.name}" rows="9" class="textarea font-mono text-[13px] leading-relaxed">${P.esc(v)}</textarea></div>
+      <div data-panel="p-${f.name}" hidden><div id="md-${f.name}" class="min-h-40 rounded-md border bg-white p-4 text-sm"></div></div>
+      <div class="flex justify-between">${err}<span></span>${counter}</div></div>`
+    case 'integer': return `<div class="space-y-2">${head}<input id="${id}" name="${f.name}" inputmode="numeric" class="input max-w-48 tabular-nums" value="${P.esc(v)}">${f.min !== undefined || f.max !== undefined ? `<p class="text-xs text-muted-foreground">${f.min !== undefined ? 'Paling kecil ' + f.min : ''}${f.min !== undefined && f.max !== undefined ? ', ' : ''}${f.max !== undefined ? 'paling besar ' + f.max : ''}</p>` : ''}${err}</div>`
+    case 'boolean': return `<div class="flex items-center justify-between gap-3 rounded-lg border p-3"><div class="space-y-1"><label class="label" for="${id}">${P.esc(f.label)}</label>${badge(f)}</div>
+      <label class="relative inline-flex cursor-pointer items-center"><input id="${id}" name="${f.name}" type="checkbox" class="peer sr-only" ${v ? 'checked' : ''}><span class="h-5 w-9 rounded-full bg-input transition peer-checked:bg-primary"></span><span class="absolute left-0.5 size-4 rounded-full bg-white shadow transition peer-checked:translate-x-4"></span></label></div>`
+    case 'date': return `<div class="space-y-2">${head}<input id="${id}" name="${f.name}" type="date" class="input max-w-48" value="${P.esc(v)}">${err}</div>`
+    case 'select': return `<div class="space-y-2">${head}<select id="${id}" name="${f.name}" class="input">${f.required ? '' : '<option value="">—</option>'}${f.options.map((o) => `<option ${o === v ? 'selected' : ''}>${P.esc(o)}</option>`).join('')}</select>${err}</div>`
+    case 'image': { const m = C.mediaById(v); return `<div class="space-y-2">${head}<div class="flex items-center gap-3 rounded-lg border p-2">
+      ${m ? `<img src="${m.url}" class="size-20 rounded-md object-cover" alt=""><div class="min-w-0 flex-1 text-sm"><div class="truncate font-medium">${P.esc(m.name)}</div><div class="text-xs text-muted-foreground">${m.w}×${m.h} · ${P.size(m.size)}</div></div>` : `<div class="flex size-20 items-center justify-center rounded-md bg-muted text-muted-foreground"><i data-lucide="image"></i></div><div class="flex-1 text-sm text-muted-foreground">Belum ada gambar</div>`}
+      <div class="flex flex-col gap-1"><button type="button" class="btn btn-outline btn-sm" onclick="pickMedia('${f.name}')">${m ? 'Ganti' : 'Pilih'}</button>${m ? `<button type="button" class="btn btn-ghost btn-sm" onclick="setVal('${f.name}', null)">Lepas</button>` : ''}</div></div>${err}</div>` }
+    case 'relation': { const opts = C.entries(f.target); return `<div class="space-y-2">${head}<select id="${id}" name="${f.name}" class="input"><option value="">— tidak ada —</option>${opts.map((e) => `<option value="${e.id}" ${e.id === +v ? 'selected' : ''}>${P.esc(C.title(e))}${C.status(e) === 'draft' ? ' (draf, tidak tampil)' : ''}</option>`).join('')}</select>
+      <p class="text-xs text-muted-foreground">Relasi ke ${P.esc(C.def(f.target).label)} · jika target dihapus: ${f.onDelete === 'clear' ? 'dikosongkan' : 'penghapusan ditolak'}</p>${err}</div>` }
+  }
+}
+function buildForm() {
+  document.getElementById('form').innerHTML = d().fields.map(control).join('') + `<p class="text-xs text-muted-foreground">Formulir dibuat dari definisi <code>${TYPE}</code> skema v${C.type(TYPE).schemaVersion}. Ubah field di <a class="underline" href="app-tipe.html?type=${TYPE}">Tipe konten</a>.</p>`
+  P.tabs(document.getElementById('form')); P.icons()
+}
+function buildParent(parent) {
+  const box = document.getElementById('parent-box'); box.hidden = !d().hierarchical
+  if (!d().hierarchical) return
+  const opts = C.entries(TYPE).filter((e) => !E || e.id !== E.id)
+  document.getElementById('f-parent').innerHTML = `<option value="">— tingkat teratas —</option>` + opts.map((e) => `<option value="${e.id}" ${e.id === parent ? 'selected' : ''}>${'— '.repeat(C.ancestorsOf(e).length)}${P.esc(C.title(e))}${C.status(e) === 'draft' ? ' (draf)' : ''}</option>`).join('')
+}
+function read() {
+  const out = {}
+  for (const f of d().fields) {
+    const el = document.getElementById('f-' + f.name)
+    if (f.type === 'image') out[f.name] = values[f.name] || null
+    else if (f.type === 'boolean') out[f.name] = el.checked
+    else if (f.type === 'relation') out[f.name] = el.value ? +el.value : null
+    else if (f.type === 'integer') out[f.name] = el.value.trim() === '' ? null : /^-?\d+$/.test(el.value.trim()) ? +el.value.trim() : el.value.trim()
+    else out[f.name] = el.value
+  }
+  return { slug: document.getElementById('f-slug').value.trim(), parent: d().hierarchical ? +document.getElementById('f-parent').value || null : null, data: out }
+}
+function setVal(name, v) { Object.assign(values, read().data, { [name]: v }); const s = document.getElementById('f-slug').value; buildForm(); document.getElementById('f-slug').value = s; markDirty() }
+function suggestSlug(force) { if (slugTouched && !force) return; document.getElementById('f-slug').value = C.slugify(document.getElementById('f-' + d().titleField).value); markDirty() }
+function previewMd(name) { document.getElementById('md-' + name).innerHTML = R.markdown(document.getElementById('f-' + name).value) || '<p class="text-muted-foreground">Kosong.</p>' }
+
+function markDirty(on = true) {
+  dirty = on
+  document.querySelectorAll('[data-count]').forEach((c) => { const el = document.getElementById('f-' + c.dataset.count); const max = c.textContent.split('/')[1]; c.textContent = `${el.value.length}/${max}`; c.classList.toggle('text-destructive', el.value.length > +max.replace(/\./g, '')) })
+  showUrl()
+  const st = E ? C.status(E) : 'new'
+  document.getElementById('save').innerHTML = dirty ? '<i data-lucide="save"></i>Simpan draf' : '<i data-lucide="check"></i>Tersimpan'
+  document.getElementById('save').disabled = !dirty && !!E
+  document.getElementById('publish').disabled = !dirty && st === 'published'
+  document.getElementById('publish').innerHTML = dirty ? '<i data-lucide="globe"></i>Simpan & terbitkan' : st === 'published' ? '<i data-lucide="check"></i>Sudah terbit' : '<i data-lucide="globe"></i>Terbitkan'
+  P.icons()
+}
+function showUrl() {
+  const r = read(), pat = C.S.bindings.find((b) => C.template(b.template)?.type === TYPE && C.template(b.template)?.view === 'detail')
+  let draftUrl = '—'
+  if (pat) {
+    if (pat.pattern.includes('*path')) { const anc = r.parent ? [...C.ancestorsOf(C.entry(r.parent)), C.entry(r.parent)].map((a) => C.draft(a).slug) : []; draftUrl = pat.pattern.replace('*path', [...anc, r.slug].join('/')) }
+    else draftUrl = pat.pattern.replace(':slug', r.slug || '…')
+  }
+  document.getElementById('url-draft').textContent = pat ? draftUrl : 'tidak ada rute detail'
+  const live = E && C.published(E) ? R.entryUrl(E, C.published(E), 'published') : null
+  const hidden = E && C.published(E) && d().hierarchical && !C.path(E)
+  document.getElementById('url-live').innerHTML = live && !hidden ? `<a class="text-primary underline" target="_blank" href="pub.html?path=${encodeURIComponent(live)}">${P.esc(live)}</a>` : hidden ? 'tersembunyi, induknya masih draf' : 'belum terbit'
+}
+function paintSide() {
+  const isNew = !E
+  document.querySelector('#back span').textContent = d().label
+  document.getElementById('back').href = `app-entri.html?type=${TYPE}`
+  const last = document.getElementById('crumbs')?.lastElementChild; if (last) last.textContent = isNew ? 'Baru' : C.title(E)
+  document.getElementById('h').textContent = isNew ? `${d().label} baru` : C.title(E)
+  document.getElementById('meta').innerHTML = isNew ? 'Belum disimpan' : `${C.STATUS[C.status(E)]}<span>#${E.id}</span><span>·</span><span>revisi ${C.rev(E)}${E.publishedRev ? `, terbit: revisi ${E.publishedRev}` : ''}</span><span>·</span><span>disimpan ${C.DT(C.draft(E).at)} oleh ${P.esc(C.draft(E).by)}</span>`
+  document.getElementById('preview').href = E ? `pub.html?preview=${E.id}` : '#'
+  document.getElementById('preview').classList.toggle('pointer-events-none', isNew); document.getElementById('preview').classList.toggle('opacity-50', isNew)
+  document.getElementById('danger').hidden = isNew
+  document.getElementById('unpublish').hidden = !E?.publishedRev
+  document.getElementById('rev-count').textContent = E ? `${E.revisions.length} revisi` : ''
+  document.getElementById('revs').innerHTML = E ? [...E.revisions].reverse().map((r) => `<li><button type="button" onclick="openRev(${r.n})" class="flex w-full items-start gap-2 rounded-md p-2 text-left hover:bg-muted">
+    <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full ${r.n === E.publishedRev ? 'bg-success text-white' : r.n === C.rev(E) ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'} text-[10px] font-semibold">${r.n}</span>
+    <span class="min-w-0 flex-1"><span class="flex flex-wrap items-center gap-1"><span class="font-medium">${P.esc(r.note)}</span>${r.n === E.publishedRev ? '<span class="badge badge-success">terbit</span>' : ''}${r.n === C.rev(E) ? '<span class="badge badge-secondary">draf</span>' : ''}</span>
+    <span class="block text-xs text-muted-foreground">${C.DT(r.at)} · ${r.by === C.AGENT ? '<i data-lucide="bot" class="inline size-3"></i> ' : ''}${P.esc(r.by)}${r.schema !== C.type(TYPE).schemaVersion ? ` · skema v${r.schema}` : ''}</span></span></button></li>`).join('') : ''
+  P.icons()
+}
+function clearErrors() { document.querySelectorAll('.field-err').forEach((e) => (e.hidden = true)); document.querySelectorAll('[aria-invalid]').forEach((e) => e.removeAttribute('aria-invalid')); document.getElementById('summary').hidden = true }
+function showErrors(errs) {
+  clearErrors()
+  const items = []
+  for (const [k, msg] of Object.entries(errs)) {
+    const el = document.getElementById('e-' + k), input = document.getElementById('f-' + k)
+    if (el) { el.textContent = msg; el.hidden = false } if (input) input.setAttribute('aria-invalid', 'true')
+    items.push(`<li><a class="underline" href="#f-${k}">${P.esc(k === 'slug' ? 'Slug' : k === 'parent' ? 'Induk' : C.fieldOf(TYPE, k)?.label || k)}</a>: ${P.esc(msg)}</li>`)
+  }
+  document.getElementById('summary-list').innerHTML = items.join(''); document.getElementById('summary').hidden = false
+  document.getElementById('summary').scrollIntoView({ behavior: 'smooth', block: 'center' }); P.icons()
+}
+
+function doSave(after) {
+  const r = C.saveDraft(TYPE, E?.id, read(), base)
+  if (r.conflict) return openConflict()
+  if (r.errors) { showErrors(r.errors); P.toast('Draf belum disimpan', 'error'); return false }
+  const isNew = !E; E = r.entry; base = C.rev(E)
+  if (isNew) history.replaceState(null, '', `?type=${TYPE}&id=${E.id}`)
+  clearErrors(); paintSide(); markDirty(false)
+  if (!after) P.toast(isNew ? 'Entri dibuat sebagai draf. Situs belum berubah.' : `Draf disimpan (revisi ${base}). Situs belum berubah.`)
+  return true
+}
+async function doPublish() {
+  if (dirty && !doSave(true)) return
+  const live = C.published(E)
+  if (live && !(await confirmDialog({ title: 'Terbitkan revisi ' + C.rev(E) + '?', body: `Halaman publik akan menampilkan revisi ini menggantikan revisi ${E.publishedRev}.${live.slug !== C.draft(E).slug ? `<br><br><b>URL berubah</b>: /${live.slug} → /${C.draft(E).slug}` : ''}`, ok: 'Terbitkan' }))) return
+  const r = C.publish(E.id, base)
+  if (r.conflict) return openConflict()
+  if (r.errors) { showErrors(r.errors); return P.toast('Gagal terbit: isian tidak cocok dengan skema aktif', 'error') }
+  paintSide(); markDirty(false)
+  const hidden = d().hierarchical && !C.path(E)
+  P.toast(hidden ? 'Terbit, tetapi belum tampil karena induknya masih draf' : 'Terbit. Situs publik sudah memakai revisi ini.')
+}
+async function doUnpublish() {
+  if (!(await confirmDialog({ title: 'Batalkan terbit?', body: 'Entri hilang dari situs publik (404). Draf dan riwayat tetap ada.', ok: 'Batalkan terbit', danger: true }))) return
+  const r = C.unpublish(E.id, base); if (r.conflict) return openConflict()
+  paintSide(); markDirty(dirty); P.toast('Entri tidak lagi tampil di situs')
+}
+async function doDelete() {
+  const { kids, restrict, clear } = C.deleteImpact(E.id)
+  if (kids.length || restrict.length) {
+    return confirmDialog({ title: 'Entri ini tidak bisa dihapus', ok: 'Mengerti', body: (kids.length ? `<p>Masih punya ${kids.length} halaman anak: ${kids.map((k) => `<b>${P.esc(C.title(k))}</b>`).join(', ')}. Pindahkan atau hapus anaknya dulu.</p>` : '') + (restrict.length ? `<p>Masih dirujuk (relasi <code>restrict</code>) oleh: ${restrict.map((x) => `<b>${P.esc(C.title(x.e))}</b>`).join(', ')}.</p>` : '') })
+  }
+  const ok = await confirmDialog({ title: `Hapus “${C.title(E)}”?`, danger: true, ok: 'Hapus permanen',
+    body: `Entri dan ${E.revisions.length} revisinya dihapus dalam satu tulisan. Tidak bisa dibatalkan.${clear.length ? `<div class="mt-3 rounded-md border p-2"><b>${clear.length} entri akan kehilangan relasi</b> (onDelete: clear) dan mendapat revisi baru:<ul class="mt-1 list-disc pl-5">${clear.map((x) => `<li>${P.esc(C.title(x.e))} · ${P.esc(x.f.label)}</li>`).join('')}</ul></div>` : ''}` })
+  if (!ok) return
+  const r = C.deleteEntry(E.id, base); if (r.conflict) return openConflict()
+  sessionStorage.setItem('cms-proto-flash', `“${C.title(E)}” dihapus` + (r.cleared ? `, relasi di ${r.cleared} entri dikosongkan` : ''))
+  location.href = `app-entri.html?type=${TYPE}`
+}
+
+// Stale writes
+function simulateOther() {
+  if (!E) return P.toast('Simpan entri dulu', 'error')
+  const cur = C.draft(E), f = d().fields.find((x) => ['text', 'textarea', 'markdown'].includes(x.type) && x.name !== d().titleField) || d().fields[0]
+  const data = { ...cur.data, [f.name]: (cur.data[f.name] || '') + (f.type === 'markdown' ? '\n\n_Catatan dari Raka: stok diperbarui._' : ' (diperbarui Raka)') }
+  E.revisions.push({ ...structuredClone(cur), n: C.rev(E) + 1, data, at: C.now(), by: C.OTHER, note: 'Draf disimpan' }); C.save()
+  P.toast(`Raka menyimpan revisi ${C.rev(E)}. Formulirmu masih revisi ${base}.`)
+}
+function openConflict() {
+  const cur = C.draft(E), mine = read()
+  document.getElementById('conflict-who').textContent = `Kamu membuka revisi ${base}. ${cur.by} menyimpan revisi ${cur.n} pada ${C.DT(cur.at)}.`
+  const rows = d().fields.filter((f) => JSON.stringify(cur.data[f.name] ?? '') !== JSON.stringify(mine.data[f.name] ?? ''))
+  document.getElementById('conflict-rows').innerHTML = rows.map((f) => `<tr><td class="font-medium">${P.esc(f.label)}</td><td class="max-w-56 truncate whitespace-normal text-muted-foreground">${P.esc(String(cur.data[f.name] ?? '—')).slice(0, 160)}</td><td class="max-w-56 truncate whitespace-normal">${P.esc(String(mine.data[f.name] ?? '—')).slice(0, 160)}</td></tr>`).join('') || '<tr><td colspan="3" class="text-muted-foreground">Isinya sama.</td></tr>'
+  P.open('dlg-conflict')
+}
+function loadLatest() { P.close('dlg-conflict'); base = C.rev(E); load(); P.toast('Formulir memuat revisi terbaru') }
+function saveOver() { P.close('dlg-conflict'); base = C.rev(E); doSave() }
+
+// Revisions
+function openRev(n) {
+  const r = E.revisions.find((x) => x.n === n), cur = C.draft(E)
+  document.getElementById('rev-title').textContent = `Revisi ${n}${n === E.publishedRev ? ' · terbit' : ''}${n === cur.n ? ' · draf sekarang' : ''}`
+  document.getElementById('rev-sub').textContent = `${r.note} · ${C.DT(r.at)} · ${r.by} · skema v${r.schema}`
+  const show = (f, v) => f.type === 'image' ? (C.mediaById(v) ? `<img src="${C.mediaById(v).url}" class="size-10 rounded object-cover">` : (v ? '<span class="text-destructive">gambar dihapus</span>' : '—')) : f.type === 'relation' ? (C.entry(v) ? P.esc(C.title(C.entry(v))) : '—') : P.esc(String(v ?? '—')).slice(0, 200)
+  const fields = [{ name: '_slug', label: 'Slug' }, ...d().fields]
+  document.getElementById('rev-rows').innerHTML = fields.map((f) => {
+    const a = f.name === '_slug' ? r.slug : r.data[f.name], b = f.name === '_slug' ? cur.slug : cur.data[f.name], same = JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
+    return `<tr class="${same ? 'opacity-60' : 'bg-warning/5'}"><td class="font-medium">${P.esc(f.label)}</td><td class="whitespace-normal">${f.name === '_slug' ? P.esc(a) : show(f, a)}</td><td class="whitespace-normal">${f.name === '_slug' ? P.esc(b) : show(f, b)}</td></tr>`
+  }).join('')
+  document.getElementById('rev-err').hidden = true
+  const btn = document.getElementById('rev-restore'); btn.hidden = n === cur.n
+  btn.onclick = () => {
+    if (dirty) return P.toast('Simpan atau buang editanmu dulu', 'error')
+    const res = C.restore(E.id, n, base)
+    if (res.conflict) { P.close('dlg-rev'); return openConflict() }
+    if (res.errors) { const el = document.getElementById('rev-err'); el.innerHTML = (res.note ? P.esc(res.note) + '<br>' : '') + Object.entries(res.errors).map(([k, m]) => `${P.esc(C.fieldOf(TYPE, k)?.label || k)}: ${P.esc(m)}`).join('<br>'); el.hidden = false; return }
+    base = C.rev(E); P.close('dlg-rev'); load(); P.toast(`Revisi ${n} dipulihkan sebagai draf ${base}. Belum terbit.`)
+  }
+  P.open('dlg-rev')
+}
+
+// Media picker
+function pickMedia(name) { mediaField = name; document.getElementById('media-q').value = ''; paintMedia(); P.open('dlg-media') }
+function paintMedia() {
+  const q = document.getElementById('media-q').value.toLowerCase()
+  document.getElementById('media-grid').innerHTML = C.S.media.filter((m) => m.name.includes(q)).map((m) => `<button type="button" onclick="setVal(mediaField,'${m.id}');P.close('dlg-media')" class="group space-y-1 rounded-lg border p-1.5 text-left hover:border-primary ${values[mediaField] === m.id ? 'ring-2 ring-primary' : ''}"><img src="${m.url}" class="aspect-[4/3] w-full rounded-md object-cover" alt=""><span class="block truncate px-1 text-xs">${P.esc(m.name)}</span></button>`).join('')
+}
+
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = '' } })
+ready(() => { if (qs.get('id') && !E) { document.getElementById('page').innerHTML = '<p class="text-muted-foreground">Entri tidak ditemukan (404).</p>'; return } load() })
+</script>
+</body>
+</html>

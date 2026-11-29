@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipe Ruang CMS</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+</head>
+<body class="bg-muted/40">
+<main class="mx-auto max-w-5xl space-y-10 px-5 py-12">
+  <div class="space-y-2">
+    <h1 class="text-3xl font-semibold tracking-tight">Prototipe Ruang CMS</h1>
+    <p class="text-muted-foreground">Acuan tampilan untuk konten berbasis skema, template publik, dan migrasi (<a class="text-primary underline underline-offset-2" href="../SPEC.md">SPEC.md</a>, <a class="text-primary underline underline-offset-2" href="../PLAN.md">PLAN.md</a>). Memakai tema dan resep komponen starter. Situsnya fiktif: “Kopi Lereng”, roastery kecil di Sleman.</p>
+    <p class="text-sm text-muted-foreground">Aturan tulis di <code>assets/data.js</code> meniru Durable Object: validasi skema, <code>expectedRevision</code>, cakupan slug, relasi <code>onDelete</code>, rute, dan migrasi. Perubahan disimpan di tab ini (sessionStorage). Ganti peran di menu akun kiri bawah. <button class="text-primary underline underline-offset-2" onclick="CMS.reset();location.reload()">Ulang dari awal</button></p>
+  </div>
+
+  <section class="space-y-3">
+    <h2 class="text-sm font-medium text-muted-foreground">Halaman</h2>
+    <div class="grid gap-4 sm:grid-cols-2" id="cards"></div>
+  </section>
+
+  <section class="space-y-3">
+    <h2 class="text-sm font-medium text-muted-foreground">Skenario untuk dicoba (kriteria penerimaan)</h2>
+    <div class="card gap-0 overflow-hidden py-0"><table class="tbl"><thead><tr><th class="w-20">ID</th><th>Coba ini</th></tr></thead><tbody id="scen"></tbody></table></div>
+  </section>
+</main>
+<script>
+const PAGES = [
+  ['Fase 1', 'app-tipe.html?type=produk', 'Tipe konten', 'Daftar field dari definisi JSON, riwayat skema, ekspor. Impor tipe baru atau ubah definisi: uji coba (kesalahan berkas, perubahan, bentrok data), lalu aktifkan dengan versi skema yang diharapkan.', 'blocks'],
+  ['Fase 1', 'app-entri.html?type=produk', 'Daftar entri', 'Kolom dipilih dari definisi; status Draf / Terbit / Terbit · ada draf; halaman berjenjang tampil sebagai pohon.', 'list'],
+  ['Fase 1', 'app-editor.html?type=produk&id=41', 'Editor entri', 'Formulir dibuat dari definisi: teks, Markdown dengan pratinjau, angka, pilihan, ya/tidak, gambar, relasi. Slug dan induk, error per field, konflik revisi, riwayat dan pulihkan, hapus.', 'file-pen-line'],
+  ['Fase 1', 'app-media.html', 'Media', 'Pustaka media (R2 + SQLite), status akses publik atau hanya admin, gambar yang dipakai tidak bisa dihapus.', 'image'],
+  ['Fase 2', 'app-template.html?id=produk-detail', 'Template', 'Editor JSON template dengan pemeriksaan binding langsung dan pratinjau. Draf dari AI yang memakai field privat tidak bisa terbit.', 'layout-template'],
+  ['Fase 2', 'app-rute.html', 'Rute', 'Binding pola ke template terbit, urutan resolusi, uji URL, tolak tabrakan dan route berkas.', 'route'],
+  ['Fase 2–3', 'pub.html?path=/produk', 'Situs publik', 'Yang dilayani Worker dari binding: beranda jurnal, toko, detail produk, halaman berjenjang dengan breadcrumb, 404.', 'globe'],
+  ['Fase 4', 'app-mcp.html', 'Koneksi MCP', 'Alat CMS per scope, grant baca-saja, akun anggota, cabut koneksi. Coba panggil alat sebagai agen.', 'plug'],
+  ['Fase 5', 'app-migrasi.html', 'Migrasi skema', 'Draf dari AI: ganti nama, teks harga ke angka, hapus field. Uji coba sebelum/sesudah, isi nilai yang gagal, aktifkan, migrasi balik.', 'git-merge'],
+]
+document.getElementById('cards').innerHTML = PAGES.map(([area, href, t, d, icon]) => `<a href="${href}" class="group flex gap-4 rounded-xl border bg-card p-5 hover:border-primary/50">
+  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i data-lucide="${icon}" class="size-5"></i></span>
+  <span class="space-y-1"><span class="block text-xs text-muted-foreground">${area}</span><span class="block font-medium group-hover:text-primary">${t}</span><span class="block text-sm text-muted-foreground">${d}</span></span></a>`).join('')
+const SCEN = [
+  ['CMS-01', 'Tipe konten → <b>Impor tipe baru</b> → contoh “acara” → Uji coba → Aktifkan. Menu <b>Acara</b> muncul di sidebar; tambah entri dari formulir yang dibuat otomatis.'],
+  ['CMS-02', 'Editor produk: kosongkan Nama, isi Stok “12 pcs”, atau pakai slug <code>kintamani-natural</code>. Lalu klik <b>Raka menyimpan dari tab lain</b> dan simpan: muncul dialog konflik, editan tetap ada. Hapus kategori “Cara seduh” (relasi <code>clear</code>) dan coba hapus halaman “Tentang kami” (punya anak).'],
+  ['CMS-03', 'Ubah artikel, <b>Simpan draf</b>, buka situs: belum berubah. <b>Terbitkan</b>: berubah. Riwayat → pulihkan revisi lama: jadi draf, tidak terbit.'],
+  ['CMS-04', 'Ubah definisi produk → contoh “Tambah field wajib” atau “Ganti nama field”: ditolak. Contoh “Tambah field opsional” → Uji coba → <b>Simulasi: admin lain mengaktifkan</b> → Aktifkan: 409.'],
+  ['CMS-05', 'Template <code>produk-daftar</code>: ganti <code>columns</code> 4 → 2, simpan, terbitkan, buka <code>/produk</code>. Pulihkan revisi 1.'],
+  ['CMS-06', 'Template <code>produk-detail</code> draf dari MCP memakai <code>entry.stok</code> (privat): tidak bisa terbit. Coba juga <code>"type": "script"</code> atau <code>"href": "javascript:alert(1)"</code>. Ganti peran ke anggota lalu buka pratinjau draf: 404.'],
+  ['CMS-07', 'Situs: <code>/</code> (jurnal), <code>/posts/resep-v60-pagi</code>, <code>/tentang/tim</code> (breadcrumb), <code>/grosir/syarat</code> (404 karena induk draf), <code>/posts/jam-buka-desember</code> (draf, 404).'],
+  ['CMS-08', 'Koneksi MCP: simpan draf sebagai agen, lalu lihat situs tidak berubah. Ganti ke “Hanya baca” dan coba lagi; coba “Terbitkan”; cabut koneksi.'],
+  ['CMS-09', 'Media: hapus <code>gayo-wine.jpg</code> (dipakai) dan <code>draf-sampul.jpg</code> (hanya draf, akses admin).'],
+  ['CMS-10', 'Migrasi: Jalankan uji coba → “hubungi kami” gagal dikonversi → isi nilai → uji coba lagi → Aktifkan → buka <code>/produk</code>. Coba juga <b>Simulasi: entri diubah</b> sebelum aktivasi, lalu buat migrasi balik.'],
+]
+document.getElementById('scen').innerHTML = SCEN.map(([id, t]) => `<tr><td class="align-top font-mono text-xs">${id}</td><td class="whitespace-normal">${t}</td></tr>`).join('')
+lucide.createIcons()
+</script>
+</body>
+</html>

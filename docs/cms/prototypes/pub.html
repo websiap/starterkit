@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kopi Lereng</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+</head>
+<body class="bg-stone-200">
+<!-- Prototype chrome: an address bar to try URLs. Everything below it is what the Worker would serve. -->
+<div class="sticky top-0 z-30 flex items-center gap-2 border-b border-stone-300 bg-stone-100 px-3 py-2 text-sm">
+  <a href="index.html" class="btn btn-ghost btn-sm text-stone-600" title="Daftar prototipe"><i data-lucide="layout-grid"></i></a>
+  <button class="btn btn-ghost btn-icon size-8 text-stone-600" onclick="history.back()" aria-label="Kembali"><i data-lucide="arrow-left"></i></button>
+  <form class="flex flex-1 items-center rounded-full border border-stone-300 bg-white px-3" onsubmit="event.preventDefault();go(document.getElementById('addr').value)">
+    <i data-lucide="lock" class="size-3.5 text-stone-400"></i><span class="pl-2 text-stone-400">kopilereng.id</span>
+    <input id="addr" class="h-8 flex-1 bg-transparent font-mono text-[13px] outline-none" spellcheck="false">
+  </form>
+  <span id="status" class="hidden rounded-full px-2 py-0.5 font-mono text-xs sm:inline"></span>
+  <a href="app-entri.html?type=artikel" class="btn btn-outline btn-sm hidden bg-white sm:inline-flex"><i data-lucide="panels-top-left"></i>Admin</a>
+</div>
+
+<div id="site" class="min-h-[calc(100svh-49px)] bg-[#fbf8f3] font-sans text-stone-800">
+  <div id="banner"></div>
+  <header class="border-b border-stone-200">
+    <div class="mx-auto flex max-w-5xl items-center gap-6 px-5 py-4">
+      <a href="/" data-nav class="flex items-center gap-2 font-semibold tracking-tight text-stone-900"><span class="flex size-8 items-center justify-center rounded-full bg-stone-900 text-amber-200"><i data-lucide="mountain" class="size-4"></i></span>Kopi Lereng</a>
+      <nav class="ml-auto flex gap-5 text-sm text-stone-600"><a href="/" data-nav class="hover:text-stone-900">Jurnal</a><a href="/produk" data-nav class="hover:text-stone-900">Toko</a><a href="/tentang" data-nav class="hover:text-stone-900">Tentang</a><a href="/kontak" data-nav class="hover:text-stone-900">Kontak</a></nav>
+    </div>
+  </header>
+  <div id="view"></div>
+  <footer class="mt-10 border-t border-stone-200"><div class="mx-auto flex max-w-5xl flex-wrap justify-between gap-2 px-5 py-6 text-xs text-stone-500"><span>© 2026 Kopi Lereng · Sleman (usaha fiktif)</span><span>Dibuat dengan Ruang</span></div></footer>
+</div>
+
+<script>
+const C = window.CMS
+const qs = new URLSearchParams(location.search)
+const role = localStorage.getItem('cms-proto-role') || 'admin'
+function go(path, push = true) {
+  path = '/' + String(path || '/').replace(/^\/+/, '')
+  if (push) history.pushState(null, '', `?path=${encodeURIComponent(path)}`)
+  render(path, null)
+}
+function setStatus(code, extra = '') {
+  const el = document.getElementById('status'); el.textContent = code + (extra ? ' · ' + extra : '')
+  el.className = 'hidden rounded-full px-2 py-0.5 font-mono text-xs sm:inline ' + (code === 200 ? 'bg-emerald-100 text-emerald-800' : code === 404 ? 'bg-red-100 text-red-800' : 'bg-stone-200 text-stone-700')
+}
+const notFound = (msg) => `<section class="mx-auto max-w-xl px-5 py-24 text-center"><p class="font-mono text-sm text-amber-700">404</p><h1 class="mt-2 text-3xl font-semibold text-stone-900">Halaman tidak ditemukan</h1><p class="mt-3 text-stone-500">${msg || 'Mungkin alamatnya salah, atau halaman ini belum diterbitkan.'}</p><a href="/" data-nav class="mt-6 inline-block text-amber-800 underline">Kembali ke beranda</a></section>`
+function render(path, previewId) {
+  const view = document.getElementById('view'), banner = document.getElementById('banner')
+  banner.innerHTML = ''
+  document.getElementById('addr').value = previewId ? `/admin/cms/preview/${previewId}` : path
+  if (previewId) {
+    // Draft preview is an admin route, not a query flag on public URLs (SPEC §2).
+    if (role !== 'admin') { setStatus(404); view.innerHTML = notFound('Pratinjau draf hanya untuk admin yang masuk. Pengunjung anonim mendapat 404.'); return }
+    const e = C.entry(previewId), t = e && C.S.templates.find((x) => x.type === e.type && x.view === 'detail' && x.publishedRev)
+    if (!e || !t) { setStatus(404); view.innerHTML = notFound('Tidak ada template detail terbit untuk tipe ini.'); return }
+    banner.innerHTML = `<div class="flex flex-wrap items-center gap-3 bg-amber-100 px-5 py-2 text-sm text-amber-900"><i data-lucide="eye" class="size-4"></i><b>Pratinjau draf</b> “${R.esc(C.title(e))}” rev. ${C.rev(e)} · hanya admin · <code class="text-xs">Cache-Control: no-store</code><a href="app-editor.html?id=${e.id}" class="ml-auto underline">Kembali ke editor</a></div>`
+    setStatus(200, 'no-store')
+    view.innerHTML = R.render(C.tPublished(t).layout, R.context(t, null, e, 'preview'))
+  } else {
+    const r = C.resolve(path)
+    if (r.fileRoute) { setStatus(200, 'route berkas'); view.innerHTML = `<section class="mx-auto max-w-xl px-5 py-24 text-center text-stone-500"><p>Path <code>${R.esc(path)}</code> dilayani route berkas plugin (mis. aplikasi atau API), bukan binding CMS.</p><a href="app-entri.html" class="mt-4 inline-block text-amber-800 underline">Buka admin</a></section>`; return }
+    if (r.notFound) { setStatus(404); view.innerHTML = notFound(); document.title = 'Tidak ditemukan · Kopi Lereng'; return }
+    setStatus(200, `${r.binding.pattern} → ${r.template.id}`)
+    view.innerHTML = R.render(C.tPublished(r.template).layout, R.context(r.template, C.tPublished(r.template).layout, r.entry, 'published'))
+    document.title = (r.entry ? C.title(r.entry, C.published(r.entry)) + ' · ' : '') + 'Kopi Lereng'
+  }
+  lucide.createIcons(); window.scrollTo(0, 0)
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-nav]'); if (!a) return
+  const href = a.getAttribute('href'); if (!href?.startsWith('/')) return
+  e.preventDefault(); go(href)
+})
+window.addEventListener('popstate', () => go(new URLSearchParams(location.search).get('path') || '/', false))
+document.addEventListener('DOMContentLoaded', () => { if (qs.get('preview')) render('/', +qs.get('preview')); else go(qs.get('path') || '/', false); lucide.createIcons() })
+</script>
+</body>
+</html>

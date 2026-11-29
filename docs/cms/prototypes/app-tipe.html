@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipe konten · Ruang</title>
+<script src="assets/theme.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.70.0/dist/umd/lucide.min.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/render.js"></script>
+<script src="assets/shell.js"></script>
+</head>
+<body>
+<main id="page" data-page="tipe" data-crumbs="Skema|Tipe konten" class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">Tipe konten</h1>
+      <p class="text-sm text-muted-foreground">Definisi JSON menentukan formulir dan validasi. Mengimpor tipe baru langsung menambah menu dan editornya, tanpa deploy.</p>
+    </div>
+    <button class="btn btn-primary" onclick="openImport(null)"><i data-lucide="file-up"></i>Impor tipe baru</button>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[260px_1fr]">
+    <div id="types" class="space-y-1"></div>
+    <div id="detail" class="space-y-6"></div>
+  </div>
+</main>
+
+<!-- Import → dry run → activate -->
+<div id="dlg-import" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="flex max-h-[92vh] w-full max-w-5xl flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg">
+    <div class="flex items-start justify-between gap-3">
+      <div><h2 id="imp-title" class="text-lg font-semibold"></h2><p class="text-sm text-muted-foreground">Uji coba tidak menulis apa pun. Aktivasi mengulang pemeriksaan dengan versi skema yang diharapkan.</p></div>
+      <button class="btn btn-ghost btn-icon" data-close aria-label="Tutup"><i data-lucide="x"></i></button>
+    </div>
+    <div class="grid min-h-0 flex-1 gap-4 md:grid-cols-2">
+      <div class="flex min-h-0 flex-col gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="btn btn-outline btn-sm"><i data-lucide="upload"></i>Pilih berkas .json<input type="file" accept=".json,application/json" class="hidden" onchange="readFile(this)"></label>
+          <span class="text-xs text-muted-foreground">atau tempel/ubah di bawah · contoh:</span>
+          <span id="samples" class="flex flex-wrap gap-1"></span>
+        </div>
+        <textarea id="imp-json" spellcheck="false" class="code min-h-[50vh] flex-1 resize-none" oninput="stale()"></textarea>
+        <p class="text-xs text-muted-foreground">Batas berkas 64 KB · 50 field · revisi 256 KB (usulan untuk Step 1.1).</p>
+      </div>
+      <div class="flex min-h-0 flex-col gap-3 overflow-auto">
+        <div id="imp-result" class="space-y-3"><div class="flex h-full min-h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Jalankan uji coba untuk melihat perubahan.</div></div>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+      <button id="imp-sim" class="btn btn-ghost btn-sm text-muted-foreground" onclick="simulateStale()" hidden><i data-lucide="users"></i>Simulasi: admin lain mengaktifkan versi baru</button>
+      <span></span>
+      <div class="flex gap-2"><button class="btn btn-outline" onclick="runDry()"><i data-lucide="flask-conical"></i>Uji coba</button><button id="imp-go" class="btn btn-primary" disabled onclick="activate()"><i data-lucide="zap"></i>Aktifkan</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- View a past schema version -->
+<div id="dlg-ver" data-overlay hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="flex max-h-[85vh] w-full max-w-2xl flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg">
+    <h2 id="ver-title" class="text-lg font-semibold"></h2>
+    <pre id="ver-json" class="code min-h-0 overflow-auto whitespace-pre"></pre>
+    <div class="flex justify-end gap-2"><button class="btn btn-outline" data-close>Tutup</button></div>
+  </div>
+</div>
+
+<script>
+const C = window.CMS
+let sel = new URLSearchParams(location.search).get('type') || C.S.types[0].id
+let editing = null, lastDry = null
+
+function paintList() {
+  document.getElementById('types').innerHTML = C.S.types.map((t) => `<button onclick="sel='${t.id}';paint()" class="flex w-full items-center gap-3 rounded-lg border p-3 text-left ${t.id === sel ? 'border-primary bg-primary/5' : 'bg-card hover:bg-muted/50'}">
+    <span class="flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"><i data-lucide="${typeIcon(t.id)}" class="size-4"></i></span>
+    <span class="min-w-0 flex-1"><span class="block font-medium">${P.esc(t.definition.label)}</span><span class="block text-xs text-muted-foreground"><code>${t.id}</code> · v${t.schemaVersion} · ${C.entries(t.id).length} entri</span></span>
+    ${t.builtin ? '<span class="badge badge-outline">bawaan</span>' : ''}</button>`).join('')
+}
+function flags(f) {
+  const out = []
+  if (f.required) out.push('<span class="badge badge-secondary">wajib</span>')
+  out.push(f.public ? '<span class="badge badge-success">publik</span>' : '<span class="badge badge-outline text-muted-foreground"><i data-lucide="eye-off"></i>privat</span>')
+  if (f.type === 'relation') out.push(`<span class="badge badge-outline">→ ${f.target} · ${f.onDelete || 'restrict'}</span>`)
+  if (f.type === 'select') out.push(`<span class="badge badge-outline" title="${P.esc(f.options.join(', '))}">${f.options.length} pilihan</span>`)
+  if (f.maxLength) out.push(`<span class="badge badge-outline">maks ${f.maxLength}</span>`)
+  if (f.min !== undefined || f.max !== undefined) out.push(`<span class="badge badge-outline">${f.min ?? '−∞'}…${f.max ?? '∞'}</span>`)
+  if ('default' in f) out.push(`<span class="badge badge-outline">bawaan: ${P.esc(String(f.default))}</span>`)
+  return out.join(' ')
+}
+function paintDetail() {
+  const t = C.type(sel), d = t.definition
+  const tps = C.S.templates.filter((x) => x.type === sel), mg = C.S.migrations.filter((m) => m.type === sel && m.status === 'draft')
+  document.getElementById('detail').innerHTML = `
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 class="text-xl font-semibold">${P.esc(d.label)}</h2><p class="text-sm text-muted-foreground"><code>${d.id}</code> · skema v${t.schemaVersion} · judul dari <code>${d.titleField}</code>${d.hierarchical ? ' · berjenjang (induk dan <code>*path</code>)' : ''}</p></div>
+      <div class="flex flex-wrap gap-2"><a class="btn btn-outline btn-sm" href="app-entri.html?type=${sel}"><i data-lucide="list"></i>${C.entries(sel).length} entri</a><button class="btn btn-outline btn-sm" onclick="exportDef()"><i data-lucide="download"></i>Ekspor JSON</button><button class="btn btn-primary btn-sm" onclick="openImport('${sel}')"><i data-lucide="file-pen-line"></i>Ubah definisi</button></div>
+    </div>
+    ${mg.length ? `<a href="app-migrasi.html?id=${mg[0].id}" class="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm hover:bg-warning/10"><i data-lucide="git-merge" class="size-4 text-warning"></i><span class="flex-1"><b>Draf migrasi menunggu</b> dari ${P.esc(mg[0].by)}: ${mg[0].doc.operations.map((o) => o.op === 'rename' ? `ganti nama ${o.from} → ${o.to}` : o.op === 'changeType' ? `${o.field} jadi ${o.to}` : o.op === 'remove' ? `hapus ${o.field}` : `${o.field} wajib`).join(', ')}.</span><span class="text-primary">Tinjau</span></a>` : ''}
+    <div class="card gap-0 overflow-x-auto py-0"><table class="tbl"><thead><tr><th class="w-8">#</th><th>Field</th><th>Jenis</th><th>Aturan</th></tr></thead><tbody>
+      ${d.fields.map((f, i) => `<tr><td class="text-muted-foreground tabular-nums">${i + 1}</td><td><div class="font-medium">${P.esc(f.label)}${f.name === d.titleField ? ' <span class="badge badge-default">judul</span>' : ''}</div><code class="text-xs text-muted-foreground">${f.name}</code></td><td><span class="inline-flex items-center gap-1.5"><i data-lucide="${C.FIELD_ICON[f.type]}" class="size-4 text-muted-foreground"></i>${C.FIELD_LABEL[f.type]}</span></td><td class="whitespace-normal"><div class="flex flex-wrap gap-1">${flags(f)}</div></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="grid gap-6 md:grid-cols-2">
+      <div class="card gap-3 px-5"><h3 class="font-medium">Riwayat skema</h3><ol class="space-y-1 text-sm">${[...t.history].reverse().map((h) => `<li><button onclick="openVer(${h.v})" class="flex w-full items-start gap-2 rounded-md p-2 text-left hover:bg-muted"><span class="badge ${h.v === t.schemaVersion ? 'badge-default' : 'badge-outline'}">v${h.v}</span><span class="min-w-0"><span class="block">${P.esc(h.note)}</span><span class="block text-xs text-muted-foreground">${C.DT(h.at)} · ${P.esc(h.by)}</span></span></button></li>`).join('')}</ol></div>
+      <div class="card gap-3 px-5"><h3 class="font-medium">Dipakai oleh</h3>
+        <div class="space-y-1 text-sm">${tps.map((x) => `<a href="app-template.html?id=${x.id}" class="flex items-center gap-2 rounded-md p-2 hover:bg-muted"><i data-lucide="layout-template" class="size-4 text-muted-foreground"></i><span class="flex-1">${x.id}</span><span class="text-xs text-muted-foreground">${x.view === 'list' ? 'daftar' : 'detail'}</span></a>`).join('') || '<p class="text-muted-foreground">Belum ada template.</p>'}
+        ${C.S.types.flatMap((o) => o.definition.fields.filter((f) => f.type === 'relation' && f.target === sel).map((f) => `<div class="flex items-center gap-2 rounded-md p-2"><i data-lucide="link-2" class="size-4 text-muted-foreground"></i><span class="flex-1">${P.esc(o.definition.label)} · ${P.esc(f.label)}</span><span class="text-xs text-muted-foreground">${f.onDelete || 'restrict'}</span></div>`)).join('')}</div>
+        <p class="text-xs text-muted-foreground">Field privat (${d.fields.filter((f) => !f.public).map((f) => f.name).join(', ') || 'tidak ada'}) tidak pernah dikirim ke template.</p></div>
+    </div>`
+}
+function paint() { paintList(); paintDetail(); history.replaceState(null, '', `?type=${sel}`); P.icons() }
+
+// Import dialog
+const SAMPLES = {
+  'Tipe baru “acara”': () => ({ formatVersion: 1, id: 'acara', label: 'Acara', titleField: 'nama', fields: [
+    { name: 'nama', type: 'text', label: 'Nama acara', required: true, public: true, maxLength: 120 },
+    { name: 'tanggal', type: 'date', label: 'Tanggal', required: true, public: true },
+    { name: 'kuota', type: 'integer', label: 'Kuota peserta', min: 1, max: 200, default: 20, public: true },
+    { name: 'poster', type: 'image', label: 'Poster', public: true },
+    { name: 'deskripsi', type: 'markdown', label: 'Deskripsi', public: true },
+    { name: 'pembicara', type: 'relation', label: 'Artikel terkait', target: 'artikel', onDelete: 'clear', public: true },
+    { name: 'catatan_internal', type: 'textarea', label: 'Catatan internal' },
+  ] }),
+  'Berkas salah': () => ({ formatVersion: 1, id: 'Promo', label: 'Promo', titleField: 'judul', hooks: { beforeSave: 'fetch(...)' }, fields: [
+    { name: 'judul', type: 'text', label: 'Judul', required: true },
+    { name: 'slug', type: 'text', label: 'Slug' },
+    { name: 'diskon', type: 'integer', label: 'Diskon', min: 50, max: 10, default: 70 },
+    { name: 'warna', type: 'color', label: 'Warna' },
+    { name: 'judul', type: 'textarea', label: 'Judul lagi', placeholder: 'x' },
+  ] }),
+}
+function samplesFor(id) {
+  const out = id ? {
+    'Tambah field opsional': () => { const d = structuredClone(C.def(id)); d.fields.splice(2, 0, { name: 'asal', type: 'text', label: 'Asal daerah', public: true, maxLength: 80 }); return d },
+    'Tambah field wajib': () => { const d = structuredClone(C.def(id)); d.fields.push({ name: 'berat_gram', type: 'integer', label: 'Berat (gram)', required: true, min: 1, public: true }); return d },
+    'Ganti nama field': () => { const d = structuredClone(C.def(id)); const f = d.fields.find((x) => x.name === d.titleField); f.name = 'judul_baru'; d.titleField = 'judul_baru'; return d },
+    'Jadikan privat': () => { const d = structuredClone(C.def(id)); d.fields.find((x) => x.public && x.name !== d.titleField).public = false; return d },
+  } : SAMPLES
+  document.getElementById('samples').innerHTML = Object.keys(out).map((k) => `<button class="badge badge-outline hover:bg-muted" data-s="${P.esc(k)}">${P.esc(k)}</button>`).join('')
+  document.getElementById('samples').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { document.getElementById('imp-json').value = JSON.stringify(out[b.dataset.s](), null, 2); stale(); runDry() } }
+}
+function openImport(id) {
+  editing = id
+  document.getElementById('imp-title').textContent = id ? `Ubah definisi ${C.def(id).label} (sekarang v${C.type(id).schemaVersion})` : 'Impor tipe konten baru'
+  document.getElementById('imp-json').value = id ? JSON.stringify(C.def(id), null, 2) : JSON.stringify(SAMPLES['Tipe baru “acara”'](), null, 2)
+  samplesFor(id); stale(); P.open('dlg-import')
+}
+function readFile(input) {
+  const f = input.files[0]; if (!f) return
+  if (f.size > C.LIMITS.fileBytes) { P.toast('Berkas lebih dari 64 KB', 'error'); return }
+  f.text().then((s) => { document.getElementById('imp-json').value = s; stale(); runDry() })
+}
+function stale() { lastDry = null; document.getElementById('imp-go').disabled = true; document.getElementById('imp-sim').hidden = true }
+function runDry() {
+  const out = document.getElementById('imp-result'), src = document.getElementById('imp-json').value
+  let doc
+  try { doc = JSON.parse(src) } catch (e) { out.innerHTML = `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><b class="text-destructive">JSON tidak valid.</b> <span class="text-muted-foreground">${P.esc(e.message)}</span></div>`; return }
+  if (editing && doc.id !== editing) { out.innerHTML = `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">ID tipe harus tetap “${editing}”.</div>`; return }
+  if (!editing && C.type(doc.id)) { out.innerHTML = `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><b class="text-destructive">Tipe “${P.esc(doc.id)}” sudah ada.</b> Buka tipe itu lalu pilih “Ubah definisi”.</div>`; return }
+  const r = C.dryRunDefinition(doc)
+  lastDry = { doc, base: r.base ?? 0, ok: !r.errors.length && !r.conflicts.length }
+  const icon = { add: 'plus', remove: 'minus', change: 'pencil', none: 'equal' }
+  out.innerHTML = `
+    <div class="flex items-center gap-2 rounded-lg border p-3 ${lastDry.ok ? 'border-success/40 bg-success/5' : 'border-destructive/40 bg-destructive/5'}"><i data-lucide="${lastDry.ok ? 'circle-check' : 'circle-x'}" class="size-5 ${lastDry.ok ? 'text-success' : 'text-destructive'}"></i>
+      <div class="text-sm"><b>${lastDry.ok ? 'Bisa diaktifkan' : 'Tidak bisa diaktifkan'}</b><div class="text-muted-foreground">${r.isNew ? 'Tipe baru, skema v1' : `Dari v${r.base} ke v${r.base + 1}`} · uji coba ${C.DT(C.now())}</div></div></div>
+    ${r.errors.length ? `<div class="space-y-1"><h4 class="text-sm font-medium">Kesalahan berkas (${r.errors.length})</h4><ul class="space-y-1 text-sm">${r.errors.map((e) => `<li class="flex gap-2 rounded-md border border-destructive/30 p-2"><code class="shrink-0 text-xs text-destructive">${P.esc(e.path)}</code><span>${P.esc(e.msg)}</span></li>`).join('')}</ul></div>` : ''}
+    ${r.conflicts.length ? `<div class="space-y-1"><h4 class="text-sm font-medium">Bentrok dengan data (${r.conflicts.length})</h4><ul class="space-y-1 text-sm">${r.conflicts.map((c) => `<li class="rounded-md border border-warning/40 bg-warning/5 p-2">${P.esc(c.text)}${c.migrate ? ` <a class="text-primary underline" href="app-migrasi.html">Buat migrasi</a>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${r.changes.length && !r.errors.length ? `<div class="space-y-1"><h4 class="text-sm font-medium">Perubahan</h4><ul class="space-y-1 text-sm">${r.changes.map((c) => `<li class="flex items-center gap-2"><i data-lucide="${icon[c.kind]}" class="size-3.5 text-muted-foreground"></i>${P.esc(c.text)}</li>`).join('')}</ul></div>` : ''}
+    ${!r.errors.length && !r.isNew ? `<p class="text-xs text-muted-foreground">Diperiksa terhadap ${C.entries(doc.id).length} entri (draf dan terbit) dan binding di template terbit.</p>` : ''}`
+  document.getElementById('imp-go').disabled = !lastDry.ok
+  document.getElementById('imp-sim').hidden = !lastDry.ok || r.isNew
+  P.icons()
+}
+function simulateStale() {
+  const t = C.type(editing); t.schemaVersion++; t.history.push({ v: t.schemaVersion, at: C.now(), by: C.OTHER, note: 'Label diubah dari perangkat lain', definition: t.definition }); C.save()
+  P.toast(`${C.OTHER} mengaktifkan v${t.schemaVersion}. Uji cobamu masih untuk v${lastDry.base}.`); paint()
+}
+async function activate() {
+  if (!lastDry?.ok) return
+  const r = C.activateDefinition(lastDry.doc, lastDry.base, editing ? 'Ubah definisi lewat admin' : `Impor ${lastDry.doc.id}.json`)
+  if (r.conflict) { document.getElementById('imp-result').insertAdjacentHTML('afterbegin', `<div class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"><b class="text-destructive">409 · Konflik versi.</b> ${P.esc(r.conflict)} Tidak ada yang berubah.</div>`); document.getElementById('imp-go').disabled = true; return }
+  if (r.rejected) { runDry(); return }
+  P.close('dlg-import'); sel = lastDry.doc.id
+  sessionStorage.setItem('cms-proto-flash', `${lastDry.doc.label} aktif di skema v${r.version}` + (editing ? '' : '. Menu dan editornya sudah tersedia.'))
+  location.href = `?type=${sel}`
+}
+function exportDef() {
+  const blob = new Blob([JSON.stringify(C.def(sel), null, 2) + '\n'], { type: 'application/json' })
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${sel}.json`; a.click(); P.toast(`${sel}.json diunduh (skema v${C.type(sel).schemaVersion})`)
+}
+function openVer(v) { const h = C.type(sel).history.find((x) => x.v === v); document.getElementById('ver-title').textContent = `${C.def(sel).label} · skema v${v}`; document.getElementById('ver-json').textContent = JSON.stringify(h.definition, null, 2); P.open('dlg-ver') }
+ready(() => { if (!C.type(sel)) sel = C.S.types[0].id; paint(); const f = sessionStorage.getItem('cms-proto-flash'); if (f) { sessionStorage.removeItem('cms-proto-flash'); P.toast(f) } })
+</script>
+</body>
+</html>
