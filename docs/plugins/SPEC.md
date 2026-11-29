@@ -50,6 +50,7 @@ src/features/<name>/
   contract.ts          types and input parsing shared by routes and server
   server.ts            SQL and rules, runs inside the Durable Object (any number of files)
   settings.ts          admin-editable options (optional, docs/settings/SPEC.md)
+  tools.ts             operations offered to AI apps through MCP (optional, docs/mcp/SPEC.md 4)
   routes/api/**.ts     API routes under /api
   routes/public/**.tsx server-rendered pages
   routes/app/**.tsx    pages of the /app SPA
@@ -148,6 +149,16 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 - A fallback (`routes/public/[...path].tsx`, exporting only `GET`) serves pages whose paths are data, such as pages stored in the database. The 404 handler asks the enabled plugins' fallbacks in plugin order and shows the first response; a fallback returns `null` for a path that is not its own. It is the only catch-all route: `routes/public/docs/[...path].tsx` is refused.
 - A plugin can serve its own SPA outside `/app` and `/admin` with `spaPage()` from `src/server/spa.tsx`.
 
+### Tools (`tools.ts`)
+
+A feature may expose operations to AI apps through the MCP server (the `mcp` plugin, docs/mcp/SPEC.md). `src/features/<name>/tools.ts` default-exports an object of `defineTool({...})` (from `src/server/tool.ts`), keyed `<name>.<operation>`.
+
+- **Found automatically** (`src/server/tools.ts` globs `src/features/*/tools.ts`) and validated at import: the key must start with the plugin's name, both schemas are JSON Schema objects with `additionalProperties: false`, and `description`, `kind`, `parse` and `run` are required. A bad file stops the Worker from starting.
+- **Only enabled plugins' tools are offered.** Disabling a plugin removes its tools; a project plugin gains its tools by having the file, with no edit to `main` and no new hook.
+- **Call path** (every call, docs/mcp/SPEC.md 4.3): `POST /mcp` with a Bearer token → `db.mcpAuthenticate(token)` (a read RPC: live account, grant and scopes) → `callTool`: the tool exists, the grant's scope allows it (`read` needs `mcp:read`, `write` needs `mcp:write`), the role allows it (`access: 'admin'`), the arguments declare no unknown field, the feature's `parse` accepts them → `run(db, user, args)` in the Worker, calling the feature's existing RPC methods with `user.id` → the data is checked against `outputSchema`. A tool the caller may not call is not listed and answers like an unknown name; a missing scope is an OAuth challenge instead.
+- **Rules for `run`:** the user comes from the token, never from the arguments; ownership stays in `server.ts` (a record the user does not own answers like a missing one); the RPC methods keep their `read(...)`/`write(...)` classification, so a write waits for a backup and a read does not; the result holds only what `outputSchema` declares.
+- **Tests:** a plugin's tool tests sit next to it (see `features/notes/tools.test.ts`) and call `callTool` with a caller built from a real session. Tests of the registry itself are in `tests/tools.test.ts`; a synthetic project plugin that gains and loses a tool is in `src/features/mcp/transport.test.ts`.
+
 ### The browser manifest (`client.ts`)
 
 ```ts
@@ -227,6 +238,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | API routes, public pages, SPA pages | not served (404) |
 | sidebar entries, top-bar components | not shown |
 | filters | do not run |
+| MCP tools (`tools.ts`) | not offered |
 | tests | skipped (`vitest.config.ts` excludes the folder) |
 
 ## Enforcement
