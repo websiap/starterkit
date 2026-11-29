@@ -90,6 +90,14 @@ export function buildRegistry(modules: Record<string, { default: SettingsDeclara
     if (plugin && off.has(plugin)) settings[key] = { ...settings[key]!, hidden: true }
   }
 
+  for (const section of sections.values()) {
+    if (section.toggle === undefined) continue
+    const toggle = settings[section.toggle]
+    if (!toggle || toggle.section !== section.id || toggle.type !== 'boolean') {
+      throw new Error(`Section "${section.id}" in ${section.file}: toggle "${section.toggle}" must be a boolean setting of that section.`)
+    }
+  }
+
   const sorted = [...sections.values()]
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(({ file: _file, ...section }) => section)

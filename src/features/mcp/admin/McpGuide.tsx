@@ -18,8 +18,10 @@ const saved = (settings: SettingsMap, key: string) => { const state = settings[k
  * It also offers the origin of the open page as the base URL. Only offered: the admin still saves it, because the
  * base URL is never derived from the request (SPEC 8).
  */
-export default function McpGuide({ settings, baseUrlEdit, onUseBaseUrl }: {
+export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
   settings: SettingsMap
+  /** "Aktifkan MCP" is off on the page (an unsaved edit counts): only "Cabut semua koneksi" stays, once MCP was set up. */
+  off: boolean
   /** The pending edit of `mcp.baseUrl`: undefined when unchanged, null when reset to its default. */
   baseUrlEdit?: unknown
   /** Puts a value into the `mcp.baseUrl` field as an unsaved edit. */
@@ -48,6 +50,15 @@ export default function McpGuide({ settings, baseUrlEdit, onUseBaseUrl }: {
     toast.success(revoked === 0 ? 'Tidak ada koneksi yang aktif.' : `${revoked} koneksi dicabut.`)
   }
 
+  const revoke = <>
+    <div><Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}><Unplug />Cabut semua koneksi</Button></div>
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} destructive title="Cabut semua koneksi MCP?"
+      description="Setiap aplikasi AI yang terhubung ke akun siapa pun langsung berhenti bekerja, dan permintaan persetujuan yang tertunda dibatalkan. Tindakan ini tidak bisa dibatalkan." confirmLabel="Cabut semua" onConfirm={revokeAll} />
+  </>
+
+  // Paused or never used: no guide. Revoking stays reachable once MCP was set up, since pausing keeps connections.
+  if (off) return baseUrl ? <div className="text-sm">{revoke}</div> : null
+
   return <div className="grid gap-4 text-sm">
     {enabled && !runtime && <Alert variant="destructive" role="alert"><AlertDescription>
       MCP diaktifkan, tetapi belum bisa dipakai: {problems.join(' dan ')}. Selama pengaturan tersimpan belum lengkap, semua permintaan MCP ditolak. Lengkapi pengaturan di bawah, lalu simpan.
@@ -67,16 +78,12 @@ export default function McpGuide({ settings, baseUrlEdit, onUseBaseUrl }: {
       <Button type="button" variant="outline" size="sm" onClick={() => onUseBaseUrl(suggest)}><Link />Pakai sebagai URL dasar</Button>
     </div>}
 
-    {!enabled && <Alert role="status"><AlertDescription>MCP nonaktif. Alamat dan halaman persetujuan menjawab "tidak ditemukan" sampai Anda mengaktifkannya dan menyimpan.</AlertDescription></Alert>}
-
     <div className="space-y-2 text-muted-foreground">
       <p><span className="font-medium text-foreground">Menjeda.</span> Matikan "Aktifkan MCP" lalu simpan. Semua akses berhenti, tetapi koneksi tetap tersimpan dan berlaku lagi saat Anda mengaktifkannya kembali.</p>
       <p><span className="font-medium text-foreground">Memutus.</span> "Cabut semua koneksi" mengakhiri setiap koneksi semua pengguna secara permanen. Pengguna harus menyetujui ulang dari awal. Mengubah URL dasar atau daftar klien juga memutus semuanya.</p>
       <p><span className="font-medium text-foreground">Izin tulis.</span> Aplikasi AI yang diberi izin tulis dapat membuat, mengubah, dan menghapus catatan pengguna, termasuk menerbitkannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.</p>
     </div>
 
-    <div><Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}><Unplug />Cabut semua koneksi</Button></div>
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} destructive title="Cabut semua koneksi MCP?"
-      description="Setiap aplikasi AI yang terhubung ke akun siapa pun langsung berhenti bekerja, dan permintaan persetujuan yang tertunda dibatalkan. Tindakan ini tidak bisa dibatalkan." confirmLabel="Cabut semua" onConfirm={revokeAll} />
+    {revoke}
   </div>
 }

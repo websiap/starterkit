@@ -105,6 +105,20 @@ describe('overrides', () => {
   })
 })
 
+describe('section toggle', () => {
+  const withToggle = (toggle: string) => ({ [at('auth')]: { default: { ...files.auth.default, sections: [{ ...authSection, toggle }] } }, [at('site')]: files.site })
+
+  it('keeps a boolean setting of the same section', () => {
+    expect(buildRegistry(withToggle('auth.publicSignup')).sections.find(s => s.id === 'auth')?.toggle).toBe('auth.publicSignup')
+  })
+
+  it('refuses an unknown key, a setting of another section, and one that is not boolean', () => {
+    for (const toggle of ['auth.nope', 'site.title', 'auth.minLength']) {
+      expect(() => buildRegistry(withToggle(toggle)), toggle).toThrow(/toggle/)
+    }
+  })
+})
+
 describe('disabled plugins', () => {
   it('hides their settings, even against an override, and keeps their defaults readable', () => {
     const built = buildRegistry(modules, { 'auth.minLength': { hidden: false, default: 14 } }, ['auth'])

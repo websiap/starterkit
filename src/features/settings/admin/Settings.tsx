@@ -30,8 +30,14 @@ function SectionCard({ section, settings, onStatus }: {
   const [edits, setEdits] = useState<Edits>({})
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const keys = section.keys.filter((key) => key in settings)
   const dirty = Object.keys(edits).length > 0
+  // The section's on/off setting (when the page shows it), counting an unsaved edit. While off, only it is shown.
+  const toggle = section.toggle && section.toggle in settings ? section.toggle : null
+  const toggleState = toggle ? settings[toggle] : undefined
+  const toggleValue = !toggle ? true : edits[toggle] === null ? registry.settings[toggle as keyof typeof registry.settings]!.default
+    : toggle in edits ? edits[toggle] : toggleState && !isSecret(toggleState) ? toggleState.value : false
+  const off = toggleValue !== true
+  const keys = section.keys.filter((key) => key in settings && (!off || key === toggle))
   const signup = settings['auth.publicSignup']
   const signupClosed = signup && !isSecret(signup) && signup.value === false
   const loginMode = settings['auth.loginMode']
@@ -90,8 +96,8 @@ function SectionCard({ section, settings, onStatus }: {
   return <Card>
     <CardHeader><CardTitle>{section.title}</CardTitle>{section.description && <CardDescription>{section.description}</CardDescription>}</CardHeader>
     {section.id === 'auth' && googleOnly && <CardContent><Alert role="status"><AlertDescription>Dalam mode Google saja, member yang hanya memiliki kata sandi kehilangan akses login dan semua sesi member berakhir saat mode diaktifkan. Akun tidak otomatis ditautkan ke Google. Konfigurasikan, aktifkan, dan simpan Login Google terlebih dahulu sebelum menyimpan mode ini. Login dengan kata sandi tetap tersedia hanya untuk admin.</AlertDescription></Alert></CardContent>}
-    {section.id === 'auth-google' && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
-    {section.id === 'mcp' && <CardContent><McpGuide settings={settings} baseUrlEdit={edits['mcp.baseUrl']}
+    {section.id === 'auth-google' && !off && <CardContent className="grid gap-4"><GoogleGuide />{signupClosed && <Alert role="status"><AlertDescription>Pendaftaran publik ditutup. Login Google hanya untuk akun Google yang sudah terdaftar. Untuk menerima pengguna Google baru, aktifkan Pendaftaran publik pada Akun &amp; Login lalu simpan bagian tersebut.</AlertDescription></Alert>}</CardContent>}
+    {section.id === 'mcp' && <CardContent className="empty:hidden"><McpGuide settings={settings} off={off} baseUrlEdit={edits['mcp.baseUrl']}
       onUseBaseUrl={(url) => { const state = settings['mcp.baseUrl']; setEdit('mcp.baseUrl', state && !isSecret(state) && same(url, state.value) ? undefined : url) }} /></CardContent>}
     <CardContent className="space-y-6">
       {keys.map((key) => {

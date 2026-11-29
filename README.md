@@ -305,7 +305,8 @@ declare module '@/features/settings/define' {
 The `declare module` block is what gives `getSetting` the type of each key. Leave it out and the key is a type error.
 
 - **Key**: `<feature>.<name>`, camelCase (`auth.publicSignup`).
-- **Section**: `{ id, title, description?, order }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file.
+- **Section**: `{ id, title, description?, order, toggle? }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file. `toggle` names a boolean setting of the section that turns its feature on: while it is off, the form shows only that setting (Login Google, Akses MCP).
+- A disabled plugin's settings are hidden: not on the form and not saved, still readable with their defaults.
 - **Every setting**: `section`, `type`, `label` (Indonesian), optional `description`, `default`, `public`, `hidden`, and `validate` (an extra rule that returns an Indonesian message, or `null`).
 - **Types**:
 
