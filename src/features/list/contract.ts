@@ -8,6 +8,7 @@ export const PAGE_SIZES = [10, 20, 50] as const
 export const DEFAULT_PAGE_SIZE = 20
 export const MAX_PAGE_SIZE = 100
 export const MAX_SEARCH_LENGTH = 100
+export const MAX_PAGE = 1_000_000
 
 export type ListState = {
   q: string
@@ -30,7 +31,7 @@ export function readListState(params: URLSearchParams, facets: readonly string[]
   return {
     q: (params.get('q') ?? '').trim().slice(0, MAX_SEARCH_LENGTH),
     sort: /^-?[a-z_]{1,40}$/.test(sort) ? sort : '',
-    page: integer(params.get('page'), 1, 1, 1_000_000),
+    page: integer(params.get('page'), 1, 1, MAX_PAGE),
     size: integer(params.get('size'), DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
     filters: Object.fromEntries(facets.map((id) => [id, (params.get(id) ?? '').split(',').filter((value) => /^[a-z0-9_-]{1,40}$/.test(value))])),
   }
