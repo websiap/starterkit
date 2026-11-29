@@ -1,0 +1,66 @@
+/** @jsxImportSource react */
+import { useState } from 'react'
+import { Copy, Unplug } from 'lucide-react'
+import { toast } from 'sonner'
+import { canonicalBaseUrl, runtimeOf } from '@/features/mcp/config'
+import type { SettingsMap } from '@/features/settings/contract'
+import { Alert, AlertDescription } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { ConfirmDialog } from '@/ui/ConfirmDialog'
+import { request } from '@/ui/shared'
+
+/** The saved value of a setting (what the server runs on), not the pending edit. */
+const saved = (settings: SettingsMap, key: string) => { const state = settings[key]; return state && 'value' in state ? state.value : undefined }
+
+/**
+ * The guide under the MCP settings (docs/mcp/SPEC.md 8 and 10): the address to give an AI app, why MCP is not working
+ * when the saved settings are incomplete, what pausing and revoking each do, and "Cabut semua koneksi".
+ */
+export default function McpGuide({ settings }: { settings: SettingsMap }) {
+  const [confirming, setConfirming] = useState(false)
+  const enabled = saved(settings, 'mcp.enabled') === true
+  const baseUrl = String(saved(settings, 'mcp.baseUrl') ?? '')
+  const allowed = (saved(settings, 'mcp.allowedClients') as string[] | undefined) ?? []
+  const runtime = runtimeOf({ enabled, baseUrl, allowedClients: allowed })
+  // Why the saved settings cannot run MCP, one reason each.
+  const problems = [
+    !baseUrl ? 'URL dasar belum diisi' : !canonicalBaseUrl(baseUrl) ? 'URL dasar tidak valid' : null,
+    allowed.length === 0 ? 'belum ada klien yang diizinkan' : null,
+  ].filter(Boolean)
+  if (problems.length === 0) problems.push('klien yang dipilih hanya untuk pengembangan lokal, sedangkan URL dasar bukan localhost')
+
+  async function copy(text: string) {
+    try { await navigator.clipboard.writeText(text); toast.success('Alamat disalin.') } catch { toast.error('Tidak bisa menyalin. Salin alamat secara manual.') }
+  }
+  async function revokeAll() {
+    const { revoked } = await request<{ revoked: number }>('/api/admin/mcp/revoke-all', 'POST')
+    toast.success(revoked === 0 ? 'Tidak ada koneksi yang aktif.' : `${revoked} koneksi dicabut.`)
+  }
+
+  return <div className="grid gap-4 text-sm">
+    {enabled && !runtime && <Alert variant="destructive" role="alert"><AlertDescription>
+      MCP diaktifkan, tetapi belum bisa dipakai: {problems.join(' dan ')}. Selama pengaturan tersimpan belum lengkap, semua permintaan MCP ditolak. Lengkapi pengaturan di bawah, lalu simpan.
+    </AlertDescription></Alert>}
+
+    {runtime && <div className="space-y-1.5">
+      <p className="font-medium">Alamat untuk aplikasi AI</p>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 break-all rounded-md border bg-muted px-3 py-2">{runtime.resource}</code>
+        <Button type="button" variant="outline" size="icon" aria-label="Salin alamat" onClick={() => copy(runtime.resource)}><Copy /></Button>
+      </div>
+      <p className="text-muted-foreground">Tempel alamat ini saat menambahkan konektor di Claude, ChatGPT, atau Gemini. Pengguna lalu menyetujui akses dengan akun mereka sendiri.</p>
+    </div>}
+
+    {!enabled && <Alert role="status"><AlertDescription>MCP nonaktif. Alamat dan halaman persetujuan menjawab "tidak ditemukan" sampai Anda mengaktifkannya dan menyimpan.</AlertDescription></Alert>}
+
+    <div className="space-y-2 text-muted-foreground">
+      <p><span className="font-medium text-foreground">Menjeda.</span> Matikan "Aktifkan MCP" lalu simpan. Semua akses berhenti, tetapi koneksi tetap tersimpan dan berlaku lagi saat Anda mengaktifkannya kembali.</p>
+      <p><span className="font-medium text-foreground">Memutus.</span> "Cabut semua koneksi" mengakhiri setiap koneksi semua pengguna secara permanen. Pengguna harus menyetujui ulang dari awal. Mengubah URL dasar atau daftar klien juga memutus semuanya.</p>
+      <p><span className="font-medium text-foreground">Izin tulis.</span> Aplikasi AI yang diberi izin tulis dapat membuat, mengubah, dan menghapus catatan pengguna, termasuk menerbitkannya. Hak akses akun pengguna tetap berlaku, dan pengaturan, kata sandi, peran, serta backup tidak bisa diubah lewat MCP.</p>
+    </div>
+
+    <div><Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirming(true)}><Unplug />Cabut semua koneksi</Button></div>
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} destructive title="Cabut semua koneksi MCP?"
+      description="Setiap aplikasi AI yang terhubung ke akun siapa pun langsung berhenti bekerja, dan permintaan persetujuan yang tertunda dibatalkan. Tindakan ini tidak bisa dibatalkan." confirmLabel="Cabut semua" onConfirm={revokeAll} />
+  </div>
+}

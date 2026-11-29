@@ -165,6 +165,15 @@ describe('serverRoutes', () => {
     expect(() => serverRoutes({ '/src/features/list/routes/api/x.ts': { GET: handler } }, all, all)).toThrow(/no plugin.ts/)
   })
 
+  it('reserves the MCP server’s paths while the mcp plugin is active, for every other plugin', () => {
+    const withMcp = new Set([...all, 'mcp'])
+    const at = (path: string, names = withMcp) => () => serverRoutes({ [`/src/features/notes/routes/public/${path}.tsx`]: { GET: handler } }, withMcp, names)
+    for (const path of ['oauth/callback', 'oauth', 'mcp', 'mcp/info', '.well-known/openid']) expect(at(path), path).toThrow(/reserved for the MCP server/)
+    expect(at('oauth-callback')).not.toThrow()
+    expect(at('mcpx')).not.toThrow()
+    expect(at('oauth/callback', new Set(all))).not.toThrow() // mcp disabled: the paths are free
+  })
+
   it('serves a path in ProjectConfig replace only from the plugin it names; a path it does not serve is off', () => {
     const files = {
       '/src/features/home/routes/api/admin/users/index.ts': { GET: handler, POST: handler },
