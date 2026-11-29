@@ -22,6 +22,7 @@
     "release": "bun scripts/tag-release.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/react-query": "^5.107.1",
     "@vladmandic/face-api": "^1.7.15",
     "bcryptjs": "^3.0.3",
