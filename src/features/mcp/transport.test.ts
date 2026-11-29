@@ -7,7 +7,7 @@ import { resolvePlugins } from '@/server/plugins'
 import { definePlugin } from '@/server/plugin'
 import { defineTool } from '@/server/tool'
 import { resolveTools } from '@/server/tools'
-import { accountSession, call, ORIGIN } from '../../../tests/helpers'
+import { accountSession, call, loginName, ORIGIN, pluginEnabled } from '../../../tests/helpers'
 import type { McpScope } from './contract'
 import { createMcpEndpoint, MAX_REQUEST_BYTES, MAX_RESULT_BYTES } from './transport'
 import { BASE_URL, issue, latestUserId, mcpWorld, saveMcp } from './testing'
@@ -170,8 +170,11 @@ describe('/mcp request boundary', () => {
   })
 })
 
+// These tools are the notes plugin's: a project that turns notes off has none to list or call.
+const notesIt = it.skipIf(!pluginEnabled('notes'))
+
 describe('/mcp tools', () => {
-  it('lists only what the grant may call, with behavior hints', async () => {
+  notesIt('lists only what the grant may call, with behavior hints', async () => {
     const { aliceId } = await world()
     const readOnly = await (await mcp((await issue(aliceId, ['mcp:read'])).accessToken, rpc(1, 'tools/list'))).json<Reply>()
     expect(readOnly.result!.tools!.map(item => item.name)).toEqual(['auth.me', 'notes.get', 'notes.list'])
@@ -184,7 +187,7 @@ describe('/mcp tools', () => {
     expect(byName['notes.get'].inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
 
-  it('challenges a write tool on a read-only grant, even though it was never listed, and runs nothing', async () => {
+  notesIt('challenges a write tool on a read-only grant, even though it was never listed, and runs nothing', async () => {
     const { alice, aliceId } = await world()
     const { accessToken } = await issue(aliceId, ['mcp:read'])
     const response = await mcp(accessToken, rpc(1, 'tools/call', { name: 'notes.create', arguments: draft }))
@@ -201,7 +204,7 @@ describe('/mcp tools', () => {
     }
   })
 
-  it('refuses an argument a tool does not declare, so a forged owner never reaches it', async () => {
+  notesIt('refuses an argument a tool does not declare, so a forged owner never reaches it', async () => {
     const { aliceId, bobId } = await world()
     const { accessToken } = await issue(aliceId, BOTH)
     const reply = await tool(accessToken, 'notes.create', { ...draft, user_id: bobId })
@@ -213,11 +216,11 @@ describe('/mcp tools', () => {
     const { accessToken } = await issue(aliceId)
     const { user } = await (await call('/api/auth/me', { cookie: alice })).json<{ user: AuthUser }>()
     const me = await data<Record<string, unknown>>(accessToken, 'auth.me')
-    expect(me).toMatchObject({ id: aliceId, username: 'alice', role: 'member' })
+    expect(me).toMatchObject({ id: aliceId, username: loginName('alice'), role: 'member' })
     for (const [key, value] of Object.entries(me)) expect((user as Record<string, unknown>)[key]).toEqual(value)
   })
 
-  it('shares notes with the browser: HTTP creates, MCP reads and updates, HTTP sees it, MCP creates and deletes', async () => {
+  notesIt('shares notes with the browser: HTTP creates, MCP reads and updates, HTTP sees it, MCP creates and deletes', async () => {
     const { alice, aliceId } = await world()
     const { accessToken } = await issue(aliceId, BOTH)
 
@@ -233,7 +236,7 @@ describe('/mcp tools', () => {
     expect((await call(`/api/notes/${created.id}`, { cookie: alice })).status).toBe(404)
   })
 
-  it('keeps one account’s notes from another’s token, answering as if they were missing', async () => {
+  notesIt('keeps one account’s notes from another’s token, answering as if they were missing', async () => {
     const { alice, aliceId, bobId } = await world()
     const mine = await (await call('/api/notes', { method: 'POST', cookie: alice, body: draft })).json<Note>()
     const { accessToken } = await issue(bobId, BOTH)
@@ -247,7 +250,7 @@ describe('/mcp tools', () => {
     void aliceId
   })
 
-  it('writes one audit line per call and never the arguments or the token', async () => {
+  notesIt('writes one audit line per call and never the arguments or the token', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const { aliceId } = await world()
     const { accessToken } = await issue(aliceId, BOTH)

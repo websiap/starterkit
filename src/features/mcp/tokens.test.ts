@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountSession, call } from '../../../tests/helpers'
+import { accountSession, call, loginName } from '../../../tests/helpers'
 import { ACCESS_TTL, GRANT_LIFETIME, MAX_GRANTS_PER_USER, MAX_SPENT_REFRESH, REFRESH_IDLE, authenticate as authenticateAt, issueGrant, refreshGrant } from './server'
 import { newToken, sha256Hex, tokenHash } from './tokens'
 import { CHATGPT, CLAUDE, authenticate, inMain, issue, latestUserId, mcpWorld, saveMcp } from './testing'
@@ -29,7 +29,7 @@ describe('a grant', () => {
     expect(stored).not.toContain(issued.refreshToken)
     expect(stored).toContain(await sha256Hex(issued.accessToken))
     const result = await authenticate(issued.accessToken)
-    expect(result).toMatchObject({ ok: true, grantId: issued.grantId, scopes: ['mcp:read', 'mcp:write'], user: { id: aliceId, username: 'alice', role: 'member', must_change_password: false, active: true } })
+    expect(result).toMatchObject({ ok: true, grantId: issued.grantId, scopes: ['mcp:read', 'mcp:write'], user: { id: aliceId, username: loginName('alice'), role: 'member', must_change_password: false, active: true } })
     expect(JSON.stringify(result)).not.toMatch(/password_hash|pbkdf2/)
   })
 

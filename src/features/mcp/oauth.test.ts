@@ -1,6 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { ORIGIN, PASSWORD, accountSession, call, cookieOf } from '../../../tests/helpers'
+import { ORIGIN, PASSWORD, STARTER_ACCOUNTS, accountSession, call, cookieOf, loginName } from '../../../tests/helpers'
 import { CLAUDE, BASE_URL, CHATGPT, authenticate, inMain, mcpWorld, saveMcp } from './testing'
 
 // The OAuth flow through the real Worker, with real browser sessions: authorize, consent, code, tokens, refresh, revoke.
@@ -112,7 +112,7 @@ describe('the authorization flow', () => {
     expect(response.headers.get('cache-control')).toBe('no-store')
     const tokens = await response.json<Tokens>()
     expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: 900, scope: 'mcp:read mcp:write' })
-    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: true, user: { id: world.aliceId, username: 'alice' }, scopes: ['mcp:read', 'mcp:write'] })
+    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: true, user: { id: world.aliceId, username: loginName('alice') }, scopes: ['mcp:read', 'mcp:write'] })
   })
 
   it('shows the consent only to a signed-in user, who is sent to log in and back otherwise', async () => {
@@ -145,7 +145,7 @@ describe('the authorization flow', () => {
     expect(await (await exchange(world, tokenFields(flow))).json()).toMatchObject({ scope: 'mcp:read' })
   })
 
-  it('sends a member who must change the password to /password, with no consent stored', async () => {
+  it.skipIf(!STARTER_ACCOUNTS)('sends a member who must change the password to /password, with no consent stored', async () => {
     const world = await setup()
     await call('/api/admin/users', { method: 'POST', cookie: world.admin, body: { username: 'temp', password: PASSWORD, role: 'member' } })
     const cookie = cookieOf(await call('/api/auth/login', { method: 'POST', body: { username: 'temp', password: PASSWORD } }))
@@ -276,9 +276,12 @@ describe('the consent decision', () => {
     expect(await decide(removed)).toBe(400)
     await saveMcp(world.admin, { 'mcp.allowedClients': ['claude'] })
 
-    const deactivated = await start()
-    await call(`/api/admin/users/${world.aliceId}`, { method: 'PUT', cookie: world.admin, body: { active: false } })
-    expect(await decide(deactivated)).toBe(400)
+    // Deactivating goes through the starter's users API, which a project with its own accounts replaces.
+    if (STARTER_ACCOUNTS) {
+      const deactivated = await start()
+      await call(`/api/admin/users/${world.aliceId}`, { method: 'PUT', cookie: world.admin, body: { active: false } })
+      expect(await decide(deactivated)).toBe(400)
+    }
     expect(await rows('mcp_codes')).toBe(0)
   })
 })

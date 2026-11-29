@@ -5,6 +5,7 @@ import { resolvePlugins } from '@/server/plugins'
 import { defineTool } from '@/server/tool'
 import { callTool, resolveTools, tools, type ToolCaller } from '@/server/tools'
 import { definePlugin } from '@/server/plugin'
+import { loginName } from '../../../tests/helpers'
 import { authenticate, issue, mcpWorld } from './testing'
 
 // What the MCP transport does for each call (Task 5): authenticate the token, then run the tool for that live user.
@@ -32,7 +33,7 @@ describe('tools with a real MCP token', () => {
     const { aliceId } = await mcpWorld()
     const issued = await issue(aliceId, ['mcp:read'])
     const outcome = await callTool(tools, database(env), await callerOf(issued.accessToken), 'auth.me', {})
-    expect(outcome).toMatchObject({ ok: true, data: { id: aliceId, username: 'alice', role: 'member' } })
+    expect(outcome).toMatchObject({ ok: true, data: { id: aliceId, username: loginName('alice'), role: 'member' } })
     expect(JSON.parse(info.mock.calls[0]![0] as string)).toMatchObject({ tool: 'auth.me', user: aliceId, grant: issued.grantId, outcome: 'ok' })
     info.mockRestore()
   })

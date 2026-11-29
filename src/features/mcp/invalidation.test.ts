@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { dumpChunks } from '@/features/backup/dump'
 import { database, lockOf } from '@/server/db'
-import { call, cookieOf } from '../../../tests/helpers'
+import { STARTER_ACCOUNTS, call, cookieOf, loginName } from '../../../tests/helpers'
 import { CLAUDE, authenticate, inMain, issue, mcpWorld, saveMcp } from './testing'
 import { issueGrant, refreshGrant } from './server'
 
@@ -12,6 +12,8 @@ import { issueGrant, refreshGrant } from './server'
 
 const valid = async (token: string) => (await authenticate(token)).ok
 const invalid = async (token: string) => expect(await authenticate(token)).toMatchObject({ ok: false, reason: 'invalid_token' })
+// The starter's user management API; a project with its own accounts replaces it, so tests that use it skip.
+const accountIt = it.skipIf(!STARTER_ACCOUNTS)
 const putUser = (admin: string, id: number, body: unknown) => call(`/api/admin/users/${id}`, { method: 'PUT', cookie: admin, body })
 const grantCount = () => inMain(state => state.storage.sql.exec<{ n: number }>('SELECT count(*) AS n FROM mcp_grants').one().n)
 
@@ -121,7 +123,7 @@ describe('a password changes', () => {
     await invalid(issued.accessToken)
   })
 
-  it('invalidates grants when an admin resets it, and they stay invalid after the user sets a new one', async () => {
+  accountIt('invalidates grants when an admin resets it, and they stay invalid after the user sets a new one', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
     expect((await putUser(admin, aliceId, { password: 'Reset-password-789!' })).status).toBe(200)
@@ -142,7 +144,7 @@ describe('a password changes', () => {
     await inMain(state => state.storage.sql.exec('UPDATE users SET password_hash = ? WHERE id = ?', legacy, aliceId))
     const issued = await issue(aliceId)
     expect(await valid(issued.accessToken)).toBe(true)
-    expect((await call('/api/auth/login', { method: 'POST', body: { username: 'alice', password: 'Permanent-member-123!' } })).status).toBe(200)
+    expect((await call('/api/auth/login', { method: 'POST', body: { username: loginName('alice'), password: 'Permanent-member-123!' } })).status).toBe(200)
     const stored = await inMain(state => state.storage.sql.exec<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', aliceId).one().password_hash)
     expect(stored).not.toBe(legacy)
     await invalid(issued.accessToken)
@@ -150,7 +152,7 @@ describe('a password changes', () => {
 })
 
 describe('a role changes', () => {
-  it('invalidates grants; a refresh while it differs ends them for good, even if the role is restored', async () => {
+  accountIt('invalidates grants; a refresh while it differs ends them for good, even if the role is restored', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
     expect((await putUser(admin, aliceId, { role: 'admin' })).status).toBe(200)
@@ -162,7 +164,7 @@ describe('a role changes', () => {
 })
 
 describe('an account is deactivated, reactivated or deleted', () => {
-  it('stops every call at once when deactivated, and resumes when reactivated (accepted tradeoff, at most 30 days)', async () => {
+  accountIt('stops every call at once when deactivated, and resumes when reactivated (accepted tradeoff, at most 30 days)', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
     expect((await putUser(admin, aliceId, { active: false })).status).toBe(200)
@@ -171,7 +173,7 @@ describe('an account is deactivated, reactivated or deleted', () => {
     expect(await valid(issued.accessToken)).toBe(true)
   })
 
-  it('removes the grants and tokens with the account', async () => {
+  accountIt('removes the grants and tokens with the account', async () => {
     const { admin, aliceId } = await mcpWorld()
     const issued = await issue(aliceId)
     expect(await grantCount()).toBe(1)
