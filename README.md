@@ -201,7 +201,8 @@ The plugin contract in full (hooks, filters, disabling, enforcement, migrating o
 6. **UI**: pages in `features/<name>/app/` (or `admin/`), route files in `features/<name>/routes/app/<name>/`, and sidebar entries in `features/<name>/client.ts` (`defineClient({ nav })`).
 7. **Public page** (optional): `features/<name>/routes/public/<name>/[id].tsx` + `features/<name>/public/`.
 8. **Settings** (optional): options an admin should be able to change go in `features/<name>/settings.ts`, see [Settings](#settings).
-9. **Tests**: `features/<name>/<name>.test.ts`. Test only this plugin: what another plugin does with your rows belongs in that plugin's tests, so disabling one never breaks the other's.
+9. **Tools** (optional): to let AI apps use an operation through [MCP](#mcp-ai-apps), export it from `features/<name>/tools.ts` (see [Tools](#tools-for-a-feature)).
+10. **Tests**: `features/<name>/<name>.test.ts`. Test only this plugin: what another plugin does with your rows belongs in that plugin's tests, so disabling one never breaks the other's.
 
 **Lists.** For a table with many rows, describe it once on the server and once in the page:
 
@@ -420,6 +421,60 @@ The dump is read in chunks, so `Db` holds back writes while it runs. That gives 
 - The object generates the dump up to 32 MB ahead of the download, then releases the lock, so for a database of that size or smaller writes wait well under a second, however slowly the admin downloads. A bigger database holds the lock while the download catches up, at most 60 s.
 - `METHOD_KINDS` in `src/server/db.ts` lists every `Db` method as `read` or `write`: the class's own by hand, each plugin's from its `read`/`write` wrappers. `tests/backup-lock.test.ts` fails for a method that is not listed, and checks, with the lock held, that each write waits and each read answers. The backup tests never name the class. Durable Object handlers on the class (`fetch`, `alarm`, `webSocketMessage`, …) are listed too: an `alarm` that writes must use the lock like any write. The test calls handlers inside the object instead of over RPC.
 - Limits live in `LOCK_LIMITS` (`src/server/lock.ts`). Tests lower them per object with `lockOf(instance).limits` (`lockOf` from `@/server/db`).
+
+## MCP (AI apps)
+
+An admin can let AI apps such as Claude and ChatGPT use accounts of this site through the Model Context Protocol. It is off by default. The user approves each connection on a consent page; the app then acts as that user, with that user's rights, and nothing more. Spec, choices and evidence: [docs/mcp/SPEC.md](docs/mcp/SPEC.md) and [docs/mcp/PLAN.md](docs/mcp/PLAN.md).
+
+### Turn it on
+
+1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
+2. A user opens the AI app, adds the address as a connector, and approves on the consent page. **Koneksi MCP** in the sidebar (`/app/mcp`) lists their connections and revokes any of them.
+
+Clients: **Claude** and **ChatGPT** (fixed presets, each pinned to its published client ID and exact redirect URI; no client is trusted until an admin selects it), **Gemini** (registers itself: `POST /oauth/register` answers only while an admin has allowed Gemini, stores nothing, and accepts only Google's OAuth relay redirect addresses) and **MCP Inspector** (development only, loopback URL only). The server never fetches a client's metadata. Protocol: revision 2025-11-25 only, plain JSON over `POST /mcp`, stateless; the OAuth server is authorization code with PKCE (`/oauth/*` and two `/.well-known/*` documents). Claude and ChatGPT presets are **not verified against the real clients yet**; see the PLAN log.
+
+To try it locally with the MCP Inspector (2.x): enable the `inspector` preset with the base URL `http://localhost:5173`, then give the Inspector a static client, because it cannot register itself here. Put `{ "mcpServers": { "local": { "type": "streamable-http", "url": "http://localhost:5173/mcp", "oauth": { "clientId": "mcp-inspector-dev", "scopes": "mcp:read mcp:write" } } } }` in a file and run `MCP_INSPECTOR_SECRET_STORE=memory npx @modelcontextprotocol/inspector --web --catalog <file>` (the `memory` setting matters on a machine without an OS keychain, where the Inspector would otherwise lose its tokens). Open the URL it prints in a browser signed in to the app, connect, and approve.
+
+### What a connected app can do
+
+A grant has `mcp:read` or `mcp:read mcp:write`; the user sees which on the consent page. Starter tools: `notes.list`, `notes.get` (read), `notes.create`, `notes.update`, `notes.delete` (write), and `auth.me` (read, safe account fields). They call the same RPC methods as the browser routes, so ownership, validation and limits are the same; a note of someone else answers like a missing one. A tool the grant or role does not allow is not listed and answers like one that does not exist.
+
+Browser only, never a tool: passwords and sessions, account and role changes, settings and secrets, backup, and connection management.
+
+### Pause, revoke, invalidate
+
+- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on.
+- **Revoke**: a user revokes their own connections on `/app/mcp`; an admin uses **Cabut semua koneksi** in the settings guide (it also drops pending consents). Takes effect on the next call.
+- **Invalidated by themselves**: a grant stops working when the user changes or resets their password, their role changes, the account is deactivated or deleted, the base URL changes, or the list of allowed clients changes (adding or removing any client ends every grant, because each grant is bound to the whole list). A browser logout does not end a connection.
+- A backup keeps the MCP tables' schema but none of their rows, so a restored database has no connections.
+
+### Limits
+
+Access token 15 minutes, refresh token rotated on each use (reusing an old one ends the grant), a grant idle for 7 days or older than 30 days ends, at most 10 connections per user, 60 calls a minute per user, 30 OAuth requests a minute per IP address, a request body up to 128 KiB, one JSON-RPC message per request (a batch is refused), a result up to 1 MiB (larger is a tool error asking for less data). Calls log one Worker line (tool, user, grant, outcome, time) and never arguments, results or tokens.
+
+### Tools for a feature
+
+A plugin exposes an operation by default-exporting an object from `features/<name>/tools.ts`, keyed `<name>.<operation>`. The registry (`src/server/tools.ts`) validates the file at build and import time, lists only tools of enabled plugins, and runs every call through `callTool`, which checks scope and role, refuses unknown arguments, and checks the result against the output schema.
+
+```ts
+import { defineTool, toolError } from '@/server/tool'
+
+export default {
+  'resto.billGet': defineTool<{ id: number }, Bill>({
+    description: 'Show one of your bills. Read-only.',
+    kind: 'read', // 'write' needs the mcp:write scope
+    inputSchema: { type: 'object', properties: { id: { type: 'integer', minimum: 1 } }, required: ['id'], additionalProperties: false },
+    outputSchema: billSchema, // also additionalProperties: false
+    parse: args => (isId(args.id) ? { id: args.id } : null), // the feature's own parser
+    async run(db, user, { id }) {
+      const bill = await db.restoGetBill(user.id, id) // ownership is checked in server.ts, with the user from the token
+      return bill ? { data: bill } : toolError('not_found', 'Tagihan tidak ditemukan.')
+    },
+  }),
+}
+```
+
+Never take a user ID from the arguments: `user` is the live account behind the token. Disabling the plugin removes its tools. A project plugin adds tools this way without editing `main`.
 
 ## Testing
 
