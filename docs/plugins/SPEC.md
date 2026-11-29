@@ -154,6 +154,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 A feature may expose operations to AI apps through the MCP server (the `mcp` plugin, docs/mcp/SPEC.md). `src/features/<name>/tools.ts` default-exports an object of `defineTool({...})` (from `src/server/tool.ts`), keyed `<name>.<operation>`.
 
 - **Found automatically** (`src/server/tools.ts` globs `src/features/*/tools.ts`) and validated at import: the key must start with the plugin's name, both schemas are JSON Schema objects with `additionalProperties: false`, and `description`, `kind`, `parse` and `run` are required. A bad file stops the Worker from starting.
+- **Consent words** (optional): `export const consent: ToolConsent = { read?, write? }`, one Indonesian sentence per scope (at most 200 characters) saying what the plugin's tools of that kind do. The consent page lists one line per plugin and requested scope, for plugins with a tool of that kind the signing-in account's role may call (`consentLines` in `src/server/tools.ts`); a plugin without the sentence gets a generic line naming it.
 - **Only enabled plugins' tools are offered.** Disabling a plugin removes its tools; a project plugin gains its tools by having the file, with no edit to `main` and no new hook.
 - **Call path** (every call, docs/mcp/SPEC.md 4.3): `POST /mcp` with a Bearer token → `db.mcpAuthenticate(token)` (a read RPC: live account, grant and scopes) → `callTool`: the tool exists, the grant's scope allows it (`read` needs `mcp:read`, `write` needs `mcp:write`), the role allows it (`access: 'admin'`), the arguments declare no unknown field, the feature's `parse` accepts them → `run(db, user, args)` in the Worker, calling the feature's existing RPC methods with `user.id` → the data is checked against `outputSchema`. A tool the caller may not call is not listed and answers like an unknown name; a missing scope is an OAuth challenge instead.
 - **Rules for `run`:** the user comes from the token, never from the arguments; ownership stays in `server.ts` (a record the user does not own answers like a missing one); the RPC methods keep their `read(...)`/`write(...)` classification, so a write waits for a backup and a read does not; the result holds only what `outputSchema` declares.
@@ -239,7 +240,10 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | sidebar entries, top-bar components | not shown |
 | filters | do not run |
 | MCP tools (`tools.ts`) | not offered |
+| settings (`settings.ts`) | hidden: not on the settings page and not saved; reads give the stored value or the default |
 | tests | skipped (`vitest.config.ts` excludes the folder) |
+
+Code that finds files per plugin (`import.meta.glob('/src/features/*/...')`) leaves out disabled plugins. `tests/disabled-plugins.test.ts` lists every such place with the test that proves it; a new place fails that test until it is added there, with its own test.
 
 ## Enforcement
 

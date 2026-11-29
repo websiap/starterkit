@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '@/features/list/contract'
-import { defineTool, toolError, type ToolSchema } from '@/server/tool'
+import { defineTool, toolError, type ToolConsent, type ToolSchema } from '@/server/tool'
 import { NOTE_LIMITS, parseNote, type Note, type NoteInput, type NoteStatus, type NoteSummary } from './contract'
 
 // Tools of the notes plugin (docs/mcp/SPEC.md 5). Each calls the same RPC methods as the routes in routes/api/notes, with
@@ -53,6 +53,12 @@ function parseUpdate(args: unknown): (NoteInput & { id: number }) | null {
 const parseId = (args: unknown) => {
   const { id } = args as Record<string, unknown>
   return isId(id) ? { id } : null
+}
+
+/** The consent page's words for these tools (`ToolConsent`). */
+export const consent: ToolConsent = {
+  read: 'Membaca catatan Anda.',
+  write: 'Membuat, mengubah, dan menghapus catatan Anda, termasuk menerbitkannya agar bisa dibaca siapa saja.',
 }
 
 export default {

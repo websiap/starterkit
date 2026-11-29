@@ -2,6 +2,7 @@
 // authorization-code flow with PKCE (docs/mcp/SPEC.md 7): a signed-in user approves a consent bound to their browser
 // session, approval stores a one-time code, and the code is exchanged once for the grant's tokens (server.ts).
 // Hashing is awaited before the synchronous SQL steps and never between a check and the write that depends on it.
+import type { AuthRole } from '@/features/auth/contract'
 import { activeAccount, sessionHash, sessionUser } from '@/features/auth/server'
 import { allowsRedirect } from './clients'
 import type { McpRuntime } from './config'
@@ -112,7 +113,7 @@ export type Begin =
   | { status: 'disabled' | 'invalid' | 'login' | 'password' | 'busy' }
   | { status: 'rate_limited'; retryAfter: number }
   | { status: 'redirect'; url: string }
-  | { status: 'consent'; nonce: string; clientId: string; redirectOrigin: string; scopes: McpScope[]; account: string }
+  | { status: 'consent'; nonce: string; clientId: string; redirectOrigin: string; scopes: McpScope[]; account: string; role: AuthRole }
 
 const throttled = (state: DurableObjectState, ip: unknown, now: number) => rateWindowsOf(state).hit(`oauth:${typeof ip === 'string' ? ip.slice(0, 64) : ''}`, OAUTH_PER_MINUTE, MINUTE, now)
 
@@ -148,7 +149,7 @@ export async function beginAuthorization(storage: Storage, state: DurableObjectS
     const { request } = parsed
     sql.exec(`INSERT INTO mcp_consents (nonce_hash, user_id, session_hash, client_id, redirect_uri, scopes, state, code_challenge, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, nonceHash, account.user.id, hash, request.clientId, request.redirectUri, request.scopes.join(' '), request.state, request.challenge, now + CONSENT_TTL)
-    return { status: 'consent', nonce, clientId: request.clientId, redirectOrigin: new URL(request.redirectUri).origin, scopes: request.scopes, account: account.user.display_name || account.user.username }
+    return { status: 'consent', nonce, clientId: request.clientId, redirectOrigin: new URL(request.redirectUri).origin, scopes: request.scopes, account: account.user.display_name || account.user.username, role: account.user.role }
   })
 }
 

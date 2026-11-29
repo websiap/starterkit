@@ -44,6 +44,85 @@ const codeFromInstaller = (() => {
   return code
 })()
 
+/**
+ * The recovery link is `/recover#recovery=<code>` (README, "Admin recovery"). The code is taken out of the address bar
+ * at once, so it stays out of the history and of a screenshot of the page.
+ */
+const recoveryFromLink = (() => {
+  const code = new URLSearchParams(window.location.hash.slice(1)).get('recovery') ?? ''
+  if (code) history.replaceState(null, '', window.location.pathname + window.location.search)
+  return code
+})()
+
+type RecoveryAdmin = { id: number; name: string }
+
+/**
+ * Admin recovery (only served while the Worker has ADMIN_RECOVERY_CODE). Step 1 checks the code and lists the active
+ * admins, so a forgotten name is no obstacle; step 2 sets the chosen admin's name and password.
+ */
+function RecoverPage() {
+  const [code, setCode] = useState(recoveryFromLink)
+  const [admins, setAdmins] = useState<RecoveryAdmin[] | null>(null)
+  const [chosen, setChosen] = useState<RecoveryAdmin | null>(null)
+  const [name, setName] = useState('')
+  const [done, setDone] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  function choose(admin: RecoveryAdmin) { setChosen(admin); setName(admin.name) }
+  async function check(value: string) {
+    setBusy(true); setError('')
+    try {
+      const result = await request<{ admins: RecoveryAdmin[] }>('/api/auth/recovery', 'POST', { code: value })
+      setAdmins(result.admins)
+      if (result.admins.length === 1) choose(result.admins[0]!)
+    } catch (error) { setError(error instanceof Error ? error.message : 'Tidak dapat terhubung.') } finally { setBusy(false) }
+  }
+  useEffect(() => { if (recoveryFromLink) void check(recoveryFromLink) }, [])
+
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!chosen) return
+    const password = new FormData(event.currentTarget).get('password')
+    setBusy(true); setError('')
+    try {
+      await request('/api/auth/recovery', 'POST', { code, id: chosen.id, name, password })
+      setDone(name)
+    } catch (error) { setError(error instanceof Error ? error.message : 'Tidak dapat terhubung.') } finally { setBusy(false) }
+  }
+
+  const alert = error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
+  return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
+    <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">Pulihkan akun admin</h1>
+      <p className="text-muted-foreground">{done ? 'Akun admin sudah dipulihkan.' : admins ? `Pilih admin, lalu atur ${LOGIN_WORD} dan kata sandi barunya. Semua sesi lama akun itu akan berakhir.` : 'Masukkan kode pemulihan dari pemilik akun Cloudflare aplikasi ini.'}</p></div>
+    {done ? <div className="space-y-4">
+      <Alert role="status"><AlertDescription><p>Masuk dengan {LOGIN_WORD} <strong className="break-all">{done}</strong> dan kata sandi baru. Kode pemulihan ini tidak bisa dipakai lagi.</p></AlertDescription></Alert>
+      <Button asChild className="w-full"><a href="/login">Masuk</a></Button>
+    </div> : !admins ? <form onSubmit={(event) => { event.preventDefault(); void check(code) }}><fieldset disabled={busy} className="grid gap-5">
+      <div className="space-y-2"><Label htmlFor="recovery-code">Kode pemulihan</Label>
+        <Input id="recovery-code" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={256} /></div>
+      {alert}
+      <Button type="submit">{busy ? 'Memeriksa…' : 'Lanjutkan'}</Button>
+    </fieldset></form> : admins.length === 0 ? <Alert role="alert"><AlertDescription>Tidak ada akun admin aktif yang bisa dipulihkan.</AlertDescription></Alert>
+      : <form onSubmit={recover}><fieldset disabled={busy} className="grid gap-5">
+      {admins.length > 1 && <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Akun admin</legend>
+        {admins.map((admin) => <label key={admin.id} className="flex items-center gap-2 text-sm">
+          <input type="radio" name="admin" value={admin.id} checked={chosen?.id === admin.id} onChange={() => choose(admin)} required className="size-4 accent-primary" />
+          <span className="break-all">{admin.name}</span></label>)}
+      </fieldset>}
+      {chosen && <>
+        <div className="space-y-2"><Label htmlFor="recovery-name">{NAME_LABEL}</Label>
+          <Input id="recovery-name" name="username" value={name} onChange={(event) => setName(event.target.value)} type={BY_EMAIL ? 'email' : 'text'} autoComplete={BY_EMAIL ? 'email' : 'username'} autoCapitalize="none" autoCorrect="off" spellCheck={false} required maxLength={BY_EMAIL ? 254 : 80} aria-describedby="recovery-name-help" />
+          <p id="recovery-name-help" className="text-xs text-muted-foreground">Ubah bila perlu. Ini {LOGIN_WORD} untuk masuk.</p></div>
+        <div className="space-y-2"><Label htmlFor="password">Kata sandi baru</Label><NewPasswordField id="password" name="password" required login={name} /></div>
+      </>}
+      {alert}
+      <Button type="submit" disabled={!chosen}>{busy ? 'Menyimpan…' : 'Pulihkan akun'}</Button>
+    </fieldset></form>}
+    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm"><a className="underline" href="/login">Kembali ke login</a></div>
+  </main>
+}
+
 function useSetupCodeRequired(active: boolean) {
   const [required, setRequired] = useState(false)
   useEffect(() => {
@@ -123,6 +202,7 @@ function AuthPage() {
   }, [attempt])
   const path = window.location.pathname
   if (path === '/password') return <PasswordPage />
+  if (path === '/recover') return <RecoverPage />
   const settings = getPublicSettings()
   const googleOnly = settings['auth.loginMode'] === 'google-only' && (path === '/login' || path === '/signup')
   const params = new URLSearchParams(window.location.search)
