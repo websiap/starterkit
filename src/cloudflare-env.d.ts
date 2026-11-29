@@ -6,5 +6,10 @@ declare namespace Cloudflare {
     SETTINGS_KEY: string
     /** Optional. When set, creating the first admin needs this code (set by the web installer; not in .dev.vars.example). */
     SETUP_CODE?: string
+    /**
+     * Optional. `<expiry, Unix seconds>.<random>`: lets its holder reset an admin's name and password once at /recover
+     * (`bun run recovery-code`, or the web installer). Not in .dev.vars.example.
+     */
+    ADMIN_RECOVERY_CODE?: string
   }
 }
