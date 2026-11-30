@@ -5,11 +5,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 ## Where things stand
 
 - Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), one commit per phase, pushed to origin. Released as
-  `lms/v0.1.0` for the web installer (`src/project/installer.json`); no GitHub Release, no deploy by us.
+  `lms/v0.1.1` for the web installer (generic app name "Kursus"; v0.1.0 was named "Zaduna Member") (`src/project/installer.json`); no GitHub Release, no deploy by us.
 - PLAN phases 0–4 done, and phase 5 up to the local trial: the import endpoint and `scripts/lms-import.mjs` work on a
   copy of the production data.
-- **Next** (each needs the user's request): the user installs `lms/v0.1.0` through the web installer; `/setup`; turn on
-  "Pendaftaran publik"; set "URL situs" (`https://member.zaduna.id`) in /admin/settings; run the import against the
+- **Next** (each needs the user's request): the user installs `lms/v0.1.1` through the web installer; `/setup`; turn on
+  "Pendaftaran publik"; set the site name "Zaduna Member" and "URL situs" (`https://member.zaduna.id`) in /admin/settings; run the import against the
   deployed Worker; check pages and accounts with the user; hand out the temporary passwords; move the route
   `member.zaduna.id/*`.
 

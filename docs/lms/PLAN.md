@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phases 0–4 and the local part of phase 5 done; released as `lms/v0.1.0` (2026-11-30). Left: install and cutover, by the user.
+Status: phases 0–4 and the local part of phase 5 done; released as `lms/v0.1.1` (2026-11-30). Left: install and cutover, by the user.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -58,7 +58,8 @@ Requirements: [SPEC.md](SPEC.md).
 - [x] `POST /api/admin/lms/import` (one write, refuses when courses exist) and `scripts/lms-import.mjs` (SPEC §6).
 - [x] Try it on local data from the copy of the production database.
 - [x] Release `lms/v0.1.0` for the web installer (`src/project/installer.json`); the user installs it.
-- [ ] Install through the web installer (the user), `/setup`, turn on "Pendaftaran publik", run the import, check pages and
+- [x] Generic app name "Kursus" (config and installer title), released as `lms/v0.1.1`.
+- [ ] Install through the web installer (the user), `/setup`, turn on "Pendaftaran publik", set the site name "Zaduna Member", run the import, check pages and
       accounts with the user, then move the route `member.zaduna.id/*` (user's request).
 
 ## Log
@@ -92,3 +93,4 @@ Requirements: [SPEC.md](SPEC.md).
   members), 190 KB in one request; every imported member is held at the password change, then sees their progress.
   The catalog falls back to the first video's thumbnail when a course has no image (one live course has none).
 - 2026-11-30: released `lms/v0.1.0` (Release and CI workflows green). The user installs it through the web installer.
+- 2026-11-30: app name made generic ("Kursus"); the deployment sets "Zaduna Member" as its site name. Released `lms/v0.1.1`.

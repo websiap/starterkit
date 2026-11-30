@@ -20,7 +20,7 @@ this document wins where they differ.
 
 ## 2. Decisions (user, 2026-11-30)
 
-- Branch `usecase/lms`, Worker `lms`, Durable Object class `LmsDb`, app name "Zaduna Member".
+- Branch `usecase/lms`, Worker `lms`, Durable Object class `LmsDb`, app name "Kursus" (generic; a deployment sets its own name in `site.title`, e.g. "Zaduna Member").
 - One brand now.
 - Passwords are not carried over. Only accounts that matter are imported: the 2 admins and the users with an
   enrollment (5 members). They get temporary passwords and must change them at first login. Others register again

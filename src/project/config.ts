@@ -3,6 +3,6 @@ import type { ProjectConfig } from '@/server/plugin'
 
 // The lms plugin serves the catalog at /, "Kursus saya" at /app and the dashboard at /admin, so `home` is off.
 export default {
-  appName: 'Zaduna Member',
+  appName: 'Kursus',
   disabled: ['notes', 'home'],
 } satisfies ProjectConfig
