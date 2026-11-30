@@ -43,11 +43,11 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 4. Admin page "Logo & aplikasi"
 
-- [ ] `/admin/brand` page and sidebar entry; uploads with browser-side canvas: logo (SVG → PNG 256 px high), dark
+- [x] `/admin/brand` page and sidebar entry; uploads with browser-side canvas: logo (SVG → PNG 256 px high), dark
       logo, icon (square check, ≥512 unless SVG, sizes 192/512/180/32, maskable at ~80% on the background).
-- [ ] Logo display choice, short name, maskable color; previews of the sidebar, phone icon and favicon; remove
+- [x] Logo display choice, short name, maskable color; previews of the sidebar, phone icon and favicon; remove
       buttons; the note that installed apps keep old names and icons.
-- [ ] Browser check: upload each kind, remove, dark theme.
+- [x] Browser check: upload each kind, remove, dark theme.
 
 ### 5. Install entry
 
@@ -85,3 +85,9 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   helper for project documents. Sidebar: with a logo, the letter tile shows only when the sidebar is collapsed. The
   public stylesheet has no dark theme, so the public header always shows the light logo. `usePublicSettings` in
   `src/ui/site.ts` re-renders the sidebar after the admin page saves.
+- Task 4: a raster logo up to 256 KB is sent as chosen; a larger one, or an SVG, is drawn into a PNG at most 256 px high.
+  The Apple touch icon is drawn like the maskable one (on the background color, 80%), since iOS fills transparency
+  with black. The background color sits in the icon card and is saved with the icon. One `useUnsaved` per page (the
+  router allows one blocker): the cards report a chosen file to the page. Browser check (Chromium headless, port 5199):
+  SVG logo, SVG dark logo, PNG icon, non-square icon refused, remove, "logo saja", collapsed sidebar, dark theme,
+  `/login`, `/`, head tags and manifest.
