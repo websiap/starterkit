@@ -5,4 +5,8 @@ import type { ProjectConfig } from '@/server/plugin'
 export default {
   appName: 'Kursus',
   disabled: ['notes', 'home'],
+  // Admin sidebar: Dashboard under "Menu", then the learning side, then the system pages.
+  nav: {
+    group: { '/admin/courses': 'Pembelajaran', '/admin/users': 'Pembelajaran', '/admin/settings': 'Sistem', '/admin/backup': 'Sistem' },
+  },
 } satisfies ProjectConfig

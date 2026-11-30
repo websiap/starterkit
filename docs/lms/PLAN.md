@@ -59,8 +59,17 @@ Requirements: [SPEC.md](SPEC.md).
 - [x] Try it on local data from the copy of the production database.
 - [x] Release `lms/v0.1.0` for the web installer (`src/project/installer.json`); the user installs it.
 - [x] Generic app name "Kursus" (config and installer title), released as `lms/v0.1.1`.
-- [ ] Install through the web installer (the user), `/setup`, turn on "Pendaftaran publik", set the site name "Zaduna Member", run the import, check pages and
-      accounts with the user, then move the route `member.zaduna.id/*` (user's request).
+- [x] Install through the web installer (the user, at `zad-member.bukubagus.workers.dev`), `/setup`, run the import.
+- [ ] Turn on "Pendaftaran publik", set the site name "Zaduna Member" and "URL situs", check pages and accounts with the
+      user, hand out temporary passwords, then move the route `member.zaduna.id/*` (user's request).
+
+### 6. Admin tools after cutover
+
+- [x] Bulk YouTube durations per course (`PUT /api/admin/lms/courses/:id/durations`, dialog in the curriculum editor).
+- [x] Admin sidebar groups ("Pembelajaran", "Sistem") through `nav.group`.
+- [x] MCP tools for admins (`src/features/lms/tools.ts`): read, manage and delete courses, topics and lessons.
+- [x] MCP for admins only: `mcp.access` setting made on `main` (members' grants paused, menu hidden), synced here.
+- [ ] Release `lms/v0.1.2` (user's request); in /admin/settings set "Yang boleh memakai MCP" to "Hanya admin".
 
 ## Log
 
@@ -94,3 +103,8 @@ Requirements: [SPEC.md](SPEC.md).
   The catalog falls back to the first video's thumbnail when a course has no image (one live course has none).
 - 2026-11-30: released `lms/v0.1.0` (Release and CI workflows green). The user installs it through the web installer.
 - 2026-11-30: app name made generic ("Kursus"); the deployment sets "Zaduna Member" as its site name. Released `lms/v0.1.1`.
+- 2026-11-30: imported into the deployed Worker. Phase 6: the bulk duration dialog reads each video through the
+  existing per-video route (one Worker request per video keeps each under the subrequest limit; 3 at a time), then
+  saves the changed ones in one write; local trial filled 41 of 41. MCP tools follow `usecase/cms` (`access: 'admin'`,
+  partial updates merged over the stored record and checked with the routes' parsers). Keeping MCP to admins needed a
+  starter setting, made on `main` (`mcp.access`), not a project override: shared MCP tests connect members.

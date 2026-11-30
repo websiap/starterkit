@@ -77,6 +77,23 @@ describe('curriculum', () => {
     expect((await call(`/api/admin/lms/courses/${curriculum.course.id}/order`, { method: 'PUT', cookie, body: foreign })).status).toBe(409)
   })
 
+  it('sets many durations at once, skipping lessons of other courses', async () => {
+    const cookie = await admin()
+    const curriculum = await sampleCourse(cookie)
+    const other = await sampleCourse(cookie, 'fiqih')
+    const [a1, a2] = lessons(curriculum) as [Lesson, Lesson]
+    const foreign = lessons(other)[0]!
+    const url = `/api/admin/lms/courses/${curriculum.course.id}/durations`
+    const response = await call(url, { method: 'PUT', cookie, body: { durations: [{ id: a1.id, seconds: 65 }, { id: a2.id, seconds: 0 }, { id: foreign.id, seconds: 9 }] } })
+    expect(response.status).toBe(200)
+    expect(lessons(await response.json<Curriculum>()).slice(0, 2).map((lesson) => lesson.duration_seconds)).toEqual([65, 0])
+    expect((await database(env).lmsGetLesson(foreign.id))?.duration_seconds).toBe(foreign.duration_seconds)
+    expect((await call(url, { method: 'PUT', cookie, body: { durations: [{ id: a1.id, seconds: -1 }] } })).status).toBe(400)
+    expect((await call(url, { method: 'PUT', cookie, body: { durations: [] } })).status).toBe(400)
+    expect((await call('/api/admin/lms/courses/999999/durations', { method: 'PUT', cookie, body: { durations: [{ id: a1.id, seconds: 1 }] } })).status).toBe(404)
+    expect((await call(url, { method: 'PUT', cookie: await member(cookie), body: { durations: [{ id: a1.id, seconds: 1 }] } })).status).toBe(403)
+  })
+
   it('appends imported rows to the topic of the same title', async () => {
     const cookie = await admin()
     const curriculum = await sampleCourse(cookie)

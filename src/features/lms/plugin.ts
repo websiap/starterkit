@@ -84,6 +84,7 @@ const plugin = definePlugin({
     lmsUpdateLesson: write(({ sql }: RpcContext, id: number, input: LessonInput) => lms.updateLesson(sql, id, input)),
     lmsDeleteLesson: write(({ sql }: RpcContext, id: number) => lms.deleteLesson(sql, id)),
     lmsReorder: write(({ sql }: RpcContext, courseId: number, order: CurriculumOrder) => lms.reorder(sql, courseId, order)),
+    lmsSetDurations: write(({ sql }: RpcContext, courseId: number, durations: { id: number; seconds: number }[]) => lms.setDurations(sql, courseId, durations)),
     lmsImportLessons: write(({ sql }: RpcContext, courseId: number, topics: ImportTopic[]) => lms.importLessons(sql, courseId, topics)),
     lmsPublicCourse: read(({ sql }: RpcContext, slug: string, includeDrafts: boolean) => lms.publicCourse(sql, slug, includeDrafts)),
     lmsPublicLesson: read(({ sql }: RpcContext, courseSlug: string, lessonSlug: string, includeDrafts: boolean) => lms.publicLesson(sql, courseSlug, lessonSlug, includeDrafts)),

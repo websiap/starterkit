@@ -154,6 +154,14 @@ export function deleteLesson(sql: SqlStorage, id: number): Curriculum | null {
  * under a topic of the course (a lesson may move to another topic). Returns 'mismatch' when it does not, so a stale
  * editor never loses a lesson. Positions are first moved out of the way (negative) because of the UNIQUE constraints.
  */
+/** Sets the duration of lessons of the course; ids of other courses' lessons (or removed ones) are skipped. */
+export function setDurations(sql: SqlStorage, courseId: number, durations: { id: number; seconds: number }[]): Curriculum | null {
+  if (!getCourse(sql, courseId)) return null
+  for (const { id, seconds } of durations) sql.exec('UPDATE lms_lessons SET duration_seconds = ? WHERE id = ? AND course_id = ?', seconds, id, courseId)
+  touch(sql, courseId)
+  return curriculum(sql, courseId)
+}
+
 export function reorder(sql: SqlStorage, courseId: number, order: CurriculumOrder): Curriculum | 'mismatch' | null {
   if (!getCourse(sql, courseId)) return null
   const topics = topicsOf(sql, courseId)

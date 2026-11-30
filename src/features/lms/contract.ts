@@ -145,6 +145,20 @@ export function parseOrder(value: unknown): CurriculumOrder | null {
   return order
 }
 
+/** `{ durations: [{ id, seconds }, ...] }`: lesson durations to set, at most one import's worth. */
+export function parseDurations(value: unknown): { id: number; seconds: number }[] | null {
+  const items = record(value)?.durations
+  if (!Array.isArray(items) || items.length === 0 || items.length > LMS_LIMITS.importLessons) return null
+  const result: { id: number; seconds: number }[] = []
+  for (const raw of items) {
+    const item = record(raw)
+    const seconds = duration(item?.seconds)
+    if (!item || !id(item.id) || typeof seconds !== 'number') return null
+    result.push({ id: item.id, seconds })
+  }
+  return result
+}
+
 /** `{ done: true | false }`. */
 export function parseDone(value: unknown): boolean | null {
   const done = record(value)?.done

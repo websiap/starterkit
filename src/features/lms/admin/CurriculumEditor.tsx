@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useState, type DragEvent, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, ClipboardPaste, ExternalLink, FileText, GripVertical, Pencil, PlayCircle, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ClipboardPaste, Clock, ExternalLink, FileText, GripVertical, Pencil, PlayCircle, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDuration, formatTotal, groupImport, LMS_LIMITS, type Curriculum, type CurriculumOrder, type LessonSummary, type Topic } from '@/features/lms/contract'
 import { Button } from '@/ui/components/button'
@@ -14,6 +14,7 @@ import { PasteImport, type ImportField } from '@/ui/paste/PasteImport'
 import { RowActions } from '@/ui/RowActions'
 import { request } from '@/ui/shared'
 import { cn } from '@/ui/utils'
+import { DurationFetch } from './DurationFetch'
 import { LessonSheet, type LessonTarget } from './LessonSheet'
 import { moveLesson, moveTopic, orderOf, sameOrder, stepLesson } from './order'
 
@@ -44,6 +45,7 @@ export function CurriculumEditor({ courseId, courseSlug, initial }: { courseId: 
   const [removingTopic, setRemovingTopic] = useState<Topic | null>(null)
   const [removingLesson, setRemovingLesson] = useState<LessonSummary | null>(null)
   const [importing, setImporting] = useState(false)
+  const [fetchingDurations, setFetchingDurations] = useState(false)
   const lessons = topics.flatMap((topic) => topic.lessons)
   const total = lessons.reduce((sum, lesson) => sum + (lesson.duration_seconds ?? 0), 0)
 
@@ -89,6 +91,7 @@ export function CurriculumEditor({ courseId, courseSlug, initial }: { courseId: 
         <CardDescription>{topics.length} topik · {lessons.length} pelajaran{total ? ` · ${formatTotal(total)}` : ''}. Seret baris untuk mengubah urutan.</CardDescription>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy || lessons.length === 0} onClick={() => setFetchingDurations(true)}><Clock />Ambil durasi YouTube</Button>
         <Button variant="outline" onClick={() => setImporting(true)}><ClipboardPaste />Tempel dari spreadsheet</Button>
         <Button onClick={() => setTopicDialog({ mode: 'new' })}><Plus />Topik</Button>
       </div>
@@ -161,6 +164,8 @@ export function CurriculumEditor({ courseId, courseSlug, initial }: { courseId: 
     <ConfirmDialog open={removingLesson !== null} onOpenChange={(open) => { if (!open) setRemovingLesson(null) }} destructive confirmLabel="Hapus"
       title={`Hapus pelajaran “${removingLesson?.title ?? ''}”?`} description="Progres dan catatan anggota pada pelajaran ini ikut terhapus."
       onConfirm={async () => { setTopics((await request<Curriculum>(`/api/admin/lms/lessons/${removingLesson!.id}`, 'DELETE')).topics); toast.success('Pelajaran dihapus.') }} />
+
+    <DurationFetch courseId={courseId} lessons={lessons} open={fetchingDurations} onOpenChange={setFetchingDurations} onSaved={(curriculum) => setTopics(curriculum.topics)} />
 
     <PasteImport open={importing} onOpenChange={setImporting} title="Tempel dari spreadsheet" fields={IMPORT_FIELDS} example={IMPORT_EXAMPLE} maxRows={LMS_LIMITS.importLessons}
       description="Salin baris dari Excel atau Google Sheets: topik, judul pelajaran, URL video, durasi. Pelajaran ditambahkan ke topik dengan nama yang sama, atau ke topik baru di akhir."

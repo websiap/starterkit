@@ -22,6 +22,7 @@ export const MESSAGES = {
   topic: `Isi judul topik (maks. ${LMS_LIMITS.title} karakter).`,
   lesson: `Isi judul pelajaran (maks. ${LMS_LIMITS.title} karakter); slug hanya huruf kecil, angka, dan tanda hubung; URL video https; durasi dalam detik.`,
   order: 'Urutan kurikulum tidak valid.',
+  durations: `Daftar durasi tidak valid (maks. ${LMS_LIMITS.importLessons} pelajaran, durasi dalam detik).`,
   note: `Catatan maksimal ${LMS_LIMITS.note.toLocaleString('id-ID')} karakter.`,
   import: `Data impor tidak valid (maks. ${LMS_LIMITS.importLessons} pelajaran sekali impor).`,
 } as const
