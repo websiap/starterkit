@@ -51,9 +51,9 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 5. Install entry
 
-- [ ] Account menu "Pasang aplikasi": `beforeinstallprompt`, iPhone/iPad instructions, hidden when installed or
+- [x] Account menu "Pasang aplikasi": `beforeinstallprompt`, iPhone/iPad instructions, hidden when installed or
       without an icon.
-- [ ] Browser check in Chromium (prompt event) and by user agent for iOS instructions.
+- [x] Browser check in Chromium (prompt event) and by user agent for iOS instructions.
 
 ### 6. Docs, branches, push
 
@@ -91,3 +91,7 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   router allows one blocker): the cards report a chosen file to the page. Browser check (Chromium headless, port 5199):
   SVG logo, SVG dark logo, PNG icon, non-square icon refused, remove, "logo saja", collapsed sidebar, dark theme,
   `/login`, `/`, head tags and manifest.
+- Task 5: new client slot `account` (`ClientPlugin`, `src/ui/pages.ts`), rendered in `NavUser` and in `MobileNav`'s
+  drawer. The entry unmounts with the menu, so the iPhone/iPad instructions are a toast, not a dialog. The listener
+  for `beforeinstallprompt` starts in the plugin's `start` hook. Browser check: a dispatched `beforeinstallprompt`
+  shows the entry and its click calls `prompt()`; an iPhone user agent gets the instructions.
