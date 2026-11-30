@@ -1,6 +1,9 @@
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { ICON_NAMES, type IconName } from '@/features/brand/contract'
 import type { Curriculum } from '@/features/lms/contract'
-import { call } from '../../../tests/helpers'
+import { database } from '@/server/db'
+import { bootstrapAdmin, call } from '../../../tests/helpers'
 import { admin, createCourse, sampleCourse } from './testing'
 
 const page = async (path: string, cookie?: string) => {
@@ -9,6 +12,14 @@ const page = async (path: string, cookie?: string) => {
 }
 
 describe('public pages', () => {
+  it('links the brand icon once one is uploaded, instead of falling back to favicon.ico', async () => {
+    const { user } = await bootstrapAdmin()
+    expect((await page('/')).html).not.toContain('rel="icon"')
+    const files = Object.fromEntries(ICON_NAMES.map(name => [name, new Uint8Array([1])])) as Record<IconName, Uint8Array>
+    const { version } = await database(env).brandSaveIcon(user.id, files)
+    expect((await page('/')).html).toContain(`<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32?v=${version}"/>`)
+  })
+
   it('lists published courses only on the catalog', async () => {
     const cookie = await admin()
     await sampleCourse(cookie, 'terbit')

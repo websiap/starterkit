@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import { Link, Script, ViteClient } from 'vite-ssr-components/hono'
+import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 
@@ -66,6 +67,7 @@ export async function publicPage(c: Context<Env>, meta: Meta, body: Child, islan
       <Analytics ga={settings?.['lms.gaId']} gtm={settings?.['lms.gtmId']} />
       <ViteClient />
       <Link href="/src/features/lms/site/site.css" rel="stylesheet" />
+      <BrandHead settings={settings} />
     </head>
     <body class="min-h-screen bg-background font-sans text-foreground antialiased">
       <header class="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">

@@ -118,3 +118,6 @@ Requirements: [SPEC.md](SPEC.md).
   `donations/v0.2.0` and `ruangtim/v0.2.0`.
 - 2026-11-30: `/admin/brand` sat alone under "Menu" (the project groups starter pages by path in `nav.group`); moved
   under "Sistem". Released `lms/v0.2.1`. After a sync, check the sidebar for new starter pages.
+- 2026-11-30: the public pages (`site/Document.tsx`) built their own `<head>` without `BrandHead`, so production showed
+  the starter's `favicon.ico` there. They now render `BrandHead` (icon, manifest, theme colors). Released `lms/v0.2.2`.
+  The logo in their header (`brandOf`) is still to do (brand task 7).
