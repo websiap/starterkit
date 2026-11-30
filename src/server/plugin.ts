@@ -112,8 +112,11 @@ export type ProjectConfig = {
   appName?: string
   /** Plugins this project turns off. Their migrations still run (databases keep their history); nothing else loads. */
   disabled?: string[]
-  /** Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `hide` removes entries. */
-  nav?: { order?: string[]; rename?: Record<string, string>; hide?: string[] }
+  /**
+   * Sidebar changes by path: `order` lists paths that come first, `rename` changes labels, `group` moves entries under
+   * another heading (an empty string puts one back under the default), `hide` removes entries.
+   */
+  nav?: { order?: string[]; rename?: Record<string, string>; group?: Record<string, string>; hide?: string[] }
   /**
    * `separate` (default): /app and /admin look like two apps, linked from the account menu. `combined`: one app to
    * the user: every page has the same sidebar, the admin entries in a group "Pengelolaan" shown to admins only, and

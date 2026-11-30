@@ -173,7 +173,7 @@ export default defineClient({
 })
 ```
 
-- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
+- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). A project moves any entry, a starter one included, with `nav.group` in `src/project/config.ts` (`{ '/admin/users': 'Sistem' }`; `''` puts it back under the default). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
 - `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
@@ -206,7 +206,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
