@@ -27,14 +27,14 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `account`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
 
 ## Vocabulary
 
-- **Starter plugin**: a plugin that exists on `main` (`auth`, `backup`, `home`, `notes`, `settings`, `site`).
+- **Starter plugin**: a plugin that exists on `main` (`auth`, `backup`, `brand`, `home`, `mcp`, `notes`, `settings`, `site`).
 - **Foundation plugin**: a starter plugin marked `required` (`auth`, `backup`, `settings`, `site`). A project cannot disable it.
 - **Project plugin**: a plugin only the project has (`resto`).
 - **Shared file**: a file from `main` that a project may change (`SHARED_FILES`, below).
@@ -173,8 +173,9 @@ export default defineClient({
 })
 ```
 
-- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). A project moves any entry, a starter one included, with `nav.group` in `src/project/config.ts` (`{ '/admin/users': 'Sistem' }`; `''` puts it back under the default). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
+- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Logo & aplikasi 85, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). A project moves any entry, a starter one included, with `nav.group` in `src/project/config.ts` (`{ '/admin/users': 'Sistem' }`; `''` puts it back under the default). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- `account`: an entry of the account menu, above "Tema" (the `brand` plugin's "Pasang aplikasi"). It receives `variant`: `menu` (render a `DropdownMenuItem`) or `drawer` (the phone's "Lainnya" with `mobileNav`: render a button with the given `className`). It may render nothing. It unmounts when the menu closes, so what follows a click shows outside it (a toast, a page).
 - `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
 - `commands`: entries of the command palette (Ctrl/⌘+K, or the "Cari" box in the top bar) besides the sidebar pages, which it lists by itself: `{ id, area, label, keywords?, group?, icon?, role?, shortcut?, href | run }`. A `shortcut` (`shift+i`, `mod+j`; `mod` is ⌘ on a Mac, Ctrl elsewhere) runs the command from anywhere in the area outside text fields and dialogs; two commands of an area cannot share one (the page throws). `?` lists the shortcuts. Areas and roles follow the sidebar: with combined areas, admins get the `admin` commands too.
