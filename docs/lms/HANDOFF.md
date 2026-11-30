@@ -4,11 +4,11 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), one commit per phase, **not pushed** (the user asked to
-  push later; the branch does not exist on origin yet).
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), one commit per phase, pushed to origin. Released as
+  `lms/v0.1.0` for the web installer (`src/project/installer.json`); no GitHub Release, no deploy by us.
 - PLAN phases 0–4 done, and phase 5 up to the local trial: the import endpoint and `scripts/lms-import.mjs` work on a
   copy of the production data.
-- **Next** (each needs the user's request): push the branch; deploy to `lms.<account>.workers.dev`; `/setup`; turn on
+- **Next** (each needs the user's request): the user installs `lms/v0.1.0` through the web installer; `/setup`; turn on
   "Pendaftaran publik"; set "URL situs" (`https://member.zaduna.id`) in /admin/settings; run the import against the
   deployed Worker; check pages and accounts with the user; hand out the temporary passwords; move the route
   `member.zaduna.id/*`.
