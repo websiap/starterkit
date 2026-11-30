@@ -116,3 +116,5 @@ Requirements: [SPEC.md](SPEC.md).
 - 2026-11-30: merged `main` with the starter's `brand` plugin (logo, icon, manifest, "Pasang aplikasi"); its admin page
   and the SPA screens work as on `main`, LMS's own public pages wait for brand task 7. Released `lms/v0.2.0`, with
   `donations/v0.2.0` and `ruangtim/v0.2.0`.
+- 2026-11-30: `/admin/brand` sat alone under "Menu" (the project groups starter pages by path in `nav.group`); moved
+  under "Sistem". Released `lms/v0.2.1`. After a sync, check the sidebar for new starter pages.
