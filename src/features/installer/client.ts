@@ -6,7 +6,7 @@ export default defineClient({
     { area: 'app', path: '/app', label: 'Aplikasi saya', icon: AppWindow, order: 0 },
     { area: 'app', path: '/app/pasang', label: 'Pasang aplikasi', icon: PackagePlus, order: 10 },
     { area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 },
-    { area: 'admin', path: '/admin/rilis', label: 'Rilis', icon: Rocket, order: 5 },
-    { area: 'admin', path: '/admin/pemasangan', label: 'Pemasangan', icon: Boxes, order: 6 },
+    { area: 'admin', path: '/admin/rilis', label: 'Rilis', icon: Rocket, order: 5, group: 'Distribusi' },
+    { area: 'admin', path: '/admin/pemasangan', label: 'Pemasangan', icon: Boxes, order: 6, group: 'Distribusi' },
   ],
 })
