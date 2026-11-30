@@ -6,9 +6,9 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 - Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), committed locally, **not pushed** (the user asked to push
   later; the branch does not exist on origin yet).
-- PLAN phase 0 done: `notes` disabled, plugin `src/features/lms/` with migration `lms_0001_core`, settings `lms.*`,
-  and `schema.test.ts`. No RPC methods, routes, or pages yet. `home` is still on (serves `/`, `/app`, `/admin`).
-- **Next**: PLAN phase 1 (courses and curriculum in `server.ts`, admin API routes, tests). `contract.ts` starts there.
+- PLAN phases 0–1 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
+  `/api/admin/lms/`, tests). No pages yet; `home` is still on (serves `/`, `/app`, `/admin`).
+- **Next**: PLAN phase 2 (public pages).
 
 ## Good to know
 

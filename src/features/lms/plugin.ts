@@ -1,6 +1,8 @@
 // The lms plugin (docs/lms/SPEC.md): courses, topics, lessons, enrollments, completions, notes.
 // RPC entries only delegate to server.ts; writes run inside the backup write lock (src/server/plugin.ts).
-import { definePlugin, type RpcOf } from '@/server/plugin'
+import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
+import type { CourseInput, CurriculumOrder, ImportTopic, LessonInput } from './contract'
+import * as lms from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
 // Old slugs are kept as they are (one starts with a hyphen), so only the alphabet and length are checked.
@@ -68,7 +70,25 @@ const plugin = definePlugin({
   CREATE INDEX lms_notes_lesson ON lms_notes(lesson_id);`,
     },
   ],
-  rpc: {},
+  rpc: {
+    lmsListCourses: read(({ sql }: RpcContext, includeDrafts: boolean) => lms.listCourses(sql, includeDrafts)),
+    lmsCurriculum: read(({ sql }: RpcContext, courseId: number) => lms.curriculum(sql, courseId)),
+    lmsCreateCourse: write(({ sql }: RpcContext, input: CourseInput) => lms.createCourse(sql, input)),
+    lmsUpdateCourse: write(({ sql }: RpcContext, id: number, input: CourseInput) => lms.updateCourse(sql, id, input)),
+    lmsDeleteCourse: write(({ sql }: RpcContext, id: number) => lms.deleteCourse(sql, id)),
+    lmsCreateTopic: write(({ sql }: RpcContext, courseId: number, title: string) => lms.createTopic(sql, courseId, title)),
+    lmsRenameTopic: write(({ sql }: RpcContext, topicId: number, title: string) => lms.renameTopic(sql, topicId, title)),
+    lmsDeleteTopic: write(({ sql }: RpcContext, topicId: number) => lms.deleteTopic(sql, topicId)),
+    lmsGetLesson: read(({ sql }: RpcContext, id: number) => lms.getLesson(sql, id)),
+    lmsCreateLesson: write(({ sql }: RpcContext, topicId: number, input: LessonInput) => lms.createLesson(sql, topicId, input)),
+    lmsUpdateLesson: write(({ sql }: RpcContext, id: number, input: LessonInput) => lms.updateLesson(sql, id, input)),
+    lmsDeleteLesson: write(({ sql }: RpcContext, id: number) => lms.deleteLesson(sql, id)),
+    lmsReorder: write(({ sql }: RpcContext, courseId: number, order: CurriculumOrder) => lms.reorder(sql, courseId, order)),
+    lmsImportLessons: write(({ sql }: RpcContext, courseId: number, topics: ImportTopic[]) => lms.importLessons(sql, courseId, topics)),
+    lmsPublicCourse: read(({ sql }: RpcContext, slug: string, includeDrafts: boolean) => lms.publicCourse(sql, slug, includeDrafts)),
+    lmsPublicLesson: read(({ sql }: RpcContext, courseSlug: string, lessonSlug: string, includeDrafts: boolean) => lms.publicLesson(sql, courseSlug, lessonSlug, includeDrafts)),
+    lmsSitemap: read(({ sql }: RpcContext) => lms.sitemap(sql)),
+  },
 })
 export default plugin
 

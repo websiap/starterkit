@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phase 0 done (2026-11-30); phase 1 next.
+Status: phases 0–1 done (2026-11-30); phase 2 next.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -26,10 +26,10 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 1. Courses and curriculum (server)
 
-- [ ] `server.ts`: courses CRUD (slug unique), topics and lessons CRUD, reorder (whole list, positions rewritten in one
+- [x] `server.ts`: courses CRUD (slug unique), topics and lessons CRUD, reorder (whole list, positions rewritten in one
       write), batch create for paste import, delete cascades.
-- [ ] Admin API routes under `routes/api/admin/lms/`, YouTube duration route (fetch from the Worker, admin only).
-- [ ] Tests: slug conflicts, reorder, cascade, drafts hidden from non-admins.
+- [x] Admin API routes under `routes/api/admin/lms/`, YouTube duration route (fetch from the Worker, admin only).
+- [x] Tests: slug conflicts, reorder, cascade, drafts hidden from non-admins (`curriculum.test.ts`).
 
 ### 2. Public pages
 
@@ -64,3 +64,8 @@ Requirements: [SPEC.md](SPEC.md).
   off), and no other branch does it, so it is an admin step at cutover instead. One production lesson slug starts with a
   hyphen (`-syarthiyah-bersama-`), so the slug CHECK allows `[a-z0-9-]` in any position. A lesson's `(topic_id,
   course_id)` references the topic, so a lesson cannot sit in another course's topic.
+- 2026-11-30: phase 1. One order endpoint (`PUT .../courses/:id/order`) takes the whole curriculum (topics and their
+  lessons), so a move across topics and a reorder are the same write; an order that does not name exactly the course's
+  topics and lessons answers 409. Curriculum writes answer the whole curriculum. Imported rows join the topic of the
+  same title. An empty lesson slug is made from the title and numbered (`-2`) when taken; an explicit one must be free.
+  The spreadsheet parser is `parseSpreadsheet` in `contract.ts` (used by the admin UI in phase 4).
