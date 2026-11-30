@@ -5,7 +5,9 @@ import { ArrowLeftRight, ChevronsUpDown, Ellipsis, ExternalLink, LogOut, SunMoon
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
-import { useSiteTitle } from '@/ui/site'
+import { usePublicSettings, useSiteTitle } from '@/ui/site'
+import { brandOf } from '@/features/brand/brand'
+import { BrandLogo } from '@/features/brand/Logo'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
@@ -186,6 +188,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
+  const brand = brandOf(usePublicSettings())
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
@@ -201,8 +204,10 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
         <SidebarMenu><SidebarMenuItem>
           <SidebarMenuButton size="lg" asChild>
             <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{title.slice(0, 1)}</div>
-              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>
+              {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
+              <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
+              {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
+              {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem></SidebarMenu>

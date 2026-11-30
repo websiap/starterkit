@@ -1,6 +1,7 @@
 // What the pages show of the brand, from the public settings. Pure (no React, Hono, or database imports): the
 // renderer, the SPA, and a project's own documents read it. Without the plugin (disabled) the keys are absent and
 // everything is null, so callers show what they showed before.
+import { PROJECT } from '@/app.config'
 import type { PublicSettings } from '@/features/settings/contract'
 import { siteTitle } from '@/features/site/title'
 
@@ -16,10 +17,13 @@ export type Brand = {
 
 const url = (name: string, version: number) => `/brand/${name}?v=${version}`
 
+// A disabled plugin's public settings are still sent (hidden, with their saved values), but its files are not served.
+const ON = !PROJECT.disabled?.includes('brand')
+
 export function brandOf(settings: PublicSettings | undefined): Brand {
-  const logo = settings?.['brand.logoVersion'] ?? 0
-  const dark = settings?.['brand.logoDarkVersion'] ?? 0
-  const icon = settings?.['brand.iconVersion'] ?? 0
+  const logo = ON ? settings?.['brand.logoVersion'] ?? 0 : 0
+  const dark = ON ? settings?.['brand.logoDarkVersion'] ?? 0 : 0
+  const icon = ON ? settings?.['brand.iconVersion'] ?? 0 : 0
   return {
     logo: logo ? { light: url('logo', logo), dark: dark ? url('logo-dark', dark) : url('logo', logo) } : null,
     display: settings?.['brand.logoDisplay'] === 'logo' ? 'logo' : 'logo-name',

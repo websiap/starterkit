@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { dumpChunks } from '@/features/backup/dump'
 import { database } from '@/server/db'
 import { ICON_FILES, ICON_NAMES, checkIconFile, checkLogo, imageType, pngSize, type IconName } from './contract'
-import { ORIGIN, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
+import { ORIGIN, accountSession, bootstrapAdmin, call, pluginEnabled } from '../../../tests/helpers'
 
 const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
@@ -175,5 +175,33 @@ describe('brand routes', () => {
       { src: `/brand/icon-maskable?v=${version}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ])
     expect((await call('/brand/favicon-32')).headers.get('content-type')).toBe('image/png')
+  })
+})
+
+describe('brand in pages', () => {
+  const html = async (path: string) => (await call(path, { headers: { 'Content-Type': 'text/html' } })).text()
+
+  it('adds no head tags and no logo before anything is uploaded', async () => {
+    await bootstrapAdmin()
+    const page = await html('/login')
+    expect(page).not.toContain('/manifest.webmanifest')
+    expect(page).not.toContain('/brand/')
+    expect(page).not.toContain('theme-color')
+    if (pluginEnabled('home')) expect(await html('/')).not.toContain('brand-logo')
+  })
+
+  it('links the icon, manifest, and theme colors once an icon exists, and the logo in the public header', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const { version } = await (await post('/api/admin/brand/icon', cookie, iconForm())).json<{ version: number }>()
+    const page = await html('/login')
+    expect(page).toContain(`<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32?v=${version}"/>`)
+    expect(page).toContain(`<link rel="apple-touch-icon" href="/brand/apple-touch-icon?v=${version}"/>`)
+    expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest"/>')
+    expect(page).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121513"/>')
+    if (!pluginEnabled('home')) return
+    const logo = await (await post('/api/admin/brand/logo', cookie, { kind: 'logo', file: png(400, 100) })).json<{ version: number }>()
+    const home = await html('/')
+    expect(home).toContain(`<link rel="manifest" href="/manifest.webmanifest"/>`)
+    expect(home).toContain(`<img class="brand-logo" src="/brand/logo?v=${logo.version}"`)
   })
 })

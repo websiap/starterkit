@@ -34,12 +34,12 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 3. Head, sidebar, account screens, public header
 
-- [ ] `src/renderer.tsx`: favicon, apple touch icon, manifest and theme-color tags when an icon exists.
-- [ ] `src/ui/Shell.tsx`: logo in the sidebar (logo only / logo + name, dark logo).
-- [ ] `src/ui/auth.tsx`: logo above the forms.
-- [ ] `home` public header: logo.
-- [ ] A small shared helper for project documents (LMS) to render the same tags and logo.
-- [ ] Tests: tags present with an icon, absent without and with `brand` disabled.
+- [x] `src/renderer.tsx`: favicon, apple touch icon, manifest and theme-color tags when an icon exists.
+- [x] `src/ui/Shell.tsx`: logo in the sidebar (logo only / logo + name, dark logo).
+- [x] `src/ui/auth.tsx`: logo above the forms.
+- [x] `home` public header: logo.
+- [x] A small shared helper for project documents (LMS) to render the same tags and logo.
+- [x] Tests: tags present with an icon, absent without and with `brand` disabled.
 
 ### 4. Admin page "Logo & aplikasi"
 
@@ -80,3 +80,8 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   `POST /api/admin/brand/logo` and `/icon` (upload), `DELETE /api/admin/brand/files/:part` (a separate file: an upload
   route takes only multipart writes, DELETE included), `PUT /api/admin/brand/options`. A logo over 256 KB but under
   the body limit gets 400, above it 413.
+- Task 3: `brandOf` (`brand/brand.ts`) is empty when `brand` is in `disabled`: a disabled plugin's hidden public
+  settings are still sent with their saved values, but its files are not served. `BrandHead` (`brand/head.tsx`) is the
+  helper for project documents. Sidebar: with a logo, the letter tile shows only when the sidebar is collapsed. The
+  public stylesheet has no dark theme, so the public header always shows the light logo. `usePublicSettings` in
+  `src/ui/site.ts` re-renders the sidebar after the admin page saves.
