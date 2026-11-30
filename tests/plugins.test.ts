@@ -227,7 +227,7 @@ describe('pageRoutes and navItems', () => {
     expect(routes.map(r => [r.path, r.Component])).toEqual([['/admin/users', Other], ['/admin/*', expect.anything()]])
   })
 
-  it('orders, renames, and hides sidebar entries as the project says', () => {
+  it('orders, renames, regroups, and hides sidebar entries as the project says', () => {
     const nav = (entries: NavEntry[]) => ({ default: { nav: entries } })
     const navModules = {
       '/src/features/home/client.ts': nav([{ area: 'admin', path: '/admin', label: 'Dashboard', icon: Home, order: 0 }]),
@@ -239,6 +239,11 @@ describe('pageRoutes and navItems', () => {
     const items = navItems('admin', navModules, { disabled: ['home'], nav: { order: ['/admin/users'], rename: { '/admin/users': 'Staf' }, hide: [] } })
     expect(items.map(i => `${i.path} ${i.label}`)).toEqual(['/admin/users Staf', '/admin/menu Menu'])
     expect(navItems('admin', navModules, { nav: { hide: ['/admin/menu'] } }).map(i => i.path)).toEqual(['/admin', '/admin/users'])
+    const regrouped = navGroups('admin', userAs('admin'), {
+      ...navModules,
+      '/src/features/shop/client.ts': nav([{ area: 'admin', path: '/admin/stock', label: 'Stok', icon: Home, order: 1, group: 'Toko' }]),
+    }, { nav: { group: { '/admin/users': 'Sistem', '/admin/stock': '' } } })
+    expect(regrouped.map(g => `${g.label}: ${g.items.map(i => i.path).join(' ')}`)).toEqual(['Menu: /admin /admin/stock /admin/menu', 'Sistem: /admin/users'])
   })
 
   it('fills the top bar from enabled plugins by name, then the project', () => {
