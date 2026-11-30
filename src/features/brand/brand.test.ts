@@ -1,10 +1,10 @@
 import { runInDurableObject } from 'cloudflare:test'
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { dumpChunks } from '@/features/backup/dump'
 import { database } from '@/server/db'
 import { ICON_FILES, ICON_NAMES, checkIconFile, checkLogo, imageType, pngSize, type IconName } from './contract'
-import { bootstrapAdmin } from '../../../tests/helpers'
+import { ORIGIN, accountSession, bootstrapAdmin, call } from '../../../tests/helpers'
 
 const inObject = <R>(name: string, callback: (storage: DurableObjectStorage) => R | Promise<R>) =>
   runInDurableObject(env.DB.get(env.DB.idFromName(name)), (_, state) => callback(state.storage))
@@ -106,5 +106,74 @@ describe('brand storage', () => {
     })
     expect(before).toHaveLength(ICON_NAMES.length + 1)
     expect(after).toEqual(before)
+  })
+})
+
+/** A same-origin multipart POST (`call` sends JSON). */
+const post = (path: string, cookie: string, fields: Record<string, string | Uint8Array>) => {
+  const form = new FormData()
+  for (const [name, value] of Object.entries(fields)) form.set(name, typeof value === 'string' ? value : new File([value as Uint8Array<ArrayBuffer>], `${name}.bin`))
+  return exports.default.fetch(new Request(ORIGIN + path, { method: 'POST', headers: { Origin: ORIGIN, Cookie: cookie }, body: form }))
+}
+const iconForm = () => Object.fromEntries(Object.entries(iconFiles())) as Record<string, Uint8Array>
+
+describe('brand routes', () => {
+  it('lets only admins change the brand', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const member = await accountSession(cookie)
+    expect((await post('/api/admin/brand/logo', member, { kind: 'logo', file: png(400, 100) })).status).toBe(403)
+    expect((await call('/api/admin/brand/files/logo', { method: 'DELETE', cookie: member })).status).toBe(403)
+    expect((await call('/api/admin/brand/options', { method: 'PUT', cookie: member, body: {} })).status).toBe(403)
+  })
+
+  it('refuses SVG, unknown kinds, oversized logos, and icons of the wrong size', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+    expect((await post('/api/admin/brand/logo', cookie, { kind: 'logo', file: svg })).status).toBe(400)
+    expect((await post('/api/admin/brand/logo', cookie, { kind: 'banner', file: png(400, 100) })).status).toBe(400)
+    expect((await post('/api/admin/brand/logo', cookie, { kind: 'logo', file: png(400, 100, 300 * 1024) })).status).toBe(400)
+    expect((await post('/api/admin/brand/logo', cookie, { kind: 'logo', file: png(400, 100, 400 * 1024) })).status).toBe(413)
+    expect((await post('/api/admin/brand/icon', cookie, { ...iconForm(), 'icon-512': png(512, 400) })).status).toBe(400)
+    const { 'favicon-32': _, ...missing } = iconForm()
+    expect((await post('/api/admin/brand/icon', cookie, missing)).status).toBe(400)
+    expect((await call('/api/admin/brand/logo', { method: 'POST', cookie, body: {} })).status).toBe(415)
+    expect((await call('/api/admin/brand/files/other', { method: 'DELETE', cookie })).status).toBe(404)
+  })
+
+  it('serves stored files with a long cache and nosniff, and answers 404 for others', async () => {
+    const { cookie } = await bootstrapAdmin()
+    const saved = await post('/api/admin/brand/logo', cookie, { kind: 'logo', file: png(400, 100) })
+    expect(saved.status).toBe(200)
+    const { version } = await saved.json<{ version: number }>()
+    const file = await call(`/brand/logo?v=${version}`)
+    expect(file.status).toBe(200)
+    expect(file.headers.get('content-type')).toBe('image/png')
+    expect(file.headers.get('cache-control')).toBe('public, max-age=31536000, immutable')
+    expect(file.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(pngSize(new Uint8Array(await file.arrayBuffer()))).toEqual({ width: 400, height: 100 })
+    expect((await call('/brand/logo-dark')).status).toBe(404)
+    expect((await call('/brand/settings')).status).toBe(404)
+    expect((await call('/api/admin/brand/files/logo', { method: 'DELETE', cookie })).status).toBe(200)
+    expect((await call('/brand/logo')).status).toBe(404)
+  })
+
+  it('serves the manifest only once an icon exists', async () => {
+    const { cookie } = await bootstrapAdmin()
+    expect((await call('/manifest.webmanifest')).status).toBe(404)
+    const saved = await post('/api/admin/brand/icon', cookie, iconForm())
+    expect(saved.status).toBe(200)
+    const { version } = await saved.json<{ version: number }>()
+    expect((await call('/api/admin/brand/options', { method: 'PUT', cookie, body: { logoDisplay: 'logo-name', shortName: 'Singkat', maskableColor: '#ffffff' } })).status).toBe(200)
+    const response = await call('/manifest.webmanifest')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/manifest+json; charset=utf-8')
+    const manifest = await response.json<Record<string, unknown>>()
+    expect(manifest).toMatchObject({ short_name: 'Singkat', start_url: '/app', id: '/app', scope: '/', display: 'standalone', lang: 'id' })
+    expect(manifest.icons).toEqual([
+      { src: `/brand/icon-192?v=${version}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: `/brand/icon-512?v=${version}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: `/brand/icon-maskable?v=${version}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ])
+    expect((await call('/brand/favicon-32')).headers.get('content-type')).toBe('image/png')
   })
 })

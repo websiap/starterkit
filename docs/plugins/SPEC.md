@@ -206,7 +206,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead), `startUrl` (where the installed app opens, default `/app`; `brand` plugin): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |

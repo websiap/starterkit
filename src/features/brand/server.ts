@@ -65,7 +65,7 @@ export function saveOptions(storage: Storage, actorId: number, input: unknown): 
 }
 
 /** A stored file by name, or null. */
-export function brandFile(sql: SqlStorage, name: string): { contentType: string; bytes: Uint8Array } | null {
+export function brandFile(sql: SqlStorage, name: string): { contentType: string; bytes: Uint8Array<ArrayBuffer> } | null {
   const row = sql.exec<{ content_type: string; bytes: ArrayBuffer }>('SELECT content_type, bytes FROM brand_assets WHERE name = ?', name).toArray()[0]
   return row ? { contentType: row.content_type, bytes: new Uint8Array(row.bytes) } : null
 }

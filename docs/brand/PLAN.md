@@ -26,11 +26,11 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 2. Routes and manifest
 
-- [ ] Admin API under `/api/admin/brand/` (multipart upload with `upload = { maxSize }`, delete).
-- [ ] Public file route (`/brand/<name>.<ext>`, immutable cache, `nosniff`) and `/manifest.webmanifest` (404 without
+- [x] Admin API under `/api/admin/brand/` (multipart upload with `upload = { maxSize }`, delete).
+- [x] Public file route (`/brand/<name>.<ext>`, immutable cache, `nosniff`) and `/manifest.webmanifest` (404 without
       an icon).
-- [ ] `start_url` option in `ProjectConfig` (default `/app`), documented in `docs/plugins/SPEC.md`.
-- [ ] Tests: refused types, sizes and non-square icons; manifest content; 404 without icon; caching headers.
+- [x] `start_url` option in `ProjectConfig` (default `/app`), documented in `docs/plugins/SPEC.md`.
+- [x] Tests: refused types, sizes and non-square icons; manifest content; 404 without icon; caching headers.
 
 ### 3. Head, sidebar, account screens, public header
 
@@ -76,3 +76,7 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   `settings/server.ts`), in the same `transactionSync` as the file. Options are checked with `validateSetting` against
   the declarations. Files are served without an extension (`/brand/logo?v=...`); the row carries the content type.
   At most 7 rows, so a backup chunk stays a few MB; a test round-trips the bytes through a dump.
+- Task 2: `ProjectConfig.startUrl` (camelCase like the other fields; `START_URL` in `app.config.ts`). Routes:
+  `POST /api/admin/brand/logo` and `/icon` (upload), `DELETE /api/admin/brand/files/:part` (a separate file: an upload
+  route takes only multipart writes, DELETE included), `PUT /api/admin/brand/options`. A logo over 256 KB but under
+  the body limit gets 400, above it 413.
