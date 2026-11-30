@@ -113,3 +113,6 @@ Requirements: [SPEC.md](SPEC.md).
   (YouTube refuses fetches from Cloudflare). Durations are now read in the admin's browser through the YouTube IFrame
   Player API (no key); the Worker route and the watch-page parser are removed. Local trial: 41 of 41. Released
   `lms/v0.1.3`.
+- 2026-11-30: merged `main` with the starter's `brand` plugin (logo, icon, manifest, "Pasang aplikasi"); its admin page
+  and the SPA screens work as on `main`, LMS's own public pages wait for brand task 7. Released `lms/v0.2.0`, with
+  `donations/v0.2.0` and `ruangtim/v0.2.0`.
