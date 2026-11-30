@@ -14,7 +14,7 @@ export type Course = {
 }
 
 /** A course in a list: with its size, without the description. */
-export type CourseSummary = Omit<Course, 'description'> & { lesson_count: number; duration_seconds: number }
+export type CourseSummary = Omit<Course, 'description'> & { lesson_count: number; duration_seconds: number; first_video_url: string | null }
 
 export type CourseInput = Pick<Course, 'slug' | 'title' | 'description' | 'image_url' | 'status'>
 
@@ -235,4 +235,82 @@ export function groupImport(records: Record<string, string>[]): { topics: Import
     topics.set(topic, group)
   })
   return { topics: [...topics.values()], issues }
+}
+
+// ---- One-time import from the old site (docs/lms/SPEC.md §6, scripts/lms-import.ts)
+
+export type BundleLesson = { slug: string; title: string; content: string; video_url: string; duration_seconds: number | null }
+export type BundleCourse = CourseInput & { created_at: string; topics: { title: string; lessons: BundleLesson[] }[] }
+export type ImportBundle = {
+  courses: BundleCourse[]
+  enrollments: { username: string; course: string; enrolled_at: string }[]
+  completions: { username: string; course: string; lesson: string; completed_at: string }[]
+  notes: { username: string; course: string; lesson: string; note: string; updated_at: string }[]
+}
+export type ImportResult = { courses: number; topics: number; lessons: number; enrollments: number; completions: number; notes: number }
+
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/
+const time = (value: unknown) => (typeof value === 'string' && TIME.test(value) ? value : null)
+const username = (value: unknown) => (typeof value === 'string' && value.length >= 1 && value.length <= 254 ? value : null)
+
+/**
+ * Checks a whole bundle; returns an Indonesian message naming the first problem, or the bundle. Course slugs are unique,
+ * lesson slugs unique per course, and every enrollment, completion and note names a course (and lesson) of the bundle.
+ */
+export function parseBundle(value: unknown): ImportBundle | string {
+  const body = record(value)
+  if (!body || !Array.isArray(body.courses) || !Array.isArray(body.enrollments) || !Array.isArray(body.completions) || !Array.isArray(body.notes)) return 'Format impor tidak dikenali.'
+  const courses: BundleCourse[] = []
+  const lessonSlugs = new Map<string, Set<string>>()
+  for (const raw of body.courses) {
+    const course = parseCourse(raw)
+    const created_at = time(record(raw)?.created_at)
+    const topics = record(raw)?.topics
+    if (!course || !created_at || !Array.isArray(topics)) return `Kursus tidak valid: ${String(record(raw)?.slug ?? '?')}.`
+    if (lessonSlugs.has(course.slug)) return `Slug kursus ganda: ${course.slug}.`
+    const slugs = new Set<string>()
+    const parsedTopics: BundleCourse['topics'] = []
+    for (const rawTopic of topics) {
+      const title = parseTopicTitle(rawTopic)
+      const lessons = record(rawTopic)?.lessons
+      if (title === null || !Array.isArray(lessons)) return `Topik tidak valid di kursus ${course.slug}.`
+      const parsedLessons: BundleLesson[] = []
+      for (const rawLesson of lessons) {
+        const lesson = parseLesson(rawLesson)
+        if (!lesson || !lesson.slug) return `Pelajaran tidak valid di kursus ${course.slug}: ${String(record(rawLesson)?.slug ?? '?')}.`
+        if (slugs.has(lesson.slug)) return `Slug pelajaran ganda di kursus ${course.slug}: ${lesson.slug}.`
+        slugs.add(lesson.slug)
+        parsedLessons.push(lesson)
+      }
+      parsedTopics.push({ title, lessons: parsedLessons })
+    }
+    lessonSlugs.set(course.slug, slugs)
+    courses.push({ ...course, created_at, topics: parsedTopics })
+  }
+  const enrollments: ImportBundle['enrollments'] = []
+  for (const raw of body.enrollments) {
+    const item = record(raw)
+    const user = username(item?.username), course = item?.course, enrolled_at = time(item?.enrolled_at)
+    if (!user || typeof course !== 'string' || !lessonSlugs.has(course) || !enrolled_at) return 'Pendaftaran kursus tidak valid.'
+    enrollments.push({ username: user, course, enrolled_at })
+  }
+  const enrolled = new Set(enrollments.map((item) => `${item.username.toLowerCase()} ${item.course}`))
+  const lessonRef = (item: Record<string, unknown> | null) => {
+    const user = username(item?.username), course = item?.course, lesson = item?.lesson
+    return user && typeof course === 'string' && typeof lesson === 'string' && lessonSlugs.get(course)?.has(lesson) && enrolled.has(`${user.toLowerCase()} ${course}`)
+      ? { username: user, course, lesson } : null
+  }
+  const completions: ImportBundle['completions'] = []
+  for (const raw of body.completions) {
+    const ref = lessonRef(record(raw)), completed_at = time(record(raw)?.completed_at)
+    if (!ref || !completed_at) return 'Data selesai tidak valid (pelajaran atau pendaftarannya tidak ada di impor).'
+    completions.push({ ...ref, completed_at })
+  }
+  const notes: ImportBundle['notes'] = []
+  for (const raw of body.notes) {
+    const ref = lessonRef(record(raw)), updated_at = time(record(raw)?.updated_at), note = parseNote(raw)
+    if (!ref || !updated_at || note === null) return 'Catatan tidak valid (pelajaran atau pendaftarannya tidak ada di impor).'
+    if (note) notes.push({ ...ref, note, updated_at })
+  }
+  return { courses, enrollments, completions, notes }
 }

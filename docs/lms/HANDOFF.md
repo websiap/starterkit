@@ -4,23 +4,28 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), committed locally, **not pushed** (the user asked to push
-  later; the branch does not exist on origin yet).
-- PLAN phases 0–4 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
-  `/api/admin/lms/`, member API under `/api/lms/`, public pages with the React island, sitemap, robots, admin
-  dashboard, course list and editor with the curriculum editor, "Kursus saya", tests). `home` and `notes` are off.
-- **Next**: PLAN phase 5 (import endpoint and script, trial on local data; deploy and cutover need the user's request).
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), one commit per phase, **not pushed** (the user asked to
+  push later; the branch does not exist on origin yet).
+- PLAN phases 0–4 done, and phase 5 up to the local trial: the import endpoint and `scripts/lms-import.mjs` work on a
+  copy of the production data.
+- **Next** (each needs the user's request): push the branch; deploy to `lms.<account>.workers.dev`; `/setup`; turn on
+  "Pendaftaran publik"; set "URL situs" (`https://member.zaduna.id`) in /admin/settings; run the import against the
+  deployed Worker; check pages and accounts with the user; hand out the temporary passwords; move the route
+  `member.zaduna.id/*`.
 
 ## Good to know
 
 - Reference app: `~/Projects/ahwal-course`. A copy of the production database is `~/Projects/ahwal-course/zadunamember.db`
   (gitignored there). It holds personal data: never copy it into this repository, never print usernames or hashes in
   logs or docs. Course and lesson slugs are public URLs and fine to query.
-- Only 7 accounts are imported (2 admins, 5 members with enrollments); none needs a username change.
+- Import run: `LMS_ADMIN_USERNAME=… LMS_ADMIN_PASSWORD=… bun scripts/lms-import.mjs --db <old.db> --url <origin>
+  --out <file outside the repo>`; `--dry-run` sends nothing. It refuses to run twice (a course exists).
+- Local dev data of this worktree now holds the imported courses and 7 imported accounts with real usernames (local
+  only), besides `admin`. Their temporary passwords were changed by the trial; reset local data if that is unwanted.
 - Do not override starter setting defaults that the shared tests rely on (`auth.publicSignup`): they fail.
 - Port 8787 on this machine is taken by another program; run dev on another port (`bun run dev -- --port 5199`).
-  Local data of this worktree has the dev account `admin` and sample courses.
 - The dev server's Tailwind does not see React files created after it started (their classes are missing): restart
   `bun run dev` after adding pages.
 - Browser checks: Playwright is not a project dependency. A throwaway script with `playwright` installed outside the
   repository, pointed at `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`, works.
+- Durable Object SQLite refuses long LIKE patterns ("pattern too complex"); compare with `substr` instead.

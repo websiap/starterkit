@@ -1,4 +1,4 @@
-import { slugify, type Course, type CourseState, type Dashboard, type MyCourse, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
+import { slugify, type Course, type CourseState, type Dashboard, type ImportBundle, type ImportResult, type MyCourse, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
 
 // Runs inside the Db Durable Object. Courses, topics and lessons are managed by admins (the routes under /api/admin
 // check the role); drafts are visible to admins only. Nothing here awaits, so each check and its write are atomic.
@@ -8,7 +8,9 @@ const COURSE = 'id, slug, title, description, image_url, status, created_at, upd
 const LESSON = 'id, topic_id, slug, title, video_url, duration_seconds, position'
 const SUMMARY = `c.id, c.slug, c.title, c.image_url, c.status, c.created_at, c.updated_at,
   (SELECT count(*) FROM lms_lessons l WHERE l.course_id = c.id) AS lesson_count,
-  (SELECT coalesce(sum(l.duration_seconds), 0) FROM lms_lessons l WHERE l.course_id = c.id) AS duration_seconds`
+  (SELECT coalesce(sum(l.duration_seconds), 0) FROM lms_lessons l WHERE l.course_id = c.id) AS duration_seconds,
+  (SELECT l.video_url FROM lms_lessons l JOIN lms_topics t ON t.id = l.topic_id WHERE l.course_id = c.id AND l.video_url <> ''
+    ORDER BY t.position, l.position LIMIT 1) AS first_video_url`
 
 export type SlugTaken = { error: 'slug' }
 const slugTaken: SlugTaken = { error: 'slug' }
@@ -304,4 +306,57 @@ export function resumeLesson(sql: SqlStorage, userId: number, courseSlug: string
     JOIN lms_enrollments e ON e.course_id = c.id AND e.user_id = ?
     WHERE c.slug = ? AND NOT EXISTS (SELECT 1 FROM lms_completions x WHERE x.user_id = ? AND x.lesson_id = l.id)
     ORDER BY t.position, l.position LIMIT 1`, userId, courseSlug, userId))?.slug ?? null
+}
+
+// ---- One-time import (docs/lms/SPEC.md §6)
+
+/**
+ * Inserts a whole bundle from the old site in one transaction: nothing is kept if any row fails. Refuses when a course
+ * exists already (the import runs once, on an empty site) and when a username is not an account yet (the script creates
+ * the accounts first). Usernames match without regard to case.
+ */
+export function importBundle(storage: DurableObjectStorage, bundle: ImportBundle): ImportResult | { error: string } {
+  const sql = storage.sql
+  if (sql.exec('SELECT 1 FROM lms_courses LIMIT 1').toArray().length) return { error: 'Impor hanya bisa dijalankan saat belum ada kursus.' }
+  const names = [...new Set([...bundle.enrollments, ...bundle.completions, ...bundle.notes].map((item) => item.username.toLowerCase()))]
+  const users = new Map<string, number>()
+  for (const name of names) {
+    const row = one<{ id: number }>(sql.exec('SELECT id FROM users WHERE lower(username) = ?', name))
+    if (row) users.set(name, row.id)
+  }
+  const unknown = names.filter((name) => !users.has(name))
+  if (unknown.length) return { error: `Akun belum ada: ${unknown.join(', ')}. Buat akunnya dulu.` }
+  const userId = (name: string) => users.get(name.toLowerCase())!
+
+  return storage.transactionSync(() => {
+    const result: ImportResult = { courses: 0, topics: 0, lessons: 0, enrollments: 0, completions: 0, notes: 0 }
+    const courseIds = new Map<string, number>()
+    const lessonIds = new Map<string, number>()
+    for (const course of bundle.courses) {
+      const courseId = sql.exec<{ id: number }>(`INSERT INTO lms_courses (slug, title, description, image_url, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        course.slug, course.title, course.description, course.image_url, course.status, course.created_at, course.created_at).one().id
+      courseIds.set(course.slug, courseId)
+      result.courses++
+      course.topics.forEach((topic, topicPosition) => {
+        const topicId = sql.exec<{ id: number }>('INSERT INTO lms_topics (course_id, title, position) VALUES (?, ?, ?) RETURNING id', courseId, topic.title, topicPosition).one().id
+        result.topics++
+        topic.lessons.forEach((lesson, position) => {
+          const lessonId = sql.exec<{ id: number }>(`INSERT INTO lms_lessons (course_id, topic_id, slug, title, content, video_url, duration_seconds, position)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, courseId, topicId, lesson.slug, lesson.title, lesson.content, lesson.video_url, lesson.duration_seconds, position).one().id
+          lessonIds.set(`${course.slug} ${lesson.slug}`, lessonId)
+          result.lessons++
+        })
+      })
+    }
+    for (const item of bundle.enrollments) {
+      result.enrollments += sql.exec('INSERT OR IGNORE INTO lms_enrollments (user_id, course_id, enrolled_at) VALUES (?, ?, ?) RETURNING 1', userId(item.username), courseIds.get(item.course)!, item.enrolled_at).toArray().length
+    }
+    for (const item of bundle.completions) {
+      result.completions += sql.exec('INSERT OR IGNORE INTO lms_completions (user_id, lesson_id, completed_at) VALUES (?, ?, ?) RETURNING 1', userId(item.username), lessonIds.get(`${item.course} ${item.lesson}`)!, item.completed_at).toArray().length
+    }
+    for (const item of bundle.notes) {
+      result.notes += sql.exec('INSERT OR REPLACE INTO lms_notes (user_id, lesson_id, note, updated_at) VALUES (?, ?, ?, ?) RETURNING 1', userId(item.username), lessonIds.get(`${item.course} ${item.lesson}`)!, item.note, item.updated_at).toArray().length
+    }
+    return result
+  })
 }

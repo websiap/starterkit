@@ -22,3 +22,15 @@ Read in this order: [docs/lms/HANDOFF.md](docs/lms/HANDOFF.md), this file, [docs
 - Lesson pages are public; progress and notes are per user and checked in `server.ts`.
 - Text from admins or members is never rendered as raw HTML.
 - The reference app is read for behaviour only; its production data never enters the repository.
+
+## Where things are (`src/features/lms/`)
+
+- `contract.ts` (types, parsers, slug and duration helpers, `groupImport`, `parseBundle`), `server.ts` (all SQL),
+  `plugin.ts` (RPC), `http.ts` (route helpers), `markdown.ts`, `youtube.ts`.
+- API: `routes/api/admin/lms/` (courses, curriculum, import, YouTube duration, dashboard), `routes/api/lms/` (member:
+  state, enrollment, completion, note, my-courses).
+- Public pages: `routes/public/` with their own document `site/Document.tsx` (meta, JSON-LD, analytics) and the React
+  island `site/main.tsx` (`CourseBox`, `LessonBox`). The HTML is the same for every visitor; personal state comes from
+  the island.
+- SPA: `admin/` (dashboard, course list, course editor, curriculum editor, lesson sheet, `order.ts`), `app/MyCourses.tsx`.
+- `scripts/lms-import.mjs`: the one-time import from the old site.

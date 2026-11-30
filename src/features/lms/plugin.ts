@@ -1,7 +1,7 @@
 // The lms plugin (docs/lms/SPEC.md): courses, topics, lessons, enrollments, completions, notes.
 // RPC entries only delegate to server.ts; writes run inside the backup write lock (src/server/plugin.ts).
 import { definePlugin, read, write, type RpcContext, type RpcOf } from '@/server/plugin'
-import type { CourseInput, CurriculumOrder, ImportTopic, LessonInput } from './contract'
+import type { CourseInput, CurriculumOrder, ImportBundle, ImportTopic, LessonInput } from './contract'
 import * as lms from './server'
 
 const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`
@@ -96,6 +96,7 @@ const plugin = definePlugin({
     lmsSaveNote: write(({ sql }: RpcContext, userId: number, lessonId: number, note: string) => lms.saveNote(sql, userId, lessonId, note)),
     lmsMyCourses: read(({ sql }: RpcContext, userId: number) => lms.myCourses(sql, userId)),
     lmsResumeLesson: read(({ sql }: RpcContext, userId: number, courseSlug: string) => lms.resumeLesson(sql, userId, courseSlug)),
+    lmsImportBundle: write(({ storage }: RpcContext, bundle: ImportBundle) => lms.importBundle(storage, bundle)),
     lmsSitemap: read(({ sql }: RpcContext) => lms.sitemap(sql)),
   },
 })

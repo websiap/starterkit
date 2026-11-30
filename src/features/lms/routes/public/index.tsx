@@ -2,7 +2,7 @@ import type { Handler } from 'hono'
 import type { Env } from '@/server/types'
 import { siteTitle } from '@/features/site/title'
 import { baseUrl, publicPage } from '@/features/lms/site/Document'
-import { Stats } from '@/features/lms/site/parts'
+import { Stats, thumbnail } from '@/features/lms/site/parts'
 import { database } from '@/server/db'
 
 /** The catalog of published courses (replaces the starter's home page). */
@@ -26,11 +26,11 @@ export const GET: Handler<Env> = async (c) => {
     {courses.length === 0
       ? <p class="rounded-lg border border-dashed p-10 text-center text-muted-foreground">Belum ada kursus yang terbit.</p>
       : <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {courses.map((course) => <li key={course.id}>
+        {courses.map((course) => { const image = course.image_url || thumbnail(course.first_video_url ?? ''); return <li key={course.id}>
           <a href={`/courses/${course.slug}`} class="group block h-full overflow-hidden rounded-xl border bg-card shadow-xs transition hover:shadow-md">
             <div class="aspect-video bg-muted">
-              {course.image_url
-                ? <img src={course.image_url} alt="" loading="lazy" class="size-full object-cover" />
+              {image
+                ? <img src={image} alt="" loading="lazy" class="size-full object-cover" />
                 : <div class="flex size-full items-center justify-center text-4xl font-semibold text-muted-foreground">{course.title.slice(0, 1)}</div>}
             </div>
             <div class="p-4">
@@ -38,7 +38,7 @@ export const GET: Handler<Env> = async (c) => {
               <p class="mt-1 text-sm text-muted-foreground"><Stats lessons={course.lesson_count} seconds={course.duration_seconds} /></p>
             </div>
           </a>
-        </li>)}
+        </li> })}
       </ul>}
   </main>)
 }

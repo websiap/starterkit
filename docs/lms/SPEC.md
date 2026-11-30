@@ -68,7 +68,7 @@ what tracks progress and notes, as in the reference app.
 
 ## 6. Import (one time)
 
-A local script reads the old SQLite file (path given on the command line; never committed) and talks to the deployed
+`scripts/lms-import.mjs` (usage in its header) reads the old SQLite file (path given on the command line; never committed) and talks to the deployed
 Worker as an admin:
 
 1. Creates the second admin and the 5 members through the starter's `/api/admin/users` (temporary password generated

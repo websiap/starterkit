@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phases 0–4 done (2026-11-30); phase 5 next.
+Status: phases 0–4 and the local part of phase 5 done (2026-11-30). Left: deploy and cutover, on the user's request.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -55,8 +55,8 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 5. Import and cutover
 
-- [ ] `POST /api/admin/lms/import` (one write, refuses when courses exist) and `scripts/lms-import.ts` (SPEC §6).
-- [ ] Try it on local data from the copy of the production database.
+- [x] `POST /api/admin/lms/import` (one write, refuses when courses exist) and `scripts/lms-import.mjs` (SPEC §6).
+- [x] Try it on local data from the copy of the production database.
 - [ ] Deploy to `lms.<account>.workers.dev` (needs the user's request), `/setup`, turn on "Pendaftaran publik", run the import, check pages and
       accounts with the user, then move the route `member.zaduna.id/*` (user's request).
 
@@ -85,3 +85,8 @@ Requirements: [SPEC.md](SPEC.md).
 - 2026-11-30: phase 4. Paste import uses the starter's `PasteImport` (paste, map columns, preview, save) instead of a
   port of the reference app's dialog; `groupImport` checks and groups the mapped rows. Reorder sends the whole order
   after each drop or Naik/Turun; the server's answer replaces the curriculum shown.
+- 2026-11-30: phase 5 (local part). The import script is `.mjs` (like `recover-admin.mjs`): `bun:sqlite` has no types
+  in the project's typecheck. It validates the bundle with `parseBundle` before sending anything. Trial on local dev
+  data: 5 courses, 25 topics, 281 lessons, 11 enrollments, 36 completions, 0 notes, 7 accounts (2 admins, 5
+  members), 190 KB in one request; every imported member is held at the password change, then sees their progress.
+  The catalog falls back to the first video's thumbnail when a course has no image (one live course has none).
