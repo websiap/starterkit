@@ -122,4 +122,4 @@ Requirements: [SPEC.md](SPEC.md).
   the starter's `favicon.ico` there. They now render `BrandHead` (icon, manifest, theme colors). Released `lms/v0.2.2`.
   The logo in their header (`brandOf`) is still to do (brand task 7).
 - 2026-11-30: the public header shows the uploaded logo (`brandOf`, light logo) instead of the site name; brand task 7
-  done.
+  done. Released `lms/v0.2.3`.

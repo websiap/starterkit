@@ -1,11 +1,11 @@
 # Handoff: LMS (`usecase/lms`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-11-30 (after `lms/v0.2.2`).
+Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-11-30 (after `lms/v0.2.3`).
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.2.2` (`lms/v0.2.1` plus
-  the brand's icon tags on LMS's public pages; `lms/v0.2.1` put "Logo & aplikasi" under "Sistem" in the admin sidebar): the starter's `brand` plugin (logo, icon, installable app; `docs/brand/`) merged from `main`. No GitHub Release, no
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.2.3` (the brand's logo in the
+  header of LMS's public pages; `lms/v0.2.2` added the brand's icon tags there; `lms/v0.2.1` put "Logo & aplikasi" under "Sistem" in the admin sidebar): the starter's `brand` plugin (logo, icon, installable app; `docs/brand/`) merged from `main`. No GitHub Release, no
   deploy by us. The deleted tag `lms/v0.1.0` may still have a build in the
   installer's R2 bucket `installer-releases` under `lms/0.1.0/` (remove it only on the user's request).
 - The user installed `lms/v0.1.1` at `https://zad-member.bukubagus.workers.dev`, set up the admin, and ran the import.
@@ -14,8 +14,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
   in the browser (fixes a 502 on production); not deployed yet.
 - LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`,
   and their header shows the uploaded logo (light one; these pages have no dark theme) instead of the site name:
-  done after `lms/v0.2.2`, not released yet. Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
-- **Next** (each needs the user's request): release the header logo; the user updates to the latest release through the installer and fills the
+  released in `lms/v0.2.3` (not checked in a browser yet: logo height 36px, max 60vw). Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
+- **Next** (each needs the user's request): check the header logo on desktop and phone after the update; the user updates to `lms/v0.2.3` through the installer and fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
   (`https://member.zaduna.id`), and under "Akses MCP" set "Yang boleh memakai MCP" to "Hanya admin"; check pages and
