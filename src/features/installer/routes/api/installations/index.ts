@@ -13,8 +13,9 @@ export const GET: Handler<Env> = async c => {
   const db = database(c.env)
   const installations = await db.installerListInstallations(c.get('user').id)
   const usecases = new Set(installations.map(installation => installation.usecase))
-  const apps = (await db.installerListApps()).filter(app => usecases.has(app.settings.usecase))
-  const offers = await Promise.all(apps.map(async app => [app.settings.usecase, await offerOf(c.env.RELEASES, app.settings, app.notes)] as const))
+  const [apps, notes] = await Promise.all([db.installerListApps(), db.installerAllNotes()])
+  const offers = await Promise.all(apps.filter(app => usecases.has(app.usecase))
+    .map(async app => [app.usecase, await offerOf(c.env.RELEASES, app, notes[app.usecase])] as const))
   return c.json({ installations, offers: Object.fromEntries(offers.filter(([, offer]) => offer)) } as MyInstallations)
 }
 

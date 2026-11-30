@@ -28,8 +28,8 @@ function status(app: AdminApp): { label: string; variant: 'default' | 'secondary
 }
 
 const draftOf = (app: AdminApp): AppInput => app.settings
-  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, category: app.settings.category }
-  : { visible: false, offered_version: app.versions[0] ?? null, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, category: null }
+  ? { visible: app.settings.visible, offered_version: app.settings.offered_version, follow_latest: app.settings.follow_latest, title: app.settings.title, description: app.settings.description, sort: app.settings.sort, featured: app.settings.featured, icon: app.settings.icon, category: app.settings.category }
+  : { visible: false, offered_version: app.latest.version, follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: DEFAULT_ICON, category: null }
 
 /** Sends the screenshot form: a file, or `remove`. Multipart, as the route asks. */
 async function sendScreenshot(usecase: string, file: File | null) {
@@ -47,7 +47,8 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const version = draft.offered_version
+  const version = draft.follow_latest ? app.latestCompleteVersion : draft.offered_version
+  const needsVersion = (draft.visible || draft.follow_latest) && !version
   // The notes field follows the version chosen.
   useEffect(() => { setNotes(version ? app.notes[version] ?? '' : '') }, [version, app.notes])
   const set = <K extends keyof AppInput>(key: K, value: AppInput[K]) => setDraft(old => ({ ...old, [key]: value }))
@@ -84,13 +85,23 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
         <Switch id="visible" checked={draft.visible} onCheckedChange={checked => set('visible', checked)} />
       </div>
 
+      <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+        <div className="space-y-0.5">
+          <Label htmlFor="follow-latest">Ikuti rilis terbaru</Label>
+          <p id="follow-latest-help" className="text-xs text-muted-foreground">Tawarkan rilis terbaru setelah semua berkasnya tersedia. Pengguna tetap memilih kapan memperbarui.</p>
+        </div>
+        <Switch id="follow-latest" aria-describedby="follow-latest-help" checked={draft.follow_latest} onCheckedChange={checked => set('follow_latest', checked)} />
+      </div>
+
       <div className="space-y-2">
-        <Label>Versi yang ditawarkan</Label>
-        <Select value={version ?? ''} onValueChange={value => set('offered_version', value || null)}>
-          <SelectTrigger className="w-full"><SelectValue placeholder="Pilih versi" /></SelectTrigger>
-          <SelectContent>{app.versions.map((entry, index) => <SelectItem key={entry} value={entry}>{entry}{index === 0 ? ' (terbaru)' : ''}</SelectItem>)}</SelectContent>
-        </Select>
-        <p className="text-xs text-muted-foreground">Pengguna memasang dan memperbarui ke versi ini. Menawarkan versi yang lebih lama tidak menurunkan aplikasi yang sudah lebih baru.</p>
+        {draft.follow_latest ? <p className="text-sm">Versi yang ditawarkan: <strong>{version ?? 'Belum ada rilis lengkap'}</strong></p> : <>
+          <Label htmlFor="offered-version">Versi yang ditawarkan</Label>
+          <Select value={version ?? ''} onValueChange={value => set('offered_version', value || null)}>
+            <SelectTrigger id="offered-version" className="w-full"><SelectValue placeholder="Pilih versi" /></SelectTrigger>
+            <SelectContent>{app.versions.map((entry, index) => <SelectItem key={entry} value={entry}>{entry}{index === 0 ? ' (terbaru)' : ''}</SelectItem>)}</SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">Pengguna memasang dan memperbarui ke versi ini. Menawarkan versi yang lebih lama tidak menurunkan aplikasi yang sudah lebih baru.</p>
+        </>}
       </div>
 
       {version && <div className="space-y-2">
@@ -152,10 +163,10 @@ function Editor({ app, onClose }: { app: AdminApp; onClose: () => void }) {
           <Switch id="featured" checked={draft.featured} onCheckedChange={checked => set('featured', checked)} />
         </div>
       </div>
-      {draft.visible && !version && <Alert variant="destructive"><CircleAlert /><AlertDescription>Pilih versi sebelum menampilkan aplikasi.</AlertDescription></Alert>}
+      {needsVersion && <Alert variant="destructive"><CircleAlert /><AlertDescription>{draft.follow_latest ? 'Belum ada rilis lengkap untuk ditawarkan.' : 'Pilih versi sebelum menampilkan aplikasi.'}</AlertDescription></Alert>}
     </div>
     <SheetFooter className="border-t">
-      <Button type="submit" disabled={busy || (draft.visible && !version)}>{busy && <Loader2 className="animate-spin" />}Simpan</Button>
+      <Button type="submit" disabled={busy || needsVersion}>{busy && <Loader2 className="animate-spin" />}Simpan</Button>
     </SheetFooter>
   </form>
 }
@@ -175,14 +186,15 @@ export default function Releases() {
       : !data.apps.length ? <Card><CardHeader><CardTitle>Belum ada rilis</CardTitle><CardDescription>Jalankan alur kerja rilis untuk sebuah usecase; hasilnya muncul di sini.</CardDescription></CardHeader></Card>
       : <div className="grid gap-3 sm:grid-cols-2">{data.apps.map(entry => {
           const badge = status(entry)
-          const offered = entry.settings?.offered_version
+          const automatic = entry.settings?.follow_latest
+          const offered = automatic ? entry.latestCompleteVersion : entry.settings?.offered_version
           return <button key={entry.usecase} type="button" onClick={() => setEditing(entry.usecase)} className="rounded-xl border bg-card p-4 text-left transition hover:border-primary">
             <span className="flex items-start gap-3">
               <AppIcon icon={entry.settings?.icon ?? DEFAULT_ICON} />
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="flex items-center gap-2 font-medium">{entry.settings?.title ?? entry.latest.title ?? entry.usecase}{entry.settings?.featured && <Star className="size-3.5 fill-current text-amber-500" aria-label="Unggulan" />}</span>
                 <span className="block text-xs text-muted-foreground">{entry.settings?.category ? `${APP_CATEGORIES[entry.settings.category]} · ` : ''}{entry.usecase} · terbaru {entry.versions[0]}{offered ? ` · ditawarkan ${offered}` : ''}</span>
-                {offered && offered !== entry.versions[0] && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
+                {automatic ? <span className="block text-xs text-muted-foreground">Ikuti rilis terbaru</span> : offered && offered !== entry.versions[0] && <span className="block text-xs text-amber-700 dark:text-amber-400">Ada versi lebih baru yang belum ditawarkan.</span>}
               </span>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </span>

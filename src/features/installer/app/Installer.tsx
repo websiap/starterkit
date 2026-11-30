@@ -155,20 +155,20 @@ export default function Installer() {
   // Open with the app asked for (an upgrade from "Aplikasi saya", a pick on the landing page) once an account is chosen.
   useEffect(() => {
     if (!wanted.app || !releases || picked || busy || !connection || !accountId) return
-    const listed = releases.find(entry => entry.usecase === wanted.app)
+    const app = wanted.app
     setWanted(NOTHING_WANTED)
     // A hidden app is not in the catalog, but whoever runs it still upgrades to the version an admin offers.
-    const offer = listed ? Promise.resolve(listed) : getJson<Offer>(`/api/releases/${encodeURIComponent(wanted.app)}`)
-    offer.then(release => choose(release, wanted.worker), () => setError('Aplikasi yang diminta tidak tersedia untuk dipasang.'))
+    void choose(app, wanted.worker)
   }, [wanted, releases, picked, busy, connection, accountId])
 
-  async function choose(release: Offer, name = '') {
+  async function choose(usecase: string, name = '') {
     setError('')
     setBusy(true)
-    setPicked(release)
     setBundle(null)
     resetSecrets()
     try {
+      // A newer release may have arrived since the catalog was loaded.
+      const release = await getJson<Offer>(`/api/releases/${encodeURIComponent(usecase)}`)
       const response = await fetch(`/api/releases/${release.usecase}/${release.version}/zip`)
       if (!response.ok) throw new Error('Gagal mengunduh rilis. Coba lagi.')
       const bytes = new Uint8Array(await response.arrayBuffer())
@@ -176,6 +176,7 @@ export default function Installer() {
       const loaded = readBundle(bytes)
       const unsupported = unsupportedBindings(loaded.wrangler)
       if (unsupported.length) throw new Error(`Aplikasi ini memakai binding yang belum didukung installer: ${unsupported.join(', ')}.`)
+      setPicked(release)
       setBundle(loaded)
       setWorkerName(WORKER_NAME.test(name) ? name : release.usecase)
     } catch (reason) {
@@ -276,7 +277,7 @@ export default function Installer() {
           : !releases.length ? <p className="text-sm text-muted-foreground">Belum ada aplikasi yang bisa dipasang.</p>
           : releases.map(release => {
             const selected = picked?.usecase === release.usecase
-            return <button key={release.usecase} type="button" disabled={stage === 'connect' || stage === 'install' || busy} onClick={() => void choose(release)}
+            return <button key={release.usecase} type="button" disabled={stage === 'connect' || stage === 'install' || busy} onClick={() => void choose(release.usecase)}
               className={`rounded-lg border p-4 text-left transition enabled:hover:border-primary disabled:cursor-not-allowed ${selected ? 'border-primary ring-2 ring-primary/30' : ''}`}>
               <span className="flex items-center gap-3"><AppIcon icon={release.icon} className="size-9" /><span className="flex-1 font-medium">{release.title}</span><Badge variant="secondary">v{release.version}</Badge></span>
               {release.description && <span className="mt-1 block text-sm text-muted-foreground">{release.description}</span>}

@@ -17,7 +17,7 @@ async function publish(entry: Release) {
 }
 
 const settings = (input: Partial<AppInput> = {}): AppInput =>
-  ({ visible: true, offered_version: '1.0.0', title: null, description: null, sort: 0, featured: false, icon: 'store', category: null, ...input })
+  ({ visible: true, offered_version: '1.0.0', follow_latest: false, title: null, description: null, sort: 0, featured: false, icon: 'store', category: null, ...input })
 
 let admin = ''
 const save = (usecase: string, input: unknown, cookie = admin) => call(`/api/admin/releases/${usecase}`, { method: 'PUT', cookie, body: input })
@@ -53,6 +53,36 @@ describe('releases an admin manages', () => {
     expect(listed[0]).toMatchObject({ title: 'CMS', description: 'CMS untuk usaha Anda.', icon: 'newspaper', featured: true, screenshot: null, notes: null })
     await save('cms', settings({ visible: false, offered_version: '0.1.0' }))
     expect((await catalog()).map(entry => entry.usecase)).toEqual(['resto'])
+  })
+
+  it('follows only complete releases, independently of visibility and apps left in manual mode', async () => {
+    const member = await accountSession(admin, 'alice')
+    const detail = async () => (await call('/api/releases/resto', { cookie: member })).json<Offer>()
+    const zip = (version: string) => call(`/api/releases/resto/${version}/zip`, { cookie: member })
+    const { follow_latest: _, ...manual } = settings({ offered_version: '0.1.0' })
+    expect((await save('cms', manual)).status).toBe(200)
+    expect((await save('resto', settings({ follow_latest: true, offered_version: null }))).status).toBe(200)
+    const newer = release('resto', '1.11.0', 'Resto')
+    await env.RELEASES.put('resto/1.11.0/resto-1.11.0.json', JSON.stringify(newer))
+    expect((await call('/api/admin/releases/resto/notes/1.11.0', { method: 'PUT', cookie: admin, body: { notes: 'Catatan baru.' } })).status).toBe(200)
+    const { apps } = await (await call('/api/admin/releases', { cookie: admin })).json<{ apps: AdminApp[] }>()
+    expect(apps.find(app => app.usecase === 'resto')).toMatchObject({ latestCompleteVersion: '1.10.0' })
+    expect(await detail()).toMatchObject({ version: '1.10.0', notes: null })
+    expect((await zip('1.10.0')).status).toBe(200)
+    expect((await zip('1.11.0')).status).toBe(404)
+    await env.RELEASES.put('resto/1.11.0/resto-1.11.0.zip', new Uint8Array([80, 75, 5, 6]))
+    expect(await detail()).toMatchObject({ version: '1.10.0' })
+
+    await publish(newer)
+    await publish(release('cms', '0.2.0', 'CMS'))
+    expect((await catalog()).map(({ usecase, version, notes }) => [usecase, version, notes])).toEqual([
+      ['cms', '0.1.0', null], ['resto', '1.11.0', 'Catatan baru.'],
+    ])
+    expect(await detail()).toMatchObject({ version: '1.11.0', notes: 'Catatan baru.' })
+    expect((await zip('1.11.0')).status).toBe(200)
+    expect((await zip('1.10.0')).status).toBe(404)
+    expect((await save('resto', settings({ offered_version: '1.0.0' }))).status).toBe(200)
+    expect(await detail()).toMatchObject({ version: '1.0.0', notes: null })
   })
 
   it('refuses a visible app without a version, a version the bucket lacks, a bad icon or category, and a member', async () => {
@@ -156,5 +186,10 @@ describe('installations an admin sees', () => {
     await save('resto', settings({ visible: false, offered_version: '1.2.0' })) // hidden, still offered to who runs it
     const mine = await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()
     expect(mine.offers.resto).toMatchObject<Partial<Offer>>({ version: '1.2.0' })
+
+    await save('resto', settings({ visible: false, follow_latest: true, offered_version: '1.2.0' }))
+    expect(await catalog()).toEqual([])
+    const automatic = await (await call('/api/installations', { cookie: alice })).json<MyInstallations>()
+    expect(automatic.offers.resto).toMatchObject({ version: '1.10.0' })
   })
 })

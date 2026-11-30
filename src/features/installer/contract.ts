@@ -92,8 +92,9 @@ export type AppSettings = {
   usecase: string
   /** Listed in the catalog and on the landing page. New usecases are hidden until an admin publishes them. */
   visible: boolean
-  /** The version members install and upgrade to; null until an admin picks one. */
+  /** The pinned version in manual mode. */
   offered_version: string | null
+  follow_latest: boolean
   /** Over the release's own title and description; null keeps the release's. */
   title: string | null
   description: string | null
@@ -111,30 +112,31 @@ export type AppSettings = {
 export const screenshotUrl = (usecase: string, key: string) => `/api/media/${usecase}/screenshot?v=${encodeURIComponent(key.split('/').pop()!)}`
 
 /** PUT /api/admin/releases/:usecase. */
-export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'category'>
+export type AppInput = Pick<AppSettings, 'visible' | 'offered_version' | 'follow_latest' | 'title' | 'description' | 'sort' | 'featured' | 'icon' | 'category'>
 
 export const APP_LIMITS = { title: 80, description: 500, notes: 2000 } as const
 
-/** Validates untrusted input. Null when a field is missing or malformed; a visible app needs an offered version. */
+/** Validates untrusted input. A visible app in manual mode needs a pinned version. */
 export function parseAppInput(value: unknown): AppInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const { visible, offered_version, title, description, sort, featured, icon, category } = value as Record<string, unknown>
+  const { visible, offered_version, follow_latest = false, title, description, sort, featured, icon, category } = value as Record<string, unknown>
   // A string (trimmed, empty → null), null, or undefined when it is neither.
   const text = (field: unknown) => field === null || field === undefined ? null : typeof field === 'string' ? (field.trim() || null) : undefined
   const cleanTitle = text(title)
   const cleanDescription = text(description)
   if (typeof visible !== 'boolean' || typeof featured !== 'boolean' || !isAppIcon(icon)) return null
-  if (offered_version !== null && (typeof offered_version !== 'string' || !VERSION.test(offered_version))) return null
+  if (typeof follow_latest !== 'boolean') return null
+  if (offered_version !== null && (typeof offered_version !== 'string' || offered_version.length > 32 || !VERSION.test(offered_version))) return null
   if (cleanTitle === undefined || cleanDescription === undefined) return null
   if ((cleanTitle?.length ?? 0) > APP_LIMITS.title || (cleanDescription?.length ?? 0) > APP_LIMITS.description) return null
   if (typeof sort !== 'number' || !Number.isInteger(sort) || Math.abs(sort) > 10_000) return null
   if (category !== undefined && category !== null && !isAppCategory(category)) return null
-  if (visible && !offered_version) return null
-  return { visible, offered_version, title: cleanTitle, description: cleanDescription, sort, featured, icon, category: category ?? null }
+  if (visible && !follow_latest && !offered_version) return null
+  return { visible, offered_version, follow_latest, title: cleanTitle, description: cleanDescription, sort, featured, icon, category: category ?? null }
 }
 
 /** One usecase in the admin's release list: what the bucket has, and the admin's choices (null: never saved). */
-export type AdminApp = { usecase: string; versions: string[]; latest: Release; settings: AppSettings | null; notes: Record<string, string> }
+export type AdminApp = { usecase: string; versions: string[]; latest: Release; latestCompleteVersion: string | null; settings: AppSettings | null; notes: Record<string, string> }
 
 /** GET /api/admin/installations. */
 export type AdminInstallation = Installation & { username: string }

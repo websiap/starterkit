@@ -57,6 +57,10 @@ const plugin = definePlugin({
       name: 'installer_0004_custom_domain',
       sql: `ALTER TABLE installer_installations ADD COLUMN custom_domain TEXT CHECK(length(custom_domain) BETWEEN 1 AND 253);`,
     },
+    {
+      name: 'installer_0005_follow_latest',
+      sql: `ALTER TABLE installer_apps ADD COLUMN follow_latest INTEGER NOT NULL DEFAULT 0 CHECK(follow_latest IN (0, 1));`,
+    },
   ],
   rpc: {
     installerRecordInstallation: write(({ sql }: RpcContext, userId: number, record: InstallationRecord) => installer.recordInstallation(sql, userId, record)),

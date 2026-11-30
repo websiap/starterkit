@@ -11,16 +11,18 @@ export const zipKey = (usecase: string, version: string) => `${usecase}/${versio
 export const releaseKey = (usecase: string, version: string) => `${usecase}/${version}/${usecase}-${version}.json`
 
 /** Every version of each usecase that has a release.json, newest first. */
-export async function releaseVersions(bucket: R2Bucket): Promise<Map<string, string[]>> {
+export async function releaseVersions(bucket: R2Bucket, usecase?: string): Promise<Map<string, string[]>> {
   const versions = new Map<string, string[]>()
   let cursor: string | undefined
   do {
-    const page = await bucket.list({ cursor, limit: 1000 })
+    const page = await bucket.list({ prefix: usecase && `${usecase}/`, cursor, limit: 1000 })
     for (const object of page.objects) {
       const match = RELEASE_JSON.exec(object.key)
       if (!match) continue
       const [, usecase, version] = match as unknown as [string, string, string]
-      versions.set(usecase, [...versions.get(usecase) ?? [], version])
+      const list = versions.get(usecase)
+      if (list) list.push(version)
+      else versions.set(usecase, [version])
     }
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
@@ -35,10 +37,31 @@ export async function readRelease(bucket: R2Bucket, usecase: string, version: st
   return release?.format === 1 && release.usecase === usecase && release.version === version ? release : null
 }
 
-/** The offered release of `settings`, as members see it; null when nothing is offered or its release.json is gone. */
-export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes: string | null): Promise<Offer | null> {
-  if (!settings.offered_version) return null
-  const release = await readRelease(bucket, settings.usecase, settings.offered_version)
+export async function releaseChecksum(bucket: R2Bucket, usecase: string, version: string): Promise<string | undefined> {
+  const sum = await bucket.get(`${zipKey(usecase, version)}.sha256`)
+  return sum ? /^([0-9a-f]{64})(?:\s|$)/.exec(await sum.text())?.[1] : undefined
+}
+
+/** Selects the highest installable version, ignoring incomplete uploads. */
+export async function latestCompleteRelease(bucket: R2Bucket, usecase: string, versions?: string[]): Promise<Release | null> {
+  const list = versions ?? (await releaseVersions(bucket, usecase)).get(usecase) ?? []
+  for (const version of list) {
+    const [release, zip, checksum] = await Promise.all([
+      readRelease(bucket, usecase, version), bucket.head(zipKey(usecase, version)), releaseChecksum(bucket, usecase, version),
+    ])
+    if (release && zip && zip.size > 0 && checksum) return release
+  }
+  return null
+}
+
+export async function offeredRelease(bucket: R2Bucket, settings: AppSettings): Promise<Release | null> {
+  if (settings.follow_latest) return latestCompleteRelease(bucket, settings.usecase)
+  return settings.offered_version ? readRelease(bucket, settings.usecase, settings.offered_version) : null
+}
+
+/** The effective release, as members see it, with notes for that exact version. */
+export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes?: Record<string, string>): Promise<Offer | null> {
+  const release = await offeredRelease(bucket, settings)
   if (!release) return null
   return {
     ...release,
@@ -48,14 +71,14 @@ export async function offerOf(bucket: R2Bucket, settings: AppSettings, notes: st
     featured: settings.featured,
     icon: settings.icon ?? DEFAULT_ICON,
     screenshot: settings.screenshot_key ? screenshotUrl(settings.usecase, settings.screenshot_key) : null,
-    notes,
+    notes: notes?.[release.version] ?? null,
   }
 }
 
 /** The published apps (visible, with an offered version), featured first, then by the admin's order and title. */
-export async function catalog(bucket: R2Bucket, apps: { settings: AppSettings; notes: string | null }[]): Promise<Offer[]> {
-  const listed = apps.filter(app => app.settings.visible && app.settings.offered_version)
-  const offers = await Promise.all(listed.map(async app => ({ sort: app.settings.sort, offer: await offerOf(bucket, app.settings, app.notes) })))
+export async function catalog(bucket: R2Bucket, apps: AppSettings[], notes?: Record<string, Record<string, string>>): Promise<Offer[]> {
+  const listed = apps.filter(app => app.visible)
+  const offers = await Promise.all(listed.map(async app => ({ sort: app.sort, offer: await offerOf(bucket, app, notes?.[app.usecase]) })))
   return offers
     .filter((entry): entry is { sort: number; offer: Offer } => entry.offer !== null)
     .sort((a, b) => Number(b.offer.featured) - Number(a.offer.featured) || a.sort - b.sort || a.offer.title.localeCompare(b.offer.title, 'id'))

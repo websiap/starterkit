@@ -24,9 +24,12 @@ Date: 2026-11-18. Status: implemented on `usecase/installer`. Changes the instal
    can read the kit, which is acceptable: they can reach the data anyway.
 7. **Admins decide what members see.** Per usecase: visible or hidden (new usecases are hidden), the offered version,
    title and description over the release's, order, featured, an icon from a fixed set, a category (keluarga,
-   pribadi, usaha, komunitas, pendidikan; the landing page filters by it), a screenshot. Per version:
-   release notes. Only the offered version is listed and served. A hidden usecase cannot be installed anew but still
-   upgrades for members who run it. An upgrade is offered only to a newer version: migrations cannot be undone.
+   pribadi, usaha, komunitas, pendidikan; the landing page filters by it), a screenshot. Manual is the default and
+   pins the admin's chosen version. Admins can opt in per app to follow the highest version in R2 with valid release
+   metadata, a ZIP and its checksum. The catalog, update offers and downloads use the same rule; an incomplete upload
+   does not displace the previous release. Notes belong to the version actually offered. A hidden usecase cannot be
+   installed anew but still upgrades for members who run it. Members choose when to upgrade, and only to a newer
+   version: migrations cannot be undone.
 8. **Admins see every installation** and how many run each version, without any access to the apps.
 9. **A landing page at `/`** for non-technical visitors, in Indonesian, under the name Websiap. It sells ease first
    (apps ready to use for families, businesses, and communities, no coding, no server); that the data stays in the

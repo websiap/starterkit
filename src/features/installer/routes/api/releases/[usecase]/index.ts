@@ -10,8 +10,8 @@ export const GET: Handler<Env> = async c => {
   const usecase = c.req.param('usecase') ?? ''
   const missing = () => c.json({ error: 'Aplikasi tidak tersedia.' }, 404)
   if (!USECASE.test(usecase)) return missing()
-  const settings = await database(c.env).installerGetApp(usecase)
-  const notes = settings?.offered_version ? (await database(c.env).installerAllNotes())[usecase]?.[settings.offered_version] ?? null : null
-  const offer = settings ? await offerOf(c.env.RELEASES, settings, notes) : null
+  const db = database(c.env)
+  const [settings, notes] = await Promise.all([db.installerGetApp(usecase), db.installerAllNotes()])
+  const offer = settings ? await offerOf(c.env.RELEASES, settings, notes[usecase]) : null
   return offer ? c.json(offer) : missing()
 }
