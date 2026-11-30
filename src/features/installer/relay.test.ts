@@ -52,6 +52,7 @@ describe('relay allowlist', () => {
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}/keys`)).toBe(false)
     expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/storage/kv/namespaces/${ACCOUNT}`)).toBe(false)
     expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/workers/scripts/resto`)).toBe(false) // a script upload is multipart
+    expect(allowed('json', 'PUT', `/accounts/${ACCOUNT}/workers/scripts/resto/secrets`)).toBe(false) // recovery uses its fixed endpoint
     expect(allowed('json', 'DELETE', `/accounts/${ACCOUNT}/workers/scripts/resto`)).toBe(false)
     expect(allowed('json', 'GET', `/accounts/${ACCOUNT}/workers/scripts/resto/content`)).toBe(false)
     expect(allowed('json', 'GET', '/user/tokens')).toBe(false)

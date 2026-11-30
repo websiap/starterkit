@@ -3,14 +3,50 @@
 // exists. So a member records only apps they manage, and the address comes from Cloudflare, not from the page.
 import { CLOUDFLARE_API } from './relay'
 import { releaseKey } from './releases'
-import { WORKER_NAME, type InstallationInput, type InstallationRecord } from './contract'
+import { WORKER_NAME, WORKERS_DEV_HOST, type InstallationInput, type InstallationRecord, type Probe } from './contract'
 
 type Envelope<T> = { success?: boolean; result?: T }
 
 async function cloudflare<T>(authorization: string, path: string): Promise<{ status: number; result: T | null }> {
-  const response = await fetch(CLOUDFLARE_API + path, { headers: { Authorization: authorization }, redirect: 'manual' })
+  const response = await fetch(CLOUDFLARE_API + path, { headers: { Authorization: authorization }, redirect: 'manual', signal: AbortSignal.timeout(8000) })
   const body = await response.json<Envelope<T>>().catch(() => null)
   return { status: response.status, result: response.ok && body?.success ? body.result ?? null : null }
+}
+
+async function readApp<T>(host: string, path: '/api/version' | '/api/auth/me') {
+  const response = await fetch(`https://${host}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(8000), cache: 'no-store' }).catch(() => null)
+  const body = response?.ok ? await response.json<T>().catch(() => null) : (await response?.body?.cancel(), null)
+  return { status: response?.status ?? null, body }
+}
+
+// No credentials are sent upstream or redirects followed.
+export async function probeApp(host: string, checkSetup: boolean): Promise<Probe> {
+  if (!WORKERS_DEV_HOST.test(host)) return { status: null, version: null }
+  const [info, auth] = await Promise.all([
+    readApp<Probe['version']>(host, '/api/version'),
+    checkSetup ? readApp<{ setup?: unknown }>(host, '/api/auth/me') : null,
+  ])
+  const { status, body } = info
+  const version = body && typeof body.version === 'string' && Array.isArray(body.migrations) ? body : null
+  const setup = auth?.body?.setup
+  return { status, version, ...(auth ? { setup: typeof setup === 'boolean' ? setup : null } : {}) }
+}
+
+export async function verifiedWorkersHost(authorization: string, accountId: string, workerName: string): Promise<string | null> {
+  const subdomain = await cloudflare<{ subdomain?: string }>(authorization, `/accounts/${accountId}/workers/subdomain`)
+  const host = `${workerName}.${subdomain.result?.subdomain ?? ''}.workers.dev`
+  return WORKERS_DEV_HOST.test(host) ? host : null
+}
+
+/** Updates one fixed binding; never exposes Cloudflare's response, which may contain the secret. */
+export async function putRecoverySecret(authorization: string, accountId: string, workerName: string, code: string): Promise<boolean> {
+  const response = await fetch(`${CLOUDFLARE_API}/accounts/${accountId}/workers/scripts/${workerName}/secrets`, {
+    method: 'PUT', redirect: 'manual', signal: AbortSignal.timeout(15000),
+    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'ADMIN_RECOVERY_CODE', type: 'secret_text', text: code }),
+  })
+  const body = await response.json<Envelope<unknown>>().catch(() => null)
+  return response.ok && body?.success === true
 }
 
 // Only hostnames Cloudflare assigns to this Worker. An empty list is different from an unreadable list.
@@ -34,7 +70,7 @@ export async function verifyInstallation(releases: R2Bucket, authorization: stri
   const script = await cloudflare(authorization, `/accounts/${accountId}/workers/scripts/${workerName}/settings`)
   if (script.status === 404) return `Worker "${workerName}" tidak ada di akun ini.`
   if (!script.result) return 'Gagal membaca Worker di akun Cloudflare.'
-  const subdomain = await cloudflare<{ subdomain?: string }>(authorization, `/accounts/${accountId}/workers/subdomain`)
-  if (!subdomain.result?.subdomain) return 'Akun ini belum punya alamat workers.dev.'
-  return { accountId, accountName: account.name.slice(0, 200), workerName, usecase, version, host: `${workerName}.${subdomain.result.subdomain}.workers.dev` }
+  const host = await verifiedWorkersHost(authorization, accountId, workerName)
+  if (!host) return 'Akun ini belum punya alamat workers.dev.'
+  return { accountId, accountName: account.name.slice(0, 200), workerName, usecase, version, host }
 }

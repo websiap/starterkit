@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2, UserRoundPlus } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2, UserRoundPlus, UserRoundCog } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -11,7 +11,7 @@ import { Button } from '@/ui/components/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
 import { RowActions } from '@/ui/RowActions'
 import { date, request, type Workspace } from '@/ui/shared'
-import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { canRecoverAdmin, compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
 import { syncCustomDomain } from '../deploy/domain'
 import { restoreConnection } from '../deploy/oauth'
 import { AppIcon } from './AppIcon'
@@ -64,6 +64,7 @@ function AppCard({ installation, offer, onForget }: { installation: Installation
       </Button>}
       <div className="ml-auto"><RowActions label={`Aksi untuk ${title}`} actions={[
         { label: 'Buka setup', icon: UserRoundPlus, to: `${kitPath}&mode=setup`, hidden: !probe.isSuccess || probe.isFetching || probe.data.setup !== true },
+        { label: 'Pulihkan admin', icon: UserRoundCog, to: `/app/recover?id=${installation.id}`, hidden: !probe.isSuccess || probe.isFetching || !canRecoverAdmin(probe.data, installation.usecase) },
         { label: 'Domain', icon: Globe, to: `/app/domain?${target}` },
         { label: 'Kit pemulihan', icon: KeyRound, to: kitPath },
       ]} danger={[{ label: 'Hapus dari daftar', icon: Trash2, onSelect: onForget }]} /></div>

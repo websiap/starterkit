@@ -112,6 +112,59 @@ describe('installations', () => {
     expect(await (await sync(alice)).json()).toEqual({ custom_domain: null })
   })
 
+  it('issues a one-hour recovery code only for the owner after setup on a supported build', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const { id } = await (await record(alice)).json<Installation>()
+    const cloudflareFetch = globalThis.fetch
+    const host = 'resto.new-toko.workers.dev'
+    const accountPath = `${CLOUDFLARE_API}/accounts/${ACCOUNT}/workers`
+    let setup = true
+    let capabilities: string[] = []
+    let writes = 0
+    let savedCode = ''
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init)
+      if (request.url === `${accountPath}/subdomain`) {
+        return request.headers.get('authorization') === TOKEN
+          ? Response.json({ success: true, result: { subdomain: 'new-toko' } }) : new Response(null, { status: 403 })
+      }
+      if (request.url === `https://${host}/api/version`) return Response.json({ usecase: 'resto', version: '1.0.0', migrations: [], capabilities })
+      if (request.url === `https://${host}/api/auth/me`) return Response.json({ setup })
+      if (request.url === `${accountPath}/scripts/resto/secrets`) {
+        writes++
+        expect(request.method).toBe('PUT')
+        expect(request.redirect).toBe('manual')
+        expect(request.headers.get('authorization')).toBe(TOKEN)
+        const result = await request.json<{ text: string }>()
+        expect(result).toEqual({ name: 'ADMIN_RECOVERY_CODE', type: 'secret_text', text: expect.stringMatching(/^\d{10}\.[a-f0-9]{64}$/) })
+        savedCode = result.text
+        return Response.json({ success: true, result: { text: 'upstream-private-data' } })
+      }
+      return cloudflareFetch(input, init)
+    })
+    const recover = (cookie: string, token = TOKEN) => call('/api/installations/recovery', { method: 'POST', cookie,
+      headers: { Authorization: token }, body: { id, host: 'untrusted.example' } })
+    expect((await recover('')).status).toBe(401)
+    expect((await recover(bob)).status).toBe(404)
+    expect((await recover(alice, 'Bearer another-token-abcdefghijk')).status).toBe(403)
+    expect((await recover(alice)).status).toBe(409)
+    setup = false
+    expect((await recover(alice)).status).toBe(409)
+    expect(writes).toBe(0)
+    capabilities = ['admin-recovery']
+    const response = await recover(alice)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const result = await response.json<{ host: string; code: string }>()
+    expect(result).toEqual({ host, code: savedCode })
+    const secondsLeft = Number(result.code.split('.')[0]) - Math.floor(Date.now() / 1000)
+    expect(secondsLeft).toBeGreaterThanOrEqual(3590)
+    expect(secondsLeft).toBeLessThanOrEqual(3600)
+    expect(writes).toBe(1)
+  })
+
   it('forgets only the member\'s own record', async () => {
     cloudflare()
     const alice = await accountSession(admin, 'alice')

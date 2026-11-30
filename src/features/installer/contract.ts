@@ -42,12 +42,16 @@ export type Catalog = { releases: Offer[] }
 export type InstallerConfig = { oauthClientId: string | null }
 
 /** GET /api/probe?host=...: the installed app's version and, with `setup=1`, whether it still needs setup (null if unknown). */
-export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[] } | null; setup?: boolean | null }
+export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[]; capabilities?: string[] } | null; setup?: boolean | null }
+
+export const canRecoverAdmin = ({ version, setup }: Probe, usecase: string) =>
+  setup === false && version?.usecase === usecase && Array.isArray(version.capabilities) && version.capabilities.includes('admin-recovery')
 
 export const USECASE = /^[a-z0-9][a-z0-9-]*$/
 export const VERSION = /^\d+\.\d+\.\d+$/
 export const ACCOUNT_ID = /^[0-9a-f]{32}$/
 export const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+export const WORKERS_DEV_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/
 
 /** An app a member installed or upgraded through the installer: metadata only, never a token or a secret. */
 export type Installation = {
