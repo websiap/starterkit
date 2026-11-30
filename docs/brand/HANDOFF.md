@@ -4,19 +4,22 @@ Read with `AGENTS.md`, [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md). Updated 2026-
 
 ## Where things stand
 
-- Design approved by the user in an interview (SPEC section 9). Only these three docs exist; no code.
-- **Next**: PLAN task 1 on `main` (`/home/fadlee/Projects/websiap-starterkit`), when the user asks to build it.
-- Asked by the LMS project (`usecase/lms`, worktree `../websiap-starterkit-lms`): after `main` has it, sync there and
-  wire LMS's own public pages (PLAN task 7).
+- PLAN tasks 1–5 are built and committed on `main` (local, **not pushed**): plugin `src/features/brand/`, the
+  `putSetting` helper in `settings/server.ts`, `ProjectConfig.startUrl`, the client slot `account`, starter changes in
+  `src/renderer.tsx`, `src/ui/Shell.tsx`, `src/ui/auth.tsx`, `src/public/layout.tsx`. Docs (README, plugin SPEC) done.
+- `check-branches` passed on every branch except `usecase/donations` (a `package.json` conflict it already has with
+  `origin/main`).
+- `usecase/ruangtim` (worktree `../websiap-starterkit-ruangtim`) has local commit d1bdfc5 adding `'brand'` to
+  `disabled`, on top of an unpushed merge of `origin/main`. It builds only after `main` is merged there.
+- **Next** (task 6, needs the user's go-ahead): merge `main` into `usecase/ruangtim` and check it (`bun run check`,
+  `bun run test`), push `main`, push `usecase/ruangtim`. Then task 7 on `usecase/lms`.
 
 ## Good to know
 
-- Reference implementation: `usecase/ruangtim` (`src/features/ruangtim/logo.ts`, `admin/AppPage.tsx`,
-  `routes/public/manifest.webmanifest.tsx`, `src/project/head.tsx`). It stores the logo in R2; `brand` uses the
-  Durable Object database instead.
-- ruangtim must get `'brand'` in `disabled` before `main` is pushed (path collision); worktree
-  `../websiap-starterkit-ruangtim`.
 - Port 8787 is taken by another program on this machine; run dev on another port (`bun run dev -- --port 5199`).
-- Browser checks: Playwright installed outside the repo, pointed at
-  `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`.
+- Browser checks: `playwright-core` from another project's `node_modules` (e.g. `~/Projects/gowa-manager`), pointed at
+  `~/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell`. Headless
+  Chromium never fires `beforeinstallprompt`: dispatch a fake one with `prompt()` to test the install entry.
+- The local dev database now has a logo, dark logo removed, and an icon uploaded (admin `admin`).
 - The dev server's Tailwind does not see React files created after it started: restart it after adding pages.
+- After login, the local admin lands on `/app` (not `/admin`).

@@ -1,6 +1,6 @@
 # Brand and installable app (PWA) plan
 
-Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code changed yet. Session resume:
+Status: tasks 1–5 built on `main` (2026-11-30); task 6 waits for the push. Implements [SPEC.md](./SPEC.md). Session resume:
 [HANDOFF.md](./HANDOFF.md).
 
 ## Working rules
@@ -57,7 +57,7 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 6. Docs, branches, push
 
-- [ ] README section, `docs/plugins/SPEC.md` (plugin list, `start_url`), this plan's log.
+- [x] README section, `docs/plugins/SPEC.md` (plugin list, `start_url`), this plan's log.
 - [ ] `bun run check-branches`; commit `disabled: [..., 'brand']` on `usecase/ruangtim` (worktree
       `../websiap-starterkit-ruangtim`) and push it; then push `main`.
 
@@ -95,3 +95,6 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   drawer. The entry unmounts with the menu, so the iPhone/iPad instructions are a toast, not a dialog. The listener
   for `beforeinstallprompt` starts in the plugin's `start` hook. Browser check: a dispatched `beforeinstallprompt`
   shows the entry and its click calls `prompt()`; an iPhone user agent gets the instructions.
+- Task 6: `check-branches` at 49b5892: 17 of 18 branches merged, typechecked, and passed. `usecase/donations` conflicts
+  in `package.json`, as it already does with `origin/main` (not this change). On `usecase/ruangtim`, commit d1bdfc5
+  adds `'brand'` to `disabled`; it builds only once `main` is merged there (an unknown name in `disabled` is refused).
