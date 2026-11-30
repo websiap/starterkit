@@ -105,6 +105,7 @@ mcpHttp.get('/oauth/authorize', c => unlessBusy(c, async () => {
   const result = await database(c.env).mcpAuthorize(clientKey(c), sessionToken(c), url.search)
   switch (result.status) {
     case 'disabled': return notice(c, 404, 'Tidak tersedia', 'Akses MCP tidak aktif di situs ini.')
+    case 'forbidden': return notice(c, 403, 'Khusus administrator', 'Akses MCP di situs ini hanya untuk administrator.')
     case 'invalid': return notice(c, 400, 'Permintaan tidak valid', 'Klien atau alamat callback tidak dikenal. Mulai lagi dari aplikasi yang meminta akses.')
     case 'rate_limited': return notice(c, 429, 'Terlalu banyak permintaan', 'Coba lagi sebentar.')
     case 'busy': return notice(c, 503, 'Sedang sibuk', 'Terlalu banyak permintaan akses yang menunggu. Coba lagi sebentar.')

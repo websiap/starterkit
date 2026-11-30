@@ -12,6 +12,8 @@ import { ThemeMenu } from '@/ui/ThemeMenu'
 import { request } from '@/ui/shared'
 import { siteTitle } from '@/features/site/title'
 import { getPublicSettings } from '@/ui/site'
+import { brandOf } from '@/features/brand/brand'
+import { BrandLogo } from '@/features/brand/Logo'
 import type { AuthUser } from '@/features/auth/contract'
 import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT } from '@/app.config'
 
@@ -23,6 +25,13 @@ import { ADMIN_HOME, LOGIN, LOGIN_LABEL, LOGIN_WORD, NORMALIZE_USERNAME, PROJECT
 function nextPath(fallback: string) {
   const next = new URLSearchParams(window.location.search).get('next')
   return next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? next : fallback
+}
+
+/** The uploaded logo above an account screen's heading (nothing without one). */
+function ScreenLogo() {
+  const settings = getPublicSettings()
+  const { logo } = brandOf(settings)
+  return logo ? <BrandLogo logo={logo} alt={siteTitle(settings)} className="h-12 w-auto max-w-full object-contain object-left" /> : null
 }
 
 const BY_EMAIL = LOGIN === 'email'
@@ -93,6 +102,7 @@ function RecoverPage() {
 
   const alert = error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
+    <ScreenLogo />
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">Pulihkan akun admin</h1>
       <p className="text-muted-foreground">{done ? 'Akun admin sudah dipulihkan.' : admins ? `Pilih admin, lalu atur ${LOGIN_WORD} dan kata sandi barunya. Semua sesi lama akun itu akan berakhir.` : 'Masukkan kode pemulihan dari pemilik akun Cloudflare aplikasi ini.'}</p></div>
     {done ? <div className="space-y-4">
@@ -178,7 +188,7 @@ function PasswordPage() {
   }
   if (user === undefined) return <main className="px-5 py-16" aria-busy="true" />
   const forced = user?.must_change_password === true
-  return <main className="px-5 py-16"><Password forced={forced} login={user?.username} />
+  return <main className="px-5 py-16"><div className="mx-auto mb-6 max-w-xl"><ScreenLogo /></div><Password forced={forced} login={user?.username} />
     <p className="mt-6 text-center text-sm">{forced
       ? <button type="button" className="underline disabled:opacity-50" disabled={leaving} onClick={() => void logout()}>{leaving ? 'Keluar…' : 'Keluar'}</button>
       : <a className="underline" href="/login">Batal</a>}</p>
@@ -214,6 +224,7 @@ function AuthPage() {
   const screen = screens[path as keyof typeof screens] ?? screens['/login']
   const showGoogle = !admin && (path === '/login' || path === '/signup')
   return <main className="mx-auto max-w-md space-y-6 px-6 py-20">
+    <ScreenLogo />
     <div className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? 'Masuk sebagai admin' : googleOnly ? screens['/login'].title : screen.title}</h1><p className="text-muted-foreground">{admin ? `Gunakan ${LOGIN_WORD} dan kata sandi admin Anda.` : googleOnly ? 'Gunakan akun Google Anda untuk masuk.' : screen.intro}</p></div>
     {params.has('google_error') && <Alert variant="destructive" role="alert"><AlertDescription>{params.get('google_error') === 'registration_closed' ? 'Pendaftaran ditutup. Hubungi admin untuk membuat akun.' : 'Tidak dapat masuk dengan Google. Coba lagi atau hubungi admin.'}</AlertDescription></Alert>}
     {showGoogle && <>

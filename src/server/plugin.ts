@@ -156,6 +156,11 @@ export type ProjectConfig = {
    * SPA pages, by exact path (parameters as `:name`). A path the named plugin does not serve is turned off.
    */
   replace?: Record<string, string>
+  /**
+   * Where the installed app opens (the web app manifest's `start_url` and `id`, `brand` plugin): a path on this site.
+   * Default `/app`. Changing it after people installed the app makes browsers treat it as another app.
+   */
+  startUrl?: string
 }
 
 type Args<F> = F extends (ctx: RpcContext, ...args: infer A) => unknown ? A : never

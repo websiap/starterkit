@@ -110,6 +110,7 @@ src/
     auth/  settings/  backup/  site/   Required: a project cannot disable them
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
+    brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -421,6 +422,25 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 - Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
 - To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `src/features/settings/settings.test.ts`).
 
+## Logo and app
+
+The `brand` plugin gives every project a logo and an installable app, set on the admin page "Logo & aplikasi"
+(`/admin/brand`). Design: `docs/brand/SPEC.md`.
+
+- **Logo** (any shape, optional dark-theme version): shown in the sidebar (with or without the site's name), above the
+  account screens, and in the starter's public header. Stored as uploaded up to 256 KB; an SVG becomes a PNG in the
+  admin's browser (an uploaded SVG is never served).
+- **Icon** (square, at least 512×512): the browser draws the favicon, the Apple touch icon, and the app icons
+  (192, 512, and a maskable 512 on the chosen background) and uploads them. Once it exists, every page the starter
+  renders links them, `/manifest.webmanifest` answers, and the account menu offers "Pasang aplikasi" (the browser's
+  install dialog, or instructions on iPhone and iPad). There is no service worker: the app still needs the network.
+- Files live in the Durable Object database (`brand_assets`) and in backups, and are served at `/brand/<name>?v=<version>`
+  with a year-long cache. Their versions and the options are hidden public settings (`brand.*`).
+- The installed app opens `startUrl` from `ProjectConfig` (default `/app`). A project document that renders its own
+  `<head>` adds `<BrandHead settings={...} />` from `@/features/brand/head` and reads the logo with `brandOf()` from
+  `@/features/brand/brand`.
+- A project with its own logo or manifest disables it: `disabled: ['brand']`. Pages then render as before.
+
 ## Backup
 
 Admins download the database as one `.sql` file from `/admin/backup` (password asked again): either **full** (schema and rows) or **schema only** (every table, index, trigger and view, with only the `_migrations` rows so a loaded copy does not rerun migrations; file name `backup-<app>-schema-<time>.sql`). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
@@ -454,7 +474,7 @@ An admin can let AI apps such as Claude and ChatGPT use accounts of this site th
 
 ### Turn it on
 
-1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
+1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. **Yang boleh memakai MCP** keeps it to admins only (members then see a refusal at consent and no sidebar entry). The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
 2. A user opens the AI app, adds the address as a connector, and approves on the consent page. **Koneksi MCP** in the sidebar (`/app/mcp`) lists their connections and revokes any of them.
 
 Clients: **Claude** and **ChatGPT** (fixed presets, each pinned to its published client ID and exact redirect URI; no client is trusted until an admin selects it), **Gemini** (registers itself: `POST /oauth/register` answers only while an admin has allowed Gemini, stores nothing, and accepts only Google's OAuth relay redirect addresses) and **MCP Inspector** (development only, loopback URL only). The server never fetches a client's metadata. Protocol: revision 2025-11-25 only, plain JSON over `POST /mcp`, stateless; the OAuth server is authorization code with PKCE (`/oauth/*` and two `/.well-known/*` documents). Claude and ChatGPT presets are **not verified against the real clients yet**; see the PLAN log.
@@ -469,7 +489,7 @@ Browser only, never a tool: passwords and sessions, account and role changes, se
 
 ### Pause, revoke, invalidate
 
-- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on.
+- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on. **Hanya admin** pauses members' connections the same way.
 - **Revoke**: a user revokes their own connections on `/app/mcp`; an admin uses **Cabut semua koneksi** in the settings guide (it also drops pending consents). Takes effect on the next call.
 - **Invalidated by themselves**: a grant stops working when the user changes or resets their password, their role changes, the account is deactivated or deleted, the base URL changes, or the list of allowed clients changes (adding or removing any client ends every grant, because each grant is bound to the whole list). A browser logout does not end a connection.
 - A backup keeps the MCP tables' schema but none of their rows, so a restored database has no connections.
