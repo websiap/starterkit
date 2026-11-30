@@ -12,9 +12,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - PLAN phase 6 done after that release: bulk YouTube durations, admin sidebar groups, admin MCP tools, and the starter's
   new `mcp.access` setting (merged from `main`), released as `lms/v0.1.2` and deployed by the user. `lms/v0.1.3` reads YouTube durations
   in the browser (fixes a 502 on production); not deployed yet.
-- LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`;
-  their header does not show the logo yet (rest of `docs/brand/PLAN.md` task 7: `brandOf` from `@/features/brand/brand`).
-- **Next** (each needs the user's request): the header logo above; the user updates to `lms/v0.2.2` through the installer and fills the
+- LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`,
+  and their header shows the uploaded logo (light one; these pages have no dark theme) instead of the site name:
+  done after `lms/v0.2.2`, not released yet. Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
+- **Next** (each needs the user's request): release the header logo; the user updates to the latest release through the installer and fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
   (`https://member.zaduna.id`), and under "Akses MCP" set "Yang boleh memakai MCP" to "Hanya admin"; check pages and

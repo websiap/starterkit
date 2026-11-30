@@ -1,6 +1,7 @@
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import { Link, Script, ViteClient } from 'vite-ssr-components/hono'
+import { brandOf } from '@/features/brand/brand'
 import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
@@ -47,6 +48,8 @@ export async function publicPage(c: Context<Env>, meta: Meta, body: Child, islan
   const url = `${base}${meta.path}`
   const description = (meta.description || settings?.['lms.siteDescription'] || '').replace(/\s+/g, ' ').trim().slice(0, 300)
   const image = meta.image || settings?.['lms.ogImage'] || ''
+  // These pages have no dark theme (no theme script), so the light logo always.
+  const { logo } = brandOf(settings)
   const page = <html lang="id">
     <head>
       <meta charset="UTF-8" />
@@ -72,7 +75,9 @@ export async function publicPage(c: Context<Env>, meta: Meta, body: Child, islan
     <body class="min-h-screen bg-background font-sans text-foreground antialiased">
       <header class="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
         <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
-          <a href="/" class="truncate font-semibold tracking-tight">{site}</a>
+          <a href="/" class="min-w-0 truncate font-semibold tracking-tight">
+            {logo ? <img src={logo.light} alt={site} class="block h-9 w-auto max-w-[60vw] object-contain" /> : site}
+          </a>
           <a href="/app" class="shrink-0 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted">Kursus saya</a>
         </div>
       </header>

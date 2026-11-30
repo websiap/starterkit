@@ -20,6 +20,13 @@ describe('public pages', () => {
     expect((await page('/')).html).toContain(`<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32?v=${version}"/>`)
   })
 
+  it('shows the uploaded logo in the header instead of the site name', async () => {
+    const { user } = await bootstrapAdmin()
+    expect((await page('/')).html).not.toContain('/brand/logo')
+    const { version } = await database(env).brandSaveLogo(user.id, 'logo', 'image/png', new Uint8Array([1]))
+    expect((await page('/')).html).toContain(`<img src="/brand/logo?v=${version}"`)
+  })
+
   it('lists published courses only on the catalog', async () => {
     const cookie = await admin()
     await sampleCourse(cookie, 'terbit')
