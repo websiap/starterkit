@@ -69,7 +69,8 @@ Requirements: [SPEC.md](SPEC.md).
 - [x] Admin sidebar groups ("Pembelajaran", "Sistem") through `nav.group`.
 - [x] MCP tools for admins (`src/features/lms/tools.ts`): read, manage and delete courses, topics and lessons.
 - [x] MCP for admins only: `mcp.access` setting made on `main` (members' grants paused, menu hidden), synced here.
-- [ ] Release `lms/v0.1.2` (user's request); in /admin/settings set "Yang boleh memakai MCP" to "Hanya admin".
+- [x] Release `lms/v0.1.2` (Release workflow green).
+- [ ] The user updates through the installer; in /admin/settings set "Yang boleh memakai MCP" to "Hanya admin".
 
 ## Log
 
