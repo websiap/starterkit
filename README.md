@@ -87,6 +87,7 @@ src/
     auth/  settings/  backup/  site/   Required: a project cannot disable them
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
+    brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -397,6 +398,25 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 - A key removed from the code leaves its row in the database, ignored. A renamed key is a new key; the old value is not carried over.
 - Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
 - To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `src/features/settings/settings.test.ts`).
+
+## Logo and app
+
+The `brand` plugin gives every project a logo and an installable app, set on the admin page "Logo & aplikasi"
+(`/admin/brand`). Design: `docs/brand/SPEC.md`.
+
+- **Logo** (any shape, optional dark-theme version): shown in the sidebar (with or without the site's name), above the
+  account screens, and in the starter's public header. Stored as uploaded up to 256 KB; an SVG becomes a PNG in the
+  admin's browser (an uploaded SVG is never served).
+- **Icon** (square, at least 512×512): the browser draws the favicon, the Apple touch icon, and the app icons
+  (192, 512, and a maskable 512 on the chosen background) and uploads them. Once it exists, every page the starter
+  renders links them, `/manifest.webmanifest` answers, and the account menu offers "Pasang aplikasi" (the browser's
+  install dialog, or instructions on iPhone and iPad). There is no service worker: the app still needs the network.
+- Files live in the Durable Object database (`brand_assets`) and in backups, and are served at `/brand/<name>?v=<version>`
+  with a year-long cache. Their versions and the options are hidden public settings (`brand.*`).
+- The installed app opens `startUrl` from `ProjectConfig` (default `/app`). A project document that renders its own
+  `<head>` adds `<BrandHead settings={...} />` from `@/features/brand/head` and reads the logo with `brandOf()` from
+  `@/features/brand/brand`.
+- A project with its own logo or manifest disables it: `disabled: ['brand']`. Pages then render as before.
 
 ## Backup
 

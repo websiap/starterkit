@@ -57,6 +57,12 @@ export type ClientPlugin = {
   /** Records the palette finds as the user types (documents by number, contacts). Called debounced; keep it fast. */
   search?: (query: string, area: AreaName) => Promise<SearchResult[]>
   header?: Partial<Record<AreaName, ComponentType>>
+  /**
+   * An entry of the account menu, above "Tema" ("Pasang aplikasi", say). `menu`: render a `DropdownMenuItem`; `drawer`
+   * (the phone's "Lainnya", `mobileNav`): render a button with `className`. It may render nothing. It unmounts when the
+   * menu closes, so it shows what follows a click outside itself (a toast, a page).
+   */
+  account?: ComponentType<AccountItemProps>
   links?: NavLink[]
   /**
    * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
@@ -78,6 +84,7 @@ export type ClientPlugin = {
    */
   logout?: (user: AuthUser, next: () => Promise<boolean>) => Promise<boolean>
 }
+export type AccountItemProps = { variant: 'menu' } | { variant: 'drawer'; className: string }
 export const defineClient = (client: ClientPlugin) => client
 type ClientModules = Record<string, { default: ClientPlugin }>
 
