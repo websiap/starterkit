@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phases 0–1 done (2026-11-30); phase 2 next.
+Status: phases 0–2 done (2026-11-30); phase 3 next.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -33,9 +33,9 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 2. Public pages
 
-- [ ] Disable `home`; serve `/` (catalog), placeholder `/app` and `/admin` until phases 3 and 4.
-- [ ] `/` catalog, `/courses/:slug`, `/courses/:slug/lessons/:lesson` (SSR, meta, Open Graph, JSON-LD), 404 for drafts.
-- [ ] `/sitemap.xml`, `/robots.txt`, analytics tags from settings in `src/project/head.tsx`.
+- [x] Disable `home`; `lms` serves `/`, `/app` (a placeholder until phase 3) and `/admin` (the dashboard of phase 4).
+- [x] `/` catalog, `/courses/:slug`, `/courses/:slug/lessons/:lesson` (SSR, meta, Open Graph, JSON-LD), 404 for drafts.
+- [x] `/sitemap.xml`, `/robots.txt`, analytics tags from settings (in the plugin's own document, `site/Document.tsx`).
 
 ### 3. Enrollment, progress, notes
 
@@ -46,7 +46,8 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 4. Admin UI
 
-- [ ] `/admin` dashboard counts; `/admin/courses` list and form; curriculum editor with drag reorder, lesson sheet,
+- [x] `/admin` dashboard counts (done in phase 2).
+- [ ] `/admin/courses` list and form; curriculum editor with drag reorder, lesson sheet,
       paste import from a spreadsheet (parser ported as a pure function with tests), duration fetch.
 - [ ] Settings page sections for SEO and analytics.
 
@@ -69,3 +70,9 @@ Requirements: [SPEC.md](SPEC.md).
   topics and lessons answers 409. Curriculum writes answer the whole curriculum. Imported rows join the topic of the
   same title. An empty lesson slug is made from the title and numbered (`-2`) when taken; an explicit one must be free.
   The spreadsheet parser is `parseSpreadsheet` in `contract.ts` (used by the admin UI in phase 4).
+- 2026-11-30: phase 2. The public pages render their own document (`site/Document.tsx`, like `usecase/event`): the
+  starter's renderer owns `<title>`, and a page needs its own title, description, canonical and JSON-LD. Analytics tags
+  live there too, so `src/project/head.tsx` is not needed. Personal state (enrollment, progress) comes from the island,
+  so the HTML is the same for every visitor; only a miss on published content checks whether an admin is previewing a
+  draft. Durable Object SQLite refuses long LIKE patterns ("pattern too complex"): numbering a long lesson slug failed
+  until `freeLessonSlug` compared with `substr` instead.

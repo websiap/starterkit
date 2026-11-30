@@ -48,6 +48,12 @@ describe('curriculum', () => {
     expect(added.status).toBe(201)
     const { lesson } = await added.json<{ lesson: Lesson }>()
     expect(lesson.slug).toBe('a1-2')
+    // A long title makes a long slug: numbering it must still work.
+    const long = 'Al-Lisan bagian pertama dengan judul yang cukup panjang untuk menguji batas'
+    for (const expected of ['', '-2']) {
+      const made = await call(`/api/admin/lms/topics/${topicA.id}/lessons`, { method: 'POST', cookie, body: { title: long } })
+      expect((await made.json<{ lesson: Lesson }>()).lesson.slug).toBe(`al-lisan-bagian-pertama-dengan-judul-yang-cukup-panjang-untuk-menguji-batas${expected}`)
+    }
     expect((await call(`/api/admin/lms/topics/${topicA.id}/lessons`, { method: 'POST', cookie, body: { title: 'X', slug: 'a1' } })).status).toBe(409)
     expect((await call(`/api/admin/lms/lessons/${lesson.id}`, { method: 'PUT', cookie, body: { title: 'A1', slug: 'b1' } })).status).toBe(409)
     const renamed = await call(`/api/admin/lms/lessons/${lesson.id}`, { method: 'PUT', cookie, body: { title: 'A1 baru', slug: '', content: '**isi**', video_url: '', duration_seconds: 7 } })

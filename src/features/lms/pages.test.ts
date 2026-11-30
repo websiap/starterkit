@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import type { Curriculum } from '@/features/lms/contract'
+import { call } from '../../../tests/helpers'
+import { admin, createCourse, sampleCourse } from './testing'
+
+const page = async (path: string, cookie?: string) => {
+  const response = await call(path, { cookie })
+  return { status: response.status, html: await response.text(), location: response.headers.get('location') }
+}
+
+describe('public pages', () => {
+  it('lists published courses only on the catalog', async () => {
+    const cookie = await admin()
+    await sampleCourse(cookie, 'terbit')
+    await sampleCourse(cookie, 'rahasia', 'draft')
+    const { status, html } = await page('/')
+    expect(status).toBe(200)
+    expect(html).toContain('href="/courses/terbit"')
+    expect(html).not.toContain('rahasia')
+    expect(html).toContain('application/ld+json')
+  })
+
+  it('shows a course and its lessons, and redirects to the first lesson', async () => {
+    const cookie = await admin()
+    await sampleCourse(cookie, 'tajwid')
+    const course = await page('/courses/tajwid')
+    expect(course.status).toBe(200)
+    expect(course.html).toContain('<title>Kursus tajwid · ')
+    expect(course.html).toContain('"@type":"Course"')
+    expect(course.html).toContain('href="/courses/tajwid/lessons/a1"')
+    expect((await page('/courses/tajwid/lessons')).location).toBe('/courses/tajwid/lessons/a1')
+    const lesson = await page('/courses/tajwid/lessons/a1')
+    expect(lesson.status).toBe(200)
+    expect(lesson.html).toContain('https://www.youtube-nocookie.com/embed/aaaaaaaaaaa')
+    expect(lesson.html).toContain('"@type":"VideoObject"')
+    expect(lesson.html).toContain('href="/courses/tajwid/lessons/a2"')
+    expect((await page('/courses/tajwid/lessons/nope')).status).toBe(404)
+    expect((await page('/courses/nope')).status).toBe(404)
+  })
+
+  it('answers 404 for a draft, except to an admin (marked noindex)', async () => {
+    const cookie = await admin()
+    await sampleCourse(cookie, 'draf', 'draft')
+    expect((await page('/courses/draf')).status).toBe(404)
+    expect((await page('/courses/draf/lessons/a1')).status).toBe(404)
+    const preview = await page('/courses/draf', cookie)
+    expect(preview.status).toBe(200)
+    expect(preview.html).toContain('<meta name="robots" content="noindex"/>')
+  })
+
+  it('renders markdown without raw HTML or script links', async () => {
+    const cookie = await admin()
+    const curriculum: Curriculum = await sampleCourse(cookie, 'md')
+    const lesson = curriculum.topics[0]!.lessons[0]!
+    await call(`/api/admin/lms/lessons/${lesson.id}`, { method: 'PUT', cookie, body: { title: 'a1', content: '**tebal** <script>alert(1)</script> [x](javascript:alert(1))', video_url: lesson.video_url } })
+    const { html } = await page('/courses/md/lessons/a1')
+    expect(html).toContain('<strong>tebal</strong>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).not.toContain('href="javascript:')
+  })
+
+  it('lists published courses and lessons in the sitemap, and names it in robots.txt', async () => {
+    const cookie = await admin()
+    await sampleCourse(cookie, 'tajwid')
+    await createCourse(cookie, 'draf', 'draft')
+    const sitemap = await page('/sitemap.xml')
+    expect(sitemap.html).toContain('<loc>http://example.com/courses/tajwid</loc>')
+    expect(sitemap.html).toContain('<loc>http://example.com/courses/tajwid/lessons/b1</loc>')
+    expect(sitemap.html).not.toContain('draf')
+    expect((await page('/robots.txt')).html).toContain('Sitemap: http://example.com/sitemap.xml')
+  })
+})

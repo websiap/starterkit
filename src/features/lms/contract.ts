@@ -50,6 +50,9 @@ export type CurriculumOrder = { id: number; lessons: number[] }[]
 /** Rows pasted from a spreadsheet, grouped by topic (parseSpreadsheet). */
 export type ImportTopic = { title: string; lessons: { title: string; video_url: string; duration_seconds: number | null }[] }
 
+/** The counts on the admin dashboard. */
+export type Dashboard = { courses: number; published: number; lessons: number; members: number; enrollments: number }
+
 export const LMS_LIMITS = {
   title: 200, slug: 120, description: 20_000, imageUrl: 200_000, content: 100_000, videoUrl: 500, note: 20_000,
   importLessons: 1_000,

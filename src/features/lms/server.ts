@@ -1,4 +1,4 @@
-import { slugify, type Course, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
+import { slugify, type Course, type Dashboard, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
 
 // Runs inside the Db Durable Object. Courses, topics and lessons are managed by admins (the routes under /api/admin
 // check the role); drafts are visible to admins only. Nothing here awaits, so each check and its write are atomic.
@@ -99,7 +99,8 @@ export function deleteTopic(sql: SqlStorage, topicId: number): Curriculum | null
 /** The slug itself when free in the course, else `slug-2`, `slug-3`, ... (`except` is the lesson being renamed). */
 function freeLessonSlug(sql: SqlStorage, courseId: number, slug: string, except?: number): string {
   const base = slug || 'pelajaran'
-  const taken = new Set(sql.exec<{ slug: string }>('SELECT slug FROM lms_lessons WHERE course_id = ? AND (slug = ? OR slug LIKE ?) AND id IS NOT ?', courseId, base, `${base}-%`, except ?? null)
+  // No LIKE: Durable Object SQLite refuses long patterns ("pattern too complex"), and slugs reach 120 characters.
+  const taken = new Set(sql.exec<{ slug: string }>('SELECT slug FROM lms_lessons WHERE course_id = ? AND (slug = ? OR substr(slug, 1, ?) = ?) AND id IS NOT ?', courseId, base, base.length + 1, `${base}-`, except ?? null)
     .toArray().map((row) => row.slug))
   if (!taken.has(base)) return base
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`
@@ -182,6 +183,16 @@ export function importLessons(sql: SqlStorage, courseId: number, topics: ImportT
   }
   touch(sql, courseId)
   return curriculum(sql, courseId)
+}
+
+/** The counts on the admin dashboard. */
+export function dashboard(sql: SqlStorage): Dashboard {
+  return sql.exec<Dashboard>(`SELECT
+    (SELECT count(*) FROM lms_courses) AS courses,
+    (SELECT count(*) FROM lms_courses WHERE status = 'published') AS published,
+    (SELECT count(*) FROM lms_lessons) AS lessons,
+    (SELECT count(*) FROM users WHERE role = 'member') AS members,
+    (SELECT count(*) FROM lms_enrollments) AS enrollments`).one()
 }
 
 // ---- Public reads

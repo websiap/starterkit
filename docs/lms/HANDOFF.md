@@ -6,9 +6,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 - Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), committed locally, **not pushed** (the user asked to push
   later; the branch does not exist on origin yet).
-- PLAN phases 0–1 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
-  `/api/admin/lms/`, tests). No pages yet; `home` is still on (serves `/`, `/app`, `/admin`).
-- **Next**: PLAN phase 2 (public pages).
+- PLAN phases 0–2 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
+  `/api/admin/lms/`, public pages, sitemap, robots, admin dashboard, tests). `home` and `notes` are off. `/app` is a
+  placeholder; the island (`site/main.tsx`) mounts nothing yet.
+- **Next**: PLAN phase 3 (enrollment, progress, notes, the island, "Kursus saya").
 
 ## Good to know
 
@@ -18,4 +19,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - Only 7 accounts are imported (2 admins, 5 members with enrollments); none needs a username change.
 - Do not override starter setting defaults that the shared tests rely on (`auth.publicSignup`): they fail.
 - Port 8787 on this machine is taken by another program; run dev on another port (`bun run dev -- --port 5199`).
-  Local data of this worktree has the dev account `admin`.
+  Local data of this worktree has the dev account `admin` and sample courses.
+- Browser checks: Playwright is not a project dependency. A throwaway script with `playwright` installed outside the
+  repository, pointed at `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`, works.

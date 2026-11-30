@@ -87,6 +87,7 @@ const plugin = definePlugin({
     lmsImportLessons: write(({ sql }: RpcContext, courseId: number, topics: ImportTopic[]) => lms.importLessons(sql, courseId, topics)),
     lmsPublicCourse: read(({ sql }: RpcContext, slug: string, includeDrafts: boolean) => lms.publicCourse(sql, slug, includeDrafts)),
     lmsPublicLesson: read(({ sql }: RpcContext, courseSlug: string, lessonSlug: string, includeDrafts: boolean) => lms.publicLesson(sql, courseSlug, lessonSlug, includeDrafts)),
+    lmsDashboard: read(({ sql }: RpcContext) => lms.dashboard(sql)),
     lmsSitemap: read(({ sql }: RpcContext) => lms.sitemap(sql)),
   },
 })
