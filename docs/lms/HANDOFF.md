@@ -12,8 +12,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
   copy of the production data.
 - **Next** (each needs the user's request): the user installs `lms/v0.1.1` through the web installer; `/setup`; turn on
   "Pendaftaran publik"; set the site name "Zaduna Member" and "URL situs" (`https://member.zaduna.id`) in
-  /admin/settings; run the import against the deployed Worker; check pages and accounts with the user; hand out the temporary passwords; move the route
-  `member.zaduna.id/*`.
+  /admin/settings; run the import against the deployed Worker; check pages and accounts with the user; hand out the
+  temporary passwords; move the route `member.zaduna.id/*`.
 
 ## Good to know
 
