@@ -9,4 +9,6 @@ export default {
   // `mcp` is off because this project owns `/oauth/callback` (the redirect URI registered with Cloudflare for the
   // installer's sign-in), a path the MCP server reserves. Moving it would mean registering a new redirect URI.
   disabled: ['home', 'notes', 'mcp'],
+  // The installer's admin pages come first (src/features/installer/client.ts); the starter's, opened less often, below.
+  nav: { group: { '/admin/users': 'Sistem', '/admin/settings': 'Sistem', '/admin/backup': 'Sistem' } },
 } satisfies ProjectConfig
