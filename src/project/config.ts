@@ -7,7 +7,9 @@ import type { ProjectConfig } from '@/server/plugin'
 export default {
   appName: 'Ruang Tim',
   areas: 'combined',
-  disabled: ['home', 'notes'],
+  // `brand` (starter logo, icon, and manifest) is off: the plugin keeps its own logo in R2, its own
+  // /manifest.webmanifest, and its service worker. Moving to `brand` is a later task (docs/brand/SPEC.md 8).
+  disabled: ['home', 'notes', 'brand'],
   login: 'email',
   passwordMinLength: 8,
   roleLabels: { admin: 'Pengelola', member: 'Anggota' },
