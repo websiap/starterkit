@@ -4,13 +4,15 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 ## Where things stand
 
-- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.1.2` (Release
+- Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), pushed to origin. Latest release `lms/v0.1.3` (Release
   workflow green); no GitHub Release, no deploy by us. The deleted tag `lms/v0.1.0` may still have a build in the
   installer's R2 bucket `installer-releases` under `lms/0.1.0/` (remove it only on the user's request).
 - The user installed `lms/v0.1.1` at `https://zad-member.bukubagus.workers.dev`, set up the admin, and ran the import.
 - PLAN phase 6 done after that release: bulk YouTube durations, admin sidebar groups, admin MCP tools, and the starter's
-  new `mcp.access` setting (merged from `main`), released as `lms/v0.1.2`; not deployed yet.
-- **Next** (each needs the user's request): the user updates to `lms/v0.1.2` through the installer; in
+  new `mcp.access` setting (merged from `main`), released as `lms/v0.1.2` and deployed by the user. `lms/v0.1.3` reads YouTube durations
+  in the browser (fixes a 502 on production); not deployed yet.
+- **Next** (each needs the user's request): the user updates to `lms/v0.1.3` through the installer and fills the
+  durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
   (`https://member.zaduna.id`), and under "Akses MCP" set "Yang boleh memakai MCP" to "Hanya admin"; check pages and
   accounts with the user; hand out the temporary passwords; move the route `member.zaduna.id/*`.

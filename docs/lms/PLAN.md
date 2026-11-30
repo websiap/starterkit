@@ -111,4 +111,5 @@ Requirements: [SPEC.md](SPEC.md).
   starter setting, made on `main` (`mcp.access`), not a project override: shared MCP tests connect members.
 - 2026-11-30: released `lms/v0.1.2`; the user updated. Reading durations from the Worker answered 502 on production
   (YouTube refuses fetches from Cloudflare). Durations are now read in the admin's browser through the YouTube IFrame
-  Player API (no key); the Worker route and the watch-page parser are removed. Local trial: 41 of 41.
+  Player API (no key); the Worker route and the watch-page parser are removed. Local trial: 41 of 41. Released
+  `lms/v0.1.3`.
