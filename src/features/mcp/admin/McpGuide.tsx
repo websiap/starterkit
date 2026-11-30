@@ -31,7 +31,7 @@ export default function McpGuide({ settings, off, baseUrlEdit, onUseBaseUrl }: {
   const enabled = saved(settings, 'mcp.enabled') === true
   const baseUrl = String(saved(settings, 'mcp.baseUrl') ?? '')
   const allowed = (saved(settings, 'mcp.allowedClients') as string[] | undefined) ?? []
-  const runtime = runtimeOf({ enabled, baseUrl, allowedClients: allowed })
+  const runtime = runtimeOf({ enabled, baseUrl, allowedClients: allowed, access: saved(settings, 'mcp.access') === 'admin' ? 'admin' : 'user' })
   // Why the saved settings cannot run MCP, one reason each.
   const problems = [
     !baseUrl ? 'URL dasar belum diisi' : !canonicalBaseUrl(baseUrl) ? 'URL dasar tidak valid' : null,
