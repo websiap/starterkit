@@ -64,7 +64,7 @@ what tracks progress and notes, as in the reference app.
 
 `lms.siteDescription`, `lms.siteUrl` (canonical and sitemap base; empty = request origin), `lms.ogImage`,
 `lms.gaId`, `lms.gtmId` (public, validated formats). Site name is the starter's `site.title` (override default in
-`src/project/settings.overrides.ts`). Public signup defaults to on in this project.
+`src/project/settings.overrides.ts`). Public signup keeps the starter default (off); the admin turns it on after `/setup` at cutover.
 
 ## 6. Import (one time)
 

@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: draft, written 2026-11-30 after the decisions in SPEC §2. Implementation starts when the user asks.
+Status: phase 0 done (2026-11-30); phase 1 next.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -18,9 +18,11 @@ Requirements: [SPEC.md](SPEC.md).
 ### 0. Project setup
 
 - [x] Worktree, `bun run init-project lms --app-name "Zaduna Member"`.
-- [ ] `src/project/config.ts`: `disabled: ['notes', 'home']`; settings override: `auth.publicSignup` on.
-- [ ] Plugin skeleton: `plugin.ts`, `contract.ts`, `settings.ts`, `client.ts`, migration `lms_0001_core` (SPEC §3).
-- [ ] `AGENTS.project.md`, `HANDOFF.md`.
+- [x] `src/project/config.ts`: `disabled: ['notes']` (`home` goes off in phase 2, when `/`, `/app`, `/admin` are served
+      by `lms`). No settings override: public signup is turned on by the admin after `/setup` (phase 5).
+- [x] Plugin skeleton: `plugin.ts` with migration `lms_0001_core` (SPEC §3), `settings.ts` (SPEC §5), schema test.
+      `contract.ts` and `client.ts` come with the phases that give them content.
+- [x] `AGENTS.project.md`, `HANDOFF.md`.
 
 ### 1. Courses and curriculum (server)
 
@@ -31,6 +33,7 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 2. Public pages
 
+- [ ] Disable `home`; serve `/` (catalog), placeholder `/app` and `/admin` until phases 3 and 4.
 - [ ] `/` catalog, `/courses/:slug`, `/courses/:slug/lessons/:lesson` (SSR, meta, Open Graph, JSON-LD), 404 for drafts.
 - [ ] `/sitemap.xml`, `/robots.txt`, analytics tags from settings in `src/project/head.tsx`.
 
@@ -51,9 +54,13 @@ Requirements: [SPEC.md](SPEC.md).
 
 - [ ] `POST /api/admin/lms/import` (one write, refuses when courses exist) and `scripts/lms-import.ts` (SPEC §6).
 - [ ] Try it on local data from the copy of the production database.
-- [ ] Deploy to `lms.<account>.workers.dev` (needs the user's request), `/setup`, run the import, check pages and
+- [ ] Deploy to `lms.<account>.workers.dev` (needs the user's request), `/setup`, turn on "Pendaftaran publik", run the import, check pages and
       accounts with the user, then move the route `member.zaduna.id/*` (user's request).
 
 ## Log
 
 - 2026-11-30: reference app and production data studied; decisions recorded in SPEC §2; branch created.
+- 2026-11-30: phase 0. Overriding the `auth.publicSignup` default breaks the starter's shared tests (they assume it
+  off), and no other branch does it, so it is an admin step at cutover instead. One production lesson slug starts with a
+  hyphen (`-syarthiyah-bersama-`), so the slug CHECK allows `[a-z0-9-]` in any position. A lesson's `(topic_id,
+  course_id)` references the topic, so a lesson cannot sit in another course's topic.
