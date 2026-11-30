@@ -17,11 +17,11 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
 
 ### 1. Plugin, storage, settings
 
-- [ ] `src/features/brand/plugin.ts`: migration `brand_0001_assets` (file name, content type, bytes, version), RPC
+- [x] `src/features/brand/plugin.ts`: migration `brand_0001_assets` (file name, content type, bytes, version), RPC
       to store, delete and read a file (`write`/`read`), `declare module` block.
-- [ ] `settings.ts`: hidden public versions (logo, dark logo, icon), logo display, short name, maskable color.
-- [ ] Contract: file names, size limits, PNG dimension check (from the IHDR chunk, like ruangtim's `pngSize`).
-- [ ] Tests: store, replace, delete; versions change in the same write; a member cannot write; backup and restore
+- [x] `settings.ts`: hidden public versions (logo, dark logo, icon), logo display, short name, maskable color.
+- [x] Contract: file names, size limits, PNG dimension check (from the IHDR chunk, like ruangtim's `pngSize`).
+- [x] Tests: store, replace, delete; versions change in the same write; a member cannot write; backup and restore
       keep the bytes.
 
 ### 2. Routes and manifest
@@ -72,3 +72,7 @@ Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code cha
   page cannot host a plugin component per section (the MCP guide is wired in `Settings.tsx`); `src/renderer.tsx`
   adds head tags only from `src/project/head.tsx`; the backup dump writes values with SQLite `quote()`; ruangtim
   serves `/manifest.webmanifest`, `/logo/[file]` and `public/sw.js`; catatbareng has `public/sw.js` only.
+- Task 1: the plugin writes its hidden settings with `putSetting` (extracted from `saveSettings` in
+  `settings/server.ts`), in the same `transactionSync` as the file. Options are checked with `validateSetting` against
+  the declarations. Files are served without an extension (`/brand/logo?v=...`); the row carries the content type.
+  At most 7 rows, so a backup chunk stays a few MB; a test round-trips the bytes through a dump.
