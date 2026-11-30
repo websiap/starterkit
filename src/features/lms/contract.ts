@@ -50,6 +50,15 @@ export type CurriculumOrder = { id: number; lessons: number[] }[]
 /** Rows pasted from a spreadsheet, grouped by topic (parseSpreadsheet). */
 export type ImportTopic = { title: string; lessons: { title: string; video_url: string; duration_seconds: number | null }[] }
 
+/** A member's state in one course. `enrolled` false: `completed` is empty. */
+export type CourseState = { enrolled: boolean; completed: number[] }
+
+/** A course on "Kursus saya". `next_lesson` is the first lesson not completed (null when all are done). */
+export type MyCourse = {
+  id: number; slug: string; title: string; image_url: string; enrolled_at: string
+  lesson_count: number; completed_count: number; next_lesson: string | null; first_lesson: string | null
+}
+
 /** The counts on the admin dashboard. */
 export type Dashboard = { courses: number; published: number; lessons: number; members: number; enrollments: number }
 
@@ -134,6 +143,18 @@ export function parseOrder(value: unknown): CurriculumOrder | null {
     order.push({ id: topic.id, lessons: topic.lessons as number[] })
   }
   return order
+}
+
+/** `{ done: true | false }`. */
+export function parseDone(value: unknown): boolean | null {
+  const done = record(value)?.done
+  return typeof done === 'boolean' ? done : null
+}
+
+/** `{ note }`, trimmed; empty removes the note. */
+export function parseNote(value: unknown): string | null {
+  const note = record(value)?.note
+  return typeof note === 'string' && note.length <= LMS_LIMITS.note ? note.trim() : null
 }
 
 export function parseImport(value: unknown): ImportTopic[] | null {

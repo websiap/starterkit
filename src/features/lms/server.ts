@@ -1,4 +1,4 @@
-import { slugify, type Course, type Dashboard, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
+import { slugify, type Course, type CourseState, type Dashboard, type MyCourse, type CourseInput, type CourseSummary, type Curriculum, type CurriculumOrder, type ImportTopic, type Lesson, type LessonInput, type LessonSummary, type Topic } from './contract'
 
 // Runs inside the Db Durable Object. Courses, topics and lessons are managed by admins (the routes under /api/admin
 // check the role); drafts are visible to admins only. Nothing here awaits, so each check and its write are atomic.
@@ -222,4 +222,86 @@ export function sitemap(sql: SqlStorage): { slug: string; updated_at: string; le
   const lessons = sql.exec<{ course_id: number; slug: string }>(`SELECT l.course_id, l.slug FROM lms_lessons l JOIN lms_topics t ON t.id = l.topic_id
     JOIN lms_courses c ON c.id = l.course_id WHERE c.status = 'published' ORDER BY t.position, l.position`).toArray()
   return courses.map((course) => ({ slug: course.slug, updated_at: course.updated_at, lessons: lessons.filter((lesson) => lesson.course_id === course.id).map((lesson) => lesson.slug) }))
+}
+
+// ---- Members: enrollment, completion, notes. Every query filters by the member, so another member's rows are never
+// read or written. Completions and notes need the enrollment in the lesson's course.
+
+const isEnrolled = (sql: SqlStorage, userId: number, courseId: number) =>
+  sql.exec('SELECT 1 FROM lms_enrollments WHERE user_id = ? AND course_id = ?', userId, courseId).toArray().length !== 0
+
+/** Null when the course does not exist or is not published. */
+export function courseState(sql: SqlStorage, userId: number, courseId: number): CourseState | null {
+  if (!one(sql.exec(`SELECT 1 FROM lms_courses WHERE id = ? AND status = 'published'`, courseId))) return null
+  if (!isEnrolled(sql, userId, courseId)) return { enrolled: false, completed: [] }
+  const completed = sql.exec<{ lesson_id: number }>(`SELECT c.lesson_id FROM lms_completions c JOIN lms_lessons l ON l.id = c.lesson_id
+    WHERE c.user_id = ? AND l.course_id = ?`, userId, courseId).toArray().map((row) => row.lesson_id)
+  return { enrolled: true, completed }
+}
+
+/** Joins a published course (again: no change). */
+export function enroll(sql: SqlStorage, userId: number, courseId: number): CourseState | null {
+  if (!one(sql.exec(`SELECT 1 FROM lms_courses WHERE id = ? AND status = 'published'`, courseId))) return null
+  sql.exec('INSERT OR IGNORE INTO lms_enrollments (user_id, course_id) VALUES (?, ?)', userId, courseId)
+  return courseState(sql, userId, courseId)
+}
+
+/** Leaves a course and forgets its completions. Notes stay (the member's own writing); they show again on re-joining. */
+export function unenroll(sql: SqlStorage, userId: number, courseId: number): CourseState | null {
+  if (!getCourse(sql, courseId)) return null
+  sql.exec('DELETE FROM lms_completions WHERE user_id = ? AND lesson_id IN (SELECT id FROM lms_lessons WHERE course_id = ?)', userId, courseId)
+  sql.exec('DELETE FROM lms_enrollments WHERE user_id = ? AND course_id = ?', userId, courseId)
+  return courseState(sql, userId, courseId) ?? { enrolled: false, completed: [] }
+}
+
+/** Marks a lesson done or not. Null when the lesson does not exist; 'not-enrolled' without the enrollment. */
+export function setCompletion(sql: SqlStorage, userId: number, lessonId: number, done: boolean): CourseState | 'not-enrolled' | null {
+  const courseId = courseOfLesson(sql, lessonId)
+  if (courseId === null) return null
+  if (!isEnrolled(sql, userId, courseId)) return 'not-enrolled'
+  if (done) sql.exec('INSERT OR IGNORE INTO lms_completions (user_id, lesson_id) VALUES (?, ?)', userId, lessonId)
+  else sql.exec('DELETE FROM lms_completions WHERE user_id = ? AND lesson_id = ?', userId, lessonId)
+  return courseState(sql, userId, courseId) ?? { enrolled: true, completed: [] }
+}
+
+export function getNote(sql: SqlStorage, userId: number, lessonId: number): { note: string; updated_at: string | null } | 'not-enrolled' | null {
+  const courseId = courseOfLesson(sql, lessonId)
+  if (courseId === null) return null
+  if (!isEnrolled(sql, userId, courseId)) return 'not-enrolled'
+  return one<{ note: string; updated_at: string }>(sql.exec('SELECT note, updated_at FROM lms_notes WHERE user_id = ? AND lesson_id = ?', userId, lessonId)) ?? { note: '', updated_at: null }
+}
+
+/** An empty note removes it. */
+export function saveNote(sql: SqlStorage, userId: number, lessonId: number, note: string): { note: string; updated_at: string | null } | 'not-enrolled' | null {
+  const courseId = courseOfLesson(sql, lessonId)
+  if (courseId === null) return null
+  if (!isEnrolled(sql, userId, courseId)) return 'not-enrolled'
+  if (!note) {
+    sql.exec('DELETE FROM lms_notes WHERE user_id = ? AND lesson_id = ?', userId, lessonId)
+    return { note: '', updated_at: null }
+  }
+  return one<{ note: string; updated_at: string }>(sql.exec(`INSERT INTO lms_notes (user_id, lesson_id, note) VALUES (?, ?, ?)
+    ON CONFLICT (user_id, lesson_id) DO UPDATE SET note = excluded.note, updated_at = ${NOW} RETURNING note, updated_at`, userId, lessonId, note))!
+}
+
+/** The member's courses (published ones), most recently joined first, with progress and where to continue. */
+export function myCourses(sql: SqlStorage, userId: number): MyCourse[] {
+  const courses = sql.exec<Omit<MyCourse, 'lesson_count' | 'completed_count' | 'next_lesson' | 'first_lesson'>>(`SELECT c.id, c.slug, c.title, c.image_url, e.enrolled_at
+    FROM lms_enrollments e JOIN lms_courses c ON c.id = e.course_id WHERE e.user_id = ? AND c.status = 'published' ORDER BY e.enrolled_at DESC`, userId).toArray()
+  return courses.map((course) => {
+    const lessons = sql.exec<{ slug: string; done: number }>(`SELECT l.slug, EXISTS (SELECT 1 FROM lms_completions x WHERE x.user_id = ? AND x.lesson_id = l.id) AS done
+      FROM lms_lessons l JOIN lms_topics t ON t.id = l.topic_id WHERE l.course_id = ? ORDER BY t.position, l.position`, userId, course.id).toArray()
+    return {
+      ...course, lesson_count: lessons.length, completed_count: lessons.filter((lesson) => lesson.done).length,
+      next_lesson: lessons.find((lesson) => !lesson.done)?.slug ?? null, first_lesson: lessons[0]?.slug ?? null,
+    }
+  })
+}
+
+/** Where `/courses/:slug/lessons` sends an enrolled member: the first lesson not completed. Null otherwise. */
+export function resumeLesson(sql: SqlStorage, userId: number, courseSlug: string): string | null {
+  return one<{ slug: string }>(sql.exec(`SELECT l.slug FROM lms_lessons l JOIN lms_topics t ON t.id = l.topic_id JOIN lms_courses c ON c.id = l.course_id
+    JOIN lms_enrollments e ON e.course_id = c.id AND e.user_id = ?
+    WHERE c.slug = ? AND NOT EXISTS (SELECT 1 FROM lms_completions x WHERE x.user_id = ? AND x.lesson_id = l.id)
+    ORDER BY t.position, l.position LIMIT 1`, userId, courseSlug, userId))?.slug ?? null
 }

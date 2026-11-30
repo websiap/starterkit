@@ -15,10 +15,13 @@ export const invalidId = (c: Context<Env>) => c.json({ error: 'ID tidak valid.' 
 export const missing = (c: Context<Env>, what: 'Kursus' | 'Topik' | 'Pelajaran') => c.json({ error: `${what} tidak ditemukan.` }, 404)
 export const slugTaken = (c: Context<Env>, what: 'kursus' | 'pelajaran') => c.json({ error: `Slug sudah dipakai ${what} lain.` }, 409)
 
+export const notEnrolled = (c: Context<Env>) => c.json({ error: 'Ikuti kursus ini terlebih dahulu.' }, 403)
+
 export const MESSAGES = {
   course: `Isi judul (maks. ${LMS_LIMITS.title} karakter), slug (huruf kecil, angka, dan tanda hubung), status draf atau terbit, dan gambar berupa URL https.`,
   topic: `Isi judul topik (maks. ${LMS_LIMITS.title} karakter).`,
   lesson: `Isi judul pelajaran (maks. ${LMS_LIMITS.title} karakter); slug hanya huruf kecil, angka, dan tanda hubung; URL video https; durasi dalam detik.`,
   order: 'Urutan kurikulum tidak valid.',
+  note: `Catatan maksimal ${LMS_LIMITS.note.toLocaleString('id-ID')} karakter.`,
   import: `Data impor tidak valid (maks. ${LMS_LIMITS.importLessons} pelajaran sekali impor).`,
 } as const

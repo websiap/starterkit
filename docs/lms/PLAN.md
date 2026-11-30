@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phases 0–2 done (2026-11-30); phase 3 next.
+Status: phases 0–3 done (2026-11-30); phase 4 next.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -39,10 +39,11 @@ Requirements: [SPEC.md](SPEC.md).
 
 ### 3. Enrollment, progress, notes
 
-- [ ] Enroll / unenroll, toggle completion (enrolled only), progress, note (save per lesson).
-- [ ] Player client island: complete button, progress bar, note box, resume link.
-- [ ] `/app` "Kursus saya".
-- [ ] Tests: completion without enrollment refused, another user's data unreachable, deleting a user removes rows.
+- [x] Enroll / unenroll, toggle completion (enrolled only), progress, note (save per lesson).
+- [x] Player client island: complete button, progress bar, note box, resume link.
+- [x] `/app` "Kursus saya".
+- [x] Tests: completion without enrollment refused, another user's data unreachable, deleting a user removes rows
+      (`members.test.ts`).
 
 ### 4. Admin UI
 
@@ -76,3 +77,7 @@ Requirements: [SPEC.md](SPEC.md).
   so the HTML is the same for every visitor; only a miss on published content checks whether an admin is previewing a
   draft. Durable Object SQLite refuses long LIKE patterns ("pattern too complex"): numbering a long lesson slug failed
   until `freeLessonSlug` compared with `substr` instead.
+- 2026-11-30: phase 3. Member API under `/api/lms/` (session required). Leaving a course removes its completions and
+  keeps the member's notes, which show again on re-joining. Only published courses can be joined. `/courses/:slug/lessons`
+  sends an enrolled member to the first lesson not completed. The island sends every write as JSON (an empty `{}` when
+  there is nothing to send): the API refuses a POST without `Content-Type: application/json`.

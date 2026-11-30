@@ -6,10 +6,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 - Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), committed locally, **not pushed** (the user asked to push
   later; the branch does not exist on origin yet).
-- PLAN phases 0–2 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
-  `/api/admin/lms/`, public pages, sitemap, robots, admin dashboard, tests). `home` and `notes` are off. `/app` is a
-  placeholder; the island (`site/main.tsx`) mounts nothing yet.
-- **Next**: PLAN phase 3 (enrollment, progress, notes, the island, "Kursus saya").
+- PLAN phases 0–3 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
+  `/api/admin/lms/`, member API under `/api/lms/`, public pages with the React island, sitemap, robots, admin
+  dashboard, "Kursus saya", tests). `home` and `notes` are off.
+- **Next**: PLAN phase 4 (admin UI: course list and form, curriculum editor, paste import, duration fetch).
 
 ## Good to know
 
