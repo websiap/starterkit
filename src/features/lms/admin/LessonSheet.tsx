@@ -10,6 +10,7 @@ import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
+import { youtubeDuration } from './youtube'
 
 export type LessonTarget = { mode: 'new'; topicId: number; topicTitle: string } | { mode: 'edit'; id: number; topicTitle: string }
 
@@ -43,7 +44,7 @@ export function LessonSheet({ target, onClose, onSaved }: { target: LessonTarget
     if (!form?.video_url || fetching) return
     setFetching(true)
     try {
-      const { seconds } = await request<{ seconds: number }>(`/api/admin/lms/youtube-duration?${new URLSearchParams({ url: form.video_url })}`)
+      const seconds = await youtubeDuration(form.video_url)
       set({ duration: formatDuration(seconds) })
       toast.success(`Durasi ${formatDuration(seconds)}.`)
     } catch (failure) { toast.error(failure instanceof Error ? failure.message : String(failure)) }

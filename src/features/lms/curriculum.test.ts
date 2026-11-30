@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { groupImport, slugify, youtubeId } from '@/features/lms/contract'
-import { durationFromWatchPage } from '@/features/lms/youtube'
 import { database } from '@/server/db'
 import type { Curriculum, Lesson } from '@/features/lms/contract'
 import { call } from '../../../tests/helpers'
@@ -122,13 +121,6 @@ describe('pure helpers', () => {
     expect(youtubeId('https://youtu.be/dQw4w9WgXcQ?si=x')).toBe('dQw4w9WgXcQ')
     expect(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1')).toBe('dQw4w9WgXcQ')
     expect(youtubeId('https://example.com/watch?v=dQw4w9WgXcQ')).toBeNull()
-  })
-
-  it('reads a duration from a watch page', () => {
-    expect(durationFromWatchPage('..."lengthSeconds":"754"...')).toBe(754)
-    expect(durationFromWatchPage('"approxDurationMs":"61500"')).toBe(62)
-    expect(durationFromWatchPage('"duration":"PT1H2M3S"')).toBe(3723)
-    expect(durationFromWatchPage('nothing')).toBeNull()
   })
 
   it('groups pasted rows by topic and reports bad cells', () => {

@@ -6,16 +6,16 @@ import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { request } from '@/ui/shared'
+import { youtubeDuration } from './youtube'
 
-/** Videos read at the same time: a few, so YouTube does not start refusing the Worker. */
+/** Videos read at the same time: each is a hidden YouTube player in this page. */
 const PARALLEL = 3
 
 type Run = { done: number; total: number; failed: LessonSummary[] }
 
 /**
- * Reads the duration of every YouTube lesson of a course, one request per video through the admin duration route
- * (each request stays within the Worker's subrequest limit), then saves the changed ones in one write. Stopping saves
- * what was read so far.
+ * Reads the duration of every YouTube lesson of a course in this browser (`youtubeDuration`), then saves the changed
+ * ones in one write. Stopping saves what was read so far.
  */
 export function DurationFetch({ courseId, lessons, open, onOpenChange, onSaved }: {
   courseId: number
@@ -42,8 +42,7 @@ export function DurationFetch({ courseId, lessons, open, onOpenChange, onSaved }
     const worker = async () => {
       for (let lesson = queue.shift(); lesson && !stop.current; lesson = queue.shift()) {
         try {
-          const { seconds } = await request<{ seconds: number }>(`/api/admin/lms/youtube-duration?${new URLSearchParams({ url: lesson.video_url })}`)
-          found.set(lesson.id, seconds)
+          found.set(lesson.id, await youtubeDuration(lesson.video_url))
         } catch { failed.push(lesson) }
         done += 1
         setRun({ done, total: targets.length, failed: [...failed] })

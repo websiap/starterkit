@@ -26,8 +26,10 @@ Read in this order: [docs/lms/HANDOFF.md](docs/lms/HANDOFF.md), this file, [docs
 ## Where things are (`src/features/lms/`)
 
 - `contract.ts` (types, parsers, slug and duration helpers, `groupImport`, `parseBundle`), `server.ts` (all SQL),
-  `plugin.ts` (RPC), `http.ts` (route helpers), `markdown.ts`, `youtube.ts`.
-- API: `routes/api/admin/lms/` (courses, curriculum, import, YouTube duration, dashboard), `routes/api/lms/` (member:
+  `plugin.ts` (RPC), `http.ts` (route helpers), `markdown.ts`, `tools.ts` (admin MCP tools).
+- YouTube durations are read in the admin's browser (`admin/youtube.ts`, IFrame Player API): YouTube refuses fetches
+  from the Worker, so there is no server route for them.
+- API: `routes/api/admin/lms/` (courses, curriculum, import, durations, dashboard), `routes/api/lms/` (member:
   state, enrollment, completion, note, my-courses).
 - Public pages: `routes/public/` with their own document `site/Document.tsx` (meta, JSON-LD, analytics) and the React
   island `site/main.tsx` (`CourseBox`, `LessonBox`). The HTML is the same for every visitor; personal state comes from

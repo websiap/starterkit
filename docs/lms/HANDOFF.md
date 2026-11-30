@@ -32,5 +32,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - Browser checks: Playwright is not a project dependency. A throwaway script with `playwright` installed outside the
   repository, pointed at `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`, works.
 - Durable Object SQLite refuses long LIKE patterns ("pattern too complex"); compare with `substr` instead.
-- YouTube durations are read from the watch page by the Worker (no keyless API). If YouTube starts refusing the
-  deployed Worker, the dialog lists the lessons that failed; fill them by hand.
+- YouTube durations are read in the admin's browser with the IFrame Player API (`admin/youtube.ts`). The Worker
+  route that read the watch page answered 502 on production (YouTube refuses Cloudflare's addresses) and is gone. The
+  player's length is often 1 second longer than the watch page's (0:16 vs 0:15).
