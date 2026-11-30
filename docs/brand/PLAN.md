@@ -1,6 +1,6 @@
 # Brand and installable app (PWA) plan
 
-Status: tasks 1–5 built on `main` (2026-11-30); task 6 waits for the push. Implements [SPEC.md](./SPEC.md). Session resume:
+Status: tasks 1–6 done and pushed (2026-11-30); task 7 (LMS) next. Implements [SPEC.md](./SPEC.md). Session resume:
 [HANDOFF.md](./HANDOFF.md).
 
 ## Working rules
@@ -58,7 +58,7 @@ Status: tasks 1–5 built on `main` (2026-11-30); task 6 waits for the push. Imp
 ### 6. Docs, branches, push
 
 - [x] README section, `docs/plugins/SPEC.md` (plugin list, `start_url`), this plan's log.
-- [ ] `bun run check-branches`; commit `disabled: [..., 'brand']` on `usecase/ruangtim` (worktree
+- [x] `bun run check-branches`; commit `disabled: [..., 'brand']` on `usecase/ruangtim` (worktree
       `../websiap-starterkit-ruangtim`) and push it; then push `main`.
 
 ### 7. LMS (on `usecase/lms`)
