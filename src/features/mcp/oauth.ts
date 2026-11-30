@@ -6,7 +6,7 @@ import type { AuthRole } from '@/features/auth/contract'
 import { activeAccount, sessionHash, sessionUser } from '@/features/auth/server'
 import { allowsRedirect } from './clients'
 import type { McpRuntime } from './config'
-import { browserOrigins } from './config'
+import { browserOrigins, mcpAllows } from './config'
 import { MCP_SCOPES, parseScopes, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { issueGrant, prune, refreshGrant, revoke, runtime, type Issued } from './server'
@@ -110,7 +110,7 @@ export function registerClient(sql: SqlStorage, state: DurableObjectState, ip: u
 // ---- Authorization ----------------------------------------------------------------------------------------------
 
 export type Begin =
-  | { status: 'disabled' | 'invalid' | 'login' | 'password' | 'busy' }
+  | { status: 'disabled' | 'invalid' | 'login' | 'password' | 'busy' | 'forbidden' }
   | { status: 'rate_limited'; retryAfter: number }
   | { status: 'redirect'; url: string }
   | { status: 'consent'; nonce: string; clientId: string; redirectOrigin: string; scopes: McpScope[]; account: string; role: AuthRole }
@@ -144,6 +144,7 @@ export async function beginAuthorization(storage: Storage, state: DurableObjectS
     const account = session ? activeAccount(sql, session.id) : null
     if (!account || !hash) return { status: 'login' }
     if (account.user.must_change_password) return { status: 'password' }
+    if (!mcpAllows(config, account.user.role)) return { status: 'forbidden' }
     prune(sql, now)
     if (pending(sql, now) >= MAX_PENDING) return { status: 'busy' }
     const { request } = parsed
@@ -176,7 +177,7 @@ export async function decideAuthorization(storage: Storage, token: string | null
     if (!row || row.expires_at <= now || row.session_hash !== hash) return { status: 'invalid' }
     const session = sessionUser(sql, hash)
     const account = session ? activeAccount(sql, session.id) : null
-    if (!account || account.user.id !== row.user_id || account.user.must_change_password) return { status: 'invalid' }
+    if (!account || account.user.id !== row.user_id || account.user.must_change_password || !mcpAllows(config, account.user.role)) return { status: 'invalid' }
     sql.exec('DELETE FROM mcp_consents WHERE nonce_hash = ?', nonceHash)
     const client = config.clients.find(preset => preset.clientId === row.client_id)
     if (!client || !allowsRedirect(client, row.redirect_uri)) return { status: 'invalid' }

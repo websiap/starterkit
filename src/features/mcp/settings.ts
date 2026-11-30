@@ -9,6 +9,11 @@ const declaration = defineSettings({
       section: 'mcp', type: 'boolean', label: 'Aktifkan MCP', default: false,
       description: 'Menonaktifkan hanya menjeda: koneksi yang ada berlanjut saat diaktifkan lagi. Untuk memutus semuanya, pakai "Cabut semua koneksi".',
     },
+    'mcp.access': {
+      section: 'mcp', type: 'select', label: 'Yang boleh memakai MCP', default: 'user', public: true,
+      options: [{ value: 'user', label: 'Semua pengguna' }, { value: 'admin', label: 'Hanya admin' }],
+      description: '"Hanya admin" menjeda koneksi member tanpa mencabutnya, dan menyembunyikan menu Koneksi MCP dari member.',
+    },
     'mcp.baseUrl': {
       section: 'mcp', type: 'text', label: 'URL dasar aplikasi', default: '', maxLength: 200,
       description: 'Alamat publik aplikasi ini, mis. https://aplikasi.example.com. Mengubahnya memutus semua koneksi yang ada.',

@@ -431,7 +431,7 @@ An admin can let AI apps such as Claude and ChatGPT use accounts of this site th
 
 ### Turn it on
 
-1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
+1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. **Yang boleh memakai MCP** keeps it to admins only (members then see a refusal at consent and no sidebar entry). The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
 2. A user opens the AI app, adds the address as a connector, and approves on the consent page. **Koneksi MCP** in the sidebar (`/app/mcp`) lists their connections and revokes any of them.
 
 Clients: **Claude** and **ChatGPT** (fixed presets, each pinned to its published client ID and exact redirect URI; no client is trusted until an admin selects it), **Gemini** (registers itself: `POST /oauth/register` answers only while an admin has allowed Gemini, stores nothing, and accepts only Google's OAuth relay redirect addresses) and **MCP Inspector** (development only, loopback URL only). The server never fetches a client's metadata. Protocol: revision 2025-11-25 only, plain JSON over `POST /mcp`, stateless; the OAuth server is authorization code with PKCE (`/oauth/*` and two `/.well-known/*` documents). Claude and ChatGPT presets are **not verified against the real clients yet**; see the PLAN log.
@@ -446,7 +446,7 @@ Browser only, never a tool: passwords and sessions, account and role changes, se
 
 ### Pause, revoke, invalidate
 
-- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on.
+- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on. **Hanya admin** pauses members' connections the same way.
 - **Revoke**: a user revokes their own connections on `/app/mcp`; an admin uses **Cabut semua koneksi** in the settings guide (it also drops pending consents). Takes effect on the next call.
 - **Invalidated by themselves**: a grant stops working when the user changes or resets their password, their role changes, the account is deactivated or deleted, the base URL changes, or the list of allowed clients changes (adding or removing any client ends every grant, because each grant is bound to the whole list). A browser logout does not end a connection.
 - A backup keeps the MCP tables' schema but none of their rows, so a restored database has no connections.
