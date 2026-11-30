@@ -47,7 +47,7 @@ export type LessonInput = {
 /** The whole order of a course: every topic once, each with every one of its lessons once (a lesson may move). */
 export type CurriculumOrder = { id: number; lessons: number[] }[]
 
-/** Rows pasted from a spreadsheet, grouped by topic (parseSpreadsheet). */
+/** Rows pasted from a spreadsheet, grouped by topic (groupImport). */
 export type ImportTopic = { title: string; lessons: { title: string; video_url: string; duration_seconds: number | null }[] }
 
 /** A member's state in one course. `enrolled` false: `completed` is empty. */
@@ -210,35 +210,29 @@ export function parseDurationText(raw: string): number | null | undefined {
 }
 
 /**
- * Rows copied from a spreadsheet (tab-separated): topic, lesson title, YouTube URL, duration. A header row is skipped.
- * When a row has a YouTube URL in another column, the title is the cell before it. Rows of one topic are grouped in
- * the order the topic first appears. Ported from the reference app (src/lib/parse-spreadsheet.ts).
+ * Rows pasted from a spreadsheet and mapped to columns by the starter's PasteImport (`topic`, `title`, `video_url`,
+ * `duration`), grouped by topic in the order each topic first appears. `issues` name the row and the field, as
+ * PasteImport shows them. Behaviour from the reference app's parser (src/lib/parse-spreadsheet.ts).
  */
-export function parseSpreadsheet(input: string): { topics: ImportTopic[]; errors: string[]; lessons: number } {
-  const lines = input.split(/\r?\n/).map((line, index) => ({ line, number: index + 1 })).filter(({ line }) => line.trim() !== '')
-  if (!lines.length) return { topics: [], errors: ['Data kosong. Tempel baris dari spreadsheet.'], lessons: 0 }
-  const header = ['topic', 'topik', 'lesson', 'lesson_title', 'pelajaran', 'judul', 'youtube', 'youtube_url', 'url', 'video', 'duration', 'durasi']
-  if (lines[0]!.line.split('\t').some((cell) => header.includes(cell.trim().toLowerCase()))) lines.shift()
-  const errors: string[] = []
+export function groupImport(records: Record<string, string>[]): { topics: ImportTopic[]; issues: { row: number; field?: string; message: string }[] } {
+  const issues: { row: number; field?: string; message: string }[] = []
   const topics = new Map<string, ImportTopic>()
-  for (const { line, number } of lines) {
-    const cells = line.split('\t').map((cell) => cell.trim())
-    if (cells.length < 2) { errors.push(`Baris ${number}: kolom tidak lengkap.`); continue }
-    const urlAt = cells.findIndex((cell, index) => index > 0 && youtubeId(cell) !== null)
-    const at = urlAt > 0 ? { title: urlAt - 1, url: urlAt, duration: urlAt + 1 } : { title: 1, url: 2, duration: 3 }
-    const topic = cells[0]!
-    const title = cells[at.title] ?? ''
-    const video_url = cells[at.url] ?? ''
-    const duration_seconds = parseDurationText(cells[at.duration] ?? '')
-    if (!topic) { errors.push(`Baris ${number}: topik kosong.`); continue }
-    if (!title || at.title === 0) { errors.push(`Baris ${number}: judul pelajaran kosong.`); continue }
-    if (topic.length > LMS_LIMITS.title || title.length > LMS_LIMITS.title) { errors.push(`Baris ${number}: judul lebih dari ${LMS_LIMITS.title} karakter.`); continue }
-    if (video_url && !/^https:\/\/\S+$/.test(video_url)) { errors.push(`Baris ${number}: URL video harus https.`); continue }
-    if (duration_seconds === undefined) { errors.push(`Baris ${number}: durasi "${cells[at.duration]}" tidak dikenali (pakai j:mm:dd atau m:dd).`); continue }
+  records.forEach((record, row) => {
+    const topic = (record.topic ?? '').trim()
+    const title = (record.title ?? '').trim()
+    const video_url = (record.video_url ?? '').trim()
+    const duration_seconds = parseDurationText(record.duration ?? '')
+    const before = issues.length
+    if (!topic) issues.push({ row, field: 'topic', message: 'Topik kosong.' })
+    else if (topic.length > LMS_LIMITS.title) issues.push({ row, field: 'topic', message: `Maksimal ${LMS_LIMITS.title} karakter.` })
+    if (!title) issues.push({ row, field: 'title', message: 'Judul pelajaran kosong.' })
+    else if (title.length > LMS_LIMITS.title) issues.push({ row, field: 'title', message: `Maksimal ${LMS_LIMITS.title} karakter.` })
+    if (video_url && !/^https:\/\/\S+$/.test(video_url)) issues.push({ row, field: 'video_url', message: 'URL video harus diawali https://.' })
+    if (duration_seconds === undefined) issues.push({ row, field: 'duration', message: 'Pakai j:mm:dd, m:dd, atau detik.' })
+    if (issues.length !== before) return
     const group = topics.get(topic) ?? { title: topic, lessons: [] }
-    group.lessons.push({ title, video_url, duration_seconds })
+    group.lessons.push({ title, video_url, duration_seconds: duration_seconds ?? null })
     topics.set(topic, group)
-  }
-  const list = [...topics.values()]
-  return { topics: list, errors, lessons: list.reduce((sum, topic) => sum + topic.lessons.length, 0) }
+  })
+  return { topics: [...topics.values()], issues }
 }

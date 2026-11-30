@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { parseSpreadsheet, slugify, youtubeId } from '@/features/lms/contract'
+import { groupImport, slugify, youtubeId } from '@/features/lms/contract'
 import { durationFromWatchPage } from '@/features/lms/youtube'
 import { database } from '@/server/db'
 import type { Curriculum, Lesson } from '@/features/lms/contract'
@@ -114,21 +114,23 @@ describe('pure helpers', () => {
     expect(durationFromWatchPage('nothing')).toBeNull()
   })
 
-  it('parses rows pasted from a spreadsheet', () => {
-    const pasted = [
-      'Topik\tJudul\tYouTube\tDurasi',
-      'Dasar\tPengantar\thttps://youtu.be/aaaaaaaaaaa\t12:30',
-      'Dasar\tMakhraj\thttps://youtu.be/bbbbbbbbbbb\t1:02:03',
-      'Lanjut\tNo\tExtra\thttps://youtu.be/ccccccccccc\t',
-      'Lanjut',
-      'Lanjut\tIdgham\thttps://youtu.be/ddddddddddd\t12:99',
-    ].join('\n')
-    const result = parseSpreadsheet(pasted)
+  it('groups pasted rows by topic and reports bad cells', () => {
+    const rows = [
+      { topic: 'Dasar', title: 'Pengantar', video_url: 'https://youtu.be/aaaaaaaaaaa', duration: '12:30' },
+      { topic: 'Lanjut', title: 'Idgham', video_url: '', duration: '' },
+      { topic: 'Dasar', title: 'Makhraj', video_url: 'https://youtu.be/bbbbbbbbbbb', duration: '1:02:03' },
+      { topic: '', title: 'Tanpa topik', video_url: '', duration: '' },
+      { topic: 'Lanjut', title: 'Iqlab', video_url: 'http://x.test', duration: '12:99' },
+    ]
+    const result = groupImport(rows)
     expect(result.topics).toEqual([
       { title: 'Dasar', lessons: [{ title: 'Pengantar', video_url: 'https://youtu.be/aaaaaaaaaaa', duration_seconds: 750 }, { title: 'Makhraj', video_url: 'https://youtu.be/bbbbbbbbbbb', duration_seconds: 3723 }] },
-      { title: 'Lanjut', lessons: [{ title: 'Extra', video_url: 'https://youtu.be/ccccccccccc', duration_seconds: null }] },
+      { title: 'Lanjut', lessons: [{ title: 'Idgham', video_url: '', duration_seconds: null }] },
     ])
-    expect(result.lessons).toBe(3)
-    expect(result.errors).toEqual(['Baris 5: kolom tidak lengkap.', 'Baris 6: durasi "12:99" tidak dikenali (pakai j:mm:dd atau m:dd).'])
+    expect(result.issues).toEqual([
+      { row: 3, field: 'topic', message: 'Topik kosong.' },
+      { row: 4, field: 'video_url', message: 'URL video harus diawali https://.' },
+      { row: 4, field: 'duration', message: 'Pakai j:mm:dd, m:dd, atau detik.' },
+    ])
   })
 })

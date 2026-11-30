@@ -1,6 +1,6 @@
 # LMS implementation plan
 
-Status: phases 0–3 done (2026-11-30); phase 4 next.
+Status: phases 0–4 done (2026-11-30); phase 5 next.
 Requirements: [SPEC.md](SPEC.md).
 
 ## Execution rules
@@ -48,9 +48,10 @@ Requirements: [SPEC.md](SPEC.md).
 ### 4. Admin UI
 
 - [x] `/admin` dashboard counts (done in phase 2).
-- [ ] `/admin/courses` list and form; curriculum editor with drag reorder, lesson sheet,
-      paste import from a spreadsheet (parser ported as a pure function with tests), duration fetch.
-- [ ] Settings page sections for SEO and analytics.
+- [x] `/admin/courses` list and form; curriculum editor with drag reorder (and Naik/Turun in each row's menu), lesson
+      sheet, paste import from a spreadsheet (the starter's `PasteImport`, grouped by `groupImport` with tests), duration
+      fetch.
+- [x] Settings page sections for SEO and analytics (the `lms-seo` section of `settings.ts`; no page of our own).
 
 ### 5. Import and cutover
 
@@ -70,7 +71,7 @@ Requirements: [SPEC.md](SPEC.md).
   lessons), so a move across topics and a reorder are the same write; an order that does not name exactly the course's
   topics and lessons answers 409. Curriculum writes answer the whole curriculum. Imported rows join the topic of the
   same title. An empty lesson slug is made from the title and numbered (`-2`) when taken; an explicit one must be free.
-  The spreadsheet parser is `parseSpreadsheet` in `contract.ts` (used by the admin UI in phase 4).
+  The spreadsheet parser became `groupImport` in phase 4.
 - 2026-11-30: phase 2. The public pages render their own document (`site/Document.tsx`, like `usecase/event`): the
   starter's renderer owns `<title>`, and a page needs its own title, description, canonical and JSON-LD. Analytics tags
   live there too, so `src/project/head.tsx` is not needed. Personal state (enrollment, progress) comes from the island,
@@ -81,3 +82,6 @@ Requirements: [SPEC.md](SPEC.md).
   keeps the member's notes, which show again on re-joining. Only published courses can be joined. `/courses/:slug/lessons`
   sends an enrolled member to the first lesson not completed. The island sends every write as JSON (an empty `{}` when
   there is nothing to send): the API refuses a POST without `Content-Type: application/json`.
+- 2026-11-30: phase 4. Paste import uses the starter's `PasteImport` (paste, map columns, preview, save) instead of a
+  port of the reference app's dialog; `groupImport` checks and groups the mapped rows. Reorder sends the whole order
+  after each drop or Naik/Turun; the server's answer replaces the curriculum shown.

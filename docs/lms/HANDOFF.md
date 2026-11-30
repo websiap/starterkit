@@ -6,10 +6,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 
 - Branch `usecase/lms` (worktree `../websiap-starterkit-lms`), committed locally, **not pushed** (the user asked to push
   later; the branch does not exist on origin yet).
-- PLAN phases 0–3 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
+- PLAN phases 0–4 done: plugin `src/features/lms/` (migration, settings, contract, server, admin API under
   `/api/admin/lms/`, member API under `/api/lms/`, public pages with the React island, sitemap, robots, admin
-  dashboard, "Kursus saya", tests). `home` and `notes` are off.
-- **Next**: PLAN phase 4 (admin UI: course list and form, curriculum editor, paste import, duration fetch).
+  dashboard, course list and editor with the curriculum editor, "Kursus saya", tests). `home` and `notes` are off.
+- **Next**: PLAN phase 5 (import endpoint and script, trial on local data; deploy and cutover need the user's request).
 
 ## Good to know
 
@@ -20,5 +20,7 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - Do not override starter setting defaults that the shared tests rely on (`auth.publicSignup`): they fail.
 - Port 8787 on this machine is taken by another program; run dev on another port (`bun run dev -- --port 5199`).
   Local data of this worktree has the dev account `admin` and sample courses.
+- The dev server's Tailwind does not see React files created after it started (their classes are missing): restart
+  `bun run dev` after adding pages.
 - Browser checks: Playwright is not a project dependency. A throwaway script with `playwright` installed outside the
   repository, pointed at `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`, works.
