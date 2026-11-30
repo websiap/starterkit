@@ -1,0 +1,74 @@
+# Brand and installable app (PWA) plan
+
+Status: planning only (2026-11-30). Implements [SPEC.md](./SPEC.md). No code changed yet. Session resume:
+[HANDOFF.md](./HANDOFF.md).
+
+## Working rules
+
+- Work on `main` (`/home/fadlee/Projects/websiap-starterkit`). Commit per task; push only in task 6, after
+  `check-branches` and ruangtim's commit.
+- Progress in the checkboxes below, decisions and evidence in the log. Rewrite HANDOFF when stopping.
+- `bun run check` and `bun run test` (never `bun test`) after each task. Browser check of every UI task with the
+  local admin account.
+- UI text in Indonesian; code, comments and docs in English.
+- With `brand` disabled or empty, every starter page renders as before: tests prove it.
+
+## Tasks
+
+### 1. Plugin, storage, settings
+
+- [ ] `src/features/brand/plugin.ts`: migration `brand_0001_assets` (file name, content type, bytes, version), RPC
+      to store, delete and read a file (`write`/`read`), `declare module` block.
+- [ ] `settings.ts`: hidden public versions (logo, dark logo, icon), logo display, short name, maskable color.
+- [ ] Contract: file names, size limits, PNG dimension check (from the IHDR chunk, like ruangtim's `pngSize`).
+- [ ] Tests: store, replace, delete; versions change in the same write; a member cannot write; backup and restore
+      keep the bytes.
+
+### 2. Routes and manifest
+
+- [ ] Admin API under `/api/admin/brand/` (multipart upload with `upload = { maxSize }`, delete).
+- [ ] Public file route (`/brand/<name>.<ext>`, immutable cache, `nosniff`) and `/manifest.webmanifest` (404 without
+      an icon).
+- [ ] `start_url` option in `ProjectConfig` (default `/app`), documented in `docs/plugins/SPEC.md`.
+- [ ] Tests: refused types, sizes and non-square icons; manifest content; 404 without icon; caching headers.
+
+### 3. Head, sidebar, account screens, public header
+
+- [ ] `src/renderer.tsx`: favicon, apple touch icon, manifest and theme-color tags when an icon exists.
+- [ ] `src/ui/Shell.tsx`: logo in the sidebar (logo only / logo + name, dark logo).
+- [ ] `src/ui/auth.tsx`: logo above the forms.
+- [ ] `home` public header: logo.
+- [ ] A small shared helper for project documents (LMS) to render the same tags and logo.
+- [ ] Tests: tags present with an icon, absent without and with `brand` disabled.
+
+### 4. Admin page "Logo & aplikasi"
+
+- [ ] `/admin/brand` page and sidebar entry; uploads with browser-side canvas: logo (SVG → PNG 256 px high), dark
+      logo, icon (square check, ≥512 unless SVG, sizes 192/512/180/32, maskable at ~80% on the background).
+- [ ] Logo display choice, short name, maskable color; previews of the sidebar, phone icon and favicon; remove
+      buttons; the note that installed apps keep old names and icons.
+- [ ] Browser check: upload each kind, remove, dark theme.
+
+### 5. Install entry
+
+- [ ] Account menu "Pasang aplikasi": `beforeinstallprompt`, iPhone/iPad instructions, hidden when installed or
+      without an icon.
+- [ ] Browser check in Chromium (prompt event) and by user agent for iOS instructions.
+
+### 6. Docs, branches, push
+
+- [ ] README section, `docs/plugins/SPEC.md` (plugin list, `start_url`), this plan's log.
+- [ ] `bun run check-branches`; commit `disabled: [..., 'brand']` on `usecase/ruangtim` (worktree
+      `../websiap-starterkit-ruangtim`) and push it; then push `main`.
+
+### 7. LMS (on `usecase/lms`)
+
+- [ ] `bun run sync-main`; `start_url` `/app`; LMS public pages (`site/Document.tsx`, header) use the helper.
+- [ ] Update `docs/lms/` (PLAN, HANDOFF); release on the user's request.
+
+## Log
+
+- 2026-11-30: design settled with the user (SPEC section 9). Facts checked: `main` has no R2 binding; the settings
+  page cannot host a plugin component per section (the MCP guide is wired in `Settings.tsx`); `src/renderer.tsx`
+  adds head tags only from `src/project/head.tsx`; the backup dump writes values with SQLite `quote()`; ruangtim
+  serves `/manifest.webmanifest`, `/logo/[file]` and `public/sw.js`; catatbareng has `public/sw.js` only.
