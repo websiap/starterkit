@@ -27,14 +27,14 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 | a site | a `usecase/*` branch |
 | plugin | `src/features/<name>/` with `plugin.ts` |
 | `add_filter` / `apply_filters` | `filters` in a plugin or `src/project/filters.ts` / `applyFilter()` in `src/server/filters.ts` |
-| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `head.tsx`) |
+| `add_action` | a plugin's Durable Object hooks (`init`, `fetch`, the WebSocket handlers, `afterWrite`), its Worker hooks (`email`, `userDeleted`) and browser hooks (`start`, `session`, `offlineUser`, `logout`, `commands`, `search`); slots (`header`, `account`, `head.tsx`) |
 | `wp-config.php` | `src/project/config.ts` |
 | child theme | `src/project/head.tsx` and its `theme.css` |
 | "never edit core" | `init-project --check` fails on an edited starter file |
 
 ## Vocabulary
 
-- **Starter plugin**: a plugin that exists on `main` (`auth`, `backup`, `home`, `notes`, `settings`, `site`).
+- **Starter plugin**: a plugin that exists on `main` (`auth`, `backup`, `brand`, `home`, `mcp`, `notes`, `settings`, `site`).
 - **Foundation plugin**: a starter plugin marked `required` (`auth`, `backup`, `settings`, `site`). A project cannot disable it.
 - **Project plugin**: a plugin only the project has (`resto`).
 - **Shared file**: a file from `main` that a project may change (`SHARED_FILES`, below).
@@ -154,6 +154,7 @@ declare module '@/server/db' { interface Db extends RpcOf<typeof plugin> {} }
 A feature may expose operations to AI apps through the MCP server (the `mcp` plugin, docs/mcp/SPEC.md). `src/features/<name>/tools.ts` default-exports an object of `defineTool({...})` (from `src/server/tool.ts`), keyed `<name>.<operation>`.
 
 - **Found automatically** (`src/server/tools.ts` globs `src/features/*/tools.ts`) and validated at import: the key must start with the plugin's name, both schemas are JSON Schema objects with `additionalProperties: false`, and `description`, `kind`, `parse` and `run` are required. A bad file stops the Worker from starting.
+- **Consent words** (optional): `export const consent: ToolConsent = { read?, write? }`, one Indonesian sentence per scope (at most 200 characters) saying what the plugin's tools of that kind do. The consent page lists one line per plugin and requested scope, for plugins with a tool of that kind the signing-in account's role may call (`consentLines` in `src/server/tools.ts`); a plugin without the sentence gets a generic line naming it.
 - **Only enabled plugins' tools are offered.** Disabling a plugin removes its tools; a project plugin gains its tools by having the file, with no edit to `main` and no new hook.
 - **Call path** (every call, docs/mcp/SPEC.md 4.3): `POST /mcp` with a Bearer token → `db.mcpAuthenticate(token)` (a read RPC: live account, grant and scopes) → `callTool`: the tool exists, the grant's scope allows it (`read` needs `mcp:read`, `write` needs `mcp:write`), the role allows it (`access: 'admin'`), the arguments declare no unknown field, the feature's `parse` accepts them → `run(db, user, args)` in the Worker, calling the feature's existing RPC methods with `user.id` → the data is checked against `outputSchema`. A tool the caller may not call is not listed and answers like an unknown name; a missing scope is an OAuth challenge instead.
 - **Rules for `run`:** the user comes from the token, never from the arguments; ownership stays in `server.ts` (a record the user does not own answers like a missing one); the RPC methods keep their `read(...)`/`write(...)` classification, so a write waits for a backup and a read does not; the result holds only what `outputSchema` declares.
@@ -172,8 +173,9 @@ export default defineClient({
 })
 ```
 
-- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
+- `nav`: sidebar entries of an area. The starter's orders: Beranda and Dashboard 0, Pengguna 10, Catatan 20, Pengaturan 80, Logo & aplikasi 85, Backup 90. An entry's optional `group` is the sidebar heading it sits under (`group: 'Penjualan'`); entries without one stay under "Menu" ("Pengelolaan" for `/admin` entries in combined areas). A project moves any entry, a starter one included, with `nav.group` in `src/project/config.ts` (`{ '/admin/users': 'Sistem' }`; `''` puts it back under the default). Groups appear in the order of their first entry, and entries of several plugins with the same `group` share one heading. An entry's optional `visible(user)` hides it (from the sidebar and the command palette) for users it returns false for, such as a page only a plugin's own role (kept in its tables) may use: the plugin learns that role in its `session` hook and the predicate reads it. It hides the entry only; the page and its API still check access.
 - `header`: a component for the right end of an area's top bar. Several are shown side by side: plugins by name, then the project's.
+- `account`: an entry of the account menu, above "Tema" (the `brand` plugin's "Pasang aplikasi"). It receives `variant`: `menu` (render a `DropdownMenuItem`) or `drawer` (the phone's "Lainnya" with `mobileNav`: render a button with the given `className`). It may render nothing. It unmounts when the menu closes, so what follows a click shows outside it (a toast, a page).
 - `layout`: replaces an area's sidebar layout (`{ app: MealApp }`), for an app with a bottom navigation or one full screen. One enabled client at most per area. The session check and its redirects run first; the layout receives `user`, `groups` and `links` (what the sidebar would show), `logout` (through the `logout` hooks), and `outlet` (the current page). To drop the starter's stylesheet on that area, `src/project/head.tsx` exports `starterStylesheet(path)`.
 - `links`: pages outside the SPA (a public guide), listed under "Bantuan" in an area's sidebar and opened in a new tab. With combined areas, every page shows the `app` links, and admins the `admin` ones too.
 - `commands`: entries of the command palette (Ctrl/⌘+K, or the "Cari" box in the top bar) besides the sidebar pages, which it lists by itself: `{ id, area, label, keywords?, group?, icon?, role?, shortcut?, href | run }`. A `shortcut` (`shift+i`, `mod+j`; `mod` is ⌘ on a Mac, Ctrl elsewhere) runs the command from anywhere in the area outside text fields and dialogs; two commands of an area cannot share one (the page throws). `?` lists the shortcuts. Areas and roles follow the sidebar: with combined areas, admins get the `admin` commands too.
@@ -205,7 +207,7 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 
 | File | Holds |
 |---|---|
-| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead): `export default { ... } satisfies ProjectConfig` |
+| `config.ts` | `appName`, `disabled` plugins, `nav` (`order`, `rename`, `group`, `hide` by path), `areas` (`separate` or `combined`), `login` (`username` or `email`), `passwordMinLength`, `roleLabels`, `replace` (paths a project plugin serves instead), `startUrl` (where the installed app opens, default `/app`; `brand` plugin): `export default { ... } satisfies ProjectConfig` |
 | `settings.overrides.ts` | defaults and labels of settings declared by plugins |
 | `filters.ts` | the project's filters, run last |
 | `client.tsx` | sidebar entries and top-bar components that belong to no plugin |
@@ -239,7 +241,10 @@ To add one: declare it in `FilterMap` with its value type and context, call `app
 | sidebar entries, top-bar components | not shown |
 | filters | do not run |
 | MCP tools (`tools.ts`) | not offered |
+| settings (`settings.ts`) | hidden: not on the settings page and not saved; reads give the stored value or the default |
 | tests | skipped (`vitest.config.ts` excludes the folder) |
+
+Code that finds files per plugin (`import.meta.glob('/src/features/*/...')`) leaves out disabled plugins. `tests/disabled-plugins.test.ts` lists every such place with the test that proves it; a new place fails that test until it is added there, with its own test.
 
 ## Enforcement
 

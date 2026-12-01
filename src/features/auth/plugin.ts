@@ -67,6 +67,14 @@ const plugin = definePlugin({
       name: 'auth_0004_profile_email',
       sql: "ALTER TABLE users ADD COLUMN profile_email TEXT NOT NULL DEFAULT '' CHECK(length(profile_email) <= 254);",
     },
+    {
+      // Admin recovery codes already used (ADMIN_RECOVERY_CODE): their SHA-256 only, so a code works once.
+      name: 'auth_0005_recovery_codes',
+      sql: `CREATE TABLE auth_recovery_codes (
+    code_hash TEXT PRIMARY KEY CHECK(length(code_hash) = 64),
+    used_at INTEGER NOT NULL
+  );`,
+    },
   ],
   rpc: {
     authStatus: read(({ storage, env }: RpcContext, token: string | null) => auth.authStatus(storage, token, !!env.SETUP_CODE)),
@@ -84,6 +92,8 @@ const plugin = definePlugin({
     createUser: write(({ storage, env }: RpcContext, token: string | null, input: unknown) => auth.createUser(storage, env.AUTH_PEPPER, token, input)),
     updateUser: write(({ storage, env }: RpcContext, token: string | null, id: unknown, input: unknown) => auth.updateUser(storage, env.AUTH_PEPPER, token, id, input)),
     deleteUser: write(({ storage }: RpcContext, token: string | null, id: unknown) => auth.deleteUser(storage, token, id)),
+    authRecoveryAdmins: write(({ storage, env }: RpcContext, code: unknown, clientKey: unknown) => auth.recoveryAdmins(storage, env.ADMIN_RECOVERY_CODE, code, clientKey)),
+    authRecover: write(({ storage, env }: RpcContext, code: unknown, clientKey: unknown, input: unknown) => auth.recoverWithCode(storage, env.AUTH_PEPPER, env.ADMIN_RECOVERY_CODE, code, clientKey, input)),
     recoverAdmin: write(({ storage, env }: RpcContext, username: unknown, password: unknown) => auth.recoverAdmin(storage, env.AUTH_PEPPER, username, password)),
   },
   rowlessTables: ['auth_sessions', 'auth_attempts', 'auth_google_flows'],

@@ -64,7 +64,7 @@ export default function Profile() {
     }
   }
 
-  return <div className="mx-auto max-w-xl space-y-6">
+  return <div className="max-w-xl space-y-6">
     <div>
       <h1 className="text-3xl font-semibold">Profil akun</h1>
       <p className="mt-2 text-sm text-muted-foreground">Kelola nama tampilan dan lihat informasi akun Anda.</p>

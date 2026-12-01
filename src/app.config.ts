@@ -36,3 +36,6 @@ export const PASSWORD_MIN = PROJECT.passwordMinLength ?? 12
 
 /** The account menu's name for a role (ProjectConfig `roleLabels`). */
 export const roleLabel = (role: 'admin' | 'member') => PROJECT.roleLabels?.[role] ?? role
+
+/** Where the installed app opens (ProjectConfig `startUrl`). */
+export const START_URL = PROJECT.startUrl ?? '/app'

@@ -1,6 +1,7 @@
 import type { FC } from 'hono/jsx'
 import { jsxRenderer, useRequestContext } from 'hono/jsx-renderer'
 import { Link, ViteClient } from 'vite-ssr-components/hono'
+import { BrandHead } from '@/features/brand/head'
 import { siteTitle } from '@/features/site/title'
 import type { Env } from '@/server/types'
 
@@ -33,6 +34,7 @@ export const renderer = jsxRenderer(({ children }) => {
         {spa && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
         <ViteClient />
         {(projectHead?.starterStylesheet?.(path) ?? true) && (spa ? <Link href="/src/ui/style.css" rel="stylesheet" /> : <Link href="/src/style.css" rel="stylesheet" />)}
+        <BrandHead settings={c.get('publicSettings')} />
         {ProjectHead && <ProjectHead spa={spa} />}
       </head>
       <body>{children}</body>

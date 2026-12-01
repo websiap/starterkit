@@ -133,8 +133,8 @@ describe('the authorization flow', () => {
     expect(html).toContain('Claude')
     expect(html).toContain('https://claude.ai')
     expect(html).toContain('alice')
-    expect(html).toContain('Membaca catatan')
-    expect(html).not.toContain('Membuat, mengubah')
+    expect(html).toContain('Membaca profil akun Anda.')
+    expect(html).not.toContain('class="write"')
     // A GET shows the request; it grants nothing.
     expect([await rows('mcp_consents'), await rows('mcp_codes'), await rows('mcp_grants')]).toEqual([1, 0, 0])
   })
@@ -282,6 +282,38 @@ describe('the consent decision', () => {
       await call(`/api/admin/users/${world.aliceId}`, { method: 'PUT', cookie: world.admin, body: { active: false } })
       expect(await decide(deactivated)).toBe(400)
     }
+    expect(await rows('mcp_codes')).toBe(0)
+  })
+})
+
+describe('MCP for admins only', () => {
+  it('refuses members at consent, call and refresh, pausing their grants, and lets admins on', async () => {
+    const world = await setup()
+    const tokens = await (await exchange(world, tokenFields(await approve(world)))).json<Tokens>()
+    const refresh = () => exchange(world, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: CLAUDE })
+    expect((await saveMcp(world.admin, { 'mcp.access': 'admin' })).status).toBe(200)
+
+    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: false })
+    expect(await (await refresh()).json()).toMatchObject({ error: 'invalid_grant' })
+    const { challenge } = await pkce()
+    const refused = await authorize(world, world.alice, query(challenge))
+    expect(refused.status).toBe(403)
+    expect(await refused.text()).toContain('hanya untuk administrator')
+    expect(await rows('mcp_consents')).toBe(0)
+    expect((await exchange(world, tokenFields(await approve(world, world.admin)))).status).toBe(200)
+
+    // A pause, not a revoke: back to every user, the member's grant works again.
+    await saveMcp(world.admin, { 'mcp.access': 'user' })
+    expect(await authenticate(tokens.access_token)).toMatchObject({ ok: true, user: { id: world.aliceId } })
+    expect((await refresh()).status).toBe(200)
+  })
+
+  it('refuses a consent a member opened before MCP became admin only', async () => {
+    const world = await setup()
+    const { challenge } = await pkce()
+    const nonce = await nonceOf(await authorize(world, world.alice, query(challenge)))
+    await saveMcp(world.admin, { 'mcp.access': 'admin' })
+    expect((await formPost('/oauth/authorize', { nonce, decision: 'approve' }, { cookie: world.alice, ip: world.ip })).status).toBe(400)
     expect(await rows('mcp_codes')).toBe(0)
   })
 })
