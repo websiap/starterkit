@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, Circle, CircleAlert, Download, ExternalLink, Globe, Loader2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Download, ExternalLink, Globe, Loader2 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
@@ -9,35 +9,24 @@ import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Catalog, InstallationInput, InstallerConfig, Offer, Probe } from '../contract'
+import type { Catalog, InstallerConfig, Offer } from '../contract'
 import { AppIcon } from './AppIcon'
-import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
+import type { Bundle } from '../deploy/bundle'
 import { relayClient, type Cf } from '../deploy/cloudflare'
-import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
+import { accountSubdomain, inspectInstalled, install, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
 import { activeToken, connectionFor, isActive } from '../deploy/connections'
 import { finishOAuth } from '../deploy/oauth'
 import { Connect, download, getJson, isWanted, useAddToken, useConnections, type Wanted } from './Connect'
-import { unsupportedBindings } from '../deploy/script'
+import { loadRelease, probeHost, recordInstallation, StepList, waitingSteps } from './Upgrade'
 import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
 import { kitNamespaceTitle, saveKit } from '../deploy/kit'
 
-type StepState = { state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string }
 type Stage = 'connect' | 'choose' | 'configure' | 'install'
 const NOTHING_WANTED: Wanted = { app: '', worker: '' }
 function wantedFromUrl(): Wanted {
   const params = new URLSearchParams(location.search)
   return { app: params.get('app') ?? '', worker: params.get('worker') ?? '', account: params.get('account') ?? undefined }
 }
-/** Adds the finished install to "Aplikasi saya": '' when recorded, otherwise why not. */
-async function recordInstallation(token: string, input: InstallationInput): Promise<string> {
-  const response = await fetch('/api/installations', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(input),
-  }).catch(() => null)
-  if (response?.ok) return ''
-  const body = await response?.json<{ error?: string }>().catch(() => null)
-  return body?.error ?? 'Gagal menghubungi installer.'
-}
-
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 function Section({ number, title, description, children, active }: { number: number; title: string; description?: string; children: React.ReactNode; active: boolean }) {
@@ -73,7 +62,7 @@ export default function Installer() {
   const [kitStored, setKitStored] = useState<KitData | null>(null)
   const [kitProblem, setKitProblem] = useState('')
   const navigate = useNavigate()
-  const [steps, setSteps] = useState<Record<StepId, StepState>>(() => Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>)
+  const [steps, setSteps] = useState(waitingSteps)
   const [result, setResult] = useState<InstallResult | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,7 +125,7 @@ export default function Installer() {
     let current = true
     setChecking(true)
     const timer = setTimeout(() => {
-      inspectInstalled(cf, accountId, workerName, bundle.release, host => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`))
+      inspectInstalled(cf, accountId, workerName, bundle.release, probeHost)
         .then(found => { if (current) setInstalled(found) }, (reason: Error) => { if (current) setNameProblem(reason.message) })
         .finally(() => { if (current) setChecking(false) })
     }, 400)
@@ -158,15 +147,7 @@ export default function Installer() {
     setBundle(null)
     resetSecrets()
     try {
-      // A newer release may have arrived since the catalog was loaded.
-      const release = await getJson<Offer>(`/api/releases/${encodeURIComponent(usecase)}`)
-      const response = await fetch(`/api/releases/${release.usecase}/${release.version}/zip`)
-      if (!response.ok) throw new Error('Gagal mengunduh rilis. Coba lagi.')
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      if (await sha256Hex(bytes) !== response.headers.get('X-Release-Sha256')) throw new Error('Berkas rilis tidak cocok dengan checksum-nya. Coba lagi.')
-      const loaded = readBundle(bytes)
-      const unsupported = unsupportedBindings(loaded.wrangler)
-      if (unsupported.length) throw new Error(`Aplikasi ini memakai binding yang belum didukung installer: ${unsupported.join(', ')}.`)
+      const { offer: release, bundle: loaded } = await loadRelease(usecase)
       setPicked(release)
       setBundle(loaded)
       setWorkerName(WORKER_NAME.test(name) ? name : release.usecase)
@@ -219,12 +200,12 @@ export default function Installer() {
     setBusy(true)
     setResult(null)
     setRecordProblem('')
-    setSteps(Object.fromEntries(STEPS.map(step => [step.id, { state: 'waiting' }])) as Record<StepId, StepState>)
+    setSteps(waitingSteps())
     let current: StepId = 'verify'
     try {
       const done = await install(cf, { accountId, workerName, bundle, secrets, ownScripts, upgrade: installed, backedUp }, {
         step: (id, state, detail) => { current = id; setSteps(old => ({ ...old, [id]: { state, detail } })) },
-        probe: host => getJson<Probe>(`/api/probe?host=${encodeURIComponent(host)}`),
+        probe: probeHost,
       })
       if (!done.live) setSteps(old => ({ ...old, live: { state: 'done', detail: 'belum menjawab; alamat workers.dev baru bisa butuh beberapa menit' } }))
       setResult(done)
@@ -349,13 +330,7 @@ export default function Installer() {
 
     <Section number={4} title={upgrading ? 'Perbarui' : 'Pasang'} active={stage === 'install'}>
       {stage === 'install' && <CardContent className="space-y-4">
-        <ol className="space-y-2">{STEPS.map(step => {
-          const state = steps[step.id]
-          return <li key={step.id} className="flex items-start gap-3 text-sm">
-            {state.state === 'done' ? <CheckCircle2 className="mt-0.5 size-4 text-primary" /> : state.state === 'running' ? <Loader2 className="mt-0.5 size-4 animate-spin" /> : state.state === 'failed' ? <CircleAlert className="mt-0.5 size-4 text-destructive" /> : <Circle className="mt-0.5 size-4 text-muted-foreground" />}
-            <span>{step.label}{state.detail && <span className={`block text-xs ${state.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{state.detail}</span>}</span>
-          </li>
-        })}</ol>
+        <StepList steps={steps} />
         {!busy && !result && <Button onClick={() => void run()}>Coba lagi</Button>}
         {result && recordProblem && <Alert><CircleAlert /><AlertTitle>Belum tercatat di Aplikasi saya</AlertTitle><AlertDescription>{recordProblem} Aplikasinya sendiri sudah berjalan; memperbaruinya nanti akan mencatatnya.</AlertDescription></Alert>}
         {result && !recordProblem && <p className="text-sm text-muted-foreground">Tercatat di <Link className="underline" to="/app">Aplikasi saya</Link>.</p>}

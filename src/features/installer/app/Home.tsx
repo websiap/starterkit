@@ -14,22 +14,22 @@ import { date, request, type Workspace } from '@/ui/shared'
 import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
 import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
-import { AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
+import { AccountBar, AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { AppIcon } from './AppIcon'
 import { useConnections } from './Connect'
 import { AdminTab, DomainTab, KitTab } from './Tabs'
+import { UpgradeTab } from './Upgrade'
 
 // `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
 // (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` opens the token sheet.
 
-const TABS = ['ringkasan', 'domain', 'kit', 'admin'] as const
+const TABS = ['ringkasan', 'perbarui', 'domain', 'kit', 'admin'] as const
 
 const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
 const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
 /** Only a newer version is an upgrade: an admin offering an older one never downgrades an app. */
 const upgradeOf = (installation: Installation, offer?: Offer) => offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
-const upgradePath = (installation: Installation) =>
-  `/app/pasang?app=${encodeURIComponent(installation.usecase)}&worker=${encodeURIComponent(installation.worker_name)}&account=${installation.account_id}`
+const upgradePath = (installation: Installation) => `/app?view=${installation.id}&tab=perbarui`
 
 /** Refreshes the custom domain from Cloudflare while the app's account has a token in this browser. */
 function useDomainSync(installation: Installation) {
@@ -78,13 +78,12 @@ function InstallTile() {
 }
 
 function Summary({ installation, offer, probe, onForget }: { installation: Installation; offer?: Offer; probe: Probe | undefined; onForget: () => void }) {
-  const status = accountStatus(useConnections(), installation.account_id)
   const upgrade = upgradeOf(installation, offer)
   return <div className="space-y-6">
     {upgrade && <Alert><ArrowUpCircle /><AlertDescription className="space-y-2">
       <p className="font-medium text-foreground">Versi {upgrade.version} tersedia.</p>
       {upgrade.notes && <p className="whitespace-pre-line">{upgrade.notes}</p>}
-      <Button asChild size="sm"><Link to={upgradePath(installation)}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link></Button>
+      <Button asChild size="sm"><Link replace to={upgradePath(installation)}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link></Button>
     </AlertDescription></Alert>}
     <DetailList>
       <DetailItem label="Status">{!probe ? 'Memeriksa…' : probe.version ? `Berjalan, versi ${probe.version.version}` : <span className="text-destructive">Tidak bisa dihubungi</span>}</DetailItem>
@@ -93,7 +92,6 @@ function Summary({ installation, offer, probe, onForget }: { installation: Insta
       <DetailItem label="workers.dev"><span className="break-all">{installation.host}</span></DetailItem>
       <DetailItem label="Worker">{installation.worker_name}</DetailItem>
       <DetailItem label="Diperbarui">{date.format(new Date(installation.updated_at))}</DetailItem>
-      <DetailItem label="Akun Cloudflare" wide><span className="flex flex-wrap items-center gap-2">{installation.account_name}<TokenBadge status={status} /></span></DetailItem>
     </DetailList>
     <div className="space-y-2 border-t pt-4">
       <p className="text-sm font-medium text-destructive">Zona bahaya</p>
@@ -106,30 +104,39 @@ function Summary({ installation, offer, probe, onForget }: { installation: Insta
 function AppSheet({ installation, offer, onClose, onForget }: { installation: Installation | undefined; offer?: Offer; onClose: () => void; onForget: (installation: Installation) => void }) {
   const [params, setParams] = useSearchParams()
   const probe = useQuery<Probe>({ queryKey: installation ? probeKey(installation) : ['installer:none'], enabled: !!installation })
-  const tab = TABS.find(name => name === params.get('tab')) ?? 'ringkasan'
-  const setTab = (next: string) => setParams(current => { const copy = new URLSearchParams(current); copy.set('tab', next); return copy }, { replace: true })
-  const title = installation ? offer?.title ?? installation.usecase : ''
+  // An upgrade in progress keeps the sheet and its tab open (closing it would hide the progress, not stop it).
+  const [busy, setBusy] = useState(false)
   const upgrade = installation ? upgradeOf(installation, offer) : null
-  return <DetailDrawer open={!!installation} onOpenChange={open => { if (!open) onClose() }}
+  const tab = TABS.find(name => name === params.get('tab')) ?? 'ringkasan'
+  // The Perbarui tab stays while open, so the result still shows once the new version is recorded.
+  const showUpgrade = !!upgrade || tab === 'perbarui'
+  const setTab = (next: string) => { if (!busy) setParams(current => { const copy = new URLSearchParams(current); copy.set('tab', next); return copy }, { replace: true }) }
+  const title = installation ? offer?.title ?? installation.usecase : ''
+  return <DetailDrawer open={!!installation} onOpenChange={open => { if (!open && !busy) onClose() }}
     title={installation && <span className="flex items-center gap-3"><AppIcon icon={offer?.icon ?? ''} className="size-8" />{title}</span>}
     status={installation && <Badge variant="secondary">v{installation.version}</Badge>}
     subtitle={installation && addressOf(installation)}
     actions={installation && <>
       <Button asChild size="sm"><a href={`https://${addressOf(installation)}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
-      {upgrade && <Button asChild size="sm" variant="outline"><Link to={upgradePath(installation)}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link></Button>}
+      {upgrade && tab !== 'perbarui' && <Button size="sm" variant="outline" onClick={() => setTab('perbarui')}><ArrowUpCircle />Perbarui ke {upgrade.version}</Button>}
     </>}>
-    {installation && <Tabs value={tab} onValueChange={setTab} className="gap-4">
+    {installation && <div className="space-y-4">
+    <AccountBar accountId={installation.account_id} accountName={installation.account_name} returnTo={`/app?view=${installation.id}&tab=${tab}`} />
+    <Tabs value={tab} onValueChange={setTab} className="gap-4">
       <TabsList className="max-w-full justify-start overflow-x-auto">
         <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
+        {showUpgrade && <TabsTrigger value="perbarui" className="flex-none">Perbarui{upgrade && <span className="ml-1 size-1.5 rounded-full bg-primary" />}</TabsTrigger>}
         <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
         <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
         <TabsTrigger value="admin" className="flex-none">Admin{probe.data?.setup === true && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
       </TabsList>
       <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} /></TabsContent>
+      {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} onBusy={setBusy} /></TabsContent>}
       <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
       <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>
       <TabsContent value="admin"><AdminTab installation={installation} probe={probe.data} /></TabsContent>
-    </Tabs>}
+    </Tabs>
+    </div>}
   </DetailDrawer>
 }
 

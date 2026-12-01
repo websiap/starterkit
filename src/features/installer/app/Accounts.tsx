@@ -95,13 +95,13 @@ function AccountRow({ account }: { account: Account }) {
   </li>
 }
 
-function ConnectNew({ onDone }: { onDone?: () => void }) {
+function ConnectNew({ onDone, returnTo = '/app?akun=1' }: { onDone?: () => void; returnTo?: string }) {
   const config = useInstallerConfig()
   const { add, busy, error, dialog } = useAddToken()
   const [redirecting, setRedirecting] = useState(false)
   return <div className="space-y-3">
     {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-    {config.data ? <Connect config={config.data} busy={busy || redirecting} setBusy={setRedirecting} resume={{ app: '', worker: '', returnTo: '/app?akun=1' }}
+    {config.data ? <Connect config={config.data} busy={busy || redirecting} setBusy={setRedirecting} resume={{ app: '', worker: '', returnTo }}
       onConnected={token => void add(token).then(saved => { if (saved) onDone?.() })} /> : <Loader2 className="animate-spin" />}
     {dialog}
   </div>
@@ -126,4 +126,24 @@ export function AccountsSheet({ open, onOpenChange, accounts }: { open: boolean;
       </div>
     </SheetContent>
   </Sheet>
+}
+
+/** The top of an app's sheet: its Cloudflare account, whether this browser has a token for it, and what it may do. */
+export function AccountBar({ accountId, accountName, returnTo }: { accountId: string; accountName: string; returnTo: string }) {
+  const status = accountStatus(useConnections(), accountId)
+  const [open, setOpen] = useState(false)
+  const lacking = status.can ? (Object.keys(CAN_LABELS) as (keyof Can)[]).filter(key => !status.can![key]) : []
+  return <div className="space-y-3 rounded-lg border bg-muted/40 px-3 py-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <Cloud className="size-4 text-muted-foreground" />
+      <span className="min-w-0 truncate">{accountName}</span>
+      <TokenBadge status={status} />
+      {lacking.length > 0 && <span className="text-xs text-muted-foreground">tanpa izin {lacking.map(key => CAN_LABELS[key]).join(', ')}</span>}
+      <Button variant="link" size="sm" className="ml-auto h-auto p-0" onClick={() => setOpen(value => !value)} aria-expanded={open}>
+        {open ? 'Tutup' : status.active ? 'Ganti token' : 'Hubungkan'}
+      </Button>
+      {status.connection && !open && <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => forgetAccount(accountId)}>Lupakan</Button>}
+    </div>
+    {open && <div className="border-t pt-3"><ConnectNew returnTo={returnTo} onDone={() => setOpen(false)} /></div>}
+  </div>
 }
