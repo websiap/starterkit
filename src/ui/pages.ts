@@ -57,6 +57,12 @@ export type ClientPlugin = {
   /** Records the palette finds as the user types (documents by number, contacts). Called debounced; keep it fast. */
   search?: (query: string, area: AreaName) => Promise<SearchResult[]>
   header?: Partial<Record<AreaName, ComponentType>>
+  /**
+   * An entry of the account menu, above "Tema" ("Pasang aplikasi", say). `menu`: render a `DropdownMenuItem`; `drawer`
+   * (the phone's "Lainnya", `mobileNav`): render a button with `className`. It may render nothing. It unmounts when the
+   * menu closes, so it shows what follows a click outside itself (a toast, a page).
+   */
+  account?: ComponentType<AccountItemProps>
   links?: NavLink[]
   /**
    * Replaces an area's sidebar layout (a bottom navigation, a full-screen app). One enabled client at most per area.
@@ -78,6 +84,7 @@ export type ClientPlugin = {
    */
   logout?: (user: AuthUser, next: () => Promise<boolean>) => Promise<boolean>
 }
+export type AccountItemProps = { variant: 'menu' } | { variant: 'drawer'; className: string }
 export const defineClient = (client: ClientPlugin) => client
 type ClientModules = Record<string, { default: ClientPlugin }>
 
@@ -118,17 +125,20 @@ export function pageRoutes(area: AreaName, modules: Record<string, { default: Co
 
 /**
  * Sidebar entries of one area: enabled plugins' entries, without `nav.hide` and (given `user`) without those whose
- * `visible` refuses the user, labels from `nav.rename`, ordered by `nav.order` (paths listed there come first, in that
+ * `visible` refuses the user, labels from `nav.rename`, groups from `nav.group`, ordered by `nav.order` (paths listed there come first, in that
  * order), then by each entry's `order`. Pure, for tests.
  */
 export function navItems(area: AreaName, modules: ClientModules, project: ProjectConfig, user?: AuthUser): NavItem[] {
-  const { hide = [], rename = {}, order = [] } = project.nav ?? {}
+  const { hide = [], rename = {}, group: regroup = {}, order = [] } = project.nav ?? {}
   const rank = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length)
   return enabledClients(modules, project)
     .flatMap(client => client.nav ?? [])
     .filter(entry => entry.area === area && !hide.includes(entry.path) && (!user || !entry.visible || entry.visible(user)))
     .sort((a, b) => rank(a.path) - rank(b.path) || a.order - b.order || a.label.localeCompare(b.label))
-    .map(({ path, label, icon, group }) => ({ path, label: rename[path] ?? label, icon, ...(group ? { group } : {}) }))
+    .map(({ path, label, icon, group: own }) => {
+      const group = regroup[path] ?? own
+      return { path, label: rename[path] ?? label, icon, ...(group ? { group } : {}) }
+    })
 }
 
 export type NavGroup = { label: string; items: NavItem[] }

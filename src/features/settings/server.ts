@@ -94,6 +94,19 @@ export async function adminSettings(storage: Storage, env: object, token: string
 type Write = { key: string; value: unknown }
 
 /**
+ * Writes one setting as it is (`null` deletes it, so the default applies again). No check: the caller has validated
+ * the value (`validateSetting`) and the actor. For a plugin that keeps its own hidden settings in step with its data
+ * (the `brand` versions): call it in the same transaction as that data's write.
+ */
+export function putSetting(sql: SqlStorage, key: string, value: unknown, actorId: number | null) {
+  if (value === null) sql.exec('DELETE FROM settings WHERE key = ?', key)
+  else {
+    sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ${NOW}, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(value), actorId)
+  }
+}
+
+/**
  * Admin only: saves changes to one section. `changes` maps setting key → new value, or `null` to
  * reset that key to its default (for a secret: delete it). Everything is validated first; if any
  * key fails nothing is written.
@@ -153,13 +166,7 @@ export async function saveSettings(storage: Storage, env: object, token: string 
         if (previousMode !== 'google-only') storage.sql.exec("DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE role <> 'admin')")
       }
     }
-    for (const { key, value } of writes) {
-      if (value === null) storage.sql.exec('DELETE FROM settings WHERE key = ?', key)
-      else {
-        storage.sql.exec(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ${NOW}, ?)
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, key, JSON.stringify(value), actor.id)
-      }
-    }
+    for (const { key, value } of writes) putSetting(storage.sql, key, value, actor.id)
     return null
   })
   if (failed) return failed
