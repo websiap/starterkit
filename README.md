@@ -640,6 +640,8 @@ bun run check-branches usecase/resto   # some of them
 
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
 
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. Nothing is pushed. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
+
 ## Gotchas
 
 - **Write `<Script src="/src/...">` literally in JSX.** `vite-ssr-components` finds client entries by scanning for literal tags. With a computed `src`, the build produces no client bundle.
