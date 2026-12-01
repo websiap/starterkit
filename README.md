@@ -623,7 +623,7 @@ The rule is checked. On a project branch (Worker name other than `starter`), `bu
 
 ## Keep a project up to date
 
-On the project branch, with no uncommitted changes:
+After a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
 
 ```bash
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
@@ -640,7 +640,7 @@ bun run check-branches usecase/resto   # some of them
 
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
 
-GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. Nothing is pushed. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
 
 ## Gotchas
 

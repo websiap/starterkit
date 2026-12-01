@@ -277,7 +277,7 @@ On the project branch, with a clean tree: merges `origin/main` (or a given ref),
 
 On `main` or a branch that changes the starter, before pushing: `bun run check-branches [branch...]` merges the current commit into a copy of each `usecase/*` branch in a temporary worktree and runs what `sync-main` would. The branches are not changed. It prints one line per branch (merged, or the conflicting files, then install, identity, check, test) and keeps the logs. Run it after changing a plugin contract, a filter, a slot, or a shared test.
 
-GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. Nothing is pushed. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT.
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT.
 
 ## Tests
 
