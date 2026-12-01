@@ -1,6 +1,6 @@
 # Project notes: family (Rumah Kita)
 
-A self-hosted household app (money, chores, meals, stock, agenda, couple, optional worship). One deployment serves
+A self-hosted household app (money, chores, meals, stock, agenda, couple, optional assistant and worship). One deployment serves
 one family, installed into the family's own Cloudflare account. No multi-tenancy, trial, price, or payment.
 
 Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
@@ -12,7 +12,7 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 - Reference products (seruma.app, ahluna.app, rumiq.id) are for behaviour only. Copy no text, prompts, recipes,
   images, names, or styles from them.
 - Plugins: `family` (core: settings, module switches, Beranda, quick add, activity, jobs/alarm, push), `money`,
-  `house`, `agenda`, `couple`, `worship`. Tables, migrations, and RPC methods start with the plugin name.
+  `house`, `agenda`, `couple`, `ai` (assistant), `worship`. Tables, migrations, and RPC methods start with the plugin name.
 - Roles are the starter's: `admin` (Pengelola rumah) and `member` (Anggota). Data is shared by every signed-in
   account except personal wallets, the couple module, and per-member preferences, which `server.ts` checks.
 - Accounts are made by invitation (`/gabung/<token>`, SPEC 3.1); public signup stays closed. `familyJoin` checks the
@@ -23,6 +23,9 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
   query key starts with its module name so invalidation works.
 - `family` is the only plugin with an `alarm`; other plugins schedule work by inserting `family_jobs` rows in the
   same transaction as their write.
+- Every screen operation is also a tool in the plugin's `tools.ts`. The assistant (`Chat` Durable Object, per
+  member) and MCP call only those tools, with the member's identity; never give the agent its own write path.
+  Recipes, meal plan, and shopping follow `usecase/ai-agent-meal-helper`'s shape, shared by the family.
 - Amounts are whole rupiah integers. Dates are `YYYY-MM-DD` in the family timezone.
 - Files live in R2 (`FILES`) under `<plugin>/...`, served only through the authenticated route.
 - No project secret unless the installer can generate it; the VAPID key pair lives in the database.
@@ -39,3 +42,6 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 | bill | Tagihan | Recurring bill with a due day. |
 | chore | Tugas | Household task, maybe repeating. |
 | stock | Stok | Kitchen item with a minimum and expiry. |
+| recipe | Resep | Structured ingredients that scale with servings. |
+| assistant | Asisten | In-app chat agent; off by default; family's own provider. |
+| tool | (none) | One operation in `tools.ts`, shared by MCP and the assistant. |

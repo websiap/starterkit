@@ -75,6 +75,7 @@ button{cursor:pointer}
 .nav button[aria-current=page]{color:var(--red)}
 .fab{position:absolute;right:18px;bottom:88px;width:58px;height:58px;border-radius:20px;border:0;background:var(--red);color:#fff;box-shadow:0 12px 24px -10px var(--red);display:grid;place-items:center}
 .fab svg{width:28px;height:28px}
+.fab[hidden]{display:none}
 .sheetbg{position:absolute;inset:0;background:#0008;display:none;align-items:flex-end;z-index:5}
 .sheetbg.open{display:flex}
 .sheet{background:var(--app);width:100%;border-radius:26px 26px 0 0;padding:10px 18px 24px;max-height:88%;overflow-y:auto;animation:up .22s ease-out}
@@ -110,6 +111,18 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 .notes ul{margin:0;padding-left:20px;color:var(--soft)}
 .notes li{margin:4px 0}
 .small{font-size:13px;color:var(--soft)}
+.chat{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.msg{max-width:88%;padding:10px 13px;border-radius:18px;font-size:15px;line-height:1.45}
+.msg.me{align-self:flex-end;background:var(--red);color:#fff;border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:var(--card);border-bottom-left-radius:6px}
+.msg .ph{display:inline-block;margin-bottom:6px;padding:6px 10px;border-radius:10px;background:#ffffff30;font-size:13px;font-weight:600}
+.res{background:var(--app);border-radius:12px;padding:8px 10px;margin-top:8px;display:flex;gap:8px;align-items:center;font-size:13px}
+.res .t{flex:1}.res .t b{display:block;font-size:14px}.res.undone{opacity:.55}.res.undone b{text-decoration:line-through}
+.typing{align-self:flex-start;color:var(--soft);font-size:13px;padding:4px 6px}
+.sugg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.sugg button{border:1px solid var(--line);background:var(--app);border-radius:99px;padding:7px 12px;font-size:13px;font-weight:600;min-height:36px;text-align:left}
+.ask{display:flex;gap:8px;align-items:center}
+.ask input{flex:1}
 .empty{text-align:center;color:var(--soft);padding:18px 0;font-size:14px}
 @media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);padding:0;gap:0}.phone{border-radius:0;box-shadow:none;height:100svh}.status{display:none}.notes{padding:28px 16px}}
 </style>
@@ -133,7 +146,7 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 
   <section class="notes">
     <h2>Prototype Rumah Kita</h2>
-    <p>Aplikasi rumah tangga self-hosted: satu keluarga memasang salinannya sendiri di akun Cloudflare mereka, lalu semua anggota mencatat uang, tagihan, tugas, belanja, stok dapur, agenda, waktu berdua, dan ibadah bersama. Semua tombol di ponsel bisa dicoba. Data di sini contoh keluarga fiktif dan hanya tersimpan di browser ini.</p>
+    <p>Aplikasi rumah tangga self-hosted: satu keluarga memasang salinannya sendiri di akun Cloudflare mereka, lalu semua anggota mencatat uang, tagihan, tugas, belanja, stok dapur, agenda, waktu berdua, dan ibadah bersama, juga lewat chat dengan Asisten. Semua tombol di ponsel bisa dicoba. Data di sini contoh keluarga fiktif dan hanya tersimpan di browser ini.</p>
     <div class="panel">
       <h3 style="margin-top:0">Modul aktif</h3>
       <div class="opts" id="modOpts"></div>
@@ -171,7 +184,7 @@ const fmt=new Intl.NumberFormat('id-ID');
 
 const SEED=()=>({
   user:'rina',hide:false,
-  modules:{money:true,house:true,agenda:true,couple:true,worship:false},
+  modules:{money:true,house:true,agenda:true,couple:true,ai:true,worship:false},aiSetup:true,
   members:[
     {id:'rina',name:'Rina',role:'Pengelola rumah',color:'#e4572e',user:'rina'},
     {id:'dimas',name:'Dimas',role:'Anggota',color:'#1d3557',user:'dimas'}
@@ -201,7 +214,7 @@ const SEED=()=>({
   ],
   shop:[{id:1,name:'Telur 1 kg',by:'rina',got:false},{id:2,name:'Beras 5 kg',by:'rina',got:false},{id:3,name:'Sabun cuci piring',by:'dimas',got:true},{id:4,name:'Susu UHT 6 kotak',by:'rina',got:false}],
   stock:[{id:1,name:'Beras',qty:2,unit:'kg',min:5},{id:2,name:'Telur',qty:4,unit:'butir',min:10},{id:3,name:'Minyak goreng',qty:1,unit:'liter',min:1,exp:'2026-12-04'},{id:4,name:'Gula pasir',qty:2,unit:'kg',min:1},{id:5,name:'Susu UHT',qty:1,unit:'kotak',min:4,exp:'2026-12-03'}],
-  menu:[{day:'Rabu, 2 Des',b:'Nasi uduk & telur dadar',l:'Sayur asem, ikan goreng',d:'Sop ayam jagung'},{day:'Kamis, 3 Des',b:'Roti bakar',l:'Tumis kangkung, tempe',d:'Soto ayam'},{day:'Jumat, 4 Des',b:'Bubur ayam',l:'Pepes tahu, sambal',d:'Nasi goreng kampung'}],
+  menu:[{day:'Rabu, 2 Des',b:'Nasi uduk & telur dadar',l:'Sayur asem, ikan goreng',d:'Sop ayam jagung'},{day:'Kamis, 3 Des',b:'Roti bakar',l:'Tumis kangkung',d:'Soto ayam'},{day:'Jumat, 4 Des',b:'Bubur ayam',l:'Pepes tahu, sambal',d:'Nasi goreng kampung'}],
   events:[
     {id:1,date:'2026-12-03',time:'09.00',title:'Rapat orang tua di sekolah',who:'rina'},
     {id:2,date:'2026-12-05',time:'',title:'Bayar listrik PLN',who:'any',from:'Tagihan'},
@@ -210,6 +223,12 @@ const SEED=()=>({
     {id:5,date:'2026-12-12',time:'',title:'Ulang tahun Aisyah ke-7',who:'any',special:true},
     {id:6,date:'2026-12-20',time:'',title:'Ulang tahun pernikahan ke-9',who:'any',special:true}
   ],
+  recipes:[
+    {id:1,title:'Sop ayam jagung',serv:4,want:4,tags:['Berkuah','Anak suka'],ing:[[500,'g','ayam'],[2,'buah','jagung manis'],[2,'buah','wortel'],[2,'buah','kentang'],[3,'siung','bawang putih'],[null,'','daun bawang secukupnya']]},
+    {id:2,title:'Tumis kangkung',serv:4,want:4,tags:['Cepat'],ing:[[2,'ikat','kangkung'],[5,'siung','bawang merah'],[3,'siung','bawang putih'],[3,'buah','cabai merah']]},
+    {id:3,title:'Nasi goreng kampung',serv:4,want:4,tags:['Sisa nasi'],ing:[[4,'piring','nasi'],[4,'butir','telur'],[3,'sdm','kecap manis'],[6,'siung','bawang merah']]}
+  ],
+  chats:{rina:[{role:'ai',text:'Halo Rina. Aku bisa mencatat pengeluaran, menambah tugas, membuat daftar belanja dari menu, atau membaca foto struk. Ketik saja seperti ngobrol.',cards:[]}],dimas:[]},
   invites:[{id:1,note:'Dimas',role:'Anggota',used:'Dimas, 14 Nov',revoked:false,until:''}],
   lastTogether:'2026-11-30',
   cardIdx:0,discussed:[],
@@ -230,8 +249,8 @@ const CARDS=[
 const PRAY=[['Subuh','04.03'],['Dzuhur','11.42'],['Ashar','15.08'],['Maghrib','17.59'],['Isya','19.13']];
 
 let S;
-const load=()=>{try{const r=localStorage.getItem('rk-proto-3');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
-const save=()=>{try{localStorage.setItem('rk-proto-3',JSON.stringify(S))}catch{}};
+const load=()=>{try{const r=localStorage.getItem('rk-proto-4');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
+const save=()=>{try{localStorage.setItem('rk-proto-4',JSON.stringify(S))}catch{}};
 load();
 let online=true,flashKey=null;
 let tab='beranda',sub={uang:'transaksi',rumah:'tugas',lainnya:null};
@@ -259,9 +278,9 @@ const TABS=[['beranda','Beranda','home'],['uang','Uang','wallet','money'],['ruma
 const NOTES={
   beranda:'Beranda "Hari ini" (SPEC 5.1): setiap kartu berasal dari modulnya. Kartu modul yang dimatikan hilang. Centang tugas langsung dari sini.',
   uang:'Modul Uang (SPEC 5.2): transaksi dengan pencatat, anggaran per kategori dengan peringatan 80%/100%, tagihan rutin dengan tombol Bayar, dompet bersama dan pribadi.',
-  rumah:'Modul Rumah (SPEC 5.3): tugas dengan penanggung jawab, daftar belanja yang jadi satu pengeluaran saat selesai, stok dapur dengan batas minimum dan kedaluwarsa, menu mingguan.',
+  rumah:'Modul Rumah (SPEC 4.4): tugas dengan penanggung jawab, daftar belanja yang jadi satu pengeluaran saat selesai, stok dapur, menu, dan resep dengan bahan terstruktur. Ubah porsi resep lalu masukkan ke belanja: jumlah ikut diskalakan, bahan yang sama digabung, dan yang sudah ada di stok dilewati.',
   agenda:'Modul Agenda (SPEC 5.4): acara keluarga, hari spesial, dan item dari modul lain (tagihan, perawatan) yang tampil hanya-baca.',
-  lainnya:'Lainnya: Berdua (kartu obrolan), Ibadah, Aktivitas; untuk pengelola rumah juga Anggota (link undangan sekali pakai lewat WhatsApp, pratinjau halaman gabung) dan Pengaturan rumah (saklar modul). SPEC 3.1, 4.1, 4.6, 4.7.'
+  lainnya:'Lainnya: Asisten (chat yang mencatat lewat aksi yang sama dengan layar, SPEC 4.8; coba "tadi beli sayur 45 ribu pakai tunai", "buatkan daftar belanja dari menu", foto struk, atau "hapus transaksi terakhir"), Berdua, Ibadah, Aktivitas; untuk pengelola rumah juga Anggota (link undangan sekali pakai lewat WhatsApp, pratinjau halaman gabung) dan Pengaturan rumah (saklar modul). SPEC 3.1, 4.1, 4.6, 4.7, 4.8. Di aplikasi asli Asisten mati secara default dan butuh penyedia AI milik keluarga.'
 };
 
 function renderChrome(){
@@ -272,7 +291,7 @@ function renderChrome(){
   $('fab').innerHTML=svg('plus',2.4);
   $('nav').innerHTML=TABS.filter(x=>!x[3]||S.modules[x[3]]).map(([id,l,ic])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${svg(ic)}${l}</button>`).join('');
   $('banner').innerHTML='';
-  $('modOpts').innerHTML=[['money','Uang'],['house','Rumah'],['agenda','Agenda'],['couple','Berdua'],['worship','Ibadah']].map(([v,l])=>`<button data-mod="${v}" aria-pressed="${S.modules[v]}">${l}</button>`).join('');
+  $('modOpts').innerHTML=[['money','Uang'],['house','Rumah'],['agenda','Agenda'],['couple','Berdua'],['ai','Asisten'],['worship','Ibadah']].map(([v,l])=>`<button data-mod="${v}" aria-pressed="${S.modules[v]}">${l}</button>`).join('');
   $('userOpts').innerHTML=S.members.map(m=>`<button data-user="${m.id}" aria-pressed="${S.user===m.id}">${esc(m.name)} (${esc(m.role)})</button>`).join('');
   $('screenNote').textContent=NOTES[tab];
 }
@@ -304,6 +323,23 @@ function eventRow(e){
   return `<div class="row"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${d.getDate()}</b><span class="small">${d.toLocaleDateString('id-ID',{weekday:'short'})}</span></div><div class="t"><b>${esc(e.title)}</b><span>${e.time?esc(e.time)+' · ':''}${esc(nameOf(e.who))}${e.from?' · dari '+esc(e.from):''}</span></div>${e.special?'<span class="chip red">Hari spesial</span>':e.from?'<span class="chip">Otomatis</span>':''}</div>`;
 }
 
+const fmtQ=n=>String(Math.round(n*100)/100).replace('.',',');
+// Adds scaled ingredients of recipes to the shopping list: merges same name and unit, skips what stock covers.
+function recipesToShop(list){
+  const added=[],skipped=[],merged=[];
+  for(const r of list)for(const [q,unit,name] of r.ing){
+    if(q==null)continue;
+    const need=q*r.want/r.serv;
+    const st=S.stock.find(x=>x.name.toLowerCase()===name.toLowerCase()&&x.unit===unit);
+    if(st&&st.qty>=need){if(!skipped.includes(name))skipped.push(name);continue}
+    const ex=S.shop.find(x=>x.item===name&&x.unit===unit&&!x.got);
+    if(ex){ex.qty+=need;ex.name=`${ex.item[0].toUpperCase()+ex.item.slice(1)} ${fmtQ(ex.qty)} ${unit}`;if(!ex.for.includes(r.title))ex.for+=', '+r.title;if(!merged.includes(ex))merged.push(ex)}
+    else{const it={id:S.nextId++,item:name,qty:need,unit,for:r.title,by:S.user,got:false};it.name=`${name[0].toUpperCase()+name.slice(1)} ${fmtQ(need)} ${unit}`;S.shop.push(it);added.push(it)}
+  }
+  return {added,skipped:skipped.map(n=>n[0].toUpperCase()+n.slice(1)),n:added.length+merged.filter(x=>!added.includes(x)).length};
+}
+const menuRecipes=()=>{const names=S.menu.flatMap(m=>[m.b,m.l,m.d]);return S.recipes.filter(r=>names.includes(r.title))};
+
 function beranda(){
   const out=monthOut(),tb=totalBudget(),left=tb-out,p=Math.min(1,out/tb);
   const myChores=S.chores.filter(c=>c.who===S.user||c.who==='any');
@@ -319,6 +355,7 @@ function beranda(){
   if(S.modules.house)h+=`<div class="card"><h2>Menu hari ini <button class="link" data-goto="rumah:menu">Minggu ini</button></h2><div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['Pagi',S.menu[0].b],['Siang',S.menu[0].l],['Malam',S.menu[0].d]].map(([k,v])=>`<div class="mini"><span>${k}</span><b style="font-size:14px;white-space:normal">${esc(v)}</b></div>`).join('')}</div></div>`;
   if(S.modules.house&&low.length)h+=`<div class="card"><h2>Stok perlu dicek <button class="link" data-goto="rumah:stok">Stok</button></h2>${low.map(stockRow).join('')}</div>`;
   if(S.modules.agenda)h+=`<div class="card"><h2>Agenda terdekat <button class="link" data-tab="agenda">Kalender</button></h2>${next.map(eventRow).join('')}</div>`;
+  if(S.modules.ai)h+=`<div class="card"><h2>Tanya Asisten <button class="link" data-go="asisten">Buka</button></h2><div class="sugg" style="margin:0">${['tadi beli sayur 45 ribu pakai tunai','buatkan daftar belanja dari menu'].map(q=>`<button data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>`;
   if(S.modules.couple)h+=`<div class="card" style="background:var(--bluesoft)"><h2>Berdua</h2><p style="margin:0 0 10px"><b style="font-size:22px">${since} hari</b> sejak terakhir waktu berdua.</p><button class="btn sm" data-go="berdua">Ambil kartu obrolan</button></div>`;
   h+=`<div class="card"><h2>Aktivitas keluarga</h2>${S.activity.slice(0,4).map(a=>`<div class="row">${av(a.who)}<div class="t"><b style="font-weight:500;font-size:14px"><strong>${esc(nameOf(a.who))}</strong> ${esc(a.text)}</b><span>${esc(a.at)}</span></div></div>`).join('')}</div>`;
   return h;
@@ -341,17 +378,18 @@ function uang(){
 }
 
 function rumah(){
-  let h=segs('rumah',[['tugas','Tugas'],['belanja','Belanja'],['stok','Stok'],['menu','Menu']]);
+  let h=segs('rumah',[['tugas','Tugas'],['belanja','Belanja'],['stok','Stok'],['menu','Menu'],['resep','Resep']]);
   if(sub.rumah==='tugas'){
     const count=id=>S.chores.filter(c=>c.who===id&&c.done).length;
     h+=`<div class="card"><h2>Hari ini</h2>${S.chores.map(choreRow).join('')}</div><div class="card"><h2>Pembagian minggu ini</h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${count(m.id)+({dimas:6,rina:4}[m.id]??0)} tugas selesai</span></div></div>`).join('')}</div>`;
   }
   if(sub.rumah==='belanja'){
     const got=S.shop.filter(s=>s.got).length;
-    h+=`<div class="card"><h2>Daftar belanja <span class="small">${got}/${S.shop.length} didapat</span></h2>${S.shop.map(s=>`<div class="row ${s.got?'done':''}"><button class="chk" data-shop="${s.id}" aria-pressed="${s.got}" aria-label="Tandai ${esc(s.name)}">${s.got?svg('check',3):''}</button><div class="t"><b>${esc(s.name)}</b><span>ditambah ${esc(nameOf(s.by))}</span></div></div>`).join('')||'<div class="empty">Daftar kosong. Tambah dari tombol +.</div>'}</div>${got?`<button class="btn red" style="width:100%" data-go="selesai">Selesai belanja (${got} barang)</button>`:''}`;
+    h+=`<div class="card"><h2>Daftar belanja <span class="small">${got}/${S.shop.length} didapat</span></h2>${S.shop.map(s=>`<div class="row ${s.got?'done':''}"><button class="chk" data-shop="${s.id}" aria-pressed="${s.got}" aria-label="Tandai ${esc(s.name)}">${s.got?svg('check',3):''}</button><div class="t"><b>${esc(s.name)}</b><span>${s.for?'untuk '+esc(s.for)+' · ':''}ditambah ${esc(nameOf(s.by))}</span></div></div>`).join('')||'<div class="empty">Daftar kosong. Tambah dari tombol +.</div>'}</div>${got?`<button class="btn red" style="width:100%" data-go="selesai">Selesai belanja (${got} barang)</button>`:''}`;
   }
   if(sub.rumah==='stok')h+=`<div class="card"><h2>Stok dapur</h2>${S.stock.map(stockRow).join('')}</div>`;
-  if(sub.rumah==='menu')h+=S.menu.map(m=>`<div class="card"><h2>${esc(m.day)}</h2>${[['Pagi',m.b],['Siang',m.l],['Malam',m.d]].map(([k,v])=>`<div class="row"><span class="chip">${k}</span><div class="t"><b>${esc(v)}</b></div></div>`).join('')}</div>`).join('')+`<button class="btn ghost" style="width:100%" data-go="bahan">Masukkan bahan menu ke belanja</button>`;
+  if(sub.rumah==='menu')h+=S.menu.map(m=>`<div class="card"><h2>${esc(m.day)}</h2>${[['Pagi',m.b],['Siang',m.l],['Malam',m.d]].map(([k,v])=>`<div class="row"><span class="chip">${k}</span><div class="t"><b>${esc(v)}</b></div>${S.recipes.some(r=>r.title===v)?'<button class="link" data-goto="rumah:resep">Resep</button>':''}</div>`).join('')}</div>`).join('')+`<button class="btn ghost" style="width:100%" data-go="bahan">Masukkan bahan menu ke belanja</button>`;
+  if(sub.rumah==='resep')h+=S.recipes.map(r=>`<div class="card"><h2>${esc(r.title)} <span>${r.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join(' ')}</span></h2><div class="row"><div class="t"><b>Porsi</b><span>resep asli ${r.serv} porsi</span></div><button class="btn ghost sm" data-serv="${r.id}:-1" aria-label="Kurangi porsi">−</button><b style="min-width:24px;text-align:center">${r.want}</b><button class="btn ghost sm" data-serv="${r.id}:1" aria-label="Tambah porsi">+</button></div>${r.ing.map(([q,u,n])=>`<div class="row"><div class="t"><b style="font-weight:500">${esc(n)}</b></div><span class="amt">${q==null?'':fmtQ(q*r.want/r.serv)+' '+esc(u)}</span></div>`).join('')}<button class="btn ghost" style="width:100%;margin-top:8px" data-rcp="${r.id}">Masukkan bahan ke belanja</button></div>`).join('')+'<p class="small">Contoh resep ditulis untuk prototype ini.</p>';
   return h;
 }
 
@@ -361,20 +399,31 @@ function agenda(){
   return `<div class="card"><h2>Desember 2026</h2><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;font-size:13px">${['S','S','R','K','J','S','M'].map(x=>`<b class="small">${x}</b>`).join('')}${days.map(d=>d<1||d>31?'<span></span>':`<span style="padding:7px 0;border-radius:10px;${d===2?'background:var(--red);color:#fff;font-weight:800':''};position:relative">${d}${has(d)&&d!==2?'<i style="position:absolute;left:50%;bottom:2px;width:5px;height:5px;margin-left:-2px;border-radius:50%;background:var(--red)"></i>':''}</span>`).join('')}</div></div><div class="card"><h2>Akan datang</h2>${S.events.filter(e=>e.date>=TODAY).map(eventRow).join('')}</div>`;
 }
 
+function aiProvider(){
+  return S.modules.ai?`<div class="card"><h2>Penyedia AI untuk Asisten</h2>${S.aiSetup?`<label for="ai-url">Base URL API (kompatibel OpenAI)</label><input id="ai-url" value="https://api.penyedia-ai.example/v1"><label for="ai-model">Model</label><input id="ai-model" value="model-pilihan-keluarga"><label for="ai-key">API key</label><input id="ai-key" type="password" value="sk-contoh-tersembunyi"><p class="small" style="margin:8px 0">Key disimpan terenkripsi dan hanya dibaca server. Pesan dan foto anggota dikirim ke penyedia ini.</p><button class="btn ghost sm" data-go="aiclear">Kosongkan (lihat tampilan belum diatur)</button>`:`<p class="small" style="margin:0 0 10px">Belum diatur. Asisten tidak bisa menjawab sampai alamat dan API key diisi.</p><button class="btn sm" data-go="aiclear">Isi contoh pengaturan</button>`}</div>`:'';
+}
+
 function lainnya(){
   const p=sub.lainnya;
   if(!p){
-    const items=[['berdua','Berdua','Kartu obrolan dan waktu berdua','couple'],['ibadah','Ibadah','Hafalan, mutaba\'ah, zakat','worship'],['aktivitas','Aktivitas','Semua perubahan di rumah ini'],['anggota','Anggota',S.members.length+' akun','admin'],['pengaturan','Pengaturan rumah','Nama, zona waktu, modul','admin'],['backup','Backup','Unduh dan pulihkan semua data','admin']];
+    const items=[['asisten','Asisten','Catat dan cari lewat chat','ai'],['berdua','Berdua','Kartu obrolan dan waktu berdua','couple'],['ibadah','Ibadah','Hafalan, mutaba\'ah, zakat','worship'],['aktivitas','Aktivitas','Semua perubahan di rumah ini'],['anggota','Anggota',S.members.length+' akun','admin'],['pengaturan','Pengaturan rumah','Nama, zona waktu, modul','admin'],['backup','Backup','Unduh dan pulihkan semua data','admin']];
     return `<div class="card menu">${items.filter(i=>!i[3]||(i[3]==='admin'?isAdmin():S.modules[i[3]])).map(([id,t,s])=>`<div class="row" data-go="${id}" role="button" tabindex="0"><div class="t"><b>${t}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></div>`).join('')}</div>`;
   }
   const back=`<button class="link" data-go="" style="margin-bottom:10px;font-size:15px">‹ Lainnya</button>`;
+  if(p==='asisten'){
+    if(!S.modules.ai)return back+'<div class="empty">Modul Asisten sedang mati.</div>';
+    const mcp=`<div class="card"><h2>Pakai Claude atau ChatGPT</h2><p class="small" style="margin:0 0 10px">Hubungkan aplikasi AI yang sudah kamu pakai. Dengan izinmu, ia bisa membaca dan mencatat data rumah ini lewat aksi yang sama, tanpa API key di sini.</p><button class="btn ghost sm" data-go="mcp">Hubungkan aplikasi AI</button></div>`;
+    if(!S.aiSetup)return back+`<div class="card"><h2>Asisten belum diatur</h2><p class="small" style="margin:0 0 10px">${isAdmin()?'Isi alamat penyedia AI dan API key di Pengaturan rumah.':'Minta pengelola rumah mengatur penyedia AI.'}</p>${isAdmin()?'<button class="btn sm" data-go="pengaturan">Atur penyedia AI</button>':''}</div>`+mcp;
+    const chat=S.chats[S.user]??=[];
+    return back+`<div class="chat" aria-live="polite">${chat.map((m,mi)=>`<div class="msg ${m.role}">${m.photo?`<span class="ph">📷 ${esc(m.photo)}</span><br>`:''}${esc(m.text)}${(m.cards||[]).map((c,ci)=>`<div class="res ${c.undone?'undone':''}"><div class="t"><b>${esc(c.label)}</b><span class="small">${esc(c.sub)}</span></div>${c.undo&&!c.undone?`<button class="btn ghost sm" data-undo="${mi}:${ci}">Batalkan</button>`:''}</div>`).join('')}${m.confirm&&!m.answered?`<div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" data-aino="${mi}">Jangan</button><button class="btn red sm" data-aiyes="${mi}">Ya, hapus</button></div>`:''}</div>`).join('')}${aiBusy?'<div class="typing">Asisten sedang menulis…</div>':''}</div>${chat.length<3?`<div class="sugg">${['tadi beli sayur 45 ribu pakai tunai','buatkan daftar belanja dari menu','tugas buang sampah untuk Dimas','sisa anggaran berapa?'].map(q=>`<button data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}<form id="askform" class="ask"><button type="button" class="ib" data-go="attach" aria-label="Kirim foto struk">📷</button><input id="ask-in" placeholder="Tulis pesan…" autocomplete="off" aria-label="Pesan untuk Asisten"><button class="btn red">Kirim</button></form><p class="small">Chat ini hanya terlihat olehmu. Pesan dan foto dikirim ke penyedia AI yang diatur pengelola rumah.</p>`+mcp;
+  }
   if(p==='berdua'){
     const c=CARDS[S.cardIdx%CARDS.length];
     return back+`<div class="cardq"><span>Kartu ${S.cardIdx%CARDS.length+1} · ${esc(c.deck)}</span><p>${esc(c.q)}</p><span>Hanya Rina dan Dimas yang melihat ini</span></div><div style="display:flex;gap:8px;margin:12px 0"><button class="btn ghost" style="flex:1" data-go="nextcard">Kartu lain</button><button class="btn" style="flex:1" data-go="discussed">Sudah dibahas</button></div><div class="card"><h2>Waktu berdua</h2><div class="row"><div class="t"><b>Nonton berdua</b><span>${dayLabel(S.lastTogether)}</span></div></div><button class="btn sm" data-go="together">Catat hari ini</button></div><p class="small">${S.discussed.length} kartu sudah dibahas. Contoh pertanyaan ditulis untuk prototype ini.</p>`;
   }
   if(p==='ibadah')return back+`<div class="card"><h2>Hafalan Aisyah</h2>${[['An-Nas','Selesai',100],['Al-Falaq','Selesai',100],['Al-Ikhlas','Selesai',100],['Al-Lahab','Ayat 1–3',60],['An-Nasr','Belum',0]].map(([s,st,p])=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-weight:600">${s}</b><span class="small">${st}</span></div><div class="bar"><i style="width:${p}%"></i></div></div>`).join('')}</div><div class="card"><h2>Mutaba'ah hari ini</h2>${[['Sholat 5 waktu',true],['Tilawah 1 halaman',true],['Dzikir pagi',false],['Sedekah',false]].map(([t,d],i)=>`<div class="row ${d?'done':''}"><button class="chk" aria-pressed="${d}" data-mut="${i}">${d?svg('check',3):''}</button><div class="t"><b>${t}</b></div></div>`).join('')}</div><div class="card"><h2>Zakat maal</h2><p class="small" style="margin:0">Harta tercatat ${money(visibleWallets().reduce((s,w)=>s+balance(w),0)+31500000)}. Nisab dihitung dari harga emas yang kamu isi. Kalkulator lengkap di aplikasi.</p></div>`;
   if(p==='anggota')return back+`<div class="card"><h2>Anggota rumah <span class="small">${S.members.length} akun</span></h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${esc(m.role)} · @${esc(m.user)}</span></div></div>`).join('')}<div class="row"><span class="av" style="background:var(--sunsoft)">A</span><div class="t"><b>Aisyah</b><span>Profil anak, tanpa akun</span></div></div></div><div class="card"><h2>Undang anggota</h2><form id="mkinv"><label for="inv-note">Untuk siapa (hanya terlihat olehmu)</label><input id="inv-note" placeholder="mis. Nenek Sri"><label for="inv-role">Peran</label><select id="inv-role"><option>Anggota</option><option>Pengelola rumah</option></select><button class="btn red" style="width:100%;margin-top:14px">Buat link undangan</button></form><div id="inviteOut"></div></div><div class="card"><h2>Link undangan</h2>${S.invites.length?S.invites.map(v=>`<div class="row"><div class="t"><b>${esc(v.note||'Tanpa catatan')}</b><span>${v.used?'Dipakai '+esc(v.used)+' · '+esc(v.role):v.revoked?'Dibatalkan':esc(v.role)+' · berlaku sampai '+esc(v.until)}</span></div>${!v.used&&!v.revoked?`<button class="btn ghost sm" data-revoke="${v.id}">Batalkan</button>`:''}</div>`).join(''):'<div class="empty">Belum ada link undangan.</div>'}<p class="small" style="margin:8px 0 0">Satu link untuk satu orang, sekali pakai, berlaku 7 hari.</p></div>`;
-  if(p==='pengaturan')return back+`<div class="card"><h2>Rumah</h2><label for="set-name">Nama keluarga</label><input id="set-name" value="Keluarga Pratama"><label for="set-tz">Zona waktu</label><select id="set-tz"><option>Asia/Jakarta (WIB)</option><option>Asia/Makassar (WITA)</option><option>Asia/Jayapura (WIT)</option></select></div><div class="card"><h2>Modul</h2>${[['money','Uang','Transaksi, anggaran, tagihan, dompet'],['house','Rumah','Tugas, belanja, stok, menu'],['agenda','Agenda','Kalender dan hari spesial'],['couple','Berdua','Kartu obrolan untuk Rina dan Dimas'],['worship','Ibadah','Waktu sholat, hafalan, mutaba\'ah, zakat']].map(([k,l,d])=>`<div class="row"><div class="t"><b>${l}</b><span>${d}</span></div><button class="chk" data-mod="${k}" aria-pressed="${S.modules[k]}" aria-label="Modul ${l}">${S.modules[k]?svg('check',3):''}</button></div>`).join('')}<p class="small" style="margin:8px 0 0">Modul yang dimatikan tetap menyimpan datanya.</p></div>`;
+  if(p==='pengaturan')return back+aiProvider()+`<div class="card"><h2>Rumah</h2><label for="set-name">Nama keluarga</label><input id="set-name" value="Keluarga Pratama"><label for="set-tz">Zona waktu</label><select id="set-tz"><option>Asia/Jakarta (WIB)</option><option>Asia/Makassar (WITA)</option><option>Asia/Jayapura (WIT)</option></select></div><div class="card"><h2>Modul</h2>${[['money','Uang','Transaksi, anggaran, tagihan, dompet'],['house','Rumah','Tugas, belanja, stok, menu'],['agenda','Agenda','Kalender dan hari spesial'],['couple','Berdua','Kartu obrolan untuk Rina dan Dimas'],['ai','Asisten','Chat untuk mencatat dan mencari; perlu penyedia AI sendiri'],['worship','Ibadah','Waktu sholat, hafalan, mutaba\'ah, zakat']].map(([k,l,d])=>`<div class="row"><div class="t"><b>${l}</b><span>${d}</span></div><button class="chk" data-mod="${k}" aria-pressed="${S.modules[k]}" aria-label="Modul ${l}">${S.modules[k]?svg('check',3):''}</button></div>`).join('')}<p class="small" style="margin:8px 0 0">Modul yang dimatikan tetap menyimpan datanya.</p></div>`;
   if(p==='backup')return back+`<div class="card"><h2>Backup</h2><p class="small" style="margin:0 0 12px">Semua data rumah ini ada di akun Cloudflare keluarga sendiri. Unduh backup secara berkala dan simpan di tempat aman.</p><button class="btn" style="width:100%" data-go="dlbackup">Unduh backup</button></div>`;
   if(p==='aktivitas')return back+`<div class="card"><h2>Aktivitas</h2>${S.activity.map(a=>`<div class="row">${av(a.who)}<div class="t"><b style="font-weight:500;font-size:14px"><strong>${esc(nameOf(a.who))}</strong> ${esc(a.text)}</b><span>${esc(a.at)}</span></div></div>`).join('')}</div>`;
   return back;
@@ -384,6 +433,7 @@ function render(){
   if(TABS.find(x=>x[0]===tab)?.[3]&&!S.modules[TABS.find(x=>x[0]===tab)[3]])tab='beranda';
   renderChrome();
   $('screen').innerHTML={beranda,uang,rumah,agenda,lainnya}[tab]();
+  $('fab').hidden=tab==='lainnya'&&sub.lainnya==='asisten';
   if(flashKey){const[a,b]=flashKey.split(':');const el=tab==='beranda'?$('screen').querySelector('.card:last-child'):(tab===a&&sub[a]===b)?$('screen').querySelector('.card'):null;el?.classList.add('flash');flashKey=null}
   save();
 }
@@ -436,6 +486,71 @@ function remoteChange(){
   render();toast(nameOf(other)+' '+r[1]);
 }
 
+// Simulated agent: in the real app a model picks tools from tools.ts; here a few patterns stand in for it.
+let aiBusy=false;
+const CATS=[[/sayur|beras|lauk|telur|minyak|makan|dapur|pasar|galon/,'dapur'],[/bensin|ojek|parkir|tol|grab/,'transport'],[/listrik|air|internet|iuran/,'tagihan'],[/spp|sekolah|les|buku/,'anak'],[/obat|dokter|apotek/,'sehat']];
+function agent(text,photo){
+  const t=text.toLowerCase(),me=S.user;
+  const off=m=>`Modul ${m} sedang mati, jadi aku tidak bisa melakukannya. Pengelola rumah bisa menyalakannya di Pengaturan rumah.`;
+  const entryCard=e=>({label:`${e.note} ${e.type==='in'?'+':'−'}Rp${fmt.format(e.amount)}`,sub:`${S.cats.find(c=>c.id===e.cat)?.name??'Pemasukan'} · ${S.wallets.find(w=>w.id===e.wallet).name}`,undo:'entry:'+e.id});
+  if(photo){
+    if(!S.modules.money)return{text:off('Uang')};
+    const e={id:S.nextId++,date:TODAY,type:'out',amount:187500,cat:'dapur',wallet:'bca',note:'Belanja bulanan (struk)',by:me};
+    S.entries.push(e);log('mencatat Belanja bulanan Rp187.500 lewat Asisten');
+    return{text:'Dari struk: 14 barang, total Rp187.500. Aku catat sebagai pengeluaran Makan & dapur dari BCA bersama. Fotonya tersimpan di transaksi itu.',cards:[entryCard(e)]};
+  }
+  if(/hapus/.test(t)){
+    if(!S.modules.money)return{text:off('Uang')};
+    const e=S.entries.filter(x=>x.by===me).sort((a,b)=>b.id-a.id)[0];
+    if(!e)return{text:'Aku tidak menemukan transaksi yang kamu catat.'};
+    return{text:`Yang ini mau dihapus? "${e.note}" Rp${fmt.format(e.amount)}, ${shortDate(e.date)}.`,confirm:e.id};
+  }
+  if(/menu|belanja|bahan/.test(t)&&!/\d/.test(t)){
+    if(!S.modules.house)return{text:off('Rumah')};
+    const {added,skipped,n}=recipesToShop(menuRecipes());
+    if(n)log('memasukkan bahan menu ke belanja lewat Asisten');
+    return{text:`Aku masukkan ${n} bahan dari resep di menu minggu ini ke daftar Belanja`+(n>added.length?`, ${n-added.length} di antaranya digabung dengan item yang sudah ada.`:'.')+(skipped.length?` ${skipped.join(', ')} tidak kutambahkan karena stoknya cukup.`:''),cards:added.slice(0,4).map(i=>({label:i.name,sub:'untuk '+i.for,undo:'shop:'+i.id})).concat(added.length>4?[{label:`+${added.length-4} bahan lain`,sub:'lihat di Rumah › Belanja'}]:[])};
+  }
+  if(/tugas|ingatkan/.test(t)){
+    if(!S.modules.house)return{text:off('Rumah')};
+    const who=S.members.find(m=>t.includes(m.name.toLowerCase()))?.id??'any';
+    let title=text.replace(/^.*?(tugas|ingatkan)\s*/i,'');
+    if(who!=='any')title=title.replace(new RegExp('\\s*(untuk|buat)?\\s*'+mem(who).name+'.*$','i'),'');
+    title=title.trim()||'Tugas baru';title=title[0].toUpperCase()+title.slice(1);
+    const c={id:S.nextId++,title,who,when:'Hari ini',done:false};S.chores.push(c);log('menambah tugas '+title+' lewat Asisten');
+    return{text:`Sudah kutambahkan untuk ${nameOf(who)}.`,cards:[{label:title,sub:'Tugas · '+nameOf(who)+' · hari ini',undo:'chore:'+c.id}]};
+  }
+  if(/sisa|anggaran|berapa/.test(t)){
+    if(!S.modules.money)return{text:off('Uang')};
+    const worst=S.cats.map(c=>[c,monthOut(c.id)/c.budget]).sort((a,b)=>b[1]-a[1])[0];
+    return{text:`Sisa anggaran Desember Rp${fmt.format(totalBudget()-monthOut())} dari Rp${fmt.format(totalBudget())}. Yang paling terpakai: ${worst[0].name}, ${Math.round(worst[1]*100)}%.`};
+  }
+  const m=t.match(/(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)?\b/);
+  if(m){
+    if(!S.modules.money)return{text:off('Uang')};
+    let amount=parseFloat(m[1].replace(',','.'));if(/rb|ribu|k/.test(m[2]||''))amount*=1000;if(/jt|juta/.test(m[2]||''))amount*=1e6;
+    if(amount<1000&&!m[2])amount*=1000;amount=Math.round(amount);
+    const wanted=/tunai|cash/.test(t)?'tunai':/gopay/.test(t)?'gopay':/bca|bank|bersama/.test(t)?'bca':'tunai';
+    const w=visibleWallets().find(x=>x.id===wanted);
+    if(!w)return{text:'Aku tidak menemukan dompet itu di dompet yang bisa kamu lihat. Pilih Tunai atau BCA bersama?'};
+    const type=/gaji|terima|dapat|masuk/.test(t)?'in':'out';
+    const cat=type==='in'?null:(CATS.find(([re])=>re.test(t))?.[1]??'dapur');
+    let note=(text.match(/(?:beli|bayar|buat|untuk|gaji)\s+(.+?)\s+(?:rp\s*)?\d/i)?.[1]??(type==='in'?'Pemasukan':'Pengeluaran')).trim();
+    note=note[0].toUpperCase()+note.slice(1);
+    const e={id:S.nextId++,date:TODAY,type,amount,cat,wallet:w.id,note,by:me};S.entries.push(e);
+    log(`mencatat ${note} Rp${fmt.format(amount)} lewat Asisten`);
+    const c=cat&&S.cats.find(x=>x.id===cat),p=c?monthOut(c.id)/c.budget:0;
+    return{text:'Sudah kucatat.'+(p>=.8?` Anggaran ${c.name} sekarang ${Math.round(p*100)}%.`:''),cards:[entryCard(e)]};
+  }
+  return{text:'Aku bisa mencatat pengeluaran ("tadi bayar parkir 5 ribu pakai tunai"), menambah tugas, membuat daftar belanja dari menu, menjawab sisa anggaran, atau membaca foto struk.'};
+}
+function ask(text,photo){
+  if(aiBusy){toast('Giliran sebelumnya masih berjalan. Tunggu sebentar.');return}
+  const chat=S.chats[S.user]??=[];
+  chat.push({role:'me',text,photo});aiBusy=true;sub.lainnya='asisten';tab='lainnya';render();
+  setTimeout(()=>{const r=agent(text,photo);chat.push({role:'ai',text:r.text,cards:r.cards||[],confirm:r.confirm});aiBusy=false;render();$('screen').scrollTop=$('screen').scrollHeight},650);
+}
+
 function go(id){
   if(id==='selesai'){
     if(!canWrite())return;
@@ -443,10 +558,13 @@ function go(id){
     $('sheet').innerHTML=`<div class="grab"></div><h3>Selesai belanja</h3><p class="small" style="margin:0">${got.map(s=>esc(s.name)).join(', ')}</p><form id="doneform"><label for="d-amt">Total dibayar (Rp)</label><input id="d-amt" inputmode="numeric" required placeholder="85000"><label for="d-wal">Dompet</label><select id="d-wal">${visibleWallets().map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select><div style="display:flex;gap:8px;margin-top:16px"><button type="button" class="btn ghost" style="flex:1" data-close>Batal</button><button class="btn red" style="flex:2">Catat satu pengeluaran</button></div></form>`;
     $('sheetbg').classList.add('open');setTimeout(()=>$('d-amt').focus(),50);return;
   }
-  if(id==='bahan'){if(!canWrite())return;['Kangkung','Tempe','Ayam 1 ekor'].forEach(n=>{if(!S.shop.some(s=>s.name===n))S.shop.push({id:S.nextId++,name:n,by:S.user,got:false})});toast('Bahan yang belum ada masuk ke daftar belanja.');log('memasukkan bahan menu ke belanja');render();return}
+  if(id==='bahan'){if(!canWrite())return;const {n,skipped}=recipesToShop(menuRecipes());if(n)log('memasukkan bahan menu ke belanja');toast(`${n} bahan masuk belanja.`+(skipped.length?` ${skipped.join(', ')} dilewati karena stok cukup.`:''));render();return}
   if(id==='nextcard'){S.cardIdx++;render();return}
   if(id==='discussed'){if(!canWrite())return;S.discussed.push(S.cardIdx%CARDS.length);S.cardIdx++;toast('Ditandai sudah dibahas.');render();return}
   if(id==='together'){if(!canWrite())return;S.lastTogether=TODAY;log('mencatat waktu berdua');toast('Tercatat. Semoga menyenangkan.');render();return}
+  if(id==='attach'){ask('Tolong catat struk ini','struk-belanja.jpg');return}
+  if(id==='mcp'){toast('Di aplikasi asli, ini membuka halaman Hubungkan aplikasi AI (MCP) dari starter.');return}
+  if(id==='aiclear'){S.aiSetup=!S.aiSetup;render();return}
   if(id==='dlbackup'){toast('Di aplikasi asli, file backup terenkripsi diunduh di sini.');return}
   sub.lainnya=id||null;tab='lainnya';render();
 }
@@ -463,6 +581,15 @@ document.addEventListener('click',e=>{
   if(d.mut){t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');t.innerHTML=t.getAttribute('aria-pressed')==='true'?svg('check',3):'';t.closest('.row').classList.toggle('done');return}
   if(d.pay){if(!canWrite())return;const b=S.bills.find(x=>x.id==d.pay);b.paid=true;S.entries.push({id:S.nextId++,date:TODAY,type:'out',amount:b.amount,cat:'tagihan',wallet:'bca',note:b.name,by:S.user});log(`membayar ${b.name} Rp${fmt.format(b.amount)}`);toast(b.name+' lunas dan tercatat sebagai pengeluaran.');render();return}
   if(d.tobuy){if(!canWrite())return;const s=S.stock.find(x=>x.id==d.tobuy);if(!S.shop.some(x=>x.name===s.name))S.shop.push({id:S.nextId++,name:s.name,by:S.user,got:false});toast(s.name+' masuk daftar belanja.');render();return}
+  if(d.ask){ask(d.ask);return}
+  if(d.undo){const[mi,ci]=d.undo.split(':');const c=S.chats[S.user][mi].cards[ci];const[k,id]=c.undo.split(':');
+    const list={entry:'entries',shop:'shop',chore:'chores'}[k];const before=S[list].length;S[list]=S[list].filter(x=>x.id!=id);
+    c.undone=true;if(S[list].length<before)log('membatalkan '+c.label+' lewat Asisten');render();toast(S[list].length<before?'Dibatalkan.':'Sudah tidak ada.');return}
+  if(d.aiyes!==undefined||d.aino!==undefined){const chat=S.chats[S.user],m=chat[d.aiyes??d.aino];m.answered=true;
+    if(d.aiyes!==undefined){const e=S.entries.find(x=>x.id===m.confirm);S.entries=S.entries.filter(x=>x.id!==m.confirm);if(e)log(`menghapus ${e.note} lewat Asisten`);chat.push({role:'ai',text:e?`Sudah kuhapus: "${e.note}".`:'Transaksi itu sudah tidak ada.',cards:[]})}
+    else chat.push({role:'ai',text:'Oke, tidak jadi kuhapus.',cards:[]});render();return}
+  if(d.serv){const[id,dv]=d.serv.split(':');const r=S.recipes.find(x=>x.id==id);r.want=Math.max(1,Math.min(20,r.want+Number(dv)));render();return}
+  if(d.rcp){if(!canWrite())return;const r=S.recipes.find(x=>x.id==d.rcp);const {n,skipped}=recipesToShop([r]);if(n)log('memasukkan bahan '+r.title+' ke belanja');toast(`${n} bahan ${r.title} (${r.want} porsi) masuk belanja.`+(skipped.length?` ${skipped.join(', ')} dilewati karena stok cukup.`:''));render();return}
   if(d.mod){S.modules[d.mod]=!S.modules[d.mod];render();return}
   if(d.user){S.user=d.user;render();return}
   if(d.revoke){const v=S.invites.find(x=>x.id==d.revoke);v.revoked=true;render();toast('Link dibatalkan. Siapa pun yang membukanya akan ditolak.');return}
@@ -486,6 +613,7 @@ $('sheetbg').addEventListener('click',e=>{if(e.target.id==='sheetbg')closeSheet(
 document.addEventListener('submit',e=>{
   e.preventDefault();
   if(e.target.id==='qform')saveQuick();
+  if(e.target.id==='askform'){const v=$('ask-in').value.trim();if(v)ask(v);return}
   if(e.target.id==='doneform'){
     const amount=parseInt($('d-amt').value.replace(/\D/g,''),10);if(!amount){toast('Isi total dibayar.');return}
     const got=S.shop.filter(s=>s.got);

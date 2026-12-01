@@ -18,7 +18,8 @@ and children's Qur'an memorisation), rumiq.id (household operations: chores, mea
 Read them for flows and scope only. **Copy no text, card prompts, recipes, images, names, or styles.** Every
 piece of content (conversation cards, recipes, checklists, category names) is written for this project.
 
-The closest starter project is `usecase/catatbareng` (one household's shared expense book).
+The closest starter project is `usecase/catatbareng` (one household's shared expense book). The meal data and the
+assistant are adapted from `usecase/ai-agent-meal-helper` (sections 4.4 and 4.8).
 
 ### Goals
 
@@ -29,13 +30,16 @@ The closest starter project is `usecase/catatbareng` (one household's shared exp
 - Mobile-first, installable PWA; works on a phone browser without a store.
 - Each module can be turned on or off for the family (admin setting), and hidden per member.
 - Data stays in the family's account; the starter's backup and restore cover everything.
+- Optional AI: the family can let an assistant record and look things up by chat, inside the app with their own
+  model provider, or from an AI app they already use (Claude, ChatGPT) through MCP (section 4.8).
 
 ### Non-goals (v1)
 
 - Serving several families from one deployment.
 - Native iOS/Android apps.
 - Live prices of gold, stocks, or mutual funds (values are entered by hand).
-- Google Sheets sync, OCR of receipts, AI assistant (later, see PLAN).
+- Google Sheets sync.
+- An AI model shipped with the app: the family brings its own provider and key, or uses MCP.
 - Multiple currencies. Everything is whole rupiah (`INTEGER`).
 - Languages other than Indonesian.
 
@@ -159,7 +163,7 @@ Every module is built on this from its first screen; it is not added later. The 
   Seeded with a short default list written for this project.
 - **Entries** (Transaksi): income, expense, transfer between wallets (a transfer is neither income nor expense;
   cash withdrawal is a transfer). Date, amount, wallet, category, note, who recorded it. Optional receipt photo
-  (R2), no OCR in v1.
+  (R2); with the assistant on, a photo of a receipt can become the entry (4.8).
 - **Budgets** (Anggaran): monthly amount per category; warning at 80% and 100%; month = calendar month in the
   family timezone.
 - **Allocations** (Pos): optional split plan for income (e.g. 50% kebutuhan, 30% tabungan...) applied to an
@@ -177,11 +181,16 @@ Every module is built on this from its first screen; it is not added later. The 
 
 - **Chores & routines** (Tugas): title, assignee (a member or "siapa saja"), repeat (none, daily, weekly days,
   monthly day), due time, done by whom and when. "Pembagian" view: done count per member this week.
-- **Meal plan** (Menu): breakfast/lunch/dinner per day; pick a recipe or free text.
-- **Recipes** (Resep): title, portions, ingredients (name, qty, unit), steps. Seeded with ~10 recipes written for
-  this project; families add their own. "Masukkan bahan ke belanja" adds missing ingredients to the list.
-- **Shopping list** (Belanja): items with qty and who added them; checking items off and pressing "Selesai belanja"
-  records one expense (amount entered, wallet chosen) through `money` when that module is on.
+- **Recipes** (Resep): title, servings, structured ingredients (numeric quantity or none, unit, name, note), steps,
+  tags, optional source photo. Quantities scale with the servings asked for. Seeded with ~10 recipes written for
+  this project; families add their own (with the assistant on, also from a photo of a recipe). The data shape
+  follows `usecase/ai-agent-meal-helper`, shared by the family instead of per user.
+- **Meal plan** (Menu): entries of date, meal (pagi, siang, malam, camilan), `recipe_id` or free text, servings.
+- **Shopping lists** (Belanja): one or more named lists (default "Belanja"); items with quantity, unit, name, who
+  added them, and `recipe_id` when bought for a recipe. "Masukkan bahan ke belanja" (from a recipe or from the
+  week's menu) scales the ingredients, merges items of the same name and unit, and leaves out what kitchen stock
+  already covers, listing what it left out. Checking items off and pressing "Selesai belanja" records one expense
+  (amount entered, wallet chosen) through `money` when that module is on.
 - **Kitchen stock** (Stok): item, qty, unit, minimum, expiry date; low stock and expiring-in-3-days on Beranda;
   "Tambah ke belanja".
 - **Home inventory** (Inventaris): room, item, notes, photo, warranty end date (warranty reminder).
@@ -216,6 +225,37 @@ Every module is built on this from its first screen; it is not added later. The 
 - **Zakat**: calculators for maal (nisab entered by hand from the current gold price), profession, fitrah,
   prefilled from `money` wallets and assets when that module is on.
 
+### 4.8 Assistant and AI apps (`ai`, off by default)
+
+Two ways in, sharing one set of operations:
+
+- **AI apps through MCP.** Every family plugin declares its operations in `tools.ts` (`money.addEntry`,
+  `money.listEntries`, `house.addShoppingItems`, `house.addRecipeToShopping`, `agenda.addEvent`, ...), served by the
+  starter's `mcp` plugin. A member connects Claude, ChatGPT, or another MCP client from their profile
+  ("Hubungkan aplikasi AI", the starter's page) and approves read or read-and-write access. No key in the app and
+  no model cost for the family beyond their own subscription. Tools of a turned-off module are not offered.
+- **Asisten in the app.** A chat screen (Lainnya → Asisten, and a "Tanya Asisten" card on Beranda) adapted from
+  `usecase/ai-agent-meal-helper`:
+  - Plugin `ai` holds the provider settings in `/admin/settings`: base URL of an OpenAI-compatible API (tool
+    calling required, image input for photos), API key (an encrypted setting, readable only by the backend),
+    model, answer token limit, context window, retries. Empty by default; without them the screen says the
+    assistant is not set up and links admins to the settings.
+  - A `Chat` Durable Object per member keeps that member's chat history in its own storage and runs the agent
+    (`@earendil-works/pi-agent-core`). Progress streams to the browser; a turn finishes and is saved even if the
+    browser closes. One turn at a time per member (a second answers 409). A session ends after 6 hours without
+    a message. Images are not kept in history. Deleting an account erases its chat (`userDeleted`).
+  - The agent's tools are the same `tools.ts` operations, called with the member's own identity, so every rule
+    applies unchanged: module switches, roles, personal wallets, the couple module, `version` checks.
+  - Attachments (up to 4 photos per message, resized in the browser): a receipt becomes an expense, a recipe
+    page becomes a recipe. Photos go to R2 under `ai/<id>`.
+- **Behaviour.** The assistant makes the changes asked for without asking first, except deleting anything the
+  member did not name, which it confirms. Each reply lists what it created or changed as cards linking to the
+  record; a created record has "Batalkan" (deletes it, with the usual `version` check). Its writes go through the
+  normal write methods, so realtime (4.2) and Aktivitas work as for any change; Aktivitas marks them
+  "lewat Asisten". It replies in the member's language and keeps replies short.
+- **Privacy.** A member's chat is visible only to that member. The settings page and the chat screen state that
+  messages and photos are sent to the provider the admin chose.
+
 ## 5. Data and rules
 
 - Routes pass the session's user id; `server.ts` applies the few per-user rules (personal wallets, couple
@@ -230,11 +270,13 @@ Every module is built on this from its first screen; it is not added later. The 
   `<worker-name>-files`), keys `<plugin>/<id>`, served only through an authenticated route. Images are resized
   in the browser before upload (≤ 1600 px, JPEG/WebP, ≤ 2 MB).
 - Live updates: see 4.2.
+- Every operation a member can do on a screen is also a tool in its plugin's `tools.ts` (docs/plugins/SPEC.md),
+  calling the same RPC methods after the same `contract.ts` validation. The assistant and MCP use only these.
 
 ## 6. Screens
 
 Mobile-first, `areas: 'combined'`, `mobileNav.primary`: Beranda, Uang, Rumah, Agenda; "Lainnya" holds Berdua,
-Ibadah, Aktivitas, and, for admins, Anggota, Pengaturan rumah, Backup. `home` and `notes` are disabled; `family`
+Asisten, Ibadah, Aktivitas, and, for admins, Anggota, Pengaturan rumah, Backup. `home` and `notes` are disabled; `family`
 serves `/` (a short public page with the family name and a "Masuk" button) and `/app`.
 
 The interactive prototype in `docs/family/prototype/index.html` (sample data, no backend) is the UX reference for
@@ -245,7 +287,8 @@ these screens. When it and this spec disagree, this spec wins; fix the prototype
 - `src/project/installer.json`: Indonesian title and description for the installer catalog.
 - Secrets: the starter's (`AUTH_PEPPER`, `SETTINGS_KEY`, `SETUP_CODE`), all generated by the installer. No
   project secret in v1.
-- Bindings: `DB` (Durable Object `FamilyDb`), `FILES` (R2).
+- Bindings: `DB` (Durable Object `FamilyDb`), `CHAT` (Durable Object `Chat`, per member), `FILES` (R2).
+- The AI provider key is a setting entered by the admin after install, not an installer secret.
 - Upgrades come from new tags `family/vX.Y.Z`; migrations are append-only so an old database upgrades in place.
 - Free plan: keep the bundle under the free script size (the release workflow checks it); the `adhan` library and
   the city and surah lists are small.
@@ -255,6 +298,9 @@ these screens. When it and this spec disagree, this spec wins; fix the prototype
 - **iOS:** no App Store build; iPhone users install the PWA. Push only from the installed PWA; reminders also show
   in-app.
 - **No email sending in v1**: a forgotten password is reset by an admin (starter flow) or avoided with Google login.
+- The assistant's quality and cost depend on the provider and model the family chooses; a model without tool
+  calling cannot be used, one without image input cannot read photos. Waiting on the provider does not count
+  toward the Worker's CPU time.
 - Prayer times are computed, not fetched; small differences from Kemenag's published table (±1–2 minutes) are
   expected and stated in the UI.
 - Each family maintains its own install: upgrades are not automatic; the app shows when a newer release exists

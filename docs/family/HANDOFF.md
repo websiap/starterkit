@@ -7,6 +7,8 @@
 - The product is self-hosted (one deployment per family, decided by the user on 2026-12-02). An earlier draft
   with trial, price, and payment is in git history only.
 - Members join through invitation links in v1 (SPEC 3.1, chosen by the user).
+- Recipes, meal plan, and shopping adopt `usecase/ai-agent-meal-helper`'s data shape; an optional assistant (in-app
+  chat with the family's own provider, plus MCP tools per plugin) is SPEC 4.8 and PLAN phase 6.
 - Realtime across devices is a core requirement (SPEC 4.2, PLAN 1.4), built on catatbareng's pattern.
 - Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Rumah Kita" (working name).
 - No feature code yet. `home` and `notes` are still enabled; phase 1.1 changes that.

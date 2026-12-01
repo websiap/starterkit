@@ -12,6 +12,7 @@ log at the end.
 - [x] 0.4 Interactive prototype `docs/family/prototype/index.html` (sample data, no backend).
 - [x] 0.5 Switch to self-hosted: one deployment per family; no trial, price, payment, or operator.
 - [ ] 0.6 User answers the open questions in SPEC 9; update spec and prototype.
+- [x] 0.7 Adopt meal helper's recipe, meal plan, and shopping shape; add the assistant and MCP tools (SPEC 4.4, 4.8).
 
 ## Phase 1: core (`family` plugin)
 
@@ -32,7 +33,9 @@ Acceptance: a turned-off module answers 404 and disappears from the menu and Ber
 turned on again. A change in one browser shows in a second browser (other account) within 2 s without a
 refresh; a socket whose session expired is closed with 4001; no record content ever goes over the socket.
 
-Every later phase repeats the realtime check for its own screens (two browsers, no refresh).
+Every later phase repeats the realtime check for its own screens (two browsers, no refresh), and adds its plugin's
+`tools.ts` (SPEC 4.8, 5) with tool tests next to the plugin (pattern: `features/notes/tools.test.ts`): a tool of a
+turned-off module is not listed and answers like an unknown one; a personal wallet stays private.
 
 ## Phase 2: `money`
 
@@ -46,8 +49,10 @@ Every later phase repeats the realtime check for its own screens (two browsers, 
 ## Phase 3: `house`
 
 - [ ] 3.1 Chores with repeat rules and the per-member view.
-- [ ] 3.2 Shopping list → one expense in `money`.
-- [ ] 3.3 Recipes (seed ~10, own text), meal plan, ingredients → shopping list.
+- [ ] 3.2 Shopping lists (named, items with `recipe_id`) → one expense in `money`.
+- [ ] 3.3 Recipes with structured ingredients and scaling (seed ~10, own text), meal plan with `recipe_id`,
+      ingredients → shopping list merging same name and unit and leaving out what stock covers. Data shape from
+      `usecase/ai-agent-meal-helper` (`features/meals`), shared instead of per user, tables `house_*`.
 - [ ] 3.4 Kitchen stock (minimum, expiry), inventory with warranty, maintenance, emergency numbers.
 
 ## Phase 4: `agenda` and `couple`
@@ -61,24 +66,46 @@ Every later phase repeats the realtime check for its own screens (two browsers, 
 - [ ] 5.2 Web Push with a VAPID key pair generated and stored on first use; per-member kinds; in-app bell.
 - [ ] 5.3 Service worker for the shell and push (no API caching).
 
-## Phase 6: `worship`
+## Phase 6: assistant (`ai`, SPEC 4.8)
 
-- [ ] 6.1 Bundled city list, `adhan` with Kemenag parameters, Beranda countdown.
-- [ ] 6.2 Hijri date and sunnah fasting days.
-- [ ] 6.3 Child profiles, memorisation per surah, mutaba'ah, zakat calculators.
+Adapted from `usecase/ai-agent-meal-helper` (`features/ai`, `features/meals/chat.ts`, `app/Chat.tsx`).
 
-## Phase 7: release
+- [ ] 6.1 Check that the starter's tool registry (`src/server/tools.ts`, `callTool`) can run a tool for a signed-in
+      member without an MCP grant (`ToolCaller` takes a `grantId`). If not, add that on `main` first (old behaviour
+      as default), then `bun run sync-main`.
+- [ ] 6.2 Plugin `ai`: provider settings (`settings.ts`), `aiConfig` read method, module switch `family.modules.ai`
+      (off by default).
+- [ ] 6.3 `Chat` Durable Object per member: `CHAT` binding and migration in `wrangler.jsonc`, export in
+      `src/durable-objects.ts`, dependencies `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, `typebox`.
+      Tools built from the registry, filtered to enabled modules and the member's role. Session gap, one turn at a
+      time (409), images left out of history, `userDeleted` erases the chat.
+- [ ] 6.4 Asisten screen: streamed reply, photo attachments to R2 (`ai/<id>`), result cards with "Batalkan" for
+      created records, Aktivitas marked "lewat Asisten", "Tanya Asisten" card on Beranda, provider notice.
+- [ ] 6.5 Receipt photo → expense; recipe photo → recipe.
 
-- [ ] 7.1 Backup/restore check with a year of sample data; bundle size under the free plan.
-- [ ] 7.2 Install and upgrade through the web installer on a throwaway account.
-- [ ] 7.3 First tag `family/v0.1.0` (on request).
+Tests: module off answers 404 and offers no tools; not set up answers the Indonesian message; a member cannot reach
+another member's personal wallet or the couple module through a tool; a second turn while one runs answers 409; a
+write by the assistant reaches a second browser over the socket.
+
+## Phase 7: `worship`
+
+- [ ] 7.1 Bundled city list, `adhan` with Kemenag parameters, Beranda countdown.
+- [ ] 7.2 Hijri date and sunnah fasting days.
+- [ ] 7.3 Child profiles, memorisation per surah, mutaba'ah, zakat calculators.
+
+## Phase 8: release
+
+- [ ] 8.1 Backup/restore check with a year of sample data; bundle size under the free plan.
+- [ ] 8.2 Install and upgrade through the web installer on a throwaway account.
+- [ ] 8.3 First tag `family/v0.1.0` (on request).
 
 ## Later (not scheduled)
 
 - Email sending (password reset) with Cloudflare Email Sending.
-- Receipt OCR and an assistant that proposes changes for approval (Workers AI).
+- Workers AI as a zero-setup provider for the assistant.
 
 ## Log
 
 - 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day; realtime moved
-  into phase 1 as a core requirement; invitation links chosen for v1 (PLAN 1.7).
+  into phase 1 as a core requirement; invitation links chosen for v1 (PLAN 1.7); meal data and assistant adapted
+  from `usecase/ai-agent-meal-helper`, MCP tools per plugin, assistant as phase 6.
