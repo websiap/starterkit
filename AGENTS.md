@@ -8,7 +8,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
 - Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
 - `bun run init-project` and `bun run sync-main`: see "Project names" and "Merging the starter".
-- `bun run check-branches` (on `main`, before pushing): merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. Run it when you change a plugin contract, a filter, or a slot.
+- `bun run check-branches`: merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. GitHub Actions runs it for every pull request to `main` and push to `main` (`.github/workflows/check-branches.yml`); for a change to a plugin contract, a filter, or a slot, open a pull request and wait for it, or run it locally before pushing.
 
 ## Language
 
