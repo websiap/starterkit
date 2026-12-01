@@ -327,6 +327,34 @@ export async function googleConsume(storage: Storage, state: string, browser: st
   })
 }
 
+/**
+ * A username made from an email's local part: `Budi.Santoso+kerja@gmail.com` is `budi-santoso`. Null when fewer than
+ * three usable characters remain.
+ */
+export function usernameFromEmail(address: string): string | null {
+  const local = address.split('@')[0]!.split('+')[0]!.toLowerCase()
+  const name = local.replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+/, '').slice(0, 40).replace(/[-_]+$/, '')
+  return usernameValue(name)
+}
+
+/**
+ * The username of a new Google account, by username login: from its email, with `-2`, `-3`… when taken. Random when
+ * the email gives no username or the project gives usernames its own format (ProjectConfig `username.normalize`).
+ * Call inside the transaction that inserts the account.
+ */
+function googleUsername(sql: SqlStorage, address: string): string {
+  const base = NORMALIZE_USERNAME ? null : usernameFromEmail(address)
+  if (base) {
+    const taken = (name: string) => sql.exec('SELECT 1 FROM users WHERE username = ?', name).toArray().length > 0
+    for (let n = 1; n <= 100; n++) {
+      const suffix = n === 1 ? '' : `-${n}`
+      const name = base.slice(0, 40 - suffix.length).replace(/[-_]+$/, '') + suffix
+      if (!taken(name)) return name
+    }
+  }
+  return `google_${randomHex(16)}`
+}
+
 /** The Worker has already checked Google userinfo and email_verified; never link an account by email. */
 export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
@@ -358,7 +386,7 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
       }
       if (!getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
       // Not a password hash: password authentication cannot verify a Google-only account.
-      const created = insertUser(storage.sql, BY_EMAIL ? address : `google_${randomHex(16)}`, '!google-oauth-only', 'member', false)
+      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), '!google-oauth-only', 'member', false)
       if ('error' in created) return created
       user = created
       storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
