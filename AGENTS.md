@@ -8,7 +8,7 @@ Rules for coding agents working in this repository. `README.md` is the full refe
 - `bun run dev` for the app. Do not run `dev` and `preview` at the same time (shared local data).
 - Local dev account: `admin` / `Password123!@#`. Sign in with it for browser checks; create it on `/setup` when local data is new. Do not reset local data (`.wrangler/state`) unless the account is missing or the user asks. Local only, never on a deployed Worker.
 - `bun run init-project` and `bun run sync-main`: see "Project names" and "Merging the starter".
-- `bun run check-branches` (on `main`, before pushing): merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. Run it when you change a plugin contract, a filter, or a slot.
+- `bun run check-branches`: merges the current commit into a copy of every `usecase/*` branch and runs what `sync-main` would. GitHub Actions runs it for every pull request to `main` and push to `main` (`.github/workflows/check-branches.yml`), and after a push to `main` pushes the merge to each branch that passed; for a change to a plugin contract, a filter, or a slot, open a pull request and wait for it, or run it locally before pushing.
 
 ## Language
 
@@ -81,7 +81,7 @@ The contract in full: `docs/plugins/SPEC.md`. Why: `docs/decisions/0001-plugins-
 
 ## Merging the starter (project branches)
 
-- Run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
+- After a push to `main`, GitHub Actions merges it into each project branch that merges cleanly and passes; pull the branch before working on it. For a branch it left alone (a conflict or a failure), run `bun run sync-main` on the project branch with a clean tree. It merges `origin/main`, installs dependencies, checks names and core edits, typechecks, and runs the tests.
 - On a conflict, keep the project's names (the alias in `src/durable-objects.ts`; `name`, `class_name`, and the v1 migration in `wrangler.jsonc`) and the project's features; take the starter's changes everywhere else. Then commit and run `bun run sync-main --verify`.
 - A fix that belongs to every project is made on `main` first, then synced, not made on a branch.
 - A branch made before plugins (it edits `src/server/db.ts`, `src/app.tsx`, ...) is migrated once, on a new branch, following "Migrating an existing project branch" in `docs/plugins/SPEC.md`: merge with `-Xno-renames`, never let git move project files into starter plugins, and test the upgrade of old data before replacing the branch.

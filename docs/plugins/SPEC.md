@@ -10,7 +10,7 @@ Status: implemented 2026-11-16. Every `usecase/*` branch is migrated (resto firs
 - A project changes the starter's behaviour without editing it: turn a starter feature off, replace a starter page, rename or reorder the sidebar, change a setting's default, change a computed value (where login lands, accepted password formats), restyle.
 - `bun run sync-main` merges `main` into a project with no conflicts outside the shared files.
 - The rule is checked by a script, not by memory: a project branch that edits a starter file fails `init-project --check`, so it fails `sync-main` as well.
-- Before pushing `main`, `bun run check-branches` shows what the change does to every project.
+- A pull request to `main` runs `check-branches` in GitHub Actions; it shows what the change does to every project (`bun run check-branches` does the same locally).
 
 ## Non-goals
 
@@ -276,6 +276,8 @@ On the project branch, with a clean tree: merges `origin/main` (or a given ref),
 ### `check-branches`
 
 On `main` or a branch that changes the starter, before pushing: `bun run check-branches [branch...]` merges the current commit into a copy of each `usecase/*` branch in a temporary worktree and runs what `sync-main` would. The branches are not changed. It prints one line per branch (merged, or the conflicting files, then install, identity, check, test) and keeps the logs. Run it after changing a plugin contract, a filter, a slot, or a shared test.
+
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT.
 
 ## Tests
 

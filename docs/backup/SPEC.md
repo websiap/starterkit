@@ -28,6 +28,7 @@ An admin downloads a plain `.sql` dump of the live database from `/admin/backup`
 
 - Every user with `role = 'admin'` (the existing `/api/admin` folder rule plus `administrator()` inside the Durable Object). Members get `403`, anonymous users `401`.
 - The admin re-enters their password before every download (see Download flow).
+- Or whoever holds the Worker's `BACKUP_EXPORT_CODE`, without signing in (see Export with a code). Only the Cloudflare account owner can set that secret.
 
 ## What the dump contains
 
@@ -110,7 +111,7 @@ The dump is read in chunks across many event-loop turns, so other requests run i
 
 ### Method classification
 
-Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`, `listNotes`, `getNote`, `findPublishedNote`, `backupInfo`, `startBackup` and the stream it returns (the backup itself).
+Read: `authStatus`, `listUsers`, `userStats`, `adminSettings`, `publicSettings`, `listNotes`, `getNote`, `findPublishedNote`, `backupInfo`, `startBackup` and `startBackupExport` and the streams they return (the backup itself; `startBackupExport` records its code as used while it holds the lock, which nothing else can share).
 
 Write: `register`, `login`, `logout`, `changePassword`, `createUser`, `updateUser`, `deleteUser`, `recoverAdmin`, `authRecoveryAdmins`, `authRecover`, `saveSettings`, `saveNote`, `deleteNote`, `createBackupTicket` (it writes `auth_attempts`).
 
@@ -133,6 +134,17 @@ The lists are `METHOD_KINDS` in `src/server/db.ts`, next to the methods, so a pr
 
 Because errors at step 3 happen after navigation, the page cannot show them inline. The browser shows the JSON for an error response; the page also tells the admin to retry if the download does not start. (Step 3 errors are rare: a concurrent backup or a slow write.)
 
+## Export with a code
+
+For the web installer's **Backup sekarang**, so an owner can back up an app without signing in to it. The same pattern as admin recovery (`ADMIN_RECOVERY_CODE`).
+
+1. The Cloudflare account owner (the installer, with their token) sets the Worker secret `BACKUP_EXPORT_CODE` to `<expiry, Unix seconds>.<64 hex>`. Setting a secret deploys a new version of the Worker; data is untouched.
+2. The browser opens `GET /api/backup/export?code=<code>` (public route; `404` while the Worker has no code).
+3. `startBackupExport` compares SHA-256 digests of the given and expected codes, refuses a code that expired or expires more than **1 hour** ahead, then takes the lock as a backup and, while holding it, records the digest in `backup_export_codes` (rows left out of dumps). A used code → `403` "Kode backup salah, sudah dipakai, atau kedaluwarsa." Mode is always `full`.
+4. The response is the same stream and headers as the download route, plus `Referrer-Policy: no-referrer`. The dump header names `kode backup (Cloudflare)` as its author.
+
+`/api/version` lists `backup-export` in `capabilities`, so the installer offers the button only to builds that have this route.
+
 ## Streaming
 
 - `startBackup(token, ticket)` on `Db` returns `{ stream, fileName }` over RPC (a `ReadableStream<Uint8Array>` nested in an object crosses RPC fine) or an error object. The stream's `pull()` runs inside the Durable Object.
@@ -152,6 +164,7 @@ One `console.log` line per backup, JSON: `{ event: 'db.backup', userId, username
 | `GET /api/admin/backup` | admin (folder) | Size and row counts for the page |
 | `POST /api/admin/backup/ticket` | admin | Body `{ password }` → `{ ticket }`, or `400`/`429` |
 | `GET /api/admin/backup/download?ticket=&mode=full\|schema` | admin | The `.sql` stream, or `400` (unknown mode)/`403`/`409`/`503` JSON |
+| `GET /api/backup/export?code=` | public, with the Worker's code | One full `.sql` stream, or `403`/`404`/`409`/`503` JSON |
 
 ## Admin UI
 
