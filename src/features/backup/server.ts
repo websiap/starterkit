@@ -67,6 +67,42 @@ export async function startBackup(storage: Storage, lock: WriteLock, tickets: Ba
   }
 }
 
+// Backup export (BACKUP_EXPORT_CODE). The Cloudflare account owner sets the secret to `<expiry, Unix seconds>.<64 hex>`
+// (the web installer does, for its "Backup sekarang"); its holder downloads one full backup without signing in to the
+// app. The code works once and for at most an hour, so a forgotten secret stops working by itself.
+const EXPORT_CODE = /^(\d{10})\.([a-f0-9]{64})$/
+export const EXPORT_MAX_LIFETIME = 60 * 60 * 1000
+const invalidExportCode: AuthError = { error: 'Kode backup salah, sudah dipakai, atau kedaluwarsa.', status: 403 }
+
+const sha256 = async (value: string) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('')
+
+/**
+ * Checks `code` against the Worker's `expected` code, takes the write lock as the backup, records the code as used
+ * while holding it (so two downloads with one code cannot both start), and returns the dump as a stream.
+ */
+export async function startBackupExport(storage: Storage, lock: WriteLock, expected: string | undefined, code: unknown, mode: BackupMode = 'full', now = new Date()): Promise<{ stream: ReadableStream<Uint8Array>; fileName: string } | AuthError> {
+  const parsed = expected ? EXPORT_CODE.exec(expected) : null
+  if (!parsed || typeof code !== 'string' || code.length > 256) return invalidExportCode
+  const [hash, given] = await Promise.all([sha256(expected!), sha256(code.trim())])
+  const expiresAt = Number(parsed[1]) * 1000
+  if (hash !== given || expiresAt <= now.getTime() || expiresAt - now.getTime() > EXPORT_MAX_LIFETIME) return invalidExportCode
+  const used = () => storage.sql.exec('SELECT 1 FROM backup_export_codes WHERE code_hash = ?', hash).toArray().length > 0
+  if (used()) return invalidExportCode
+  const held = await lock.acquire()
+  if ('error' in held) return held
+  const fresh = storage.transactionSync(() => {
+    if (used()) return false
+    storage.sql.exec('INSERT INTO backup_export_codes (code_hash, used_at) VALUES (?, ?)', hash, now.getTime())
+    return true
+  })
+  if (!fresh) { held.release(); return invalidExportCode }
+  return {
+    stream: backupStream(storage.sql, held, { userId: 0, username: 'kode backup (Cloudflare)', now, mode, limitMs: lock.limits.backupMs, bufferBytes: lock.limits.bufferBytes }),
+    fileName: backupFileName(APP_NAME, now, mode),
+  }
+}
+
 type StreamMeta = { userId: number; username: string; now: Date; mode: BackupMode; limitMs: number; bufferBytes: number }
 type Outcome = 'done' | 'cancelled' | 'timeout' | 'error'
 
