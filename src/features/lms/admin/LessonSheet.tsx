@@ -10,7 +10,7 @@ import { Label } from '@/ui/components/label'
 import { Textarea } from '@/ui/components/textarea'
 import { FormSheet } from '@/ui/FormSheet'
 import { request } from '@/ui/shared'
-import { youtubeDuration } from './youtube'
+import { youtubeDuration } from '../youtube'
 
 export type LessonTarget = { mode: 'new'; topicId: number; topicTitle: string } | { mode: 'edit'; id: number; topicTitle: string }
 

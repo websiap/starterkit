@@ -1,6 +1,6 @@
 # Handoff: LMS (`usecase/lms`)
 
-Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-11-30 (after `lms/v0.2.3`).
+Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.md`. Updated 2026-12-01 (after `lms/v0.2.4`, auto-next in progress).
 
 ## Where things stand
 
@@ -15,6 +15,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - LMS's own public pages (`site/Document.tsx`) render `BrandHead` (favicon, manifest, theme colors) since `lms/v0.2.2`,
   and their header shows the uploaded logo (light one; these pages have no dark theme) instead of the site name:
   released in `lms/v0.2.3` (not checked in a browser yet: logo height 36px, max 60vw). Brand task 7 (`docs/brand/PLAN.md`) is done on this branch.
+- Auto-next on the lesson page (not committed, not released): watching to the end marks the lesson complete for an
+  enrolled member; the switch "Putar otomatis pelajaran berikutnya" (per device, off by default) counts down 5 s and
+  opens the next lesson, which starts playing. Code: `site/AutoNext.tsx`, `youtube.ts` (moved from `admin/`). Checked in
+  headless Chromium with autoplay allowed by flag; a normal browser may block the next video's sound/start.
 - **Next** (each needs the user's request): check the header logo on desktop and phone after the update; the user updates to `lms/v0.2.3` through the installer and fills the
   durations of "Sebait Doa…" (39 of 41 empty) with "Ambil durasi YouTube"; in
   /admin/settings turn on "Pendaftaran publik", set the site name "Zaduna Member", "URL situs"
@@ -38,6 +42,6 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/lms/SPEC.md`, `docs/lms/PLAN.m
 - Browser checks: Playwright is not a project dependency. A throwaway script with `playwright` installed outside the
   repository, pointed at `~/.cache/ms-playwright/chromium_headless_shell-1243/*/chrome-headless-shell`, works.
 - Durable Object SQLite refuses long LIKE patterns ("pattern too complex"); compare with `substr` instead.
-- YouTube durations are read in the admin's browser with the IFrame Player API (`admin/youtube.ts`). The Worker
+- YouTube durations are read in the admin's browser with the IFrame Player API (`youtube.ts`). The Worker
   route that read the watch page answered 502 on production (YouTube refuses Cloudflare's addresses) and is gone. The
   player's length is often 1 second longer than the watch page's (0:16 vs 0:15).

@@ -1,8 +1,8 @@
-// Reads a YouTube video's length in the admin's browser with the IFrame Player API: a hidden player per video, asked
-// for its duration once ready. No API key, and YouTube sees the admin's own connection (it refuses the Worker's).
+// The YouTube IFrame Player API in the browser (no API key). The admin reads video lengths with it (YouTube refuses the
+// Worker's fetches); the lesson page watches its player to go on to the next lesson.
 import { youtubeId } from '@/features/lms/contract'
 
-type Player = { getDuration(): number; destroy(): void }
+type Player = { getDuration(): number; playVideo(): void; destroy(): void }
 type YT = { Player: new (element: HTMLElement, options: unknown) => Player }
 declare global {
   interface Window { YT?: YT; onYouTubeIframeAPIReady?: () => void }
@@ -68,4 +68,24 @@ export async function youtubeDuration(url: string): Promise<number> {
     ;(player as Player | null)?.destroy()
     host.remove()
   }
+}
+
+/** The player's states this app reacts to (YT.PlayerState). */
+export const PLAYING = 1
+export const ENDED = 0
+
+/**
+ * Controls an embed already on the page (its src needs `enablejsapi=1`). `onState` gets every state change; the promise
+ * resolves with the player once it is ready, or rejects when the API cannot load.
+ */
+export async function attachPlayer(iframe: HTMLIFrameElement, onState: (state: number) => void): Promise<Pick<Player, 'playVideo'>> {
+  const yt = await loadApi()
+  return new Promise((resolve) => {
+    const player = new yt.Player(iframe, {
+      events: {
+        onReady: () => resolve(player),
+        onStateChange: (event: { data: number }) => onState(event.data),
+      },
+    })
+  })
 }

@@ -49,7 +49,7 @@ Slugs keep their old values so `/courses/<slug>/lessons/<slug>` URLs survive the
 |---|---|---|---|
 | `/` | public SSR | anyone | Catalog of published courses (replaces the starter `home` page) |
 | `/courses/:slug` | public SSR | anyone | Course detail: curriculum, lesson count, total duration, enroll button |
-| `/courses/:slug/lessons/:lesson` | public SSR + client island | anyone | Player: YouTube embed, curriculum sidebar, next/previous. Signed-in and enrolled: mark complete, progress, note |
+| `/courses/:slug/lessons/:lesson` | public SSR + client island | anyone | Player: YouTube embed, curriculum sidebar, next/previous. Signed-in and enrolled: mark complete, progress, note. Watching to the end marks the lesson complete (enrolled members). A switch ("Putar otomatis pelajaran berikutnya", per device in `localStorage`, off by default) counts down 5 s over the player when the video ends, then opens the next lesson with `?autoplay=1` so it starts (browsers may block that) |
 | `/courses/:slug/lessons` | redirect | anyone | First lesson (or resume point when enrolled) |
 | `/sitemap.xml`, `/robots.txt` | public | anyone | Published courses and lessons |
 | `/app` | SPA | member | "Kursus saya": enrolled courses with progress, continue link |

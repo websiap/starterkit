@@ -9,7 +9,8 @@ import { database } from '@/server/db'
 
 /**
  * The player: the video, the lesson's text, previous/next, and the curriculum beside it (below it on phones). Public;
- * the island adds, for an enrolled member, the complete button, progress and a private note.
+ * the island adds, for an enrolled member, the complete button, progress and a private note, and for everyone the
+ * switch that goes on to the next lesson when the video ends.
  */
 export const GET: Handler<Env> = async (c) => {
   const slug = c.req.param('slug')!
@@ -53,8 +54,8 @@ export const GET: Handler<Env> = async (c) => {
       <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <article class="min-w-0 space-y-5">
           {video
-            ? <div class="aspect-video overflow-hidden rounded-xl bg-black">
-              <iframe class="size-full" src={`https://www.youtube-nocookie.com/embed/${video}?rel=0`} title={lesson.title} loading="lazy"
+            ? <div id="lms-player" class="relative aspect-video overflow-hidden rounded-xl bg-black">
+              <iframe class="size-full" src={`https://www.youtube-nocookie.com/embed/${video}?rel=0&enablejsapi=1`} title={lesson.title} loading="lazy"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen />
             </div>
             : lesson.video_url

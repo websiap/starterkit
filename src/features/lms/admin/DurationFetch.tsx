@@ -6,7 +6,7 @@ import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/dialog'
 import { request } from '@/ui/shared'
-import { youtubeDuration } from './youtube'
+import { youtubeDuration } from '../youtube'
 
 /** Videos read at the same time: each is a hidden YouTube player in this page. */
 const PARALLEL = 3

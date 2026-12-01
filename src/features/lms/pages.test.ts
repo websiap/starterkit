@@ -50,6 +50,8 @@ describe('public pages', () => {
     const lesson = await page('/courses/tajwid/lessons/a1')
     expect(lesson.status).toBe(200)
     expect(lesson.html).toContain('https://www.youtube-nocookie.com/embed/aaaaaaaaaaa')
+    // The island controls the embed (auto-next, completion when it ends) through the IFrame API.
+    expect(lesson.html).toMatch(/id="lms-player"[^>]*>\s*<iframe[^>]*src="https:\/\/www.youtube-nocookie.com\/embed\/aaaaaaaaaaa\?rel=0&amp;enablejsapi=1"/)
     expect(lesson.html).toContain('"@type":"VideoObject"')
     expect(lesson.html).toContain('href="/courses/tajwid/lessons/a2"')
     expect((await page('/courses/tajwid/lessons/nope')).status).toBe(404)

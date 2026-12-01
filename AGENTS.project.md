@@ -27,8 +27,9 @@ Read in this order: [docs/lms/HANDOFF.md](docs/lms/HANDOFF.md), this file, [docs
 
 - `contract.ts` (types, parsers, slug and duration helpers, `groupImport`, `parseBundle`), `server.ts` (all SQL),
   `plugin.ts` (RPC), `http.ts` (route helpers), `markdown.ts`, `tools.ts` (admin MCP tools).
-- YouTube durations are read in the admin's browser (`admin/youtube.ts`, IFrame Player API): YouTube refuses fetches
-  from the Worker, so there is no server route for them.
+- YouTube durations are read in the admin's browser (`youtube.ts`, IFrame Player API): YouTube refuses fetches
+  from the Worker, so there is no server route for them. The lesson page's island uses the same file to watch its
+  embed (`site/AutoNext.tsx`): auto-next and completion when the video ends.
 - API: `routes/api/admin/lms/` (courses, curriculum, import, durations, dashboard), `routes/api/lms/` (member:
   state, enrollment, completion, note, my-courses).
 - Public pages: `routes/public/` with their own document `site/Document.tsx` (meta, JSON-LD, analytics) and the React
