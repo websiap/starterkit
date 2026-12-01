@@ -15,6 +15,8 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
   `house`, `agenda`, `couple`, `worship`. Tables, migrations, and RPC methods start with the plugin name.
 - Roles are the starter's: `admin` (Pengelola rumah) and `member` (Anggota). Data is shared by every signed-in
   account except personal wallets, the couple module, and per-member preferences, which `server.ts` checks.
+- Accounts are made by invitation (`/gabung/<token>`, SPEC 3.1); public signup stays closed. `familyJoin` checks the
+  invite and creates the account in one synchronous transaction after hashing the password.
 - Every write checks that its module is enabled before writing, with no `await` between.
 - Realtime (SPEC 4.2) is part of every screen: the `family` plugin's `afterWrite` sends only
   `{t, m: <module>, by}` to open sockets and the client refetches. Never put record contents on the socket. Every
@@ -30,6 +32,7 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 | Code | UI | Meaning |
 |---|---|---|
 | admin / member | Pengelola rumah / Anggota | Starter roles, relabelled. |
+| invite | Undangan | Single-use join link, 7 days, token stored as a hash. |
 | module | Modul | A plugin the family turns on or off. |
 | wallet | Dompet | Cash, bank, e-wallet, or card; shared or personal. |
 | entry | Transaksi | Income, expense, or transfer. |

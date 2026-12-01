@@ -53,14 +53,45 @@ The starter's roles are used as they are; only their labels change (`roleLabels`
 
 ## 3. Accounts
 
-- Starter defaults: username login, public signup closed, optional Google login.
-- v1 reuses the starter's users page: an admin adds an account and shares the temporary password; the member
-  changes it at first login. The page offers "Bagikan ke WhatsApp" with the address and username (no password in
-  the message).
-- Later (PLAN): single-use invitation links (`/gabung/<token>`) so a member picks their own password.
+- Starter defaults: username login, public signup closed (and it stays closed), optional Google login.
+- Members join through **invitation links** (3.1). The starter's users page stays available to admins as a
+  fallback (add an account with a temporary password, reset a password, deactivate).
 - An admin deleting an account keeps that account's past entries, shown with the name they had (a snapshot name
   column next to `created_by`). The starter's `userDeleted` hook removes R2 objects only that account owned
   (none in v1: files belong to the family).
+
+### 3.1 Invitation links
+
+**Admin side** (Lainnya → Anggota, admins only)
+- "Buat link undangan": optional note (who it is for, shown only in the admin's list) and role (Anggota by
+  default, or Pengelola rumah). The link is `https://<app>/gabung/<token>`.
+- The token is 32 random bytes (base64url). Only its SHA-256 hash is stored (`family_invites.token_hash`), like the
+  starter's sessions, so the link is shown **once**, right after it is made, with "Bagikan ke WhatsApp"
+  (`https://wa.me/?text=...`, the message holds the link and nothing else) and "Salin link". To send it again,
+  make a new one.
+- Each link: single use, expires after 7 days, revocable ("Batalkan"). The list shows active links (note, role,
+  expiry), then used ones (who joined and when). At most 10 active links at a time.
+
+**Joining** (`/gabung/<token>`, a public page)
+- Valid link: the page shows the family name and asks for name, username, and password (with confirmation),
+  under the starter's rules (username format, `passwordMinLength`). The account is created with the invite's role
+  and **does not** have to change its password; the new member is signed in and lands on Beranda.
+- Invalid, expired, revoked, or used link: one message for all, "Link undangan tidak berlaku. Minta link baru ke
+  pengelola rumah." (no hint which case it is).
+- Already signed in: "Kamu sudah masuk sebagai <name>. Keluar dulu untuk memakai undangan ini."
+- Username taken: "Username sudah dipakai." The link stays usable.
+- Attempts are limited per client with the starter's attempt keys (`reserveAttemptKeys`), as login is.
+
+**Server** (`family/invites.ts`, run inside the Durable Object)
+- `familyJoin` is a `write` method: hash the password first (the only `await`), then in one synchronous
+  `transactionSync`: find the invite by token hash, check unused, unrevoked, unexpired; check the username is free;
+  `insertAccount(sql, username, hash, role, false)` from `features/auth/server.ts`; mark the invite used
+  (`used_by`, `used_at`); `addSession`; write the activity row "<name> bergabung lewat undangan". Two people
+  opening the same link at once: exactly one account is created.
+- `POST /api/family/join` exports `access = 'public'` (same Origin and JSON still required) and sets the session
+  cookie like the starter's login route.
+- Invite create, list, and revoke are admin-only routes under `/api/admin/family/invites`.
+- Joining with Google is not in v1 (the starter does not link a Google identity to an existing account).
 
 ## 4. Modules
 
@@ -233,4 +264,3 @@ these screens. When it and this spec disagree, this spec wins; fix the prototype
 
 1. Final product name.
 2. Is `worship` in the first release or after?
-3. Invitation links in v1, or the starter's "admin adds account" flow first (spec default)?

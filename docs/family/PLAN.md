@@ -22,8 +22,11 @@ log at the end.
       socket with backoff and query invalidation, reconnect indicator, toast for others' changes. Tests modelled on
       catatbareng's `expenses-realtime.test.ts`.
 - [ ] 1.5 Beranda shell (cards filled by later phases), Quick add sheet shell, Aktivitas.
-- [ ] 1.6 Public `/` page; "Bagikan ke WhatsApp" for a new account.
-- [ ] 1.7 `src/project/installer.json`.
+- [ ] 1.6 Public `/` page.
+- [ ] 1.7 Invitation links (SPEC 3.1): `family_invites`, admin create/list/revoke, `/gabung/<token>`, `familyJoin`
+      in one transaction, attempt limits, WhatsApp share. Tests: single use under two concurrent joins, expiry,
+      revoke, taken username keeps the link, signed-in visitor, one message for every invalid case.
+- [ ] 1.8 `src/project/installer.json`.
 
 Acceptance: a turned-off module answers 404 and disappears from the menu and Beranda; its data is back when it is
 turned on again. A change in one browser shows in a second browser (other account) within 2 s without a
@@ -72,11 +75,10 @@ Every later phase repeats the realtime check for its own screens (two browsers, 
 
 ## Later (not scheduled)
 
-- Invitation links so members choose their own password.
 - Email sending (password reset) with Cloudflare Email Sending.
 - Receipt OCR and an assistant that proposes changes for approval (Workers AI).
 
 ## Log
 
 - 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day; realtime moved
-  into phase 1 as a core requirement.
+  into phase 1 as a core requirement; invitation links chosen for v1 (PLAN 1.7).
