@@ -1,0 +1,99 @@
+# `bun run check-branches` for every project, in parallel: merges the candidate commit into a copy of each
+# `usecase/*` branch and runs what `sync-main` would (identity and core edits, typecheck, tests).
+# The candidate is the pull request merged into main, or the commit pushed to main.
+#
+# After a push to main, a branch that merged cleanly and passed every step gets that merge commit pushed (a fast
+# forward: a branch that moved meanwhile is left alone and its job fails). A branch that conflicts or fails is not
+# changed: sync it by hand with `bun run sync-main`. Pushes made with the workflow's token start no other workflow.
+# The tests never see the token: checkout keeps no credentials, and only the push step gets it.
+#
+# git rerere does not exist here: a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. Such a
+# branch still merges, but only locally.
+name: Check branches
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      branches:
+        description: 'Project branches, space-separated (e.g. usecase/resto usecase/lms). Empty: every usecase/* branch.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-branches-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      branches: ${{ steps.list.outputs.branches }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.branches }}
+        run: |
+          if [ -n "$REQUESTED" ]; then names="$(tr -s ' ' '\n' <<<"$REQUESTED")"
+          else names="$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches" --jq '.[].name | select(startswith("usecase/"))')"; fi
+          names="$(grep -v '^$' <<<"$names" || true)"
+          [ -n "$names" ] || { echo "::error::No usecase/* branch to check."; exit 1; }
+          if grep -vxE 'usecase/[A-Za-z0-9._-]+' <<<"$names"; then echo "::error::Not a usecase/* branch name (above)."; exit 1; fi
+          echo "branches=$(jq -cRn '[inputs]' <<<"$names")" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: list
+    name: ${{ matrix.branch }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(needs.list.outputs.branches) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Merge and verify
+        env:
+          BRANCH: ${{ matrix.branch }}
+          TMPDIR: ${{ runner.temp }}
+          CHECK_BRANCHES_PASSED: ${{ runner.temp }}/passed
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bash scripts/check-branches.sh "origin/$BRANCH"
+      - name: Push the merge to the project branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BRANCH: ${{ matrix.branch }}
+          TOKEN: ${{ github.token }}
+        run: |
+          read -r branch commit <"$RUNNER_TEMP/passed"
+          [ "$branch" = "$BRANCH" ] || { echo "::error::Passed list names $branch, not $BRANCH."; exit 1; }
+          git push "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "$commit:refs/heads/$BRANCH"
+          echo "Pushed \`$BRANCH\` → ${commit:0:7}" >>"$GITHUB_STEP_SUMMARY"
+      - id: artifact
+        if: failure()
+        env:
+          BRANCH: ${{ matrix.branch }}
+        run: echo "name=check-branches-${BRANCH//\//-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: ${{ runner.temp }}/check-branches.*/*.log
+          if-no-files-found: ignore

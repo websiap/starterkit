@@ -3,7 +3,7 @@ import { DbBusy } from '@/server/lock'
 import { definePlugin, type Plugin } from '@/server/plugin'
 import { resolvePlugins } from '@/server/plugins'
 import { defineTool, toolError, type ToolDb, type ToolDefinition } from '@/server/tool'
-import { callTool, denial, resolveTools, tools, type ToolCaller } from '@/server/tools'
+import { callTool, consentLines, denial, resolveTools, tools, type ToolCaller } from '@/server/tools'
 import type { AuthUser } from '@/features/auth/contract'
 
 const userAs = (role: 'admin' | 'member', id = 7): AuthUser => ({ id, username: 'u', role, must_change_password: false, active: true, created_at: '' })
@@ -70,6 +70,37 @@ describe('resolveTools', () => {
     const ids = [...tools.keys()]
     expect(ids).toContain('auth.me')
     expect(ids).toEqual([...ids].sort())
+  })
+})
+
+describe('consent', () => {
+  const withConsent = (consent: unknown) => ({ ...files({ shop: { 'shop.cart': echo().tool, 'shop.order': echo({ kind: 'write' }).tool } }), '/src/features/blog/tools.ts': { default: {}, consent: consent as never } })
+
+  it('refuses consent words that are not one short sentence per scope, even from a disabled plugin', () => {
+    for (const bad of [null, 'teks', { admin: 'x' }, { read: '  ' }, { write: 'a'.repeat(201) }, { read: 3 }]) {
+      expect(() => resolveTools(withConsent(bad), resolved), JSON.stringify(bad)).toThrow(/consent must be/)
+    }
+    expect(() => resolveTools(withConsent({ read: 'a'.repeat(200) }), resolved)).not.toThrow()
+  })
+
+  it('lists one line per plugin and scope in its own words, skipping tools the role cannot call', () => {
+    const shop = { 'shop.cart': echo().tool, 'shop.order': echo({ kind: 'write' }).tool, 'shop.refund': echo({ kind: 'write', access: 'admin' }).tool }
+    const both = plugins(definePlugin({ name: 'shop' }), definePlugin({ name: 'blog' }), definePlugin({ name: 'audit' }))
+    const registry = resolveTools({
+      '/src/features/shop/tools.ts': { default: shop, consent: { read: 'Membaca keranjang Anda.' } },
+      '/src/features/audit/tools.ts': { default: { 'audit.purge': echo({ kind: 'write', access: 'admin' }).tool }, consent: { write: 'Menghapus data lama.' } },
+    }, both)
+    expect(consentLines(registry, ['mcp:read', 'mcp:write'], 'admin')).toEqual([
+      { scope: 'mcp:read', text: 'Membaca keranjang Anda.' },
+      { scope: 'mcp:write', text: 'Menghapus data lama.' },
+      { scope: 'mcp:write', text: 'Mengubah data fitur shop atas nama Anda.' },
+    ])
+    expect(consentLines(registry, ['mcp:write'], 'member')).toEqual([{ scope: 'mcp:write', text: 'Mengubah data fitur shop atas nama Anda.' }])
+    expect(consentLines(resolveTools({}, both), ['mcp:read'], 'member')).toEqual([{ scope: 'mcp:read', text: 'Membaca data yang bisa dibuka akun Anda.' }])
+  })
+
+  it('describes the auth tools in their own words', () => {
+    expect(consentLines(tools, ['mcp:read'], 'member').map(line => line.text)).toContain('Membaca profil akun Anda.')
   })
 })
 

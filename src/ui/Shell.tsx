@@ -5,7 +5,9 @@ import { ArrowLeftRight, ChevronsUpDown, Ellipsis, ExternalLink, LogOut, SunMoon
 import { toast } from 'sonner'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, RouterProvider, useLoaderData, useRevalidator, useRouteError, type RouteObject } from 'react-router-dom'
-import { useSiteTitle } from '@/ui/site'
+import { usePublicSettings, useSiteTitle } from '@/ui/site'
+import { brandOf } from '@/features/brand/brand'
+import { BrandLogo } from '@/features/brand/Logo'
 import type { AuthUser } from '@/features/auth/contract'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '@/ui/components/avatar'
@@ -43,6 +45,7 @@ const clientModules = import.meta.glob<{ default: ClientPlugin }>(['/src/feature
 const areaName = (area: Area) => area.base === '/admin' ? 'admin' : 'app'
 /** The enabled clients' hooks (start, session, offlineUser, logout), in order. */
 const clients = clientHooks(clientModules, PROJECT)
+const accountItems = clients.flatMap(client => client.account ? [client.account] : [])
 /** The clients' `search` functions for the command palette. */
 const finders = searchers(clientModules, PROJECT)
 /** The sidebar groups the user sees in an area, from the enabled plugins' client.ts and the project's choices. */
@@ -109,6 +112,7 @@ function NavUser({ user, cross }: { user: AuthUser; cross: { href: string; label
         <DropdownMenuSeparator />
         {cross && <DropdownMenuItem asChild><a href={cross.href}><ArrowLeftRight />{cross.label}</a></DropdownMenuItem>}
         <DropdownMenuItem asChild><Link to={profile}><UserRound />Profil saya</Link></DropdownMenuItem>
+        {accountItems.map((Item, index) => <Item key={index} variant="menu" />)}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SunMoon />Tema</DropdownMenuSubTrigger>
           <DropdownMenuSubContent><ThemeRadioItems /></DropdownMenuSubContent>
@@ -166,6 +170,7 @@ function MobileNav({ area, user, groups, links, cross }: { area: Area; user: Aut
             <ul>
               {cross && <li><a className={row} href={cross.href}><ArrowLeftRight className="size-5 shrink-0" />{cross.label}</a></li>}
               <li><Link className={row} to={profile}><UserRound className="size-5 shrink-0" />Profil saya</Link></li>
+              {accountItems.map((Item, index) => <li key={index}><Item variant="drawer" className={row} /></li>)}
               <li className="flex items-center gap-3 px-3 py-1">
                 <SunMoon className="size-5 shrink-0" aria-hidden="true" />
                 <div role="radiogroup" aria-label="Tema" className="grid flex-1 grid-cols-3 gap-1 rounded-md bg-muted p-1">
@@ -186,6 +191,7 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
   const revalidator = useRevalidator()
   const current = useCurrentItem(area, data?.user)
   const title = useSiteTitle()
+  const brand = brandOf(usePublicSettings())
   if (!data) return null
   const outlet = <Outlet context={{ user: data.user, refresh: revalidator.revalidate } satisfies Workspace} />
   const palette = <CommandPalette area={areaName(area)} commands={commandList(areaName(area), data.user, clientModules, PROJECT)} search={finders} inArea={(path) => inArea(area, path)} />
@@ -201,8 +207,10 @@ function Layout({ area, own: Own }: { area: Area; own: ComponentType<AreaLayoutP
         <SidebarMenu><SidebarMenuItem>
           <SidebarMenuButton size="lg" asChild>
             <Link to={homeOf(area)} reloadDocument={homeOf(area) !== area.base}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">{title.slice(0, 1)}</div>
-              <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>
+              {/* With a logo, the letter tile shows only in the collapsed sidebar, where a wide logo does not fit. */}
+              <div className={cn('flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground', brand.logo && 'hidden group-data-[collapsible=icon]:flex')}>{title.slice(0, 1)}</div>
+              {brand.logo && <BrandLogo logo={brand.logo} alt={brand.display === 'logo' ? title : ''} className="h-8 w-auto min-w-0 max-w-full shrink object-contain object-left group-data-[collapsible=icon]:hidden" />}
+              {!(brand.logo && brand.display === 'logo') && <div className="grid flex-1 text-left text-sm leading-tight"><span className="truncate font-semibold">{title}</span>{!COMBINED_AREAS && <span className="truncate text-xs text-muted-foreground">{area.label}</span>}</div>}
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem></SidebarMenu>
