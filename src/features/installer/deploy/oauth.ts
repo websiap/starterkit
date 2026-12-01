@@ -1,7 +1,6 @@
 // "Hubungkan Cloudflare": OAuth Authorization Code with PKCE, entirely in the browser (the token endpoint allows CORS
 // for the client's origins). Cloudflare issues no refresh token to a self-managed client and the access token lasts an
-// hour, so it is kept only for this tab: in sessionStorage, which survives a refresh, is gone when the tab closes, and
-// is not used past its expiry (decision 6, spike findings).
+// hour, so it is kept only for this tab (connections.ts) and never remembered on the device (decision 6, spike findings).
 
 export const AUTHORIZE_URL = 'https://dash.cloudflare.com/oauth2/auth'
 export const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token'
@@ -19,38 +18,7 @@ export const RETURN_PATH = '/app/pasang'
 
 const PENDING = 'installer:oauth'
 
-export type Connection = { token: string; expiresAt: number; via: 'oauth' | 'token' }
-
-const CONNECTION = 'installer:connection'
-/** A token this close to its end is not worth resuming: the install would stop halfway. */
-const EXPIRY_MARGIN_MS = 60_000
-
-/** What `rememberConnection` stored, when it is still valid at `now`. Pure, for tests. */
-export function parseStored(raw: string | null, now: number): { connection: Connection; accountId: string } | null {
-  try {
-    const stored = JSON.parse(raw ?? 'null') as { connection?: Connection; accountId?: string } | null
-    const connection = stored?.connection
-    if (!connection || typeof connection.token !== 'string' || !connection.token || typeof connection.expiresAt !== 'number') return null
-    if (connection.via !== 'oauth' && connection.via !== 'token') return null
-    if (connection.expiresAt - EXPIRY_MARGIN_MS <= now) return null
-    return { connection, accountId: typeof stored?.accountId === 'string' ? stored.accountId : '' }
-  } catch {
-    return null
-  }
-}
-
-/** Keeps the connection (and the chosen account) for this tab, so a refresh does not ask again. */
-export const rememberConnection = (connection: Connection, accountId: string) =>
-  sessionStorage.setItem(CONNECTION, JSON.stringify({ connection, accountId }))
-
-/** The connection of this tab, or null when none was kept or it has expired (then it is removed). */
-export function restoreConnection() {
-  const found = parseStored(sessionStorage.getItem(CONNECTION), Date.now())
-  if (!found) sessionStorage.removeItem(CONNECTION)
-  return found
-}
-
-export const forgetConnection = () => sessionStorage.removeItem(CONNECTION)
+import type { NewToken } from './connections'
 
 const base64url = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -73,7 +41,7 @@ export async function startOAuth(clientId: string, resume: unknown = null) {
  * Back from Cloudflare (RETURN_PATH with `state` or `error`): exchanges the code for a token and clears the query from
  * the address bar. Null otherwise. Throws an Indonesian message when the user refused or the exchange failed.
  */
-export async function finishOAuth(clientId: string): Promise<{ connection: Connection; resume: unknown } | null> {
+export async function finishOAuth(clientId: string): Promise<{ token: NewToken; resume: unknown } | null> {
   const params = new URLSearchParams(location.search)
   if (location.pathname !== RETURN_PATH || (!params.has('state') && !params.has('error'))) return null
   const pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null') as { verifier: string; state: string; resume: unknown } | null
@@ -88,28 +56,25 @@ export async function finishOAuth(clientId: string): Promise<{ connection: Conne
   }).catch(() => null)
   const body = await response?.json().catch(() => null) as { access_token?: string; expires_in?: number } | null
   if (!response?.ok || !body?.access_token) throw new Error('Gagal menukar kode login Cloudflare. Hubungkan lagi.')
-  return { connection: { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000, via: 'oauth' }, resume: pending.resume }
+  return { token: { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000, via: 'oauth', remember: false }, resume: pending.resume }
 }
 
 /**
- * The dashboard's "create token" page with the permissions filled in (the narrow alternative to OAuth): Workers
- * Scripts edit, R2 edit, and KV edit (the recovery kit) on one account, plus account settings read to list it.
- * `domain` asks for a different token, for the custom domain page only: Workers Scripts edit, plus Zone read, DNS
- * edit, and Workers Routes edit on the account's zones. The install token never gets zone permissions.
+ * The dashboard's "create token" page with the permissions filled in: one token per Cloudflare account does everything
+ * the installer offers. Workers Scripts edit and R2 edit (installing), KV edit (the recovery kit), account settings
+ * read (listing the account), and Zone read, DNS edit, and Workers Routes edit (custom domains). OAuth asks for no zone
+ * scope, so a domain needs this token.
  */
-export function apiTokenLink(options: { domain?: boolean } = {}) {
-  const permissions = options.domain ? [
-    { key: 'workers_scripts', type: 'edit' },
-    { key: 'account_settings', type: 'read' },
-    { key: 'zone', type: 'read' },
-    { key: 'dns', type: 'edit' },
-    { key: 'workers_routes', type: 'edit' },
-  ] : [
+export function apiTokenLink() {
+  const permissions = [
     { key: 'workers_scripts', type: 'edit' },
     { key: 'workers_r2', type: 'edit' },
     { key: 'workers_kv_storage', type: 'edit' }, // the recovery kit (deploy/kit.ts)
     { key: 'account_settings', type: 'read' },
+    { key: 'zone', type: 'read' },
+    { key: 'dns', type: 'edit' },
+    { key: 'workers_routes', type: 'edit' },
   ]
-  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: options.domain ? 'Websiap domain' : 'Websiap', accountId: '*', zoneId: 'all' })
+  const params = new URLSearchParams({ permissionGroupKeys: JSON.stringify(permissions), name: 'Websiap', accountId: '*', zoneId: 'all' })
   return `https://dash.cloudflare.com/profile/api-tokens?${params}`
 }

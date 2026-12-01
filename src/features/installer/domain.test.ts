@@ -81,11 +81,8 @@ describe('custom domain', () => {
     expect(await listDomains(cf, ACCOUNT, 'resto')).toEqual([{ id: 'a', hostname: 'kasir.toko.id', zoneName: 'toko.id' }])
   })
 
-  it('asks for zone permissions only in the domain token link', () => {
-    const keys = (domain: boolean) => (JSON.parse(new URL(apiTokenLink({ domain })).searchParams.get('permissionGroupKeys')!) as { key: string }[]).map(entry => entry.key)
-    expect(keys(false)).not.toContain('zone')
-    expect(keys(false)).not.toContain('dns')
-    expect(keys(true)).toEqual(expect.arrayContaining(['workers_scripts', 'zone', 'dns', 'workers_routes']))
-    expect(keys(true)).not.toContain('workers_r2')
+  it('asks for every permission the installer uses in one API token link', () => {
+    const keys = (JSON.parse(new URL(apiTokenLink()).searchParams.get('permissionGroupKeys')!) as { key: string }[]).map(entry => entry.key)
+    expect(keys).toEqual(expect.arrayContaining(['workers_scripts', 'workers_r2', 'workers_kv_storage', 'account_settings', 'zone', 'dns', 'workers_routes']))
   })
 })

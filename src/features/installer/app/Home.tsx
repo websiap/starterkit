@@ -1,89 +1,164 @@
 /** @jsxImportSource react */
 import { useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Globe, KeyRound, Loader2, PackagePlus, Trash2, UserRoundPlus, UserRoundCog } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, Info, Loader2, PackagePlus, Plus, Trash2 } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
 import { Button } from '@/ui/components/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/ui/components/card'
-import { RowActions } from '@/ui/RowActions'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
+import { DetailDrawer, DetailItem, DetailList, useViewParam } from '@/ui/DetailDrawer'
 import { date, request, type Workspace } from '@/ui/shared'
-import { canRecoverAdmin, compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
-import { restoreConnection } from '../deploy/oauth'
+import { AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { AppIcon } from './AppIcon'
+import { useConnections } from './Connect'
+import { AdminTab, DomainTab, KitTab } from './Tabs'
 
-// `/app`: the member's apps ("Aplikasi saya"), as recorded after each install or upgrade.
+// `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
+// (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` opens the token sheet.
 
-function AppCard({ installation, offer, onForget }: { installation: Installation; offer?: Offer; onForget: () => void }) {
-  const probe = useQuery<Probe>({ queryKey: [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`] })
+const TABS = ['ringkasan', 'domain', 'kit', 'admin'] as const
+
+const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
+const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
+/** Only a newer version is an upgrade: an admin offering an older one never downgrades an app. */
+const upgradeOf = (installation: Installation, offer?: Offer) => offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
+const upgradePath = (installation: Installation) =>
+  `/app/pasang?app=${encodeURIComponent(installation.usecase)}&worker=${encodeURIComponent(installation.worker_name)}&account=${installation.account_id}`
+
+/** Refreshes the custom domain from Cloudflare while the app's account has a token in this browser. */
+function useDomainSync(installation: Installation) {
+  useConnections()
   const queryClient = useQueryClient()
-  const token = restoreConnection()?.connection.token
+  const token = activeToken(installation.account_id)
   useQuery({
-    queryKey: ['installer:custom-domain', installation.id], enabled: !!token, gcTime: 0, refetchOnWindowFocus: false,
+    queryKey: ['installer:custom-domain', installation.id, !!token], enabled: !!token, gcTime: 0, refetchOnWindowFocus: false,
     queryFn: async () => {
       const saved = await syncCustomDomain(token!, installation.account_id, installation.worker_name)
       if (saved && saved.custom_domain !== installation.custom_domain) void queryClient.invalidateQueries({ queryKey: ['/api/installations'] })
       return saved
     },
   })
-  const host = installation.custom_domain ?? installation.host
+}
+
+function Tile({ installation, offer, onDetails }: { installation: Installation; offer?: Offer; onDetails: () => void }) {
+  const probe = useQuery<Probe>({ queryKey: probeKey(installation) })
+  useDomainSync(installation)
   const title = offer?.title ?? installation.usecase
-  // Only a newer version is an upgrade: an admin offering an older one never downgrades an app.
-  const upgrade = offer && compareVersions(offer.version, installation.version) > 0 ? offer : null
-  const target = `account=${installation.account_id}&worker=${encodeURIComponent(installation.worker_name)}`
-  const kitPath = `/app/kit?${target}`
-  return <Card>
-    <CardHeader>
-      <CardTitle className="flex items-center gap-3">
-        <AppIcon icon={offer?.icon ?? ''} className="size-9" />
-        <span className="flex-1">{title}</span>
-        <Badge variant="secondary">v{installation.version}</Badge>
-      </CardTitle>
-      <CardDescription>
-        <a className="break-all underline" href={`https://${host}`} target="_blank" rel="noreferrer">{host}</a>
-        <span className="block text-xs">Akun Cloudflare {installation.account_name} · diperbarui {date.format(new Date(installation.updated_at))}</span>
-      </CardDescription>
-    </CardHeader>
-    <CardContent className="space-y-2">
-      {probe.isPending ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" />Memeriksa…</span>
-        : probe.data?.version ? <span className="text-xs text-muted-foreground">Berjalan, versi {probe.data.version.version}</span>
-        : <span className="flex items-center gap-1 text-xs text-destructive"><CircleAlert className="size-3" />Tidak bisa dihubungi</span>}
-      {upgrade && <Alert><ArrowUpCircle /><AlertDescription>
-        <p>Versi {upgrade.version} tersedia.</p>
-        {upgrade.notes && <p className="whitespace-pre-line">{upgrade.notes}</p>}
-      </AlertDescription></Alert>}
-    </CardContent>
-    <CardFooter className="flex flex-wrap gap-2">
-      <Button asChild size="sm"><a href={`https://${host}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
-      {upgrade && <Button asChild size="sm" variant="outline">
-        <Link to={`/app/pasang?app=${encodeURIComponent(installation.usecase)}&worker=${encodeURIComponent(installation.worker_name)}`}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link>
-      </Button>}
-      <div className="ml-auto"><RowActions label={`Aksi untuk ${title}`} actions={[
-        { label: 'Buka setup', icon: UserRoundPlus, to: `${kitPath}&mode=setup`, hidden: !probe.isSuccess || probe.isFetching || probe.data.setup !== true },
-        { label: 'Pulihkan admin', icon: UserRoundCog, to: `/app/recover?id=${installation.id}`, hidden: !probe.isSuccess || probe.isFetching || !canRecoverAdmin(probe.data, installation.usecase) },
-        { label: 'Domain', icon: Globe, to: `/app/domain?${target}` },
-        { label: 'Kit pemulihan', icon: KeyRound, to: kitPath },
-      ]} danger={[{ label: 'Hapus dari daftar', icon: Trash2, onSelect: onForget }]} /></div>
-    </CardFooter>
-  </Card>
+  const address = addressOf(installation)
+  const status = probe.isPending ? { dot: 'bg-muted-foreground/40 animate-pulse', label: 'Memeriksa…' }
+    : probe.data?.version ? { dot: 'bg-emerald-500', label: `Berjalan, versi ${probe.data.version.version}` }
+    : { dot: 'bg-destructive', label: 'Tidak bisa dihubungi' }
+  return <li className="group relative rounded-xl border bg-card transition hover:border-primary/50 hover:shadow-sm focus-within:ring-2 focus-within:ring-ring/50">
+    <a href={`https://${address}`} target="_blank" rel="noreferrer" className="flex h-full flex-col gap-3 rounded-xl p-4 outline-none" aria-label={`Buka ${title} (${address})`}>
+      <AppIcon icon={offer?.icon ?? ''} className="size-10" />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{address}</span>
+      </span>
+      <span className="mt-auto flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="flex items-center gap-1.5 text-muted-foreground" title={status.label}><span className={`size-2 rounded-full ${status.dot}`} /><span>{probe.data?.version || probe.isPending ? `v${installation.version}` : status.label}</span></span>
+        {upgradeOf(installation, offer) && <Badge className="h-5 px-1.5 text-[11px]"><ArrowUpCircle />Update</Badge>}
+        {probe.data?.setup === true && <Badge variant="outline" className="h-5 px-1.5 text-[11px] text-amber-700 dark:text-amber-400">Perlu setup</Badge>}
+      </span>
+    </a>
+    <Button variant="ghost" size="icon" className="absolute top-2 right-2 size-8" aria-label={`Detail ${title}`} onClick={onDetails}><Info /></Button>
+  </li>
+}
+
+function InstallTile() {
+  return <li><Link to="/app/pasang" className="flex h-full min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground transition hover:border-primary hover:text-foreground">
+    <Plus className="size-6" />Pasang aplikasi
+  </Link></li>
+}
+
+function Summary({ installation, offer, probe, onForget }: { installation: Installation; offer?: Offer; probe: Probe | undefined; onForget: () => void }) {
+  const status = accountStatus(useConnections(), installation.account_id)
+  const upgrade = upgradeOf(installation, offer)
+  return <div className="space-y-6">
+    {upgrade && <Alert><ArrowUpCircle /><AlertDescription className="space-y-2">
+      <p className="font-medium text-foreground">Versi {upgrade.version} tersedia.</p>
+      {upgrade.notes && <p className="whitespace-pre-line">{upgrade.notes}</p>}
+      <Button asChild size="sm"><Link to={upgradePath(installation)}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link></Button>
+    </AlertDescription></Alert>}
+    <DetailList>
+      <DetailItem label="Status">{!probe ? 'Memeriksa…' : probe.version ? `Berjalan, versi ${probe.version.version}` : <span className="text-destructive">Tidak bisa dihubungi</span>}</DetailItem>
+      <DetailItem label="Versi tercatat">v{installation.version}</DetailItem>
+      <DetailItem label="Alamat"><a className="break-all underline" href={`https://${addressOf(installation)}`} target="_blank" rel="noreferrer">{addressOf(installation)}</a></DetailItem>
+      <DetailItem label="workers.dev"><span className="break-all">{installation.host}</span></DetailItem>
+      <DetailItem label="Worker">{installation.worker_name}</DetailItem>
+      <DetailItem label="Diperbarui">{date.format(new Date(installation.updated_at))}</DetailItem>
+      <DetailItem label="Akun Cloudflare" wide><span className="flex flex-wrap items-center gap-2">{installation.account_name}<TokenBadge status={status} /></span></DetailItem>
+    </DetailList>
+    <div className="space-y-2 border-t pt-4">
+      <p className="text-sm font-medium text-destructive">Zona bahaya</p>
+      <p className="text-sm text-muted-foreground">Menghapus dari daftar hanya menghapus catatannya. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda.</p>
+      <Button variant="outline" size="sm" className="text-destructive" onClick={onForget}><Trash2 />Hapus dari daftar</Button>
+    </div>
+  </div>
+}
+
+function AppSheet({ installation, offer, onClose, onForget }: { installation: Installation | undefined; offer?: Offer; onClose: () => void; onForget: (installation: Installation) => void }) {
+  const [params, setParams] = useSearchParams()
+  const probe = useQuery<Probe>({ queryKey: installation ? probeKey(installation) : ['installer:none'], enabled: !!installation })
+  const tab = TABS.find(name => name === params.get('tab')) ?? 'ringkasan'
+  const setTab = (next: string) => setParams(current => { const copy = new URLSearchParams(current); copy.set('tab', next); return copy }, { replace: true })
+  const title = installation ? offer?.title ?? installation.usecase : ''
+  const upgrade = installation ? upgradeOf(installation, offer) : null
+  return <DetailDrawer open={!!installation} onOpenChange={open => { if (!open) onClose() }}
+    title={installation && <span className="flex items-center gap-3"><AppIcon icon={offer?.icon ?? ''} className="size-8" />{title}</span>}
+    status={installation && <Badge variant="secondary">v{installation.version}</Badge>}
+    subtitle={installation && addressOf(installation)}
+    actions={installation && <>
+      <Button asChild size="sm"><a href={`https://${addressOf(installation)}`} target="_blank" rel="noreferrer"><ExternalLink />Buka</a></Button>
+      {upgrade && <Button asChild size="sm" variant="outline"><Link to={upgradePath(installation)}><ArrowUpCircle />Perbarui ke {upgrade.version}</Link></Button>}
+    </>}>
+    {installation && <Tabs value={tab} onValueChange={setTab} className="gap-4">
+      <TabsList className="max-w-full justify-start overflow-x-auto">
+        <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
+        <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
+        <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
+        <TabsTrigger value="admin" className="flex-none">Admin{probe.data?.setup === true && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} /></TabsContent>
+      <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
+      <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>
+      <TabsContent value="admin"><AdminTab installation={installation} probe={probe.data} /></TabsContent>
+    </Tabs>}
+  </DetailDrawer>
 }
 
 export default function Home() {
   const { user } = useOutletContext<Workspace>()
   const installations = useQuery<MyInstallations>({ queryKey: ['/api/installations'] })
+  const view = useViewParam('view')
+  const [params, setParams] = useSearchParams()
   const [forgetting, setForgetting] = useState<Installation | null>(null)
   const list = installations.data?.installations
+  const offers = installations.data?.offers ?? {}
+  const viewed = list?.find(installation => String(installation.id) === view.id)
+  const accounts: Account[] = (list ?? []).filter((entry, index, all) => all.findIndex(other => other.account_id === entry.account_id) === index)
+    .map(entry => ({ id: entry.account_id, name: entry.account_name }))
+  const connectionList = useConnections()
+  // Group by Cloudflare account only once the apps run in more than one.
+  const groups = accounts.length > 1 ? accounts.map(account => ({ account, apps: list!.filter(entry => entry.account_id === account.id) })) : [{ account: null, apps: list ?? [] }]
+  const accountsOpen = params.get('akun') === '1'
+  const setAccountsOpen = (open: boolean) => setParams(current => { const copy = new URLSearchParams(current); if (open) copy.set('akun', '1'); else copy.delete('akun'); return copy })
 
   async function forget(installation: Installation) {
-    try { await request(`/api/installations/${installation.id}`, 'DELETE'); toast.success('Dihapus dari daftar.') }
-    catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus dari daftar.') }
+    try {
+      await request(`/api/installations/${installation.id}`, 'DELETE')
+      if (view.id === String(installation.id)) view.close()
+      toast.success('Dihapus dari daftar.')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Gagal menghapus dari daftar.') }
   }
 
-  return <div className="max-w-4xl space-y-6">
+  return <div className="max-w-5xl space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">Aplikasi saya</h1>
@@ -94,18 +169,30 @@ export default function Home() {
 
     {installations.error ? <Alert variant="destructive"><CircleAlert /><AlertDescription>{installations.error.message}</AlertDescription></Alert>
       : !list ? <Loader2 className="animate-spin" />
-      : !list.length ? <Card><CardHeader>
-          <CardTitle>Belum ada aplikasi</CardTitle>
-          <CardDescription>Aplikasi yang Anda pasang atau perbarui lewat installer akan muncul di sini.</CardDescription>
-        </CardHeader></Card>
-      : <div className="grid gap-4 sm:grid-cols-2">{list.map(installation =>
-          <AppCard key={installation.id} installation={installation} offer={installations.data?.offers[installation.usecase]} onForget={() => setForgetting(installation)} />)}
-        </div>}
+      : <>
+        <AccountsStrip accounts={accounts} onManage={() => setAccountsOpen(true)} />
+        {!list.length && <p className="text-sm text-muted-foreground">Belum ada aplikasi. Aplikasi yang Anda pasang atau perbarui lewat installer akan muncul di sini.</p>}
+        {groups.map(({ account, apps }) => <section key={account?.id ?? 'all'} className="space-y-3">
+          {account && <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-medium">{account.name}</h2>
+            <TokenBadge status={accountStatus(connectionList, account.id)} />
+            {!accountStatus(connectionList, account.id).active && <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setAccountsOpen(true)}>Hubungkan</Button>}
+          </div>}
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
+            {apps.map(installation => <Tile key={installation.id} installation={installation} offer={offers[installation.usecase]} onDetails={() => view.open(installation.id)} />)}
+            {(!account || account.id === groups.at(-1)?.account?.id) && <InstallTile />}
+          </ul>
+        </section>)}
+      </>}
+
+    <AppSheet installation={viewed} offer={viewed ? offers[viewed.usecase] : undefined} onForget={setForgetting}
+      onClose={() => setParams(current => { const copy = new URLSearchParams(current); copy.delete('view'); copy.delete('tab'); return copy })} />
+    <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} accounts={accounts} />
 
     <AlertDialog open={forgetting !== null} onOpenChange={open => { if (!open) setForgetting(null) }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Hapus {forgetting?.custom_domain ?? forgetting?.host} dari daftar?</AlertDialogTitle>
+          <AlertDialogTitle>Hapus {forgetting && addressOf(forgetting)} dari daftar?</AlertDialogTitle>
           <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, buka dasbor Cloudflare. Memperbarui aplikasi lewat installer akan mencatatnya lagi.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -1,7 +1,14 @@
 import { AppWindow, Boxes, Home, PackagePlus, Rocket } from 'lucide-react'
 import { defineClient } from '@/ui/pages'
+import { forgetMember } from './deploy/connections'
 
 export default defineClient({
+  // Cloudflare tokens kept in this browser (deploy/connections.ts) go with the session.
+  logout: async (user, next) => {
+    const done = await next()
+    if (done) forgetMember(String(user.id))
+    return done
+  },
   nav: [
     { area: 'app', path: '/app', label: 'Aplikasi saya', icon: AppWindow, order: 0 },
     { area: 'app', path: '/app/pasang', label: 'Pasang aplikasi', icon: PackagePlus, order: 10 },

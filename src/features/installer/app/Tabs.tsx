@@ -1,0 +1,217 @@
+/** @jsxImportSource react */
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, CircleAlert, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
+import { Button } from '@/ui/components/button'
+import { Input } from '@/ui/components/input'
+import { Label } from '@/ui/components/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
+import { canRecoverAdmin, WORKERS_DEV_HOST, type Installation, type Probe } from '../contract'
+import { relayClient } from '../deploy/cloudflare'
+import { activeToken } from '../deploy/connections'
+import { attachDomain, hostnameIn, listDomains, listZones, syncCustomDomain, type WorkerDomain, type Zone } from '../deploy/domain'
+import { kitNamespaceTitle, readKit, setupLink } from '../deploy/kit'
+import { recoveryKit, type KitData } from '../deploy/secrets'
+import { NeedsToken } from './Accounts'
+import { download, useConnections } from './Connect'
+
+// The tabs of an app's sheet that act on Cloudflare with the member's token: Domain, Kit, and Admin.
+
+export const sheetPath = (installation: Installation, tab: string) => `/app?view=${installation.id}&tab=${tab}`
+
+/** The token of the installation's account, kept in step with the store (null when none is active). */
+function useToken(installation: Installation) {
+  useConnections()
+  return activeToken(installation.account_id)
+}
+
+export function DomainTab({ installation }: { installation: Installation }) {
+  return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Pasang domain Anda sendiri untuk aplikasi ini. Domainnya harus sudah ada di akun Cloudflare yang sama (nameserver sudah diarahkan ke Cloudflare). Cloudflare membuat catatan DNS dan sertifikat HTTPS-nya. Alamat workers.dev tetap aktif; menghapus domain dilakukan di dasbor Cloudflare.</p>
+    <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="zone" returnTo={sheetPath(installation, 'domain')}>
+      <DomainForm installation={installation} />
+    </NeedsToken>
+  </div>
+}
+
+function DomainForm({ installation }: { installation: Installation }) {
+  const { account_id: accountId, worker_name: workerName } = installation
+  const token = useToken(installation)!
+  const queryClient = useQueryClient()
+  const cf = useMemo(() => relayClient(token), [token])
+  const [zones, setZones] = useState<Zone[] | undefined>(undefined)
+  const [domains, setDomains] = useState<WorkerDomain[]>([])
+  const [zoneId, setZoneId] = useState('')
+  const [prefix, setPrefix] = useState('')
+  const [error, setError] = useState('')
+  const [added, setAdded] = useState('')
+  const [busy, setBusy] = useState(false)
+  const zone = zones?.find(entry => entry.id === zoneId)
+  const preview = useMemo(() => { try { return zone ? hostnameIn(zone, prefix) : '' } catch { return '' } }, [zone, prefix])
+
+  async function syncDomain() {
+    const saved = await syncCustomDomain(token, accountId, workerName).catch(() => null)
+    if (saved) void queryClient.invalidateQueries({ queryKey: ['/api/installations'] })
+  }
+
+  useEffect(() => {
+    let current = true
+    setBusy(true)
+    setError('')
+    Promise.all([listZones(cf, accountId), listDomains(cf, accountId, workerName)]).then(([found, attached]) => {
+      if (!current) return
+      setZones(found)
+      setDomains(attached)
+      setZoneId(found[0]?.id ?? '')
+    }, (reason: Error) => { if (current) setError(reason.message) }).finally(() => { if (current) setBusy(false) })
+    void syncDomain()
+    return () => { current = false }
+  }, [cf])
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!zone) return
+    setBusy(true)
+    setError('')
+    setAdded('')
+    try {
+      const hostname = await attachDomain(cf, accountId, workerName, zone, prefix)
+      setAdded(hostname)
+      setPrefix('')
+      await Promise.all([syncDomain(), listDomains(cf, accountId, workerName).then(setDomains)])
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Gagal memasang domain.')
+    } finally { setBusy(false) }
+  }
+
+  return <div className="space-y-4">
+    {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Gagal</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+    {added && <Alert role="status"><CheckCircle2 /><AlertTitle>Domain terpasang</AlertTitle><AlertDescription><a className="underline" href={`https://${added}`} target="_blank" rel="noreferrer">{added}</a>. Sertifikat HTTPS bisa butuh beberapa menit sebelum alamat ini terbuka.</AlertDescription></Alert>}
+    {domains.length > 0 && <div className="space-y-1">
+      <p className="text-sm font-medium">Domain terpasang</p>
+      <ul className="space-y-1 text-sm">{domains.map(entry => <li key={entry.id} className="flex items-center gap-2"><Globe className="size-4" />
+        <a className="underline" href={`https://${entry.hostname}`} target="_blank" rel="noreferrer">{entry.hostname}</a><ExternalLink className="size-3" /></li>)}</ul>
+    </div>}
+    {!zones ? busy && <Loader2 className="animate-spin" />
+      : !zones.length ? <p className="text-sm text-muted-foreground">Akun ini belum punya domain aktif di Cloudflare. Tambahkan domainnya di dasbor Cloudflare dulu.</p>
+      : <form className="space-y-4" onSubmit={submit}>
+        <div className="space-y-2">
+          <Label htmlFor="zone">Domain utama</Label>
+          <Select value={zoneId} onValueChange={setZoneId}>
+            <SelectTrigger id="zone"><SelectValue /></SelectTrigger>
+            <SelectContent>{zones.map(entry => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="prefix">Subdomain (opsional)</Label>
+          <Input id="prefix" value={prefix} onChange={event => setPrefix(event.target.value)} placeholder="toko" autoComplete="off" aria-describedby="prefix-help" />
+          <p id="prefix-help" className="text-xs text-muted-foreground">{preview ? <>Aplikasi akan terbuka di <code>https://{preview}</code>.</> : 'Kosongkan untuk memakai domain utama.'} Bila alamat itu sudah punya catatan DNS lain, Cloudflare menolaknya; hapus catatan itu dulu di dasbor.</p>
+        </div>
+        <Button type="submit" disabled={busy || !zone}>{busy ? <Loader2 className="animate-spin" /> : <Globe />}Pasang domain</Button>
+      </form>}
+  </div>
+}
+
+/** Reads the kit kept in the account's KV once the token allows it; `kit` is undefined while reading. */
+function useKit(installation: Installation) {
+  const token = useToken(installation)!
+  const [kit, setKit] = useState<KitData | null | undefined>(undefined)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let current = true
+    setKit(undefined)
+    setError('')
+    readKit(relayClient(token), installation.account_id, installation.worker_name)
+      .then(found => { if (current) setKit(found) }, (reason: Error) => { if (current) setError(reason.message) })
+    return () => { current = false }
+  }, [token, installation.account_id, installation.worker_name])
+  return { kit, error, token }
+}
+
+export function KitTab({ installation }: { installation: Installation }) {
+  return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Kit berisi rahasia aplikasi: dibutuhkan bila aplikasi dipindah ke akun Cloudflare lain atau dipasang ulang dengan <code>wrangler</code>. Kit disimpan di akun Cloudflare Anda sendiri (Workers KV, namespace <code>{kitNamespaceTitle(installation.worker_name)}</code>), bukan di installer.</p>
+    <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'kit')}>
+      <KitDownload installation={installation} />
+    </NeedsToken>
+  </div>
+}
+
+function KitDownload({ installation }: { installation: Installation }) {
+  const { kit, error } = useKit(installation)
+  if (error) return <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Kit tidak bisa dibaca</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
+  if (kit === undefined) return <Loader2 aria-label="Membaca kit" className="animate-spin" />
+  if (!kit) return <p className="text-sm text-muted-foreground">Akun ini tidak menyimpan kit untuk Worker ini. Aplikasi yang dipasang sebelum kit disimpan di akun, atau saat penyimpanannya gagal, memakai kit yang Anda unduh waktu itu.</p>
+  return <div className="space-y-3 rounded-lg border p-4">
+    <p className="font-medium">{kit.title} {kit.version}</p>
+    <p className="text-sm text-muted-foreground">{kit.secrets.length} rahasia, diperbarui {new Date(kit.updatedAt).toLocaleString('id-ID')}.</p>
+    <Button onClick={() => download(`${installation.worker_name}-kit-pemulihan.txt`, recoveryKit(kit))}><Download />Unduh kit pemulihan</Button>
+  </div>
+}
+
+export function AdminTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
+  if (!probe) return <Loader2 aria-label="Memeriksa aplikasi" className="animate-spin" />
+  if (probe.setup === true) return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Aplikasi ini belum punya admin. Kode setup diambil dari kit pemulihan di akun Cloudflare Anda dan otomatis diisi saat formulir dibuka.</p>
+    <NeedsToken accountId={installation.account_id} accountName={installation.account_name} need="kv" returnTo={sheetPath(installation, 'admin')}>
+      <SetupLink installation={installation} />
+    </NeedsToken>
+  </div>
+  if (canRecoverAdmin(probe, installation.usecase)) return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Lupa kata sandi admin? Buat link sekali pakai untuk memilih admin dan mengatur kata sandi baru. Link berlaku satu jam dan menggantikan link pemulihan sebelumnya. Jangan bagikan link ini.</p>
+    <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={sheetPath(installation, 'admin')}>
+      <RecoveryLink installation={installation} />
+    </NeedsToken>
+  </div>
+  return <p className="text-sm text-muted-foreground">{probe.setup === false
+    ? 'Admin sudah dibuat. Pemulihan admin dari sini tersedia setelah aplikasi diperbarui ke versi yang mendukungnya.'
+    : 'Status admin tidak bisa diperiksa karena aplikasi tidak bisa dihubungi.'}</p>
+}
+
+function SetupLink({ installation }: { installation: Installation }) {
+  const { kit, error, token } = useKit(installation)
+  const [url, setUrl] = useState<string | null | undefined>(undefined)
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    if (kit === undefined) return
+    let current = true
+    setupLink(relayClient(token), installation.account_id, installation.worker_name, kit)
+      .then(found => { if (current) setUrl(found) }, (reason: Error) => { if (current) setProblem(reason.message) })
+    return () => { current = false }
+  }, [kit, token])
+  if (error || problem) return <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Link setup tidak bisa dibuat</AlertTitle><AlertDescription>{error || problem}</AlertDescription></Alert>
+  if (url === undefined) return <Loader2 aria-label="Menyiapkan link setup" className="animate-spin" />
+  if (!url) return <p className="text-sm text-muted-foreground">Kode setup tidak ditemukan. Jika Anda mengunduh kit saat memasang aplikasi, buka /setup di aplikasi dan masukkan SETUP_CODE dari berkas itu.</p>
+  return <Button asChild><a href={url} target="_blank" rel="noreferrer"><UserRoundPlus />Buka formulir setup</a></Button>
+}
+
+function RecoveryLink({ installation }: { installation: Installation }) {
+  const token = useToken(installation)!
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [link, setLink] = useState('')
+
+  async function generate() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/installations/recovery', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: installation.id }),
+      })
+      const result = await response.json<{ host?: string; code?: string; error?: string }>()
+      if (!response.ok) throw new Error(result.error ?? 'Kode pemulihan tidak bisa dibuat.')
+      if (!result.host || !WORKERS_DEV_HOST.test(result.host) || !result.code || !/^\d{10}\.[a-f0-9]{64}$/.test(result.code)) throw new Error('Link pemulihan tidak valid.')
+      setLink(`https://${result.host}/recover#${new URLSearchParams({ recovery: result.code })}`)
+    } catch (reason) { setError(reason instanceof Error && reason.name === 'Error' ? reason.message : 'Kode pemulihan tidak bisa dibuat. Coba lagi.') }
+    finally { setBusy(false) }
+  }
+
+  return <div className="space-y-3">
+    {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
+    {link ? <>
+      <p className="text-sm text-muted-foreground" role="status">Link siap. Jika halaman belum terbuka, tunggu sebentar agar perubahan di Cloudflare aktif, lalu coba lagi.</p>
+      <Button asChild><a href={link} rel="noreferrer" target="_blank"><ExternalLink />Buka formulir pemulihan</a></Button>
+    </> : <Button disabled={busy} onClick={() => void generate()}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Buat link pemulihan</Button>}
+  </div>
+}

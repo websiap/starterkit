@@ -1,1 +1,4 @@
-export { default } from '@/features/installer/app/Recover'
+/** @jsxImportSource react */
+import { LegacyRedirect } from '@/features/installer/app/Legacy'
+
+export default function Redirect() { return <LegacyRedirect tab="admin" /> }

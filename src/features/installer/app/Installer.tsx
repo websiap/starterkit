@@ -12,21 +12,21 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { Catalog, InstallationInput, InstallerConfig, Offer, Probe } from '../contract'
 import { AppIcon } from './AppIcon'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
-import { ok, relayClient, type Cf } from '../deploy/cloudflare'
+import { relayClient, type Cf } from '../deploy/cloudflare'
 import { accountSubdomain, inspectInstalled, install, STEPS, WORKER_NAME, type Installed, type InstallResult, type StepId } from '../deploy/install'
-import { finishOAuth, forgetConnection, rememberConnection, restoreConnection, type Connection } from '../deploy/oauth'
-import { Connect, download, getJson, isWanted, type Wanted } from './Connect'
+import { activeToken, connectionFor, isActive } from '../deploy/connections'
+import { finishOAuth } from '../deploy/oauth'
+import { Connect, download, getJson, isWanted, useAddToken, useConnections, type Wanted } from './Connect'
 import { unsupportedBindings } from '../deploy/script'
 import { kitData, makeSecrets, recoveryKit, secretProblem, SETUP_CODE, typedSecrets, type KitData } from '../deploy/secrets'
 import { kitNamespaceTitle, saveKit } from '../deploy/kit'
 
-type Account = { id: string; name: string }
 type StepState = { state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string }
 type Stage = 'connect' | 'choose' | 'configure' | 'install'
 const NOTHING_WANTED: Wanted = { app: '', worker: '' }
 function wantedFromUrl(): Wanted {
   const params = new URLSearchParams(location.search)
-  return { app: params.get('app') ?? '', worker: params.get('worker') ?? '' }
+  return { app: params.get('app') ?? '', worker: params.get('worker') ?? '', account: params.get('account') ?? undefined }
 }
 /** Adds the finished install to "Aplikasi saya": '' when recorded, otherwise why not. */
 async function recordInstallation(token: string, input: InstallationInput): Promise<string> {
@@ -52,11 +52,16 @@ function Section({ number, title, description, children, active }: { number: num
 
 export default function Installer() {
   const [config, setConfig] = useState<InstallerConfig | null>(null)
-  // A refresh keeps the connection (and the chosen account) of this tab until it expires; read before anything can clear it.
-  const [resumed] = useState(restoreConnection)
-  const [connection, setConnection] = useState<Connection | null>(resumed?.connection ?? null)
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [accountId, setAccountId] = useState(resumed?.accountId ?? '')
+  // The member's connected accounts (deploy/connections.ts): one is picked, or a new token is added.
+  const list = useConnections()
+  const accounts = list.filter(entry => isActive(entry)).flatMap(entry => entry.accounts)
+  const [accountId, setAccountId] = useState(() => {
+    const asked = wantedFromUrl().account
+    return asked && activeToken(asked) ? asked : accounts.length === 1 ? accounts[0]!.id : ''
+  })
+  const token = accountId ? activeToken(accountId) : null
+  const connection = accountId ? connectionFor(accountId) : null
+  const adding = useAddToken()
   const [releases, setReleases] = useState<Offer[] | null>(null)
   const [picked, setPicked] = useState<Offer | null>(null)
   const [bundle, setBundle] = useState<Bundle | null>(null)
@@ -84,48 +89,34 @@ export default function Installer() {
   // Why the finished install could not be added to "Aplikasi saya" (the app itself is fine).
   const [recordProblem, setRecordProblem] = useState('')
 
-  const cf: Cf | null = useMemo(() => connection ? relayClient(connection.token) : null, [connection])
+  const cf: Cf | null = useMemo(() => token ? relayClient(token) : null, [token])
   // An upgrade keeps the secrets the app has, so a recovery kit is only for new ones; a backup comes first when the
   // new version adds database migrations.
   const kitNeeded = !installed || (!!secrets && Object.keys(secrets).length > 0)
   const ready = !!secrets && (kitSaved || !!kitStored || !kitNeeded) && (!installed?.newMigrations.length || backedUp)
-  const stage: Stage = !connection || !accountId ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
+  const stage: Stage = !cf ? 'connect' : !picked || !bundle ? 'choose' : !ready || (!busy && !result && steps.verify.state === 'waiting') ? 'configure' : 'install'
 
   useEffect(() => {
     getJson<InstallerConfig>('/api/installer/config').then(async loaded => {
       setConfig(loaded)
       const finished = loaded.oauthClientId ? await finishOAuth(loaded.oauthClientId).catch((reason: Error) => { setError(reason.message); return null }) : null
       if (finished) {
-        setConnection(finished.connection)
-        if (isWanted(finished.resume)) {
-          if (finished.resume.returnTo) {
-            rememberConnection(finished.connection, '') // the other page reads it on mount
-            navigate(finished.resume.returnTo, { replace: true })
-          }
-          else setWanted(finished.resume)
+        const saved = await adding.add(finished.token)
+        if (isWanted(finished.resume) && finished.resume.returnTo) navigate(finished.resume.returnTo, { replace: true })
+        else {
+          if (isWanted(finished.resume)) setWanted(finished.resume)
+          if (saved) pickFrom(saved.accounts, isWanted(finished.resume) ? finished.resume.account : undefined)
         }
       }
     }, (reason: Error) => setError(reason.message))
     getJson<Catalog>('/api/releases').then(catalog => setReleases(catalog.releases), () => setReleases([]))
   }, [])
 
-  useEffect(() => {
-    if (connection) rememberConnection(connection, accountId)
-    else forgetConnection()
-  }, [connection, accountId])
-
-  useEffect(() => {
-    if (!cf) return
-    setBusy(true)
-    cf({ method: 'GET', path: '/accounts?per_page=50' }).then(response => {
-      const list = ok<Account[]>(response, 'Membaca akun') ?? []
-      if (!list.length) throw new Error('Token ini tidak punya akses ke akun mana pun.')
-      setAccounts(list)
-      if (list.length === 1) setAccountId(list[0]!.id)
-      else if (!list.some(item => item.id === accountId)) setAccountId('') // a kept choice the token cannot reach
-      setError('')
-    }).catch((reason: Error) => { setError(reason.message); setConnection(null) }).finally(() => setBusy(false))
-  }, [cf])
+  /** After a token is added: its account when it reaches one (or the one an upgrade asked for). */
+  function pickFrom(reached: { id: string }[], asked?: string) {
+    if (asked && reached.some(item => item.id === asked)) setAccountId(asked)
+    else if (reached.length === 1) setAccountId(reached[0]!.id)
+  }
 
   useEffect(() => {
     setSubdomain(undefined)
@@ -154,12 +145,12 @@ export default function Installer() {
 
   // Open with the app asked for (an upgrade from "Aplikasi saya", a pick on the landing page) once an account is chosen.
   useEffect(() => {
-    if (!wanted.app || !releases || picked || busy || !connection || !accountId) return
+    if (!wanted.app || !releases || picked || busy || !cf) return
     const app = wanted.app
     setWanted(NOTHING_WANTED)
     // A hidden app is not in the catalog, but whoever runs it still upgrades to the version an admin offers.
     void choose(app, wanted.worker)
-  }, [wanted, releases, picked, busy, connection, accountId])
+  }, [wanted, releases, picked, busy, cf])
 
   async function choose(usecase: string, name = '') {
     setError('')
@@ -237,7 +228,7 @@ export default function Installer() {
       })
       if (!done.live) setSteps(old => ({ ...old, live: { state: 'done', detail: 'belum menjawab; alamat workers.dev baru bisa butuh beberapa menit' } }))
       setResult(done)
-      setRecordProblem(await recordInstallation(connection!.token, { accountId, workerName, usecase: bundle.release.usecase, version: bundle.release.version }))
+      setRecordProblem(await recordInstallation(token!, { accountId, workerName, usecase: bundle.release.usecase, version: bundle.release.version }))
     } catch (reason) {
       setSteps(old => ({ ...old, [current]: { state: 'failed', detail: (reason as Error).message } }))
       setError((reason as Error).message)
@@ -258,17 +249,22 @@ export default function Installer() {
       <p className="text-muted-foreground">Aplikasi berjalan di akun Anda sendiri, di paket gratis Workers. Installer tidak menyimpan token maupun rahasia aplikasi.</p>
     </header>
 
-    {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+    {(error || adding.error) && <Alert variant="destructive" role="alert"><CircleAlert /><AlertTitle>Ada masalah</AlertTitle><AlertDescription>{error || adding.error}</AlertDescription></Alert>}
+    {adding.dialog}
 
     <Section number={1} title="Hubungkan Cloudflare" active={stage === 'connect'}
-      description={connection && account ? `Terhubung ke akun ${account.name}${connection.via === 'oauth' ? ' (berlaku sampai ' + new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.` : undefined}>
+      description={cf && connection && account ? `Terhubung ke akun ${account.name}${connection.via === 'oauth' ? ' (berlaku sampai ' + new Date(connection.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}.` : undefined}>
       {!config ? <CardContent><Loader2 className="animate-spin" /></CardContent>
-        : !connection ? <Connect config={config} onConnected={setConnection} busy={busy} setBusy={setBusy} resume={wanted} />
-        : !accountId && accounts.length > 1 ? <CardContent className="space-y-2">
-          <p className="text-sm">Pilih akun tempat aplikasi dipasang:</p>
-          <div className="flex flex-wrap gap-2">{accounts.map(item => <Button key={item.id} variant="outline" onClick={() => setAccountId(item.id)}>{item.name}</Button>)}</div>
+        : !cf ? <CardContent className="space-y-5">
+          {accounts.length > 0 && <div className="space-y-2">
+            <p className="text-sm">Pilih akun yang sudah terhubung:</p>
+            <div className="flex flex-wrap gap-2">{accounts.map(item => <Button key={item.id} variant="outline" onClick={() => setAccountId(item.id)}>{item.name}</Button>)}</div>
+            <p className="pt-2 text-sm text-muted-foreground">Atau hubungkan akun lain:</p>
+          </div>}
+          <Connect config={config} busy={busy || adding.busy} setBusy={setBusy} resume={wanted}
+            onConnected={next => void adding.add(next).then(saved => { if (saved) pickFrom(saved.accounts, wanted.account) })} />
         </CardContent> : null}
-      {connection && !busy && stage !== 'install' && <CardFooter><button type="button" className="text-sm underline" onClick={() => { setConnection(null); setAccounts([]); setAccountId('') }}>Ganti akun atau token</button></CardFooter>}
+      {cf && !busy && stage !== 'install' && <CardFooter><button type="button" className="text-sm underline" onClick={() => setAccountId('')}>Ganti akun atau token</button></CardFooter>}
     </Section>
 
     <Section number={2} title="Pilih aplikasi" active={stage === 'choose'}>

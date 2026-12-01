@@ -6,7 +6,7 @@ import { assetsIgnore, readBundle, type WranglerJson } from './deploy/bundle'
 import type { Cf, CfCall, CfResult } from './deploy/cloudflare'
 import { inspectInstalled, install, type InstallHooks, type StepId } from './deploy/install'
 import { migrationsAfter, scriptMetadata, unsupportedBindings } from './deploy/script'
-import { parseStored } from './deploy/oauth'
+import { inspectToken, isActive, lostPermissions, parseConnections, withConnection, type Connection } from './deploy/connections'
 import { kitData, makeSecrets, recoveryKit, SETUP_CODE } from './deploy/secrets'
 import { readKit, saveKit, setupLink } from './deploy/kit'
 
@@ -482,24 +482,50 @@ describe('install', () => {
   })
 })
 
-describe('a connection kept for the tab', () => {
+describe('the member\'s Cloudflare connections', () => {
   const now = 1_000_000
-  const stored = (changes: object = {}) => JSON.stringify({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'oauth' }, accountId: ACCOUNT, ...changes })
-
-  it('is resumed, with the chosen account, until shortly before it expires', () => {
-    expect(parseStored(stored(), now)).toEqual({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'oauth' }, accountId: ACCOUNT })
-    expect(parseStored(stored({ connection: { token: 'tok', expiresAt: now + 30_000, via: 'oauth' } }), now)).toBeNull()
-    expect(parseStored(stored({ connection: { token: 'tok', expiresAt: now - 1, via: 'token' } }), now)).toBeNull()
+  const OTHER = 'b'.repeat(32)
+  const all = { r2: true, kv: true, zone: true }
+  const connection = (token: string, accounts: string[], changes: Partial<Connection> = {}): Connection => ({
+    token: token.padEnd(24, 'x'), expiresAt: now + 3_600_000, via: 'token', remember: false, addedAt: now,
+    accounts: accounts.map(id => ({ id, name: `akun ${id.slice(0, 1)}` })), can: Object.fromEntries(accounts.map(id => [id, all])), ...changes,
   })
 
-  it('is ignored when nothing, garbage, or something of another shape was kept', () => {
-    for (const raw of [null, '', 'not json', '{}', JSON.stringify({ connection: { token: '', expiresAt: now + 3_600_000, via: 'oauth' } }),
-      JSON.stringify({ connection: { token: 'tok', expiresAt: 'soon', via: 'oauth' } }), JSON.stringify({ connection: { token: 'tok', expiresAt: now + 3_600_000, via: 'other' } })]) {
-      expect(parseStored(raw, now)).toBeNull()
+  it('keeps one token per account: a newer one takes the accounts it reaches from older ones', () => {
+    const first = connection('first', [ACCOUNT, OTHER])
+    const second = connection('second', [OTHER], { addedAt: now + 1 })
+    const list = withConnection([first], second)
+    expect(list.map(entry => [entry.token.slice(0, 6), entry.accounts.map(account => account.id)])).toEqual([['firstx', [ACCOUNT]], ['second', [OTHER]]])
+    expect(list[0]!.can).toEqual({ [ACCOUNT]: all })
+    expect(withConnection(list, connection('third', [ACCOUNT, OTHER])).map(entry => entry.token.slice(0, 5))).toEqual(['third'])
+  })
+
+  it('reads well-formed connections only, expired ones included, and remembers API tokens only', () => {
+    const kept = [connection('kept', [ACCOUNT], { expiresAt: now - 1 }), connection('oauth', [OTHER], { via: 'oauth', remember: true })]
+    const parsed = parseConnections(JSON.stringify([...kept, { token: 'short', expiresAt: now, via: 'token', addedAt: now, accounts: [], can: {} }, { ...kept[0], via: 'other' }, { ...kept[0], accounts: [{ id: 'nope', name: 'x' }] }]))
+    expect(parsed.map(entry => entry.token.slice(0, 5))).toEqual(['keptx', 'oauth'])
+    expect(parsed[1]!.remember).toBe(false)
+    expect(isActive(parsed[0]!, now)).toBe(false)
+    expect(isActive(connection('a', [ACCOUNT], { expiresAt: now + 30_000 }), now)).toBe(false)
+    for (const raw of [null, '', 'not json', '{}']) expect(parseConnections(raw)).toEqual([])
+  })
+
+  it('names the permissions a replacing token would take away', () => {
+    expect(lostPermissions(all, { r2: true, kv: true, zone: false })).toEqual(['zone'])
+    expect(lostPermissions({ r2: true, kv: false, zone: false }, all)).toEqual([])
+    expect(lostPermissions(undefined, undefined)).toEqual([])
+  })
+
+  it('tests what a token may do in each account it reaches', async () => {
+    const paths: string[] = []
+    const cf: Cf = async call => {
+      paths.push(call.path)
+      if (call.path.startsWith('/accounts?')) return { status: 200, success: true, result: [{ id: ACCOUNT, name: 'Toko', extra: 1 }], errors: [] }
+      const denied = call.path.startsWith('/zones')
+      return { status: denied ? 403 : 200, success: !denied, result: [], errors: [] }
     }
-  })
-
-  it('has no account when none was chosen yet', () => {
-    expect(parseStored(stored({ accountId: undefined }), now)?.accountId).toBe('')
+    expect(await inspectToken(cf)).toEqual({ accounts: [{ id: ACCOUNT, name: 'Toko' }], can: { [ACCOUNT]: { r2: true, kv: true, zone: false } } })
+    expect(paths).toEqual(['/accounts?per_page=50', `/accounts/${ACCOUNT}/r2/buckets?per_page=1`, `/accounts/${ACCOUNT}/storage/kv/namespaces?per_page=1`, `/zones?account.id=${ACCOUNT}&per_page=1`])
+    await expect(inspectToken(async () => ({ status: 200, success: true, result: [], errors: [] }))).rejects.toThrow(/tidak punya akses/)
   })
 })
