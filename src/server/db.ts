@@ -67,6 +67,8 @@ export class Db extends DurableObject<Cloudflare.Env> {
   createBackupTicket(token: string | null, password: unknown) { return this.#lock.write(() => backup.createBackupTicket(this.ctx.storage, this.env.AUTH_PEPPER, this.#tickets, token, password)) }
   /** Takes the write lock as the backup; not wrapped in `write`. */
   startBackup(token: string | null, ticket: unknown, mode?: BackupMode) { return backup.startBackup(this.ctx.storage, this.#lock, this.#tickets, token, ticket, mode) }
+  /** Takes the write lock as the backup, and marks its code used while holding it; not wrapped in `write`. */
+  startBackupExport(code: unknown, mode?: BackupMode) { return backup.startBackupExport(this.ctx.storage, this.#lock, this.env.BACKUP_EXPORT_CODE, code, mode) }
 }
 
 const withAlarm = plugins.active.filter(plugin => plugin.alarm)
@@ -92,8 +94,9 @@ export const METHOD_KINDS = {
     'fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError',
     // Does nothing unless a plugin has an alarm hook.
     ...(alarmPlugin ? [] : ['alarm']),
-    // Takes the lock itself as the backup; it does not wait for it like a write.
-    'startBackup'],
+    // Take the lock themselves as the backup; they do not wait for it like a write. startBackupExport records its code
+    // as used while it holds the lock, which no write or other backup can share.
+    'startBackup', 'startBackupExport'],
   write: [...pluginKinds.flatMap(k => k.write),
     // A plugin's alarm takes the lock for each step.
     ...(alarmPlugin ? ['alarm'] : []),
