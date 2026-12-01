@@ -91,10 +91,12 @@ for (const { method, path, handler } of routes) app.on(method, path, handler)
 const authScreen = (c: Context<Env>) => spaPage(c, <Script src="/src/ui/auth.tsx" />)
 
 // Account screens. Setup is the only screen until the first admin exists.
-app.get('/:screen{login|setup|signup|password}', async (c) => {
+app.get('/:screen{login|setup|signup|password|recover}', async (c) => {
   const screen = c.req.param('screen')
   const { setup, user } = await database(c.env).authStatus(sessionToken(c))
   if (setup) return screen === 'setup' ? authScreen(c) : c.redirect('/setup')
+  // Admin recovery exists only while the Worker has ADMIN_RECOVERY_CODE; a signed-in visitor may use it too.
+  if (screen === 'recover') return c.env.ADMIN_RECOVERY_CODE ? authScreen(c) : c.notFound()
   const googleOnly = c.get('publicSettings')?.['auth.loginMode'] === 'google-only'
   if (screen === 'setup' || (screen === 'signup' && (googleOnly || !c.get('publicSettings')?.['auth.publicSignup']))) {
     const next = c.req.query('next')

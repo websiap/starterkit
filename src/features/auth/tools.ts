@@ -1,8 +1,11 @@
 import type { AuthUser } from '@/features/auth/contract'
-import { defineTool } from '@/server/tool'
+import { defineTool, type ToolConsent } from '@/server/tool'
 
 // Tools of the auth plugin (docs/mcp/SPEC.md 5): only the caller's own profile. Account changes, credentials and the
 // user list stay in the browser.
+
+/** The consent page's words for these tools (`ToolConsent`). */
+export const consent: ToolConsent = { read: 'Membaca profil akun Anda.' }
 
 export default {
   'auth.me': defineTool<Record<string, never>, AuthUser>({
