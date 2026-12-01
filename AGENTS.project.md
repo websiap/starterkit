@@ -16,6 +16,9 @@ Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,
 - Roles are the starter's: `admin` (Pengelola rumah) and `member` (Anggota). Data is shared by every signed-in
   account except personal wallets, the couple module, and per-member preferences, which `server.ts` checks.
 - Every write checks that its module is enabled before writing, with no `await` between.
+- Realtime (SPEC 4.2) is part of every screen: the `family` plugin's `afterWrite` sends only
+  `{t, m: <module>, by}` to open sockets and the client refetches. Never put record contents on the socket. Every
+  query key starts with its module name so invalidation works.
 - `family` is the only plugin with an `alarm`; other plugins schedule work by inserting `family_jobs` rows in the
   same transaction as their write.
 - Amounts are whole rupiah integers. Dates are `YYYY-MM-DD` in the family timezone.

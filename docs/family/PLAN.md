@@ -18,12 +18,18 @@ log at the end.
 - [ ] 1.1 Project config: `areas: 'combined'`, `disabled: ['home', 'notes']`, `mobileNav`, `roleLabels`.
 - [ ] 1.2 Family settings (name, timezone, module switches); per-member module preferences; module guard helper.
 - [ ] 1.3 R2 `FILES` binding, authenticated file route, browser-side image resize.
-- [ ] 1.4 Beranda shell (cards filled by later phases), Quick add sheet shell, Aktivitas.
-- [ ] 1.5 Public `/` page; "Bagikan ke WhatsApp" for a new account.
-- [ ] 1.6 `src/project/installer.json`.
+- [ ] 1.4 Realtime (SPEC 4.2): `/api/family/live`, `fetch`/`init`/`afterWrite` hooks, session re-check, client
+      socket with backoff and query invalidation, reconnect indicator, toast for others' changes. Tests modelled on
+      catatbareng's `expenses-realtime.test.ts`.
+- [ ] 1.5 Beranda shell (cards filled by later phases), Quick add sheet shell, Aktivitas.
+- [ ] 1.6 Public `/` page; "Bagikan ke WhatsApp" for a new account.
+- [ ] 1.7 `src/project/installer.json`.
 
 Acceptance: a turned-off module answers 404 and disappears from the menu and Beranda; its data is back when it is
-turned on again.
+turned on again. A change in one browser shows in a second browser (other account) within 2 s without a
+refresh; a socket whose session expired is closed with 4001; no record content ever goes over the socket.
+
+Every later phase repeats the realtime check for its own screens (two browsers, no refresh).
 
 ## Phase 2: `money`
 
@@ -46,12 +52,11 @@ turned on again.
 - [ ] 4.1 Calendar events, special dates, read-only items from other modules, conflict hint.
 - [ ] 4.2 Conversation card decks (own prompts), quality time, journal.
 
-## Phase 5: notifications and live updates
+## Phase 5: notifications
 
 - [ ] 5.1 `family` alarm and `family_jobs` runner (the only alarm owner).
 - [ ] 5.2 Web Push with a VAPID key pair generated and stored on first use; per-member kinds; in-app bell.
-- [ ] 5.3 Hibernating WebSocket; `afterWrite` sends module names only.
-- [ ] 5.4 Service worker for the shell and push (no API caching).
+- [ ] 5.3 Service worker for the shell and push (no API caching).
 
 ## Phase 6: `worship`
 
@@ -73,4 +78,5 @@ turned on again.
 
 ## Log
 
-- 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day.
+- 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day; realtime moved
+  into phase 1 as a core requirement.

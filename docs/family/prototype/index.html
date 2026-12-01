@@ -101,6 +101,12 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 .opts{display:flex;flex-wrap:wrap;gap:8px}
 .opts button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 13px;font-weight:600;min-height:42px}
 .opts button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.live{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--ok)}
+.live i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.live.off{color:var(--soft)}
+.flash{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:var(--sunsoft)}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
 .notes ul{margin:0;padding-left:20px;color:var(--soft)}
 .notes li{margin:4px 0}
 .small{font-size:13px;color:var(--soft)}
@@ -131,6 +137,9 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
     <div class="panel">
       <h3 style="margin-top:0">Modul aktif</h3>
       <div class="opts" id="modOpts"></div>
+      <h3>Realtime</h3>
+      <p class="small" style="margin:0 0 10px">Anggap Dimas sedang memakai HP-nya sendiri. Perubahannya langsung muncul di layar ini tanpa refresh (SPEC 4.2).</p>
+      <div class="opts"><button id="remote">Dimas mengubah dari HP-nya</button><button id="drop">Putuskan koneksi 6 detik</button></div>
       <h3>Masuk sebagai</h3>
       <div class="opts" id="userOpts"></div>
       <h3>Layar ini</h3>
@@ -223,6 +232,7 @@ let S;
 const load=()=>{try{const r=localStorage.getItem('rk-proto-2');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
 const save=()=>{try{localStorage.setItem('rk-proto-2',JSON.stringify(S))}catch{}};
 load();
+let online=true,flashKey=null;
 let tab='beranda',sub={uang:'transaksi',rumah:'tugas',lainnya:null};
 
 const money=n=>S.hide?'Rp •••':'Rp'+fmt.format(n);
@@ -255,7 +265,7 @@ const NOTES={
 
 function renderChrome(){
   const t=TABS.find(x=>x[0]===tab);
-  $('title').innerHTML=esc(t[1])+`<small>${tab==='beranda'?'Halo, '+esc(mem(S.user).name)+' · Rabu, 2 Desember':'Keluarga Pratama'}</small>`;
+  $('title').innerHTML=esc(t[1])+`<small>${tab==='beranda'?'Halo, '+esc(mem(S.user).name)+' · Rabu, 2 Desember':'Keluarga Pratama'} · ${online?'<span class="live"><i></i>Langsung</span>':'<span class="live off"><i></i>Menyambung ulang…</span>'}</small>`;
   $('hide').innerHTML=svg(S.hide?'eyeoff':'eye');$('hide').setAttribute('aria-pressed',S.hide);
   $('bell').innerHTML=svg('bell')+'<span class="dot"></span>';
   $('fab').innerHTML=svg('plus',2.4);
@@ -373,6 +383,7 @@ function render(){
   if(TABS.find(x=>x[0]===tab)?.[3]&&!S.modules[TABS.find(x=>x[0]===tab)[3]])tab='beranda';
   renderChrome();
   $('screen').innerHTML={beranda,uang,rumah,agenda,lainnya}[tab]();
+  if(flashKey){const[a,b]=flashKey.split(':');const el=tab==='beranda'?$('screen').querySelector('.card:last-child'):(tab===a&&sub[a]===b)?$('screen').querySelector('.card'):null;el?.classList.add('flash');flashKey=null}
   save();
 }
 
@@ -408,6 +419,22 @@ function saveQuick(){
   closeSheet();render();
 }
 
+// Simulates an event from another device: the server sends {t:'changed',m,by}, the app refetches and shows a toast.
+let remoteN=0;
+function remoteChange(){
+  if(!online){toast('Sedang terputus. Perubahan Dimas akan terlihat setelah tersambung lagi.');return}
+  const other=S.members.find(m=>m.id!==S.user)?.id??'dimas';
+  const acts=[
+    ()=>{const n=['Galon air','Kecap manis','Pisang 1 sisir'][remoteN%3];S.shop.push({id:S.nextId++,name:n,by:other,got:false});return['house','menambah '+n+' ke belanja','rumah:belanja']},
+    ()=>{const c=S.chores.find(c=>!c.done);if(!c)return null;c.done=true;return['house','menandai '+c.title+' selesai','rumah:tugas']},
+    ()=>{if(!S.modules.money)return null;S.entries.push({id:S.nextId++,date:TODAY,type:'out',amount:18000,cat:'transport',wallet:'bca',note:'Parkir kantor',by:other});return['money','mencatat Parkir kantor Rp18.000','uang:transaksi']}
+  ];
+  let r=null;for(let i=0;i<acts.length&&!r;i++)r=acts[(remoteN+i)%acts.length]();
+  remoteN++;if(!r)return;
+  log(r[1]);S.activity[0].who=other;flashKey=r[2];
+  render();toast(nameOf(other)+' '+r[1]);
+}
+
 function go(id){
   if(id==='selesai'){
     if(!canWrite())return;
@@ -441,6 +468,8 @@ document.addEventListener('click',e=>{
   if(t.id==='fab'){openSheet();return}
   if(t.id==='hide'){S.hide=!S.hide;render();return}
   if(t.id==='bell'){toast('Notifikasi: Listrik PLN jatuh tempo 3 hari lagi.');return}
+  if(t.id==='remote'){remoteChange();return}
+  if(t.id==='drop'){online=false;render();setTimeout(()=>{online=true;render();toast('Tersambung lagi. Data dimuat ulang.')},6000);return}
   if(t.id==='reset'){S=SEED();tab='beranda';render();toast('Data contoh dikembalikan.');return}
   if(t.id==='copyInv'){navigator.clipboard?.writeText($('tmp-pw').value).then(()=>toast('Link disalin.'),()=>toast('Salin manual dari kolom di atas.'));return}
 });

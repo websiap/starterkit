@@ -6,6 +6,7 @@
   interactive prototype `docs/family/prototype/index.html`.
 - The product is self-hosted (one deployment per family, decided by the user on 2026-12-02). An earlier draft
   with trial, price, and payment is in git history only.
+- Realtime across devices is a core requirement (SPEC 4.2, PLAN 1.4), built on catatbareng's pattern.
 - Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Rumah Kita" (working name).
 - No feature code yet. `home` and `notes` are still enabled; phase 1.1 changes that.
 - Committed on `usecase/family`, not pushed (pushing waits for the user).

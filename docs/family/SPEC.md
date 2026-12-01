@@ -24,6 +24,8 @@ The closest starter project is `usecase/catatbareng` (one household's shared exp
 
 - Installable by a non-developer through the web installer (`src/project/installer.json`), on the Cloudflare
   free plan.
+- **Realtime:** a change made on one device shows on every other open device within about 2 seconds, without a
+  refresh (section 4.2).
 - Mobile-first, installable PWA; works on a phone browser without a store.
 - Each module can be turned on or off for the family (admin setting), and hidden per member.
 - Data stays in the family's account; the starter's backup and restore cover everything.
@@ -46,7 +48,7 @@ The starter's roles are used as they are; only their labels change (`roleLabels`
 | `admin` | Pengelola rumah | Everything, plus accounts, module switches, settings, backup. The first admin is created at `/setup` right after installing. Several admins are allowed (both parents). |
 | `member` | Anggota | Reads and writes every enabled module. |
 
-- Children do not get accounts. A parent records their data (child profiles, see 5.6).
+- Children do not get accounts. A parent records their data (child profiles, see 4.7).
 - No limit on the number of accounts.
 
 ## 3. Accounts
@@ -84,7 +86,41 @@ Each member may also hide an enabled module from their own menu (a preference in
 - **Export:** transactions as CSV for every member; the full backup is the starter's.
 - **Family settings** (admin): family name, timezone (default `Asia/Jakarta`), module switches.
 
-### 4.2 `money` (Uang)
+### 4.2 Realtime (part of `family`)
+
+Every module is built on this from its first screen; it is not added later. The pattern is the one
+`usecase/catatbareng` uses (`src/features/catatbareng/realtime.ts` there).
+
+**Server**
+- `GET /api/family/live` (a session route) upgrades to a WebSocket and forwards to `Db.fetch`; the `family`
+  plugin's `fetch` hook accepts it with `state.acceptWebSocket(socket, ['family'])` (hibernatable, so idle sockets
+  cost nothing) and stores `{ sessionHash, userId }` as the socket's attachment. `init` sets a ping/pong
+  auto-response so keep-alives never wake the object.
+- `afterWrite` (runs inside the write lock after every write method) maps the method name to its module by prefix
+  (`money…` → `money`, `house…` → `house`, …) and sends each open socket of this plugin
+  `{"t":"changed","m":"<module>","by":<userId>}`. **Never record contents**: a personal wallet or the couple module
+  must not leak through the socket. The client refetches through the normal routes, which apply the access rules.
+- Before each send the socket's session is checked again (expired, revoked, deactivated, or must change password →
+  close with 4001 "Sesi berakhir"). `webSocketMessage` answers `ready`; `webSocketClose`/`Error` only close.
+  WebSocket hooks never write.
+- A write method that fails sends nothing (`afterWrite` sees the error result and skips it).
+
+**Browser**
+- `client.ts` `session` hook opens one socket per tab after sign-in; `logout` closes it.
+- On `changed`: invalidate the React Query keys of module `m` (every query key starts with its module name), plus
+  `beranda` and `activity`. React Query refetches only what is on screen.
+- When the change came from another account, show a small toast built from the newest activity row
+  ("Dimas menambah Telur ke belanja"); the activity route, not the socket, supplies the text.
+- Reconnect with backoff (1 s doubling to 30 s), immediately on `online` and when the tab becomes visible; after a
+  reconnect invalidate everything, since events may have been missed. A small "Menyambung ulang…" indicator shows
+  after 5 s disconnected; writes still go through HTTP and work without the socket.
+- Concurrent edits: every record carries `version`; a stale edit gets 409 and the form offers "Muat ulang".
+  Ticking a checklist item (chore, shopping, mutaba'ah) sends the wanted state (`done: true` or `false`), never
+  "toggle", so two people ticking at once agree.
+
+**Not in v1:** typing indicators, presence, offline writes queued for later (catatbareng has one; revisit after v1).
+
+### 4.3 `money` (Uang)
 
 - **Wallets** (Dompet): cash, bank, e-wallet, credit card; opening balance; balance = opening + entries.
   Shared wallets (default) and personal wallets (visible to their owner only, checked in `server.ts`).
@@ -106,7 +142,7 @@ Each member may also hide an enabled module from their own menu (a preference in
   **Net worth** (Neraca) = wallets + assets − debts.
 - **Reports** (Laporan): monthly cash flow for 6 months, spending by category, by member, budget vs actual.
 
-### 4.3 `house` (Rumah)
+### 4.4 `house` (Rumah)
 
 - **Chores & routines** (Tugas): title, assignee (a member or "siapa saja"), repeat (none, daily, weekly days,
   monthly day), due time, done by whom and when. "Pembagian" view: done count per member this week.
@@ -122,14 +158,14 @@ Each member may also hide an enabled module from their own menu (a preference in
   next due, cost recorded as an expense.
 - **Emergency** (Darurat): important numbers and notes (PLN, PDAM, hospital, family doctor), one tap to call.
 
-### 4.4 `agenda` (Agenda)
+### 4.5 `agenda` (Agenda)
 
 - **Calendar** (Kalender): family events (title, date/time or all day, who, repeat, reminder), month and list views,
   conflict hint when two events of the same member overlap.
 - **Special dates** (Hari spesial): birthdays and anniversaries, yearly reminder, age/years shown.
 - Bills, chores, maintenance, and meal entries appear on the calendar read-only (from their modules).
 
-### 4.5 `couple` (Berdua)
+### 4.6 `couple` (Berdua)
 
 - **Conversation cards** (Kartu obrolan): decks of prompts written for this project (e.g. "Kenangan", "Mimpi",
   "Keuangan", "Ringan"); draw one, mark as discussed, add a note. Only the two accounts chosen as the couple
@@ -137,7 +173,7 @@ Each member may also hide an enabled module from their own menu (a preference in
 - **Quality time**: log moments (date, what, optional photo); Beranda shows "x hari sejak terakhir berdua".
 - **Journal** (Jurnal): family entries with date and photo, visible to everyone.
 
-### 4.6 `worship` (Ibadah, off by default)
+### 4.7 `worship` (Ibadah, off by default)
 
 - **Prayer times** computed in the browser with the `adhan` library, Kemenag parameters (Fajr 20°, Isha 18°),
   city chosen from a bundled list of Indonesian cities with coordinates (no network call). Countdown on Beranda.
@@ -162,8 +198,7 @@ Each member may also hide an enabled module from their own menu (a preference in
 - Files (receipt and inventory photos, journal pictures) live in R2 (`FILES`, created by the installer as
   `<worker-name>-files`), keys `<plugin>/<id>`, served only through an authenticated route. Images are resized
   in the browser before upload (≤ 1600 px, JPEG/WebP, ≤ 2 MB).
-- Live updates: one hibernating WebSocket per open app; `afterWrite` sends "changed: <module>", never record
-  contents; the client refetches.
+- Live updates: see 4.2.
 
 ## 6. Screens
 
