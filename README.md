@@ -254,7 +254,7 @@ Create a **Web application** OAuth client in [Google Auth Platform](https://cons
 
 In **Admin → Pengaturan → Login Google**, save the Client ID and Client Secret, enable Google login, and click **Simpan**. **Panduan konfigurasi** opens a right-hand sheet (full width on mobile) without leaving the form or discarding unsaved edits. It explains Google Console setup and shows this site's exact callback URI. No Google environment variables are used. The secret is encrypted using the existing `SETTINGS_KEY` and is never returned by settings APIs. Back up that key with the database. Until enabled with both credentials saved, Google routes are unavailable and the button is hidden.
 
-Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
+Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. In the default login mode a new Google account's username comes from its email: `Budi.Santoso+kerja@gmail.com` becomes `budi-santoso`, then `budi-santoso-2` and so on when taken; it is set once and does not follow later email changes. It is random (`google_…`) when the email gives fewer than three usable characters, or when the project formats usernames itself (`username.normalize`). The username is visible to whoever sees account names, and for a Gmail address it nearly gives away the email. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
 
 Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: name, username, read-only email, role and join date are displayed as account details. Editing the name and changing the password open dialogs without leaving the profile; a successful password change still revokes sessions and requires login again. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
 
@@ -646,7 +646,7 @@ The rule is checked. On a project branch (Worker name other than `starter`), `bu
 
 ## Keep a project up to date
 
-On the project branch, with no uncommitted changes:
+After a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
 
 ```bash
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
@@ -662,6 +662,8 @@ bun run check-branches usecase/resto   # some of them
 ```
 
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
+
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
 
 ## Gotchas
 
