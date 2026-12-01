@@ -8,6 +8,11 @@ export type SettingSection = {
   description?: string
   /** Sections sort by `order`, then by `id`. Starter sections use multiples of 100. */
   order: number
+  /**
+   * A boolean setting of this section that turns its feature on. While it is off (an unsaved edit counts), the
+   * settings page shows only that setting, so a feature nobody uses stays one line.
+   */
+  toggle?: string
 }
 
 type Common = {
