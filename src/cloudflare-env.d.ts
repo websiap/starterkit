@@ -11,5 +11,10 @@ declare namespace Cloudflare {
      * (`bun run recovery-code`, or the web installer). Not in .dev.vars.example.
      */
     ADMIN_RECOVERY_CODE?: string
+    /**
+     * Optional. `<expiry, Unix seconds>.<64 hex>`: lets its holder download one full backup at /api/backup/export
+     * without signing in (the web installer's "Backup sekarang"). Not in .dev.vars.example.
+     */
+    BACKUP_EXPORT_CODE?: string
   }
 }
