@@ -127,12 +127,9 @@ input,select{width:100%;min-height:46px;border-radius:12px;border:1px solid var(
 
   <section class="notes">
     <h2>Prototype Rumah Kita</h2>
-    <p>Aplikasi rumah tangga bersama untuk satu keluarga: uang, tagihan, tugas, belanja, stok dapur, agenda, waktu berdua, dan ibadah. Semua tombol di ponsel bisa dicoba. Data di sini contoh keluarga fiktif dan hanya tersimpan di browser ini.</p>
+    <p>Aplikasi rumah tangga self-hosted: satu keluarga memasang salinannya sendiri di akun Cloudflare mereka, lalu semua anggota mencatat uang, tagihan, tugas, belanja, stok dapur, agenda, waktu berdua, dan ibadah bersama. Semua tombol di ponsel bisa dicoba. Data di sini contoh keluarga fiktif dan hanya tersimpan di browser ini.</p>
     <div class="panel">
-      <h3 style="margin-top:0">Status paket keluarga</h3>
-      <div class="opts" id="planOpts"></div>
-      <p class="small" style="margin-top:10px">Saat terkunci, data tetap bisa dilihat dan diekspor, tapi mencatat ditolak (SPEC 4.1).</p>
-      <h3>Modul aktif</h3>
+      <h3 style="margin-top:0">Modul aktif</h3>
       <div class="opts" id="modOpts"></div>
       <h3>Masuk sebagai</h3>
       <div class="opts" id="userOpts"></div>
@@ -164,11 +161,11 @@ const TODAY='2026-12-02';
 const fmt=new Intl.NumberFormat('id-ID');
 
 const SEED=()=>({
-  plan:'trial',user:'rina',hide:false,
-  modules:{money:true,house:true,agenda:true,couple:true,worship:true},
+  user:'rina',hide:false,
+  modules:{money:true,house:true,agenda:true,couple:true,worship:false},
   members:[
-    {id:'rina',name:'Rina',role:'Pemilik',color:'#e4572e'},
-    {id:'dimas',name:'Dimas',role:'Anggota',color:'#1d3557'}
+    {id:'rina',name:'Rina',role:'Pengelola rumah',color:'#e4572e',user:'rina'},
+    {id:'dimas',name:'Dimas',role:'Anggota',color:'#1d3557',user:'dimas'}
   ],
   wallets:[{id:'tunai',name:'Tunai',kind:'Tunai',open:450000},{id:'bca',name:'BCA bersama',kind:'Bank',open:6250000},{id:'gopay',name:'GoPay Rina',kind:'E-wallet',open:320000,personal:'rina'}],
   cats:[{id:'dapur',name:'Makan & dapur',budget:3000000},{id:'transport',name:'Transport',budget:800000},{id:'tagihan',name:'Rumah & tagihan',budget:1500000},{id:'anak',name:'Anak & sekolah',budget:1200000},{id:'sehat',name:'Kesehatan',budget:400000},{id:'hiburan',name:'Hiburan',budget:500000}],
@@ -223,8 +220,8 @@ const CARDS=[
 const PRAY=[['Subuh','04.03'],['Dzuhur','11.42'],['Ashar','15.08'],['Maghrib','17.59'],['Isya','19.13']];
 
 let S;
-const load=()=>{try{const r=localStorage.getItem('rk-proto');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
-const save=()=>{try{localStorage.setItem('rk-proto',JSON.stringify(S))}catch{}};
+const load=()=>{try{const r=localStorage.getItem('rk-proto-2');S=r?JSON.parse(r):SEED()}catch{S=SEED()}};
+const save=()=>{try{localStorage.setItem('rk-proto-2',JSON.stringify(S))}catch{}};
 load();
 let tab='beranda',sub={uang:'transaksi',rumah:'tugas',lainnya:null};
 
@@ -243,7 +240,8 @@ const totalBudget=()=>S.cats.reduce((s,c)=>s+c.budget,0);
 
 let toastT;
 const toast=msg=>{const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)};
-const canWrite=()=>{if(S.plan==='locked'){toast('Masa coba habis. Aktifkan akses seumur hidup untuk lanjut mencatat.');return false}return true};
+const canWrite=()=>true;
+const isAdmin=()=>mem(S.user)?.role==='Pengelola rumah';
 const log=text=>{S.activity.unshift({who:S.user,text,at:'baru saja'});S.activity=S.activity.slice(0,50)};
 
 const TABS=[['beranda','Beranda','home'],['uang','Uang','wallet','money'],['rumah','Rumah','house','house'],['agenda','Agenda','cal','agenda'],['lainnya','Lainnya','more']];
@@ -252,7 +250,7 @@ const NOTES={
   uang:'Modul Uang (SPEC 5.2): transaksi dengan pencatat, anggaran per kategori dengan peringatan 80%/100%, tagihan rutin dengan tombol Bayar, dompet bersama dan pribadi.',
   rumah:'Modul Rumah (SPEC 5.3): tugas dengan penanggung jawab, daftar belanja yang jadi satu pengeluaran saat selesai, stok dapur dengan batas minimum dan kedaluwarsa, menu mingguan.',
   agenda:'Modul Agenda (SPEC 5.4): acara keluarga, hari spesial, dan item dari modul lain (tagihan, perawatan) yang tampil hanya-baca.',
-  lainnya:'Lainnya: Berdua (kartu obrolan), Ibadah, anggota dan undangan lewat WhatsApp, aktivasi akses dengan klaim pembayaran, pilihan modul (SPEC 3, 4, 5.5, 5.6).'
+  lainnya:'Lainnya: Berdua (kartu obrolan), Ibadah, Aktivitas; untuk pengelola rumah juga Anggota (tambah akun, bagikan ke WhatsApp) dan Pengaturan rumah (saklar modul). SPEC 3, 4.1, 4.5, 4.6.'
 };
 
 function renderChrome(){
@@ -262,9 +260,7 @@ function renderChrome(){
   $('bell').innerHTML=svg('bell')+'<span class="dot"></span>';
   $('fab').innerHTML=svg('plus',2.4);
   $('nav').innerHTML=TABS.filter(x=>!x[3]||S.modules[x[3]]).map(([id,l,ic])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${svg(ic)}${l}</button>`).join('');
-  const left=daysBetween(TODAY,'2026-12-04');
-  $('banner').innerHTML=S.plan==='trial'?`<div class="banner trial"><span>Masa coba tersisa ${left} hari</span><button data-go="aktifkan">Aktifkan</button></div>`:S.plan==='locked'?`<div class="banner locked"><span>Masa coba habis. Data aman, mencatat dikunci.</span><button data-go="aktifkan">Aktifkan</button></div>`:'';
-  $('planOpts').innerHTML=[['trial','Masa coba'],['locked','Terkunci'],['lifetime','Seumur hidup']].map(([v,l])=>`<button data-plan="${v}" aria-pressed="${S.plan===v}">${l}</button>`).join('');
+  $('banner').innerHTML='';
   $('modOpts').innerHTML=[['money','Uang'],['house','Rumah'],['agenda','Agenda'],['couple','Berdua'],['worship','Ibadah']].map(([v,l])=>`<button data-mod="${v}" aria-pressed="${S.modules[v]}">${l}</button>`).join('');
   $('userOpts').innerHTML=S.members.map(m=>`<button data-user="${m.id}" aria-pressed="${S.user===m.id}">${esc(m.name)} (${esc(m.role)})</button>`).join('');
   $('screenNote').textContent=NOTES[tab];
@@ -337,7 +333,7 @@ function rumah(){
   let h=segs('rumah',[['tugas','Tugas'],['belanja','Belanja'],['stok','Stok'],['menu','Menu']]);
   if(sub.rumah==='tugas'){
     const count=id=>S.chores.filter(c=>c.who===id&&c.done).length;
-    h+=`<div class="card"><h2>Hari ini</h2>${S.chores.map(choreRow).join('')}</div><div class="card"><h2>Pembagian minggu ini</h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${count(m.id)+ (m.id==='dimas'?6:4)} tugas selesai</span></div></div>`).join('')}</div>`;
+    h+=`<div class="card"><h2>Hari ini</h2>${S.chores.map(choreRow).join('')}</div><div class="card"><h2>Pembagian minggu ini</h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${count(m.id)+({dimas:6,rina:4}[m.id]??0)} tugas selesai</span></div></div>`).join('')}</div>`;
   }
   if(sub.rumah==='belanja'){
     const got=S.shop.filter(s=>s.got).length;
@@ -357,8 +353,8 @@ function agenda(){
 function lainnya(){
   const p=sub.lainnya;
   if(!p){
-    const items=[['berdua','Berdua','Kartu obrolan dan waktu berdua','couple'],['ibadah','Ibadah','Hafalan, mutaba\'ah, zakat','worship'],['anggota','Anggota & undangan',S.members.length+' dari 6 akun'],['aktifkan','Akses seumur hidup',S.plan==='lifetime'?'Aktif':'Rp89.000 sekali bayar'],['aktivitas','Aktivitas','Semua perubahan di rumah ini']];
-    return `<div class="card menu">${items.filter(i=>!i[3]||S.modules[i[3]]).map(([id,t,s])=>`<div class="row" data-go="${id}" role="button" tabindex="0"><div class="t"><b>${t}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></div>`).join('')}</div>`;
+    const items=[['berdua','Berdua','Kartu obrolan dan waktu berdua','couple'],['ibadah','Ibadah','Hafalan, mutaba\'ah, zakat','worship'],['aktivitas','Aktivitas','Semua perubahan di rumah ini'],['anggota','Anggota',S.members.length+' akun','admin'],['pengaturan','Pengaturan rumah','Nama, zona waktu, modul','admin'],['backup','Backup','Unduh dan pulihkan semua data','admin']];
+    return `<div class="card menu">${items.filter(i=>!i[3]||(i[3]==='admin'?isAdmin():S.modules[i[3]])).map(([id,t,s])=>`<div class="row" data-go="${id}" role="button" tabindex="0"><div class="t"><b>${t}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></div>`).join('')}</div>`;
   }
   const back=`<button class="link" data-go="" style="margin-bottom:10px;font-size:15px">‹ Lainnya</button>`;
   if(p==='berdua'){
@@ -366,11 +362,9 @@ function lainnya(){
     return back+`<div class="cardq"><span>Kartu ${S.cardIdx%CARDS.length+1} · ${esc(c.deck)}</span><p>${esc(c.q)}</p><span>Hanya Rina dan Dimas yang melihat ini</span></div><div style="display:flex;gap:8px;margin:12px 0"><button class="btn ghost" style="flex:1" data-go="nextcard">Kartu lain</button><button class="btn" style="flex:1" data-go="discussed">Sudah dibahas</button></div><div class="card"><h2>Waktu berdua</h2><div class="row"><div class="t"><b>Nonton berdua</b><span>${dayLabel(S.lastTogether)}</span></div></div><button class="btn sm" data-go="together">Catat hari ini</button></div><p class="small">${S.discussed.length} kartu sudah dibahas. Contoh pertanyaan ditulis untuk prototype ini.</p>`;
   }
   if(p==='ibadah')return back+`<div class="card"><h2>Hafalan Aisyah</h2>${[['An-Nas','Selesai',100],['Al-Falaq','Selesai',100],['Al-Ikhlas','Selesai',100],['Al-Lahab','Ayat 1–3',60],['An-Nasr','Belum',0]].map(([s,st,p])=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-weight:600">${s}</b><span class="small">${st}</span></div><div class="bar"><i style="width:${p}%"></i></div></div>`).join('')}</div><div class="card"><h2>Mutaba'ah hari ini</h2>${[['Sholat 5 waktu',true],['Tilawah 1 halaman',true],['Dzikir pagi',false],['Sedekah',false]].map(([t,d],i)=>`<div class="row ${d?'done':''}"><button class="chk" aria-pressed="${d}" data-mut="${i}">${d?svg('check',3):''}</button><div class="t"><b>${t}</b></div></div>`).join('')}</div><div class="card"><h2>Zakat maal</h2><p class="small" style="margin:0">Harta tercatat ${money(visibleWallets().reduce((s,w)=>s+balance(w),0)+31500000)}. Nisab dihitung dari harga emas yang kamu isi. Kalkulator lengkap di aplikasi.</p></div>`;
-  if(p==='anggota')return back+`<div class="card"><h2>Anggota rumah <span class="small">${S.members.length}/6</span></h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${esc(m.role)}</span></div></div>`).join('')}<div class="row"><span class="av" style="background:var(--sunsoft)">A</span><div class="t"><b>Aisyah</b><span>Profil anak, tanpa akun</span></div></div></div><div class="card"><h2>Undang anggota</h2><p class="small" style="margin:0 0 10px">Satu link untuk satu orang, berlaku 7 hari.</p><button class="btn red" style="width:100%" data-go="invite">Buat link undangan</button><div id="inviteOut"></div></div>`;
-  if(p==='aktifkan'){
-    if(S.plan==='lifetime')return back+`<div class="card"><h2>Akses seumur hidup aktif</h2><p class="small" style="margin:0">Diverifikasi pengelola. Semua pembaruan fitur berikutnya termasuk.</p></div>`;
-    return back+`<div class="card hero"><div class="sub">Sekali bayar untuk satu keluarga</div><div class="big">Rp89.123</div><div class="sub">Harga Rp89.000 + kode unik 123 supaya transfer mudah dicocokkan</div></div><div class="card"><h2>1. Bayar</h2><div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center"><div style="aspect-ratio:1;border-radius:14px;background:repeating-conic-gradient(var(--ink) 0 25%,var(--app) 0 50%) 0 0/16px 16px;border:8px solid var(--app)" aria-label="Contoh gambar QRIS"></div><p class="small" style="margin:0">Scan QRIS dari bank atau e-wallet apa pun, atau transfer ke rekening yang tertera di sini.</p></div></div><div class="card"><h2>2. Kirim bukti</h2><form id="claim"><label for="cl-name">Nama pengirim</label><input id="cl-name" required value="Rina Pratama"><label for="cl-proof">Foto bukti bayar</label><input id="cl-proof" type="file" accept="image/*"><button class="btn red" style="width:100%;margin-top:14px">Kirim klaim</button></form></div><p class="small">Pengelola memeriksa dalam 1×24 jam kerja. Selama menunggu, data tetap aman.</p>`;
-  }
+  if(p==='anggota')return back+`<div class="card"><h2>Anggota rumah <span class="small">${S.members.length} akun</span></h2>${S.members.map(m=>`<div class="row">${av(m.id)}<div class="t"><b>${esc(m.name)}</b><span>${esc(m.role)} · @${esc(m.user)}</span></div></div>`).join('')}<div class="row"><span class="av" style="background:var(--sunsoft)">A</span><div class="t"><b>Aisyah</b><span>Profil anak, tanpa akun</span></div></div></div><div class="card"><h2>Tambah akun</h2><form id="addacc"><label for="acc-name">Nama</label><input id="acc-name" required placeholder="mis. Nenek Sri"><label for="acc-user">Username</label><input id="acc-user" required placeholder="nenek-sri" autocapitalize="off"><button class="btn red" style="width:100%;margin-top:14px">Buat akun</button></form><div id="inviteOut"></div></div>`;
+  if(p==='pengaturan')return back+`<div class="card"><h2>Rumah</h2><label for="set-name">Nama keluarga</label><input id="set-name" value="Keluarga Pratama"><label for="set-tz">Zona waktu</label><select id="set-tz"><option>Asia/Jakarta (WIB)</option><option>Asia/Makassar (WITA)</option><option>Asia/Jayapura (WIT)</option></select></div><div class="card"><h2>Modul</h2>${[['money','Uang','Transaksi, anggaran, tagihan, dompet'],['house','Rumah','Tugas, belanja, stok, menu'],['agenda','Agenda','Kalender dan hari spesial'],['couple','Berdua','Kartu obrolan untuk Rina dan Dimas'],['worship','Ibadah','Waktu sholat, hafalan, mutaba\'ah, zakat']].map(([k,l,d])=>`<div class="row"><div class="t"><b>${l}</b><span>${d}</span></div><button class="chk" data-mod="${k}" aria-pressed="${S.modules[k]}" aria-label="Modul ${l}">${S.modules[k]?svg('check',3):''}</button></div>`).join('')}<p class="small" style="margin:8px 0 0">Modul yang dimatikan tetap menyimpan datanya.</p></div>`;
+  if(p==='backup')return back+`<div class="card"><h2>Backup</h2><p class="small" style="margin:0 0 12px">Semua data rumah ini ada di akun Cloudflare keluarga sendiri. Unduh backup secara berkala dan simpan di tempat aman.</p><button class="btn" style="width:100%" data-go="dlbackup">Unduh backup</button></div>`;
   if(p==='aktivitas')return back+`<div class="card"><h2>Aktivitas</h2>${S.activity.map(a=>`<div class="row">${av(a.who)}<div class="t"><b style="font-weight:500;font-size:14px"><strong>${esc(nameOf(a.who))}</strong> ${esc(a.text)}</b><span>${esc(a.at)}</span></div></div>`).join('')}</div>`;
   return back;
 }
@@ -425,11 +419,7 @@ function go(id){
   if(id==='nextcard'){S.cardIdx++;render();return}
   if(id==='discussed'){if(!canWrite())return;S.discussed.push(S.cardIdx%CARDS.length);S.cardIdx++;toast('Ditandai sudah dibahas.');render();return}
   if(id==='together'){if(!canWrite())return;S.lastTogether=TODAY;log('mencatat waktu berdua');toast('Tercatat. Semoga menyenangkan.');render();return}
-  if(id==='invite'){
-    if(S.members.length>=6){toast('Rumah ini sudah penuh.');return}
-    const link='https://rumahkita.example/gabung/k7Qm2xA9';
-    $('inviteOut').innerHTML=`<label for="inv">Link untuk satu orang</label><input id="inv" readonly value="${link}"><div style="display:flex;gap:8px;margin-top:10px"><a class="btn" style="flex:1;text-align:center;text-decoration:none;background:#1f7a4d;color:#fff" href="https://wa.me/?text=${encodeURIComponent('Gabung ke rumah kita di aplikasi Rumah Kita: '+link)}" target="_blank" rel="noopener">Bagikan ke WhatsApp</a><button class="btn ghost" style="flex:1" id="copyInv">Salin</button></div>`;return;
-  }
+  if(id==='dlbackup'){toast('Di aplikasi asli, file backup terenkripsi diunduh di sini.');return}
   sub.lainnya=id||null;tab='lainnya';render();
 }
 
@@ -445,7 +435,6 @@ document.addEventListener('click',e=>{
   if(d.mut){t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');t.innerHTML=t.getAttribute('aria-pressed')==='true'?svg('check',3):'';t.closest('.row').classList.toggle('done');return}
   if(d.pay){if(!canWrite())return;const b=S.bills.find(x=>x.id==d.pay);b.paid=true;S.entries.push({id:S.nextId++,date:TODAY,type:'out',amount:b.amount,cat:'tagihan',wallet:'bca',note:b.name,by:S.user});log(`membayar ${b.name} Rp${fmt.format(b.amount)}`);toast(b.name+' lunas dan tercatat sebagai pengeluaran.');render();return}
   if(d.tobuy){if(!canWrite())return;const s=S.stock.find(x=>x.id==d.tobuy);if(!S.shop.some(x=>x.name===s.name))S.shop.push({id:S.nextId++,name:s.name,by:S.user,got:false});toast(s.name+' masuk daftar belanja.');render();return}
-  if(d.plan){S.plan=d.plan;render();return}
   if(d.mod){S.modules[d.mod]=!S.modules[d.mod];render();return}
   if(d.user){S.user=d.user;render();return}
   if(d.close!==undefined){closeSheet();return}
@@ -453,7 +442,7 @@ document.addEventListener('click',e=>{
   if(t.id==='hide'){S.hide=!S.hide;render();return}
   if(t.id==='bell'){toast('Notifikasi: Listrik PLN jatuh tempo 3 hari lagi.');return}
   if(t.id==='reset'){S=SEED();tab='beranda';render();toast('Data contoh dikembalikan.');return}
-  if(t.id==='copyInv'){navigator.clipboard?.writeText($('inv').value).then(()=>toast('Link disalin.'),()=>toast('Salin manual dari kolom di atas.'));return}
+  if(t.id==='copyInv'){navigator.clipboard?.writeText($('tmp-pw').value).then(()=>toast('Link disalin.'),()=>toast('Salin manual dari kolom di atas.'));return}
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('sheetbg').classList.contains('open'))closeSheet();
@@ -469,7 +458,14 @@ document.addEventListener('submit',e=>{
     S.entries.push({id:S.nextId++,date:TODAY,type:'out',amount,cat:'dapur',wallet:$('d-wal').value,note:'Belanja: '+got.map(s=>s.name).join(', '),by:S.user});
     S.shop=S.shop.filter(s=>!s.got);log(`menyelesaikan belanja Rp${fmt.format(amount)}`);closeSheet();toast('Satu pengeluaran tercatat di Makan & dapur.');render();
   }
-  if(e.target.id==='claim'){toast('Klaim terkirim. Kode pesanan RK-0123. Pengelola akan memeriksa.');setTimeout(()=>{S.plan='lifetime';render();toast('Simulasi: pengelola menyetujui. Akses seumur hidup aktif.')},2200)}
+  if(e.target.id==='addacc'){
+    const name=$('acc-name').value.trim(),user=$('acc-user').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,'');
+    if(!name||user.length<3){toast('Username minimal 3 huruf atau angka.');return}
+    const pw='Kopi-'+Math.random().toString(36).slice(2,8)+'-'+Math.floor(10+Math.random()*89);
+    S.members.push({id:user,name,role:'Anggota',color:'#7a5a00',user});log('menambah akun '+name);render();
+    const msg=`Halo ${name}, akunmu di Rumah Kita sudah dibuat.\nAlamat: https://rumah.keluargapratama.workers.dev\nUsername: ${user}\nKata sandi sementara kuberikan langsung.`;
+    $('inviteOut').innerHTML=`<label for="tmp-pw">Kata sandi sementara (berikan langsung, jangan lewat chat grup)</label><input id="tmp-pw" readonly value="${esc(pw)}"><div style="display:flex;gap:8px;margin-top:10px"><a class="btn" style="flex:1;text-align:center;text-decoration:none;background:#1f7a4d;color:#fff" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Bagikan ke WhatsApp</a><button class="btn ghost" style="flex:1" id="copyInv">Salin kata sandi</button></div><p class="small">Pesan WhatsApp berisi alamat dan username saja. ${esc(name)} wajib mengganti kata sandi saat pertama masuk.</p>`;
+  }
 });
 render();
 }
