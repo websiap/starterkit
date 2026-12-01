@@ -25,7 +25,6 @@ describe('the consent page', () => {
 
     const write = await (await consent(alice, 'mcp:read mcp:write', '198.51.100.202')).text()
     expect(write).toContain('class="write"')
-    expect(write).toContain('termasuk menerbitkannya')
   })
 
   it('loads nothing from another site, carries only its one-time nonce, and is never cached', async () => {

@@ -3,7 +3,7 @@ import { defineSettings, type ValuesOf } from '@/features/settings/define'
 const declaration = defineSettings({
   sections: [
     { id: 'auth', title: 'Akun & Login', description: 'Aturan login dan pembuatan akun.', order: 100 },
-    { id: 'auth-google', title: 'Login Google', description: 'Konfigurasi login Google untuk pengguna.', order: 110 },
+    { id: 'auth-google', title: 'Login Google', description: 'Konfigurasi login Google untuk pengguna.', order: 110, toggle: 'auth.googleEnabled' },
   ],
   settings: {
     'auth.loginMode': {

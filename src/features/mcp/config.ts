@@ -1,7 +1,10 @@
 // What the MCP settings mean at runtime. Pure: the settings validation and the Durable Object both use it.
 import { CLIENT_PRESETS, type ClientPreset } from './clients'
 
-export type McpSettings = { enabled: boolean; baseUrl: string; allowedClients: string[] }
+export type McpSettings = { enabled: boolean; baseUrl: string; allowedClients: string[]; access: McpAccess }
+
+/** Who may connect: every active account (`user`), or admins only. Not in the fingerprint: a change pauses, never revokes. */
+export type McpAccess = 'user' | 'admin'
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -24,7 +27,11 @@ export type McpRuntime = {
   clients: ClientPreset[]
   /** What the configuration fingerprint covers: the origin and the sorted client IDs. */
   binding: string
+  access: McpAccess
 }
+
+/** Whether an account of `role` may authorize, call and refresh under `config`. */
+export const mcpAllows = (config: McpRuntime, role: 'admin' | 'member') => config.access === 'user' || role === 'admin'
 
 /** Origins of the allowed clients' redirect URIs: the only browser origins that get CORS headers (a browser-based client such as the Inspector). */
 export const browserOrigins = (config: McpRuntime) => [...new Set(config.clients.flatMap(client => client.redirectUris.map(uri => new URL(uri).origin)))]
@@ -40,5 +47,5 @@ export function runtimeOf(settings: McpSettings): McpRuntime | null {
   const loopback = origin.startsWith('http:')
   const clients = CLIENT_PRESETS.filter(preset => settings.allowedClients.includes(preset.id) && (!preset.development || loopback))
   if (clients.length === 0) return null
-  return { origin, resource: `${origin}/mcp`, clients, binding: JSON.stringify([origin, clients.map(preset => preset.id).sort()]) }
+  return { origin, resource: `${origin}/mcp`, clients, binding: JSON.stringify([origin, clients.map(preset => preset.id).sort()]), access: settings.access }
 }

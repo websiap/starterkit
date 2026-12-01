@@ -21,3 +21,6 @@ export function updatePublicSettings(patch: PublicSettings) {
 }
 
 export const useSiteTitle = () => useSyncExternalStore(subscribe, () => siteTitle(current))
+
+/** The public settings, re-rendering after `updatePublicSettings`. */
+export const usePublicSettings = () => useSyncExternalStore(subscribe, () => current)

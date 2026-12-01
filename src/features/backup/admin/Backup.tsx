@@ -64,7 +64,7 @@ export default function Backup() {
   /** What the chosen mode puts in the file for a table. Schema only keeps the `_migrations` rows. */
   const rowsIncluded = (table: string) => mode === 'schema' ? table === '_migrations' : !excluded.has(table)
 
-  return <div className="mx-auto max-w-3xl space-y-6">
+  return <div className="max-w-3xl space-y-6">
     <div className="space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">Backup database</h1>
       <p className="text-sm text-muted-foreground">Unduh seluruh isi database sebagai satu file <code>.sql</code>. Buka dengan <code>sqlite3</code> atau DB Browser for SQLite, atau pakai untuk memindahkan data ke lingkungan lain.</p>

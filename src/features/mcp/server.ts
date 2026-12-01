@@ -5,7 +5,7 @@ import type { AuthError } from '@/features/auth/contract'
 import { activeAccount, administrator, sessionHash } from '@/features/auth/server'
 import { getSetting } from '@/features/settings/read'
 import { presetByClientId } from './clients'
-import { runtimeOf, type McpRuntime } from './config'
+import { mcpAllows, runtimeOf, type McpRuntime } from './config'
 import { parseScopes, type McpAuthResult, type McpConnection, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { configFingerprint, newToken, sha256Hex, tokenHash, userFingerprint } from './tokens'
@@ -32,7 +32,7 @@ type GrantRow = {
 
 /** The live configuration, or null while MCP is off or unusable (fails closed). */
 export const runtime = (sql: SqlStorage): McpRuntime | null =>
-  runtimeOf({ enabled: getSetting(sql, 'mcp.enabled'), baseUrl: getSetting(sql, 'mcp.baseUrl'), allowedClients: getSetting(sql, 'mcp.allowedClients') })
+  runtimeOf({ enabled: getSetting(sql, 'mcp.enabled'), baseUrl: getSetting(sql, 'mcp.baseUrl'), allowedClients: getSetting(sql, 'mcp.allowedClients'), access: getSetting(sql, 'mcp.access') === 'admin' ? 'admin' : 'user' })
 
 const GRANT_COLUMNS = 'g.id, g.user_id, g.client_id, g.resource, g.scopes, g.config_fp, g.user_fp, g.created_at, g.idle_expires_at, g.expires_at, g.revoked_at, g.last_refreshed_at'
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -55,7 +55,7 @@ export async function authenticate(sql: SqlStorage, state: DurableObjectState, t
   if (row.resource !== config.resource || !config.clients.some(client => client.clientId === row.client_id)) return invalid
   const account = activeAccount(sql, row.user_id)
   const scopes = parseScopes(row.scopes)
-  if (!account || account.user.must_change_password || !scopes) return invalid
+  if (!account || account.user.must_change_password || !scopes || !mcpAllows(config, account.user.role)) return invalid
   const [configFp, userFp] = await Promise.all([configFingerprint(config.binding), userFingerprint(account.passwordHash, account.user.role)])
   if (row.config_fp !== configFp || row.user_fp !== userFp) return invalid
   const wait = rateWindowsOf(state).hit(`user:${row.user_id}`, CALLS_PER_MINUTE, MINUTE, now)
@@ -88,7 +88,7 @@ export async function issueGrant(storage: Storage, input: { userId: number; clie
   const { sql } = storage
   const config = runtime(sql)
   const account = activeAccount(sql, input.userId)
-  if (!config || !account || account.user.must_change_password || input.scopes.length === 0
+  if (!config || !account || account.user.must_change_password || !mcpAllows(config, account.user.role) || input.scopes.length === 0
     || !config.clients.some(client => client.clientId === input.clientId)) return { error: 'unavailable' }
   const accessToken = newToken('at')
   const refreshToken = newToken('rt')
@@ -138,7 +138,8 @@ export async function refreshGrant(storage: Storage, refreshToken: unknown, clie
     const row = refreshRow(sql, hash)
     if (!row) return invalidGrant
     if (row.consumed_at !== null) { revoke(sql, row.id, now); return invalidGrant }
-    if (row.revoked_at !== null || !config || !account || account.user.must_change_password) return invalidGrant
+    // A role MCP is not open to (`mcp.access`) pauses the grant like an inactive account: refused, not revoked.
+    if (row.revoked_at !== null || !config || !account || account.user.must_change_password || !mcpAllows(config, account.user.role)) return invalidGrant
     const bound = row.client_id === clientId && row.resource === config.resource && config.clients.some(client => client.clientId === row.client_id)
       && row.config_fp === configFp && row.user_fp === userFp
     const live = row.expires_at > now && row.idle_expires_at > now && row.refresh_expires_at > now

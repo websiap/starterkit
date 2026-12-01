@@ -12,6 +12,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run --maxWorkers=2",
     "auth:recover": "bun scripts/recover-admin.mjs",
+    "auth:recovery-code": "bun scripts/recovery-code.mjs",
     "build": "vite build",
     "prepreview": "bun scripts/setup-dev-vars.mjs",
     "preview": "bun run build && vite preview",
