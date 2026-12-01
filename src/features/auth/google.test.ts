@@ -1,8 +1,9 @@
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { LOGIN } from '@/app.config'
+import { LOGIN, NORMALIZE_USERNAME } from '@/app.config'
 import { database } from '@/server/db'
+import { usernameFromEmail } from './server'
 import { SIGNUP_EDITABLE, STARTER_ACCOUNTS, bootstrapAdmin, call, loginName } from '../../../tests/helpers'
 
 // Deployment secrets are absent in the test Worker. Exercise account/state policy through the real RPC,
@@ -114,6 +115,19 @@ describe('Google browser-bound state RPC', () => {
   })
 })
 
+describe('usernameFromEmail', () => {
+  it('turns the local part into a valid username, or null', () => {
+    expect(usernameFromEmail('Budi.Santoso@gmail.com')).toBe('budi-santoso')
+    expect(usernameFromEmail('budi+kerja@gmail.com')).toBe('budi')
+    expect(usernameFromEmail('a..b--c__d@x.test')).toBe('a-b-c__d')
+    expect(usernameFromEmail('-.budi.-@x.test')).toBe('budi')
+    expect(usernameFromEmail('ab@x.test')).toBeNull()
+    expect(usernameFromEmail('...@x.test')).toBeNull()
+    expect(usernameFromEmail(`${'a'.repeat(39)}.b@x.test`)).toBe('a'.repeat(39))
+    expect(usernameFromEmail(`${'a'.repeat(60)}@x.test`)).toBe('a'.repeat(40))
+  })
+})
+
 describe('Google account policy RPC', () => {
   it('cannot bootstrap the first administrator even when signup is enabled in storage', async () => {
     await inMain(storage => {
@@ -150,6 +164,24 @@ describe('Google account policy RPC', () => {
     expect(again.token).not.toBe(first.token)
     expect(await db().authStatus(again.token)).toMatchObject({ user: { id: first.user.id } })
     expect(await counts()).toEqual({ users: 2, sessions: 3 })
+  })
+
+  it.skipIf(!SIGNUP_EDITABLE || LOGIN !== 'username' || !!NORMALIZE_USERNAME)('names a new account after its email, with a number when taken', async () => {
+    const { cookie } = await bootstrapAdmin()
+    await signup(cookie, true)
+    expect((await googleAccount('sub-1', 'Budi.Santoso+kerja@example.test')).user.username).toBe('budi-santoso')
+    expect((await googleAccount('sub-2', 'budi.santoso@other.test')).user.username).toBe('budi-santoso-2')
+    expect((await googleAccount('sub-3', 'budi_santoso@other.test')).user.username).toBe('budi_santoso')
+    expect((await googleAccount('sub-4', 'budi-santoso@third.test')).user.username).toBe('budi-santoso-3')
+    expect((await googleAccount('sub-5', 'ab@example.test')).user.username).toMatch(/^google_[a-f0-9]{32}$/)
+    // The name stays when the Google email changes.
+    expect((await googleAccount('sub-1', 'new.name@example.test')).user.username).toBe('budi-santoso')
+  })
+
+  it.skipIf(!SIGNUP_EDITABLE || LOGIN !== 'username' || !NORMALIZE_USERNAME)('keeps a random username when the project formats usernames itself', async () => {
+    const { cookie } = await bootstrapAdmin()
+    await signup(cookie, true)
+    expect((await googleAccount('sub-1', 'budi@example.test')).user.username).toMatch(/^google_[a-f0-9]{32}$/)
   })
 
   it.skipIf(!SIGNUP_EDITABLE)('rejects invalid provider identity/email input without creating users or sessions', async () => {
