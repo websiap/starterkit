@@ -216,6 +216,54 @@ describe('installations', () => {
     expect(await list(alice)).toEqual([])
   })
 
+  it('deletes the owner\'s app from Cloudflare, then its record; keeps the record when the Worker stays', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const { id } = await (await record(alice)).json<Installation>()
+    vi.restoreAllMocks()
+    const real = globalThis.fetch
+    const base = `${CLOUDFLARE_API}/accounts/${ACCOUNT}`
+    const calls: string[] = []
+    let scriptDelete = 500
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init)
+      if (!request.url.startsWith(CLOUDFLARE_API)) return real(input as RequestInfo, init)
+      const answer = (status: number, result: unknown) => Response.json({ success: status < 400, result, errors: [] }, { status })
+      if (!request.url.startsWith(base) || request.headers.get('authorization') !== TOKEN) return answer(401, null)
+      const path = request.url.slice(base.length)
+      calls.push(`${request.method} ${path}`)
+      if (request.method === 'GET' && path === '/workers/scripts/resto/settings') {
+        return answer(200, { bindings: [{ type: 'r2_bucket', name: 'FILES', bucket_name: 'resto-files' }, { type: 'durable_object_namespace', name: 'DB' }] })
+      }
+      if (request.method === 'DELETE' && path === '/workers/scripts/resto?force=true') return answer(scriptDelete, null)
+      if (request.method === 'GET' && path === '/workers/domains?service=resto') return answer(200, [{ id: 'dom1', hostname: 'resto.toko.id', service: 'resto' }, { id: 'dom2', hostname: 'other.toko.id', service: 'other' }])
+      if (request.method === 'DELETE' && path === '/workers/domains/dom1') return answer(403, null)
+      if (request.method === 'GET' && path.startsWith('/storage/kv/namespaces?')) return answer(200, [{ id: 'a'.repeat(32), title: 'other-kit' }, { id: 'b'.repeat(32), title: 'resto-kit' }])
+      if (request.method === 'DELETE' && path === `/storage/kv/namespaces/${'b'.repeat(32)}`) return answer(200, null)
+      return answer(404, null)
+    })
+    const remove = (cookie: string, body: unknown = { id, kit: true }, token = TOKEN) =>
+      call('/api/installations/uninstall', { method: 'POST', cookie, headers: { Authorization: token }, body })
+    expect((await remove('')).status).toBe(401)
+    expect((await remove(alice, { id })).status).toBe(400)
+    expect((await remove(bob)).status).toBe(404)
+    expect((await remove(alice, { id, kit: true }, 'Bearer another-token-abcdefghijk')).status).toBe(403)
+    expect(calls).toEqual([])
+    expect((await remove(alice)).status).toBe(502) // Cloudflare refused: nothing else is touched, the record stays
+    expect(calls).toEqual(['GET /workers/scripts/resto/settings', 'DELETE /workers/scripts/resto?force=true'])
+    expect(await list(alice)).toHaveLength(1)
+
+    scriptDelete = 200
+    calls.length = 0
+    const response = await remove(alice)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ buckets: ['resto-files'], domains: ['resto.toko.id'], kit: 'deleted' })
+    expect(calls).toContain(`DELETE /storage/kv/namespaces/${'b'.repeat(32)}`)
+    expect(calls).not.toContain('DELETE /workers/domains/dom2')
+    expect(await list(alice)).toEqual([])
+  })
+
   it('removes an account\'s records when an admin deletes the account', async () => {
     cloudflare()
     const alice = await accountSession(admin, 'alice')

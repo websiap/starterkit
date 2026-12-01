@@ -1,13 +1,12 @@
 // The recovery kit in the user's own account (Q6 of the installer's plan): one Workers KV namespace per app,
 // `<worker>-kit`, bound to no Worker, holding the kit under one key. The installer never keeps a copy; the user reads it
 // back through the relay with their own token. KV is on the Workers free plan without turning anything on, unlike R2.
-import { WORKER_NAME } from '../contract'
+import { kitNamespaceTitle, WORKER_NAME } from '../contract'
 import { ok, type Cf } from './cloudflare'
 import { accountSubdomain } from './install'
 import { isKitData, mergeKit, SETUP_CODE, type KitData } from './secrets'
 
 export const KIT_KEY = 'kit'
-export const kitNamespaceTitle = (workerName: string) => `${workerName}-kit`
 
 type Namespace = { id: string; title: string }
 const PER_PAGE = 100

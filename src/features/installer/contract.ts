@@ -57,6 +57,10 @@ export const USECASE = /^[a-z0-9][a-z0-9-]*$/
 export const VERSION = /^\d+\.\d+\.\d+$/
 export const ACCOUNT_ID = /^[0-9a-f]{32}$/
 export const WORKER_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+/** What deleting an app left (POST /api/installations/uninstall): R2 buckets kept, custom domains not removed, the kit. */
+export type UninstallResult = { buckets: string[]; domains: string[]; kit: 'deleted' | 'kept' | 'none' | 'failed' }
+/** The recovery kit's Workers KV namespace in the member's account (deploy/kit.ts). */
+export const kitNamespaceTitle = (workerName: string) => `${workerName}-kit`
 export const WORKERS_DEV_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/
 
 /** An app a member installed or upgraded through the installer: metadata only, never a token or a secret. */

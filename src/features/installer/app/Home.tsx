@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowUpCircle, CircleAlert, ExternalLink, Info, Loader2, PackagePlus, Plus, Trash2 } from 'lucide-react'
+import { ArrowUpCircle, CircleAlert, ExternalLink, Info, Loader2, PackagePlus, Plus } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/ui/components/alert-dialog'
 import { Alert, AlertDescription } from '@/ui/components/alert'
 import { Badge } from '@/ui/components/badge'
@@ -11,13 +11,14 @@ import { Button } from '@/ui/components/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/tabs'
 import { DetailDrawer, DetailItem, DetailList, useViewParam } from '@/ui/DetailDrawer'
 import { date, request, type Workspace } from '@/ui/shared'
-import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe } from '../contract'
+import { compareVersions, type Installation, type MyInstallations, type Offer, type Probe, type UninstallResult } from '../contract'
 import { activeToken, type Account } from '../deploy/connections'
 import { syncCustomDomain } from '../deploy/domain'
 import { AccountBar, AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { AppIcon } from './AppIcon'
 import { useConnections } from './Connect'
 import { AdminTab, BackupTab, DomainTab, KitTab } from './Tabs'
+import { UninstallSection, uninstallSummary } from './Uninstall'
 import { UpgradeTab } from './Upgrade'
 
 // `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
@@ -77,7 +78,7 @@ function InstallTile() {
   </Link></li>
 }
 
-function Summary({ installation, offer, probe, onForget }: { installation: Installation; offer?: Offer; probe: Probe | undefined; onForget: () => void }) {
+function Summary({ installation, offer, probe, onForget, onBusy, onUninstalled }: { installation: Installation; offer?: Offer; probe: Probe | undefined; onForget: () => void; onBusy: (busy: boolean) => void; onUninstalled: (result: UninstallResult) => void }) {
   const upgrade = upgradeOf(installation, offer)
   return <div className="space-y-6">
     {upgrade && <Alert><ArrowUpCircle /><AlertDescription className="space-y-2">
@@ -93,15 +94,16 @@ function Summary({ installation, offer, probe, onForget }: { installation: Insta
       <DetailItem label="Worker">{installation.worker_name}</DetailItem>
       <DetailItem label="Diperbarui">{date.format(new Date(installation.updated_at))}</DetailItem>
     </DetailList>
-    <div className="space-y-2 border-t pt-4">
+    <div className="flex flex-col items-start gap-3 border-t pt-4">
       <p className="text-sm font-medium text-destructive">Zona bahaya</p>
-      <p className="text-sm text-muted-foreground">Menghapus dari daftar hanya menghapus catatannya. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda.</p>
-      <Button variant="outline" size="sm" className="text-destructive" onClick={onForget}><Trash2 />Hapus dari daftar</Button>
+      <p className="text-sm text-muted-foreground"><strong>Hapus dari daftar</strong> hanya menghapus catatannya: aplikasi dan datanya tetap berjalan. <strong>Hapus aplikasi</strong> menghapus Worker dan seluruh datanya dari akun Cloudflare Anda.</p>
+      <Button variant="outline" size="sm" onClick={onForget}>Hapus dari daftar</Button>
+      <UninstallSection installation={installation} probe={probe} onBusy={onBusy} onDone={onUninstalled} />
     </div>
   </div>
 }
 
-function AppSheet({ installation, offer, onClose, onForget }: { installation: Installation | undefined; offer?: Offer; onClose: () => void; onForget: (installation: Installation) => void }) {
+function AppSheet({ installation, offer, onClose, onForget, onUninstalled }: { installation: Installation | undefined; offer?: Offer; onClose: () => void; onForget: (installation: Installation) => void; onUninstalled: (installation: Installation, result: UninstallResult) => void }) {
   const [params, setParams] = useSearchParams()
   const probe = useQuery<Probe>({ queryKey: installation ? probeKey(installation) : ['installer:none'], enabled: !!installation })
   // An upgrade in progress keeps the sheet and its tab open (closing it would hide the progress, not stop it).
@@ -131,7 +133,7 @@ function AppSheet({ installation, offer, onClose, onForget }: { installation: In
         <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
         <TabsTrigger value="admin" className="flex-none">Admin{probe.data?.setup === true && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
       </TabsList>
-      <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} /></TabsContent>
+      <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} onBusy={setBusy} onUninstalled={result => onUninstalled(installation, result)} /></TabsContent>
       {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} probe={probe.data} onBusy={setBusy} /></TabsContent>}
       <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
       <TabsContent value="backup"><BackupTab installation={installation} probe={probe.data} /></TabsContent>
@@ -158,6 +160,8 @@ export default function Home() {
   const groups = accounts.length > 1 ? accounts.map(account => ({ account, apps: list!.filter(entry => entry.account_id === account.id) })) : [{ account: null, apps: list ?? [] }]
   const accountsOpen = params.get('akun') === '1'
   const setAccountsOpen = (open: boolean) => setParams(current => { const copy = new URLSearchParams(current); if (open) copy.set('akun', '1'); else copy.delete('akun'); return copy })
+
+  const closeSheet = () => setParams(current => { const copy = new URLSearchParams(current); copy.delete('view'); copy.delete('tab'); return copy })
 
   async function forget(installation: Installation) {
     try {
@@ -194,15 +198,18 @@ export default function Home() {
         </section>)}
       </>}
 
-    <AppSheet installation={viewed} offer={viewed ? offers[viewed.usecase] : undefined} onForget={setForgetting}
-      onClose={() => setParams(current => { const copy = new URLSearchParams(current); copy.delete('view'); copy.delete('tab'); return copy })} />
+    <AppSheet installation={viewed} offer={viewed ? offers[viewed.usecase] : undefined} onForget={setForgetting} onClose={closeSheet}
+      onUninstalled={(installation, result) => {
+        closeSheet()
+        toast.success(`${addressOf(installation)} sudah dihapus.`, { description: uninstallSummary(installation, result) || undefined, duration: 20000, closeButton: true })
+      }} />
     <AccountsSheet open={accountsOpen} onOpenChange={setAccountsOpen} accounts={accounts} />
 
     <AlertDialog open={forgetting !== null} onOpenChange={open => { if (!open) setForgetting(null) }}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Hapus {forgetting && addressOf(forgetting)} dari daftar?</AlertDialogTitle>
-          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, buka dasbor Cloudflare. Memperbarui aplikasi lewat installer akan mencatatnya lagi.</AlertDialogDescription>
+          <AlertDialogDescription>Hanya catatannya yang dihapus. Aplikasi dan datanya tetap berjalan di akun Cloudflare Anda; untuk menghapusnya, pakai Hapus aplikasi. Memperbarui aplikasi lewat installer akan mencatatnya lagi.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
