@@ -4,6 +4,8 @@
 # in a temporary worktree, then runs what sync-main would: the identity and core-edit check, typecheck, and tests.
 # The branches themselves are never changed. Only committed changes are tested. Logs stay in the folder it prints.
 # GitHub Actions runs it for every pull request to main and push to main (.github/workflows/check-branches.yml).
+# CHECK_BRANCHES_PASSED=<file>: append `<branch> <merge commit>` for each branch that passed every step (the workflow
+# pushes those after a push to main).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,7 +36,7 @@ for branch in "${branches[@]}"; do
   trees+=("$tree")
 
   merge="merged"
-  if ! git -C "$tree" merge --no-edit "$candidate" >>"$log" 2>&1; then
+  if ! git -C "$tree" merge --no-edit -m "Merge branch '$label' into ${branch#origin/}" "$candidate" >>"$log" 2>&1; then
     conflicts="$(git -C "$tree" diff --name-only --diff-filter=U)"
     if [ -n "$conflicts" ]; then
       git -C "$tree" merge --abort >/dev/null 2>&1
@@ -47,15 +49,17 @@ for branch in "${branches[@]}"; do
   fi
 
   results=("$merge")
+  passed=1
   run() { # run <label> <command...>: in the worktree, output to the log
     echo "--- $1" >>"$log"
-    if (cd "$tree" && "${@:2}") >>"$log" 2>&1; then results+=("$1 ok"); else results+=("$1 FAILED"); failed=1; fi
+    if (cd "$tree" && "${@:2}") >>"$log" 2>&1; then results+=("$1 ok"); else results+=("$1 FAILED"); failed=1; passed=0; fi
   }
   run install bun install --frozen-lockfile
   run identity bun scripts/init-project.mjs --check --base "$candidate"
   run check bun run check
   run test bun run test
   summary+=("$branch|$(IFS=,; echo "${results[*]}" | sed 's/,/, /g')")
+  if [ $passed = 1 ] && [ -n "${CHECK_BRANCHES_PASSED:-}" ]; then echo "${branch#origin/} $(git -C "$tree" rev-parse HEAD)" >>"$CHECK_BRANCHES_PASSED"; fi
   git worktree remove --force "$tree" >/dev/null 2>&1
 done
 
