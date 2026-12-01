@@ -6,12 +6,14 @@ import type { AuthUser } from '@/features/auth/contract'
 import type { McpScope } from '@/features/mcp/contract'
 import { BUSY_MESSAGE, isBusy } from './lock'
 import { plugins, type ResolvedPlugins } from './plugins'
-import type { ToolDb, ToolDefinition, ToolSchema } from './tool'
+import type { ToolConsent, ToolDb, ToolDefinition, ToolSchema } from './tool'
 
 export type RegisteredTool = ToolDefinition & {
   /** `<plugin>.<operation>`: also the MCP tool name. */
   id: string
   scope: McpScope
+  /** The consent page's sentence for this tool's plugin and scope (`consent` in its `tools.ts`), or null for the generic one. */
+  consent: string | null
   /** Checks `run`'s data against `outputSchema` (the SDK's validator, bundled for workerd). */
   checkOutput: (data: unknown) => boolean
 }
@@ -23,18 +25,26 @@ const OPERATION = /^[A-Za-z0-9_-]+$/
 // The MCP tool-name rule of the chosen revision (1 to 128 of letters, digits, `_`, `-`, `.`).
 const MAX_NAME = 128
 
+const MAX_CONSENT = 200
+
+/** A tool module as `import.meta.glob` returns it. */
+export type ToolModule = { default: Record<string, ToolDefinition>; consent?: ToolConsent }
+
 const isSchema = (value: unknown): value is ToolSchema =>
   !!value && typeof value === 'object' && (value as ToolSchema).type === 'object' && (value as ToolSchema).additionalProperties === false
 
 /** Validates and sorts tool modules, keyed by path as `import.meta.glob` returns them. Pure, for tests. */
-export function resolveTools(modules: Record<string, { default: Record<string, ToolDefinition> }>, resolved: ResolvedPlugins): ToolRegistry {
+export function resolveTools(modules: Record<string, ToolModule>, resolved: ResolvedPlugins): ToolRegistry {
   const known = new Set(resolved.all.map(plugin => plugin.name))
   const active = new Set(resolved.active.map(plugin => plugin.name))
   const found: RegisteredTool[] = []
-  for (const [path, { default: map }] of Object.entries(modules)) {
+  for (const [path, { default: map, consent = {} }] of Object.entries(modules)) {
     const owner = /\/features\/([^/]+)\/tools\.ts$/.exec(path)?.[1]
     if (!owner || !known.has(owner)) throw new Error(`${path}: tools belong to the plugin of the same folder, and "${owner}" is not one.`)
     if (!map || typeof map !== 'object') throw new Error(`${path}: the default export must be an object of tools keyed by ID.`)
+    if (!consent || typeof consent !== 'object' || Object.entries(consent).some(([kind, text]) => (kind !== 'read' && kind !== 'write') || typeof text !== 'string' || !text.trim() || text.length > MAX_CONSENT)) {
+      throw new Error(`${path}: consent must be an object of "read" and "write" sentences, each 1 to ${MAX_CONSENT} characters.`)
+    }
     if (!active.has(owner)) continue
     for (const [id, tool] of Object.entries(map)) {
       const name = id.startsWith(`${owner}.`) ? id.slice(owner.length + 1) : null
@@ -49,16 +59,43 @@ export function resolveTools(modules: Record<string, { default: Record<string, T
       }
       if (typeof tool.parse !== 'function' || typeof tool.run !== 'function') throw new Error(`${path}: tool "${id}" needs parse and run.`)
       const output = fromJsonSchema(tool.outputSchema as JsonSchemaType)['~standard']
-      found.push({ ...tool, id, scope: tool.kind === 'read' ? 'mcp:read' : 'mcp:write', checkOutput: data => !('issues' in (output.validate(data) as object)) })
+      found.push({ ...tool, id, scope: tool.kind === 'read' ? 'mcp:read' : 'mcp:write', consent: consent[tool.kind] ?? null, checkOutput: data => !('issues' in (output.validate(data) as object)) })
     }
   }
   return new Map(found.sort((a, b) => (a.id < b.id ? -1 : 1)).map(tool => [tool.id, tool]))
 }
 
-const modules = import.meta.glob<{ default: Record<string, ToolDefinition> }>('/src/features/*/tools.ts', { eager: true })
+const modules = import.meta.glob<ToolModule>('/src/features/*/tools.ts', { eager: true })
 
 /** The tools of this build: those of the active plugins. */
 export const tools = resolveTools(modules, plugins)
+
+export type ConsentLine = { scope: McpScope; text: string }
+
+const GENERIC: Record<McpScope, (plugin: string) => string> = {
+  'mcp:read': plugin => `Membaca data fitur ${plugin} yang bisa dibuka akun Anda.`,
+  'mcp:write': plugin => `Mengubah data fitur ${plugin} atas nama Anda.`,
+}
+const NOTHING: Record<McpScope, string> = {
+  'mcp:read': 'Membaca data yang bisa dibuka akun Anda.',
+  'mcp:write': 'Mengubah data atas nama Anda.',
+}
+
+/**
+ * What the consent page lists for `scopes`: one line per plugin with a tool of that scope the account's role may call,
+ * in its `consent` words, or a generic line naming the plugin. A scope with no such tool keeps one generic line.
+ */
+export function consentLines(registry: ToolRegistry, scopes: readonly McpScope[], role: AuthUser['role']): ConsentLine[] {
+  return scopes.flatMap(scope => {
+    const lines = new Map<string, string>()
+    for (const tool of registry.values()) {
+      const plugin = tool.id.slice(0, tool.id.indexOf('.'))
+      if (tool.scope !== scope || (tool.access === 'admin' && role !== 'admin') || lines.has(plugin)) continue
+      lines.set(plugin, tool.consent ?? GENERIC[scope](plugin))
+    }
+    return lines.size ? [...lines.values()].map(text => ({ scope, text })) : [{ scope, text: NOTHING[scope] }]
+  })
+}
 
 /** Who is calling: what `mcpAuthenticate` answered for this request. */
 export type ToolCaller = { user: AuthUser; grantId: number; scopes: readonly McpScope[] }
