@@ -2,10 +2,11 @@
 // authorization-code flow with PKCE (docs/mcp/SPEC.md 7): a signed-in user approves a consent bound to their browser
 // session, approval stores a one-time code, and the code is exchanged once for the grant's tokens (server.ts).
 // Hashing is awaited before the synchronous SQL steps and never between a check and the write that depends on it.
+import type { AuthRole } from '@/features/auth/contract'
 import { activeAccount, sessionHash, sessionUser } from '@/features/auth/server'
 import { allowsRedirect } from './clients'
 import type { McpRuntime } from './config'
-import { browserOrigins } from './config'
+import { browserOrigins, mcpAllows } from './config'
 import { MCP_SCOPES, parseScopes, type McpScope } from './contract'
 import { rateWindowsOf } from './limits'
 import { issueGrant, prune, refreshGrant, revoke, runtime, type Issued } from './server'
@@ -109,10 +110,10 @@ export function registerClient(sql: SqlStorage, state: DurableObjectState, ip: u
 // ---- Authorization ----------------------------------------------------------------------------------------------
 
 export type Begin =
-  | { status: 'disabled' | 'invalid' | 'login' | 'password' | 'busy' }
+  | { status: 'disabled' | 'invalid' | 'login' | 'password' | 'busy' | 'forbidden' }
   | { status: 'rate_limited'; retryAfter: number }
   | { status: 'redirect'; url: string }
-  | { status: 'consent'; nonce: string; clientId: string; redirectOrigin: string; scopes: McpScope[]; account: string }
+  | { status: 'consent'; nonce: string; clientId: string; redirectOrigin: string; scopes: McpScope[]; account: string; role: AuthRole }
 
 const throttled = (state: DurableObjectState, ip: unknown, now: number) => rateWindowsOf(state).hit(`oauth:${typeof ip === 'string' ? ip.slice(0, 64) : ''}`, OAUTH_PER_MINUTE, MINUTE, now)
 
@@ -143,12 +144,13 @@ export async function beginAuthorization(storage: Storage, state: DurableObjectS
     const account = session ? activeAccount(sql, session.id) : null
     if (!account || !hash) return { status: 'login' }
     if (account.user.must_change_password) return { status: 'password' }
+    if (!mcpAllows(config, account.user.role)) return { status: 'forbidden' }
     prune(sql, now)
     if (pending(sql, now) >= MAX_PENDING) return { status: 'busy' }
     const { request } = parsed
     sql.exec(`INSERT INTO mcp_consents (nonce_hash, user_id, session_hash, client_id, redirect_uri, scopes, state, code_challenge, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, nonceHash, account.user.id, hash, request.clientId, request.redirectUri, request.scopes.join(' '), request.state, request.challenge, now + CONSENT_TTL)
-    return { status: 'consent', nonce, clientId: request.clientId, redirectOrigin: new URL(request.redirectUri).origin, scopes: request.scopes, account: account.user.display_name || account.user.username }
+    return { status: 'consent', nonce, clientId: request.clientId, redirectOrigin: new URL(request.redirectUri).origin, scopes: request.scopes, account: account.user.display_name || account.user.username, role: account.user.role }
   })
 }
 
@@ -175,7 +177,7 @@ export async function decideAuthorization(storage: Storage, token: string | null
     if (!row || row.expires_at <= now || row.session_hash !== hash) return { status: 'invalid' }
     const session = sessionUser(sql, hash)
     const account = session ? activeAccount(sql, session.id) : null
-    if (!account || account.user.id !== row.user_id || account.user.must_change_password) return { status: 'invalid' }
+    if (!account || account.user.id !== row.user_id || account.user.must_change_password || !mcpAllows(config, account.user.role)) return { status: 'invalid' }
     sql.exec('DELETE FROM mcp_consents WHERE nonce_hash = ?', nonceHash)
     const client = config.clients.find(preset => preset.clientId === row.client_id)
     if (!client || !allowsRedirect(client, row.redirect_uri)) return { status: 'invalid' }

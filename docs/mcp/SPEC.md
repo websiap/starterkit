@@ -17,7 +17,7 @@ MCP is a transport for existing application capabilities, not a second backend o
 - OAuth authorization code with PKCE, consent, refresh rotation, revocation and discovery.
 - One client-registration mechanism and one protocol revision, both chosen in PLAN Task 1 from the verified needs of the target clients (section 6, 7.2).
 - Reviewed client presets in `features/mcp/clients.ts`.
-- Global admin enable switch (pause), canonical public URL, allowed-client selection, admin "revoke all connections".
+- Global admin enable switch (pause), who may connect (every user or admins only), canonical public URL, allowed-client selection, admin "revoke all connections".
 - Self-service connection list and revoke at `/app/mcp`.
 - Tests for data ownership, live authorization, token lifecycle, backups and downstream plugin discovery.
 
@@ -177,7 +177,7 @@ Remote logos are never fetched or rendered; metadata is shown as text.
 ### 7.3 Grants and token lifecycle
 
 - Scopes: `mcp:read`, `mcp:write`; write does not imply read; unknown scopes are rejected. Default request is read only.
-- Consent shows client, callback origin, signed-in user, requested access, and that current application permissions still apply. It is bound to a random, ten-minute, browser-session-bound request that only that user can approve, once. OAuth `state` is not the consent POST's CSRF protection.
+- Consent shows client, callback origin, signed-in user, requested access, and that current application permissions still apply. Requested access is listed per plugin in the plugin's own words (`consent` in its `tools.ts`, docs/plugins/SPEC.md), only for plugins whose tools of that scope the user's role may call. It is bound to a random, ten-minute, browser-session-bound request that only that user can approve, once. OAuth `state` is not the consent POST's CSRF protection.
 - Authorization code: 60 seconds, single use, consumed atomically (concurrent exchanges have one winner).
 - Access token: opaque, ≥256 random bits, 15 minutes; only its SHA-256 hash is stored.
 - Refresh token: opaque, ≥256 bits, rotated on every use; seven-day idle expiry within a 30-day absolute grant lifetime, never extended. Spent refresh hashes stay until the grant's absolute expiry; replaying any spent token revokes the grant. Concurrent refreshes have one winner; the loser's replay revokes the grant. Per-grant cap of 2,000 spent hashes; reaching it requires reconnecting.
@@ -196,17 +196,18 @@ Invalidation is checked when a token is used, not pushed by other features, so n
 | Password changed or reset | Grants permanently invalid | Grant stores a user fingerprint, SHA-256 of the user's `password_hash` and `role`; mismatch fails |
 | Role changed | Grants permanently invalid | Same user fingerprint |
 | Account deactivated | All calls stop at once | Live `active` check |
+| `mcp.access` set to admins only | Members' consent, calls, code exchange and refresh stop at once (pause); admins unaffected | Live setting checked in every step; not in the fingerprint, so setting it back resumes members' unexpired grants |
 | Account reactivated | Unexpired grants resume | Accepted tradeoff (≤30 days); user or admin can revoke. A permanent cut would need an auth security stamp added on `main` |
 | Account deleted | Rows removed | Foreign-key cascade |
 | Browser logout | No effect on delegated connections | By design |
 
-Because the configuration fingerprint covers the whole allowed-client list, adding or removing any preset ends every existing grant, not only that client's. Until a refresh or revoke touches a mismatched grant, restoring the original URL, client list or role makes it valid again; the first refresh marks it revoked for good. A pause (MCP disabled, account inactive) never revokes.
+Because the configuration fingerprint covers the whole allowed-client list, adding or removing any preset ends every existing grant, not only that client's. Until a refresh or revoke touches a mismatched grant, restoring the original URL, client list or role makes it valid again; the first refresh marks it revoked for good. A pause (MCP disabled, account inactive, a role `mcp.access` leaves out) never revokes.
 
 A login-time password-hash upgrade (`auth/server.ts`, when the hash parameters change) also changes the user fingerprint; this is rare and fails safe (the user reconnects). A mismatched fingerprint makes the grant unusable; the next write-path touch (refresh, revoke, pruning) marks it revoked. All checks run when the token is used (section 4.3), with the one-round-trip window stated there.
 
 ## 8. Settings
 
-`features/mcp/settings.ts` declares `mcp.enabled` (false), `mcp.baseUrl` (empty) and `mcp.allowedClients` (empty multiselect). Validation of each value uses the existing per-setting validation. The combination "enabled without a valid URL or client" is not rejected at save time (that would need a new settings hook); instead MCP fails closed at runtime and the settings guide shows an Indonesian warning while it is misconfigured. Project overrides change defaults or visibility as for any setting.
+`features/mcp/settings.ts` declares `mcp.enabled` (false), `mcp.access` (`user`: every active account; `admin`: admins only; public, so the browser can hide the sidebar entry), `mcp.baseUrl` (empty) and `mcp.allowedClients` (empty multiselect). Validation of each value uses the existing per-setting validation. The combination "enabled without a valid URL or client" is not rejected at save time (that would need a new settings hook); instead MCP fails closed at runtime and the settings guide shows an Indonesian warning while it is misconfigured. Project overrides change defaults or visibility as for any setting.
 
 The guide shows `<baseUrl>/mcp`, the meaning of pausing versus revoking, the consequence of granting writes, and the "Cabut semua koneksi" button. No token is ever shown there.
 
@@ -234,7 +235,7 @@ MCP reads write nothing: no admission row, no last-use update. "Last used" in th
 Use existing UI patterns; no new shell.
 
 - Admin Settings: MCP toggle, canonical URL, allowed presets, endpoint copy, Indonesian guide, misconfiguration warning, "Cabut semua koneksi" with confirmation.
-- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled.
+- `/app/mcp`: own connections with client, scopes, created/expiry/last-refresh times, revoke with confirmation. Works in combined areas and for admins as users; never shows another user's grant. Available while runtime-disabled; absent when build-disabled. Its sidebar entry is hidden from members while `mcp.access` is `admin` (their paused grants stay; an admin's "Cabut semua koneksi" ends them).
 - `/oauth/authorize`: focused consent page outside the SPA shell, using the normal login and safe return. Works with password and Google-only login. No tokens in URLs, storage, page HTML or analytics.
 
 Approval is never an agent-supplied boolean or preview token. A future sensitive tool must bind a server-recorded human decision to user, grant, operation, normalized arguments, record version, expiry and single use; otherwise it stays browser-only.
@@ -278,6 +279,7 @@ Projects receive the feature by `sync-main`, disabled by default. Run `bun run c
 - Task 1 (2026-11-26): SDK, revision 2025-11-25, CIMD and raw JSON Schema chosen on evidence (confirmed by the user); sections 6, 7.1 and 7.2 updated.
 - Gemini (2026-11-29): stateless `POST /oauth/register` and the `gemini` preset with redirect patterns (7.2, section 6 table); no table, no migration.
 - Tasks 2 to 7 (2026-11-27): implementation changes recorded in the PLAN log: no client metadata fetch (7.2, 9), a batch is 400 and one message per request (6), a tool the caller may not call is not registered, a missing scope is a 403 challenge (6), a result over 1 MiB is a tool error (6), consent pages send `Referrer-Policy: same-origin` (10).
+- Admins only (2026-11-30): `mcp.access` setting, checked at consent, decision, grant issue, call and refresh; a pause for members, never a revoke (7.3).
 - Revision 3: tools run in the Worker and call existing RPC after `mcpAuthenticate`, like browser routes after `authStatus`; `toolRead`/`toolWrite` removed; write audit moves to the Worker log; Agent-Native comparison recorded.
 - Revision 2 (approved simplifications): HTTP unchanged; OAuth proof only in the DO; in-memory rate limits and no writes on reads; use-time invalidation by fingerprints, pause semantics and admin revoke-all instead of hooks; MVP limited to notes and `auth.me`, one registration mechanism, one revision, presets only; Zod only if the SDK requires it.
 
