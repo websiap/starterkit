@@ -165,6 +165,47 @@ describe('installations', () => {
     expect(writes).toBe(1)
   })
 
+  it('sets a ten-minute backup export code only for the owner on a build that serves it', async () => {
+    cloudflare()
+    const alice = await accountSession(admin, 'alice')
+    const bob = await accountSession(admin, 'bob')
+    const { id } = await (await record(alice)).json<Installation>()
+    const cloudflareFetch = globalThis.fetch
+    const host = 'resto.new-toko.workers.dev'
+    const accountPath = `${CLOUDFLARE_API}/accounts/${ACCOUNT}/workers`
+    let capabilities: string[] = ['admin-recovery']
+    let saved: { name: string; text: string } | null = null
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init)
+      if (request.url === `${accountPath}/subdomain`) {
+        return request.headers.get('authorization') === TOKEN
+          ? Response.json({ success: true, result: { subdomain: 'new-toko' } }) : new Response(null, { status: 403 })
+      }
+      if (request.url === `https://${host}/api/version`) return Response.json({ usecase: 'resto', version: '1.0.0', migrations: [], capabilities })
+      if (request.url === `${accountPath}/scripts/resto/secrets`) {
+        saved = await request.json<{ name: string; text: string }>()
+        return Response.json({ success: true, result: { text: 'upstream-private-data' } })
+      }
+      return cloudflareFetch(input, init)
+    })
+    const backup = (cookie: string, token = TOKEN) => call('/api/installations/backup', { method: 'POST', cookie, headers: { Authorization: token }, body: { id } })
+    expect((await backup('')).status).toBe(401)
+    expect((await backup(bob)).status).toBe(404)
+    expect((await backup(alice, 'Bearer another-token-abcdefghijk')).status).toBe(403)
+    expect((await backup(alice)).status).toBe(409) // an older build without /api/backup/export
+    expect(saved).toBeNull()
+    capabilities = ['admin-recovery', 'backup-export']
+    const response = await backup(alice)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const result = await response.json<{ host: string; code: string }>()
+    expect(saved).toEqual({ name: 'BACKUP_EXPORT_CODE', type: 'secret_text', text: result.code })
+    expect(result.host).toBe(host)
+    const secondsLeft = Number(result.code.split('.')[0]) - Math.floor(Date.now() / 1000)
+    expect(secondsLeft).toBeGreaterThanOrEqual(590)
+    expect(secondsLeft).toBeLessThanOrEqual(600)
+  })
+
   it('forgets only the member\'s own record', async () => {
     cloudflare()
     const alice = await accountSession(admin, 'alice')

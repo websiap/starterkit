@@ -38,12 +38,15 @@ export async function verifiedWorkersHost(authorization: string, accountId: stri
   return WORKERS_DEV_HOST.test(host) ? host : null
 }
 
+/** The one-time code secrets the installer may set on a member's Worker (the relay never writes secrets). */
+export type CodeSecret = 'ADMIN_RECOVERY_CODE' | 'BACKUP_EXPORT_CODE'
+
 /** Updates one fixed binding; never exposes Cloudflare's response, which may contain the secret. */
-export async function putRecoverySecret(authorization: string, accountId: string, workerName: string, code: string): Promise<boolean> {
+export async function putCodeSecret(authorization: string, accountId: string, workerName: string, name: CodeSecret, code: string): Promise<boolean> {
   const response = await fetch(`${CLOUDFLARE_API}/accounts/${accountId}/workers/scripts/${workerName}/secrets`, {
     method: 'PUT', redirect: 'manual', signal: AbortSignal.timeout(15000),
     headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'ADMIN_RECOVERY_CODE', type: 'secret_text', text: code }),
+    body: JSON.stringify({ name, type: 'secret_text', text: code }),
   })
   const body = await response.json<Envelope<unknown>>().catch(() => null)
   return response.ok && body?.success === true

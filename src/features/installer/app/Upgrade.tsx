@@ -7,7 +7,7 @@ import { Button } from '@/ui/components/button'
 import { Checkbox } from '@/ui/components/checkbox'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
-import type { Installation, InstallationInput, Offer, Probe } from '../contract'
+import { canExportBackup, type Installation, type InstallationInput, type Offer, type Probe } from '../contract'
 import { readBundle, sha256Hex, type Bundle } from '../deploy/bundle'
 import { relayClient } from '../deploy/cloudflare'
 import { activeToken } from '../deploy/connections'
@@ -16,6 +16,7 @@ import { saveKit } from '../deploy/kit'
 import { unsupportedBindings } from '../deploy/script'
 import { kitData, makeSecrets, recoveryKit, secretProblem, typedSecrets, type KitData } from '../deploy/secrets'
 import { NeedsToken } from './Accounts'
+import { BackupButton } from './Tabs'
 import { download, getJson, useConnections } from './Connect'
 
 // Shared by the installer (/app/pasang) and the upgrade tab of an app's sheet: loading a release, the install steps,
@@ -64,13 +65,13 @@ export function StepList({ steps }: { steps: Record<StepId, StepState> }) {
  * what the new version adds is asked (a backup first when it changes the database, secrets it needs typed).
  * `onBusy` locks the sheet while Cloudflare is being changed.
  */
-export function UpgradeTab({ installation, onBusy }: { installation: Installation; onBusy: (busy: boolean) => void }) {
+export function UpgradeTab({ installation, probe, onBusy }: { installation: Installation; probe: Probe | undefined; onBusy: (busy: boolean) => void }) {
   return <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={`/app?view=${installation.id}&tab=perbarui`}>
-    <UpgradeFlow installation={installation} onBusy={onBusy} />
+    <UpgradeFlow installation={installation} canBackup={!!probe && canExportBackup(probe, installation.usecase)} onBusy={onBusy} />
   </NeedsToken>
 }
 
-function UpgradeFlow({ installation, onBusy }: { installation: Installation; onBusy: (busy: boolean) => void }) {
+function UpgradeFlow({ installation, canBackup, onBusy }: { installation: Installation; canBackup: boolean; onBusy: (busy: boolean) => void }) {
   const { account_id: accountId, worker_name: workerName } = installation
   useConnections()
   const token = activeToken(accountId)!
@@ -190,7 +191,8 @@ function UpgradeFlow({ installation, onBusy }: { installation: Installation; onB
     </fieldset>
 
     {migrations.length > 0 && <div className="space-y-2 rounded-lg border p-4">
-      <p className="text-sm">Versi ini mengubah struktur database ({migrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda.</p>
+      <p className="text-sm">Versi ini mengubah struktur database ({migrations.join(', ')}). Perubahan ini tidak bisa dibatalkan, jadi buat backup dulu{canBackup ? '' : <> di <a className="underline" href={`https://${installed.host}/admin/backup`} target="_blank" rel="noreferrer">Admin &gt; Backup</a> aplikasi Anda</>}.</p>
+      {canBackup && !running && <BackupButton installation={installation} />}
       <div className="flex items-center gap-2">
         <Checkbox id="upgrade-backed-up" checked={backedUp} disabled={running} onCheckedChange={checked => setBackedUp(checked === true)} />
         <Label htmlFor="upgrade-backed-up">Saya sudah membuat dan menyimpan backup</Label>

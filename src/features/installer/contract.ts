@@ -44,8 +44,14 @@ export type InstallerConfig = { oauthClientId: string | null }
 /** GET /api/probe?host=...: the installed app's version and, with `setup=1`, whether it still needs setup (null if unknown). */
 export type Probe = { status: number | null; version: { usecase: string | null; version: string; commit: string; migrations: string[]; capabilities?: string[] } | null; setup?: boolean | null }
 
-export const canRecoverAdmin = ({ version, setup }: Probe, usecase: string) =>
-  setup === false && version?.usecase === usecase && Array.isArray(version.capabilities) && version.capabilities.includes('admin-recovery')
+const hasCapability = ({ version }: Probe, usecase: string, capability: string) =>
+  version?.usecase === usecase && Array.isArray(version.capabilities) && version.capabilities.includes(capability)
+
+export const canRecoverAdmin = (probe: Probe, usecase: string) => probe.setup === false && hasCapability(probe, usecase, 'admin-recovery')
+/** The app's build serves /api/backup/export once its Worker has a BACKUP_EXPORT_CODE. */
+export const canExportBackup = (probe: Probe, usecase: string) => hasCapability(probe, usecase, 'backup-export')
+/** A code the installer sets on a Worker: `<expiry, Unix seconds>.<64 hex>`. */
+export const CODE = /^\d{10}\.[a-f0-9]{64}$/
 
 export const USECASE = /^[a-z0-9][a-z0-9-]*$/
 export const VERSION = /^\d+\.\d+\.\d+$/

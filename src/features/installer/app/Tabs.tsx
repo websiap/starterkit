@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, CircleAlert, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
+import { CheckCircle2, CircleAlert, DatabaseBackup, Download, ExternalLink, Globe, KeyRound, Loader2, UserRoundPlus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/ui/components/alert'
 import { Button } from '@/ui/components/button'
 import { Input } from '@/ui/components/input'
 import { Label } from '@/ui/components/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/components/select'
-import { canRecoverAdmin, WORKERS_DEV_HOST, type Installation, type Probe } from '../contract'
+import { canExportBackup, canRecoverAdmin, CODE, WORKERS_DEV_HOST, type Installation, type Probe } from '../contract'
 import { relayClient } from '../deploy/cloudflare'
 import { activeToken } from '../deploy/connections'
 import { attachDomain, hostnameIn, listDomains, listZones, syncCustomDomain, type WorkerDomain, type Zone } from '../deploy/domain'
@@ -201,7 +201,7 @@ function RecoveryLink({ installation }: { installation: Installation }) {
       })
       const result = await response.json<{ host?: string; code?: string; error?: string }>()
       if (!response.ok) throw new Error(result.error ?? 'Kode pemulihan tidak bisa dibuat.')
-      if (!result.host || !WORKERS_DEV_HOST.test(result.host) || !result.code || !/^\d{10}\.[a-f0-9]{64}$/.test(result.code)) throw new Error('Link pemulihan tidak valid.')
+      if (!result.host || !WORKERS_DEV_HOST.test(result.host) || !result.code || !CODE.test(result.code)) throw new Error('Link pemulihan tidak valid.')
       setLink(`https://${result.host}/recover#${new URLSearchParams({ recovery: result.code })}`)
     } catch (reason) { setError(reason instanceof Error && reason.name === 'Error' ? reason.message : 'Kode pemulihan tidak bisa dibuat. Coba lagi.') }
     finally { setBusy(false) }
@@ -213,5 +213,57 @@ function RecoveryLink({ installation }: { installation: Installation }) {
       <p className="text-sm text-muted-foreground" role="status">Link siap. Jika halaman belum terbuka, tunggu sebentar agar perubahan di Cloudflare aktif, lalu coba lagi.</p>
       <Button asChild><a href={link} rel="noreferrer" target="_blank"><ExternalLink />Buka formulir pemulihan</a></Button>
     </> : <Button disabled={busy} onClick={() => void generate()}>{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Buat link pemulihan</Button>}
+  </div>
+}
+
+export function BackupTab({ installation, probe }: { installation: Installation; probe: Probe | undefined }) {
+  const address = installation.custom_domain ?? installation.host
+  return <div className="space-y-4">
+    <p className="text-sm text-muted-foreground">Unduh seluruh data aplikasi sebagai satu berkas <code>.sql</code>, tanpa masuk ke aplikasinya. Berkas diunduh langsung dari aplikasi Anda ke perangkat ini; installer tidak menyimpannya. Berkas berisi semua data, termasuk hash kata sandi: simpan di tempat aman.</p>
+    {!probe ? <Loader2 aria-label="Memeriksa aplikasi" className="animate-spin" />
+      : canExportBackup(probe, installation.usecase) ? <NeedsToken accountId={installation.account_id} accountName={installation.account_name} returnTo={sheetPath(installation, 'backup')}>
+        <BackupButton installation={installation} />
+      </NeedsToken>
+      : <div className="space-y-2 rounded-lg border p-4 text-sm">
+        <p>{probe.version ? 'Versi aplikasi ini belum mendukung backup dari installer. Perbarui aplikasinya, atau buat backup di dalam aplikasi.' : 'Aplikasi tidak bisa dihubungi, jadi backup dari installer belum bisa dipakai.'}</p>
+        <Button asChild size="sm" variant="outline"><a href={`https://${address}/admin/backup`} target="_blank" rel="noreferrer"><ExternalLink />Buka Admin › Backup</a></Button>
+      </div>}
+  </div>
+}
+
+/**
+ * "Backup sekarang": the installer sets a ten-minute, single-use code on the Worker, then the member's own click
+ * downloads the backup from the app (a click, so the browser allows the new tab and streams the file to disk).
+ */
+export function BackupButton({ installation }: { installation: Installation }) {
+  const token = useToken(installation)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [link, setLink] = useState('')
+
+  async function prepare() {
+    if (!token) return
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/installations/backup', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: installation.id }),
+      })
+      const result = await response.json<{ host?: string; code?: string; error?: string }>()
+      if (!response.ok) throw new Error(result.error ?? 'Backup tidak bisa disiapkan.')
+      if (!result.host || !WORKERS_DEV_HOST.test(result.host) || !result.code || !CODE.test(result.code)) throw new Error('Link backup tidak valid.')
+      setLink(`https://${result.host}/api/backup/export?${new URLSearchParams({ code: result.code })}`)
+    } catch (reason) { setError(reason instanceof Error && reason.name === 'Error' ? reason.message : 'Backup tidak bisa disiapkan. Coba lagi.') }
+    finally { setBusy(false) }
+  }
+
+  if (!token) return null
+  return <div className="space-y-3">
+    {error && <Alert variant="destructive" role="alert"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
+    {link ? <>
+      <Button asChild><a href={link} target="_blank" rel="noreferrer"><Download />Unduh backup</a></Button>
+      <p className="text-xs text-muted-foreground" role="status">Link berlaku 10 menit dan hanya untuk satu unduhan. Jika yang muncul pesan "Tidak ditemukan", Cloudflare masih memasang kodenya: tunggu beberapa detik lalu klik lagi.</p>
+      <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { setLink(''); void prepare() }}>Buat link baru</Button>
+    </> : <Button variant="outline" disabled={busy} onClick={() => void prepare()}>{busy ? <Loader2 className="animate-spin" /> : <DatabaseBackup />}Backup sekarang</Button>}
   </div>
 }

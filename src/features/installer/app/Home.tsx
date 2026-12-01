@@ -17,13 +17,13 @@ import { syncCustomDomain } from '../deploy/domain'
 import { AccountBar, AccountsSheet, AccountsStrip, accountStatus, TokenBadge } from './Accounts'
 import { AppIcon } from './AppIcon'
 import { useConnections } from './Connect'
-import { AdminTab, DomainTab, KitTab } from './Tabs'
+import { AdminTab, BackupTab, DomainTab, KitTab } from './Tabs'
 import { UpgradeTab } from './Upgrade'
 
 // `/app`: the member's apps as a launcher ("Aplikasi saya"). A tile opens its app; ⓘ opens the app's sheet
 // (`?view=<id>&tab=`) with its details and the actions that need a Cloudflare token. `?akun=1` opens the token sheet.
 
-const TABS = ['ringkasan', 'perbarui', 'domain', 'kit', 'admin'] as const
+const TABS = ['ringkasan', 'perbarui', 'domain', 'backup', 'kit', 'admin'] as const
 
 const probeKey = (installation: Installation) => [`/api/probe?host=${encodeURIComponent(installation.host)}&setup=1`]
 const addressOf = (installation: Installation) => installation.custom_domain ?? installation.host
@@ -127,12 +127,14 @@ function AppSheet({ installation, offer, onClose, onForget }: { installation: In
         <TabsTrigger value="ringkasan" className="flex-none">Ringkasan</TabsTrigger>
         {showUpgrade && <TabsTrigger value="perbarui" className="flex-none">Perbarui{upgrade && <span className="ml-1 size-1.5 rounded-full bg-primary" />}</TabsTrigger>}
         <TabsTrigger value="domain" className="flex-none">Domain</TabsTrigger>
+        <TabsTrigger value="backup" className="flex-none">Backup</TabsTrigger>
         <TabsTrigger value="kit" className="flex-none">Kit</TabsTrigger>
         <TabsTrigger value="admin" className="flex-none">Admin{probe.data?.setup === true && <span className="ml-1 size-1.5 rounded-full bg-amber-500" />}</TabsTrigger>
       </TabsList>
       <TabsContent value="ringkasan"><Summary installation={installation} offer={offer} probe={probe.data} onForget={() => onForget(installation)} /></TabsContent>
-      {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} onBusy={setBusy} /></TabsContent>}
+      {showUpgrade && <TabsContent value="perbarui"><UpgradeTab installation={installation} probe={probe.data} onBusy={setBusy} /></TabsContent>}
       <TabsContent value="domain"><DomainTab installation={installation} /></TabsContent>
+      <TabsContent value="backup"><BackupTab installation={installation} probe={probe.data} /></TabsContent>
       <TabsContent value="kit"><KitTab installation={installation} /></TabsContent>
       <TabsContent value="admin"><AdminTab installation={installation} probe={probe.data} /></TabsContent>
     </Tabs>
