@@ -77,6 +77,7 @@ Bun is the tooling (install, scripts). The app runs on workerd, the Workers runt
 | `bun run preview` | Build, then serve the build locally. It shares local data with `dev`: run one at a time. |
 | `bun run deploy` | Create the R2 buckets in `r2_buckets` that do not exist yet, check that the Worker has every secret in `secrets.required` (sets the missing ones; `--generate-missing` for CI), build, then `wrangler deploy`. |
 | `bun run auth:recover` | Reset an existing admin's password (see [Admin recovery](#admin-recovery)). |
+| `bun run auth:recovery-code` | Store a one-time recovery code as the Worker's `ADMIN_RECOVERY_CODE` and print the `/recover` link (see [Admin recovery](#admin-recovery)). |
 
 CI (`.github/workflows/ci.yml`) runs `install --frozen-lockfile`, `check`, `test`, and `build` on every push and pull request.
 
@@ -112,6 +113,7 @@ src/
     auth/  settings/  backup/  site/   Required: a project cannot disable them
     home/                    The public home, /app home, and /admin dashboard; a project may disable it
     notes/                   The example feature; a project may disable it
+    brand/                   Logo, icon, and installable app (see Logo and app); a project may disable it
     list/contract.ts         ListPage type and the URL parameters shared by every list (not a plugin)
   features/<name>/
     plugin.ts                Manifest: name, after, migrations, RPC methods, rowless tables
@@ -169,7 +171,7 @@ All three kinds of routes are file-based, inside a plugin: `src/features/<name>/
 
 **Public pages** (`routes/public/**/*.tsx`): same rules, and `public` is not part of the URL (`public/notes/[id].tsx` → `/notes/:id`). Render with `c.render(<View />)`. Call `c.notFound()` for a missing record so the response is a real 404. `src/public/not-found.tsx` is the 404 handler: JSON for `/api/*`, HTML elsewhere.
 
-**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
+**SPA pages** (`routes/app/**/*.tsx`, `routes/admin/**/*.tsx`): collected by `src/ui/pages.ts` into the `/app` or `/admin` bundle. Each file default-exports a page component, usually re-exported from `features/<name>/app` or `admin`. `index` and `[id]` work as above; every area ends with a 404 page. The sidebar entries come from each plugin's `client.ts`; a project reorders, renames, regroups, or hides them with `nav` in `src/project/config.ts`. With `areas: 'combined'` there, every page shows one sidebar: the `/app` entries, then the `/admin` entries under "Pengelolaan" for admins only; the access rules stay the same ([docs/plugins/SPEC.md](docs/plugins/SPEC.md)).
 
 **A plugin's own client page** (an onboarding screen, say) is a public route that returns `spaPage(c, <Script src="/src/features/<name>/entry.tsx" />)` from `src/server/spa.tsx`. Write the `<Script>` literally: the build finds client entries by scanning for it.
 
@@ -255,7 +257,7 @@ Create a **Web application** OAuth client in [Google Auth Platform](https://cons
 
 In **Admin → Pengaturan → Login Google**, save the Client ID and Client Secret, enable Google login, and click **Simpan**. **Panduan konfigurasi** opens a right-hand sheet (full width on mobile) without leaving the form or discarding unsaved edits. It explains Google Console setup and shows this site's exact callback URI. No Google environment variables are used. The secret is encrypted using the existing `SETTINGS_KEY` and is never returned by settings APIs. Back up that key with the database. Until enabled with both credentials saved, Google routes are unavailable and the button is hidden.
 
-Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
+Finish normal first-admin setup, then enable **Pendaftaran publik** to let new Google identities create member accounts. Google Settings warns while public signup is closed; enabling Google never opens registration automatically. New Google identities then see “Pendaftaran ditutup. Hubungi admin untuk membuat akun.” instead of a generic OAuth failure. Linked accounts can still sign in when signup is closed. Google never creates the first administrator. In the default login mode a new Google account's username comes from its email: `Budi.Santoso+kerja@gmail.com` becomes `budi-santoso`, then `budi-santoso-2` and so on when taken; it is set once and does not follow later email changes. It is random (`google_…`) when the email gives fewer than three usable characters, or when the project formats usernames itself (`username.normalize`). The username is visible to whoever sees account names, and for a Gmail address it nearly gives away the email. Existing password accounts are not automatically merged by email; linking accounts is not supported. Google-only accounts start without a usable password; in the default login mode an administrator may assign a temporary password using the existing reset flow.
 
 Google's profile name and photo are stored separately from the internal login username. Greetings and the account menu use the display name and Google photo (initials if unavailable). **Profil saya** opens `/app/profile` or `/admin/profile`: name, username, read-only email, role and join date are displayed as account details. Editing the name and changing the password open dialogs without leaving the profile; a successful password change still revokes sessions and requires login again. Once edited, Google login does not overwrite the name; it still refreshes the photo and verified contact email. Existing Google accounts receive their photo and email on the next Google login. Accounts without an email show “Belum tersedia”. No photo upload or email editing.
 
@@ -289,7 +291,20 @@ To make up for the iteration cap, the password is first passed through HMAC-SHA2
 
 ### Admin recovery
 
-There is no public reset endpoint. Stop `dev` and `preview` first, then:
+**From the browser, with a recovery code (opt-in).** For an admin who cannot sign in, not even remembering the name. Only the owner of the Cloudflare account can turn it on, by giving the Worker an `ADMIN_RECOVERY_CODE` secret; without it `/recover` and its API answer 404.
+
+```sh
+bun run auth:recovery-code --hours 1 --url https://app.example.com
+```
+
+- The code is `<expiry, Unix seconds>.<random>` (the random part 32 to 128 of `A-Z a-z 0-9 _ -`). The Worker refuses it once expired, when its expiry is more than 24 hours ahead, and after it was used once (it stores only its SHA-256, in `auth_recovery_codes`). The script stores it with `wrangler secret put` and prints the link.
+- The link is `https://<app>/recover#recovery=<code>`. The page fills the code in and takes it out of the address bar at once. A visitor can also type the code.
+- With a valid code the page lists the active admins; the holder picks one and sets its name (username, or email when the project signs in by email) and a new password. Using the code, the change, and ending that admin's sessions happen in one transaction. Members and inactive admins cannot be recovered, and a wrong, expired, or used code gets the same answer whether or not any account exists. Attempts are limited per client (5 in 15 minutes).
+- Delete the secret afterwards: `bunx wrangler secret delete ADMIN_RECOVERY_CODE`.
+- It is not in `.dev.vars.example`, so dev and tests never have it (local dev loads only the secrets in `secrets.required`).
+- The web installer checks `capabilities` in `GET /api/version`: `admin-recovery` means this build has `/recover`. It then sets the secret through the Cloudflare API and opens the link.
+
+**From a terminal.** There is no public reset endpoint besides the one above. Stop `dev` and `preview` first, then:
 
 ```sh
 ADMIN_USERNAME=admin ADMIN_PASSWORD='temporary-password-123' bun run auth:recover
@@ -331,7 +346,8 @@ declare module '@/features/settings/define' {
 The `declare module` block is what gives `getSetting` the type of each key. Leave it out and the key is a type error.
 
 - **Key**: `<feature>.<name>`, camelCase (`auth.publicSignup`).
-- **Section**: `{ id, title, description?, order }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file.
+- **Section**: `{ id, title, description?, order, toggle? }`. The form sorts sections by `order`, then `id`. The starter uses multiples of 100 (`site` is 0, `auth` is 100), so a project can add its own in between. A file may add a setting to a section declared in another file. `toggle` names a boolean setting of the section that turns its feature on: while it is off, the form shows only that setting (Login Google, Akses MCP).
+- A disabled plugin's settings are hidden: not on the form and not saved, still readable with their defaults.
 - **Every setting**: `section`, `type`, `label` (Indonesian), optional `description`, `default`, `public`, `hidden`, and `validate` (an extra rule that returns an Indonesian message, or `null`).
 - **Types**:
 
@@ -409,6 +425,25 @@ Only `default`, `label`, `description`, and `hidden` can be overridden. A new de
 - Not included: per-user preferences, options loaded from the database, a change history, `SETTINGS_KEY` rotation.
 - To test code that reads settings, build a registry with `buildRegistry` and pass it as the last parameter (see `src/features/settings/settings.test.ts`).
 
+## Logo and app
+
+The `brand` plugin gives every project a logo and an installable app, set on the admin page "Logo & aplikasi"
+(`/admin/brand`). Design: `docs/brand/SPEC.md`.
+
+- **Logo** (any shape, optional dark-theme version): shown in the sidebar (with or without the site's name), above the
+  account screens, and in the starter's public header. Stored as uploaded up to 256 KB; an SVG becomes a PNG in the
+  admin's browser (an uploaded SVG is never served).
+- **Icon** (square, at least 512×512): the browser draws the favicon, the Apple touch icon, and the app icons
+  (192, 512, and a maskable 512 on the chosen background) and uploads them. Once it exists, every page the starter
+  renders links them, `/manifest.webmanifest` answers, and the account menu offers "Pasang aplikasi" (the browser's
+  install dialog, or instructions on iPhone and iPad). There is no service worker: the app still needs the network.
+- Files live in the Durable Object database (`brand_assets`) and in backups, and are served at `/brand/<name>?v=<version>`
+  with a year-long cache. Their versions and the options are hidden public settings (`brand.*`).
+- The installed app opens `startUrl` from `ProjectConfig` (default `/app`). A project document that renders its own
+  `<head>` adds `<BrandHead settings={...} />` from `@/features/brand/head` and reads the logo with `brandOf()` from
+  `@/features/brand/brand`.
+- A project with its own logo or manifest disables it: `disabled: ['brand']`. Pages then render as before.
+
 ## Backup
 
 Admins download the database as one `.sql` file from `/admin/backup` (password asked again): either **full** (schema and rows) or **schema only** (every table, index, trigger and view, with only the `_migrations` rows so a loaded copy does not rerun migrations; file name `backup-<app>-schema-<time>.sql`). Spec and design decisions: [docs/backup/SPEC.md](docs/backup/SPEC.md).
@@ -442,7 +477,7 @@ An admin can let AI apps such as Claude and ChatGPT use accounts of this site th
 
 ### Turn it on
 
-1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
+1. `/admin/settings`, section **Akses MCP**: set **URL dasar aplikasi** to the public HTTPS origin (`https://app.example.com`; plain HTTP only for `localhost`), choose **Klien yang diizinkan**, switch **Aktifkan MCP** on, save. **Yang boleh memakai MCP** keeps it to admins only (members then see a refusal at consent and no sidebar entry). The guide on that page shows the address to give the AI app (`<base URL>/mcp`) and lists what is still missing when MCP is on but cannot run.
 2. A user opens the AI app, adds the address as a connector, and approves on the consent page. **Koneksi MCP** in the sidebar (`/app/mcp`) lists their connections and revokes any of them.
 
 Clients: **Claude** and **ChatGPT** (fixed presets, each pinned to its published client ID and exact redirect URI; no client is trusted until an admin selects it), **Gemini** (registers itself: `POST /oauth/register` answers only while an admin has allowed Gemini, stores nothing, and accepts only Google's OAuth relay redirect addresses) and **MCP Inspector** (development only, loopback URL only). The server never fetches a client's metadata. Protocol: revision 2025-11-25 only, plain JSON over `POST /mcp`, stateless; the OAuth server is authorization code with PKCE (`/oauth/*` and two `/.well-known/*` documents). Claude and ChatGPT presets are **not verified against the real clients yet**; see the PLAN log.
@@ -457,7 +492,7 @@ Browser only, never a tool: passwords and sessions, account and role changes, se
 
 ### Pause, revoke, invalidate
 
-- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on.
+- **Pause**: turn the setting off. Every call and token request answers 404; nothing is revoked, so connections work again when it is turned on. **Hanya admin** pauses members' connections the same way.
 - **Revoke**: a user revokes their own connections on `/app/mcp`; an admin uses **Cabut semua koneksi** in the settings guide (it also drops pending consents). Takes effect on the next call.
 - **Invalidated by themselves**: a grant stops working when the user changes or resets their password, their role changes, the account is deactivated or deleted, the base URL changes, or the list of allowed clients changes (adding or removing any client ends every grant, because each grant is bound to the whole list). A browser logout does not end a connection.
 - A backup keeps the MCP tables' schema but none of their rows, so a restored database has no connections.
@@ -614,7 +649,7 @@ The rule is checked. On a project branch (Worker name other than `starter`), `bu
 
 ## Keep a project up to date
 
-On the project branch, with no uncommitted changes:
+After a push to `main`, GitHub Actions merges it into every project branch that merges cleanly and passes its checks (see `check-branches` below): pull the project branch. For a branch it left alone, or to merge before pushing `main`, on the project branch, with no uncommitted changes:
 
 ```bash
 bun run sync-main            # merges origin/main; or `bun run sync-main main` for the local branch
@@ -630,6 +665,8 @@ bun run check-branches usecase/resto   # some of them
 ```
 
 For each branch it merges the current commit into a copy in a temporary worktree (the branch is not changed), then installs, checks names and core edits, typechecks, and runs the tests. It prints one line per branch (merged, or the conflicting files, then each step's result) and the folder with the logs. Only committed changes are tested.
+
+GitHub Actions runs the same check for every pull request to `main` and every push to `main` (`.github/workflows/check-branches.yml`): one job per `usecase/*` branch on origin, in parallel, with a table on the run's page and the logs of a failed branch as an artifact. It can also be started by hand from the Actions tab, for some branches only. After a push to `main`, each branch that merged cleanly and passed every step gets that merge pushed (`Merge branch 'main' into usecase/<x>`, a fast forward); a branch that conflicts or fails is left alone for `bun run sync-main`. A pull request or a manual run pushes nothing. Without `git rerere` there, a conflict that rerere resolves on a local `sync-main` shows as CONFLICT. The workflow is the usual way; run it locally to reproduce a failure.
 
 ## Gotchas
 

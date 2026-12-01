@@ -51,5 +51,12 @@ export type ToolDefinition<Args = unknown, Out = unknown> = {
   run(db: ToolDb, user: AuthUser, args: Args): Promise<ToolResult<Out>>
 }
 
+/**
+ * What the consent page says a connection may do with this plugin's tools, one sentence per scope, in Indonesian
+ * (for example `{ read: 'Membaca catatan Anda.' }`). A `tools.ts` exports it as `consent`. The page shows a sentence
+ * only when the signing-in account can call one of the plugin's tools of that kind; without one it shows a generic line.
+ */
+export type ToolConsent = { read?: string; write?: string }
+
 /** Identity function: lets TypeScript infer `Args` and `Out` from `parse` and `run`, and checks the rest. */
 export const defineTool = <Args, Out>(tool: ToolDefinition<Args, Out>) => tool

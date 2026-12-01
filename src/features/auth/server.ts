@@ -327,6 +327,34 @@ export async function googleConsume(storage: Storage, state: string, browser: st
   })
 }
 
+/**
+ * A username made from an email's local part: `Budi.Santoso+kerja@gmail.com` is `budi-santoso`. Null when fewer than
+ * three usable characters remain.
+ */
+export function usernameFromEmail(address: string): string | null {
+  const local = address.split('@')[0]!.split('+')[0]!.toLowerCase()
+  const name = local.replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+/, '').slice(0, 40).replace(/[-_]+$/, '')
+  return usernameValue(name)
+}
+
+/**
+ * The username of a new Google account, by username login: from its email, with `-2`, `-3`… when taken. Random when
+ * the email gives no username or the project gives usernames its own format (ProjectConfig `username.normalize`).
+ * Call inside the transaction that inserts the account.
+ */
+function googleUsername(sql: SqlStorage, address: string): string {
+  const base = NORMALIZE_USERNAME ? null : usernameFromEmail(address)
+  if (base) {
+    const taken = (name: string) => sql.exec('SELECT 1 FROM users WHERE username = ?', name).toArray().length > 0
+    for (let n = 1; n <= 100; n++) {
+      const suffix = n === 1 ? '' : `-${n}`
+      const name = base.slice(0, 40 - suffix.length).replace(/[-_]+$/, '') + suffix
+      if (!taken(name)) return name
+    }
+  }
+  return `google_${randomHex(16)}`
+}
+
 /** The Worker has already checked Google userinfo and email_verified; never link an account by email. */
 export async function googleLogin(storage: Storage, sub: unknown, email: unknown, name?: unknown, picture?: unknown): Promise<AuthSessionResult> {
   const address = emailValue(email)
@@ -358,7 +386,7 @@ export async function googleLogin(storage: Storage, sub: unknown, email: unknown
       }
       if (!getSetting(storage.sql, 'auth.publicSignup')) return registrationClosed
       // Not a password hash: password authentication cannot verify a Google-only account.
-      const created = insertUser(storage.sql, BY_EMAIL ? address : `google_${randomHex(16)}`, '!google-oauth-only', 'member', false)
+      const created = insertUser(storage.sql, BY_EMAIL ? address : googleUsername(storage.sql, address), '!google-oauth-only', 'member', false)
       if ('error' in created) return created
       user = created
       storage.sql.exec('INSERT INTO auth_google_identities (sub, user_id) VALUES (?, ?)', sub, user.id)
@@ -577,6 +605,82 @@ export async function recoverAdmin(storage: Storage, pepper: string, usernameInp
     storage.sql.exec('UPDATE users SET password_hash = ?, active = 1, must_change_password = 1 WHERE id = ?', hash, user.id)
     storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', user.id)
     clearAttempts(storage.sql, username, '')
+    return { success: true }
+  })
+}
+
+// Admin recovery (ADMIN_RECOVERY_CODE). The Cloudflare account owner sets the secret to `<expiry, Unix seconds>.<random>`
+// (`bun run recovery-code`, or the web installer); its holder may set any active admin's name and password once.
+const RECOVERY_CODE = /^(\d{10})\.([A-Za-z0-9_-]{32,128})$/
+/** A code may expire at most this far ahead, so a forgotten secret stops working by itself. */
+export const RECOVERY_MAX_LIFETIME = 24 * 60 * 60 * 1000
+const invalidRecovery: AuthError = { error: 'Kode pemulihan salah, sudah dipakai, atau kedaluwarsa.', status: 403 }
+const recoveryKeys = (clientKey: string) => [`recovery:client:${clientKey}`]
+export type RecoveryAdmin = { id: number; name: string }
+
+/** The given code when it is the Worker's code: its digest (the only form ever stored) and expiry. Compares digests. */
+async function recoveryMatch(expected: string | undefined, given: unknown): Promise<{ hash: string; expiresAt: number } | null> {
+  if (!expected || typeof given !== 'string' || !given || given.length > 256) return null
+  const [a, b] = await Promise.all([digest(expected), digest(given.trim())])
+  const parsed = RECOVERY_CODE.exec(expected)
+  return a === b && parsed ? { hash: a, expiresAt: Number(parsed[1]) * 1000 } : null
+}
+
+/** Whether a matching code is within its lifetime and not used yet. Call inside `transactionSync`. */
+function recoveryUsable(sql: SqlStorage, match: { hash: string; expiresAt: number } | null): boolean {
+  const now = Date.now()
+  if (!match || match.expiresAt <= now || match.expiresAt - now > RECOVERY_MAX_LIFETIME) return false
+  return sql.exec('SELECT 1 FROM auth_recovery_codes WHERE code_hash = ?', match.hash).toArray().length === 0
+}
+
+function activeAdmin(sql: SqlStorage, id: number): Credentials | null {
+  return sql.exec<Credentials>("SELECT * FROM users WHERE id = ? AND role = 'admin' AND active = 1", id).toArray()[0] ?? null
+}
+
+/**
+ * Step 1: the active admins a valid code may recover (the holder may have forgotten the name too). Every call counts
+ * as an attempt; a valid code clears them. Without a valid code the answer is the same whether or not admins exist.
+ */
+export async function recoveryAdmins(storage: Storage, expected: string | undefined, code: unknown, clientKey: unknown): Promise<{ admins: RecoveryAdmin[] } | AuthError> {
+  if (!validClientKey(clientKey)) return { error: 'Permintaan tidak valid.', status: 400 }
+  const match = await recoveryMatch(expected, code)
+  return storage.transactionSync(() => {
+    const limited = reserveAttemptKeys(storage.sql, recoveryKeys(clientKey))
+    if (limited) return limited
+    if (!recoveryUsable(storage.sql, match)) return invalidRecovery
+    clearAttemptKeys(storage.sql, recoveryKeys(clientKey))
+    const admins = storage.sql.exec<Credentials>("SELECT * FROM users WHERE role = 'admin' AND active = 1 ORDER BY id").toArray()
+    return { admins: admins.map(user => ({ id: user.id, name: accountName(user) })) }
+  })
+}
+
+/**
+ * Step 2: sets an active admin's password and, when `name` is given, the name it signs in with. Using the code, the
+ * change, and ending that admin's sessions happen in one transaction; only the code's digest is stored.
+ */
+export async function recoverWithCode(storage: Storage, pepper: string, expected: string | undefined, code: unknown, clientKey: unknown, input: unknown): Promise<AuthMutationResult> {
+  const fields = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {}
+  const { id, password } = fields
+  const name = fields.name === undefined || fields.name === '' ? null : loginValue(fields.name)
+  if (!validClientKey(clientKey) || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !validPassword(password) || (fields.name !== undefined && fields.name !== '' && !name)) {
+    return { error: `Pilih admin, isi ${NAME_WORD} yang valid, dan kata sandi ${PASSWORD_RULE}.`, status: 400 }
+  }
+  const match = await recoveryMatch(expected, code)
+  const checked = storage.transactionSync(() => {
+    const limited = reserveAttemptKeys(storage.sql, recoveryKeys(clientKey))
+    if (limited) return limited
+    return recoveryUsable(storage.sql, match) && activeAdmin(storage.sql, id) ? null : invalidRecovery
+  })
+  if (checked) return checked
+  const hash = await hashPassword(password, pepper)
+  return storage.transactionSync(() => {
+    const user = activeAdmin(storage.sql, id)
+    if (!recoveryUsable(storage.sql, match) || !user) return invalidRecovery
+    if (name && storage.sql.exec(`SELECT id FROM users WHERE ${NAME} = ? AND id != ?`, name, id).toArray().length) return usernameTaken
+    storage.sql.exec('INSERT INTO auth_recovery_codes (code_hash, used_at) VALUES (?, ?)', match!.hash, Date.now())
+    storage.sql.exec(`UPDATE users SET ${NAME} = ?, password_hash = ?, must_change_password = 0 WHERE id = ?`, name ?? accountName(user), hash, id)
+    storage.sql.exec('DELETE FROM auth_sessions WHERE user_id = ?', id)
+    clearAttemptKeys(storage.sql, recoveryKeys(clientKey))
     return { success: true }
   })
 }
