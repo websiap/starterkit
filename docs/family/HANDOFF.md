@@ -10,14 +10,13 @@
 - Recipes, meal plan, and shopping adopt `usecase/ai-agent-meal-helper`'s data shape; an optional assistant (in-app
   chat with the family's own provider, plus MCP tools per plugin) is SPEC 4.8 and PLAN phase 6.
 - Realtime across devices is a core requirement (SPEC 4.2, PLAN 1.4), built on catatbareng's pattern.
-- Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Rumah Kita" (working name).
+- Project named: Worker `family`, Durable Object class `FamilyDb`, `appName` "Keluarga Kita" (final).
 - No feature code yet. `home` and `notes` are still enabled; phase 1.1 changes that.
 - Committed on `usecase/family`, not pushed (pushing waits for the user).
 
 ## Next
 
-PLAN step 0.6: the user answers the open questions in SPEC 9 (name, worship in v1). Then
-phase 1, step 1.1.
+Phase 1, step 1.1 (project config). Worship is not in v1: it is phase 8, after `family/v0.1.0`.
 
 ## Good to know
 

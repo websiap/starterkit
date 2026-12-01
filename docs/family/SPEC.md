@@ -1,6 +1,6 @@
-# Rumah Kita: specification
+# Keluarga Kita: specification
 
-Status: draft, 2026-12-02. "Rumah Kita" is a working name (`appName` in `src/project/config.ts`).
+Status: draft, 2026-12-02. Product name "Keluarga Kita" (decided by the user; `appName` in `src/project/config.ts`).
 
 ## 1. What it is
 
@@ -213,7 +213,11 @@ Every module is built on this from its first screen; it is not added later. The 
 - **Quality time**: log moments (date, what, optional photo); Beranda shows "x hari sejak terakhir berdua".
 - **Journal** (Jurnal): family entries with date and photo, visible to everyone.
 
-### 4.7 `worship` (Ibadah, off by default)
+### 4.7 `worship` (Ibadah, after the first release)
+
+Not in v1 (decided by the user on 2026-12-02). Described here so the other modules leave room for it (the
+Beranda card, the module switch); when it ships it is off by default.
+
 
 - **Prayer times** computed in the browser with the `adhan` library, Kemenag parameters (Fajr 20°, Isha 18°),
   city chosen from a bundled list of Indonesian cities with coordinates (no network call). Countdown on Beranda.
@@ -308,5 +312,4 @@ these screens. When it and this spec disagree, this spec wins; fix the prototype
 
 ## 9. Open questions (owner of the decision: the user)
 
-1. Final product name.
-2. Is `worship` in the first release or after?
+None open. Decided on 2026-12-02: the product is named "Keluarga Kita"; `worship` comes after the first release.

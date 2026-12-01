@@ -1,4 +1,4 @@
-# Rumah Kita: plan
+# Keluarga Kita: plan
 
 The spec is [SPEC.md](SPEC.md). Each phase ends with `bun run check`, `bun run test`, and a browser check with the
 local account; a phase is done when its acceptance list passes. Mark steps `[x]` as they land and add a line to the
@@ -11,7 +11,7 @@ log at the end.
 - [x] 0.3 `SPEC.md`, this plan, `HANDOFF.md`, `AGENTS.project.md`.
 - [x] 0.4 Interactive prototype `docs/family/prototype/index.html` (sample data, no backend).
 - [x] 0.5 Switch to self-hosted: one deployment per family; no trial, price, payment, or operator.
-- [ ] 0.6 User answers the open questions in SPEC 9; update spec and prototype.
+- [x] 0.6 User answers the open questions in SPEC 9: name "Keluarga Kita", worship after the first release.
 - [x] 0.7 Adopt meal helper's recipe, meal plan, and shopping shape; add the assistant and MCP tools (SPEC 4.4, 4.8).
 
 ## Phase 1: core (`family` plugin)
@@ -87,17 +87,17 @@ Tests: module off answers 404 and offers no tools; not set up answers the Indone
 another member's personal wallet or the couple module through a tool; a second turn while one runs answers 409; a
 write by the assistant reaches a second browser over the socket.
 
-## Phase 7: `worship`
+## Phase 7: release
 
-- [ ] 7.1 Bundled city list, `adhan` with Kemenag parameters, Beranda countdown.
-- [ ] 7.2 Hijri date and sunnah fasting days.
-- [ ] 7.3 Child profiles, memorisation per surah, mutaba'ah, zakat calculators.
+- [ ] 7.1 Backup/restore check with a year of sample data; bundle size under the free plan.
+- [ ] 7.2 Install and upgrade through the web installer on a throwaway account.
+- [ ] 7.3 First tag `family/v0.1.0` (on request).
 
-## Phase 8: release
+## Phase 8: `worship` (after `family/v0.1.0`)
 
-- [ ] 8.1 Backup/restore check with a year of sample data; bundle size under the free plan.
-- [ ] 8.2 Install and upgrade through the web installer on a throwaway account.
-- [ ] 8.3 First tag `family/v0.1.0` (on request).
+- [ ] 8.1 Bundled city list, `adhan` with Kemenag parameters, Beranda countdown.
+- [ ] 8.2 Hijri date and sunnah fasting days.
+- [ ] 8.3 Child profiles, memorisation per surah, mutaba'ah, zakat calculators.
 
 ## Later (not scheduled)
 
@@ -108,4 +108,5 @@ write by the assistant reaches a second browser over the socket.
 
 - 2026-12-02: phase 0 (research, spec, plan, prototype); switched to self-hosted the same day; realtime moved
   into phase 1 as a core requirement; invitation links chosen for v1 (PLAN 1.7); meal data and assistant adapted
-  from `usecase/ai-agent-meal-helper`, MCP tools per plugin, assistant as phase 6.
+  from `usecase/ai-agent-meal-helper`, MCP tools per plugin, assistant as phase 6; named "Keluarga Kita";
+  worship moved after the first release (phase 8). Phase 0 done.

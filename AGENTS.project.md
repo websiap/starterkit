@@ -1,6 +1,6 @@
-# Project notes: family (Rumah Kita)
+# Project notes: family (Keluarga Kita)
 
-A self-hosted household app (money, chores, meals, stock, agenda, couple, optional assistant and worship). One deployment serves
+A self-hosted household app (money, chores, meals, stock, agenda, couple, optional assistant; worship after v1). One deployment serves
 one family, installed into the family's own Cloudflare account. No multi-tenancy, trial, price, or payment.
 
 Read in this order: [docs/family/HANDOFF.md](docs/family/HANDOFF.md), this file,

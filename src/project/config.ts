@@ -2,5 +2,5 @@
 import type { ProjectConfig } from '@/server/plugin'
 
 export default {
-  appName: 'Rumah Kita',
+  appName: 'Keluarga Kita',
 } satisfies ProjectConfig
