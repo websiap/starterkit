@@ -222,7 +222,7 @@ const S = {
   cur: 'kasir',
   role: 'admin',
   products: [
-    {id:'kasir', name:'Kasir Pintar', color:'#990f3d', host:'feedback.kasirpintar.id', archived:false,
+    {id:'kasir', name:'Kasir Pintar', color:'#990f3d', archived:false,
       app:{title:'Dasbor toko', who:'Toko Rina Jaya', kpis:[['Omzet hari ini','Rp 3.482.000'],['Transaksi','127'],['Produk hampir habis','8']], tryText:'"printer bluetooth bisa?", "aplikasi keluar sendiri saat sinkron", atau "saya minta refund, kepotong dua kali"'},
       me:{name:'Rina', kind:'SSO', email:'rina@tokorinajaya.id'},
       usage:{today:128, month:3410, tokens:'1,9 jt', handoff:'6%', fail:2},
@@ -248,7 +248,7 @@ const S = {
       ],
       changelog: [{id:'c1', ver:'Versi 2.14', date:'12 November 2026', title:'Retur barang kembali ke stok', body:'Retur dari pelanggan sekarang menambah stok, dan ada pilihan "Barang rusak" agar tidak kembali ke stok.', posts:[3], status:'published'}],
     },
-    {id:'restoku', name:'RestoKu', color:'#1f5f8b', host:'', archived:false,
+    {id:'restoku', name:'RestoKu', color:'#1f5f8b', archived:false,
       app:{title:'Dasbor restoran', who:'Warung Bu Sri', kpis:[['Pesanan hari ini','86'],['Meja terisi','12 / 20'],['Menu habis','3']], tryText:'"cara split bill?", "menu habis masih bisa dipesan", atau "saya minta refund"'},
       me:{name:'Sri', kind:'Tamu', email:''},
       usage:{today:41, month:960, tokens:'0,6 jt', handoff:'11%', fail:0},
@@ -312,7 +312,7 @@ const toast = t => { layer.querySelector('.toast')?.remove(); const d = document
 const chip = s => `<span class="chip s-${s}">${STATUS[s]}</span>`
 const pchip = p => `<span class="pchip" style="--c:${p.color}">${esc(p.name)}</span>`
 const letter = p => esc(p.name.trim()[0]?.toUpperCase() || '?')
-const portalUrl = p => p.host ? p.host + '/' : MAIN_HOST + '/p/' + p.id + '/'
+const portalUrl = p => MAIN_HOST + '/p/' + p.id + '/'
 const words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3)
 const similar = text => { const w = words(text); if (!w.length) return []; return S.posts.filter(p => !p.merged).map(p => [p, w.filter(x => (p.title + ' ' + p.body).toLowerCase().includes(x)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) }
 const pubArticles = () => S.articles.filter(a => a.status === 'published')
@@ -330,7 +330,7 @@ function renderBar(h) {
 function portalHead(curTab) {
   const p = cur()
   const nav = [['portal','Masukan'],['roadmap','Roadmap'],['rilis','Rilis'],['bantuan','Bantuan']]
-  return `<div class="ph"><p class="url">Alamat: <code>${esc(portalUrl(p))}</code> ${p.host ? '(domain sendiri)' : '(belum punya domain, jadi di bawah domain utama)'}</p>
+  return `<div class="ph"><p class="url">Alamat: <code>${esc(portalUrl(p))}</code></p>
   <div class="top"><span class="logo" aria-hidden="true">${letter(p)}</span><h2>${esc(p.name)}</h2><span class="mut small">${esc(p.set.portalTitle)}</span>
   <span style="margin-left:auto" class="small">${S.me.kind === 'SSO' ? `Masuk sebagai <b>${esc(S.me.name)}</b> <span class="mut">(dari aplikasi)</span>` : `<span class="mut">Kamu sebagai tamu</span>`}</span></div>
   <nav aria-label="Portal">${nav.map(([h, t]) => `<a href="#${h}" ${curTab === h ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`
@@ -706,8 +706,7 @@ function viewProdukDetail(id, tab) {
     <div class="f"><label>Slug</label><p><code>${esc(p.id)}</code> <span class="small mut">dipakai di <code>widget.js?p=</code> dan <code>/p/${esc(p.id)}/</code>. Tidak bisa diubah.</span></p></div>
     <div class="f"><label>Warna</label><div class="colors" role="group" aria-label="Warna produk">${COLORS.map(c => `<button type="button" data-act="pcolor" data-id="${c}" style="--c:${c}" aria-pressed="${p.color === c}" aria-label="Warna ${c}"></button>`).join('')}</div></div></div>
     <div class="grp" style="max-width:640px"><h3>Arsipkan</h3><p class="small mut">Portal dan widget berhenti, Inbox menyembunyikan percakapannya. Data tetap ada dan bisa dipulihkan.</p><button class="btn sm danger" style="margin-top:10px" data-act="archive" data-id="${p.id}">Arsipkan ${esc(p.name)}</button></div>`
-  else if (tab === 'portal') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="ph">Domain portal</label><input type="text" id="ph" value="${esc(p.host)}" data-pf="host" placeholder="feedback.produkanda.id"><p class="tiny mut" style="margin-top:4px">Kosong: portal ada di <code>${MAIN_HOST}/p/${esc(p.id)}/</code>. Domain ditambahkan ke Worker sebagai custom domain Cloudflare.</p></div>
-    <div class="f"><label for="pt">Judul portal</label><input type="text" id="pt" value="${esc(s.portalTitle)}" data-set="portalTitle"></div>
+  else if (tab === 'portal') body = `<div class="grp" style="max-width:640px"><div class="f"><label for="pt">Judul portal</label><input type="text" id="pt" value="${esc(s.portalTitle)}" data-set="portalTitle"></div>
     <label class="sw"><input type="checkbox" data-set="guest" ${s.guest ? 'checked' : ''}> Tamu boleh mengirim, mendukung, dan berkomentar</label>
     <p class="small" style="margin-top:10px">Alamat sekarang: <code id="purl">${esc(portalUrl(p))}</code></p></div>`
   else if (tab === 'widget') body = `<div class="set"><div><div class="grp"><label class="sw"><input type="checkbox" data-set="widget" ${s.widget ? 'checked' : ''}> Widget aktif</label>
@@ -715,7 +714,7 @@ function viewProdukDetail(id, tab) {
     <div class="two f"><div><label for="sb">Jarak bawah (px)</label><input type="number" id="sb" min="0" value="${s.bottom}" data-set="bottom"></div><div><label for="ss">Jarak samping (px)</label><input type="number" id="ss" min="0" value="${s.side}" data-set="side"></div></div>
     <div class="f"><label>Saat ditutup pengguna</label>${seg('close', [['none','Tidak bisa ditutup'],['collapse','Jadi tab Bantuan'],['hide','Sembunyikan sampai muat ulang']])}</div>
     <div class="f"><label for="sg">Sapaan</label><input type="text" id="sg" value="${esc(s.greeting)}" data-set="greeting"></div>
-    <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris, khusus produk ini. Dipakai untuk header frame-ancestors.</p></div></div>
+    <div class="f"><label for="sd">Domain yang boleh memasang widget</label><textarea id="sd" data-set="domains" style="min-height:64px">${esc(s.domains)}</textarea><p class="tiny mut" style="margin-top:4px">Satu alamat per baris, khusus produk ini; boleh wildcard seperti <code>https://*.produkanda.id</code>. Dipakai untuk header frame-ancestors.</p></div></div>
     <div class="grp"><h3>Kode pemasangan</h3><pre id="snip">${esc(snippet(p))}</pre><button class="btn sm" data-act="copy">Salin kode</button></div></div>
     <div><div class="prev" id="prev"><div class="hostbar" style="padding:10px 14px"><b class="small">Pratinjau di aplikasi ${esc(p.name)}</b></div><div id="prevl"></div></div></div></div>`
   else if (tab === 'ai') body = `<div class="grp" style="max-width:720px"><label class="sw"><input type="checkbox" data-set="ai" ${s.ai ? 'checked' : ''}> Asisten menjawab pesan baru di produk ini</label>
@@ -881,7 +880,7 @@ document.addEventListener('submit', e => {
     const name = f.querySelector('#prn').value.trim(), slug = f.querySelector('#prs').value.trim()
     if (S.products.some(p => p.id === slug)) { toast('Slug itu sudah dipakai produk lain.'); return }
     const color = f.querySelector('[data-act=npcolor][aria-pressed=true]').dataset.id
-    S.products.push({id:slug, name, color, host:'', archived:false, app:{title:'Dasbor', who:'Pelanggan contoh', kpis:[['Pengguna aktif','0']], tryText:'apa saja'}, me:{name:'Tamu', kind:'Tamu', email:''}, usage:{today:0, month:0, tokens:'0', handoff:'–', fail:0}, set:defaultSet(name), boards:defaultBoards(), posts:[], colls:[{id:'mulai', name:'Mulai'}], articles:[], changelog:[]})
+    S.products.push({id:slug, name, color, archived:false, app:{title:'Dasbor', who:'Pelanggan contoh', kpis:[['Pengguna aktif','0']], tryText:'apa saja'}, me:{name:'Tamu', kind:'Tamu', email:''}, usage:{today:0, month:0, tokens:'0', handoff:'–', fail:0}, set:defaultSet(name), boards:defaultBoards(), posts:[], colls:[{id:'mulai', name:'Mulai'}], articles:[], changelog:[]})
     f.closest('.dlg').remove(); S.cur = slug; toast(`${name} dibuat dengan tiga papan bawaan.`); location.hash = `produk/${slug}/umum`
   }
   else if (k === 'rule') { if (S.set.rules.length >= 20) { toast('Paling banyak 20 aturan per produk.'); return } S.set.rules.push({t:f.querySelector('#rt').value.trim(), w:f.querySelector('#rw').value.trim()}); rerender() }

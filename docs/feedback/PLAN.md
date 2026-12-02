@@ -19,12 +19,11 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] Migration `feedback_0001_core`: products, visitors, boards, posts, votes, comments, subscriptions, posts FTS
       (with `product_id UNINDEXED`), rate, jobs; every content table with `product_id` and indexes led by it
 - [ ] Products: create (default boards and collection), edit (slug fixed), archive; `settings JSON` schema with
-      defaults; write-only SSO secret; product resolution from `Host` or `/p/<slug>/`; tests for cross-product 404s
+      defaults; write-only SSO secret; product resolution from `/p/<slug>/` and `/api/feedback/v/<slug>/`; tests for cross-product 404s
 - [ ] Staff shell: product switcher in the sidebar (`?p=`, remembered), "Buat produk pertama" empty state,
       `/admin/feedback/produk` list and the product page's Umum tab
 - [ ] Visitor tokens: issue per product, hash, read from `X-Feedback-Visitor`, reject another product's token; rate
       limiter helper keyed by product, with tests
-- [ ] Check that the starter's same-Origin check and session work on a second host (custom domain) in `bun run dev`
 - [ ] Check that the Durable Object's SQLite has FTS5 with the `trigram` tokenizer, and that a backup and restore keep
       an FTS table's rows (a throwaway test table)
 - [ ] `src/project/testing.ts` so the shared starter tests pass
@@ -36,13 +35,15 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 - [ ] RPC + routes: boards (admin CRUD, reorder), posts (create, edit own within 15 minutes, staff update, delete),
       votes (toggle), comments (replies, internal notes), similar posts (FTS) while typing
 - [ ] Merge and unmerge with vote moves, chain to root, recount; tests for double votes and chains
-- [ ] Portal SSR per product (own host or `/p/<slug>/`): `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
-      `/roadmap`, `robots.txt.tsx`, `sitemap.xml.tsx` per host, meta, Open Graph, canonical, product colour and logo
+- [ ] Portal SSR per product under `/p/<slug>/`: `/`, `/papan/<slug>`, `/masukan/<slug>` (301 for merged),
+      `/roadmap`; one `robots.txt.tsx` and `sitemap.xml.tsx`; meta, Open Graph, canonical, product colour and logo
 - [ ] Portal client entry: guest token, vote, comment, new post dialog with similar posts, guests-off state
 - [ ] Staff `/app/masukan`: table, filters, bulk status, post sheet (status, board, pin, merge, notes)
 - [ ] Rate limits (per visitor, and per IP at five times those; 429 sentences) and access tests: staff, other visitor (404), guest with guests off, a token or post id of another product
 - [ ] MCP tools: `list_products`, `list_boards`, `list_posts`, `get_post`, `create_post`, `update_post`, `merge_posts`, `add_comment`,
       `create_board`
+- [ ] Demo seed for local dev (Kasir Pintar and RestoKu from the prototype: boards, posts, votes; later phases add
+      articles, changelog, rules, conversations); local data only
 - [ ] Manual pass: a guest posts on a phone, a second guest finds it through similar posts and votes, staff merges a
       duplicate and moves the post to Dikerjakan, the roadmap shows it; the second product's portal shows none of it
 
@@ -61,11 +62,10 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 ## Phase 3: widget and Inbox (people only)
 
 - [ ] Migration `feedback_0003_inbox`: conversations, messages, rules, files
-- [ ] `/widget.js?p=<slug>` loader generated per product (settings, widget domains, and iframe origin written in;
+- [ ] `/widget.js?p=<slug>` loader generated per product (settings and widget domains written in;
       no API call; does nothing on an unlisted origin), launcher, close behaviours, hidden iframe after idle,
       `postMessage` with origin checks both ways, unread badge, queue API
-- [ ] `/widget/<slug>` client page (from `portal_host` when set) with `frame-ancestors` from the product's widget
-      domains; small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
+- [ ] `/widget/<slug>` client page with `frame-ancestors` from the product's widget domains (wildcard subdomains); small boot script for the hidden state, full widget on first open; tabs Beranda, Bantuan, Masukan, Pesan
 - [ ] SSO: JWT verify (HS256, `exp`, `aud` = slug), identify, claim guest data (votes insert-or-ignore, recount),
       logout; tests with expired, forged, and other-product tokens
 - [ ] Conversations: start, visitor message (`client_id` idempotency), `after=<seq>` reads, read marks
@@ -82,6 +82,7 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
 
 ## Phase 4: AI agent
 
+- [ ] Choose the AI provider and model for `.dev.vars` with the user
 - [ ] Global AI provider and test button ("Uji koneksi") on `/admin/feedback/ai`; product tabs AI (on/off, model,
       assistant name, instructions, limits) and Aturan (at most 20 per product)
 - [ ] Run start in `feedbackAddVisitorMessage` (409 while a run is `running`, in the same block); `FeedbackAgent`
@@ -117,3 +118,5 @@ Status: spec, plan, and prototype written 2026-12-02, changed the same day to se
   portal host, hidden iframe for unread; chunks kept in backups (no rebuild job); AI run start and cancel decided in
   `Db`; `/admin` redirect; slug fixed; `postMessage` origin checks and JWT `aud`; ticket key from `SETTINGS_KEY`;
   deleting a visitor's data; FTS stores its own text; per-IP limits looser; new posts start in `review`.
+- 2026-12-03: open questions answered: one domain per deploy (no product domains, no `portal_host`), wildcard widget
+  domains, AI off until phase 4, demo seed from the prototype's Kasir Pintar and RestoKu.

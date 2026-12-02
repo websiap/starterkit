@@ -8,10 +8,10 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
   file, `AGENTS.project.md`, and the prototype (`docs/feedback/prototype/index.html`) written.
 - Same day: changed to **several products per deploy, one team** (the user's decision; another team deploys its own).
   SPEC (Decisions, Data, Staff pages, Settings), PLAN, and `AGENTS.project.md` updated. The prototype now has two
-  products (Kasir Pintar with its own domain, RestoKu under `/p/restoku/`) and the whole staff app: product switcher,
+  products (Kasir Pintar and RestoKu, each under `/p/<slug>/`) and the whole staff app: product switcher,
   Inbox for all products, Masukan (table, sheet, merge, bulk status), Bantuan editor, Rilis, Produk (list, new product,
   tabs Umum, Portal, Widget, AI, Aturan, SSO), Asisten AI (provider and usage), and a Pengelola / Tim support toggle.
-- 2026-12-03: spec reviewed and updated (PLAN's log lists the changes); prototype snippet changed to
+- 2026-12-03: spec reviewed and updated, then the open questions answered (PLAN's log lists both); prototype snippet changed to
   `widget.js?p=<slug>`, and the artifact copy republished.
 - `bun run init-project feedback --app-name "Feedback"` done (Worker `feedback`, class `FeedbackDb`); the check passes.
 - Nothing of the plugin is built. Spec, plan, and prototype are committed and pushed to `origin/usecase/feedback`.
@@ -21,9 +21,8 @@ Read with `AGENTS.md`, `AGENTS.project.md`, `docs/feedback/SPEC.md`, and `docs/f
 
 ## Next
 
-- Ask the user the open questions in SPEC ("Open questions": main domain and product domains, staff pages on product
-  domains, first two products, AI provider), then phase 0 in PLAN. Phase 0 includes checking that the starter's
-  same-Origin check and sessions work on a second host.
+- Phase 0 in PLAN, from `src/project/config.ts`. The open questions are answered (SPEC, "Answered questions"): one
+  domain, wildcard widget domains, AI off until phase 4, demo seed from the prototype's two products.
 
 ## Good to know
 
